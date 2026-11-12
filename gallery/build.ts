@@ -77,10 +77,25 @@ async function iconGrid(): Promise<string> {
   return `<div class="g-icons">${cells}</div>`;
 }
 
-/** The `g-` classes the gallery's own stylesheet draws, for review.ts. */
+/** Every class a selector in `css` names, the library's own `cp-` classes
+ *  aside, sorted. Comments, strings and attribute selectors name none. */
+export function drawnClasses(css: string): string[] {
+  const names = new Set<string>();
+  const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [, prelude = ""] of code.matchAll(/([^{};]*)\{/g)) {
+    const selector = prelude.replace(/\[[^\]]*\]|"[^"]*"|'[^']*'/g, "");
+    for (const [, name = ""] of selector.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) {
+      if (!name.startsWith("cp-")) {
+        names.add(name);
+      }
+    }
+  }
+  return [...names].sort();
+}
+
+/** The classes the gallery's own stylesheet draws, for review.ts. */
 async function galleryClasses(): Promise<string> {
-  const css = await readFile(join(HERE, "legacy", "gallery.css"), "utf8");
-  return [...new Set([...css.matchAll(/\.(g-[\w-]+)/g)].map((m) => m[1] ?? ""))].sort().join(" ");
+  return drawnClasses(await readFile(join(HERE, "legacy", "gallery.css"), "utf8")).join(" ");
 }
 
 function frame(title: string, page: string, body: string, classes: string): string {

@@ -6,8 +6,24 @@
  * narrows the page to one of these.
  */
 
-/** Gallery classes that frame or arrange a demo and draw no element. */
+/** Gallery classes that frame or arrange a demo and draw no element: the
+ *  page's chrome, the frames and the diagrams' placeholder boxes. */
 const HARNESS = new Set([
+  "play",
+  "card",
+  "wide",
+  "stage",
+  "variant",
+  "controls",
+  "screens",
+  "screen",
+  "is-full",
+  "f-box",
+  "f-tall",
+  "f-mid",
+  "g-header",
+  "g-nav",
+  "g-index",
   "g-row-inline",
   "g-gap-top",
   "g-grow",

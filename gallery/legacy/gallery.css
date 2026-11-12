@@ -50,12 +50,6 @@
   line-height: var(--cp-leading-body);
 }
 
-.board {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-  gap: var(--cp-space-5);
-}
-
 .card {
   display: grid;
   grid-template-rows: auto 1fr auto;

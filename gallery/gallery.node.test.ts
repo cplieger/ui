@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -21,6 +21,15 @@ const TYPES: Record<string, string> = {
 const ENGINES: Record<string, BrowserType> = { chromium, firefox, webkit };
 const browsers = (process.env["CPLIEGER_BROWSERS"] ?? "chromium").split(",");
 
+// The cards of a page whose stylesheet, by its gallery-classes list, draws
+// `loader` and the chrome classes `card` and `stage`.
+const REVIEW_CLASSES = "card loader stage";
+const REVIEW_MAIN = `<main class="play">
+<article class="card" id="legacy"><h2>Legacy</h2><div class="stage"><span class="loader"></span></div></article>
+<article class="card" id="library"><h2>Library</h2><div class="stage"><span class="cp-loader"></span></div></article>
+<article class="card" id="footer"><h2>Footer</h2><p>Text</p><footer><span class="loader"></span></footer></article>
+</main>`;
+
 let out = "";
 let origin = "";
 let close = (): void => undefined;
@@ -29,6 +38,13 @@ const missing = new Set<string>();
 beforeAll(async () => {
   out = await mkdtemp(join(tmpdir(), "ui-gallery-"));
   await buildGallery(out);
+  const page = await readFile(join(out, "index.html"), "utf8");
+  await writeFile(
+    join(out, "review-fixture.html"),
+    page
+      .replace(/(<meta name="gallery-classes" content=")[^"]*/, `$1${REVIEW_CLASSES}`)
+      .replace(/<main[\s\S]*<\/main>/, REVIEW_MAIN),
+  );
   const server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
     // A page framed the way a preview tab frames it: sandboxed, so at an
@@ -115,6 +131,30 @@ describe.each(browsers)("the gallery in %s", (name) => {
   it("finds every file the pages ask for", () => {
     expect([...missing]).toEqual([]);
   });
+
+  it("marks a card Mockup while it holds a class the gallery's stylesheet draws", async () => {
+    const tab = await (browser as Browser).newPage();
+    const errors: string[] = [];
+    tab.on("pageerror", (e) => errors.push(e.message));
+    await tab.goto(`${origin}/review-fixture.html`);
+    await tab
+      .waitForFunction(() => document.querySelector("[data-build]") !== null, null, {
+        timeout: 10_000,
+      })
+      .catch(() => undefined);
+    const builds = await tab.$$eval(".card", (cards) =>
+      cards.map((c) => [c.id, c.getAttribute("data-build")]),
+    );
+    await tab.close();
+    expect({ errors, builds }).toEqual({
+      errors: [],
+      builds: [
+        ["legacy", "mockup"],
+        ["library", "built"],
+        ["footer", "built"],
+      ],
+    });
+  }, 60_000);
 
   it.each(pageNames)(
     "runs %s's script to its end inside a sandboxed frame, as a preview tab shows it",
