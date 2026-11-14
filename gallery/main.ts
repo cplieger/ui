@@ -13,12 +13,15 @@ import { enhanceCopy } from "@cplieger/ui/copy";
 import { enhanceDateRange } from "@cplieger/ui/date-range";
 import { enhanceFiles } from "@cplieger/ui/file";
 import { reportErrors } from "@cplieger/ui/form";
+import { createIcons } from "@cplieger/ui/icons";
 import { enhanceRange } from "@cplieger/ui/range";
 import { enhanceSearch } from "@cplieger/ui/search";
 import { enhancePairs } from "@cplieger/ui/pairs";
 import { enhanceRules } from "@cplieger/ui/rules";
 import { enhanceReveal, enhanceSecret } from "@cplieger/ui/secret";
 import { enhancePanel } from "@cplieger/ui/panel";
+import { applyPointerTier, installPointerTier } from "@cplieger/ui/pointer";
+import { installPress } from "@cplieger/ui/press";
 import { installRadioFocus } from "@cplieger/ui/radio-focus";
 import { enhanceStepper } from "@cplieger/ui/stepper";
 import { enhanceTextarea } from "@cplieger/ui/textarea";
@@ -43,9 +46,37 @@ const all = <E extends Element>(selector: string): E[] => [
   ...document.querySelectorAll<E>(selector),
 ];
 
+applyPointerTier();
+installPointerTier();
+installPress();
 installAnnouncer();
 installRadioFocus();
 installTooltips();
+
+// The pages write glyphs outside the stylesheet's list, and the cards swap a
+// span's name as they run, so each span takes createIcons' drawing in place:
+// a wiring that holds the span keeps it.
+const icons = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
+const paint = (node: Node): void => {
+  if (node instanceof HTMLElement && node.dataset["cpIcon"] !== undefined) {
+    const image = icons.icon(node.dataset["cpIcon"]).style.getPropertyValue("--cp-icon-image");
+    node.style.setProperty("--cp-icon-image", image);
+  }
+};
+for (const span of all<HTMLElement>("[data-cp-icon]")) {
+  paint(span);
+}
+new MutationObserver((records) => {
+  for (const record of records) {
+    paint(record.target);
+    for (const node of record.addedNodes) {
+      paint(node);
+      if (node instanceof Element) {
+        node.querySelectorAll("[data-cp-icon]").forEach(paint);
+      }
+    }
+  }
+}).observe(document.body, { subtree: true, childList: true, attributeFilter: ["data-cp-icon"] });
 
 // The gallery names a group's boxes by data-group and its select-all box by
 // data-select-all.

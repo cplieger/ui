@@ -132,6 +132,67 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect([...missing]).toEqual([]);
   });
 
+  it.each(pageNames)(
+    "runs the library's pointer tier and press on %s, a held header link marked",
+    async (page) => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/${page}.html`);
+      const link = tab.locator(".g-nav a").first();
+      const box = await link.boundingBox();
+      if (box === null) {
+        throw new Error("the header's first link has no box");
+      }
+      await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await tab.mouse.down();
+      const state = {
+        tier: await tab.evaluate(() => document.documentElement.dataset["pointer"]),
+        pressed: await link.getAttribute("data-cp-pressed"),
+      };
+      await tab.close();
+      expect(state).toEqual({ tier: "fine", pressed: "" });
+    },
+    60_000,
+  );
+
+  it("marks a button while a mouse or Space holds it, and clears it on release", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.goto(`${origin}/buttons.html`);
+    const button = tab.locator("main button.cp-button:not(:disabled)").first();
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    if (box === null) {
+      throw new Error("the buttons page's first button has no box");
+    }
+    const pressed = (): Promise<string | null> => button.getAttribute("data-cp-pressed");
+    const released = (): Promise<unknown> =>
+      button.evaluate(
+        (b) =>
+          new Promise<void>((done) => {
+            const check = (): void => {
+              if (b.hasAttribute("data-cp-pressed")) {
+                requestAnimationFrame(check);
+              } else {
+                done();
+              }
+            };
+            check();
+          }),
+      );
+    await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await tab.mouse.down();
+    const byMouse = await pressed();
+    await tab.mouse.up();
+    await released();
+    await button.focus();
+    await tab.keyboard.down(" ");
+    const byKey = await pressed();
+    await tab.keyboard.up(" ");
+    await released();
+    const after = await pressed();
+    await tab.close();
+    expect({ byMouse, byKey, after }).toEqual({ byMouse: "", byKey: "", after: null });
+  }, 60_000);
+
   it("marks a card Mockup while it holds a class the gallery's stylesheet draws", async () => {
     const tab = await (browser as Browser).newPage();
     const errors: string[] = [];

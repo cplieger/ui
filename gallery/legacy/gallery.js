@@ -4,15 +4,6 @@ import { toast } from "@cplieger/ui/toast";
 // The gallery's own behaviour for the cards that do not run on src/ yet, in plain DOM.
 const root = document.documentElement;
 
-// What @cplieger/ui/icons' createIcons does: an absolute URL per icon, so
-// the custom property resolves the same wherever the stylesheet reads it.
-function paintIcon(el) {
-  el.style.setProperty("--cp-icon-image", `url("${new URL(`icons/svg/${el.dataset.cpIcon}.svg`, location.href)}")`);
-}
-for (const el of document.querySelectorAll("[data-cp-icon]")) paintIcon(el);
-new MutationObserver((records) => {
-  for (const r of records) if (r.target instanceof HTMLElement) paintIcon(r.target);
-}).observe(document.body, { subtree: true, attributeFilter: ["data-cp-icon"] });
 // A spin that runs on the compositor can come back frozen after the tab was
 // hidden, until a repaint (a hover) jumps it to its current angle. Re-seating
 // each endless animation's clock on return rebuilds it where it should be.
@@ -28,107 +19,7 @@ const reduced = () =>
   root.dataset.motion === "reduced" ||
   (root.dataset.motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-// Pointer tier: a copy of @cplieger/ui/pointer. A hovering fine pointer
-// beside a touchscreen (an iPad on a Magic Keyboard) wins the first guess,
-// a press sets its pointer's tier, and a mouse or trackpad that only moves
-// sets fine.
-const mq = (q) => matchMedia(q).matches;
-root.dataset.pointer =
-  mq("(any-pointer: fine)") && mq("(any-hover: hover)") ? "fine" : mq("(any-pointer: coarse)") || navigator.maxTouchPoints > 0 ? "coarse" : "fine";
-addEventListener(
-  "pointerdown",
-  (e) => {
-    if (e.pointerType) root.dataset.pointer = e.pointerType === "mouse" ? "fine" : "coarse";
-  },
-  { capture: true, passive: true },
-);
-addEventListener(
-  "pointermove",
-  (e) => {
-    if (e.pointerType === "mouse" && root.dataset.pointer !== "fine") root.dataset.pointer = "fine";
-  },
-  { capture: true, passive: true },
-);
 const coarse = () => root.dataset.pointer === "coarse";
-
-// Press: a copy of @cplieger/ui/press's installPress. One data-cp-pressed
-// attribute that a mouse, a finger and a key set the same way. :active cannot
-// carry it: iOS Safari applies it only under a touchstart listener, and a
-// quick tap holds it for a frame or two.
-const PRESSABLE = 'button:not(:disabled), label:has(input:not(:disabled)), [role="option"]:not([aria-disabled="true"])';
-// Android shows a touch press after its 100ms tap timeout (ViewConfiguration
-// TAP_TIMEOUT), so a scroll that starts on a control cancels before it shows.
-const TOUCH_DELAY = 100;
-// Blink holds :active this long after a tap (kMinimumActiveInterval).
-const MIN_HOLD = 150;
-const releases = new WeakMap();
-let held = null; // { el, id, x, y, timer, since } while a press is down
-
-function pressOn(h) {
-  clearTimeout(releases.get(h.el));
-  h.el.dataset.cpPressed = "";
-  h.since = performance.now();
-}
-
-function pressOff(cancel) {
-  const h = held;
-  held = null;
-  if (!h) return;
-  clearTimeout(h.timer);
-  if (cancel) {
-    if (h.since !== undefined) delete h.el.dataset.cpPressed;
-    return;
-  }
-  if (h.since === undefined) pressOn(h); // a tap quicker than TOUCH_DELAY
-  const left = MIN_HOLD - (performance.now() - h.since);
-  releases.set(
-    h.el,
-    setTimeout(() => delete h.el.dataset.cpPressed, Math.max(0, left)),
-  );
-}
-
-document.addEventListener(
-  "pointerdown",
-  (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    const el = e.target instanceof Element ? e.target.closest(PRESSABLE) : null;
-    if (!el) return;
-    pressOff(true);
-    const h = { el, id: e.pointerId, x: e.clientX, y: e.clientY };
-    held = h;
-    if (e.pointerType === "touch") h.timer = setTimeout(() => pressOn(h), TOUCH_DELAY);
-    else pressOn(h);
-  },
-  { passive: true },
-);
-document.addEventListener("pointerup", (e) => held?.id === e.pointerId && pressOff(false));
-document.addEventListener("pointercancel", (e) => held?.id === e.pointerId && pressOff(true));
-// A finger that travels is scrolling or dragging, whether or not the browser
-// has sent pointercancel yet. Android's touch slop is 8dp.
-const SLOP = 8;
-document.addEventListener(
-  "pointermove",
-  (e) => {
-    if (held?.id !== e.pointerId || e.pointerType !== "touch") return;
-    if (Math.hypot(e.clientX - held.x, e.clientY - held.y) > SLOP) pressOff(true);
-  },
-  { passive: true },
-);
-document.addEventListener("pointerout", (e) => {
-  if (held?.id === e.pointerId && e.pointerType === "mouse" && !held.el.contains(e.relatedTarget)) pressOff(true);
-});
-document.addEventListener("keydown", (e) => {
-  if (e.repeat || !(e.target instanceof Element)) return;
-  const el = e.target.closest(PRESSABLE);
-  if (!el) return;
-  const enter = e.key === "Enter" && el.matches("button");
-  if (e.key !== " " && !enter) return;
-  pressOff(true);
-  held = { el, id: "key" };
-  pressOn(held);
-  if (enter) pressOff(false);
-});
-document.addEventListener("keyup", (e) => e.key === " " && held?.id === "key" && pressOff(false));
 
 // Sparkles: a few stars leave the element's centre, spin and fade.
 function sparkle(el, count = 8, opts = {}) {
@@ -386,8 +277,8 @@ controls.addEventListener("input", () => {
 root.dataset.motion = "full";
 
 // Gallery behaviour: what the platform lacks, one small enhancer each, with
-// no dependency. The code above runs first and provides paintIcon,
-// sparkle, reduced and coarse.
+// no dependency. The code above runs first and provides sparkle, reduced
+// and coarse.
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const el = (tag, attrs = {}, ...kids) => {
@@ -402,20 +293,8 @@ const el = (tag, attrs = {}, ...kids) => {
   return n;
 };
 const icon = (name, extra = "") => {
-  const s = el("span", { class: `cp-icon ${extra}`.trim(), "data-cp-icon": name, "aria-hidden": "true" });
-  paintIcon(s);
-  return s;
+  return el("span", { class: `cp-icon ${extra}`.trim(), "data-cp-icon": name, "aria-hidden": "true" });
 };
-// Icons added after load get their drawing too.
-new MutationObserver((records) => {
-  for (const r of records) {
-    for (const n of r.addedNodes) {
-      if (!(n instanceof Element)) continue;
-      if (n.matches("[data-cp-icon]")) paintIcon(n);
-      for (const c of n.querySelectorAll("[data-cp-icon]")) paintIcon(c);
-    }
-  }
-}).observe(document.body, { childList: true, subtree: true });
 
 // A polite announcement that is not a toast, through announce(), so it is
 // heard from inside an open modal dialog too.
