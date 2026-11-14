@@ -99,8 +99,9 @@ const moves = (size: number, [lo, hi]: readonly [number, number]): Move[] => [
  * Plays random moves on each shape of `loader`, a `.cp-loader` or a
  * `.cp-loader[data-variant="trio"]`, marking it `data-cp-random`. A shape
  * rests between moves, and makes none while the loader is hidden or the
- * stylesheet pulses it for reduced motion. Removing the loader from the page
- * ends its moves; enhance it again once it is back.
+ * stylesheet pulses it for reduced motion. A loader off the page when a
+ * shape's next move is due stops and gets its steady loop back; enhance it
+ * again once it is back.
  */
 export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}): void {
   if (options.signal?.aborted === true || loader.hasAttribute(RANDOM)) {
@@ -127,12 +128,30 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
     shape.style.setProperty("--cp-loader-to", to);
   };
 
+  const stop = (): void => {
+    for (const id of timers) {
+      clearTimeout(id);
+    }
+    timers.clear();
+    for (const a of running) {
+      a.cancel();
+    }
+    running.clear();
+    for (const shape of shapes) {
+      shape.style.removeProperty("--cp-loader-from");
+      shape.style.removeProperty("--cp-loader-to");
+    }
+    loader.removeAttribute(RANDOM);
+    options.signal?.removeEventListener("abort", stop);
+  };
+
   loader.setAttribute(RANDOM, "");
   shapes.forEach((shape, n) => {
     let colour = (trio ? COLOURS[n] : pick(COLOURS)) ?? COLOURS[0] ?? "";
     paint(shape, colour, colour);
     const step = (): void => {
       if (!loader.isConnected) {
+        stop();
         return;
       }
       const size = shape.offsetHeight;
@@ -188,21 +207,5 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
     later(step, between(0, 700));
   });
 
-  options.signal?.addEventListener(
-    "abort",
-    () => {
-      for (const id of timers) {
-        clearTimeout(id);
-      }
-      for (const a of running) {
-        a.cancel();
-      }
-      for (const shape of shapes) {
-        shape.style.removeProperty("--cp-loader-from");
-        shape.style.removeProperty("--cp-loader-to");
-      }
-      loader.removeAttribute(RANDOM);
-    },
-    { once: true },
-  );
+  options.signal?.addEventListener("abort", stop, { once: true });
 }

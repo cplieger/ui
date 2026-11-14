@@ -34,4 +34,4 @@ enhanceLoader(document.querySelector(".cp-loader")!);
 - The trio is the whole screen loading, before the app can draw. In a `.cp-gate` it sits centred over the app's name and one status line, which fades in after 1.5 seconds so a quick load shows only the shapes. Until the script runs, the three shapes turn in a wave.
 - A loader beside words is `aria-hidden="true"`, since the words say what is loading. A loader alone takes `role="progressbar"` and an `aria-label`.
 - A shape makes no move while the loader is hidden or while reduced motion is asked for, when the stylesheet pulses the whole loader instead.
-- Removing the loader from the page ends its moves. Enhance it again once it is back.
+- A loader that is off the page when its next move falls due stops and gets its steady loop back. Enhance it again once it is back.

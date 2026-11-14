@@ -1,4 +1,5 @@
 import { clearError, reportErrors, showError } from "@cplieger/ui/form";
+import { sparkle } from "@cplieger/ui/sparkle";
 import { toast } from "@cplieger/ui/toast";
 
 // The gallery's own behaviour for the cards that do not run on src/ yet, in plain DOM.
@@ -8,83 +9,8 @@ const reduced = () =>
   root.dataset.motion === "reduced" ||
   (root.dataset.motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-const coarse = () => root.dataset.pointer === "coarse";
-
-// Sparkles: a few stars leave the element's centre, spin and fade.
-function sparkle(el, count = 8, opts = {}) {
-  if (reduced()) return;
-  const r = el.getBoundingClientRect();
-  const cx = r.left + r.width / 2;
-  const cy = r.top + r.height / 2;
-  const pops = ["--pop-1", "--pop-2", "--pop-3", "--pop-4"];
-  // A fingertip covers about 1cm around the touch point and the hand sits
-  // below it, so on touch the stars start past the finger and fly up and to
-  // the sides, over 240 degrees from 150 (lower left) round to 30 (lower right).
-  const touch = coarse();
-  const from = touch ? (5 * Math.PI) / 6 : 0;
-  const arc = touch ? (4 * Math.PI) / 3 : 2 * Math.PI;
-  const reach = opts.reach ?? (touch ? 44 : 22);
-  const scale = opts.scale ?? 1;
-  for (let i = 0; i < count; i++) {
-    const s = document.createElement("span");
-    s.className = "sparkle";
-    s.style.left = `${cx}px`;
-    s.style.top = `${cy}px`;
-    s.style.setProperty("--sparkle", `var(${pops[i % pops.length]})`);
-    document.body.append(s);
-    const angle = from + ((i + 0.5 + (Math.random() - 0.5) * 0.6) / count) * arc;
-    const dist = reach + Math.random() * reach;
-    const size = ((touch ? 0.9 : 0.6) + Math.random() * 0.7) * scale;
-    s.animate(
-      [
-        { transform: "translate(0, 0) scale(0) rotate(0deg)", opacity: 1 },
-        {
-          transform: `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px) scale(${size}) rotate(180deg)`,
-          opacity: 1,
-          offset: 0.6,
-        },
-        {
-          transform: `translate(${Math.cos(angle) * dist * 1.2}px, ${Math.sin(angle) * dist * 1.2 + 6}px) scale(0) rotate(260deg)`,
-          opacity: 0,
-        },
-      ],
-      { duration: (opts.duration ?? 700) + Math.random() * 200, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-    ).finished.then(() => s.remove());
-  }
-}
-
-// The settings cog has six teeth, so a 60 degree notch lands it looking as
-// it started.
-for (const b of document.querySelectorAll(".cog-turn")) {
-  b.addEventListener("click", () => {
-    b.classList.remove("turning");
-    void b.offsetWidth;
-    b.classList.add("turning");
-  });
-  b.addEventListener("animationend", () => b.classList.remove("turning"));
-}
-
-// Five quick presses on a wordmark flip its mark: a rare surprise.
-for (const w of document.querySelectorAll("[data-five-press]")) {
-  const mark = w.querySelector(".cp-mark");
-  let clicks = [];
-  w.addEventListener("click", () => {
-    const now = performance.now();
-    clicks = clicks.filter((t) => now - t < 1500).concat(now);
-    if (clicks.length >= 5) {
-      clicks = [];
-      mark.classList.remove("flip");
-      void mark.offsetWidth;
-      mark.classList.add("flip");
-      sparkle(mark, 14);
-    }
-  });
-  mark.addEventListener("animationend", () => mark.classList.remove("flip"));
-}
-
 // Gallery behaviour: what the platform lacks, one small enhancer each, with
-// no dependency. The code above runs first and provides sparkle, reduced
-// and coarse.
+// no dependency.
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const el = (tag, attrs = {}, ...kids) => {
@@ -306,7 +232,7 @@ for (const flow of $$("[data-steps]")) {
     const at = Number(flow.dataset.current);
     if (e.target.closest("[data-next]")) {
       if (at === steps.length - 1) {
-        sparkle(e.target.closest("button"), 8);
+        sparkle(e.target.closest("button"));
         $(".label", e.target.closest("button")).textContent = "All set";
         return;
       }

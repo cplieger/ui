@@ -29,6 +29,16 @@ describe("turn", () => {
     expect(a?.effect?.getTiming().iterations).toBe(1);
   });
 
+  it("plays a part turn on a spring, as a cog's notch", () => {
+    const { button, icon } = refresh();
+    turn(button, { by: 1 / 6 });
+    const [a] = icon.getAnimations();
+    const keys = (a?.effect as KeyframeEffect).getKeyframes();
+    expect(parseFloat(String(keys.at(-1)?.["rotate"]))).toBeCloseTo(1 / 6);
+    expect(a?.effect?.getTiming().duration).toBe(600);
+    expect(String(a?.effect?.getTiming().easing)).toMatch(/^linear\(/);
+  });
+
   it("lets a turn already playing finish instead of starting another", () => {
     const { button, icon } = refresh();
     turn(button);

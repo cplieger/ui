@@ -8,28 +8,45 @@
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
+import { SPRING } from "../../foundations/motion/easing.js";
+
+export interface TurnOptions {
+  /** The share of a full turn, 1 by default. A part turn lands on a
+   *  spring: a settings cog with six teeth takes 1/6 and rests looking as
+   *  it started. */
+  readonly by?: number;
+}
 
 /** At most about 1.8 turns a second at its fastest. */
 const TURN: KeyframeAnimationOptions = { duration: 900, easing: "cubic-bezier(0.55, 0, 0.3, 1)" };
 const PULSE: KeyframeAnimationOptions = { duration: 2000 };
+const NOTCH: KeyframeAnimationOptions = { duration: 600, easing: SPRING };
 
 function icon(button: Element): HTMLElement | null {
   return button.querySelector<HTMLElement>(":scope > .cp-icon");
 }
 
-function play(target: HTMLElement, iterations: number): Animation {
-  return reducedMotion()
-    ? target.animate([{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }], { ...PULSE, iterations })
-    : target.animate([{ rotate: "0turn" }, { rotate: "1turn" }], { ...TURN, iterations });
+function play(target: HTMLElement, iterations: number, by = 1): Animation {
+  if (reducedMotion()) {
+    return target.animate([{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }], {
+      ...PULSE,
+      iterations,
+    });
+  }
+  return target.animate([{ rotate: "0turn" }, { rotate: `${String(by)}turn` }], {
+    ...(by < 1 ? NOTCH : TURN),
+    iterations,
+  });
 }
 
-/** Plays one turn of `button`'s icon. A turn already playing keeps going. */
-export function turn(button: Element): void {
+/** Plays one turn, or `by` of one, of `button`'s icon. A turn already
+ *  playing keeps going. */
+export function turn(button: Element, options: TurnOptions = {}): void {
   const target = icon(button);
   if (target === null || target.getAnimations().length > 0) {
     return;
   }
-  play(target, 1);
+  play(target, 1, options.by);
 }
 
 /**

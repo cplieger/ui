@@ -214,37 +214,6 @@
   }
 }
 
-/* The cog turns one tooth, 60 degrees, and rests at 0, which its six
- * teeth make the same drawing: a resting turn that is not a multiple of 90
- * degrees resamples the icon and blurs it on a 1x screen. */
-.cog-turn.turning .cp-icon {
-  animation: cog-tooth 600ms var(--ease-spring);
-}
-
-@keyframes cog-tooth {
-  from {
-    rotate: 0deg;
-  }
-
-  to {
-    rotate: 60deg;
-  }
-}
-
-/* Sparkles: small stars that leave a point, spin and fade. */
-
-.sparkle {
-  position: fixed;
-  inline-size: 1rem;
-  block-size: 1rem;
-  margin: -0.5rem 0 0 -0.5rem;
-  pointer-events: none;
-  z-index: 100;
-  background: var(--sparkle, var(--pop-1));
-  /* a four-point sparkle */
-  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
-}
-
 /* Done: the fill fades to green and a check pops in at its end. The check's
  * place is kept while it is hidden, so nothing moves when it appears. */
 
@@ -344,26 +313,6 @@
 
 .screen.is-full > .cp-gate > * {
   scale: 1.25;
-}
-
-/* A wordmark's mark flips after five quick presses. */
-
-[data-five-press] > .cp-mark {
-  display: inline-grid;
-}
-
-[data-five-press] > .cp-mark.flip {
-  animation: flip 900ms var(--ease-spring);
-}
-
-@keyframes flip {
-  from {
-    rotate: y 0deg;
-  }
-
-  to {
-    rotate: y 1turn;
-  }
 }
 
 /* Reduced motion: from the OS, or from the page's switch. */

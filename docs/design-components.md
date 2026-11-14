@@ -5,7 +5,7 @@ This page lists the classes in `@cplieger/ui/css/system`. [Design language](desi
 | Class | What it is |
 | --- | --- |
 | `.cp-app`, `.cp-header`, `.cp-rail`, `.cp-main`, `.cp-status` | the screen frame |
-| `.cp-wordmark`, `.cp-mark`, `.cp-hidden-narrow` | the app's name and mark, and a word the compact tier drops |
+| `.cp-wordmark`, `.cp-mark`, `.cp-hidden-narrow` | the app's name and mark, and a word the compact tier drops. [`./wordmark`](navigation/wordmark.md) flips the mark after five quick presses |
 | `.cp-nav`, `.cp-nav-item`, `.cp-nav-label` | destinations in the header, the current one filled and in a stronger weight, and a word hidden from sight below 60rem. Under 40rem the header's nav is a bar at the window's foot, each destination an icon over its word |
 | `.cp-header-status` | the header's status button, `data-state` of `"problem"`, `"offline"`, `"warning"`, `"working"` or `"ok"`, worst first. The stylesheet draws each state's glyph and tone. It holds the state's words and an optional `<span data-part="detail">`, such as a running check, and opens its panel, which [panel](overlays/panel.md) gives its focus. Say each change of state with [announce](feedback/announce.md), politely, in the state's words |
 | `.cp-status-panel` | the header status's panel, on a `.cp-popover[data-variant="panel"]`: an `<h2>` with the state's words over one `<section>` per fact, each a `<strong>` with its glyph and a sentence, divided edge to edge |
@@ -20,6 +20,7 @@ This page lists the classes in `@cplieger/ui/css/system`. [Design language](desi
 | `.cp-toggle` | a quiet icon button that is on or off: `data-tone` colours it while on, `data-motion` (`"drop"`, `"beat"` or `"turn"`) moves it on a change, and `data-kind="pin"`, `"favourite"` or `"theme"` is a preset of both, as [toggle](buttons/toggle.md) describes |
 | `.cp-overflow` | a toolbar of quiet small buttons that keeps to one line: the buttons that do not fit wait, in order, in its More menu, as [overflow](buttons/overflow.md) describes |
 | `.cp-roll` | words or a number that change by sliding, as [roll](core/roll.md) describes |
+| `.cp-sparkle` | a star [sparkle](core/sparkle.md) throws: four points in a harmony colour, fixed over the page and never in the way of a press |
 | `.cp-field`, `.cp-label`, `.cp-input`, `.cp-help`, `.cp-field-error` | a labelled field, its help and its error, with the danger border on `aria-invalid="true"` and `:user-invalid`, and the warning border on `data-tone="warning"` |
 | `.cp-form`, `.cp-input-row`, `.cp-input-wrap` | a column of fields at most 32rem wide, a field with a control beside it, and a field with a quiet control inside its end |
 | `.cp-checkbox`, `.cp-radio` | a native checkbox, which twirls into an accent circle as it checks and holds a dash while `:indeterminate`, and a native radio, whose dot springs in. A select-all box comes from [checkbox](forms/checkbox.md) |

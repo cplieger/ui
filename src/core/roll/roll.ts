@@ -7,17 +7,13 @@
  * @module
  */
 
+import { EASE_OUT, SPRING } from "../../foundations/motion/easing.js";
 import { reducedMotion } from "../lifetime/lifetime.js";
 
 export interface RollOptions {
   /** Roll down instead of up, as a number that shrinks does. Default false. */
   readonly down?: boolean;
 }
-
-/** The spring every word roll rides, as css/system's --cp-ease-spring. */
-const SPRING =
-  "linear(0, 0.052, 0.18, 0.347, 0.526, 0.694, 0.839, 0.954, 1.038, 1.091, 1.119, 1.126, 1.119, 1.103, 1.081, 1.059, 1.038, 1.019, 1.005, 0.995, 0.988, 0.985, 0.984, 0.985, 0.987, 0.99, 0.993, 0.995, 0.998, 0.999, 1.001, 1.002, 1)";
-const EASE_OUT = "cubic-bezier(0.2, 0, 0, 1)";
 
 /** The line on show: the window's last child, made from its text if bare. */
 function current(host: HTMLElement): HTMLElement {

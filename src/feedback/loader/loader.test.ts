@@ -143,10 +143,15 @@ describe("enhanceLoader", () => {
       a.finish();
     }
     el.remove();
-    await new Promise((r) => setTimeout(r, 150));
+    // Past the single loader's longest rest (330 ms), so its next move
+    // falls due while it is off the page.
+    await new Promise((r) => setTimeout(r, 500));
     host.append(el);
+    expect(el.hasAttribute("data-cp-random")).toBe(false);
     await new Promise((r) => setTimeout(r, 900));
     expect(scripted(el)).toEqual([]);
+    enhanceLoader(el);
+    await expect.poll(() => scripted(el).length).toBe(3);
   });
 
   it("gives the loader its loop back when the signal aborts", async () => {

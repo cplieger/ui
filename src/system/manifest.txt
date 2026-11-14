@@ -111,4 +111,5 @@ buttons/filter-chip/filter-chip.css
 navigation/account/account.css
 core/roll/roll.css
 core/pill/pill.css
+core/sparkle/sparkle.css
 foundations/icons/icons.css

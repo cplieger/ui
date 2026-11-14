@@ -61,6 +61,7 @@ const PURE = [
   "/select-panel",
   "/share-bar",
   "/skeleton",
+  "/sparkle",
   "/sparkline",
   "/state-history",
   "/stepper",
@@ -74,6 +75,7 @@ const PURE = [
   "/tooltip",
   "/turn",
   "/view-transition",
+  "/wordmark",
 ];
 
 type Bundle = (entry: string) => Promise<string>;

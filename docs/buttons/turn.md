@@ -12,5 +12,5 @@ button.addEventListener("click", () => {
 });
 ```
 
-- `turn(button)` plays one turn of the button's `.cp-icon`. A turn already playing keeps going.
+- `turn(button, { by })` plays one turn of the button's `.cp-icon`. A turn already playing keeps going. `by` is the share of a full turn, 1 by default; a part turn lands on a spring. A settings cog with six teeth takes `{ by: 1 / 6 }` and rests looking as it started.
 - `turnWhile(button, work)` turns the icon and marks the button `aria-busy="true"` until `work` settles, then resolves or rejects as `work` does.

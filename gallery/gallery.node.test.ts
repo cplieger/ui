@@ -227,6 +227,57 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("flips the header card's mark on five presses and turns its cog one tooth", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/navigation.html`);
+    const header = tab.locator(".card", { hasText: "Skip to the content" }).first();
+    const wordmark = header.locator(".cp-wordmark");
+    // The flip and the stars end within a second, so record them as they start.
+    await wordmark.evaluate((w) => {
+      const seen = { stars: 0, to: "" };
+      Object.assign(window, { seen });
+      new MutationObserver((records) => {
+        for (const r of records) {
+          for (const n of r.addedNodes) {
+            if (n instanceof HTMLElement && n.classList.contains("cp-sparkle")) {
+              seen.stars++;
+            }
+          }
+        }
+      }).observe(document.body, { childList: true });
+      w.addEventListener("click", () => {
+        const effect = w.querySelector(".cp-mark")?.getAnimations()[0]?.effect;
+        seen.to ||= String(
+          (effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)?.["rotate"] ?? "",
+        );
+      });
+    });
+    // In one task, so the five presses fall within 1.5 seconds under any load.
+    await wordmark.evaluate((w) => {
+      for (let i = 0; i < 5; i++) {
+        (w as HTMLElement).click();
+      }
+    });
+    const flip = await tab.evaluate(
+      () => (window as unknown as { seen: { stars: number; to: string } }).seen,
+    );
+    const settings = header.getByRole("button", { name: "Settings" });
+    await settings.evaluate((b) => {
+      b.addEventListener("click", () => {
+        const effect = b.querySelector(".cp-icon")?.getAnimations()[0]?.effect;
+        const to = (effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)?.["rotate"];
+        b.dataset["seen"] = String(parseFloat(String(to)) * 6);
+      });
+    });
+    await settings.click();
+    const cog = Number(await settings.getAttribute("data-seen"));
+    await tab.close();
+    expect({ flip, cog: Math.round(cog) }).toEqual({
+      flip: { stars: 14, to: "y 1turn" },
+      cog: 1,
+    });
+  }, 60_000);
+
   it("marks a card Mockup while it holds a class the gallery's stylesheet draws", async () => {
     const tab = await (browser as Browser).newPage();
     const errors: string[] = [];
