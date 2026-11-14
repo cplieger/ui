@@ -251,14 +251,6 @@
 /* A loader for work of unknown length, at about the size of a 24px icon, so
  * it sits beside words or alone in a panel. */
 
-.inline-load {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cp-space-2);
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-sm);
-}
-
 .loader {
   position: relative;
   display: inline-grid;
@@ -344,83 +336,14 @@
   border-radius: 0;
 }
 
-.screen.is-full .boot {
+/* The gate fills the preview's box, which stands in for the window. */
+.screen > .cp-gate {
+  inline-size: 100%;
+  min-block-size: 100%;
+}
+
+.screen.is-full > .cp-gate > * {
   scale: 1.25;
-}
-
-.boot {
-  display: grid;
-  justify-items: center;
-  gap: var(--cp-space-3);
-  color: var(--cp-ink);
-  font-size: var(--cp-text-md);
-}
-
-/* The status waits, so a load that ends quickly shows only the shape. */
-.boot-status {
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-sm);
-  animation: status-in 400ms var(--cp-ease-out) 1.5s backwards;
-}
-
-@keyframes status-in {
-  from {
-    opacity: 0;
-    translate: 0 0.25rem;
-  }
-}
-
-/* The quarter turn every twirl here shares: a square turns 90 degrees,
- * rounding into a circle halfway and back into a square at the end. Each
- * shape spends the rest of its cycle still. */
-@keyframes twirl-quarter {
-  0% {
-    rotate: 0deg;
-    border-radius: 30%;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
-  }
-
-  12.5% {
-    border-radius: 50%;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1.2);
-  }
-
-  25%,
-  100% {
-    rotate: 90deg;
-    border-radius: 30%;
-  }
-}
-
-/* B. Three twirls in a wave, a beat apart. The negative delays shift each
- * one's phase, so none waits parked before its first turn. */
-.boot-trio {
-  display: inline-flex;
-  gap: 0.75rem;
-}
-
-.boot-trio > span {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-  border-radius: 30%;
-  background: var(--pop-1);
-  animation: twirl-quarter 1.6s infinite;
-}
-
-.boot-trio > span:nth-child(2) {
-  background: var(--pop-2);
-  animation-delay: -1.4s;
-}
-
-.boot-trio > span:nth-child(3) {
-  background: var(--pop-3);
-  animation-delay: -1.2s;
-}
-
-/* Random: gallery.js plays every move once it loads, and the plain wave,
- * or the single loader's colour twirl, runs until then. */
-:is(.boot-random, .load-twirl).is-random > span {
-  animation: none;
 }
 
 /* A wordmark's mark flips after five quick presses. */
@@ -443,46 +366,6 @@
   }
 }
 
-/* Empty state that floats: a Lucide drawing at the hero size drifts up and
- * down over a soft shadow that shrinks as it rises. */
-
-.float {
-  display: grid;
-  justify-items: center;
-  gap: 0.375rem;
-}
-
-.float .cp-icon {
-  --cp-icon-size: 3rem;
-
-  color: var(--cp-accent);
-  animation: float 2.8s ease-in-out infinite alternate;
-}
-
-.float::after {
-  content: "";
-  inline-size: 2.25rem;
-  block-size: 0.375rem;
-  border-radius: 50%;
-  background: oklch(from var(--cp-neutral-12) l c h / 14%);
-  animation: float-shadow 3.2s ease-in-out infinite alternate;
-}
-
-/* Seven 1px steps: a drawing at a fractional offset is resampled and blurs
- * on a 1x screen, so it moves only in whole pixels. */
-@keyframes float {
-  to {
-    translate: 0 -7px;
-  }
-}
-
-@keyframes float-shadow {
-  to {
-    scale: 0.7;
-    opacity: 0.6;
-  }
-}
-
 /* Reduced motion: from the OS, or from the page's switch. */
 
 @media (prefers-reduced-motion: reduce) {
@@ -496,7 +379,7 @@
   }
 
   /* a loader still has to read as busy, so it pulses slowly instead */
-  :root:not([data-motion="full"]) :is(.loader, .boot-shape) {
+  :root:not([data-motion="full"]) .loader {
     animation: loop-pulse 2s ease-in-out infinite !important;
   }
 }
@@ -514,7 +397,7 @@
   transform: none;
 }
 
-:root[data-motion="reduced"] :is(.loader, .boot-shape) {
+:root[data-motion="reduced"] .loader {
   animation: loop-pulse 2s ease-in-out infinite !important;
 }
 
@@ -1195,7 +1078,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
   cursor: default;
 }
 
-
 /* Foundations page */
 
 .g-ladders {
@@ -1561,7 +1443,6 @@ html:has(.g-header) {
 
 /* ===== Layouts and the rest of the scope ===== */
 
-
 /* Avatars and covers take their harmony colour from an attribute. */
 [data-h="1"] {
   --av: var(--cp-harmony-1);
@@ -1596,7 +1477,6 @@ html:has(.g-header) {
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-control);
 }
-
 
 /* The item hero: an alternative title in its own language, link chips. */
 .g-alt-title {

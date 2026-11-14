@@ -1,0 +1,175 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cdp, server } from "vitest/browser";
+
+import { enhanceLoader } from "./loader.js";
+
+let sheet: HTMLLinkElement;
+
+beforeEach(async () => {
+  sheet = document.createElement("link");
+  sheet.rel = "stylesheet";
+  sheet.href = new URL("../../../css/system.css", import.meta.url).href;
+  const loaded = new Promise((resolve) => sheet.addEventListener("load", resolve, { once: true }));
+  document.head.append(sheet);
+  await loaded;
+  document.documentElement.classList.add("cp");
+  // Every pick takes the first choice: no wait, the first move, the first
+  // other colour.
+  vi.spyOn(Math, "random").mockReturnValue(0);
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  if (server.browser === "chromium") {
+    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+  }
+  sheet.remove();
+  document.documentElement.classList.remove("cp");
+  document.body.replaceChildren();
+});
+
+function loader(markup: string): HTMLElement {
+  const host = document.createElement("div");
+  // Static test markup, never caller text.
+  host.setHTMLUnsafe(markup);
+  document.body.append(host);
+  return host.firstElementChild as HTMLElement;
+}
+
+const single = '<span class="cp-loader" aria-hidden="true"><span></span></span>';
+const trio =
+  '<span class="cp-loader" data-variant="trio" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span>';
+
+const scripted = (el: Element): Animation[] =>
+  el.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSAnimation));
+
+const properties = (a: Animation): string[] => {
+  const keys = (a.effect as KeyframeEffect).getKeyframes();
+  return [...new Set(keys.flatMap((k) => Object.keys(k)))].filter(
+    (p) => !["offset", "computedOffset", "easing", "composite"].includes(p),
+  );
+};
+
+describe("enhanceLoader", () => {
+  it("stops the stylesheet's loop and moves the shape on the compositor", async () => {
+    const el = loader(single);
+    expect(el.getAnimations({ subtree: true }).length).toBeGreaterThan(0);
+    enhanceLoader(el);
+    expect(el.hasAttribute("data-cp-random")).toBe(true);
+    expect(el.getAnimations({ subtree: true }).filter((a) => a instanceof CSSAnimation)).toEqual(
+      [],
+    );
+    await expect.poll(() => scripted(el).length).toBe(3);
+    const allowed = ["rotate", "translate", "scale", "transform", "opacity"];
+    for (const a of scripted(el)) {
+      expect(allowed).toEqual(expect.arrayContaining(properties(a)));
+    }
+    const pseudos = scripted(el).map((a) => (a.effect as KeyframeEffect).pseudoElement);
+    expect(pseudos).toEqual([null, "::before", "::after"]);
+  });
+
+  it("changes colour through the move and rests in the new one", async () => {
+    const el = loader(single);
+    const shape = el.firstElementChild as HTMLElement;
+    enhanceLoader(el);
+    await expect.poll(() => scripted(el).length).toBe(3);
+    expect([
+      shape.style.getPropertyValue("--cp-loader-from"),
+      shape.style.getPropertyValue("--cp-loader-to"),
+    ]).toEqual(["var(--cp-harmony-2)", "var(--cp-harmony-3)"]);
+    for (const a of scripted(el)) {
+      a.finish();
+    }
+    await expect.poll(() => scripted(el).length).toBe(0);
+    expect([
+      shape.style.getPropertyValue("--cp-loader-from"),
+      shape.style.getPropertyValue("--cp-loader-to"),
+    ]).toEqual(["var(--cp-harmony-3)", "var(--cp-harmony-3)"]);
+    // At rest the square the move left behind shows, in the new colour.
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--cp-harmony-3)";
+    document.body.append(probe);
+    const before = getComputedStyle(shape, "::before");
+    expect([before.opacity, before.backgroundColor]).toEqual([
+      "1",
+      getComputedStyle(probe).backgroundColor,
+    ]);
+    expect(getComputedStyle(shape, "::after").opacity).toBe("0");
+  });
+
+  it("starts the trio's shapes in harmony 2, 3 and 1 and moves each", async () => {
+    const el = loader(trio);
+    enhanceLoader(el);
+    const shapes = [...el.children] as HTMLElement[];
+    expect(shapes.map((s) => s.style.getPropertyValue("--cp-loader-from"))).toEqual([
+      "var(--cp-harmony-2)",
+      "var(--cp-harmony-3)",
+      "var(--cp-harmony-1)",
+    ]);
+    await expect.poll(() => shapes.map((s) => scripted(s).length)).toEqual([3, 3, 3]);
+  });
+
+  it("makes no move while the loader is hidden", async () => {
+    const el = loader(single);
+    const host = el.parentElement as HTMLElement;
+    host.hidden = true;
+    enhanceLoader(el);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(scripted(el)).toEqual([]);
+    host.hidden = false;
+    await expect.poll(() => scripted(el).length, { timeout: 1500 }).toBe(3);
+  });
+
+  it.runIf(server.browser === "chromium")(
+    "makes no move while reduced motion pulses it",
+    async () => {
+      await cdp().send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      const el = loader(single);
+      enhanceLoader(el);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(scripted(el)).toEqual([]);
+      expect(getComputedStyle(el).animationName).toBe("cp-loader-pulse");
+    },
+  );
+
+  it("ends its moves once the loader leaves the page", async () => {
+    const el = loader(single);
+    const host = el.parentElement as HTMLElement;
+    enhanceLoader(el);
+    await expect.poll(() => scripted(el).length).toBe(3);
+    for (const a of scripted(el)) {
+      a.finish();
+    }
+    el.remove();
+    await new Promise((r) => setTimeout(r, 150));
+    host.append(el);
+    await new Promise((r) => setTimeout(r, 900));
+    expect(scripted(el)).toEqual([]);
+  });
+
+  it("gives the loader its loop back when the signal aborts", async () => {
+    const el = loader(single);
+    const shape = el.firstElementChild as HTMLElement;
+    const stop = new AbortController();
+    enhanceLoader(el, { signal: stop.signal });
+    await expect.poll(() => scripted(el).length).toBe(3);
+    stop.abort();
+    expect(scripted(el)).toEqual([]);
+    expect(el.hasAttribute("data-cp-random")).toBe(false);
+    expect(shape.style.getPropertyValue("--cp-loader-from")).toBe("");
+    expect(getComputedStyle(shape).animationName).toBe("cp-twirl-loop");
+    await new Promise((r) => setTimeout(r, 900));
+    expect(scripted(el)).toEqual([]);
+  });
+
+  it("does nothing for a signal already aborted, or a second time", async () => {
+    const el = loader(single);
+    enhanceLoader(el, { signal: AbortSignal.abort() });
+    expect(el.hasAttribute("data-cp-random")).toBe(false);
+    enhanceLoader(el);
+    enhanceLoader(el);
+    await expect.poll(() => scripted(el).length).toBe(3);
+  });
+});

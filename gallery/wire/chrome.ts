@@ -122,7 +122,7 @@ for (const button of all<HTMLButtonElement>("[data-full]")) {
   };
   button.addEventListener("click", () => {
     screen.classList.add("is-full");
-    const status = screen.querySelector(".boot-status");
+    const status = screen.querySelector('[role="status"]');
     status?.replaceWith(status.cloneNode(true));
     screen.focus();
   });

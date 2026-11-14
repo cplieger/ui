@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { cdp, server } from "vitest/browser";
 
 import { build, contrast, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 
@@ -70,4 +71,52 @@ describe("empty", () => {
       "24px",
     ]);
   });
+});
+
+describe("empty state's floating glyph", () => {
+  const FLOAT =
+    '<div class="cp-empty"><span class="cp-float" aria-hidden="true"><span class="cp-icon" data-cp-icon="package-open"></span></span><strong>No series yet</strong></div>';
+
+  it("draws the glyph at 48px in the accent over a centred shadow", () => {
+    const art = q(build(FLOAT), ".cp-float");
+    const glyph = getComputedStyle(q(art, ".cp-icon"));
+    expect([glyph.width, glyph.color]).toEqual(["48px", resolved("var(--cp-accent-9)")]);
+    const shadow = getComputedStyle(art, "::after");
+    expect([shadow.width, shadow.height, shadow.borderTopLeftRadius]).toEqual([
+      "36px",
+      "6px",
+      "50%",
+    ]);
+    const box = art.getBoundingClientRect();
+    expect(box.width).toBe(48);
+  });
+
+  it("rises and settles once in under 5 seconds, on the compositor, then rests", () => {
+    const art = q(build(FLOAT), ".cp-float");
+    const runs = art.getAnimations({ subtree: true }) as CSSAnimation[];
+    expect(runs.map((a) => a.animationName).sort()).toEqual(["cp-float", "cp-float-shadow"]);
+    for (const a of runs) {
+      const t = a.effect?.getComputedTiming();
+      expect(t?.endTime).toBeLessThanOrEqual(5000);
+      expect(t?.iterations).toBe(2);
+      a.finish();
+    }
+    const glyph = q(art, ".cp-icon");
+    expect(getComputedStyle(glyph).translate).toBe("none");
+    expect(getComputedStyle(art, "::after").scale).toBe("none");
+  });
+
+  it.runIf(server.browser === "chromium")("stands still under reduced motion", async () => {
+    await cdp().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
+    const art = q(build(FLOAT), ".cp-float");
+    expect(art.getAnimations({ subtree: true })).toEqual([]);
+  });
+});
+
+afterEach(async () => {
+  if (server.browser === "chromium") {
+    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+  }
 });

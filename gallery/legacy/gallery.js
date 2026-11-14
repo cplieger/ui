@@ -4,17 +4,6 @@ import { toast } from "@cplieger/ui/toast";
 // The gallery's own behaviour for the cards that do not run on src/ yet, in plain DOM.
 const root = document.documentElement;
 
-// A spin that runs on the compositor can come back frozen after the tab was
-// hidden, until a repaint (a hover) jumps it to its current angle. Re-seating
-// each endless animation's clock on return rebuilds it where it should be.
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") return;
-  for (const a of document.getAnimations()) {
-    if (a.playState !== "running" || a.effect?.getComputedTiming().iterations !== Infinity) continue;
-    const t = a.currentTime;
-    a.currentTime = t;
-  }
-});
 const reduced = () =>
   root.dataset.motion === "reduced" ||
   (root.dataset.motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -92,128 +81,6 @@ for (const w of document.querySelectorAll("[data-five-press]")) {
   });
   mark.addEventListener("animationend", () => mark.classList.remove("flip"));
 }
-
-// Random loading: each shape picks its next move, sometimes a new colour,
-// plays it, rests a random beat and picks again. Every move keeps the twirl's
-// square-to-circle turn. The square looks the same at every quarter turn, so
-// each move ends at 0deg and starts where its turn requires, and a squash on
-// landing always squashes downward. A new colour passes through the hue
-// halfway between, round the wheel, so it never greys out on the way.
-// The surprise colours as [lightness %, chroma, hue] numbers, read from the
-// stylesheet's --pop-1 to --pop-4 at each move, so a change of scheme or of
-// the accent's hue reaches the next move. A probe resolves each to oklch.
-const probe = document.createElement("span");
-probe.hidden = true;
-document.body.append(probe);
-const palette = () =>
-  [1, 2, 3, 4].map((n) => {
-    probe.style.color = `var(--pop-${n})`;
-    const m = /oklch\(([\d.]+)%? ([\d.]+) ([\d.]+)/.exec(getComputedStyle(probe).color);
-    if (!m) return [70, 0.15, 0];
-    const l = Number(m[1]);
-    return [l <= 1 ? l * 100 : l, Number(m[2]), Number(m[3])];
-  });
-const colourOf = ([l, c, h]) => `oklch(${l}% ${c} ${((h % 360) + 360) % 360})`;
-const same = (x, y) => x.every((v, i) => Math.abs(v - y[i]) < 0.01);
-const midway = (x, y) => {
-  const d = ((((y[2] - x[2]) % 360) + 540) % 360) - 180;
-  return [(x[0] + y[0]) / 2, (x[1] + y[1]) / 2, x[2] + d / 2];
-};
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const between = (lo, hi) => lo + Math.random() * (hi - lo);
-const SPRING = "cubic-bezier(0.6, 0, 0.3, 1.2)";
-const turn = (from) => ({
-  frames: [{ rotate: `${from}deg`, borderRadius: "30%" }, { borderRadius: "50%", offset: 0.5 }, { rotate: "0deg", borderRadius: "30%" }],
-  ms: Math.abs(from) >= 180 ? 760 : 540,
-  easing: SPRING,
-});
-// A hop rises `share` of the shape's size; a squash to 80% height lifts the base by a tenth of
-// the shape, so the squash frame moves it down as much to keep it grounded.
-const hop = (from, share, size) => ({
-  frames: [
-    { rotate: `${from}deg`, translate: "0 0", scale: "1", borderRadius: "30%", easing: "cubic-bezier(0.2, 0.6, 0.4, 1)" },
-    { rotate: `${from / 2}deg`, translate: `0 -${share * size}px`, scale: "0.94 1.06", borderRadius: "50%", offset: 0.42, easing: "cubic-bezier(0.6, 0, 0.8, 0.4)" },
-    { rotate: "0deg", translate: `0 ${size / 10}px`, scale: "1.2 0.8", borderRadius: "30%", offset: 0.74, easing: "cubic-bezier(0.3, 0, 0.3, 1.4)" },
-    { rotate: "0deg", translate: "0 0", scale: "1", borderRadius: "30%" },
-  ],
-  ms: 640 + share * 300,
-  // each segment above carries its own curve: up slowing, down speeding, and
-  // a spring out of the squash
-  easing: "linear",
-});
-// hop: the range of a hop's height as a share of the shape's size
-const movesFor = (size, [lo, hi]) => [
-  () => turn(-90),
-  () => turn(90),
-  () => turn(-180),
-  () => ({
-    frames: [{ rotate: "-360deg", borderRadius: "30%" }, { borderRadius: "50%", offset: 0.2 }, { borderRadius: "50%", offset: 0.8 }, { rotate: "0deg", borderRadius: "30%" }],
-    ms: 1000,
-    easing: "cubic-bezier(0.55, 0, 0.3, 1.1)",
-  }),
-  () => hop(0, between(lo, hi), size),
-  () => hop(0, between(lo, hi), size),
-  () => hop(-90, between(lo + 0.1, hi + 0.1), size),
-  () => ({
-    frames: [{ scale: "1", borderRadius: "30%" }, { scale: "1.28", borderRadius: "50%", offset: 0.4 }, { scale: "0.94", borderRadius: "36%", offset: 0.75 }, { scale: "1", borderRadius: "30%" }],
-    ms: 620,
-    easing: "ease-in-out",
-  }),
-];
-// Every move plays at 1.15 times its listed length, and a shape rests 0.22
-// to 1s between moves.
-const PACE = 1.15;
-// Bumped when the surprise colours change, so each loader takes its own
-// colour from the new set at its next move.
-let paletteVersion = 0;
-function twirlAtRandom(shape, slot, hopRange, rest = [220, 1000]) {
-  let colour = palette()[slot];
-  let seen = paletteVersion;
-  shape.style.backgroundColor = colourOf(colour);
-  const step = () => {
-    // a hidden loader has no size to hop by and nobody watching it
-    const size = shape.offsetHeight;
-    if (reduced() || size === 0) {
-      setTimeout(step, 600);
-      return;
-    }
-    const move = pick(movesFor(size, hopRange))();
-    const set = palette();
-    const others = set.filter((h) => !same(h, colour));
-    let next = Math.random() < 0.4 && others.length > 0 ? pick(others) : colour;
-    if (seen !== paletteVersion) {
-      seen = paletteVersion;
-      next = set[slot];
-    }
-    const frames = move.frames.map((f) => ({ ...f }));
-    frames[0].backgroundColor = colourOf(colour);
-    frames.at(-1).backgroundColor = colourOf(next);
-    // Every move has a middle frame with an offset; the midway colour sits
-    // just before it at the same offset, which keeps the offsets in order.
-    if (!same(next, colour)) frames.splice(1, 0, { backgroundColor: colourOf(midway(colour, next)), offset: frames[1].offset });
-    shape.animate(frames, { duration: move.ms * PACE * between(0.9, 1.15), easing: move.easing }).finished.then(() => {
-      colour = next;
-      shape.style.backgroundColor = colourOf(colour);
-      setTimeout(step, between(...rest));
-    });
-  };
-  setTimeout(step, between(0, 700));
-}
-// The trio hops up to about three quarters of its size; the single loader,
-// which sits beside words, hops lower.
-for (const trio of document.querySelectorAll(".boot-random")) {
-  trio.classList.add("is-random");
-  [...trio.children].forEach((shape, n) => twirlAtRandom(shape, n, [0.45, 0.72]));
-}
-for (const one of document.querySelectorAll(".load-twirl")) {
-  one.classList.add("is-random");
-  // Alone, it rests a third as long, so it moves as often as the trio does.
-  twirlAtRandom(one.firstElementChild, Math.floor(Math.random() * 4), [0.3, 0.5], [70, 330]);
-}
-
-// The page controls are wire/chrome.ts's; a change of hue or scheme hands
-// each loader its own colour from the new set at its next move.
-document.querySelector(".controls")?.addEventListener("input", () => paletteVersion++);
 
 // Gallery behaviour: what the platform lacks, one small enhancer each, with
 // no dependency. The code above runs first and provides sparkle, reduced
@@ -307,7 +174,6 @@ for (const s of $$("input[name='g-accent']")) {
     root.style.setProperty("--cp-accent-h", s.value);
     const hue = $(".controls [name='hue']");
     if (hue) hue.value = s.value;
-    paletteVersion++;
   });
 }
 

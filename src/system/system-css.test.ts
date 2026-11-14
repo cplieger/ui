@@ -3393,6 +3393,165 @@ describe("css/system.css feedback and steps", () => {
       "cp-twirl-loop",
     );
   });
+
+  it("shows harmony 2, 3, 1 and 4 in turn, a square, a circle, a square and a circle", () => {
+    theme("light");
+    const el = build('<span class="cp-loader" aria-hidden="true"><span></span></span>');
+    const loader = el.firstElementChild as HTMLElement;
+    const shape = loader.firstElementChild as HTMLElement;
+    // Top to bottom, the way they paint.
+    const layers: [Element, string][] = [
+      [shape, "::after"],
+      [shape, "::before"],
+      [loader, "::after"],
+      [loader, "::before"],
+    ];
+    const animations = loader.getAnimations({ subtree: true });
+    expect(animations.length).toBe(4);
+    const seen = [0, 1, 2, 3].map((quarter) => {
+      for (const a of animations) {
+        a.pause();
+        a.currentTime = quarter * 600;
+      }
+      const top = layers.find(([e, p]) => Number(getComputedStyle(e, p).opacity) > 0.999);
+      const style = top === undefined ? null : getComputedStyle(top[0], top[1]);
+      return [style?.backgroundColor, style?.borderTopLeftRadius, getComputedStyle(shape).rotate];
+    });
+    const harmony = (n: number) => {
+      const probe = host("");
+      probe.style.backgroundColor = `var(--cp-harmony-${String(n)})`;
+      return getComputedStyle(probe).backgroundColor;
+    };
+    expect(seen).toEqual([
+      [harmony(2), "30%", "0deg"],
+      [harmony(3), "50%", "90deg"],
+      [harmony(1), "30%", "180deg"],
+      [harmony(4), "50%", "270deg"],
+    ]);
+  });
+
+  it("centres a whole screen loading's three shapes over the name, its status line waiting 1.5s", () => {
+    theme("light");
+    const el = build(
+      '<main class="cp-gate"><span class="cp-loader" data-variant="trio" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span><strong>Release tracker</strong><p role="status">Connecting to Sonarr…</p></main>',
+    );
+    const gate = el.firstElementChild as HTMLElement;
+    const trio = gate.querySelector(".cp-loader") as HTMLElement;
+    const status = gate.querySelector("p") as HTMLElement;
+    const mid = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    };
+    const shapes = [...trio.children].map((s) => s.getBoundingClientRect());
+    expect(shapes.map((r) => [r.width, Math.round(r.top)])).toEqual(
+      shapes.map(() => [20, Math.round(shapes[0]?.top ?? 0)]),
+    );
+    expect((shapes[1]?.left ?? 0) - (shapes[0]?.right ?? 0)).toBe(12);
+    expect(mid(trio)[0]).toBeCloseTo(mid(gate)[0] ?? 0, 0);
+    // The status line waits 4px low until it rises in.
+    for (const a of status.getAnimations()) {
+      a.finish();
+    }
+    const box = gate.getBoundingClientRect();
+    const [top, bottom] = [trio.getBoundingClientRect().top, status.getBoundingClientRect().bottom];
+    expect(top - box.top).toBeCloseTo(box.bottom - bottom, 0);
+    const words = getComputedStyle(status);
+    expect([words.animationName, words.animationDelay, words.fontSize, words.color]).toEqual([
+      "cp-loader-status",
+      "1.5s",
+      getComputedStyle(host("", { style: "font-size: var(--cp-text-sm)" })).fontSize,
+      getComputedStyle(host("", { style: "color: var(--cp-ink-muted)" })).color,
+    ]);
+    expect(
+      trio.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName),
+    ).toEqual([
+      "cp-twirl-quarter",
+      "cp-twirl-round",
+      "cp-twirl-quarter",
+      "cp-twirl-round",
+      "cp-twirl-quarter",
+      "cp-twirl-round",
+    ]);
+  });
+
+  it.runIf(emulates)("pulses the whole loader under reduced motion, its layers still", async () => {
+    theme("light");
+    await media("prefers-reduced-motion", "reduce");
+    const el = build(
+      '<span class="cp-loader" aria-hidden="true"><span></span></span><span class="cp-loader" data-variant="trio"><span></span><span></span><span></span></span>',
+    );
+    for (const loader of el.querySelectorAll<HTMLElement>(".cp-loader")) {
+      expect(getComputedStyle(loader).animationName).toBe("cp-loader-pulse");
+      expect(
+        loader.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName),
+      ).toEqual(["cp-loader-pulse"]);
+    }
+  });
+
+  // An endless animation of a painted property re-runs style and paint every
+  // frame it shows; these five run on the compositor.
+  it("animates only compositor properties in an endless animation", () => {
+    const allowed = new Set(["transform", "opacity", "translate", "rotate", "scale"]);
+    const keyframes = new Map<string, CSSKeyframesRule[]>();
+    const uses: string[][] = [];
+    // A shorthand holding a var() leaves its longhands empty in the CSSOM, so
+    // each animation is read from the shorthand's words, split at top-level commas.
+    const animations = (style: CSSStyleDeclaration): string[][] => {
+      if (style.animationName !== "") {
+        const counts = style.animationIterationCount.split(",").map((n) => n.trim());
+        return style.animationName
+          .split(",")
+          .map((n, i) => [n.trim(), counts[i % counts.length] ?? ""]);
+      }
+      const parts: string[] = [];
+      let depth = 0;
+      let word = "";
+      for (const c of style.getPropertyValue("animation")) {
+        depth += c === "(" ? 1 : c === ")" ? -1 : 0;
+        if (c === "," && depth === 0) {
+          parts.push(word);
+          word = "";
+        } else {
+          word += c;
+        }
+      }
+      return [...parts, word].map((p) => p.trim().split(/\s+/));
+    };
+    const walk = (rules: CSSRuleList): void => {
+      for (const rule of rules) {
+        if (rule instanceof CSSKeyframesRule) {
+          keyframes.set(rule.name, [...(keyframes.get(rule.name) ?? []), rule]);
+          continue;
+        }
+        if (rule instanceof CSSStyleRule) {
+          uses.push(...animations(rule.style).filter((words) => words.includes("infinite")));
+        }
+        if ("cssRules" in rule) {
+          walk(rule.cssRules as CSSRuleList);
+        }
+      }
+    };
+    walk((sheet.sheet as CSSStyleSheet).cssRules);
+    const endless = new Set(uses.flat().filter((word) => keyframes.has(word)));
+    expect([...endless]).toEqual(
+      expect.arrayContaining(["cp-spin", "cp-skeleton", "cp-twirl-loop", "cp-loader-pulse"]),
+    );
+    const painted: string[] = [];
+    for (const name of endless) {
+      expect(keyframes.has(name), name).toBe(true);
+      for (const rule of keyframes.get(name) ?? []) {
+        for (const frame of rule.cssRules) {
+          const style = (frame as CSSKeyframeRule).style;
+          for (const property of style) {
+            if (!allowed.has(property) && property !== "animation-timing-function") {
+              painted.push(`${name} ${(frame as CSSKeyframeRule).keyText} ${property}`);
+            }
+          }
+        }
+      }
+    }
+    expect(painted).toEqual([]);
+  });
 });
 
 describe("css/system.css lists, feeds and counts", () => {

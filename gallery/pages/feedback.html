@@ -114,22 +114,24 @@
         </div>
         <footer>The bar is a native progress, so the page sets its value and nothing else. With the last step it turns green and its check pops in.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>An unknown amount</h2>
         <div class="stage">
-          <span class="variant"><span class="loader load-twirl" role="progressbar" aria-label="Loading"><span></span></span>Alone</span>
-          <span class="variant"><span class="inline-load"><span class="loader load-twirl" role="progressbar" aria-label="Loading"><span></span></span>Checking 412 entries…</span>Beside words</span>
+          <span class="variant"><span class="cp-loader" role="progressbar" aria-label="Loading"><span></span></span>Steady</span>
+          <span class="variant"><span class="cp-loader" role="progressbar" aria-label="Loading" data-random><span></span></span>Alone</span>
+          <span class="variant"><span class="cp-inline-load"><span class="cp-loader" aria-hidden="true" data-random><span></span></span>Checking 412 entries…</span>Beside words</span>
         </div>
+        <footer>The steady loop turns a quarter at a time through the harmony colours. With <code>enhanceLoader()</code> each move is picked at random. Every change is a turn, a move or a fade, which the compositor draws without repainting the page.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>A whole screen loading</h2>
         <div class="screens">
           <div class="variant">
           <div class="screen" tabindex="-1">
-            <div class="boot">
-              <span class="boot-shape boot-trio boot-random" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span>
+            <div class="cp-gate">
+              <span class="cp-loader" data-variant="trio" role="progressbar" aria-label="Loading" data-random><span></span><span></span><span></span></span>
               <strong>Release tracker</strong>
-              <span class="boot-status">Connecting to Sonarr…</span>
+              <p role="status">Connecting to Sonarr…</p>
             </div>
           </div>
           <button class="cp-button" data-size="sm" type="button" data-full>View full screen</button>
@@ -152,14 +154,14 @@
   <section class="g-section" id="empty">
     <h2>Empty and error</h2>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>Empty</h2>
-        <div class="cp-empty"><span class="float" aria-hidden="true"><span class="cp-icon" data-cp-icon="package-open"></span></span><strong>No series yet</strong><span>Connect Sonarr to fill the library.</span><button class="cp-button" data-variant="primary" type="button">Connect Sonarr</button></div>
+        <div class="cp-empty"><span class="cp-float" aria-hidden="true"><span class="cp-icon" data-cp-icon="package-open"></span></span><strong>No series yet</strong><span>Connect Sonarr to fill the library.</span><button class="cp-button" data-variant="primary" type="button">Connect Sonarr</button></div>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>No results</h2>
-        <div class="cp-empty"><span class="float" aria-hidden="true"><span class="cp-icon" data-cp-icon="telescope"></span></span><strong>Nothing matches "frieren 4k"</strong><span>Try fewer words, or clear the filters.</span><button class="cp-button" type="button">Clear filters</button></div>
-        <footer>An empty list and a search that finds nothing float their drawing over a shadow that shrinks as it rises.</footer>
+        <div class="cp-empty"><span class="cp-float" aria-hidden="true"><span class="cp-icon" data-cp-icon="telescope"></span></span><strong>Nothing matches "frieren 4k"</strong><span>Try fewer words, or clear the filters.</span><button class="cp-button" type="button">Clear filters</button></div>
+        <footer>An empty list and a search that finds nothing float their drawing over a shadow that shrinks as it rises, once, then rest.</footer>
       </div>
       <div class="card">
         <h2>Failed to load</h2>

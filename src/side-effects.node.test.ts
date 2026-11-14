@@ -36,6 +36,7 @@ const PURE = [
   "/list-detail",
   "/list-row",
   "/load-more",
+  "/loader",
   "/markdown",
   "/menu",
   "/meter",
