@@ -193,6 +193,40 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect({ byMouse, byKey, after }).toEqual({ byMouse: "", byKey: "", after: null });
   }, 60_000);
 
+  it("runs the page chrome: controls, ladders, frames and the full-screen preview", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/index.html`);
+    await tab.selectOption('.controls [name="theme"]', "dark");
+    await tab.check('.controls [name="motion"]');
+    const index = await tab.evaluate(() => ({
+      theme: document.documentElement.dataset["theme"],
+      motion: document.documentElement.dataset["motion"],
+      ladders: [...document.querySelectorAll(".g-ladder")].map((r) => r.children.length),
+    }));
+    await tab.goto(`${origin}/layouts.html`);
+    const frame = tab.locator(".g-shell[data-frame-name]").first();
+    await frame.getByRole("radio", { name: "Phone, 390px" }).check();
+    const frames = await tab.evaluate(() => ({
+      groups: [...document.querySelectorAll(".g-shell[data-frame-name]")].map(
+        (s) => s.querySelectorAll(':scope > [role="radiogroup"] input[type="radio"]').length,
+      ),
+      first: document.querySelector(".g-shell-page")?.getAttribute("aria-label"),
+    }));
+    await tab.goto(`${origin}/feedback.html`);
+    const screen = tab.locator(".screen").first();
+    await tab.locator("[data-full]").first().click();
+    const opened = await screen.evaluate((s) => s.classList.contains("is-full"));
+    await tab.keyboard.press("Escape");
+    const closed = await screen.evaluate((s) => s.classList.contains("is-full"));
+    await tab.close();
+    expect({ index, frames, opened, closed }).toEqual({
+      index: { theme: "dark", motion: "reduced", ladders: [14, 14, 14, 14, 14] },
+      frames: { groups: [3, 3, 3, 3], first: "The app frame, at 390px" },
+      opened: true,
+      closed: false,
+    });
+  }, 60_000);
+
   it("marks a card Mockup while it holds a class the gallery's stylesheet draws", async () => {
     const tab = await (browser as Browser).newPage();
     const errors: string[] = [];

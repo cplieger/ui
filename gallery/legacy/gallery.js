@@ -64,40 +64,6 @@ function sparkle(el, count = 8, opts = {}) {
   }
 }
 
-
-
-// Confirm in place: busy for under a second, then done, then back by itself.
-// A press while busy or done does nothing, so the button never starts a
-// second action it cannot show. Save, Grab and a confirmed delete all run it.
-function confirmCycle(b) {
-  if (b.dataset.state) return;
-  const icon = b.querySelector(".cp-icon");
-  const words = b.querySelector(".roll > span, .label");
-  const idleIcon = icon.dataset.cpIcon;
-  // read at the press: a label such as "Grab 3" changes with the selection
-  const idleWords = words.textContent;
-  const doneWords = b.querySelector(".roll") ? null : "Saved";
-  b.dataset.state = "busy";
-  b.setAttribute("aria-busy", "true");
-  icon.dataset.cpIcon = "spinner-arc";
-  words.textContent = b.dataset.busyWords ?? "Saving…";
-  setTimeout(() => {
-    b.dataset.state = "done";
-    b.removeAttribute("aria-busy");
-    icon.dataset.cpIcon = "check";
-    if (doneWords) words.textContent = doneWords;
-    setTimeout(() => {
-      words.textContent = idleWords;
-      icon.dataset.cpIcon = idleIcon;
-      delete b.dataset.state;
-    }, 1600);
-  }, 900);
-}
-for (const b of document.querySelectorAll(".btn-done[data-demo-save]")) {
-  b.addEventListener("click", () => confirmCycle(b));
-}
-
-
 // The settings cog has six teeth, so a 60 degree notch lands it looking as
 // it started.
 for (const b of document.querySelectorAll(".cog-turn")) {
@@ -245,36 +211,9 @@ for (const one of document.querySelectorAll(".load-twirl")) {
   twirlAtRandom(one.firstElementChild, Math.floor(Math.random() * 4), [0.3, 0.5], [70, 330]);
 }
 
-// Full-screen previews: the button opens its frame over the window, and
-// Escape or a click closes it. Reopening replays the status line's delay.
-for (const b of document.querySelectorAll("[data-full]")) {
-  const screen = b.parentElement.querySelector(".screen");
-  const close = () => {
-    screen.classList.remove("is-full");
-    b.focus();
-  };
-  b.addEventListener("click", () => {
-    screen.classList.add("is-full");
-    const status = screen.querySelector(".boot-status");
-    status.replaceWith(status.cloneNode(true));
-    screen.focus();
-  });
-  screen.addEventListener("click", () => screen.classList.contains("is-full") && close());
-  screen.addEventListener("keydown", (e) => e.key === "Escape" && close());
-}
-
-// Page controls
-const controls = document.querySelector(".controls");
-const control = (name) => controls.querySelector(`[name="${name}"]`);
-controls.addEventListener("input", () => {
-  root.dataset.theme = control("theme").value;
-  root.dataset.motion = control("motion").checked ? "reduced" : "full";
-  root.style.setProperty("--cp-accent-h", control("hue").value);
-  root.style.setProperty("--cp-neutral-h", control("hue").value);
-  // last, so the loaders read the colours this change produced
-  paletteVersion++;
-});
-root.dataset.motion = "full";
+// The page controls are wire/chrome.ts's; a change of hue or scheme hands
+// each loader its own colour from the new set at its next move.
+document.querySelector(".controls")?.addEventListener("input", () => paletteVersion++);
 
 // Gallery behaviour: what the platform lacks, one small enhancer each, with
 // no dependency. The code above runs first and provides sparkle, reduced
@@ -299,58 +238,6 @@ const icon = (name, extra = "") => {
 // A polite announcement that is not a toast, through announce(), so it is
 // heard from inside an open modal dialog too.
 const say = (text) => announce(text);
-
-// ---------------------------------------------------------- anchors
-// Each popover anchors to the button that opens it, by a name unique to the
-// pair, so CSS anchor positioning places and flips it.
-// A popover shared by several buttons (one menu for every row) takes the
-// anchor of the one pressed; a button inside its own popover anchors nothing.
-// A .cp-popover is the library's, placed by installAnchors().
-$$("[popovertarget]").forEach((b, i) => {
-  const pop = document.getElementById(b.getAttribute("popovertarget"));
-  if (!pop || pop.contains(b) || pop.matches(".cp-popover")) return;
-  const name = `--g-anchor-${i}`;
-  b.style.setProperty("anchor-name", name);
-  if (!pop.style.getPropertyValue("position-anchor")) pop.style.setProperty("position-anchor", name);
-  b.addEventListener("click", () => pop.style.setProperty("position-anchor", name));
-});
-
-// -------------------------------------------------------------- menus
-// role="menu" popovers: focus moves in on open, arrows and Home and End move
-// it, a letter jumps to the next item starting with it, Enter or Space runs
-// an item, and the menu closes and gives focus back. Escape and a click
-// outside are the platform's.
-const items = (menu) => $$("[role^='menuitem']:not([aria-disabled='true'])", menu);
-function menuKeys(menu) {
-  menu.addEventListener("toggle", (e) => {
-    if (e.newState === "open") items(menu)[0]?.focus();
-  });
-  menu.addEventListener("keydown", (e) => {
-    const list = items(menu);
-    const at = list.indexOf(document.activeElement);
-    const go = (i) => list[(i + list.length) % list.length]?.focus();
-    if (e.key === "ArrowDown") go(at + 1);
-    else if (e.key === "ArrowUp") go(at - 1);
-    else if (e.key === "Home") go(0);
-    else if (e.key === "End") go(list.length - 1);
-    else if (e.key.length === 1 && /\S/.test(e.key)) {
-      const k = e.key.toLowerCase();
-      const next = [...list.slice(at + 1), ...list.slice(0, at + 1)].find((n) => n.textContent.trim().toLowerCase().startsWith(k));
-      next?.focus();
-    } else return;
-    e.preventDefault();
-  });
-  menu.addEventListener("click", (e) => {
-    const item = e.target.closest("[role^='menuitem']");
-    if (!item || item.getAttribute("aria-disabled") === "true") return;
-    if (item.getAttribute("role") === "menuitemradio") {
-      for (const r of $$(`[role="menuitemradio"][data-group="${item.dataset.group}"]`, menu)) r.setAttribute("aria-checked", String(r === item));
-    }
-    menu.hidePopover();
-    if (item.dataset.say) toast({ kind: item.dataset.tone === "danger" ? "warning" : "info", title: item.dataset.say });
-  });
-}
-$$("[role='menu'][popover]:not(.cp-menu)").forEach(menuKeys);
 
 // ------------------------------------------------------------ dialogs
 // Buttons open and close dialogs through commandfor; this fills in only for
@@ -638,25 +525,6 @@ function markWords(node, words) {
     }
     frag.append(t.data.slice(last));
     t.replaceWith(frag);
-  }
-}
-
-// ---------------------------------------------------------- foundations
-for (const host of $$("[data-ladder]")) {
-  for (const fam of host.dataset.ladder.split(" ")) {
-    const row = el("div", { class: "g-ladder" }, el("span", { text: fam }));
-    for (let i = 1; i <= 12; i++) {
-      const s = el("span", { text: String(i) });
-      s.style.background = `var(--cp-${fam}-${i})`;
-      s.style.color = i >= 9 ? `var(--cp-${fam}-on)` : i >= 6 ? `var(--cp-${fam}-12)` : `var(--cp-${fam}-11)`;
-      row.append(s);
-    }
-    const on = el("span", { text: "Aa" });
-    on.style.background = `var(--cp-${fam}-9)`;
-    on.style.color = `var(--cp-${fam}-on)`;
-    on.style.fontWeight = "600";
-    row.append(on);
-    host.append(row);
   }
 }
 
@@ -963,98 +831,6 @@ for (const form of $$("form[data-settings]")) {
 // Values that come from data are set through the CSSOM, which a style-src
 // without 'unsafe-inline' allows, never as a style attribute.
 for (const l of $$("label[data-hue]")) l.style.setProperty("--h", l.dataset.hue);
-
-// A current step's share of its bar, set through the CSSOM.
-
-// A frame drawn at a phone's, a tablet's or a desktop's width, scaled to
-// fit its card; its own container queries do what the window's width would.
-const WIDTHS = [["Phone", 390], ["Tablet", 820], ["Desktop", 1280]];
-for (const [n, host] of $$(".g-shell[data-frame-name]").entries()) {
-  const view = $(".g-shell-view", host);
-  const frame = $(".g-shell-page", view);
-  frame.setAttribute("role", "img");
-  const group = el("div", { class: "cp-segmented", role: "radiogroup", "aria-label": `${host.dataset.frameName}: width` });
-  let width = innerWidth < 600 ? 390 : 1280;
-  const fit = () => {
-    frame.style.setProperty("--w", `${width}px`);
-    view.style.setProperty("--s", String(Math.min(1, view.clientWidth / width)));
-    frame.setAttribute("aria-label", `${host.dataset.frameName}, at ${width}px`);
-  };
-  for (const [label, w] of WIDTHS) {
-    const input = el("input", { type: "radio", name: `frame-${n}`, value: String(w) });
-    input.checked = w === width;
-    input.addEventListener("change", () => {
-      width = w;
-      fit();
-    });
-    group.append(el("label", {}, input, `${label}, ${w}px`));
-  }
-  host.prepend(group);
-  new ResizeObserver(fit).observe(view);
-  fit();
-}
-
-
-// ===================================================== motion helpers
-// Heights glide in script, so every engine animates them: CSS can take a
-// height to auto only where interpolate-size ships.
-const glideMs = () => (reduced() ? 0 : 240);
-function glideHeight(node, from, to, done) {
-  // fill:forwards holds the end height until the caller commits open/closed;
-  // without it the close animation reverts to the still-open natural height
-  // for one frame before open=false, which reads as a jump back then a delay.
-  const run = node.animate([{ blockSize: `${from}px`, overflow: "clip" }, { blockSize: `${to}px`, overflow: "clip" }], { duration: glideMs(), easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards" });
-  run.onfinish = () => {
-    done?.();
-    run.cancel();
-  };
-  return run;
-}
-
-// A details opens and closes by gliding its height, the group's others
-// closing as one opens; the open state flips after a close, so the content
-// stays drawn while it shrinks.
-function glideDetails(d) {
-  const sum = $("summary", d);
-  let run = null;
-  // Exclusivity is managed here, not by the browser's <details name> group:
-  // while a sibling is gliding shut it is still open, and restoring the
-  // clicked panel's name made the native group force-close the just-opened
-  // one, so a second click only closed the first. Lift the name and group in
-  // JS by its original value instead.
-  const group = d.getAttribute("name");
-  if (group) {
-    d.removeAttribute("name");
-    d.dataset.group = group;
-  }
-  const shut = (x, after) => {
-    const from = x.getBoundingClientRect().height;
-    const to = $("summary", x).getBoundingClientRect().height;
-    x.dataset.closing = "";
-    x.glide?.cancel();
-    x.glide = glideHeight(x, from, to, () => {
-      delete x.dataset.closing;
-      x.open = false;
-      after?.();
-    });
-  };
-  sum.addEventListener("click", (e) => {
-    e.preventDefault();
-    if (d.open && d.dataset.closing === undefined) return shut(d);
-    const from = d.getBoundingClientRect().height;
-    delete d.dataset.closing;
-    d.glide?.cancel();
-    const now = d.dataset.group;
-    if (now) {
-      for (const o of $$(`details[data-group="${now}"]`)) if (o !== d && o.open) shut(o);
-    }
-    d.open = true;
-    const to = d.getBoundingClientRect().height;
-    d.glide = glideHeight(d, from, to);
-  });
-  void run;
-}
-for (const d of $$('details:not(.cp-accordion details, .cp-context-panel, .cp-list[data-variant="timeline"] details)')) glideDetails(d);
 
 // A dialog's exit: Chromium animates it in CSS (overlay and display allow
 // discrete); an engine that cannot gets the same fade or slide in script

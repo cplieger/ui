@@ -1,0 +1,139 @@
+/**
+ * chrome.ts — the gallery's own page chrome, which is no library element:
+ * the page controls, the colour ladders, the phone, tablet and desktop
+ * frames, and the full-screen preview.
+ */
+
+const root = document.documentElement;
+const all = <E extends Element>(selector: string, from: ParentNode = document): E[] => [
+  ...from.querySelectorAll<E>(selector),
+];
+const make = <K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  text = "",
+  className = "",
+): HTMLElementTagNameMap[K] => {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className !== "") {
+    node.className = className;
+  }
+  return node;
+};
+
+const controls = document.querySelector<HTMLElement>(".controls");
+if (controls !== null) {
+  const control = <E extends HTMLInputElement | HTMLSelectElement>(name: string): E | null =>
+    controls.querySelector<E>(`[name="${name}"]`);
+  controls.addEventListener("input", () => {
+    const theme = control<HTMLSelectElement>("theme");
+    const motion = control<HTMLInputElement>("motion");
+    const hue = control<HTMLInputElement>("hue");
+    if (theme !== null) {
+      root.dataset["theme"] = theme.value;
+    }
+    if (motion !== null) {
+      root.dataset["motion"] = motion.checked ? "reduced" : "full";
+    }
+    if (hue !== null) {
+      root.style.setProperty("--cp-accent-h", hue.value);
+      root.style.setProperty("--cp-neutral-h", hue.value);
+    }
+  });
+}
+// The cards' own motion follows the Reduced motion box, which starts clear.
+root.dataset["motion"] = "full";
+
+// Each family's twelve steps, with the ink a step takes for words, then the
+// solid step under its on-colour.
+for (const host of all<HTMLElement>("[data-ladder]")) {
+  for (const family of (host.dataset["ladder"] ?? "").split(" ").filter((f) => f !== "")) {
+    const row = make("div", "", "g-ladder");
+    row.append(make("span", family));
+    for (let i = 1; i <= 12; i++) {
+      const step = make("span", String(i));
+      step.style.background = `var(--cp-${family}-${String(i)})`;
+      step.style.color = `var(--cp-${family}-${i >= 9 ? "on" : i >= 6 ? "12" : "11"})`;
+      row.append(step);
+    }
+    const on = make("span", "Aa");
+    on.style.background = `var(--cp-${family}-9)`;
+    on.style.color = `var(--cp-${family}-on)`;
+    on.style.fontWeight = "600";
+    row.append(on);
+    host.append(row);
+  }
+}
+
+// A frame is drawn at a phone's, a tablet's or a desktop's width and scaled
+// to its card, so its own container queries do what the window's width would.
+const WIDTHS = [
+  ["Phone", 390],
+  ["Tablet", 820],
+  ["Desktop", 1280],
+] as const;
+for (const [n, host] of all<HTMLElement>(".g-shell[data-frame-name]").entries()) {
+  const view = host.querySelector<HTMLElement>(".g-shell-view");
+  const frame = view?.querySelector<HTMLElement>(".g-shell-page");
+  if (view === null || frame === null || frame === undefined) {
+    continue;
+  }
+  const name = host.dataset["frameName"] ?? "";
+  frame.setAttribute("role", "img");
+  const group = make("div", "", "cp-segmented");
+  group.setAttribute("role", "radiogroup");
+  group.setAttribute("aria-label", `${name}: width`);
+  let width: number = innerWidth < 600 ? 390 : 1280;
+  const fit = (): void => {
+    frame.style.setProperty("--w", `${String(width)}px`);
+    view.style.setProperty("--s", String(Math.min(1, view.clientWidth / width)));
+    frame.setAttribute("aria-label", `${name}, at ${String(width)}px`);
+  };
+  for (const [label, w] of WIDTHS) {
+    const input = make("input");
+    input.type = "radio";
+    input.name = `frame-${String(n)}`;
+    input.value = String(w);
+    input.checked = w === width;
+    input.addEventListener("change", () => {
+      width = w;
+      fit();
+    });
+    const option = make("label");
+    option.append(input, `${label}, ${String(w)}px`);
+    group.append(option);
+  }
+  host.prepend(group);
+  new ResizeObserver(fit).observe(view);
+  fit();
+}
+
+// The button opens its screen over the window, and Escape or a press closes
+// it. Reopening replays the status line's delay, a CSS animation the clone
+// starts again.
+for (const button of all<HTMLButtonElement>("[data-full]")) {
+  const screen = button.parentElement?.querySelector<HTMLElement>(".screen");
+  if (screen === null || screen === undefined) {
+    continue;
+  }
+  const close = (): void => {
+    screen.classList.remove("is-full");
+    button.focus();
+  };
+  button.addEventListener("click", () => {
+    screen.classList.add("is-full");
+    const status = screen.querySelector(".boot-status");
+    status?.replaceWith(status.cloneNode(true));
+    screen.focus();
+  });
+  screen.addEventListener("click", () => {
+    if (screen.classList.contains("is-full")) {
+      close();
+    }
+  });
+  screen.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      close();
+    }
+  });
+}

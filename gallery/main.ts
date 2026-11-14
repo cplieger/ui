@@ -11,6 +11,7 @@ import { enhanceChoiceFields } from "@cplieger/ui/choice";
 import { enhanceConnectionTest } from "@cplieger/ui/connection-test";
 import { enhanceCopy } from "@cplieger/ui/copy";
 import { enhanceDateRange } from "@cplieger/ui/date-range";
+import { enhanceDisclosure } from "@cplieger/ui/disclosure";
 import { enhanceFiles } from "@cplieger/ui/file";
 import { reportErrors } from "@cplieger/ui/form";
 import { createIcons } from "@cplieger/ui/icons";
@@ -34,6 +35,7 @@ import "./legacy/gallery.js";
 import "./wire/feed.js";
 import { markCards } from "./review.js";
 import "./wire/charts.js";
+import "./wire/chrome.js";
 import "./wire/content.js";
 import "./wire/data-figures.js";
 import "./wire/data-tables.js";
@@ -280,6 +282,12 @@ for (const rules of all<HTMLElement>("[data-sentences]")) {
 }
 for (const box of all<HTMLElement>("[data-pairs]")) {
   enhancePairs(box);
+}
+// The accordions, context panels and histories glide by their own wiring.
+for (const details of all<HTMLDetailsElement>(
+  'details:not(.cp-accordion details, .cp-context-panel, .cp-list[data-variant="timeline"] details)',
+)) {
+  enhanceDisclosure(details);
 }
 
 // Last, once every card is wired: it only reads the page.
