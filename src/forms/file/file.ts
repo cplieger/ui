@@ -9,6 +9,7 @@
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { clearError, showError } from "../form/field-error.js";
+import { glyph } from "../../foundations/icons/glyph.js";
 
 /** The words the field writes and says. */
 export interface FilesWords {
@@ -125,10 +126,6 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
     if (list !== undefined) {
       list.replaceChildren(
         ...kept.map((f) => {
-          const glyph = document.createElement("span");
-          glyph.className = "cp-icon";
-          glyph.dataset["cpIcon"] = "file-text";
-          glyph.setAttribute("aria-hidden", "true");
           const name = document.createElement("span");
           name.className = "cp-cell-stack";
           name.textContent = f.name;
@@ -137,7 +134,7 @@ export function enhanceFiles(input: HTMLInputElement, options: FilesOptions = {}
           size.textContent = fileSize(f.size);
           const row = document.createElement("div");
           row.className = "cp-list-row";
-          row.append(glyph, name, size);
+          row.append(glyph("file-text"), name, size);
           const item = document.createElement("li");
           item.append(row);
           return item;

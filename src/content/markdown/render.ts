@@ -8,6 +8,7 @@
  */
 
 import { enhanceCopy } from "../../forms/copy/copy.js";
+import { glyph } from "../../foundations/icons/glyph.js";
 import { detectLanguage } from "../highlight/detect.js";
 import { highlightInto } from "../highlight/dom.js";
 import { languageName, resolveLanguage } from "../highlight/languages.js";
@@ -314,14 +315,9 @@ export function domSink(
     copy.type = "button";
     copy.setAttribute("data-variant", "quiet");
     copy.setAttribute("data-size", "sm");
-    const glyph = el("span");
-    glyph.className = "cp-icon";
-    glyph.setAttribute("aria-hidden", "true");
-    const check = el("span");
-    check.className = "cp-icon";
+    const check = glyph("check");
     check.setAttribute("data-part", "done");
-    check.setAttribute("aria-hidden", "true");
-    copy.append(glyph, check, "Copy");
+    copy.append(glyph("copy"), check, "Copy");
     actions.append(copy);
     bar.append(label, actions);
     const pre = el("pre");

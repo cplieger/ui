@@ -10,6 +10,8 @@
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
+import { glyph } from "../../foundations/icons/glyph.js";
+import type { IconName } from "../../foundations/icons/icons.js";
 
 export type ToastKind = "info" | "success" | "warning" | "error";
 
@@ -79,6 +81,14 @@ function rehome(s: HTMLElement): void {
 }
 
 let following = false;
+
+/** The glyph a toast of each kind leads with. */
+const LEAD: Record<ToastKind, IconName> = {
+  info: "info",
+  success: "circle-check",
+  warning: "triangle-alert",
+  error: "octagon-alert",
+};
 
 function theStack(): HTMLElement {
   if (stack?.isConnected !== true) {
@@ -204,6 +214,7 @@ export function toast(options: ToastOptions): ToastHandle {
   close.type = "button";
   close.dataset["variant"] = "quiet";
   close.setAttribute("aria-label", "Dismiss");
+  close.append(glyph("x"));
   el.append(lead, text, close);
   const wrap = node("div", "cp-toast-wrap");
   wrap.append(el);
@@ -231,6 +242,12 @@ export function toast(options: ToastOptions): ToastHandle {
     if (lead.classList.contains("cp-loader") !== (o.busy === true)) {
       lead.classList.toggle("cp-loader", o.busy === true);
       lead.replaceChildren(...(o.busy === true ? [document.createElement("span")] : []));
+    }
+    lead.classList.toggle("cp-icon", o.busy !== true);
+    if (o.busy === true) {
+      delete lead.dataset["cpIcon"];
+    } else {
+      lead.dataset["cpIcon"] = LEAD[kind];
     }
     if (title.textContent !== o.title) {
       title.textContent = o.title;

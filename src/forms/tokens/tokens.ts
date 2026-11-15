@@ -12,6 +12,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
+import { dressGlyph } from "../../foundations/icons/glyph.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
 import { registerPiece, touched } from "../form/pieces.js";
 
@@ -247,6 +248,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     if (button !== null) {
       button.type = "button";
       button.tabIndex = -1;
+      dressGlyph(button, "x");
       if (!button.hasAttribute("aria-label")) {
         button.setAttribute("aria-label", words.remove(chip.dataset["value"] ?? ""));
       }

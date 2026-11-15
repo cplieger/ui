@@ -9,6 +9,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
+import { glyph } from "../../foundations/icons/glyph.js";
 
 /** The words the rules write and say. `when` is a rule's `data-when`, such
  *  as "when the audio is Japanese", and `name` a target's chosen text. */
@@ -51,7 +52,7 @@ function name(b: Element, words: string): void {
   b.setAttribute("data-cp-tip", words);
 }
 
-/** An empty quiet button, whose glyph the stylesheet draws by `part`. */
+/** A quiet button holding only its glyph, + to add a target, × to remove. */
 function button(part: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.className = "cp-button";
@@ -59,6 +60,7 @@ function button(part: string): HTMLButtonElement {
   b.dataset["variant"] = "quiet";
   b.dataset["size"] = "sm";
   b.setAttribute(part, "");
+  b.append(glyph(part === "data-add-target" ? "plus" : "x"));
   return b;
 }
 

@@ -45,15 +45,6 @@
   margin-inline-start: auto;
 }
 
-/* The renderer's Copy carries icon spans with no name to resolve. */
-:where(.cp-code[data-variant="block"]) .cp-copy > .cp-icon {
-  --cp-icon-image: url("../icons/svg/copy.svg");
-}
-
-:where(.cp-code[data-variant="block"]) .cp-copy > .cp-icon[data-part="done"] {
-  --cp-icon-image: url("../icons/svg/check.svg");
-}
-
 /* Long lines scroll rather than wrap: a wrapped command reads as two. */
 .cp-code[data-variant="block"] > pre {
   margin: 0;

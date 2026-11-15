@@ -12,6 +12,7 @@ import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { rollText } from "../../core/roll/roll.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { focusOn, landing } from "../list-row/row.js";
+import { glyph } from "../../foundations/icons/glyph.js";
 
 export interface LoadMorePage {
   /** The items to add, in their order: rows, a feed's entries and its day
@@ -255,11 +256,8 @@ function prepare(button: HTMLButtonElement): void {
     button.append(words);
   }
   if (button.querySelector(':scope > .cp-icon[data-part="busy"]') === null) {
-    const spin = document.createElement("span");
-    spin.className = "cp-icon";
-    spin.dataset["cpIcon"] = "spinner-arc";
+    const spin = glyph("spinner-arc");
     spin.dataset["part"] = "busy";
-    spin.setAttribute("aria-hidden", "true");
     words.before(spin);
   }
 }

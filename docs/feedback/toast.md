@@ -16,7 +16,7 @@ check.update({ kind: "success", title: "Check finished" });
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `kind` | `"info"` | `"success"`, `"warning"` or `"error"`, which picks the glyph and the tone. An error is an alert. |
+| `kind` | `"info"` | `"success"`, `"warning"` or `"error"`, which picks the glyph, a `.cp-icon` span the [icon list](../foundations/icons.md) draws, and the tone. An error is an alert. |
 | `title`, `body` | | The words, the title in medium weight. |
 | `actions` | none | Buttons, each `{ label, run, keep }`. An action closes the toast unless `keep`. |
 | `sticky` | true for an error or with an action | Stays until dismissed. |

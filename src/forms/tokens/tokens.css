@@ -73,12 +73,8 @@
   cursor: pointer;
 }
 
-.cp-token > button::before {
-  content: "";
-  inline-size: 0.75rem;
-  block-size: 0.75rem;
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
+.cp-token > button > .cp-icon {
+  --cp-icon-size: 0.75rem;
 }
 
 /* A finger's target reaches past the round button. */
@@ -149,9 +145,5 @@
 @media (forced-colors: active) {
   .cp-token {
     border: var(--cp-line-w) solid CanvasText;
-  }
-
-  .cp-token > button::before {
-    background: CanvasText;
   }
 }

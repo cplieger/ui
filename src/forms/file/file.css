@@ -71,12 +71,6 @@
   outline-offset: var(--cp-focus-offset);
 }
 
-/* A file row's glyph, which the field's list writes, is drawn here, so it
- * paints with no icon script. */
-.cp-list-row > .cp-icon[data-cp-icon="file-text"] {
-  --cp-icon-image: url("../icons/svg/file-text.svg");
-}
-
 @media (forced-colors: active) {
   .cp-drop {
     border-color: CanvasText;

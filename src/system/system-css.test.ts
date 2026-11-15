@@ -1393,13 +1393,14 @@ describe("css/system.css", () => {
     for (const tier of ["fine", "coarse"]) {
       root.dataset["pointer"] = tier;
       const el = build(
-        '<input class="cp-input" id="line"><div class="cp-tokens"><span class="cp-token" data-value="a"><span>a</span><button type="button" aria-label="Remove a"></button></span><input aria-label="Tags"></div>',
+        '<input class="cp-input" id="line"><div class="cp-tokens"><span class="cp-token" data-value="a"><span>a</span><button type="button" aria-label="Remove a"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></span><input aria-label="Tags"></div>',
       );
       expect((el.querySelector(".cp-tokens") as Element).getBoundingClientRect().height).toBe(
         (el.querySelector("#line") as Element).getBoundingClientRect().height,
       );
-      const mark = getComputedStyle(el.querySelector(".cp-token > button") as Element, "::before");
-      expect(decodeURIComponent(mark.maskImage)).toContain("M18 6 6 18");
+      const mark = el.querySelector(".cp-token > button > .cp-icon") as Element;
+      expect(decodeURIComponent(getComputedStyle(mark).maskImage)).toContain("M18 6 6 18");
+      expect((mark as HTMLElement).offsetWidth).toBe(12);
     }
   });
 
@@ -3721,8 +3722,8 @@ describe("css/system.css feedback and steps", () => {
   it("draws each toast kind's glyph in its tone, and drains a passing toast's line", () => {
     theme("light");
     const el = build(
-      '<div class="cp-toast" data-kind="error"><span class="cp-toast-lead"></span><div class="cp-toast-text"><strong>No</strong></div></div>' +
-        '<div class="cp-toast" data-kind="success"><span class="cp-toast-lead"></span><div class="cp-toast-text"><strong>Yes</strong></div><span class="cp-toast-time"></span></div>',
+      '<div class="cp-toast" data-kind="error"><span class="cp-toast-lead cp-icon" data-cp-icon="octagon-alert"></span><div class="cp-toast-text"><strong>No</strong></div></div>' +
+        '<div class="cp-toast" data-kind="success"><span class="cp-toast-lead cp-icon" data-cp-icon="circle-check"></span><div class="cp-toast-text"><strong>Yes</strong></div><span class="cp-toast-time"></span></div>',
     );
     const [error, success] = [...el.querySelectorAll<HTMLElement>(".cp-toast")];
     const lead = (t: HTMLElement | undefined) =>

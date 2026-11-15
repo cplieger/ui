@@ -61,7 +61,7 @@ The glyphs it paints with no script: `arrow-down`, `arrow-right`, `arrow-up`, `b
 
 The URL `createIcons` sets on its span wins over these rules, and since they weigh one class, so does a rule for the same name in a stylesheet loaded after the system's. Any other glyph takes `createIcons`, or a rule in your own stylesheet that sets `--cp-icon-image` for its name, since a strict `style-src` blocks a `style` attribute.
 
-A test fails when the library's markup or stylesheet uses a glyph this list does not draw.
+Every glyph a module puts in the markup it makes, such as a toast's lead and its Dismiss, a token's or a search's cross and the rules' + and ×, is a `.cp-icon[data-cp-icon]` span this list draws. A test fails when the library's markup or stylesheet uses a glyph this list does not draw.
 
 ## API
 

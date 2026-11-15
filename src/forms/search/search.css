@@ -42,14 +42,6 @@
     visibility var(--cp-dur-micro) allow-discrete;
 }
 
-.cp-search > .cp-button::before {
-  content: "";
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
-}
-
 /* Hidden, not only clear, so an empty field has no clear button to tab to
  * or to hear. */
 .cp-search:has(> .cp-input:placeholder-shown) > .cp-button {
@@ -60,8 +52,7 @@
 }
 
 @media (forced-colors: active) {
-  .cp-search::before,
-  .cp-search > .cp-button::before {
+  .cp-search::before {
     background: CanvasText;
   }
 }

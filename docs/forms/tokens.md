@@ -28,7 +28,7 @@ const tags = createTokenLimit(32);
 for (const picker of pickers) enhanceTokens(picker, { limit: tags, signal: page.signal });
 ```
 
-- A chip in the markup is a `.cp-token` with `data-value`, its words and an empty remove `<button>`, which draws its own mark. The field names each remove button, by default "Remove English", and keeps it out of the tab order, since the arrow keys reach it.
+- A chip in the markup is a `.cp-token` with `data-value`, its words and an empty remove `<button>`, which the field gives its `x` icon span unless it holds a `.cp-icon` already. The field names each remove button, by default "Remove English", and keeps it out of the tab order, since the arrow keys reach it.
 - A value already there, in any case, shakes instead of doubling. Each add and removal is said through [announce](../feedback/announce.md), by default "French added" and "French removed", and `onChange` gets the values in order.
 - `max` sets a limit. At the limit the field turns read-only and `aria-disabled="true"`, never disabled, so focus on it is never lost and Backspace still reaches the chips. `note`, or a `.cp-help` made after the field, says "3 chosen, the most allowed." and describes the field.
 - `limit` shares one limit across several fields, such as three tag pickers that fill one setting of at most 32 tags. `createTokenLimit(32)` makes it, and each field takes it as `limit`. A value counts once, whichever fields hold it, and `limit.size` is the count. A field whose `signal` aborts leaves the count.
