@@ -1575,18 +1575,6 @@ html:has(.g-header) {
   min-inline-size: 12rem;
 }
 
-/* A number that rolls: the old and the new value in one window. */
-.g-roll {
-  display: inline-grid;
-  block-size: 1lh;
-  overflow: hidden;
-  vertical-align: top;
-}
-
-.g-roll > span {
-  grid-area: 1 / 1;
-}
-
 /* The batch bar sticks under the gallery's own header. */
 :root {
   --cp-sticky-top: 3.5rem;

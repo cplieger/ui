@@ -28,10 +28,6 @@ const icon = (name, extra = "") => {
   return el("span", { class: `cp-icon ${extra}`.trim(), "data-cp-icon": name, "aria-hidden": "true" });
 };
 
-// A polite announcement that is not a toast, through announce(), so it is
-// heard from inside an open modal dialog too.
-const say = (text) => announce(text);
-
 // ------------------------------------------------------------ dialogs
 // Buttons open and close dialogs through commandfor; this fills in only for
 // an engine without invoker commands.
@@ -688,43 +684,4 @@ for (const roll of $$(".roll")) {
   new MutationObserver(fit).observe(btn, { attributes: true, attributeFilter: ["class", "data-state"] });
   new ResizeObserver(fit).observe(rest);
   fit();
-}
-
-// A number that changes in a field or a button rolls to the new value, up
-// when it grows, down when it shrinks, in whole pixels.
-function rollTo(host, text, up) {
-  // Track the committed value, not host.textContent: mid-roll the host holds a
-  // .g-roll whose textContent is both numbers joined ("100110"), which a fast
-  // second click would read as the old value and show two numbers at once.
-  const prev = host.__rollVal ?? host.textContent;
-  if (prev === text) return;
-  host.__rollVal = text;
-  if (reduced() || !host.isConnected) {
-    host.replaceChildren(text);
-    return;
-  }
-  const h = host.getBoundingClientRect().height || 18;
-  const win = el("span", { class: "g-roll" }, el("span", { text: prev }), el("span", { text }));
-  host.replaceChildren(win);
-  const [a, b] = win.children;
-  const d = Math.round(h);
-  const ease = "cubic-bezier(0.2, 0, 0, 1)";
-  a.animate([{ translate: "0 0" }, { translate: `0 ${up ? -d : d}px` }], { duration: 260, easing: ease, fill: "forwards" });
-  b.animate([{ translate: `0 ${up ? d : -d}px` }, { translate: "0 0" }], { duration: 260, easing: ease }).onfinish = () => {
-    if (host.__rollVal === text) host.replaceChildren(text);
-  };
-}
-for (const g of $$("[role='group'][aria-label='Zoom']")) {
-  const [out, label, inn] = $$("button", g);
-  let z = 100;
-  const step = (d) => {
-    const next = Math.min(200, Math.max(50, z + d));
-    if (next === z) return;
-    rollTo(label, `${next}%`, next > z);
-    z = next;
-    say(`Zoom ${next}%`);
-  };
-  out.addEventListener("click", () => step(-10));
-  inn.addEventListener("click", () => step(10));
-  label.addEventListener("click", () => step(100 - z));
 }

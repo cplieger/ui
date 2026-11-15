@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 
 import { closeDialog, holdDialog, installDialogs } from "./dialog.js";
 
@@ -192,6 +192,77 @@ describe("closeDialog", () => {
     closeDialog(d, "twice");
     expect(await shut).toBe(false);
     expect(d.returnValue).toBe("saved");
+  });
+
+  // Chromium plays dialog.css's own exit, so only the script's is checked here.
+  const fade = [{ opacity: "1" }, { opacity: "0" }];
+  it.skipIf(CSS.supports("overlay", "auto")).each([
+    [
+      "a dialog",
+      {},
+      1280,
+      false,
+      [
+        { opacity: "1", scale: "1" },
+        { opacity: "0", scale: "0.96" },
+      ],
+      160,
+    ],
+    ["a dialog on a phone", {}, 390, false, [{ translate: "0 0" }, { translate: "0 100%" }], 160],
+    [
+      "a sheet",
+      { "data-variant": "sheet" },
+      1280,
+      false,
+      [{ translate: "0 0" }, { translate: "100% 0" }],
+      280,
+    ],
+    [
+      "a sheet right to left",
+      { "data-variant": "sheet", dir: "rtl" },
+      1280,
+      false,
+      [{ translate: "0 0" }, { translate: "-100% 0" }],
+      280,
+    ],
+    ["a dialog under reduced motion", {}, 1280, true, fade, 160],
+    ["a dialog on a phone under reduced motion", {}, 390, true, fade, 160],
+    ["a sheet under reduced motion", { "data-variant": "sheet" }, 1280, true, fade, 280],
+  ])("leaves as dialog.css draws %s leaving", async (_, attrs, width, reduce, frames, duration) => {
+    await page.viewport(width, 720);
+    if (reduce) {
+      const real = matchMedia.bind(window);
+      vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+        q === "(prefers-reduced-motion: reduce)" ? ({ matches: true } as MediaQueryList) : real(q),
+      );
+    }
+    try {
+      installDialogs({ signal: life.signal });
+      const d = dialog(attrs);
+      d.showModal();
+      const shut = closing(d);
+      closeDialog(d, "x");
+      const effect = d.getAnimations()[0]?.effect as KeyframeEffect;
+      // Each engine writes a keyframe's value its own way ("0 0" or "0px"), so
+      // both sides go through one element's style first.
+      const probe = document.createElement("i").style;
+      const meta = new Set(["offset", "computedOffset", "easing", "composite"]);
+      const norm = (k: object) =>
+        Object.fromEntries(
+          Object.entries(k)
+            .filter(([p]) => !meta.has(p))
+            .map(([p, v]) => {
+              probe.setProperty(p, String(v));
+              return [p, probe.getPropertyValue(p)];
+            }),
+        );
+      expect(effect.getKeyframes().map(norm)).toEqual(frames.map(norm));
+      expect(effect.getTiming().duration).toBe(duration);
+      expect(await shut).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+      await page.viewport(1280, 720);
+    }
   });
 
   it("leaves a closed dialog alone", () => {

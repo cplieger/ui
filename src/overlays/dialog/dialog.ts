@@ -128,6 +128,26 @@ const refuseHeld = (dialog: HTMLDialogElement): void => {
   refuse(dialog, holds.get(dialog)?.say);
 };
 
+/** The exit dialog.css draws for a closing dialog: a sheet slides back to its
+ *  edge, a dialog on a phone (under dialog.css's 40rem) back down, any other
+ *  fades as it shrinks; under reduced motion each only fades. */
+function exitFrames(dialog: HTMLDialogElement, sheet: boolean): Keyframe[] {
+  if (reducedMotion()) {
+    return [{ opacity: 1 }, { opacity: 0 }];
+  }
+  if (sheet) {
+    const rtl = getComputedStyle(dialog).direction === "rtl";
+    return [{ translate: "0 0" }, { translate: rtl ? "-100% 0" : "100% 0" }];
+  }
+  if (matchMedia("(width < 40rem)").matches) {
+    return [{ translate: "0 0" }, { translate: "0 100%" }];
+  }
+  return [
+    { opacity: 1, scale: 1 },
+    { opacity: 0, scale: 0.96 },
+  ];
+}
+
 /**
  * Closes `dialog` with `value` as its `returnValue`, playing its exit first
  * where the engine cannot animate it in CSS. A dialog already leaving or
@@ -137,20 +157,13 @@ export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
   if (!dialog.open || dialog.hasAttribute(LEAVING)) {
     return;
   }
-  if (cssExit() || reducedMotion() || !dialog.isConnected) {
+  if (cssExit() || !dialog.isConnected) {
     dialog.close(value);
     return;
   }
   dialog.setAttribute(LEAVING, "");
   const sheet = dialog.dataset["variant"] === "sheet";
-  const rtl = getComputedStyle(dialog).direction === "rtl";
-  const frames = sheet
-    ? [{ translate: "0 0" }, { translate: rtl ? "-100% 0" : "100% 0" }]
-    : [
-        { opacity: 1, scale: 1 },
-        { opacity: 0, scale: 0.96 },
-      ];
-  const exit = dialog.animate(frames, {
+  const exit = dialog.animate(exitFrames(dialog, sheet), {
     duration: sheet ? 280 : 160,
     easing: "cubic-bezier(0.4, 0, 1, 1)",
     fill: "forwards",
@@ -276,7 +289,7 @@ function listen(signal: AbortSignal): void {
       } else if (a.length > 0) {
         e.preventDefault();
         askThenClose(d, a, "cancel");
-      } else if (!cssExit() && !reducedMotion()) {
+      } else if (!cssExit()) {
         // Escape ends the dialog at once in these engines; it goes through
         // closeDialog instead, for the exit.
         e.preventDefault();
@@ -298,7 +311,7 @@ function listen(signal: AbortSignal): void {
       if (a.length > 0) {
         e.preventDefault();
         askThenClose(d, a, "");
-      } else if (!cssExit() && !reducedMotion()) {
+      } else if (!cssExit()) {
         e.preventDefault();
         closeDialog(d, "");
       }
@@ -314,7 +327,7 @@ function listen(signal: AbortSignal): void {
     "submit",
     (e) => {
       const form = e.target;
-      if (!(form instanceof HTMLFormElement) || form.method !== "dialog" || reducedMotion()) {
+      if (!(form instanceof HTMLFormElement) || form.method !== "dialog") {
         return;
       }
       const d = form.closest("dialog");

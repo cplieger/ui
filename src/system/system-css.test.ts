@@ -3651,6 +3651,36 @@ describe("css/system.css overlays", () => {
     },
   );
 
+  it.skipIf(!emulates)(
+    "fades a sheet and a dialog on a phone in place under reduced motion",
+    async () => {
+      theme("light");
+      const at = (attrs: Record<string, string>) => {
+        const d = document.createElement("dialog");
+        d.className = "cp-dialog";
+        for (const [k, v] of Object.entries(attrs)) {
+          d.setAttribute(k, v);
+        }
+        hosts.push(d as unknown as HTMLElement);
+        document.body.append(d);
+        const { translate, opacity } = getComputedStyle(d);
+        return { translate, opacity };
+      };
+      const probe = host("");
+      probe.style.translate = "0 0";
+      const still = { translate: getComputedStyle(probe).translate, opacity: "0" };
+      await media("prefers-reduced-motion", "reduce");
+      expect(at({ "data-variant": "sheet" })).toEqual(still);
+      expect(at({ "data-variant": "sheet", dir: "rtl" })).toEqual(still);
+      await page.viewport(390, 720);
+      try {
+        expect(at({})).toEqual(still);
+      } finally {
+        await page.viewport(1280, 720);
+      }
+    },
+  );
+
   it("stops the page scrolling while a modal dialog is open", () => {
     theme("light");
     const d = document.createElement("dialog");

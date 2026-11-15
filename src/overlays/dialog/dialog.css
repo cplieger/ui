@@ -259,19 +259,21 @@
     animation-name: cp-refuse-still;
   }
 
-  .cp-dialog {
+  /* The :is() lifts these to the right-to-left sheet's specificity, so a
+   * sheet and a dialog on a phone fade in place too. */
+  .cp-dialog:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 0;
     scale: 1;
     translate: 0 0;
   }
 
-  .cp-dialog[open] {
+  .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 1;
     translate: 0 0;
   }
 
   @starting-style {
-    .cp-dialog[open] {
+    .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
       opacity: 0;
       translate: 0 0;
     }

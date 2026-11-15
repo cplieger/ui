@@ -8,7 +8,7 @@
   overflow: hidden;
   vertical-align: top;
   text-align: start;
-  transition: inline-size var(--cp-dur-long) var(--cp-ease-out);
+  transition: inline-size 300ms var(--cp-ease-out);
 }
 
 .cp-roll > * {

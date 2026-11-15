@@ -278,6 +278,36 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("rolls the buttons page's zoom up, down and back to 100% on a press", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/buttons.html`);
+    const zoom = tab.getByRole("group", { name: "Zoom" });
+    const value = zoom.locator("[data-demo-zoom]");
+    // Each line the roll brings in, with the way it enters, read as it starts.
+    await value.evaluate((b) => {
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      new MutationObserver((records) => {
+        for (const r of records) {
+          for (const n of r.addedNodes) {
+            const effect = (n as Element).getAnimations()[0]?.effect as KeyframeEffect | undefined;
+            const from = String(effect?.getKeyframes()[0]?.["translate"] ?? "");
+            const y = Number.parseFloat(from.split(" ")[1] ?? "0");
+            seen.push(`${n.textContent} ${y > 0 ? "up" : y < 0 ? "down" : "still"}`);
+          }
+        }
+      }).observe(b.querySelector(".cp-roll") as Element, { childList: true });
+    });
+    await zoom.getByRole("button", { name: "Zoom in" }).click();
+    await zoom.getByRole("button", { name: "Zoom out" }).click();
+    await zoom.getByRole("button", { name: "Zoom out" }).click();
+    await value.click();
+    const seen = await tab.evaluate(() => (window as unknown as { seen: string[] }).seen);
+    await tab.close();
+    // The first is the bare text taken into a line before the first roll.
+    expect(seen).toEqual(["100% still", "110% up", "100% down", "90% down", "100% up"]);
+  }, 60_000);
+
   it("marks a card Mockup while it holds a class the gallery's stylesheet draws", async () => {
     const tab = await (browser as Browser).newPage();
     const errors: string[] = [];

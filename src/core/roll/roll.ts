@@ -87,23 +87,30 @@ export function roll(host: HTMLElement, text: string, options: RollOptions = {})
   host.getBoundingClientRect();
   host.style.inlineSize = `${String(end)}px`;
 
-  const number = host.dataset["kind"] === "number";
-  const timing = { duration: number ? 260 : 360, easing: number ? EASE_OUT : SPRING };
   const sign = options.down === true ? -1 : 1;
-  from.animate(
-    [
-      { translate: "0 0", opacity: 1 },
-      { translate: `0 ${String(-110 * sign)}%`, opacity: 0 },
-    ],
-    { ...timing, fill: "forwards" },
-  );
-  to.animate(
-    [
-      { translate: `0 ${String(110 * sign)}%`, opacity: 0 },
-      { translate: "0 0", opacity: 1 },
-    ],
-    timing,
-  ).finished.then(
+  let enter: Animation;
+  if (host.dataset["kind"] === "number") {
+    // A whole window's height in whole pixels, so the digits never rest
+    // between two pixel rows mid-roll; the window's clip hides the line out.
+    const d = host.offsetHeight * sign;
+    const timing = { duration: 260, easing: EASE_OUT };
+    from.animate([{ translate: "0 0" }, { translate: `0 ${String(-d)}px` }], {
+      ...timing,
+      fill: "forwards",
+    });
+    enter = to.animate([{ translate: `0 ${String(d)}px` }, { translate: "0 0" }], timing);
+  } else {
+    const slide = { duration: 360, easing: SPRING };
+    const fade = { duration: 200, easing: EASE_OUT };
+    from.animate([{ translate: "0 0" }, { translate: `0 ${String(-110 * sign)}%` }], {
+      ...slide,
+      fill: "forwards",
+    });
+    from.animate([{ opacity: 1 }, { opacity: 0 }], { ...fade, fill: "forwards" });
+    enter = to.animate([{ translate: `0 ${String(110 * sign)}%` }, { translate: "0 0" }], slide);
+    to.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+  }
+  enter.finished.then(
     () => {
       if (host.lastElementChild === to) {
         from.remove();
