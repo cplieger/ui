@@ -308,6 +308,84 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect(seen).toEqual(["100% still", "110% up", "100% down", "90% down", "100% up"]);
   }, 60_000);
 
+  it("runs the settings page's appearance on the theme module and the accent's swatches", async () => {
+    const tab = await (browser as Browser).newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: "dark",
+    });
+    await tab.goto(`${origin}/settings.html`);
+    const appearance = tab.locator("#st-appearance");
+    const theme = appearance.getByRole("radiogroup", { name: "Theme" });
+    const accent = appearance.getByRole("radiogroup", { name: "Accent colour" });
+    const state = () =>
+      tab.evaluate(() => ({
+        theme: document.documentElement.dataset["theme"],
+        chosen: document.querySelector<HTMLInputElement>('[name="g-theme"]:checked')?.value,
+        saved: document.querySelector<HTMLInputElement>('[name="g-theme"]:checked')?.defaultChecked,
+        select: document.querySelector<HTMLSelectElement>('.controls [name="theme"]')?.value,
+      }));
+    // A reveal marks <html> while it runs; record it as it starts.
+    await tab.evaluate(() => {
+      const seen = { reveal: false };
+      Object.assign(window, { seen });
+      new MutationObserver(() => {
+        seen.reveal ||= document.documentElement.hasAttribute("data-cp-reveal");
+      }).observe(document.documentElement, { attributes: true });
+    });
+    const system = await theme.locator("label").first().innerText();
+    const start = await state();
+    await theme.getByRole("radio", { name: "Dark", exact: true }).check();
+    await tab.waitForFunction(() => document.documentElement.dataset["theme"] === "dark");
+    const dark = await state();
+    const reveal = await tab.evaluate(
+      () =>
+        (window as unknown as { seen: { reveal: boolean } }).seen.reveal ||
+        !("startViewTransition" in document),
+    );
+    await theme.getByRole("radio", { name: "System (now dark)" }).check();
+    const followed = await state();
+    await tab.selectOption('.controls [name="theme"]', "light");
+    const pinned = await state();
+    await accent.getByRole("radio", { name: "Violet" }).check();
+    const violet = await tab.evaluate(() => ({
+      hue: document.documentElement.style.getPropertyValue("--cp-accent-h"),
+      control: document.querySelector<HTMLInputElement>('.controls [name="hue"]')?.value,
+      swatches: new Set(
+        [...document.querySelectorAll("#st-appearance .cp-swatch")].map(
+          (s) => getComputedStyle(s).backgroundColor,
+        ),
+      ).size,
+    }));
+    await tab.evaluate(() => {
+      const hue = document.querySelector<HTMLInputElement>('.controls [name="hue"]');
+      if (hue !== null) {
+        hue.value = "200";
+        hue.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+    const teal = await accent.getByRole("radio", { name: "Teal" }).isChecked();
+    await tab.evaluate(() => {
+      const hue = document.querySelector<HTMLInputElement>('.controls [name="hue"]');
+      if (hue !== null) {
+        hue.value = "120";
+        hue.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+    const off = await accent.locator("input:checked").count();
+    await tab.close();
+    expect({ system, start, dark, reveal, followed, pinned, violet, teal, off }).toEqual({
+      system: "System (now dark)",
+      start: { theme: "light", chosen: "light", saved: true, select: "light" },
+      dark: { theme: "dark", chosen: "dark", saved: true, select: "dark" },
+      reveal: true,
+      followed: { theme: "dark", chosen: "system", saved: true, select: "dark" },
+      pinned: { theme: "light", chosen: "light", saved: true, select: "light" },
+      violet: { hue: "300", control: "300", swatches: 4 },
+      teal: true,
+      off: 0,
+    });
+  }, 60_000);
+
   it("marks a card Mockup while it holds a class the gallery's stylesheet draws", async () => {
     const tab = await (browser as Browser).newPage();
     const errors: string[] = [];

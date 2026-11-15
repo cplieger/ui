@@ -25,21 +25,31 @@ const controls = document.querySelector<HTMLElement>(".controls");
 if (controls !== null) {
   const control = <E extends HTMLInputElement | HTMLSelectElement>(name: string): E | null =>
     controls.querySelector<E>(`[name="${name}"]`);
-  controls.addEventListener("input", () => {
-    const theme = control<HTMLSelectElement>("theme");
-    const motion = control<HTMLInputElement>("motion");
-    const hue = control<HTMLInputElement>("hue");
-    if (theme !== null) {
-      root.dataset["theme"] = theme.value;
-    }
-    if (motion !== null) {
-      root.dataset["motion"] = motion.checked ? "reduced" : "full";
-    }
-    if (hue !== null) {
-      root.style.setProperty("--cp-accent-h", hue.value);
-      root.style.setProperty("--cp-neutral-h", hue.value);
+  controls.addEventListener("input", (event) => {
+    const changed = event.target;
+    if (changed instanceof HTMLSelectElement && changed.name === "theme") {
+      root.dataset["theme"] = changed.value;
+    } else if (changed instanceof HTMLInputElement && changed.name === "motion") {
+      root.dataset["motion"] = changed.checked ? "reduced" : "full";
+    } else if (changed instanceof HTMLInputElement && changed.name === "hue") {
+      root.style.setProperty("--cp-accent-h", changed.value);
+      root.style.setProperty("--cp-neutral-h", changed.value);
+      root.style.removeProperty("--cp-accent-c");
     }
   });
+  // The header's toggle and the settings page's appearance write the theme
+  // and the accent too.
+  new MutationObserver(() => {
+    const theme = control<HTMLSelectElement>("theme");
+    const hue = control<HTMLInputElement>("hue");
+    if (theme !== null) {
+      theme.value = root.dataset["theme"] ?? "light";
+    }
+    const accent = root.style.getPropertyValue("--cp-accent-h").trim();
+    if (hue !== null && accent !== "") {
+      hue.value = accent;
+    }
+  }).observe(root, { attributes: true, attributeFilter: ["data-theme", "style"] });
 }
 // The cards' own motion follows the Reduced motion box, which starts clear.
 root.dataset["motion"] = "full";

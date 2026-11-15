@@ -8713,6 +8713,14 @@ div.cp-list-foot {
   padding-inline: 0;
 }
 
+/* A colour choice, such as an accent: each segment's swatch at an icon's
+ * size, keeping its colour in forced colours, where it is the choice. */
+.cp-segmented[data-variant="icons"] > label > .cp-swatch {
+  inline-size: var(--cp-icon-ui);
+  block-size: var(--cp-icon-ui);
+  forced-color-adjust: none;
+}
+
 /* [data-cp-focus-ring] is @cplieger/ui/radio-focus's mark for a radio the
  * arrow keys reached where WebKit drops :focus-visible. */
 .cp-segmented > label:has(:focus-visible, [data-cp-focus-ring]:focus) {

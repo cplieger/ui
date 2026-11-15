@@ -1,12 +1,15 @@
 /**
  * legacy.ts — the gallery's wiring of library modules for its loader cards,
- * the header card's mark and cog, and the buttons page's zoom.
+ * the header card's mark and cog, the buttons page's zoom and the settings
+ * page's appearance.
  */
 
 import { announce } from "@cplieger/ui/announce";
 import { enhanceLoader } from "@cplieger/ui/loader";
 import { roll } from "@cplieger/ui/roll";
+import { createTheme, type ThemeChoice } from "@cplieger/ui/theme";
 import { turn } from "@cplieger/ui/turn";
+import { viewTransition } from "@cplieger/ui/view-transition";
 import { enhanceWordmark } from "@cplieger/ui/wordmark";
 
 for (const loader of document.querySelectorAll<HTMLElement>(".cp-loader[data-random]")) {
@@ -48,4 +51,101 @@ for (const value of document.querySelectorAll<HTMLButtonElement>("[data-demo-zoo
   value.addEventListener("click", () => {
     to(100);
   });
+}
+
+// The settings page's theme and accent apply at once, so each new choice is
+// also the group's saved state, which a form's reset and its unsaved count
+// read from.
+const root = document.documentElement;
+const pick = (group: HTMLElement, value: string | null): void => {
+  for (const radio of group.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+    radio.checked = radio.value === value;
+    radio.defaultChecked = radio.checked;
+  }
+  // Setting `checked` fires nothing, and the pill follows a change.
+  group.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const isChoice = (value: string): value is ThemeChoice =>
+  value === "light" || value === "dark" || value === "system";
+
+const themes = document.querySelector<HTMLElement>("[data-demo-theme]");
+if (themes !== null) {
+  const system = themes.querySelector<HTMLElement>("[data-demo-system]");
+  const now = (shown: "light" | "dark"): void => {
+    if (system !== null) {
+      system.textContent = `System (now ${shown})`;
+    }
+  };
+  let stored = root.dataset["theme"] === "dark" ? "dark" : "light";
+  const theme = createTheme({
+    storageKey: "gallery-theme",
+    storage: {
+      get: () => stored,
+      set: (value) => {
+        stored = value;
+      },
+    },
+    onSystemChange: now,
+  });
+  now(theme.getSystem());
+  pick(themes, theme.get());
+  themes.addEventListener("change", (event) => {
+    const radio = event.target;
+    if (
+      !(radio instanceof HTMLInputElement) ||
+      !isChoice(radio.value) ||
+      radio.value === theme.get()
+    ) {
+      return;
+    }
+    const choice = radio.value;
+    pick(themes, choice);
+    if ((choice === "system" ? theme.getSystem() : choice) === theme.resolved()) {
+      theme.set(choice);
+      return;
+    }
+    void viewTransition(
+      () => {
+        theme.set(choice);
+      },
+      { from: radio.closest("label") ?? radio },
+    );
+  });
+  // The header's toggle and the gallery's controls pin a theme of their own.
+  new MutationObserver(() => {
+    const shown = root.dataset["theme"];
+    if ((shown === "light" || shown === "dark") && shown !== theme.resolved()) {
+      theme.set(shown);
+      pick(themes, shown);
+    }
+  }).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+}
+
+const accents = document.querySelector<HTMLElement>("[data-demo-accent]");
+if (accents !== null) {
+  for (const radio of accents.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+    const swatch = radio.parentElement?.querySelector<HTMLElement>(".cp-swatch");
+    swatch?.style.setProperty("--cp-tone-h", radio.value);
+    swatch?.style.setProperty("--cp-tone-c", radio.dataset["chroma"] ?? "");
+  }
+  accents.addEventListener("change", (event) => {
+    const radio = event.target;
+    if (!(radio instanceof HTMLInputElement)) {
+      return;
+    }
+    pick(accents, radio.value);
+    root.style.setProperty("--cp-accent-h", radio.value);
+    root.style.setProperty("--cp-accent-c", radio.dataset["chroma"] ?? "");
+  });
+  // The gallery's Hue control moves the accent off the choices, or onto one.
+  new MutationObserver(() => {
+    const hue = root.style.getPropertyValue("--cp-accent-h").trim();
+    const chosen = accents.querySelector<HTMLInputElement>("input:checked");
+    if (hue !== "" && chosen?.value !== hue) {
+      const match = [...accents.querySelectorAll<HTMLInputElement>("input")].find(
+        (radio) => radio.value === hue,
+      );
+      pick(accents, match?.value ?? null);
+    }
+  }).observe(root, { attributes: true, attributeFilter: ["style"] });
 }

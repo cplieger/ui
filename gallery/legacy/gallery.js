@@ -62,43 +62,6 @@ for (const d of $$("dialog.g-dialog[data-says]")) {
   d.addEventListener("close", () => d.returnValue && d.returnValue !== "cancel" && toast({ kind: d.returnValue === "delete" ? "success" : "info", title: d.dataset.says }));
 }
 
-
-
-// ---------------------------------------------------------------- theme
-// The page's look follows the chosen theme, and the change reveals the new
-// look in a circle growing from the control that asked for it.
-const system = matchMedia("(prefers-color-scheme: dark)");
-function applyTheme(choice, from) {
-  const next = choice === "system" ? (system.matches ? "dark" : "light") : choice;
-  const set = () => {
-    root.dataset.theme = next;
-    const sel = $(".controls [name='theme']");
-    if (sel) sel.value = next;
-  };
-  if (root.dataset.theme === next) return set();
-  if (!document.startViewTransition || reduced()) return set();
-  const r = from?.getBoundingClientRect();
-  const x = r ? r.left + r.width / 2 : innerWidth / 2;
-  const y = r ? r.top + r.height / 2 : 0;
-  const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-  document.startViewTransition(set).ready.then(() => {
-    document.documentElement.animate(
-      { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
-      { duration: 480, easing: "cubic-bezier(0.2, 0, 0, 1)", pseudoElement: "::view-transition-new(root)" },
-    );
-  });
-}
-for (const r of $$("input[name='g-theme']")) {
-  r.addEventListener("change", () => applyTheme(r.value, r.closest("label")));
-}
-for (const s of $$("input[name='g-accent']")) {
-  s.addEventListener("change", () => {
-    root.style.setProperty("--cp-accent-h", s.value);
-    const hue = $(".controls [name='hue']");
-    if (hue) hue.value = s.value;
-  });
-}
-
 // ------------------------------------------------------- settings form
 // A change shows the save bar with its count; Save confirms on the button,
 // Discard puts every field back.
@@ -614,11 +577,7 @@ for (const form of $$("form[data-settings]")) {
   }, { capture: true });
 }
 
-// ======================================== hero icons, layouts and the rest of the scope
-
-// Values that come from data are set through the CSSOM, which a style-src
-// without 'unsafe-inline' allows, never as a style attribute.
-for (const l of $$("label[data-hue]")) l.style.setProperty("--h", l.dataset.hue);
+// ======================================== the dialog exit and the word glide
 
 // A dialog's exit: Chromium animates it in CSS (overlay and display allow
 // discrete); an engine that cannot gets the same fade or slide in script

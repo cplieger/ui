@@ -1945,6 +1945,28 @@ describe("css/system.css", () => {
     }
   });
 
+  it("draws a colour choice's swatch at an icon's size in its own hue, kept in forced colours", () => {
+    theme("light");
+    const el = build(
+      '<i style="display: block; inline-size: var(--cp-icon-ui)"></i>' +
+        '<div class="cp-segmented" data-variant="icons" role="radiogroup" aria-label="Accent colour">' +
+        '<label><input type="radio" name="sw" checked><span class="cp-swatch" data-tone="accent"></span></label>' +
+        '<label><input type="radio" name="sw"><span class="cp-swatch" data-tone="accent" style="--cp-tone-h: 300"></span></label></div>',
+    );
+    const icon = (el.querySelector("i") as HTMLElement).getBoundingClientRect().width;
+    const [own, other] = [...el.querySelectorAll<HTMLElement>(".cp-swatch")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const box = own.getBoundingClientRect();
+    expect([box.width, box.height]).toEqual([icon, icon]);
+    // WebKit has no forced colours mode, so no forced-color-adjust.
+    expect(getComputedStyle(own).getPropertyValue("forced-color-adjust")).toBe(
+      CSS.supports("forced-color-adjust: none") ? "none" : "",
+    );
+    expect(getComputedStyle(other).backgroundColor).not.toBe(getComputedStyle(own).backgroundColor);
+  });
+
   it("fills a selected tab itself until the pill is there, then paints the pill only", () => {
     theme("light");
     const strip = (pill: boolean) =>
