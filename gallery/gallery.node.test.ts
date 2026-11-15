@@ -227,6 +227,41 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("draws the series card with ranked bars in its slots and badges the scope page built", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/index.html`);
+    const card = tab.locator(".card", { hasText: "In use: a series" });
+    const series = await card.evaluate((c) => {
+      const paint = (css: string) => {
+        const probe = document.createElement("i");
+        probe.style.setProperty("color", css);
+        document.body.append(probe);
+        const colour = getComputedStyle(probe).color;
+        probe.remove();
+        return colour;
+      };
+      const fills = [...c.querySelectorAll<HTMLElement>('[data-part="bar"] > span')];
+      return {
+        build: c.dataset["build"],
+        widths: fills.map((f) => Math.round(f.getBoundingClientRect().width)),
+        colours: fills.map(
+          (f, i) =>
+            getComputedStyle(f).backgroundColor === paint(`var(--cp-series-${String(i + 1)})`),
+        ),
+      };
+    });
+    await tab.goto(`${origin}/scope.html`);
+    const scope = await tab.evaluate(() => document.body.dataset["build"]);
+    await tab.close();
+    // 6rem bars at 16px: 96px for the largest, the rest in proportion.
+    expect({ ...series, scope }).toEqual({
+      build: "built",
+      widths: [96, 79, 52, 38],
+      colours: [true, true, true, true],
+      scope: "built",
+    });
+  }, 60_000);
+
   it("flips the header card's mark on five presses and turns its cog one tooth", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/navigation.html`);

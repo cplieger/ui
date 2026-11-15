@@ -961,21 +961,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
   font-variant-numeric: tabular-nums;
 }
 
-.g-bars {
-  display: flex;
-  align-items: end;
-  gap: var(--cp-space-3);
-  block-size: 8rem;
-  padding-block-end: 1px;
-  border-block-end: var(--cp-line-w) solid var(--cp-line);
-}
-
-.g-bars > span {
-  flex: 1;
-  block-size: var(--v);
-  border-radius: var(--cp-radius-control) var(--cp-radius-control) 0 0;
-}
-
 .g-type {
   display: grid;
   gap: var(--cp-space-2);
