@@ -88,4 +88,35 @@ describe("enhanceRovingFocus", () => {
     life.abort();
     expect(buttons.every((b) => !b.hasAttribute("tabindex"))).toBe(true);
   });
+
+  it("moves by its handle as the arrows do, and from outside enters at the item Tab would", () => {
+    const { bar, buttons, after } = toolbar();
+    const roving = enhanceRovingFocus(bar, { signal: life.signal, wrap: false });
+    roving.move(1);
+    expect(document.activeElement).toBe(buttons[0]);
+    roving.move(1);
+    roving.move(1);
+    roving.move(1);
+    expect(document.activeElement).toBe(buttons[2]);
+    roving.move(-1);
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(roving.current()).toBe(buttons[1]);
+    after.focus();
+    roving.move(-1);
+    expect(document.activeElement).toBe(buttons[1]);
+    life.abort();
+    after.focus();
+    roving.move(1);
+    expect(document.activeElement).toBe(after);
+  });
+
+  it("wraps its handle's moves as its arrows wrap", () => {
+    const { bar, buttons } = toolbar();
+    const roving = enhanceRovingFocus(bar, { signal: life.signal });
+    (buttons[0] as HTMLButtonElement).focus();
+    roving.move(-1);
+    expect(document.activeElement).toBe(buttons[2]);
+    roving.move(1);
+    expect(document.activeElement).toBe(buttons[0]);
+  });
 });

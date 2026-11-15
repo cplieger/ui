@@ -8,7 +8,9 @@ One Tab stop for a group of controls, such as a toolbar or a row of chips. Tab e
 import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
 
 enhanceRovingFocus(toolbar, { signal: page.signal });
-enhanceRovingFocus(list, { items: '[role="option"]', orientation: "vertical" });
+const rows = enhanceRovingFocus(list, { items: "a", orientation: "vertical" });
+rows.move(1); // the next row, as the page's j key does
+rows.current(); // the row Tab enters at
 ```
 
 | Option | Default | What it does |
@@ -20,3 +22,4 @@ enhanceRovingFocus(list, { items: '[role="option"]', orientation: "vertical" });
 
 - The inline arrows run the other way in a right-to-left group. Disabled and hidden items are skipped.
 - A press or a focus that reaches an item makes it the one Tab returns to.
+- `move(1)` and `move(-1)` move focus as the arrows do, so a page's `j` and `k` keys ([shortcuts](../overlays/shortcuts.md)) move between a list's rows by the same rule. From outside the group they focus the item Tab would enter at. `current()` is that item, such as the row a page's `x` key selects.

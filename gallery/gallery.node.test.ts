@@ -421,6 +421,59 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("runs the overlays page's shortcuts from one map, with the list, the rows and the switch", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/overlays.html`);
+    await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
+    const card = tab.locator("#keys-sec .card");
+    const list = tab.locator("#keys");
+    const groups = () =>
+      list
+        .locator(".cp-keys > section")
+        .evaluateAll((s) =>
+          s.map((x) => [...x.querySelectorAll("h3, dt")].map((n) => n.textContent).join(", ")),
+        );
+    await tab.keyboard.press("?");
+    const open = await list.evaluate((d) => (d as HTMLDialogElement).open);
+    const drawn = await groups();
+    await tab.keyboard.press("Escape");
+    await tab.waitForFunction(() => !(document.getElementById("keys") as HTMLDialogElement).open);
+    const blur = () =>
+      tab.evaluate(() => {
+        (document.activeElement as HTMLElement).blur();
+      });
+    await blur();
+    await tab.keyboard.press("j");
+    await tab.keyboard.press("j");
+    await tab.keyboard.press("x");
+    const row = await tab.evaluate(() => document.activeElement?.textContent);
+    const boxes = await card
+      .getByRole("checkbox")
+      .evaluateAll((b) => b.map((x) => (x as HTMLInputElement).checked));
+    await card.getByRole("switch", { name: "Single-key shortcuts" }).click();
+    const off = await groups();
+    await blur();
+    await tab.keyboard.press("k");
+    const still = await tab.evaluate(() => document.activeElement?.localName);
+    await tab.keyboard.press("Control+k");
+    const palette = await tab.evaluate(
+      () => (document.getElementById("palette") as HTMLDialogElement).open,
+    );
+    await tab.close();
+    expect({ open, drawn, row, boxes, off, still, palette }).toEqual({
+      open: true,
+      drawn: [
+        "Anywhere, Command palette, Go to the command palette, This list",
+        "Library, Next row, Previous row, Select the row",
+      ],
+      row: "Mushishi",
+      boxes: [false, true, false],
+      off: ["Anywhere, Command palette"],
+      still: "body",
+      palette: true,
+    });
+  }, 60_000);
+
   it("marks a card Mockup while it holds a class the gallery's stylesheet draws", async () => {
     const tab = await (browser as Browser).newPage();
     const errors: string[] = [];

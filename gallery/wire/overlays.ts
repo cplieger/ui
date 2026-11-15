@@ -9,7 +9,6 @@ import { enhanceConfirm, type Confirm } from "@cplieger/ui/confirm";
 import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
 import { enhanceContextMenu, enhanceMenu } from "@cplieger/ui/menu";
 import { enhanceOverflow } from "@cplieger/ui/overflow";
-import { enhancePalette } from "@cplieger/ui/palette";
 import { enhancePanel } from "@cplieger/ui/panel";
 import { enhancePopconfirm } from "@cplieger/ui/popconfirm";
 import { enhanceSelectPanel } from "@cplieger/ui/select-panel";
@@ -162,24 +161,6 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-filter-panel]"
   update();
 }
 
-// The shortcut list: ? opens it anywhere outside a field and while no other
-// dialog is open.
-const keys = document.getElementById("keys");
-if (keys instanceof HTMLDialogElement) {
-  document.addEventListener("keydown", (e) => {
-    const t = e.target;
-    if (
-      e.key !== "?" ||
-      e.defaultPrevented ||
-      (t instanceof Element && t.closest("input, textarea, select, [contenteditable]") !== null) ||
-      document.querySelector("dialog:modal") !== null
-    ) {
-      return;
-    }
-    keys.showModal();
-  });
-}
-
 const DONE = "done";
 const dialogs = [...document.querySelectorAll<HTMLDialogElement>(".cp-dialog")];
 
@@ -321,16 +302,6 @@ for (const d of document.querySelectorAll<HTMLDialogElement>("[data-filter-sheet
   });
   showApplied();
   recount();
-}
-
-// The palette's actions only say what they would do.
-const palette = document.getElementById("palette");
-if (palette instanceof HTMLDialogElement) {
-  enhancePalette(palette, {
-    onRun: (option) => {
-      toast({ kind: "info", title: option.querySelector("span:not(.cp-icon)")?.textContent ?? "" });
-    },
-  });
 }
 
 // A close command and Escape keep the last returnValue, so each close

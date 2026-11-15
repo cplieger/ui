@@ -1,13 +1,17 @@
 /**
  * legacy.ts — the gallery's wiring of library modules for its loader cards,
- * the header card's mark and cog, the buttons page's zoom and the settings
- * page's appearance.
+ * the header card's mark and cog, the buttons page's zoom, the settings
+ * page's appearance and the overlays page's palette and shortcuts.
  */
 
 import { announce } from "@cplieger/ui/announce";
 import { enhanceLoader } from "@cplieger/ui/loader";
+import { enhancePalette, type Palette } from "@cplieger/ui/palette";
+import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
 import { roll } from "@cplieger/ui/roll";
+import { enhanceShortcuts, type Shortcut } from "@cplieger/ui/shortcuts";
 import { createTheme, type ThemeChoice } from "@cplieger/ui/theme";
+import { toast } from "@cplieger/ui/toast";
 import { turn } from "@cplieger/ui/turn";
 import { viewTransition } from "@cplieger/ui/view-transition";
 import { enhanceWordmark } from "@cplieger/ui/wordmark";
@@ -148,4 +152,57 @@ if (accents !== null) {
       pick(accents, match?.value ?? null);
     }
   }).observe(root, { attributes: true, attributeFilter: ["style"] });
+}
+
+// The palette's actions only say what they would do.
+const paletteDialog = document.getElementById("palette");
+const palette: Palette | null =
+  paletteDialog instanceof HTMLDialogElement
+    ? enhancePalette(paletteDialog, {
+        onRun: (option) => {
+          toast({
+            kind: "info",
+            title: option.querySelector("span:not(.cp-icon)")?.textContent ?? "",
+          });
+        },
+      })
+    : null;
+
+const keysList = document.getElementById("keys");
+const keyRows = document.querySelector<HTMLElement>("[data-demo-keys-rows]");
+if (keysList instanceof HTMLDialogElement && keyRows !== null) {
+  const rows = enhanceRovingFocus(keyRows, { items: "a", orientation: "vertical" });
+  const map: Shortcut[] = [
+    {
+      keys: "g p",
+      label: "Go to the command palette",
+      group: "Anywhere",
+      run: () => {
+        location.hash = "#palette-sec";
+      },
+    },
+    { keys: "j", label: "Next row", group: "Library", run: () => rows.move(1) },
+    { keys: "k", label: "Previous row", group: "Library", run: () => rows.move(-1) },
+    {
+      keys: "x",
+      label: "Select the row",
+      group: "Library",
+      run: () => {
+        rows.current()?.closest(".cp-list-row")?.querySelector("input")?.click();
+      },
+    },
+  ];
+  if (palette !== null) {
+    map.unshift({
+      keys: "Mod+K",
+      label: "Command palette",
+      group: "Anywhere",
+      run: () => palette.open(),
+    });
+  }
+  const shortcuts = enhanceShortcuts(map, { list: keysList });
+  const on = document.querySelector<HTMLInputElement>("[data-demo-keys-on]");
+  on?.addEventListener("change", () => {
+    shortcuts.setEnabled(on.checked);
+  });
 }

@@ -53,6 +53,7 @@
     "./secret": "./src/forms/secret/secret.ts",
     "./select-panel": "./src/overlays/select-panel/select-panel.ts",
     "./share-bar": "./src/data/share-bar/share-bar.ts",
+    "./shortcuts": "./src/overlays/shortcuts/shortcuts.ts",
     "./skeleton": "./src/feedback/skeleton/skeleton.ts",
     "./sparkle": "./src/core/sparkle/sparkle.ts",
     "./sparkline": "./src/data/sparkline/sparkline.ts",

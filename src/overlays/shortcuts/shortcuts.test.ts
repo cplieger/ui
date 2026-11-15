@@ -1,0 +1,304 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { enhanceRovingFocus } from "../../core/roving-focus/roving-focus.js";
+import { enhanceShortcuts, type Shortcut, type ShortcutsOptions } from "./shortcuts.js";
+
+let life = new AbortController();
+
+afterEach(() => {
+  life.abort();
+  life = new AbortController();
+  for (const d of document.querySelectorAll("dialog")) {
+    d.close();
+  }
+  document.body.replaceChildren();
+});
+
+function listDialog(): HTMLDialogElement {
+  const d = document.createElement("dialog");
+  d.className = "cp-dialog";
+  // Static test markup, never caller text.
+  d.setHTMLUnsafe(
+    '<h2>Keyboard shortcuts</h2><div class="cp-dialog-body"><div class="cp-keys">' +
+      "<section><h3>Old</h3><dl><dt>Gone</dt><dd><kbd>Z</kbd></dd></dl></section>" +
+      "<p>Release tracker 3.0.0</p></div></div>",
+  );
+  document.body.append(d);
+  return d;
+}
+
+function page(options: Partial<ShortcutsOptions> = {}): {
+  ran: string[];
+  list: HTMLDialogElement;
+  keys: ReturnType<typeof enhanceShortcuts>;
+} {
+  const ran: string[] = [];
+  const list = listDialog();
+  const map: Shortcut[] = [
+    { keys: "/", label: "Search", group: "Anywhere", run: () => ran.push("search") },
+    { keys: "Mod+K", label: "Command palette", group: "Anywhere", run: () => ran.push("palette") },
+    { keys: "g o", label: "Go to the overview", group: "Go to", run: () => ran.push("overview") },
+    { keys: "g l", label: "Go to the library", group: "Go to", run: () => ran.push("library") },
+    { keys: "j", label: "Next row", group: "Library", run: () => ran.push("next") },
+  ];
+  const keys = enhanceShortcuts(map, { list, signal: life.signal, ...options });
+  return { ran, list, keys };
+}
+
+/** Each section as its heading, then each row as its words and its keys'
+ *  text, nested keys in brackets. */
+function drawn(list: HTMLDialogElement): string[] {
+  const caps = (k: Element): string =>
+    k.querySelector("kbd") === null
+      ? k.textContent
+      : `[${[...k.querySelectorAll("kbd")].map((c) => c.textContent).join(" ")}]`;
+  return [...list.querySelectorAll(".cp-keys > section")].map((s) => {
+    const rows = [...s.querySelectorAll("dt")].map((dt) => {
+      const dd = dt.nextElementSibling as Element;
+      const parts = [...dd.childNodes].map((n) =>
+        n instanceof Element ? caps(n) : (n.textContent ?? "").trim(),
+      );
+      return `${dt.textContent}: ${parts.join(" ")}`;
+    });
+    return `${s.querySelector("h3")?.textContent ?? ""} | ${rows.join(" | ")}`;
+  });
+}
+
+function field(html: string): HTMLElement {
+  const holder = document.createElement("div");
+  // Static test markup, never caller text.
+  holder.setHTMLUnsafe(html);
+  document.body.append(holder);
+  return holder.firstElementChild as HTMLElement;
+}
+
+const wait = (ms: number): Promise<void> =>
+  new Promise((done) => {
+    setTimeout(done, ms);
+  });
+
+describe("enhanceShortcuts", () => {
+  it("draws the list from the map, groups in order, with ? in the first and the last line kept", () => {
+    const { list } = page();
+    expect(drawn(list)).toEqual([
+      "Anywhere | Search: / | Command palette: [Ctrl K] | This list: ?",
+      "Go to | Go to the overview: G then O | Go to the library: G then L",
+      "Library | Next row: J",
+    ]);
+    expect(list.querySelector(".cp-keys > :last-child")?.textContent).toBe("Release tracker 3.0.0");
+    expect(list.querySelector(".cp-keys h3")?.className).toBe("cp-label");
+  });
+
+  it("takes its words as options", () => {
+    const { list } = page({ words: { list: "Shortcuts", then: "puis" } });
+    expect(drawn(list)[0]).toContain("Shortcuts: ?");
+    expect(drawn(list)[1]).toContain("G puis O");
+  });
+
+  it("runs a key, a chord, and a sequence whose second key comes within a second", async () => {
+    const { ran } = page();
+    await userEvent.keyboard("/j{Control>}k{/Control}");
+    expect(ran).toEqual(["search", "next", "palette"]);
+    await userEvent.keyboard("go");
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    expect(ran).toEqual(["search", "next", "palette", "overview", "palette"]);
+  });
+
+  it("does nothing on a sequence's first key alone, nor on its second after a second, and takes that key alone", async () => {
+    const { ran } = page();
+    await userEvent.keyboard("g");
+    expect(ran).toEqual([]);
+    await wait(1100);
+    await userEvent.keyboard("l");
+    expect(ran).toEqual([]);
+    await userEvent.keyboard("gj");
+    expect(ran).toEqual(["next"]);
+  });
+
+  it("answers a letter in either case, and no key with a Ctrl, Alt or Meta it does not name", async () => {
+    const { ran } = page();
+    await userEvent.keyboard("{Shift>}j{/Shift}");
+    await userEvent.keyboard("{Control>}j{/Control}{Alt>}j{/Alt}{Meta>}j{/Meta}");
+    await userEvent.keyboard(
+      "{Alt>}{Control>}k{/Control}{/Alt}{Shift>}{Control>}k{/Control}{/Shift}",
+    );
+    expect(ran).toEqual(["next"]);
+  });
+
+  it("opens the list on ?, and answers nothing while a modal dialog is open", async () => {
+    const { ran, list } = page();
+    await userEvent.keyboard("?");
+    expect(list.open).toBe(true);
+    await userEvent.keyboard("j{Control>}k{/Control}");
+    expect(ran).toEqual([]);
+  });
+
+  it("opens the list from its handle, as from a menu's item", () => {
+    const { keys, list } = page();
+    keys.open();
+    expect(list.open).toBe(true);
+    keys.open();
+    expect(list.open).toBe(true);
+  });
+
+  it.each([
+    ['<input aria-label="Name">'],
+    ['<input type="search" aria-label="Find">'],
+    ['<textarea aria-label="Note"></textarea>'],
+    ['<select aria-label="Pick"><option>One</option></select>'],
+    ['<div contenteditable="true" aria-label="Text">Hi</div>'],
+    ['<div role="textbox" tabindex="0" aria-label="Text"></div>'],
+    ['<div role="combobox" tabindex="0" aria-label="Pick"></div>'],
+    ['<div role="menu"><button role="menuitem" type="button">One</button></div>'],
+    ['<div role="listbox" aria-label="Pick"><div role="option" tabindex="0">One</div></div>'],
+  ])("keeps every single key silent while focus is in %s, and answers a chord", async (html) => {
+    const { ran, list } = page();
+    const el = field(html);
+    const target = el.querySelector<HTMLElement>("[tabindex], button") ?? el;
+    target.focus();
+    await userEvent.keyboard("j/?g");
+    await userEvent.keyboard("o");
+    expect(ran).toEqual([]);
+    expect(list.open).toBe(false);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(ran).toEqual(["palette"]);
+  });
+
+  it("answers on a checkbox, where a letter types nothing", async () => {
+    const { ran } = page();
+    (field('<input type="checkbox" aria-label="Pick">') as HTMLInputElement).focus();
+    await userEvent.keyboard("j");
+    expect(ran).toEqual(["next"]);
+  });
+
+  it("answers nothing while focus is in an open popover, which keeps Escape", async () => {
+    const { ran } = page();
+    const pop = field('<div popover><button type="button">In</button></div>');
+    pop.showPopover();
+    (pop.querySelector("button") as HTMLButtonElement).focus();
+    await userEvent.keyboard("j{Control>}k{/Control}");
+    expect(ran).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+    expect(pop.matches(":popover-open")).toBe(false);
+  });
+
+  it("answers nothing during an input method's composition", () => {
+    const { ran } = page();
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "j", isComposing: true, bubbles: true }),
+    );
+    expect(ran).toEqual([]);
+  });
+
+  it("leaves a key a focused element already took", async () => {
+    const { ran } = page();
+    const b = field('<button type="button">Own</button>');
+    b.addEventListener("keydown", (e) => {
+      e.preventDefault();
+    });
+    b.focus();
+    await userEvent.keyboard("j");
+    expect(ran).toEqual([]);
+  });
+
+  it("turns the single keys off and on, keeping the chords, and redraws the list to match", async () => {
+    const { ran, keys, list } = page({ enabled: false });
+    expect(drawn(list)).toEqual(["Anywhere | Command palette: [Ctrl K]"]);
+    await userEvent.keyboard("j/?go{Control>}k{/Control}");
+    expect(ran).toEqual(["palette"]);
+    expect(list.open).toBe(false);
+    keys.setEnabled(true);
+    expect(drawn(list)).toHaveLength(3);
+    await userEvent.keyboard("j");
+    expect(ran).toEqual(["palette", "next"]);
+    keys.setEnabled(false);
+    await userEvent.keyboard("j");
+    expect(ran).toEqual(["palette", "next"]);
+  });
+
+  it("forgets a sequence's first key once the keys turn off", async () => {
+    const { ran, keys } = page();
+    await userEvent.keyboard("g");
+    keys.setEnabled(false);
+    keys.setEnabled(true);
+    await userEvent.keyboard("o");
+    expect(ran).toEqual([]);
+  });
+
+  it("moves between a list's rows and selects one through its roving keys", async () => {
+    const list = listDialog();
+    const rows = field(
+      '<ul aria-label="Library">' +
+        ["Frieren", "Mushishi", "Ping Pong"]
+          .map(
+            (t) =>
+              `<li><input type="checkbox" aria-label="Select ${t}"><a href="#${t}">${t}</a></li>`,
+          )
+          .join("") +
+        "</ul>",
+    );
+    const roving = enhanceRovingFocus(rows, {
+      items: "a",
+      orientation: "vertical",
+      signal: life.signal,
+    });
+    enhanceShortcuts(
+      [
+        { keys: "j", label: "Next row", group: "Library", run: () => roving.move(1) },
+        { keys: "k", label: "Previous row", group: "Library", run: () => roving.move(-1) },
+        {
+          keys: "x",
+          label: "Select the row",
+          group: "Library",
+          run: () => {
+            roving.current()?.parentElement?.querySelector("input")?.click();
+          },
+        },
+      ],
+      { list, signal: life.signal },
+    );
+    const links = [...rows.querySelectorAll("a")];
+    const boxes = [...rows.querySelectorAll("input")];
+    await userEvent.keyboard("j");
+    expect(document.activeElement).toBe(links[0]);
+    await userEvent.keyboard("jj");
+    expect(document.activeElement).toBe(links[2]);
+    await userEvent.keyboard("kx");
+    expect(document.activeElement).toBe(links[1]);
+    expect(boxes.map((b) => b.checked)).toEqual([false, true, false]);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(links[2]);
+  });
+
+  it("stops listening once its signal aborts", async () => {
+    const { ran } = page();
+    life.abort();
+    await userEvent.keyboard("j");
+    expect(ran).toEqual([]);
+  });
+
+  it.each([
+    [[{ keys: "Foo+K" }], "unknown modifier"],
+    [[{ keys: "a b c" }], "not one key or two"],
+    [[{ keys: " " }], "not one key or two"],
+    [[{ keys: "j" }, { keys: "J" }], "given twice"],
+    [[{ keys: "?" }], "given twice"],
+    [[{ keys: "g" }, { keys: "g o" }], "also starts a sequence"],
+  ])("throws for %j", (given, says) => {
+    const map = given.map((g) => ({
+      ...g,
+      label: "Thing",
+      group: "Anywhere",
+      run: () => undefined,
+    }));
+    expect(() => enhanceShortcuts(map, { list: listDialog(), signal: life.signal })).toThrow(
+      new RegExp(says),
+    );
+  });
+
+  it("throws for a list with no .cp-keys", () => {
+    const list = document.createElement("dialog");
+    expect(() => enhanceShortcuts([], { list })).toThrow(TypeError);
+  });
+});

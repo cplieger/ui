@@ -20,13 +20,25 @@ export interface RovingFocusOptions {
   readonly signal?: AbortSignal;
 }
 
+export interface RovingFocus {
+  /** Moves focus to the next item (`1`) or the previous one (`-1`), by the
+   *  group's `wrap`, as its arrows do. From outside the group it focuses
+   *  the item Tab would enter at. A page's `j` and `k` keys call this. */
+  move(step: 1 | -1): void;
+  /** The item Tab enters the group at, the one last used. */
+  current(): HTMLElement | undefined;
+}
+
 const DEFAULT_ITEMS = 'button, a[href], [role="option"]';
 
 /** Makes `group` one Tab stop over its items. */
-export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptions = {}): void {
+export function enhanceRovingFocus(
+  group: HTMLElement,
+  options: RovingFocusOptions = {},
+): RovingFocus {
   const { signal } = options;
   if (signal?.aborted === true) {
-    return;
+    return { move: () => undefined, current: () => undefined };
   }
   const selector = options.items ?? DEFAULT_ITEMS;
   const orientation = options.orientation ?? "horizontal";
@@ -46,6 +58,21 @@ export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptio
     }
   };
   settle();
+
+  const current = (): HTMLElement | undefined => items().find((i) => i.tabIndex === 0);
+  const go = (to: HTMLElement | undefined): void => {
+    if (to !== undefined) {
+      settle(to);
+      to.focus();
+    }
+  };
+  const step = (list: readonly HTMLElement[], at: number, by: 1 | -1): number => {
+    const to = at + by;
+    if (to >= 0 && to < list.length) {
+      return to;
+    }
+    return wrap ? (to + list.length) % list.length : at;
+  };
 
   const back = new Set(
     orientation === "vertical"
@@ -78,9 +105,9 @@ export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptio
       }
       let next: number;
       if (forth.has(key)) {
-        next = at + 1 < list.length ? at + 1 : wrap ? 0 : at;
+        next = step(list, at, 1);
       } else if (back.has(key)) {
-        next = at > 0 ? at - 1 : wrap ? list.length - 1 : at;
+        next = step(list, at, -1);
       } else if (key === "Home") {
         next = 0;
       } else if (key === "End") {
@@ -89,11 +116,7 @@ export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptio
         return;
       }
       e.preventDefault();
-      const to = list[next];
-      if (to !== undefined) {
-        settle(to);
-        to.focus();
-      }
+      go(list[next]);
     },
     listen,
   );
@@ -117,4 +140,15 @@ export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptio
     },
     { once: true },
   );
+  return {
+    move: (by) => {
+      if (signal?.aborted === true) {
+        return;
+      }
+      const list = items();
+      const at = list.indexOf(document.activeElement as HTMLElement);
+      go(at < 0 ? (current() ?? list[0]) : list[step(list, at, by)]);
+    },
+    current,
+  };
 }

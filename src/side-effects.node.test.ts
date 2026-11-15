@@ -60,6 +60,7 @@ const PURE = [
   "/secret",
   "/select-panel",
   "/share-bar",
+  "/shortcuts",
   "/skeleton",
   "/sparkle",
   "/sparkline",
