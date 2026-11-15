@@ -5926,69 +5926,22 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* A timeline event with more to say holds a native <details>: its summary
- * an accent line after a chevron, its words muted under it. */
-
-/* The summary keeps its 19px line, so its hit area reaches past it, sized
- * rather than inset so it never snaps under the minimum. */
-.cp-list[data-variant="timeline"] details > summary {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--cp-accent-11);
-  list-style: none;
-  cursor: pointer;
-}
-
-.cp-list[data-variant="timeline"] details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cp-list[data-variant="timeline"] details > summary::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline: 0;
-  block-size: var(--cp-hit-min);
-  translate: 0 -50%;
-}
-
-/* The chevron turns to point down, so a mirrored one turns the other way. */
-.cp-list[data-variant="timeline"] details > summary > .cp-icon {
-  --cp-icon-size: 0.875rem;
-  --cp-timeline-turn: 90deg;
-
-  transition: rotate 160ms var(--cp-ease-out);
-}
-
-.cp-list[data-variant="timeline"] details > summary > .cp-icon:dir(rtl) {
-  --cp-timeline-turn: -90deg;
-}
-
-/* Only a timeline sets the turn, so a chevron in another row stays put. */
-.cp-list-row details[open]:not([data-cp-closing]) > summary > .cp-icon {
-  rotate: var(--cp-timeline-turn);
-}
-
+/* A timeline event with more to say holds a native <details> in the inline
+ * disclosure look (disclosure.css), its words muted under the summary. */
 .cp-list[data-variant="timeline"] details > :not(summary) {
   margin: var(--cp-space-1) 0 0;
   color: var(--cp-ink-muted);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .cp-list[data-variant="timeline"] details > summary > .cp-icon {
-    transition: none;
-  }
-}
-
 /* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
  * the legend (data-part="legend") of each state's word after its swatch,
- * then a <details> holding the same observations as a table. */
+ * then a <details> in the inline disclosure look holding the same
+ * observations as a table. */
 .cp-state-history {
   display: grid;
   gap: var(--cp-space-2);
+  font-size: var(--cp-text-sm);
 }
 
 .cp-state-history > svg {
@@ -6026,63 +5979,8 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-tone-9);
 }
 
-/* The summary keeps its line, so its hit area reaches past it, sized rather
- * than inset so it never snaps under the minimum. */
-.cp-state-history > details > summary {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--cp-accent-11);
-  font-size: var(--cp-text-sm);
-  list-style: none;
-  cursor: pointer;
-}
-
-.cp-state-history > details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cp-state-history > details > summary::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline: 0;
-  block-size: var(--cp-hit-min);
-  translate: 0 -50%;
-}
-
-/* The chevron turns to point down, so a mirrored one turns the other way. */
-.cp-state-history > details > summary::before {
-  --cp-state-history-turn: 90deg;
-
-  content: "";
-  flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-  background: currentcolor;
-  mask: url("../icons/svg/chevron-right.svg") center / contain no-repeat;
-  transition: rotate 160ms var(--cp-ease-out);
-}
-
-.cp-state-history > details > summary:dir(rtl)::before {
-  --cp-state-history-turn: -90deg;
-
-  transform: scaleX(-1);
-}
-
-.cp-state-history > details[open]:not([data-cp-closing]) > summary::before {
-  rotate: var(--cp-state-history-turn);
-}
-
 .cp-state-history > details > .cp-panel {
   margin-block-start: var(--cp-space-3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-state-history > details > summary::before {
-    transition: none;
-  }
 }
 
 @media (forced-colors: active) {
@@ -6099,10 +5997,6 @@ th[aria-sort="descending"] > .cp-sort::after {
 
   .cp-state-history > [data-part="legend"] > [data-tone]::before {
     border: var(--cp-line-w) solid CanvasText;
-  }
-
-  .cp-state-history > details > summary::before {
-    background: CanvasText;
   }
 }
 
@@ -8373,15 +8267,13 @@ div.cp-list-foot {
   display: none;
 }
 
-.cp-context-panel > summary::after {
-  content: "";
-  flex: none;
+/* The chevron is disclosure.css's, moved to the summary's end. */
+.cp-context-panel > summary::before {
+  order: 1;
   inline-size: var(--cp-icon-ui);
   block-size: var(--cp-icon-ui);
   margin-inline-start: auto;
-  background: var(--cp-ink-muted);
-  mask: url("../icons/svg/chevron-down.svg") center / contain no-repeat;
-  transition: rotate var(--cp-dur-short) var(--cp-ease-out);
+  color: var(--cp-ink-muted);
 }
 
 /* Open, the summary's fill meets the body under it. */
@@ -8392,7 +8284,7 @@ div.cp-list-foot {
 
 /* data-cp-closing is set while the disclosure glides shut, so the chevron
  * turns back as the close begins. */
-.cp-context-panel[open]:not([data-cp-closing]) > summary::after {
+.cp-context-panel[open]:not([data-cp-closing]) > summary::before {
   rotate: 180deg;
 }
 
@@ -8514,18 +8406,6 @@ div.cp-list-foot {
     .cp-context-panel > summary:hover {
       background: var(--cp-fill);
     }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-context-panel > summary::after {
-    transition: none;
-  }
-}
-
-@media (forced-colors: active) {
-  .cp-context-panel > summary::after {
-    background: CanvasText;
   }
 }
 
@@ -8688,18 +8568,11 @@ div.cp-list-foot {
 /* The disclosure look: a native <details> in one of two forms with one
  * chevron, drawn pointing down and turned by the form. Inline, here: the
  * summary is an accent line with the chevron before its words. Boxed: the
- * sections of a .cp-accordion (accordion.css). The context panel, a
- * timeline's events and a state history still draw their own summaries, so
- * they are left out. disclosure.ts keeps a closing section open, marked
- * data-cp-closing, so the chevron turns back as the press lands. */
-:where(
-  .cp
-    details:not(
-      .cp-context-panel,
-      .cp-list[data-variant="timeline"] details,
-      .cp-state-history > details
-    )
-) {
+ * sections of a .cp-accordion (accordion.css) and the context panel
+ * (context-panel.css), the chevron at the summary's end. disclosure.ts
+ * keeps a closing section open, marked data-cp-closing, so the chevron
+ * turns back as the press lands. */
+:where(.cp details) {
   & > summary {
     list-style: none;
     cursor: pointer;
@@ -8727,7 +8600,7 @@ div.cp-list-foot {
     }
   }
 
-  &:where(:not(:is(.cp-accordion, .cp-accordion-section) > details)) {
+  &:where(:not(:is(.cp-accordion, .cp-accordion-section) > details, .cp-context-panel)) {
     /* Block level, so no line box adds space under it, and as wide as its
      * words, so only they and the chevron answer a press. */
     & > summary {

@@ -2217,11 +2217,11 @@ describe("css/system.css", () => {
     expect([chevronOf(inner).rotate, chevronOf(inner).width]).toEqual(["-90deg", "14px"]);
   });
 
-  it("leaves the context panel's, a timeline event's and a state history's summaries to their own rules", () => {
+  it("draws a timeline event's and a state history's summaries inline, a context panel's chevron at its end", () => {
     theme("light");
     const el = build(
-      '<details class="cp-context-panel"><summary>Reservations</summary><section></section></details>' +
-        '<ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row" data-lines="wrap"><div><p>Grabbed</p><details><summary><span class="cp-icon" data-cp-icon="chevron-right"></span>What changed</summary><p>Replaced</p></details></div></div></li></ol>' +
+      '<details class="cp-context-panel" open><summary>Reservations</summary><section></section></details>' +
+        '<ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row" data-lines="wrap"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>' +
         '<div class="cp-state-history"><details><summary>Show as a table</summary><div class="cp-panel"></div></details></div>',
     );
     const [panel, history, states] = [...el.querySelectorAll("summary")] as [
@@ -2229,9 +2229,20 @@ describe("css/system.css", () => {
       HTMLElement,
       HTMLElement,
     ];
-    expect([chevronOf(panel).content, chevronOf(history).content]).toEqual(["none", "none"]);
+    for (const inline of [history, states]) {
+      expect([getComputedStyle(inline).color, chevronOf(inline).rotate]).toEqual([
+        colourOf("var(--cp-accent-11)"),
+        "-90deg",
+      ]);
+    }
     expect(getComputedStyle(panel).color).toBe(colourOf("var(--cp-ink)"));
-    expect(chevronOf(states).rotate).toBe("none");
+    const chevron = chevronOf(panel);
+    expect([chevron.rotate, chevron.order, chevron.color, chevron.maskImage]).toEqual([
+      "180deg",
+      "1",
+      colourOf("var(--cp-ink-muted)"),
+      chevronOf(history).maskImage,
+    ]);
   });
 
   it.skipIf(!emulates)("paints both forms' chevrons in forced colours", async () => {
@@ -5308,7 +5319,7 @@ describe("css/system.css lists, feeds and counts", () => {
     const el = build(contextPanel());
     const panel = el.querySelector("details") as HTMLDetailsElement;
     const summary = el.querySelector("summary") as HTMLElement;
-    const chevron = () => getComputedStyle(summary, "::after");
+    const chevron = () => getComputedStyle(summary, "::before");
     expect(summary.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
     const settle = () => {
       for (const run of document.getAnimations()) {
@@ -5440,7 +5451,7 @@ describe("css/system.css lists, feeds and counts", () => {
     await media("forced-colors", "active");
     const el = build(contextPanel());
     expect(
-      getComputedStyle(el.querySelector("summary") as Element, "::after").backgroundColor,
+      getComputedStyle(el.querySelector("summary") as Element, "::before").backgroundColor,
     ).toBe(resolved("CanvasText", "backgroundColor"));
   });
 });
@@ -5678,15 +5689,15 @@ describe("css/system.css data tables", () => {
   it("turns an open event's chevron down in either direction, back as it starts to close", () => {
     theme("light");
     const more = (open: string, closing = "") =>
-      `<details ${open} ${closing}><summary><span class="cp-icon" data-cp-icon="chevron-right"></span>What changed</summary><p>Replaced</p></details>`;
+      `<details ${open} ${closing}><summary>What changed</summary><p>Replaced</p></details>`;
     const el = build(
       `<div>${timeline(historyEvent("success", more("")) + historyEvent("success", more("open")) + historyEvent("success", more("open", "data-cp-closing")))}` +
         `<div dir="rtl">${timeline(historyEvent("success", more("open")))}</div></div>`,
     );
-    const turns = [...el.querySelectorAll("summary > .cp-icon")].map(
-      (i) => getComputedStyle(i).rotate,
+    const turns = [...el.querySelectorAll("summary")].map(
+      (summary) => getComputedStyle(summary, "::before").rotate,
     );
-    expect(turns).toEqual(["none", "90deg", "none", "-90deg"]);
+    expect(turns).toEqual(["-90deg", "none", "-90deg", "none"]);
     const summary = el.querySelector("summary") as Element;
     expect(getComputedStyle(summary).color).toBe(resolve("var(--cp-accent-11)"));
     const reach = getComputedStyle(summary, "::after");
@@ -5750,7 +5761,7 @@ describe("css/system.css data tables", () => {
     const turns = [...el.querySelectorAll("summary")].map(
       (s) => getComputedStyle(s, "::before").rotate,
     );
-    expect(turns).toEqual(["none", "90deg", "none", "-90deg"]);
+    expect(turns).toEqual(["-90deg", "none", "-90deg", "none"]);
     const summary = el.querySelector("summary") as Element;
     const style = getComputedStyle(summary);
     expect([style.color, style.fontSize]).toEqual([resolve("var(--cp-accent-11)"), "14px"]);
