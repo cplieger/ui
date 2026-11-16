@@ -196,6 +196,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
   it("runs the page chrome: controls, ladders, frames and the full-screen preview", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/index.html`);
+    const landmark = await tab.getByRole("complementary", { name: "Gallery controls" }).count();
     await tab.selectOption('.controls [name="theme"]', "dark");
     await tab.check('.controls [name="motion"]');
     const index = await tab.evaluate(() => ({
@@ -219,7 +220,8 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.keyboard.press("Escape");
     const closed = await screen.evaluate((s) => s.classList.contains("is-full"));
     await tab.close();
-    expect({ index, frames, opened, closed }).toEqual({
+    expect({ landmark, index, frames, opened, closed }).toEqual({
+      landmark: 1,
       index: { theme: "dark", motion: "reduced", ladders: [14, 14, 14, 14, 14] },
       frames: { groups: [3, 3, 3, 3], first: "The app frame, at 390px" },
       opened: true,
