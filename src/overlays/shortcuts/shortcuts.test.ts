@@ -116,6 +116,23 @@ describe("enhanceShortcuts", () => {
     expect(ran).toEqual(["next"]);
   });
 
+  it("drops a pending sequence on a key another listener took first", async () => {
+    const { ran } = page();
+    document.body.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "x") {
+          e.preventDefault();
+        }
+      },
+      { signal: life.signal },
+    );
+    await userEvent.keyboard("gxo");
+    expect(ran).toEqual([]);
+    await userEvent.keyboard("go");
+    expect(ran).toEqual(["overview"]);
+  });
+
   it("answers a letter in either case, and no key with a Ctrl, Alt or Meta it does not name", async () => {
     const { ran } = page();
     await userEvent.keyboard("{Shift>}j{/Shift}");
@@ -239,6 +256,28 @@ describe("enhanceShortcuts", () => {
       press({ key: "¡", code: "Digit1", altKey: true });
       press({ key: "˚", code: "KeyK" });
       expect(ran).toEqual(["Alt+K", "Alt+E", "Alt+1"]);
+    });
+
+    it("leaves a character typed with Option to a field that takes text, and runs it outside", () => {
+      apple();
+      const ran = mapOf(["Alt+E", "Alt+5"]);
+      const area = field("<textarea></textarea>");
+      const input = field('<input type="text">');
+      const typed = [
+        [area, { key: "Dead", code: "KeyE", altKey: true }],
+        [input, { key: "{", code: "Digit5", altKey: true }],
+      ] as const;
+      const prevented = typed.map(([el, init]) => {
+        el.focus();
+        const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+        el.dispatchEvent(e);
+        return e.defaultPrevented;
+      });
+      expect([ran, prevented]).toEqual([[], [false, false]]);
+      input.blur();
+      press({ key: "Dead", code: "KeyE", altKey: true });
+      press({ key: "{", code: "Digit5", altKey: true });
+      expect(ran).toEqual(["Alt+E", "Alt+5"]);
     });
 
     it("matches by the typed character only, off a Mac", () => {

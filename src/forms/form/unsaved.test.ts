@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { closeDialog } from "../../overlays/dialog/dialog.js";
 import { enhancePairs } from "../pairs/pairs.js";
 import { enhanceTokens } from "../tokens/tokens.js";
 import { type FreshValues, guardChanges, leavePage } from "./form.js";
@@ -877,6 +878,26 @@ describe("guardChanges: in a dialog", () => {
     await userEvent.click(close);
     expect(await shut).toBe(false);
     expect(question()).toBeNull();
+  });
+
+  it("asks first on a close command to a dialog marked data-cp-own-close, then leaves the close to its cancel listener", async () => {
+    const { d, f, close } = dialog();
+    d.setAttribute("data-cp-own-close", "");
+    let asked = 0;
+    d.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      asked += 1;
+      closeDialog(d, "route");
+    });
+    guardChanges(f, { words, signal: life.signal });
+    d.showModal();
+    get<HTMLInputElement>(f, "#subject").value = "Hello";
+    await userEvent.click(close);
+    expect([title(), asked]).toEqual(["Discard this message?", 0]);
+    const shut = closing(d);
+    await answer("Discard");
+    expect(await shut).toBe(false);
+    expect([asked, d.returnValue]).toEqual([1, "route"]);
   });
 
   it("shakes on a press outside instead of asking, and sends without a question", async () => {

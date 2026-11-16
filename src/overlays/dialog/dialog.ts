@@ -100,9 +100,27 @@ function askThenClose(dialog: HTMLDialogElement, askers: readonly Asker[], value
   void askThenDrop(askers).then((go) => {
     asking.delete(dialog);
     if (go) {
-      closeDialog(dialog, value);
+      requestClose(dialog, value);
     }
   });
+}
+
+/** The close requests the library sends a `data-cp-own-close` dialog, past
+ *  its holds and guards, since they have answered. */
+const sent = new WeakSet<Event>();
+
+/** Closes `dialog` for a close path the library runs. A dialog marked
+ *  `data-cp-own-close` gets a cancelable `cancel` first, as the engine sends
+ *  for Escape, and closes only if no listener prevented it. */
+function requestClose(dialog: HTMLDialogElement, value: string): void {
+  if (dialog.hasAttribute(OWN_CLOSE)) {
+    const request = new Event("cancel", { cancelable: true });
+    sent.add(request);
+    if (!dialog.dispatchEvent(request)) {
+      return;
+    }
+  }
+  closeDialog(dialog, value);
 }
 
 /** The guards' questions for `dialog` while a close would drop a change;
@@ -257,14 +275,14 @@ function listen(signal: AbortSignal): void {
         if (holdsChanges(d)) {
           refuse(d, KEPT);
         } else {
-          closeDialog(d, "cancel");
+          requestClose(d, "cancel");
         }
         return;
       }
       if (d.getAttribute("closedby") === "any" && !nativeClosedBy()) {
         const a = waitingAskers(d);
         if (a.length === 0) {
-          closeDialog(d, "cancel");
+          requestClose(d, "cancel");
         } else {
           askThenClose(d, a, "cancel");
         }
@@ -307,7 +325,7 @@ function listen(signal: AbortSignal): void {
     "cancel",
     (e) => {
       const d = dialogOf(e);
-      if (d === null) {
+      if (d === null || sent.has(e)) {
         return;
       }
       const a = waitingAskers(d);
@@ -326,8 +344,10 @@ function listen(signal: AbortSignal): void {
     },
     on,
   );
-  // A close command on a guarded dialog asks first. Where the engine cannot
-  // animate the exit in CSS, the command goes through closeDialog for it.
+  // A close command on a guarded dialog asks first. A close command or a
+  // <form method="dialog"> goes through requestClose where the dialog owns
+  // its close, or where the engine cannot animate the exit in CSS, since it
+  // would end the dialog at once there.
   document.addEventListener(
     "command",
     (e) => {
@@ -339,18 +359,13 @@ function listen(signal: AbortSignal): void {
       if (a.length > 0) {
         e.preventDefault();
         askThenClose(d, a, "");
-      } else if (!cssExit()) {
+      } else if (d.hasAttribute(OWN_CLOSE) || !cssExit()) {
         e.preventDefault();
-        closeDialog(d, "");
+        requestClose(d, "");
       }
     },
     on,
   );
-  if (cssExit()) {
-    return;
-  }
-  // A <form method="dialog"> ends the dialog at once in these engines; it
-  // goes through closeDialog instead.
   document.addEventListener(
     "submit",
     (e) => {
@@ -359,10 +374,14 @@ function listen(signal: AbortSignal): void {
         return;
       }
       const d = form.closest("dialog");
-      if (d instanceof HTMLDialogElement && d.classList.contains("cp-dialog")) {
+      if (
+        d instanceof HTMLDialogElement &&
+        d.classList.contains("cp-dialog") &&
+        (d.hasAttribute(OWN_CLOSE) || !cssExit())
+      ) {
         e.preventDefault();
         const submitter = e.submitter;
-        closeDialog(d, submitter instanceof HTMLButtonElement ? submitter.value : "");
+        requestClose(d, submitter instanceof HTMLButtonElement ? submitter.value : "");
       }
     },
     on,

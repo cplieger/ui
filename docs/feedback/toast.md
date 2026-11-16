@@ -2,7 +2,7 @@
 
 `@cplieger/ui/toast`
 
-Short notices in a stack at the window's inline-end corner. A passing toast leaves after 7 seconds, and a pointer or focus on the stack pauses its time. An error, a toast with an action and a working toast stay until dismissed or updated.
+Short notices in a stack at the window's inline-end corner. A passing toast leaves after 7 seconds, and a pointer or focus on the stack pauses its time. A danger toast, a toast with an action and a working toast stay until dismissed or updated.
 
 ```ts
 import { toast } from "@cplieger/ui/toast";

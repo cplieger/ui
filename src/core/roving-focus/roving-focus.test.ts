@@ -148,6 +148,33 @@ describe("enhanceRovingFocus", () => {
     expect(document.activeElement).toBe(rows[0]?.link);
   });
 
+  it("makes a press on a control in an item's row settle the Tab stop on that row when the press focuses nothing", () => {
+    const list = document.createElement("ul");
+    const rows = ["Frieren", "Mushishi", "Ping Pong"].map((name) => {
+      const li = document.createElement("li");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      const link = document.createElement("a");
+      link.href = `#${name}`;
+      link.textContent = name;
+      li.append(box, link);
+      return { box, link };
+    });
+    list.append(...rows.map((r) => r.box.parentElement as HTMLElement));
+    const outside = document.createElement("button");
+    document.body.append(list, outside);
+    const roving = enhanceRovingFocus(list, {
+      items: "a",
+      orientation: "vertical",
+      signal: life.signal,
+    });
+    outside.focus();
+    rows[2]?.box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.activeElement).toBe(outside);
+    expect(roving.current()).toBe(rows[2]?.link);
+    expect(rows.map((r) => r.link.tabIndex)).toEqual([-1, -1, 0]);
+  });
+
   it("makes a focus on a control in an item's row settle the Tab stop and current() on that row", async () => {
     const list = document.createElement("ul");
     const rows = ["Frieren", "Mushishi", "Ping Pong"].map((name) => {

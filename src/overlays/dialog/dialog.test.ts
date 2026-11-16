@@ -31,19 +31,22 @@ function dialog(
   return d;
 }
 
-/** Counts each refusal: the attribute that plays the shake, set again. */
-function refusals(d: HTMLDialogElement): () => number {
+/** Counts each time `attr` is set on `d` from absent. */
+function sets(d: HTMLDialogElement, attr: string): () => number {
   let n = 0;
   const count = (records: MutationRecord[]): void => {
     n += records.filter((r) => r.oldValue === null).length;
   };
   const watch = new MutationObserver(count);
-  watch.observe(d, { attributeFilter: ["data-cp-refused"], attributeOldValue: true });
+  watch.observe(d, { attributeFilter: [attr], attributeOldValue: true });
   return () => {
     count(watch.takeRecords());
     return n;
   };
 }
+
+/** Counts each refusal: the attribute that plays the shake, set again. */
+const refusals = (d: HTMLDialogElement): (() => number) => sets(d, "data-cp-refused");
 
 // A dialog's exit ends on an animation frame, which a busy machine can hold past any fixed wait.
 const settled = async () => {
@@ -200,7 +203,7 @@ describe("installDialogs", () => {
     expect([asked, d.returnValue]).toEqual([3, "route"]);
   });
 
-  it("still asks a guard's question on Escape for a dialog marked data-cp-own-close", async () => {
+  it("still refuses a close request on a held dialog marked data-cp-own-close", async () => {
     installDialogs({ signal: life.signal });
     const d = dialog({ "data-cp-own-close": "" }, '<button type="button">Keep</button>');
     holdDialog(d, () => true, { signal: life.signal });
@@ -209,6 +212,117 @@ describe("installDialogs", () => {
     d.requestClose();
     await settled();
     expect([d.open, refused()]).toEqual([true, 1]);
+  });
+
+  /** A marked dialog with a close command and a dialog form, whose cancel
+   *  listener counts each request and closes it with "route" once `go` is true. */
+  function owned(attrs: Record<string, string> = {}): {
+    d: HTMLDialogElement;
+    command: HTMLButtonElement;
+    submit: HTMLButtonElement;
+    asked: () => number;
+    go: (on: boolean) => void;
+  } {
+    const d = dialog(
+      { id: "own", "data-cp-own-close": "", ...attrs },
+      '<button type="button" commandfor="own" command="close">Close</button>' +
+        '<form method="dialog"><button value="sent">Send</button></form>',
+    );
+    let asked = 0;
+    let go = false;
+    d.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      asked += 1;
+      if (go) {
+        closeDialog(d, "route");
+      }
+    });
+    return {
+      d,
+      command: d.querySelector("[command]") as HTMLButtonElement,
+      submit: d.querySelector("form button") as HTMLButtonElement,
+      asked: () => asked,
+      go: (on) => {
+        go = on;
+      },
+    };
+  }
+
+  it("leaves a close command and a dialog form on a dialog marked data-cp-own-close to its own cancel listener", async () => {
+    installDialogs({ signal: life.signal });
+    const { d, command, submit, asked } = owned();
+    d.showModal();
+    await userEvent.click(command);
+    await settled();
+    expect([d.open, asked()]).toEqual([true, 1]);
+    await userEvent.click(submit);
+    await settled();
+    expect([d.open, asked()]).toEqual([true, 2]);
+  });
+
+  it("closes a marked dialog with its exit once its cancel listener closes it, from a close command and a dialog form", async () => {
+    installDialogs({ signal: life.signal });
+    const { d, command, submit, asked, go } = owned();
+    const leaving = sets(d, "data-cp-leaving");
+    const exits = CSS.supports("overlay", "auto") ? 0 : 1;
+    go(true);
+    d.showModal();
+    let shut = closing(d);
+    await userEvent.click(command);
+    expect(await shut).toBe(false);
+    expect([asked(), d.returnValue, leaving()]).toEqual([1, "route", exits]);
+    d.showModal();
+    shut = closing(d);
+    await userEvent.click(submit);
+    expect(await shut).toBe(false);
+    expect([asked(), d.returnValue, leaving()]).toEqual([2, "route", 2 * exits]);
+  });
+
+  it.each([
+    ["data-keep-typed", { "data-keep-typed": "" }],
+    ["closedby=any", { closedby: "any" }],
+  ])("leaves a press outside a marked %s dialog to its own cancel listener", async (_, attrs) => {
+    installDialogs({ signal: life.signal });
+    const { d, asked } = owned(attrs);
+    d.showModal();
+    await userEvent.click(document.body, { position: { x: 5, y: 5 } });
+    await settled();
+    expect([d.open, asked()]).toEqual([true, 1]);
+  });
+
+  it("still closes an unmarked dialog on a close command and a dialog form, with its value", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      { id: "plain" },
+      '<button type="button" commandfor="plain" command="close">Close</button>' +
+        '<form method="dialog"><button value="sent">Send</button></form>',
+    );
+    d.showModal();
+    let shut = closing(d);
+    await userEvent.click(d.querySelector("[command]") as HTMLButtonElement);
+    expect(await shut).toBe(false);
+    d.showModal();
+    shut = closing(d);
+    await userEvent.click(d.querySelector("form button") as HTMLButtonElement);
+    expect(await shut).toBe(false);
+    expect(d.returnValue).toBe("sent");
+  });
+
+  it("refuses Escape on a held, marked dialog, and lets its close command reach its cancel listener", async () => {
+    installDialogs({ signal: life.signal });
+    const { d, command, asked, go } = owned();
+    holdDialog(d, () => true, { signal: life.signal });
+    const refused = refusals(d);
+    go(true);
+    d.showModal();
+    command.focus();
+    await userEvent.keyboard("{Escape}");
+    await settled();
+    expect([d.open, asked(), refused()]).toEqual([true, 0, 1]);
+    const shut = closing(d);
+    await userEvent.click(command);
+    expect(await shut).toBe(false);
+    expect([asked(), d.returnValue]).toEqual([1, "route"]);
   });
 
   it("measures the scrollbar the page lock pads by, and forgets it once its signals abort", () => {

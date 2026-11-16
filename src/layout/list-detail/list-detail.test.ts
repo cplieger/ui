@@ -404,6 +404,25 @@ describe("enhanceListDetail", () => {
     await expect.poll(() => onDismiss.mock.calls.length).toBe(2);
   });
 
+  it("hands a dialog form in the detail to onDismiss, keeping the sheet open for a route that refuses", async () => {
+    installDialogs({ signal: life.signal });
+    const onDismiss = vi.fn();
+    const m = mount(400, { onDismiss });
+    const form = document.createElement("form");
+    form.method = "dialog";
+    const done = document.createElement("button");
+    done.textContent = "Done";
+    form.append(done);
+    m.detail.append(form);
+    m.api.open();
+    await played(m.dialog);
+    await userEvent.click(done);
+    // Longer than the sheet's 280ms exit in script.
+    await new Promise((r) => setTimeout(r, 600));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect([m.dialog.open, m.detail.parentElement]).toEqual([true, m.dialog]);
+  });
+
   it("closes the sheet for a route that closes inside onDismiss on a page that runs installDialogs", async () => {
     installDialogs({ signal: life.signal });
     const route = { close: (): void => undefined };

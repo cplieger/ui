@@ -180,13 +180,15 @@ function keyHits(s: Step, e: KeyboardEvent): boolean {
     return true;
   }
   // On a Mac, Option types another character (Option+K is "˚", Option+E a
-  // dead key), so an Alt letter or digit matches by its key's place:
+  // dead key), so outside a field, where that character would type, an Alt
+  // letter or digit matches by the place it has on a US keyboard:
   // https://developer.mozilla.org/docs/Web/API/KeyboardEvent/code
   return (
     s.alt &&
     e.altKey &&
     /^[a-z0-9]$/i.test(s.key) &&
     onApple() &&
+    !typing(e) &&
     e.code === (/\d/.test(s.key) ? `Digit${s.key}` : `Key${s.key.toUpperCase()}`)
   );
 }
@@ -359,12 +361,12 @@ export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOpt
       "keydown",
       (event) => {
         // A lone modifier key is half of a chord still being pressed.
-        if (
-          event.defaultPrevented ||
-          event.isComposing ||
-          ["Shift", "Control", "Alt", "Meta"].includes(event.key) ||
-          overlaid(event)
-        ) {
+        if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
+          return;
+        }
+        // A key the layer leaves to another still comes between a sequence's two.
+        if (event.defaultPrevented || event.isComposing || overlaid(event)) {
+          pending = null;
           return;
         }
         const now = performance.now();
