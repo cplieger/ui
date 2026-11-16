@@ -92,6 +92,7 @@ Each module is one subpath, and [pointer](docs/core/pointer.md) two, grouped her
 - Screens: [account](docs/screens/account.md).
 - Behaviour every page shares: [press](docs/core/press.md), [pointer](docs/core/pointer.md), [radio-focus](docs/core/radio-focus.md), [roving-focus](docs/core/roving-focus.md), [roll](docs/core/roll.md), [pill](docs/core/pill.md), [theme](docs/core/theme.md) and [view-transition](docs/core/view-transition.md).
 - [icons](docs/foundations/icons.md): `createIcons`, `iconNames` and `ownIconNames`, and the glyphs the stylesheet paints [with no script](docs/foundations/icons.md#with-no-script).
+- An app's own tests: [testing](docs/testing/testing.md), whose `checkDOM`, `checkSource` and `checkCSS` report a class, inline style, element or stylesheet that the design language does not own.
 
 The full reference, generated from the doc comments, is on [JSR](https://jsr.io/@cplieger/ui/doc). For signals, keyed DOM rendering, requests and server actions, use [`@cplieger/reactive`](https://github.com/cplieger/reactive). An app on it passes its owner's `signal` to each component here.
 
