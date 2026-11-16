@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+
+import { checkSource } from "./testing.js";
+
+const PATH = "src/screens/library.ts";
+const found = (text: string) => checkSource(PATH, text).map((f) => [f.rule, f.where, f.detail]);
+const rules = (text: string) => checkSource(PATH, text).map((f) => `${f.rule} ${f.where}`);
+
+describe("checkSource, classes", () => {
+  const forms: [string, string][] = [
+    ["a class= in a template", 'const t = `<div class="cp-stack app-card">${x}</div>`;'],
+    ["a class= in a string", "const t = '<p class=\"app-card\">';"],
+    ["a className assignment", 'n.className = "cp-stack app-card";'],
+    ["classList.add", 'n.classList.add("cp-stack", "app-card");'],
+    ["classList.toggle", 'n.classList.toggle("app-card", on);'],
+    ["classList.replace", 'n.classList.replace("cp-stack", "app-card");'],
+    ["setAttribute class", 'n.setAttribute("class", "app-card");'],
+    ["a class: key in el()", 'el("div", { class: "app-card", "data-x": "1" });'],
+    ["a className: key in el()", 'el("div", { className: "app-card" }, "Hi");'],
+  ];
+  it.each(forms)("reports a class outside the stylesheet in %s", (_, text) => {
+    const out = checkSource(PATH, text);
+    expect(out.map((f) => [f.rule, f.where])).toEqual([["class", `${PATH}:1`]]);
+    expect(out[0]?.detail).toContain("app-card");
+  });
+
+  it("names the line each class is on", () => {
+    expect(rules('n.className = "cp-stack";\n\nm.className = "app-a app-b";')).toEqual([
+      `class ${PATH}:3`,
+      `class ${PATH}:3`,
+    ]);
+  });
+
+  it("passes the stylesheet's classes, a computed class and a look-alike name", () => {
+    const text = [
+      'n.className = "cp cp-stack";',
+      "n.className = `cp-${kind}`;",
+      'n.classList.add(`cp-chip`, "cp-stack");',
+      'o.classNames = "app-card";',
+      'myclassName = "app-card";',
+      'const classList = ["app-card"];',
+    ].join("\n");
+    expect(found(text)).toEqual([]);
+  });
+
+  it("reads no comment", () => {
+    expect(found('// n.className = "app-card";\n/* el("p", { style: x }) */ const a = 1;')).toEqual(
+      [],
+    );
+  });
+});
+
+describe("checkSource, styles", () => {
+  const forms: [string, string][] = [
+    ["a style= in a template", 'const t = `<div style="color: red">${x}</div>`;'],
+    ["a style: key in el()", 'el("div", { style: x, class: "cp-stack" });'],
+    ["a cssText assignment", 'n.style.cssText = "color: red";'],
+    ["setAttribute style", 'n.setAttribute("style", "color: red");'],
+    ["a constructed sheet", "const s = new CSSStyleSheet();"],
+    ["insertRule", 'sheet.insertRule(".a { color: red }");'],
+    ["a style element", 'document.createElement("style");'],
+    ["a standard property write", 'n.style.color = "red";'],
+    ["a standard setProperty", 'n.style.setProperty("color", "red");'],
+    ["a custom property outside the list", 'n.style.setProperty("--app-x", "1");'],
+    ["Object.assign onto a style", 'Object.assign(n.style, { color: "red" });'],
+  ];
+  it.each(forms)("reports %s", (_, text) => {
+    expect(rules(text)).toEqual([`style ${PATH}:1`]);
+  });
+
+  it("passes a custom property ui's docs give an app to set", () => {
+    expect(found('track.style.setProperty("--cp-track-at", "40%");')).toEqual([]);
+  });
+
+  it("passes a style option, a read and a look-alike name", () => {
+    const text = [
+      'new Intl.NumberFormat(l, { style: "unit", unit: "byte" });',
+      'new Intl.RelativeTimeFormat(l, { style: "narrow" });',
+      "const a = s.style.overflowAnchor;",
+      'if (r.style === "unit") {}',
+      'n.dataset.style = "x";',
+      "n.styleSheet = x;",
+      'const v = n.style.getPropertyValue("color");',
+    ].join("\n");
+    expect(found(text)).toEqual([]);
+  });
+});
+
+describe("checkSource, elements", () => {
+  it("reports an element the app defines", () => {
+    expect(rules('customElements.define("app-card", Card);')).toEqual([`element ${PATH}:1`]);
+  });
+});
+
+describe("checkSource on a screen", () => {
+  it("passes a screen drawn with the library's classes and its own seed properties", () => {
+    const screen = [
+      'import { el } from "@cplieger/reactive/dom";',
+      "",
+      "export function library(items: readonly string[]): HTMLElement {",
+      '  const list = el("ul", { class: "cp-list" });',
+      "  for (const item of items) {",
+      '    list.append(el("li", {}, el("span", { class: "cp-cell-stack" }, item)));',
+      "  }",
+      '  const track = el("div", { class: "cp-stack", "data-gap": "sm" }, list);',
+      '  track.style.setProperty("--cp-track-at", "40%");',
+      '  track.classList.toggle("cp-stack", true);',
+      "  return track;",
+      "}",
+    ].join("\n");
+    expect(found(screen)).toEqual([]);
+  });
+});

@@ -5,6 +5,8 @@ import { dirname, join, resolve } from "node:path";
 import * as prettier from "prettier";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { SYSTEM_CLASSES } from "../testing/testing.js";
+
 const ROOT = resolve(import.meta.dirname, "../..");
 const CSS = join(ROOT, "css", "system.css");
 // The colour block lives in its own element file; css/system.css is built
@@ -1260,9 +1262,6 @@ describe("css/system.css", () => {
   // writes or looks up any other cp- class breaks that app. A hook a script
   // finds an element by is a data-cp-* attribute.
   it("draws every cp- class a module's source names", async () => {
-    const drawn = new Set(
-      (await readFile(CSS, "utf8")).match(/(?<=\.)cp-[a-z0-9]+(?:-[a-z0-9]+)*/g),
-    );
     const missing: string[] = [];
     const walk = async (dir: string): Promise<void> => {
       for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -1273,7 +1272,7 @@ describe("css/system.css", () => {
           }
         } else if (e.name.endsWith(".ts") && !e.name.endsWith(".test.ts")) {
           for (const name of cpClasses(await readFile(path, "utf8"))) {
-            if (!drawn.has(name)) {
+            if (!SYSTEM_CLASSES.has(name)) {
               missing.push(`${path.slice(ROOT.length + 1)}: ${name}`);
             }
           }
