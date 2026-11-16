@@ -53,6 +53,13 @@ function selector(el: Element): string {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+/** The class the HTML spec gives a code element's language, which ui's
+ *  markdown writes; `LANG` in its `render.ts` owns the tag's shape.
+ *  https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element */
+const CODE_LANGUAGE = /^language-[A-Za-z0-9_+.#-]{1,32}$/;
+
+const isSystemClass = (name: string) => SYSTEM_CLASSES.has(name) || CODE_LANGUAGE.test(name);
+
 const allowed = new WeakMap<Document, ReadonlySet<string>>();
 
 /** `STYLE_PROPERTIES` with each shorthand's longhands as `doc`'s engine
@@ -103,7 +110,7 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
   const visit = (el: Element) => {
     const where = () => selector(el);
     for (const name of el.classList) {
-      if (!SYSTEM_CLASSES.has(name)) {
+      if (!isSystemClass(name)) {
         out.push({
           rule: "class",
           where: where(),
@@ -231,7 +238,7 @@ export function checkSource(path: string, text: string): readonly Finding[] {
     const where = `${path}:${String(hit.line)}`;
     switch (hit.form) {
       case "class":
-        return SYSTEM_CLASSES.has(hit.value)
+        return isSystemClass(hit.value)
           ? []
           : [{ rule: "class", where, detail: `class "${hit.value}" is not in the stylesheet` }];
       case "element":

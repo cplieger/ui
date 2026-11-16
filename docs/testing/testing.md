@@ -2,26 +2,29 @@
 
 `@cplieger/ui/testing`
 
-Checks for an app's own tests that its screens are drawn with the design language only: the stylesheet's classes, the inline properties and elements the library writes, and no stylesheet of the app's own beyond its seeds, tones and glyphs. Each check returns a list of findings, empty when the screen, source or sheet passes, so a test asserts it equals `[]`.
+Checks for an app's own tests that its screens are drawn with the design language only: the stylesheet's classes, the inline properties, elements, glyphs and drawings the library writes, the app's own mark, and no stylesheet of the app's own beyond its seeds, tones and glyphs. Each check returns a list of findings, empty when the screen, source or sheet passes, so a test asserts it equals `[]`.
 
 ```ts
 import { checkCSS, checkDOM, checkSource } from "@cplieger/ui/testing";
 ```
 
-A finding is `{ rule, where, detail }`. `rule` is `class`, `style`, `element` or `css`. `where` is a node's selector, a `path:line` or a rule's selector, and `detail` says what was found.
+A finding is `{ rule, where, detail }`. `rule` is `class`, `style`, `element`, `css`, `icon` or `window`. `where` is a node's selector, a `path:line` or a rule's selector, and `detail` says what was found.
 
 ## checkDOM, on a rendered screen
 
 `checkDOM(root, { styles })` walks `root` and every open shadow root under it, then the sheets of its document and of those shadow roots. It reports:
 
-- `class`: a class the stylesheet does not draw.
+- `class`: a class the stylesheet does not draw. A `language-<tag>` class, the mark the [HTML spec](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element) gives a code element's language and the one the [markdown](../content/markdown.md) renderer writes, passes.
 - `style`: an inline property outside `STYLE_PROPERTIES`. A listed shorthand covers the longhands the running engine expands it to, so the library's `inset` passes its `top` and `left`.
-- `element`: a custom element, or an `is=` name, outside `ELEMENTS`.
-- `css`: a `<style>` element wherever it stands, a linked sheet whose URL is not in `styles`, a sheet one of those entries imports from outside them, and an adopted sheet the library did not construct. A strict `style-src` blocks no sheet built through the CSSOM, as [MDN's `style-src` page](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src) notes, so the check reads the sheets themselves.
+- `element`: a custom element, or an `is=` name, outside `ELEMENTS`, and an `iframe`, `frame`, `object`, `embed` or `portal`, whose document the check does not walk into.
+- `icon`: a `data-cp-icon` outside `ICONS`, and an `<svg>`, or an `<img>` showing an SVG file, that the library did not draw and that is not inside the app's `.cp-mark`. A drawing is reported once, and nothing inside it again.
+- `css`: a `<style>` element under `root` or one of its open shadow roots (pass the document to include the head), a linked sheet whose URL is not in `styles`, a sheet one of those entries imports from outside them, and an adopted sheet the library did not construct. A strict `style-src` blocks no sheet built through the CSSOM, as [MDN's `style-src` page](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src) notes, so the check reads the sheets themselves.
 
 `styles` lists the bundle's style entry URLs; relative URLs resolve against the document. A node's `where` is a selector from its document, each step `tag:nth-child(n)`, and it continues into an open shadow root after ` >>> `.
 
 It runs in Chromium, Firefox and WebKit, and in a DOM emulation that implements the CSSOM. In a browser test, take the sheets the test page links before the screen renders as `styles`, and pass the screen's own element as `root`, so the runner's own `<style>` in the head is left out:
+
+In a Vite dev server, and so in a Vitest browser test, a stylesheet a module imports is a `<style>` in the head rather than a linked sheet, so a check of the document reports it. Passing the screen as `root` leaves those out. `styles` and the head are for the built page, which links the bundle's style entries at their stamped URLs: check the whole document there, served the way production serves it.
 
 ```ts
 let styles: string[] = [];
@@ -38,11 +41,13 @@ it("draws the library screen with the design language only", () => {
 
 ## checkSource, over every source
 
-`checkSource(path, text)` reads one TypeScript source as text, with no parser, so it finds a class in a branch no screen test renders. A `path` ending in `.html` is read as the app's page instead, for the `class=`, `style=` and `<style>` in its markup. It skips comments and reports:
+`checkSource(path, text)` reads one TypeScript source as text, with no parser, so it finds a class in a branch no screen test renders. A `path` ending in `.html` is read as the app's page instead: its markup for `class=`, `style=`, `data-cp-icon=` and `<style>`, and each inline `<script>` as a source, with the page's line numbers. It skips comments and reports:
 
-- `class`: a class outside the stylesheet in a string written to `class=` in markup, `className`, `classList.add`, `toggle` or `replace`, `setAttribute("class", …)`, or a `class` or `className` key of an `el(` call's attributes. A class built at run time, such as `` `cp-${kind}` ``, is left to `checkDOM`.
-- `style`: a `style=` or a `<style>` element in markup, a `style` key of an `el(` call's attributes, a `cssText` write, `setAttribute("style", …)`, `new CSSStyleSheet`, `insertRule`, `document.createElement("style")`, and any other inline write (`style.setProperty`, `style.<name> =`, `Object.assign(x.style, …)`) unless it sets a custom property in `STYLE_PROPERTIES`, such as the `--cp-track-at` a [track](../design-components.md) reads.
+- `class`: a class outside the stylesheet in a string written to `class=` in markup, `className`, `classList.add`, `toggle` or `replace`, `setAttribute("class", …)` in any case, or a `class` or `className` key of an `el(` call's attributes. In a template, the names around an interpolation are read and the interpolation is not. A class built at run time, such as `` `cp-${kind}` ``, is left to `checkDOM`, and a `language-<tag>` class passes as there.
+- `style`: a `style=` or a `<style>` element in markup, a `style` key of an `el(` call's attributes, a `cssText` write or a `style =` assignment, which sets `cssText`, `setAttribute("style", …)`, `new CSSStyleSheet`, `insertRule`, `document.createElement("style")`, and any other inline write (`style.setProperty`, `style.<name> =`, `Object.assign(x.style, …)`, `attributeStyleMap.set`) unless it sets a custom property in `STYLE_PROPERTIES`, such as the `--cp-track-at` a [track](../design-components.md) reads.
 - `element`: a `customElements.define` call.
+- `icon`: a glyph outside `ICONS` written as a literal: `data-cp-icon=` in markup, `setAttribute("data-cp-icon", …)`, a `data-cp-icon` key of an `el(` call, a `dataset.cpIcon` write, or the first argument of `icon(` or `.icon(`. An inline `<svg>` is left to `checkDOM`, which sees where it is drawn.
+- `window`: a read of another window: `window.`, `self.` or `globalThis.` followed by `parent`, `top`, `opener` or `frameElement`, a bare `frameElement`, `window.open(` and `document.open(`. A bare `top`, `parent` or `open` is not read, since only the program's types tell those from a local name.
 
 `where` is `path:line`. A Node test runs it over the app's sources and its page:
 
@@ -86,5 +91,6 @@ expect(checkCSS(await readFile("static-src/app.css", "utf8"), { glyphs: ["telesc
 - `STYLE_PROPERTIES`: every property the library's modules write inline except `all`, which covers every property, and the custom properties the stylesheet reads for an app to set: `--cp-track-at`, `--cp-sticky-top`, `--cp-list-h` and `--cp-truncate-w`.
 - `SEED_PROPERTIES`: the twelve seeds, `-h` and `-c` of accent, neutral, brand, danger, warning and success.
 - `ELEMENTS`: the custom elements the library defines, none today.
+- `ICONS`: every glyph the package ships in `icons/svg/`.
 
 They are constants generated with each release from its stylesheet and sources, so the checks read no file and match the version installed.

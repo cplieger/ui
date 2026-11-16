@@ -65,6 +65,13 @@ describe("checkDOM, the tree", () => {
     expect(node(out[0]?.where ?? "")).toBe(box.querySelector("span"));
   });
 
+  it("passes the language-<tag> class that marks code's language, and reports another prefix", () => {
+    const box = host('<pre><code class="language-go"></code></pre><code class="lang-go"></code>');
+    const out = check(box);
+    expect(rules(out)).toEqual(["class"]);
+    expect(out[0]?.detail).toContain("lang-go");
+  });
+
   it("reports an inline property outside the list, and passes ui's own and a shorthand's longhands", () => {
     const box = host('<p class="cp-stack"></p><p></p>');
     const [ours, theirs] = box.querySelectorAll("p") as unknown as [HTMLElement, HTMLElement];

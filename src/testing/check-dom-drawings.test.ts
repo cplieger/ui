@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { renderMarkdown } from "../content/markdown/render.js";
 import { renderChart, type ChartSpec } from "../data/chart/chart.js";
 import { grid, named, points, seriesFrame } from "../data/chart/test-helpers/frames.js";
 import { renderSparkline } from "../data/sparkline/sparkline.js";
@@ -123,6 +124,16 @@ describe("checkDOM over the drawings ui makes", () => {
       }),
     );
     expect(box.querySelectorAll("svg").length).toBe(2);
+    expect(check(box)).toEqual([]);
+  });
+
+  it("passes the code blocks and tables the markdown renderer draws", () => {
+    const box = document.createElement("div");
+    box.dataset["fixture"] = "";
+    box.className = "cp-prose";
+    document.body.append(box);
+    renderMarkdown(box, "# Run\n\n```go\nfunc Run() {}\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n");
+    expect(box.querySelector("code.language-go")).not.toBeNull();
     expect(check(box)).toEqual([]);
   });
 });

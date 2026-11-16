@@ -1,8 +1,12 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { checkSource } from "./testing.js";
 
 const PATH = "src/screens/library.ts";
+const SYSTEM_PAGES = resolve(import.meta.dirname, "../../docs/system");
 const found = (text: string) => checkSource(PATH, text).map((f) => [f.rule, f.where, f.detail]);
 const rules = (text: string) => checkSource(PATH, text).map((f) => `${f.rule} ${f.where}`);
 
@@ -73,6 +77,16 @@ describe("checkSource, classes", () => {
     expect(found('// n.className = "app-card";\n/* el("p", { style: x }) */ const a = 1;')).toEqual(
       [],
     );
+  });
+
+  it("passes the language-<tag> class that marks code's language, and reports another prefix", () => {
+    const text = [
+      'const a = `<code class="language-go">`;',
+      'n.className = "language-c++ language-objective-c";',
+      'const b = `<code class="lang-go">`;',
+      'n.className = "language-";',
+    ].join("\n");
+    expect(rules(text)).toEqual([`class ${PATH}:3`, `class ${PATH}:4`]);
   });
 });
 
@@ -264,5 +278,16 @@ describe("checkSource on a screen", () => {
       "}",
     ].join("\n");
     expect(found(screen)).toEqual([]);
+  });
+
+  const pages = readdirSync(SYSTEM_PAGES).filter((f) => f.endsWith(".html"));
+
+  it("finds ui's reference pages", () => {
+    expect(pages).toContain("library.html");
+  });
+
+  it.each(pages)("passes ui's reference page %s", (page) => {
+    const path = `docs/system/${page}`;
+    expect(checkSource(path, readFileSync(join(SYSTEM_PAGES, page), "utf8"))).toEqual([]);
   });
 });

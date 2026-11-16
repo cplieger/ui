@@ -331,7 +331,7 @@
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody aria-busy="true">
                 <tr>
                   <td data-col="num">1</td>
                   <td data-priority="low">The Journey's End</td>
@@ -508,22 +508,40 @@
                     </button>
                   </td>
                 </tr>
+                <tr
+                  data-skeleton
+                  aria-hidden="true"
+                >
+                  <td data-col="num"><span class="cp-skeleton"></span></td>
+                  <td data-priority="low"><span class="cp-skeleton"></span></td>
+                  <td><span class="cp-skeleton"></span></td>
+                  <td data-priority="mid"><span class="cp-skeleton"></span></td>
+                  <td
+                    data-col="num"
+                    data-priority="low"
+                  >
+                    <span class="cp-skeleton"></span>
+                  </td>
+                  <td data-col="actions"><span class="cp-skeleton"></span></td>
+                </tr>
+                <tr
+                  data-skeleton
+                  aria-hidden="true"
+                >
+                  <td data-col="num"><span class="cp-skeleton"></span></td>
+                  <td data-priority="low"><span class="cp-skeleton"></span></td>
+                  <td><span class="cp-skeleton"></span></td>
+                  <td data-priority="mid"><span class="cp-skeleton"></span></td>
+                  <td
+                    data-col="num"
+                    data-priority="low"
+                  >
+                    <span class="cp-skeleton"></span>
+                  </td>
+                  <td data-col="actions"><span class="cp-skeleton"></span></td>
+                </tr>
               </tbody>
             </table>
-            <div
-              class="skeleton-row"
-              aria-hidden="true"
-            >
-              <span class="cp-skeleton"></span><span class="cp-skeleton"></span
-              ><span class="cp-skeleton"></span><span class="cp-skeleton"></span>
-            </div>
-            <div
-              class="skeleton-row"
-              aria-hidden="true"
-            >
-              <span class="cp-skeleton"></span><span class="cp-skeleton"></span
-              ><span class="cp-skeleton"></span><span class="cp-skeleton"></span>
-            </div>
           </div>
           </div>
           <div
