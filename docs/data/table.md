@@ -49,6 +49,7 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
 </div>
 ```
 
+- A table wider than its `.cp-panel[data-flush]` scrolls inside it. When nothing in the table takes focus, as in a table of figures, the panel takes `role="region"`, `tabindex="0"` and `aria-labelledby` its heading, so the arrow keys reach the columns past its edge.
 - A sortable header is a `<th>` holding a `<button class="cp-sort">` with the column's name. The stylesheet draws its arrow, shown on the column whose `<th>` carries `aria-sort`.
 - `.cp-title-cell` puts a `.cp-cover` beside the title and its line, 36px wide so it fills the row less 1px each side, its glyph at 16px. The cover's harmony colour, glyph and `<img>` are the cover's own, as [Components](../design-components.md) describes.
 - A row's actions sit in a `.cp-toolbar`. Its worded action confirms in place with [confirm](../buttons/confirm.md), and its ⋯ buttons all open one `.cp-menu` through [menu](../overlays/menu.md).

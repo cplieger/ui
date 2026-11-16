@@ -1525,7 +1525,6 @@ html:has(.g-header) {
 }
 
 .f-box > small {
-  color: color-mix(in oklch, currentcolor 70%, transparent);
   font-size: var(--cp-text-xs);
 }
 

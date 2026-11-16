@@ -21,6 +21,9 @@ export interface DialogOptions {
 const KEEP = "data-keep-typed";
 const LEAVING = "data-cp-leaving";
 const REFUSED = "data-cp-refused";
+/** On a dialog whose own script decides whether a close request closes it,
+ *  such as a detail sheet whose route decides. */
+const OWN_CLOSE = "data-cp-own-close";
 const KEPT = "Your changes are still here. Save them, or cancel to drop them.";
 
 const nativeClosedBy = (): boolean => "closedBy" in HTMLDialogElement.prototype;
@@ -148,6 +151,10 @@ function exitFrames(dialog: HTMLDialogElement, sheet: boolean): Keyframe[] {
   ];
 }
 
+/** Each dialog's exit playing in script. A cancelled exit settles a
+ *  microtask late, after a fresh one may have set the leaving mark. */
+const exits = new WeakMap<HTMLDialogElement, Animation>();
+
 /**
  * Closes `dialog` with `value` as its `returnValue`, playing its exit first
  * where the engine cannot animate it in CSS. A dialog already leaving or
@@ -168,16 +175,21 @@ export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
     easing: "cubic-bezier(0.4, 0, 1, 1)",
     fill: "forwards",
   });
-  void exit.finished.then(
-    () => {
-      dialog.removeAttribute(LEAVING);
+  exits.set(dialog, exit);
+  const settle = (): boolean => {
+    if (exits.get(dialog) !== exit) {
+      return false;
+    }
+    exits.delete(dialog);
+    dialog.removeAttribute(LEAVING);
+    return true;
+  };
+  void exit.finished.then(() => {
+    if (settle()) {
       dialog.close(value);
-      exit.cancel();
-    },
-    () => {
-      dialog.removeAttribute(LEAVING);
-    },
-  );
+    }
+    exit.cancel();
+  }, settle);
 }
 
 /** The root scrollbar's width, which the stylesheet pads the page by while a
@@ -289,7 +301,7 @@ function listen(signal: AbortSignal): void {
       } else if (a.length > 0) {
         e.preventDefault();
         askThenClose(d, a, "cancel");
-      } else if (!cssExit()) {
+      } else if (!cssExit() && !d.hasAttribute(OWN_CLOSE)) {
         // Escape ends the dialog at once in these engines; it goes through
         // closeDialog instead, for the exit.
         e.preventDefault();

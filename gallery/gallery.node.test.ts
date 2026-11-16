@@ -227,6 +227,74 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("writes the ladders' numbers and the frames' words at 4.5:1 or more in both themes", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    const low: string[] = [];
+    for (const [page, words] of [
+      ["index", ".g-ladder > span:not(:first-child)"],
+      ["layouts", ".f-box > small"],
+    ] as const) {
+      await tab.goto(`${origin}/${page}.html`);
+      for (const theme of ["light", "dark"]) {
+        low.push(
+          ...(await tab.evaluate(
+            ([sel, t]) => {
+              document.documentElement.dataset["theme"] = t;
+              const ctx = document.createElement("canvas").getContext("2d", {
+                willReadFrequently: true,
+              }) as CanvasRenderingContext2D;
+              const rgba = (css: string): number[] => {
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = css;
+                ctx.fillRect(0, 0, 1, 1);
+                return [...ctx.getImageData(0, 0, 1, 1).data];
+              };
+              // WCAG 2.2 relative luminance, https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
+              const lum = (c: number[]): number => {
+                const [r = 0, g = 0, b = 0] = c.map((v) => {
+                  const s = v / 255;
+                  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+                });
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+              };
+              const under = (e: Element): number[] => {
+                for (let at: Element | null = e; at !== null; at = at.parentElement) {
+                  const c = rgba(getComputedStyle(at).backgroundColor);
+                  if ((c[3] ?? 0) > 0) {
+                    return c;
+                  }
+                }
+                return [255, 255, 255, 255];
+              };
+              return [...document.querySelectorAll(sel)].flatMap((e) => {
+                const bg = under(e);
+                const fg = rgba(getComputedStyle(e).color);
+                const a = (fg[3] ?? 255) / 255;
+                const ink = [0, 1, 2].map((i) => (fg[i] ?? 0) * a + (bg[i] ?? 0) * (1 - a));
+                const [hi, lo] = [lum(ink), lum(bg)].sort((x, y) => y - x);
+                const ratio = ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+                return ratio < 4.5 ? [`${t} ${e.textContent.trim()}: ${ratio.toFixed(2)}`] : [];
+              });
+            },
+            [words, theme] as const,
+          )),
+        );
+      }
+    }
+    const ladders = await tab.goto(`${origin}/index.html`).then(() =>
+      tab.evaluate(() => {
+        const box = document.querySelector(".g-ladders");
+        return [
+          box?.getAttribute("role"),
+          box?.getAttribute("tabindex"),
+          box?.getAttribute("aria-label"),
+        ];
+      }),
+    );
+    await tab.close();
+    expect({ low, ladders }).toEqual({ low: [], ladders: ["region", "0", "Colour ladders"] });
+  }, 60_000);
+
   it("draws the series card with ranked bars in its slots and badges the scope page built", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/index.html`);

@@ -173,6 +173,44 @@ describe("installDialogs", () => {
     expect([d.open, refused()]).toEqual([true, 1]);
   });
 
+  it("leaves Escape on a dialog marked data-cp-own-close to its own script, which closes it with its exit", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({ "data-cp-own-close": "" }, '<button type="button">Keep</button>');
+    let asked = 0;
+    let refuse = true;
+    d.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      asked += 1;
+      if (!refuse) {
+        closeDialog(d, "route");
+      }
+    });
+    d.showModal();
+    (d.querySelector("button") as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Escape}");
+    await settled();
+    expect([d.open, asked, d.contains(document.activeElement)]).toEqual([true, 1, true]);
+    await userEvent.keyboard("{Escape}");
+    await settled();
+    expect([d.open, asked]).toEqual([true, 2]);
+    refuse = false;
+    const shut = closing(d);
+    await userEvent.keyboard("{Escape}");
+    expect(await shut).toBe(false);
+    expect([asked, d.returnValue]).toEqual([3, "route"]);
+  });
+
+  it("still asks a guard's question on Escape for a dialog marked data-cp-own-close", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({ "data-cp-own-close": "" }, '<button type="button">Keep</button>');
+    holdDialog(d, () => true, { signal: life.signal });
+    const refused = refusals(d);
+    d.showModal();
+    d.requestClose();
+    await settled();
+    expect([d.open, refused()]).toEqual([true, 1]);
+  });
+
   it("measures the scrollbar the page lock pads by, and forgets it once its signals abort", () => {
     installDialogs({ signal: life.signal });
     const w = document.documentElement.style.getPropertyValue("--cp-scrollbar-w");
@@ -264,6 +302,32 @@ describe("closeDialog", () => {
       await page.viewport(1280, 720);
     }
   });
+
+  // A script that keeps a dialog open cancels its exit and drops the leaving
+  // mark at once, as list-detail does, then may close it again in the same task.
+  it.skipIf(CSS.supports("overlay", "auto"))(
+    "keeps a fresh exit's leaving mark when an exit cancelled before it settles",
+    async () => {
+      installDialogs({ signal: life.signal });
+      const d = dialog();
+      d.showModal();
+      closeDialog(d, "first");
+      for (const a of d.getAnimations()) {
+        a.cancel();
+      }
+      d.removeAttribute("data-cp-leaving");
+      closeDialog(d, "second");
+      const [exit] = d.getAnimations();
+      exit?.pause();
+      await new Promise((r) => setTimeout(r, 0));
+      closeDialog(d, "third");
+      expect([d.getAnimations().length, d.hasAttribute("data-cp-leaving")]).toEqual([1, true]);
+      const shut = closing(d);
+      exit?.play();
+      expect(await shut).toBe(false);
+      expect(d.returnValue).toBe("second");
+    },
+  );
 
   it("leaves a closed dialog alone", () => {
     const d = dialog();

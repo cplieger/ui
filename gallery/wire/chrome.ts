@@ -63,7 +63,12 @@ for (const host of all<HTMLElement>("[data-ladder]")) {
     for (let i = 1; i <= 12; i++) {
       const step = make("span", String(i));
       step.style.background = `var(--cp-${family}-${String(i)})`;
-      step.style.color = `var(--cp-${family}-${i >= 9 ? "on" : i >= 6 ? "12" : "11"})`;
+      // Step 8's fill sits between the inks: neither 12 nor on reaches 4.5:1
+      // on it in every family and theme, black or white does.
+      step.style.color =
+        i === 8
+          ? `contrast-color(var(--cp-${family}-8))`
+          : `var(--cp-${family}-${i >= 9 ? "on" : i >= 6 ? "12" : "11"})`;
       row.append(step);
     }
     const on = make("span", "Aa");
