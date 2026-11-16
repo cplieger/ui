@@ -10,6 +10,7 @@ import { localeOf } from "../../core/locale/locale.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
 import { afterFontsSettle } from "../scale/measure.js";
 
+import { drawSvg } from "../../testing/drawings.js";
 import { colourKey, drawPlot, frameLegend, readMetrics, sizeKey } from "./draw.js";
 import { explore } from "./explore.js";
 import { facetLayout, facetWidths, panelGrid } from "./facets.js";
@@ -166,8 +167,7 @@ export function renderChart(
   const legend = part("div", "legend");
   legend.className = "cp-cluster";
   const plot = part("div", "plot");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("aria-hidden", "true");
+  const svg = drawSvg({ "aria-hidden": "true" });
   const howTo = document.createElement("span");
   howTo.id = `${base}-howto`;
   howTo.hidden = true;

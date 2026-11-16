@@ -328,10 +328,10 @@ export const ownIconNames: readonly OwnIconName[] = [
 export type IconSize = "inline" | "ui" | "lg" | "hero";
 
 /** Where the host serves each drawing. Give exactly one of `url` and `base`. */
-export type IconsOptions<N extends string = IconName> =
+export type IconsOptions =
   | {
       /** The URL of `name`'s file, such as a content-hashed `/assets/pin-<hash>.svg`. */
-      url: (name: N) => string;
+      url: (name: IconName) => string;
       base?: undefined;
     }
   | {
@@ -341,22 +341,20 @@ export type IconsOptions<N extends string = IconName> =
     };
 
 /** What `createIcons` returns. */
-export interface Icons<N extends string = IconName> {
+export interface Icons {
   /**
    * A decorative `<span class="cp-icon" aria-hidden="true">` with `data-cp-icon` and
    * `data-cp-icon-size` (default `"ui"`), its `--cp-icon-image: url("…")` set through the CSSOM,
    * which a strict `style-src` allows. The control that holds it carries the accessible name.
    */
-  icon(name: N, size?: IconSize): HTMLSpanElement;
+  icon(name: IconName, size?: IconSize): HTMLSpanElement;
 }
 
 /**
- * Returns an icon factory over the host's files. `N` defaults to the shipped
- * `IconName`; a host with its own drawings passes its own name union with a
- * `url` resolver. Throws a TypeError unless exactly one of `url` and `base` is
- * given.
+ * Returns an icon factory over the host's copies of the shipped files. Throws
+ * a TypeError unless exactly one of `url` and `base` is given.
  */
-export function createIcons<N extends string = IconName>(opts: IconsOptions<N>): Icons<N> {
+export function createIcons(opts: IconsOptions): Icons {
   const resolve = resolver(opts);
   return {
     icon(name, size = "ui") {
@@ -371,10 +369,10 @@ export function createIcons<N extends string = IconName>(opts: IconsOptions<N>):
   };
 }
 
-function resolver<N extends string>(opts: IconsOptions<N>): (name: N) => string {
+function resolver(opts: IconsOptions): (name: IconName) => string {
   const { url, base } = opts as { url?: unknown; base?: unknown };
   if (typeof url === "function" && base === undefined) {
-    return url as (name: N) => string;
+    return url as (name: IconName) => string;
   }
   if (typeof base === "string" && url === undefined) {
     return (name) => `${base}${name}.svg`;

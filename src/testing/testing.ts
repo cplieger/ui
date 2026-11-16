@@ -1,13 +1,13 @@
 /**
- * Checks that an app draws its screens with the design language only: the
- * stylesheet's classes, ui's own inline properties and elements, and no
- * stylesheet of the app's own beyond its seeds, tones and glyphs.
- * `checkDOM` runs on a rendered screen in any of the three engines,
- * `checkSource` on one source file's text and `checkCSS` on the app's sheet.
+ * Checks that an app draws its screens with the design language only: ui's
+ * classes, inline properties, elements, glyphs and drawings, the app's mark,
+ * and no sheet of the app's own beyond its seeds, tones and glyphs. `checkDOM`
+ * reads a rendered screen, `checkSource` a source file and `checkCSS` a sheet.
  * @module
  */
 
 import { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
+import { isOwnDrawing } from "./drawings.js";
 import { isOwnSheet } from "./sheets.js";
 import { scan } from "./source.js";
 
@@ -51,6 +51,8 @@ function selector(el: Element): string {
   return host === null ? path : `${selector(host)} >>> ${path}`;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
 const allowed = new WeakMap<Document, ReadonlySet<string>>();
 
 /** `STYLE_PROPERTIES` with each shorthand's longhands as `doc`'s engine
@@ -74,52 +76,89 @@ function longhands(doc: Document): ReadonlySet<string> {
   return names;
 }
 
-function* tree(root: ParentNode): Generator<Element> {
-  if (root instanceof Element) {
-    yield root;
-  }
-  for (const el of root.querySelectorAll("*")) {
-    yield el;
+const EMBEDS = new Set(["iframe", "frame", "object", "embed", "portal"]);
+
+/** Whether `src` shows an SVG file: a path ending in `.svg` or an SVG data URL. */
+function isSvgSource(src: string, base: string): boolean {
+  try {
+    const url = new URL(src, base);
+    return url.protocol === "data:"
+      ? /^image\/svg\+xml[;,]/i.test(url.pathname)
+      : url.pathname.toLowerCase().endsWith(".svg");
+  } catch {
+    return false;
   }
 }
 
-/** Reports every class, inline property, element and sheet under `root`, its
- *  open shadow roots and the document that the design language does not own.
- *  A `<style>` element is reported where it stands, in any tree. */
+/** Reports every class, inline property, element, glyph, drawing and sheet
+ *  under `root`, its open shadow roots and the document that the design
+ *  language does not own. A `<style>` element is reported under `root` and
+ *  its open shadow roots; pass the document to include the head. An `<svg>`
+ *  or an embedded document is reported once and not walked into. */
 export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Finding[] {
   const doc = root instanceof Document ? root : (root.ownerDocument ?? document);
   const out: Finding[] = [];
   const shadows: ShadowRoot[] = [];
   const styleProps = longhands(doc);
+  const visit = (el: Element) => {
+    const where = () => selector(el);
+    for (const name of el.classList) {
+      if (!SYSTEM_CLASSES.has(name)) {
+        out.push({
+          rule: "class",
+          where: where(),
+          detail: `class "${name}" is not in the stylesheet`,
+        });
+      }
+    }
+    const style = (el as Partial<ElementCSSInlineStyle>).style;
+    const foreign = style === undefined ? [] : [...style].filter((p) => !styleProps.has(p));
+    if (foreign.length > 0) {
+      out.push({ rule: "style", where: where(), detail: `inline ${foreign.join(", ")}` });
+    }
+    const is = el.getAttribute("is");
+    for (const name of [el.localName.includes("-") ? el.localName : null, is]) {
+      if (name !== null && !ELEMENTS.has(name)) {
+        out.push({ rule: "element", where: where(), detail: `<${name}> is not a ui element` });
+      }
+    }
+    if (el.localName === "style") {
+      out.push({ rule: "css", where: where(), detail: "a <style> element" });
+    }
+    const glyph = el.getAttribute("data-cp-icon");
+    if (glyph !== null && !ICONS.has(glyph)) {
+      out.push({
+        rule: "icon",
+        where: where(),
+        detail: `glyph "${glyph}" is not one of ui's icons`,
+      });
+    }
+    if (EMBEDS.has(el.localName)) {
+      out.push({ rule: "element", where: where(), detail: `<${el.localName}> embeds a document` });
+      return;
+    }
+    const svg = el.localName === "svg" && el.namespaceURI === SVG_NS;
+    const image = el.localName === "img" && isSvgSource(el.getAttribute("src") ?? "", doc.baseURI);
+    if ((svg || image) && el.closest(".cp-mark") === null && !isOwnDrawing(el)) {
+      out.push({ rule: "icon", where: where(), detail: "a drawing outside ui and the app's mark" });
+    }
+    if (svg) {
+      return;
+    }
+    if (el.shadowRoot !== null) {
+      shadows.push(el.shadowRoot);
+      walk(el.shadowRoot);
+    }
+    for (const child of el.children) {
+      visit(child);
+    }
+  };
   const walk = (from: ParentNode) => {
-    for (const el of tree(from)) {
-      const where = () => selector(el);
-      for (const name of el.classList) {
-        if (!SYSTEM_CLASSES.has(name)) {
-          out.push({
-            rule: "class",
-            where: where(),
-            detail: `class "${name}" is not in the stylesheet`,
-          });
-        }
-      }
-      const style = (el as Partial<ElementCSSInlineStyle>).style;
-      const foreign = style === undefined ? [] : [...style].filter((p) => !styleProps.has(p));
-      if (foreign.length > 0) {
-        out.push({ rule: "style", where: where(), detail: `inline ${foreign.join(", ")}` });
-      }
-      const is = el.getAttribute("is");
-      for (const name of [el.localName.includes("-") ? el.localName : null, is]) {
-        if (name !== null && !ELEMENTS.has(name)) {
-          out.push({ rule: "element", where: where(), detail: `<${name}> is not a ui element` });
-        }
-      }
-      if (el.localName === "style") {
-        out.push({ rule: "css", where: where(), detail: "a <style> element" });
-      }
-      if (el.shadowRoot !== null) {
-        shadows.push(el.shadowRoot);
-        walk(el.shadowRoot);
+    if (from instanceof Element) {
+      visit(from);
+    } else {
+      for (const child of from.children) {
+        visit(child);
       }
     }
   };
@@ -182,10 +221,11 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
   return out;
 }
 
-/** Reports the class literals outside `SYSTEM_CLASSES` and the style writes in
- *  one TypeScript source, or an HTML page when `path` ends in `.html`, read as
- *  text. A style write passes only when it sets a custom property in
- *  `STYLE_PROPERTIES`. */
+/** Reports the class and glyph literals outside `SYSTEM_CLASSES` and `ICONS`,
+ *  the style writes, the element definitions and the reads of another window
+ *  in one TypeScript source, or an HTML page when `path` ends in `.html`, read
+ *  as text. A style write passes only when it sets a custom property in
+ *  `STYLE_PROPERTIES`. A bare `top`, `parent` or `open` is not read. */
 export function checkSource(path: string, text: string): readonly Finding[] {
   return scan(text, path.endsWith(".html")).flatMap((hit): Finding[] => {
     const where = `${path}:${String(hit.line)}`;
@@ -196,6 +236,12 @@ export function checkSource(path: string, text: string): readonly Finding[] {
           : [{ rule: "class", where, detail: `class "${hit.value}" is not in the stylesheet` }];
       case "element":
         return [{ rule: "element", where, detail: `defines <${hit.value || "?"}>` }];
+      case "icon":
+        return ICONS.has(hit.value)
+          ? []
+          : [{ rule: "icon", where, detail: `glyph "${hit.value}" is not one of ui's icons` }];
+      case "window":
+        return [{ rule: "window", where, detail: `reaches another window through ${hit.value}` }];
       case "property":
         return hit.value.startsWith("--") && STYLE_PROPERTIES.has(hit.value)
           ? []

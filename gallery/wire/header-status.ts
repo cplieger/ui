@@ -12,7 +12,7 @@ import { createIcons } from "@cplieger/ui/icons";
 import { toast } from "@cplieger/ui/toast";
 
 const MINUTE = 60_000;
-const icons = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
+const icons = createIcons({ base: new URL("icons/svg/", location.href).href });
 const now = Date.now();
 
 const button = document.querySelector<HTMLButtonElement>("button[data-hs-pill]");

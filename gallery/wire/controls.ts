@@ -13,7 +13,7 @@ import { enhanceTabs } from "@cplieger/ui/tabs";
 import { toast } from "@cplieger/ui/toast";
 import { enhanceTokens } from "@cplieger/ui/tokens";
 
-const icons = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
+const icons = createIcons({ base: new URL("icons/svg/", location.href).href });
 
 // Tabs as links under a router: a press moves aria-current in place, as an
 // app's router does, instead of following the link.

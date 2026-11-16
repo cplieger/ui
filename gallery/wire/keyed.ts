@@ -4,15 +4,15 @@
  */
 
 import { enhanceDisclosure } from "@cplieger/ui/disclosure";
-import { createIcons } from "@cplieger/ui/icons";
+import { createIcons, type IconName } from "@cplieger/ui/icons";
 import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
 
-const { icon } = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
+const { icon } = createIcons({ base: new URL("icons/svg/", location.href).href });
 
 interface Event {
   readonly id: string;
   readonly at: Date;
-  readonly glyph: string;
+  readonly glyph: IconName;
   readonly tone: string;
   /** The words before the row's link, the link's own, and after it. */
   readonly words: readonly [string, string, string];

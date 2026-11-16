@@ -7,6 +7,7 @@
 import { writer } from "../scale/format.js";
 import { fontMeasure, type Measure } from "../scale/measure.js";
 
+import { drawSvg } from "../../testing/drawings.js";
 import {
   areaPaths,
   arrowPaths,
@@ -853,7 +854,7 @@ export function sizeKey(model: Model, lay: Layout): HTMLElement | undefined {
     const r = largest * Math.sqrt(v / hi);
     // The 1 px outline lies half outside the circle's edge.
     const side = num(2 * r + 1);
-    const svg = svgEl("svg", { width: side, height: side, viewBox: `0 0 ${side} ${side}` });
+    const svg = drawSvg({ width: side, height: side, viewBox: `0 0 ${side} ${side}` });
     svg.append(svgEl("circle", { cx: num(r + 0.5), cy: num(r + 0.5), r: num(r) }));
     const value = document.createElement("span");
     value.textContent = model.rText(v);
@@ -896,7 +897,7 @@ function thinned(at: readonly number[], widths: readonly number[], kept?: number
 function swatchSvg(width: number): SVGElement {
   const h = num(SWATCH_H + 2 * SWATCH_PAD);
   const w = num(width);
-  return svgEl("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
+  return drawSvg({ width: w, height: h, viewBox: `0 0 ${w} ${h}` });
 }
 
 // A swatch's ring, 1 px outside its edges as the plot's ring is, shown

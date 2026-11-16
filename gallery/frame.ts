@@ -10,7 +10,7 @@ import { installAnchors } from "@cplieger/ui/anchor";
 import { installAnnouncer } from "@cplieger/ui/announce";
 import { guardChanges } from "@cplieger/ui/form";
 import { createHeaderStatus } from "@cplieger/ui/header-status";
-import { createIcons } from "@cplieger/ui/icons";
+import { createIcons, iconNames, ownIconNames, type IconName } from "@cplieger/ui/icons";
 import { installRowActions } from "@cplieger/ui/list-row";
 import { enhancePill } from "@cplieger/ui/pill";
 import { applyPointerTier } from "@cplieger/ui/pointer";
@@ -24,12 +24,18 @@ installAnnouncer();
 installRowActions();
 
 const root = document.documentElement;
-const icons = createIcons<string>({ base: new URL("icons/svg/", import.meta.url).href });
+const icons = createIcons({ base: new URL("icons/svg/", import.meta.url).href });
+const shipped: ReadonlySet<string> = new Set([...iconNames, ...ownIconNames]);
+const isIcon = (name: string | undefined): name is IconName =>
+  name !== undefined && shipped.has(name);
 // In place, so a span keeps its other attributes, such as a toggle's
 // data-part="on".
 for (const span of document.querySelectorAll<HTMLElement>("[data-cp-icon]")) {
-  const image = icons.icon(span.dataset["cpIcon"] ?? "").style.getPropertyValue("--cp-icon-image");
-  span.style.setProperty("--cp-icon-image", image);
+  const name = span.dataset["cpIcon"];
+  if (isIcon(name)) {
+    const image = icons.icon(name).style.getPropertyValue("--cp-icon-image");
+    span.style.setProperty("--cp-icon-image", image);
+  }
 }
 
 const HUE = /^\d{1,3}$/;

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { scan } from "../source.js";
@@ -82,7 +82,7 @@ export function seedProperties(seeds: string): string[] {
 
 /** The glyph name of each `.svg` file in `files`, sorted. */
 export function icons(files: readonly string[]): string[] {
-  throw new Error(`not built: ${String(files.length)} files`);
+  return sorted(files.flatMap((f) => (f.endsWith(".svg") ? [f.slice(0, -".svg".length)] : [])));
 }
 
 /** Every custom element `sources` define, sorted. */
@@ -104,6 +104,7 @@ export async function generate(root: string): Promise<string> {
   const css = await readFile(join(root, "css", "system.css"), "utf8");
   const seeds = await readFile(join(root, "src", "foundations", "colour", "seeds.css"), "utf8");
   const all = await sources(root);
+  const svg = await readdir(join(root, "icons", "svg"));
   return [
     "// Written by `npm run testing:sync`; never edit.",
     "",
@@ -119,6 +120,9 @@ export async function generate(root: string): Promise<string> {
     "",
     "/** The custom elements ui defines. */",
     `export const ELEMENTS: ReadonlySet<string> = ${set(elements(all))};`,
+    "",
+    "/** Every glyph `icons/svg/` holds. */",
+    `export const ICONS: ReadonlySet<string> = ${set(icons(svg))};`,
     "",
   ].join("\n");
 }

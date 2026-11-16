@@ -8,6 +8,7 @@
  */
 
 import { enhanceDisclosure } from "../../navigation/disclosure/disclosure.js";
+import { drawSvg } from "../../testing/drawings.js";
 
 /** The tones a state can take, as `data-tone` names them. */
 export type StateHistoryTone = "accent" | "danger" | "neutral" | "success" | "warning";
@@ -92,7 +93,7 @@ export function createStateHistory<K extends string>(
   }
   const seen = (Object.keys(states) as K[]).filter((k) => counts.has(k));
 
-  const strip = document.createElementNS(SVG, "svg");
+  const strip = drawSvg();
   strip.setAttribute("viewBox", "0 0 100 10");
   strip.setAttribute("preserveAspectRatio", "none");
   strip.setAttribute("role", "img");

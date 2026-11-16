@@ -6,6 +6,7 @@
 
 import type { Measure } from "../scale/measure.js";
 
+import { drawSvg } from "../../testing/drawings.js";
 import { colourKey, drawPlot, frameLegend, sizeKey, writeLegend } from "./draw.js";
 import { explore, type Explorer } from "./explore.js";
 import { layout, NARROW_REM, PANEL_GAP, type Floors, type Layout, type Metrics } from "./layout.js";
@@ -395,8 +396,7 @@ export function panelGrid(
     figure.dataset["part"] = "figure";
     head.append(name, figure);
     const frame = div("frame");
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("aria-hidden", "true");
+    const svg = drawSvg({ "aria-hidden": "true" });
     frame.append(svg);
     panel.append(head, frame);
     element.append(panel);

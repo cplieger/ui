@@ -1,7 +1,10 @@
-/** How a source writes a class, a style or an element; `value` is the class
- *  name, the property name or the element name, `""` when there is none. */
+/** How a source writes a class, a style, a glyph or an element, or reaches
+ *  another window; `value` is the class, property, glyph or element name, or
+ *  the window expression, `""` when there is none. */
 type Form =
   | "class"
+  | "icon"
+  | "window"
   | "template-style"
   | "key-style"
   | "css-text"
@@ -314,12 +317,14 @@ function find({ code: src, mask, literals }: Lexed, markup: boolean): Found[] {
   const all = (re: RegExp) => [...mask.matchAll(re)].map((m) => ({ m, at: m.index }));
   const argsAt = (at: number, length: number) =>
     items(mask, at + length - 1).map((s) => src.slice(s.from, s.to));
-  const classWrite = (at: number, arg: string | undefined) => {
+  const nameWrite = (form: "class" | "icon") => (at: number, arg: string | undefined) => {
     const names = classNames((arg === undefined ? undefined : literalBody(arg)) ?? "");
     if (names.length > 0) {
-      add(at, "class", names);
+      add(at, form, names);
     }
   };
+  const classWrite = nameWrite("class");
+  const iconWrite = nameWrite("icon");
   const entries = (at: number): [string, string][] =>
     items(mask, at)
       .map((s) => src.slice(s.from, s.to))
@@ -336,7 +341,7 @@ function find({ code: src, mask, literals }: Lexed, markup: boolean): Found[] {
       });
 
   for (const lit of literals) {
-    const attributes = /(?<![\w$.-])(class|style)\s*=\s*(?:\\?(["'])|(?=[^\s"'\\>]))/g;
+    const attributes = /(?<![\w$.-])(class|style|data-cp-icon)\s*=\s*(?:\\?(["'])|(?=[^\s"'\\>]))/g;
     for (const m of lit.body.matchAll(attributes)) {
       const from = m.index + m[0].length;
       const quote = m[2];
@@ -344,10 +349,10 @@ function find({ code: src, mask, literals }: Lexed, markup: boolean): Found[] {
         quote === undefined ? lit.body.slice(from).search(/[\s>]/) : lit.body.indexOf(quote, from);
       const to = end === -1 ? undefined : quote === undefined ? from + end : end;
       const at = lit.start + 1 + m.index;
-      if (m[1] === "class") {
+      if (m[1] === "class" || m[1] === "data-cp-icon") {
         const names = classNames(lit.body.slice(from, to).replaceAll("\\", ""));
         if (names.length > 0) {
-          add(at, "class", names);
+          add(at, m[1] === "class" ? "class" : "icon", names);
         }
       } else {
         add(at, "template-style");
@@ -377,6 +382,8 @@ function find({ code: src, mask, literals }: Lexed, markup: boolean): Found[] {
       name !== undefined && IS_LITERAL.test(name) ? unquote(name).toLowerCase() : "";
     if (attribute === "class") {
       classWrite(at, value);
+    } else if (attribute === "data-cp-icon") {
+      iconWrite(at, value);
     } else if (attribute === "style") {
       add(at, "attribute-style");
     }
@@ -390,9 +397,39 @@ function find({ code: src, mask, literals }: Lexed, markup: boolean): Found[] {
     for (const [key, value] of entries(attrs.from)) {
       if (key === "class" || key === "className") {
         classWrite(at, value.trim());
+      } else if (key === "data-cp-icon") {
+        iconWrite(at, value.trim());
       } else if (key === "style") {
         add(at, "key-style");
       }
+    }
+  }
+  for (const { m, at } of all(/\.dataset\s*\??\.\s*cpIcon\s*=(?![=>])\s*/g)) {
+    iconWrite(at, new RegExp(`^${LITERAL}`).exec(src.slice(at + m[0].length))?.[0]);
+  }
+  for (const { m, at } of all(/\.dataset\s*(?:\?\.)?\s*\[/g)) {
+    const [key] = items(mask, at + m[0].length - 1);
+    const close = key === undefined ? -1 : mask.indexOf("]", key.to);
+    const assign = /^\s*=(?![=>])\s*/.exec(mask.slice(close + 1));
+    if (
+      key !== undefined &&
+      assign !== null &&
+      resolve(src.slice(key.from, key.to), src, at).includes("cpIcon")
+    ) {
+      iconWrite(at, new RegExp(`^${LITERAL}`).exec(src.slice(close + 1 + assign[0].length))?.[0]);
+    }
+  }
+  for (const { m, at } of all(/(?<![\w$])icon\s*\(/g)) {
+    iconWrite(at, argsAt(at, m[0].length)[0]);
+  }
+  const windows = [
+    /(?<![\w$.])(?:window|self|globalThis)\s*\??\.\s*(?:parent|top|opener|frameElement)(?![\w$])/g,
+    /(?<![\w$.])frameElement(?![\w$])/g,
+    /(?<![\w$.])(?:window|self|globalThis|document)\s*\??\.\s*open\s*\(/g,
+  ];
+  for (const re of windows) {
+    for (const { m, at } of all(re)) {
+      add(at, "window", [m[0].replace(/[\s(]/g, "")]);
     }
   }
   for (const { at } of all(/\.cssText\s*\+?=(?![=>])/g)) {

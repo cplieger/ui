@@ -7,19 +7,19 @@
 
 import { enhanceConfirm } from "@cplieger/ui/confirm";
 import { enhanceHeldList } from "@cplieger/ui/held-list";
-import { createIcons } from "@cplieger/ui/icons";
+import { createIcons, type IconName } from "@cplieger/ui/icons";
 import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
 import { markKept } from "@cplieger/ui/list-row";
 import { enhanceLoadMore, type LoadMorePage } from "@cplieger/ui/load-more";
 import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
 import { toast } from "@cplieger/ui/toast";
 
-const { icon } = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
+const { icon } = createIcons({ base: new URL("icons/svg/", location.href).href });
 
 interface Entry {
   readonly title: string;
   readonly facts: string;
-  readonly glyph: string;
+  readonly glyph: IconName;
   readonly harmony: string;
   readonly fresh: number;
   readonly ago: number;
@@ -255,7 +255,7 @@ function live(of: string, tick: () => boolean | undefined): void {
 }
 
 interface Activity {
-  readonly glyph: string;
+  readonly glyph: IconName;
   readonly tone: string;
   readonly what: string;
   readonly facts: string;
@@ -336,7 +336,7 @@ if (log instanceof HTMLUListElement) {
 }
 
 interface Step {
-  readonly glyph: string;
+  readonly glyph: IconName;
   readonly tone?: string;
   readonly what: string;
 }
@@ -398,7 +398,7 @@ type Verdict = "missing" | "worse" | "alt" | "best";
 
 const VERDICTS: Record<
   Verdict,
-  { readonly rank: number; readonly tone: string; readonly glyph: string; readonly words: string }
+  { readonly rank: number; readonly tone: string; readonly glyph: IconName; readonly words: string }
 > = {
   missing: { rank: 0, tone: "danger", glyph: "circle-x", words: "Missing" },
   worse: { rank: 1, tone: "warning", glyph: "triangle-alert", words: "Not the best" },
@@ -648,7 +648,7 @@ const weeksAgo = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
 function historyEvent(
   tone: string,
-  glyph: string,
+  glyph: IconName,
   word: string,
   rest: string,
   weeks: number,

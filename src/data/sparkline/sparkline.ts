@@ -8,6 +8,7 @@
 import { localeOf } from "../../core/locale/locale.js";
 import { writer } from "../scale/format.js";
 import { reduce } from "../scale/reduce.js";
+import { drawSvg } from "../../testing/drawings.js";
 
 export interface SparklineSummary {
   /** The options' `range`, when given. */
@@ -82,7 +83,7 @@ export function renderSparkline(
   const known = finite.filter((v) => v !== null);
   const end = finite.findLastIndex((v) => v !== null);
 
-  const svg = document.createElementNS(SVG, "svg");
+  const svg = drawSvg();
   const wide = Math.max(finite.length - 1, 1);
   svg.setAttribute("viewBox", `0 0 ${String(wide)} ${String(TALL)}`);
   // The line stretches to the box; CSS keeps its stroke the same width.

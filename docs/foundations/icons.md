@@ -17,13 +17,13 @@ const refresh = document.createElement("button");
 refresh.append(icon("refresh-cw"), "Refresh");
 ```
 
-A bundle that content-hashes its assets passes a resolver instead of a prefix, and an app with its own drawings passes its own name union:
+A bundle that content-hashes its assets passes a resolver instead of a prefix:
 
 ```ts
-type AppIcon = "star" | "star-off";
-
-const { icon } = createIcons<AppIcon>({ url: (name) => assetURL[`${name}.svg`] });
+const { icon } = createIcons({ url: (name) => assetURL[`${name}.svg`] });
 ```
+
+The factory draws the shipped names only. An app draws no glyph of its own, and `@cplieger/ui/testing` reports one.
 
 Without `@cplieger/ui/css/system`, which carries this rule, add the rule below to your own stylesheet.
 
