@@ -166,6 +166,90 @@ describe("enhanceShortcuts", () => {
     expect(ran).toEqual(["g n", "g Shift+N"]);
   });
 
+  /** Enhances `keys` in map order and returns what ran. */
+  function mapOf(keys: readonly string[]): string[] {
+    const ran: string[] = [];
+    enhanceShortcuts(
+      keys.map((k) => ({ keys: k, label: k, group: "Go to", run: () => ran.push(k) })),
+      { list: listDialog(), signal: life.signal },
+    );
+    return ran;
+  }
+
+  it.each([[["g o", "Shift+G l"]], [["Shift+G l", "g o"]]])(
+    "starts a sequence named with Shift only on Shift, beside the plain letter's, in %j",
+    async (keys) => {
+      const ran = mapOf(keys);
+      await userEvent.keyboard("{Shift>}g{/Shift}o");
+      expect(ran).toEqual([]);
+      await userEvent.keyboard("{Shift>}g{/Shift}l");
+      expect(ran).toEqual(["Shift+G l"]);
+      await userEvent.keyboard("go");
+      expect(ran).toEqual(["Shift+G l", "g o"]);
+    },
+  );
+
+  it.each([[["g o", "Shift+G o", "g l", "Shift+G l"]], [["Shift+G l", "g l", "Shift+G o", "g o"]]])(
+    "runs each of a sequence's plain and Shift first keys on its own press, in %j",
+    async (keys) => {
+      const ran = mapOf(keys);
+      await userEvent.keyboard("{Shift>}g{/Shift}o{Shift>}g{/Shift}lgogl");
+      expect(ran).toEqual(["Shift+G o", "Shift+G l", "g o", "g l"]);
+    },
+  );
+
+  it("starts a sequence on its plain letter in either case when the map names no Shift form", async () => {
+    const ran = mapOf(["g o"]);
+    await userEvent.keyboard("{Shift>}g{/Shift}o");
+    expect(ran).toEqual(["g o"]);
+  });
+
+  it.each([[["g", "Shift+G l"]], [["Shift+G l", "g"]]])(
+    "runs a single letter without Shift and starts its Shift form's sequence with it, in %j",
+    async (keys) => {
+      const ran = mapOf(keys);
+      await userEvent.keyboard("g");
+      expect(ran).toEqual(["g"]);
+      await userEvent.keyboard("{Shift>}g{/Shift}");
+      expect(ran).toEqual(["g"]);
+      await userEvent.keyboard("l");
+      expect(ran).toEqual(["g", "Shift+G l"]);
+    },
+  );
+
+  describe("on a Mac, where Option types another character", () => {
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, "platform");
+      Reflect.deleteProperty(navigator, "userAgentData");
+    });
+
+    const press = (init: KeyboardEventInit): void => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+    };
+    const apple = (): void => {
+      Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+      Object.defineProperty(navigator, "userAgentData", { value: undefined, configurable: true });
+    };
+
+    it("matches an Alt letter or digit by its key's place, a dead key too", () => {
+      apple();
+      const ran = mapOf(["Alt+K", "Alt+E", "Alt+1"]);
+      press({ key: "˚", code: "KeyK", altKey: true });
+      press({ key: "Dead", code: "KeyE", altKey: true });
+      press({ key: "¡", code: "Digit1", altKey: true });
+      press({ key: "˚", code: "KeyK" });
+      expect(ran).toEqual(["Alt+K", "Alt+E", "Alt+1"]);
+    });
+
+    it("matches by the typed character only, off a Mac", () => {
+      const ran = mapOf(["Alt+K"]);
+      press({ key: "˚", code: "KeyK", altKey: true });
+      expect(ran).toEqual([]);
+      press({ key: "k", code: "KeyK", altKey: true });
+      expect(ran).toEqual(["Alt+K"]);
+    });
+  });
+
   it("binds the named keys and F1 to F24", async () => {
     const ran: string[] = [];
     const entry = (keys: string): Shortcut => ({
@@ -306,7 +390,7 @@ describe("enhanceShortcuts", () => {
     expect(ran).toEqual([]);
   });
 
-  it("moves between a list's rows and selects one through its roving keys", async () => {
+  function library(): { links: HTMLAnchorElement[]; boxes: HTMLInputElement[] } {
     const list = listDialog();
     const rows = field(
       '<ul aria-label="Library">' +
@@ -338,8 +422,11 @@ describe("enhanceShortcuts", () => {
       ],
       { list, signal: life.signal },
     );
-    const links = [...rows.querySelectorAll("a")];
-    const boxes = [...rows.querySelectorAll("input")];
+    return { links: [...rows.querySelectorAll("a")], boxes: [...rows.querySelectorAll("input")] };
+  }
+
+  it("moves between a list's rows and selects one through its roving keys", async () => {
+    const { links, boxes } = library();
     await userEvent.keyboard("j");
     expect(document.activeElement).toBe(links[0]);
     await userEvent.keyboard("jj");
@@ -349,6 +436,19 @@ describe("enhanceShortcuts", () => {
     expect(boxes.map((b) => b.checked)).toEqual([false, true, false]);
     await userEvent.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(links[2]);
+  });
+
+  it("selects the row of the checkbox focus reached by Tab, and moves on from it", async () => {
+    const { links, boxes } = library();
+    const after = field('<button type="button">After</button>');
+    after.focus();
+    // Row 1's link is the Tab stop, so Shift+Tab skips row 3's link for its checkbox.
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(document.activeElement).toBe(boxes[2]);
+    await userEvent.keyboard("x");
+    expect(boxes.map((b) => b.checked)).toEqual([false, false, true]);
+    await userEvent.keyboard("k");
+    expect(document.activeElement).toBe(links[1]);
   });
 
   it("stops listening once its signal aborts", async () => {

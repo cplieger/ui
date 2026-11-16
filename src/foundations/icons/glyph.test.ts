@@ -68,6 +68,8 @@ describe("glyph", () => {
     expect(span.outerHTML).toBe(
       '<span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span>',
     );
+    expect(glyph("x", "busy").dataset["part"]).toBe("busy");
+    expect(span.hasAttribute("data-part")).toBe(false);
     const b = document.createElement("button");
     b.append("Clear");
     document.body.append(b);
@@ -90,7 +92,7 @@ describe("glyph", () => {
 describe("the glyphs modules write, painted with no icon script", () => {
   it("leads a toast with its kind's glyph, and its Dismiss with a cross", () => {
     const glyphs: string[] = [];
-    for (const kind of ["info", "success", "warning", "error"] as const) {
+    for (const kind of ["info", "success", "warning", "danger"] as const) {
       toast({ kind, title: kind, sticky: true });
     }
     for (const t of document.querySelectorAll<HTMLElement>(".cp-toast")) {
@@ -100,7 +102,7 @@ describe("the glyphs modules write, painted with no icon script", () => {
       expect(getComputedStyle(lead as Element).maskImage).toMatch(/^url\(/);
       expect(painted(t.querySelector(".cp-toast-close"))).toEqual(["x"]);
     }
-    expect(glyphs).toEqual(["info", "circle-check", "triangle-alert", "octagon-alert"]);
+    expect(glyphs).toEqual(["info", "circle-check", "triangle-alert", "circle-x"]);
   });
 
   it("swaps a working toast's glyph for the loader and back", () => {

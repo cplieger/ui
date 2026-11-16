@@ -172,10 +172,6 @@
   --cp-icon-image: url("../icons/svg/moon.svg");
 }
 
-:where(.cp) .cp-icon:where([data-cp-icon="octagon-alert"]) {
-  --cp-icon-image: url("../icons/svg/octagon-alert.svg");
-}
-
 :where(.cp) .cp-icon:where([data-cp-icon="pause"]) {
   --cp-icon-image: url("../icons/svg/pause.svg");
 }

@@ -36,8 +36,8 @@ shortcuts.setEnabled(false); // the person turned single keys off
 
 Each entry is `{ keys, label, group, run }`.
 
-- `keys` is one key: a character (`"/"`, `"j"`), a named key as `KeyboardEvent.key` names it (Escape, Enter, Tab, Backspace, Delete, Insert, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, F1 to F24), or `"Space"` for the space bar; two plain keys pressed in turn (`"g o"`); or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod` joined by `+` (`"Mod+K"`). `Mod` is Ctrl, or Command on a Mac, so it collides with the same key under Ctrl or Meta. A name that is not one of these, such as `"space"`, `"Esc"` or `"ab"`, throws.
-- Shift joins only a letter or a named key. A typed character such as `?` carries its own Shift, so `"Shift+/"` throws: write `"?"`. A letter answers in either case unless the map also names it with Shift: beside `"Shift+N"`, `"n"` answers only without Shift, and `"Shift+N"` answers only with it, in a sequence's second key too.
+- `keys` is one key: a character (`"/"`, `"j"`), a named key as `KeyboardEvent.key` names it (Escape, Enter, Tab, Backspace, Delete, Insert, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, F1 to F24), or `"Space"` for the space bar; two plain keys pressed in turn (`"g o"`); or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod` joined by `+` (`"Mod+K"`). `Mod` is Ctrl, or Command on a Mac, so it collides with the same key under Ctrl or Meta. On a Mac an `Alt` letter or digit is matched by its key's place, since Option types another character there (Option+K types "˚"). A name that is not one of these, such as `"space"`, `"Esc"` or `"ab"`, throws.
+- Shift joins only a letter or a named key. A typed character such as `?` carries its own Shift, so `"Shift+/"` throws: write `"?"`. A letter answers in either case unless the map also names it with Shift: beside `"Shift+N"`, `"n"` answers only without Shift, and `"Shift+N"` answers only with it, in either key of a sequence too. A single letter beside a sequence that starts with its Shift form follows the same rule: beside `"Shift+G l"`, `"g"` runs on g without Shift, and Shift+G starts the sequence.
 - A sequence's two keys take no Ctrl, Alt, Meta or Mod (`"g Ctrl+K"` throws), so the silences and the off switch below cover it as they cover a single key.
 - The second key of a sequence counts within one second of the first. The first key does nothing alone, so a key cannot both start a sequence and stand alone.
 - `label` is what the list says the key does, and `group` the heading it is listed under. Groups come in the order the map first names them.
@@ -57,7 +57,7 @@ Each entry is `{ keys, label, group, run }`.
 
 ## Moving between rows
 
-`j`, `k` and `x` act on a list through its [roving focus](../core/roving-focus.md): `move(1)` and `move(-1)` move as its arrows do, and `current()` is the row Tab enters at. The layer adds no row mover of its own.
+`j`, `k` and `x` act on a list through its [roving focus](../core/roving-focus.md): `move(1)` and `move(-1)` move as its arrows do, and `current()` is the row Tab enters at, which a focus on a control in a row, such as its checkbox, makes that row. The layer adds no row mover of its own.
 
 ## The list
 

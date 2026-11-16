@@ -302,7 +302,7 @@ for (const test of document.querySelectorAll<HTMLButtonElement>("button[data-hs-
           }),
       )
       .catch(() => {
-        toast({ kind: "error", title: "SeaDex still answers 503 Service Unavailable" });
+        toast({ kind: "danger", title: "SeaDex still answers 503 Service Unavailable" });
       });
   });
 }

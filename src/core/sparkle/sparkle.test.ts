@@ -140,6 +140,26 @@ describe("sparkle", () => {
     await expect.poll(() => document.querySelector(".cp-sparkles")).toBeNull();
   });
 
+  it("throws stars from a button in an open popover in a holder above it, gone after the burst", async () => {
+    const pop = document.createElement("div");
+    pop.popover = "auto";
+    const b = target();
+    pop.append(b);
+    document.body.append(pop);
+    pop.showPopover();
+    sparkle(b, { count: 2, duration: 40 });
+    const holder = document.querySelector<HTMLElement>(".cp-sparkles");
+    expect(holder?.matches(":popover-open")).toBe(true);
+    expect(stars()).toHaveLength(2);
+    expect(stars().every((s) => s.parentElement === holder)).toBe(true);
+    await Promise.all(
+      stars()
+        .flatMap((s) => s.getAnimations())
+        .map((a) => a.finished),
+    );
+    await expect.poll(() => document.querySelector(".cp-sparkles")).toBeNull();
+  });
+
   it("moves each star only by transform and opacity, and removes it when it fades", async () => {
     sparkle(target(), { count: 3, duration: 40 });
     const runs = stars().flatMap((s) => s.getAnimations());

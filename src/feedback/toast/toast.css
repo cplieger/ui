@@ -67,7 +67,7 @@
   --cp-toast-tone: var(--cp-warning-9);
 }
 
-.cp-toast[data-kind="error"] {
+.cp-toast[data-kind="danger"] {
   --cp-toast-tone: var(--cp-danger-9);
 }
 

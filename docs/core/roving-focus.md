@@ -21,5 +21,5 @@ rows.current(); // the row Tab enters at
 | `signal` | none | Aborting it removes the listeners and the items' `tabindex`. |
 
 - The inline arrows run the other way in a right-to-left group. Disabled and hidden items are skipped.
-- A press or a focus that reaches an item makes it the one Tab returns to.
-- `move(1)` and `move(-1)` move focus as the arrows do, so a page's `j` and `k` keys ([shortcuts](../overlays/shortcuts.md)) move between a list's rows by the same rule. From a control in an item's row, such as a row's checkbox, they move from that row's item; from outside the group they focus the item Tab would enter at. `current()` is that item, such as the row a page's `x` key selects.
+- A press or a focus that reaches an item, or a control in an item's row such as the row's checkbox, makes that row's item the one Tab returns to.
+- `move(1)` and `move(-1)` move focus as the arrows do, so a page's `j` and `k` keys ([shortcuts](../overlays/shortcuts.md)) move between a list's rows by the same rule. From a control in an item's row they move from that row's item; from outside the group they focus the item Tab would enter at. `current()` is the item Tab returns to, so after a focus on a row's checkbox it names that row, the one a page's `x` key selects.

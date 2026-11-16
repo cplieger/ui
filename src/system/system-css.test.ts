@@ -3763,7 +3763,7 @@ describe("css/system.css feedback and steps", () => {
   it("draws each toast kind's glyph in its tone, and drains a passing toast's line", () => {
     theme("light");
     const el = build(
-      '<div class="cp-toast" data-kind="error"><span class="cp-toast-lead cp-icon" data-cp-icon="octagon-alert"></span><div class="cp-toast-text"><strong>No</strong></div></div>' +
+      '<div class="cp-toast" data-kind="danger"><span class="cp-toast-lead cp-icon" data-cp-icon="circle-x"></span><div class="cp-toast-text"><strong>No</strong></div></div>' +
         '<div class="cp-toast" data-kind="success"><span class="cp-toast-lead cp-icon" data-cp-icon="circle-check"></span><div class="cp-toast-text"><strong>Yes</strong></div><span class="cp-toast-time"></span></div>',
     );
     const [error, success] = [...el.querySelectorAll<HTMLElement>(".cp-toast")];

@@ -175,11 +175,27 @@ const presses = (s: Step): string[] =>
     ? [canon({ ...s, mod: false, ctrl: true }), canon({ ...s, mod: false, meta: true })]
     : [canon(s)];
 
+function keyHits(s: Step, e: KeyboardEvent): boolean {
+  if (s.key.length === 1 ? e.key.toLowerCase() === s.key.toLowerCase() : e.key === s.key) {
+    return true;
+  }
+  // On a Mac, Option types another character (Option+K is "˚", Option+E a
+  // dead key), so an Alt letter or digit matches by its key's place:
+  // https://developer.mozilla.org/docs/Web/API/KeyboardEvent/code
+  return (
+    s.alt &&
+    e.altKey &&
+    /^[a-z0-9]$/i.test(s.key) &&
+    onApple() &&
+    e.code === (/\d/.test(s.key) ? `Digit${s.key}` : `Key${s.key.toUpperCase()}`)
+  );
+}
+
 function hits(s: Step, e: KeyboardEvent): boolean {
-  const one = s.key.length === 1;
-  if (one ? e.key.toLowerCase() !== s.key.toLowerCase() : e.key !== s.key) {
+  if (!keyHits(s, e)) {
     return false;
   }
+  const one = s.key.length === 1;
   const command = s.mod ? e.ctrlKey || e.metaKey : e.ctrlKey === s.ctrl && e.metaKey === s.meta;
   // A typed character carries its Shift already, as "?" does.
   const typed = one && !(s.ctrl || s.alt || s.meta || s.mod || s.shift);
@@ -357,7 +373,11 @@ export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOpt
         const seconds = before.filter(
           (e) => e.then !== undefined && hits(e.then, event) && answers(e, event),
         );
-        const first = entries.filter((e) => hits(e.first, event) && answers(e, event));
+        const hit = entries.filter((e) => hits(e.first, event) && answers(e, event));
+        // A first key named with Shift as the press holds it wins over the
+        // same letter named either way, as `exact` does for one key.
+        const near = hit.filter((e) => e.first.shift === event.shiftKey);
+        const first = near.length > 0 ? near : hit;
         const done =
           exact(seconds, (e) => e.then, event) ??
           exact(

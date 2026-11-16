@@ -16,10 +16,10 @@ check.update({ kind: "success", title: "Check finished" });
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `kind` | `"info"` | `"success"`, `"warning"` or `"error"`, which picks the glyph, a `.cp-icon` span the [icon list](../foundations/icons.md) draws, and the tone. An error is an alert. |
+| `kind` | `"info"` | `"success"`, `"warning"` or `"danger"`, which picks the glyph, a `.cp-icon` span the [icon list](../foundations/icons.md) draws, and the tone. A danger toast leads with `circle-x`, as every danger does, and is an alert. |
 | `title`, `body` | | The words, the title in medium weight. |
 | `actions` | none | Buttons, each `{ label, run, keep }`. An action closes the toast unless `keep`. |
-| `sticky` | true for an error or with an action | Stays until dismissed. |
+| `sticky` | true for a danger toast or with an action | Stays until dismissed. |
 | `life` | `7000` | How long a passing toast stays, in ms. |
 | `busy` | false | Work in progress: a loader instead of the glyph, kept until `update`. |
 

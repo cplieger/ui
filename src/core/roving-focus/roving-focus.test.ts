@@ -147,4 +147,41 @@ describe("enhanceRovingFocus", () => {
     roving.move(-1);
     expect(document.activeElement).toBe(rows[0]?.link);
   });
+
+  it("makes a focus on a control in an item's row settle the Tab stop and current() on that row", async () => {
+    const list = document.createElement("ul");
+    const rows = ["Frieren", "Mushishi", "Ping Pong"].map((name) => {
+      const li = document.createElement("li");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      const link = document.createElement("a");
+      link.href = `#${name}`;
+      link.textContent = name;
+      li.append(box, link);
+      return { box, link };
+    });
+    list.append(...rows.map((r) => r.box.parentElement as HTMLElement));
+    const after = document.createElement("button");
+    after.textContent = "After";
+    document.body.append(list, after);
+    const roving = enhanceRovingFocus(list, {
+      items: "a",
+      orientation: "vertical",
+      signal: life.signal,
+    });
+    const links = rows.map((r) => r.link);
+    expect(roving.current()).toBe(links[0]);
+    rows[2]?.box.focus();
+    expect(roving.current()).toBe(links[2]);
+    expect(links.map((l) => l.tabIndex)).toEqual([-1, -1, 0]);
+
+    rows[0]?.link.focus();
+    expect(roving.current()).toBe(links[0]);
+    after.focus();
+    // Back from after the list, Tab skips row 3's link (not the Tab stop) and lands on its checkbox.
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(document.activeElement).toBe(rows[2]?.box);
+    expect(roving.current()).toBe(links[2]);
+    expect(links.map((l) => l.tabIndex)).toEqual([-1, -1, 0]);
+  });
 });

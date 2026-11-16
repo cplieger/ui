@@ -781,7 +781,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-s
           }),
       )
       .catch(() => {
-        toast({ kind: "error", title: `${name} still refuses the API key` });
+        toast({ kind: "danger", title: `${name} still refuses the API key` });
       });
   });
 }

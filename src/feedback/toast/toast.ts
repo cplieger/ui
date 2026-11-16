@@ -2,7 +2,7 @@
  * toast.ts — short notices in a stack at the window's inline-end corner, in
  * a `popover="manual"` so they sit above the page, kept inside the topmost
  * modal dialog while one is open. A passing toast leaves after its time, which a
- * pointer or focus on the stack pauses; an error, a toast with an action and
+ * pointer or focus on the stack pauses; a danger toast, one with an action and
  * a working toast stay until dismissed or updated. A press anywhere on a
  * toast but its own buttons dismisses it, and a finger can swipe it away.
  * Each toast is a live region, so it is said as it appears.
@@ -13,7 +13,7 @@ import { reducedMotion } from "../../core/lifetime/lifetime.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 
-export type ToastKind = "info" | "success" | "warning" | "error";
+export type ToastKind = "info" | "success" | "warning" | "danger";
 
 export interface ToastAction {
   readonly label: string;
@@ -27,8 +27,8 @@ export interface ToastOptions {
   readonly title: string;
   readonly body?: string;
   readonly actions?: readonly ToastAction[];
-  /** Stays until dismissed. Default: true for an error or a toast with an
-   *  action, false otherwise. */
+  /** Stays until dismissed. Default: true for a danger toast or one with
+   *  an action, false otherwise. */
   readonly sticky?: boolean;
   /** How long a passing toast stays, in ms. Default 7000. */
   readonly life?: number;
@@ -87,7 +87,7 @@ const LEAD: Record<ToastKind, IconName> = {
   info: "info",
   success: "circle-check",
   warning: "triangle-alert",
-  error: "octagon-alert",
+  danger: "circle-x",
 };
 
 function theStack(): HTMLElement {
@@ -238,7 +238,7 @@ export function toast(options: ToastOptions): ToastHandle {
   const render = (o: ToastOptions): void => {
     const kind = o.kind ?? "info";
     el.dataset["kind"] = kind;
-    el.setAttribute("role", kind === "error" ? "alert" : "status");
+    el.setAttribute("role", kind === "danger" ? "alert" : "status");
     if (lead.classList.contains("cp-loader") !== (o.busy === true)) {
       lead.classList.toggle("cp-loader", o.busy === true);
       lead.replaceChildren(...(o.busy === true ? [document.createElement("span")] : []));
@@ -289,7 +289,7 @@ export function toast(options: ToastOptions): ToastHandle {
     }
     actions = next;
     el.querySelector(".cp-toast-time")?.remove();
-    const sticky = o.sticky ?? (kind === "error" || actions.length > 0);
+    const sticky = o.sticky ?? (kind === "danger" || actions.length > 0);
     if (!sticky && o.busy !== true) {
       // The draining line is the timer: CSS pauses it under a pointer or
       // focus, and its end takes the toast away.

@@ -27,12 +27,16 @@ describe("toast", () => {
     expect(t?.querySelector("p")?.textContent).toBe("The next check uses the new interval.");
   });
 
-  it("makes an error an alert that stays, and a passing toast one that drains", () => {
-    toast({ kind: "error", title: "Sonarr refused the API key" });
+  it("makes a danger toast an alert that stays, led by circle-x, and a passing toast one that drains", () => {
+    toast({ kind: "danger", title: "Sonarr refused the API key" });
     toast({ kind: "info", title: "The next check starts at 14:30", life: 3000 });
-    const [error, info] = toasts();
-    expect(error?.getAttribute("role")).toBe("alert");
-    expect(error?.querySelector(".cp-toast-time")).toBeNull();
+    const [danger, info] = toasts();
+    expect(danger?.getAttribute("role")).toBe("alert");
+    expect(danger?.dataset["kind"]).toBe("danger");
+    expect(danger?.querySelector(".cp-toast-time")).toBeNull();
+    expect(danger?.querySelector<HTMLElement>(".cp-toast-lead")?.dataset["cpIcon"]).toBe(
+      "circle-x",
+    );
     const line = info?.querySelector<HTMLElement>(".cp-toast-time");
     expect(line?.style.getPropertyValue("--cp-toast-life")).toBe("3000ms");
   });
@@ -60,7 +64,7 @@ describe("toast", () => {
   });
 
   it("dismisses on its close button", async () => {
-    toast({ kind: "error", title: "Radarr is offline" });
+    toast({ kind: "danger", title: "Radarr is offline" });
     await userEvent.click(toasts()[0]?.querySelector(".cp-toast-close") as HTMLElement);
     await gone();
     expect(toasts()).toHaveLength(0);
@@ -133,7 +137,7 @@ describe("toast", () => {
   });
 
   it("shows four at most, the oldest passing one making room", () => {
-    toast({ kind: "error", title: "kept" });
+    toast({ kind: "danger", title: "kept" });
     for (const n of [1, 2, 3, 4]) {
       toast({ title: `passing ${String(n)}` });
     }

@@ -6,11 +6,15 @@
 
 import type { IconName } from "./icons.js";
 
-/** A `span.cp-icon` naming `name`, hidden from assistive technology. */
-export function glyph(name: IconName): HTMLSpanElement {
+/** A `span.cp-icon[data-cp-icon=name]`, hidden from readers, with
+ *  `data-part` set when `part` is given. */
+export function glyph(name: IconName, part?: string): HTMLSpanElement {
   const span = document.createElement("span");
   span.className = "cp-icon";
   span.dataset["cpIcon"] = name;
+  if (part !== undefined) {
+    span.dataset["part"] = part;
+  }
   span.setAttribute("aria-hidden", "true");
   return span;
 }

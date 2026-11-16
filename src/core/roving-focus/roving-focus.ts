@@ -26,7 +26,9 @@ export interface RovingFocus {
    *  moves from that row's item; from outside the group it focuses the
    *  item Tab would enter at. A page's `j` and `k` keys call this. */
   move(step: 1 | -1): void;
-  /** The item Tab enters the group at, the one last used. */
+  /** The item Tab enters the group at, the one last used: a focus on a
+   *  control in an item's row, such as its checkbox, makes it that row's
+   *  item. A page's `x` key reads this. */
   current(): HTMLElement | undefined;
 }
 
@@ -141,13 +143,14 @@ export function enhanceRovingFocus(
     },
     listen,
   );
-  // A press or a focus from elsewhere makes that item the one Tab returns to.
+  // A press or a focus on an item, or on a control in its row, makes that
+  // item the one Tab returns to, so `current()` names the row the person is on.
   group.addEventListener(
     "focusin",
     (e) => {
-      const t = e.target;
-      if (t instanceof HTMLElement && items().includes(t)) {
-        settle(t);
+      const at = rowItem(group, items(), e.target instanceof Element ? e.target : null);
+      if (at !== undefined) {
+        settle(at);
       }
     },
     listen,
