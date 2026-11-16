@@ -7,6 +7,9 @@ useSystemSheet();
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  for (const d of document.querySelectorAll("dialog")) {
+    d.close();
+  }
   document.body.replaceChildren();
   delete document.documentElement.dataset["pointer"];
 });
@@ -29,6 +32,7 @@ describe("sparkle", () => {
     expect(stars()).toHaveLength(5);
     for (const s of stars()) {
       expect(s.getAttribute("aria-hidden")).toBe("true");
+      expect(s.parentElement).toBe(document.body);
       expect(parseFloat(s.style.left)).toBeCloseTo(r.left + r.width / 2);
       expect(parseFloat(s.style.top)).toBeCloseTo(r.top + r.height / 2);
       expect(getComputedStyle(s).position).toBe("fixed");
@@ -41,6 +45,29 @@ describe("sparkle", () => {
       "var(--cp-harmony-4)",
       "var(--cp-harmony-2)",
     ]);
+  });
+
+  it("throws stars from a button in a modal dialog inside the dialog, at the button's centre", async () => {
+    const d = document.createElement("dialog");
+    d.className = "cp-dialog";
+    d.append(target());
+    document.body.append(d);
+    d.showModal();
+    await Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished));
+    const b = d.querySelector("button") as HTMLButtonElement;
+    const r = b.getBoundingClientRect();
+    sparkle(b, { count: 3 });
+    expect(stars()).toHaveLength(3);
+    for (const s of stars()) {
+      expect(s.parentElement).toBe(d);
+      for (const a of s.getAnimations()) {
+        a.pause();
+        a.currentTime = 0;
+      }
+      const at = s.getBoundingClientRect();
+      expect(at.left + at.width / 2).toBeCloseTo(r.left + r.width / 2, 0);
+      expect(at.top + at.height / 2).toBeCloseTo(r.top + r.height / 2, 0);
+    }
   });
 
   it("moves each star only by transform and opacity, and removes it when it fades", async () => {

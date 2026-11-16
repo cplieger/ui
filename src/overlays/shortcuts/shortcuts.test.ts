@@ -126,6 +126,49 @@ describe("enhanceShortcuts", () => {
     expect(ran).toEqual(["next"]);
   });
 
+  it("runs a letter named with Shift only on Shift, and the same letter beside it only without", async () => {
+    const ran: string[] = [];
+    const entry = (keys: string): Shortcut => ({
+      keys,
+      label: keys,
+      group: "Anywhere",
+      run: () => ran.push(keys),
+    });
+    const list = listDialog();
+    enhanceShortcuts([entry("n"), entry("Shift+N"), entry("Shift+A")], {
+      list,
+      signal: life.signal,
+    });
+    expect(drawn(list)[0]).toBe(
+      "Anywhere | n: N | Shift+N: [Shift N] | Shift+A: [Shift A] | This list: ?",
+    );
+    await userEvent.keyboard("na");
+    expect(ran).toEqual(["n"]);
+    await userEvent.keyboard("{Shift>}n{/Shift}{Shift>}a{/Shift}");
+    expect(ran).toEqual(["n", "Shift+N", "Shift+A"]);
+  });
+
+  it("names Space as Space, and leaves Space to a focused control it presses", async () => {
+    const ran: string[] = [];
+    const list = listDialog();
+    enhanceShortcuts(
+      [{ keys: "Space", label: "Play or pause", group: "Player", run: () => ran.push("play") }],
+      { list, signal: life.signal },
+    );
+    expect(drawn(list)[0]).toBe("Player | Play or pause: Space | This list: ?");
+    await userEvent.keyboard(" ");
+    expect(ran).toEqual(["play"]);
+    const b = field('<button type="button">Own</button>');
+    let pressed = 0;
+    b.addEventListener("click", () => {
+      pressed++;
+    });
+    b.focus();
+    await userEvent.keyboard(" ");
+    expect(ran).toEqual(["play"]);
+    expect(pressed).toBe(1);
+  });
+
   it("opens the list on ?, and answers nothing while a modal dialog is open", async () => {
     const { ran, list } = page();
     await userEvent.keyboard("?");
@@ -285,6 +328,12 @@ describe("enhanceShortcuts", () => {
     [[{ keys: "a b c" }], "not one key or two"],
     [[{ keys: " " }], "not one key or two"],
     [[{ keys: "j" }, { keys: "J" }], "given twice"],
+    [[{ keys: "n" }, { keys: "Shift+n" }, { keys: "Shift+N" }], "given twice"],
+    [[{ keys: "Mod+K" }, { keys: "Ctrl+K" }], "given twice"],
+    [[{ keys: "Meta+K" }, { keys: "Mod+K" }], "given twice"],
+    [[{ keys: "Mod+G" }, { keys: "Ctrl+G o" }], "also starts a sequence"],
+    [[{ keys: "space" }], "not a key's name"],
+    [[{ keys: "ab" }], "not a key's name"],
     [[{ keys: "?" }], "given twice"],
     [[{ keys: "g" }, { keys: "g o" }], "also starts a sequence"],
   ])("throws for %j", (given, says) => {

@@ -36,16 +36,18 @@ shortcuts.setEnabled(false); // the person turned single keys off
 
 Each entry is `{ keys, label, group, run }`.
 
-- `keys` is one key as `KeyboardEvent.key` names it (`"/"`, `"j"`, `"Escape"`), two keys pressed in turn (`"g o"`), or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod` joined by `+` (`"Mod+K"`). `Mod` is Ctrl, or Command on a Mac. A letter answers in either case, and a typed character such as `?` carries its own Shift.
+- `keys` is one key as `KeyboardEvent.key` names it (`"/"`, `"j"`, `"Escape"`, `"ArrowDown"`), or `"Space"` for the space bar; two keys pressed in turn (`"g o"`); or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod` joined by `+` (`"Mod+K"`). `Mod` is Ctrl, or Command on a Mac, so it collides with the same key under Ctrl or Meta. A name that is not a key's, such as `"space"` or `"ab"`, throws.
+- A letter answers in either case unless the map also names it with Shift: beside `"Shift+N"`, `"n"` answers only without Shift, and `"Shift+N"` answers only with it. A typed character such as `?` carries its own Shift.
 - The second key of a sequence counts within one second of the first. The first key does nothing alone, so a key cannot both start a sequence and stand alone.
 - `label` is what the list says the key does, and `group` the heading it is listed under. Groups come in the order the map first names them.
 - `run(event)` runs on the key, whose own action is prevented.
-- The layer adds `?` to the first group, "This list", which opens the list. A key given twice, a key the layer cannot read, or a list dialog with no `.cp-keys` throws a `TypeError`.
+- The layer adds `?` to the first group, "This list", which opens the list. A key given twice (`"j"` and `"J"`, or `"Mod+K"` and `"Ctrl+K"`), a key the layer cannot read, or a list dialog with no `.cp-keys` throws a `TypeError`.
 
 ## When a key answers
 
 - Never while a modal dialog is open or focus is in an open popover: an overlay keeps its own keys, Escape among them.
 - A key with no Ctrl, Alt or Meta stays silent while focus is where a letter types or picks: an `input` that takes text, a `textarea`, a `select`, a `[contenteditable]`, a `role="textbox"`, `searchbox` or `combobox`, an open menu or a listbox, which use letters for type-ahead, or a `<video>` or `<audio>` with `controls`, whose player takes Space and the arrow keys. It stays silent during an input method's composition too.
+- Space stays silent while focus is on a control it presses, such as a button, a checkbox or a tab.
 - A key a focused element already handled, by preventing its default, is left to it.
 
 ## The off switch

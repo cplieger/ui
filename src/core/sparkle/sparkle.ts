@@ -23,14 +23,28 @@ export interface SparkleOptions {
 
 const COLOURS = [2, 3, 1, 4].map((n) => `var(--cp-harmony-${String(n)})`);
 
+/** Moves `star`, appended at viewport point (`x`, `y`), so its centre sits
+ *  there: a host with its own `scale` or `translate`, as a `.cp-dialog`
+ *  carries, is a fixed star's containing block. Returns its `left` and
+ *  `top`. */
+function settle(star: HTMLElement, x: number, y: number): readonly [number, number] {
+  const at = star.getBoundingClientRect();
+  const sx = at.width / star.offsetWidth || 1;
+  const sy = at.height / star.offsetHeight || 1;
+  return [x + (x - at.left - at.width / 2) / sx, y + (y - at.top - at.height / 2) / sy];
+}
+
 /** Throws stars from `target`'s centre. */
 export function sparkle(target: Element, options: SparkleOptions = {}): void {
   if (reducedMotion()) {
     return;
   }
   const r = target.getBoundingClientRect();
-  const cx = r.left + r.width / 2;
-  const cy = r.top + r.height / 2;
+  // The top layer covers the body, so a star from a modal dialog or an open
+  // popover is thrown inside it.
+  const host = target.closest("dialog:modal, :popover-open") ?? document.body;
+  let cx = r.left + r.width / 2;
+  let cy = r.top + r.height / 2;
   // A fingertip covers about 1cm round the touch and the hand sits below it,
   // so under a finger the stars start past it and fly up and to the sides,
   // over 240 degrees from lower left round to lower right.
@@ -47,7 +61,12 @@ export function sparkle(target: Element, options: SparkleOptions = {}): void {
     star.style.left = `${String(cx)}px`;
     star.style.top = `${String(cy)}px`;
     star.style.setProperty("--cp-sparkle", COLOURS[i % COLOURS.length] ?? "");
-    document.body.append(star);
+    host.append(star);
+    if (i === 0 && host !== document.body) {
+      [cx, cy] = settle(star, cx, cy);
+      star.style.left = `${String(cx)}px`;
+      star.style.top = `${String(cy)}px`;
+    }
     const angle = from + ((i + 0.5 + (Math.random() - 0.5) * 0.6) / count) * arc;
     const dist = reach + Math.random() * reach;
     const size = ((touch ? 0.9 : 0.6) + Math.random() * 0.7) * scale;
