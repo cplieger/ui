@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { closeDialog, holdDialog, installDialogs } from "./dialog.js";
+import { closeDialog, holdDialog, installDialogs, stopDialogExit } from "./dialog.js";
 
 let life = new AbortController();
 
@@ -303,8 +303,8 @@ describe("closeDialog", () => {
     }
   });
 
-  // A script that keeps a dialog open cancels its exit and drops the leaving
-  // mark at once, as list-detail does, then may close it again in the same task.
+  // An exit cancelled from outside closeDialog, as an engine cutting it short,
+  // settles a microtask late, after a close in the same task set a fresh mark.
   it.skipIf(CSS.supports("overlay", "auto"))(
     "keeps a fresh exit's leaving mark when an exit cancelled before it settles",
     async () => {
@@ -335,6 +335,53 @@ describe("closeDialog", () => {
       closeDialog(d, "x");
     }).not.toThrow();
     expect(d.returnValue).toBe("");
+  });
+});
+
+describe("stopDialogExit", () => {
+  // A script keeping a closing dialog open, as list-detail reopening its sheet.
+  it.skipIf(CSS.supports("overlay", "auto"))(
+    "keeps a leaving dialog open once its exit's late settle has run",
+    async () => {
+      installDialogs({ signal: life.signal });
+      const d = dialog({ "data-variant": "sheet", "data-cp-own-close": "" });
+      d.showModal();
+      closeDialog(d, "gone");
+      stopDialogExit(d);
+      expect([d.getAnimations().length, d.hasAttribute("data-cp-leaving")]).toEqual([0, false]);
+      await settled();
+      expect(d.open).toBe(true);
+    },
+  );
+
+  // A route closing the sheet inside its dismiss handler, in the same task.
+  it.skipIf(CSS.supports("overlay", "auto"))(
+    "lets a close in the same task play a fresh exit and close with its value",
+    async () => {
+      installDialogs({ signal: life.signal });
+      const d = dialog({ "data-variant": "sheet", "data-cp-own-close": "" });
+      d.showModal();
+      closeDialog(d, "first");
+      const [first] = d.getAnimations();
+      stopDialogExit(d);
+      closeDialog(d, "route");
+      const [fresh] = d.getAnimations();
+      expect([fresh !== undefined && fresh !== first, d.hasAttribute("data-cp-leaving")]).toEqual([
+        true,
+        true,
+      ]);
+      const shut = closing(d);
+      expect(await shut).toBe(false);
+      expect(d.returnValue).toBe("route");
+    },
+  );
+
+  it("does nothing to a dialog with no exit playing", () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog();
+    d.showModal();
+    stopDialogExit(d);
+    expect([d.open, d.hasAttribute("data-cp-leaving")]).toEqual([true, false]);
   });
 });
 

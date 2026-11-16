@@ -192,6 +192,22 @@ export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
   }, settle);
 }
 
+/**
+ * Stops the exit `closeDialog` plays in script, keeping `dialog` open with
+ * no leaving mark, so a `closeDialog` in the same task plays a fresh exit.
+ * The one way for a script that keeps a closing dialog open, such as a
+ * reopened sheet, to stop its exit. Does nothing when no exit plays.
+ */
+export function stopDialogExit(dialog: HTMLDialogElement): void {
+  const exit = exits.get(dialog);
+  if (exit === undefined) {
+    return;
+  }
+  exits.delete(dialog);
+  dialog.removeAttribute(LEAVING);
+  exit.cancel();
+}
+
 /** The root scrollbar's width, which the stylesheet pads the page by while a
  *  modal dialog stops it scrolling. Measured while no modal is open, since
  *  the lock removes the scrollbar. */
