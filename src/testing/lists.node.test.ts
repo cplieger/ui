@@ -106,6 +106,11 @@ describe("styleProperties", () => {
     expect(one(text)).toEqual([]);
   });
 
+  it("leaves out all, which covers every property", () => {
+    expect(one('p.style.all = "initial";\np.style.setProperty("all", "unset");')).toEqual([]);
+    expect(STYLE_PROPERTIES.has("all")).toBe(false);
+  });
+
   it("refuses a name it cannot resolve, naming the file and line", () => {
     expect(() => one('h.style.setProperty("color", v);\nh.style.setProperty(pick(), v);')).toThrow(
       "src/a.ts:2",

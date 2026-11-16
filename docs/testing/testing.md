@@ -82,7 +82,7 @@ expect(checkCSS(await readFile("static-src/app.css", "utf8"), { glyphs: ["telesc
 ## The lists
 
 - `SYSTEM_CLASSES`: every class a selector of `css/system.css` names.
-- `STYLE_PROPERTIES`: every property the library's modules write inline, and the custom properties the stylesheet reads for an app to set: `--cp-track-at`, `--cp-sticky-top`, `--cp-list-h` and `--cp-truncate-w`.
+- `STYLE_PROPERTIES`: every property the library's modules write inline except `all`, which covers every property, and the custom properties the stylesheet reads for an app to set: `--cp-track-at`, `--cp-sticky-top`, `--cp-list-h` and `--cp-truncate-w`.
 - `SEED_PROPERTIES`: the twelve seeds, `-h` and `-c` of accent, neutral, brand, danger, warning and success.
 - `ELEMENTS`: the custom elements the library defines, none today.
 

@@ -50,7 +50,10 @@ export function styleProperties(sources: readonly Source[], css: string): string
       if (hit.value === "") {
         throw new Error(`${path}:${String(hit.line)}: name the property in a literal or a const`);
       }
-      names.push(hit.value);
+      // `all` expands to every longhand, so listing it would let checkDOM pass any inline style.
+      if (hit.value !== "all") {
+        names.push(hit.value);
+      }
     }
   }
   const sheet = bare(css);
