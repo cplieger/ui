@@ -77,6 +77,7 @@ const PURE = [
   "/stepper",
   "/table",
   "/tabs",
+  "/testing",
   "/textarea",
   "/theme",
   "/toast",
