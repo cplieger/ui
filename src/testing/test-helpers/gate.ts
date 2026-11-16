@@ -21,7 +21,7 @@ export function styleWrites(sources: readonly Source[]): string[] {
 }
 
 const SECURE =
-  /\brandomUUID\b|\bcrypto\s*\??\.\s*subtle\b|\bnavigator\s*\??\.\s*(?:locks|clipboard)\b/g;
+  /\brandomUUID\b|\bcrypto\s*(?:\??\.\s*subtle\b|(?:\?\.)?\[\s*(["'`])subtle\1)|\bnavigator\s*(?:\??\.\s*(?:locks|clipboard)\b|(?:\?\.)?\[\s*(["'`])(?:locks|clipboard)\2)/g;
 
 /** Each `path:line` that calls `randomUUID`, or `crypto.subtle`,
  *  `navigator.locks` or `navigator.clipboard` in a file `allow` does not

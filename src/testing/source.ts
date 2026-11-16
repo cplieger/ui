@@ -20,8 +20,18 @@ export interface Hit {
 
 interface Literal {
   readonly start: number;
-  /** The text between the quotes, escapes kept; a `${` ends it with `\0`. */
+  /** The text between the quotes, escapes kept, each `${…}` filled with `\0`
+   *  so an index into it is still an index into the source. */
   readonly body: string;
+}
+
+/** A template literal still open: where it starts and its `${…}` so far. */
+interface Template {
+  readonly start: number;
+  readonly holes: [number, number][];
+  /** Where the current `${` starts, and the brace depth inside it. */
+  hole: number;
+  depth: number;
 }
 
 interface Lexed {
@@ -49,9 +59,17 @@ function lex(text: string): Lexed {
       }
     }
   };
-  // The brace depth inside each open template's current `${`.
-  const templates: number[] = [];
-  const string = (quote: string, start: number): number => {
+  // Each template whose `${…}` the lexer is inside, innermost last.
+  const templates: Template[] = [];
+  const close = (t: Template, end: number) => {
+    const body = text.slice(t.start + 1, end).split("");
+    for (const [from, to] of t.holes) {
+      body.fill("\0", from - t.start - 1, to - t.start - 1);
+    }
+    literals.push({ start: t.start, body: body.join("") });
+  };
+  // `start` is the opening quote, or the `}` that resumes `resume`.
+  const string = (quote: string, start: number, resume?: Template): number => {
     let k = start + 1;
     while (k < text.length) {
       const c = text[k];
@@ -60,14 +78,20 @@ function lex(text: string): Lexed {
         continue;
       }
       if (c === quote) {
-        literals.push({ start, body: text.slice(start + 1, k) });
         blank(mask, start + 1, k);
+        if (quote === "`") {
+          close(resume ?? { start, holes: [], hole: 0, depth: 0 }, k);
+        } else {
+          literals.push({ start, body: text.slice(start + 1, k) });
+        }
         return k + 1;
       }
       if (quote === "`" && c === "$" && text[k + 1] === "{") {
-        literals.push({ start, body: `${text.slice(start + 1, k)}\0` });
         blank(mask, start + 1, k);
-        templates.push(0);
+        const t = resume ?? { start, holes: [], hole: 0, depth: 0 };
+        t.hole = k;
+        t.depth = 0;
+        templates.push(t);
         return k + 2;
       }
       if (quote !== "`" && c === "\n") {
@@ -75,8 +99,12 @@ function lex(text: string): Lexed {
       }
       k++;
     }
-    literals.push({ start, body: text.slice(start + 1, k) });
     blank(mask, start + 1, k);
+    if (quote === "`") {
+      close(resume ?? { start, holes: [], hole: 0, depth: 0 }, k);
+    } else {
+      literals.push({ start, body: text.slice(start + 1, k) });
+    }
     return k;
   };
   let last = "";
@@ -97,16 +125,17 @@ function lex(text: string): Lexed {
       last = c;
       continue;
     }
-    if (templates.length > 0) {
-      const depth = templates.at(-1) ?? 0;
-      if (c === "}" && depth === 0) {
+    const open = templates.at(-1);
+    if (open !== undefined) {
+      if (c === "}" && open.depth === 0) {
         templates.pop();
-        i = string("`", i);
+        open.holes.push([open.hole, i + 1]);
+        i = string("`", i, open);
         last = "`";
         continue;
       }
       if (c === "{" || c === "}") {
-        templates[templates.length - 1] = depth + (c === "{" ? 1 : -1);
+        open.depth += c === "{" ? 1 : -1;
       }
     }
     if (
@@ -248,17 +277,35 @@ function resolve(arg: string, text: string, at: number): string[] {
   return names?.every((s) => IS_LITERAL.test(s)) === true ? names.map(unquote) : [];
 }
 
-/** An HTML page's text with each comment blanked, read as one markup literal. */
-function page(text: string): Lexed {
-  const blanked = text.replace(/<!--[\s\S]*?(?:-->|$)/g, (c) => c.replace(/[^\n]/g, " "));
-  return { code: blanked, mask: blanked, literals: [{ start: -1, body: blanked }] };
+interface Found {
+  readonly at: number;
+  readonly form: Form;
+  readonly value: string;
 }
 
+const spaces = (text: string): string => text.replace(/[^\n]/g, " ");
+
 /** Every class literal, style write and element definition in a TypeScript
- *  source's text, or in an HTML page's when `markup` is set, comments left out. */
+ *  source's text, or in an HTML page's when `markup` is set, comments left out.
+ *  A page's inline scripts are read as TypeScript, on the page's lines. */
 export function scan(text: string, markup = false): readonly Hit[] {
-  const { code: src, mask, literals } = markup ? page(text) : lex(text);
-  const found: { at: number; form: Form; value: string }[] = [];
+  if (!markup) {
+    return lines(text, find(lex(text), false));
+  }
+  let page = text.replace(/<!--[\s\S]*?(?:-->|$)/g, spaces);
+  const found: Found[] = [];
+  for (const m of page.matchAll(/(<script\b[^>]*>)([\s\S]*?)(?=<\/script\s*>|$)/gi)) {
+    const from = m.index + (m[1]?.length ?? 0);
+    const to = from + (m[2]?.length ?? 0);
+    found.push(...find(lex(spaces(page.slice(0, from)) + page.slice(from, to)), false));
+    page = page.slice(0, from) + spaces(page.slice(from, to)) + page.slice(to);
+  }
+  found.push(...find({ code: page, mask: page, literals: [{ start: -1, body: page }] }, true));
+  return lines(page, found);
+}
+
+function find({ code: src, mask, literals }: Lexed, markup: boolean): Found[] {
+  const found: Found[] = [];
   const add = (at: number, form: Form, values: readonly string[] = []) => {
     for (const value of values.length === 0 ? [""] : values) {
       found.push({ at, form, value });
@@ -298,7 +345,10 @@ export function scan(text: string, markup = false): readonly Hit[] {
       const to = end === -1 ? undefined : quote === undefined ? from + end : end;
       const at = lit.start + 1 + m.index;
       if (m[1] === "class") {
-        add(at, "class", classNames(lit.body.slice(from, to).replaceAll("\\", "")));
+        const names = classNames(lit.body.slice(from, to).replaceAll("\\", ""));
+        if (names.length > 0) {
+          add(at, "class", names);
+        }
       } else {
         add(at, "template-style");
       }
@@ -308,7 +358,7 @@ export function scan(text: string, markup = false): readonly Hit[] {
     }
   }
   if (markup) {
-    return lines(src, found);
+    return found;
   }
   for (const { m, at } of all(/(?<![\w$])className\s*\+?=(?![=>])\s*/g)) {
     const rest = src.slice(at + m[0].length);
@@ -322,7 +372,9 @@ export function scan(text: string, markup = false): readonly Hit[] {
   }
   for (const { m, at } of all(/\.setAttribute\s*\(/g)) {
     const [name, value] = argsAt(at, m[0].length);
-    const attribute = name !== undefined && IS_LITERAL.test(name) ? unquote(name) : "";
+    // An HTML element lowercases the name (DOM, setAttribute step 2).
+    const attribute =
+      name !== undefined && IS_LITERAL.test(name) ? unquote(name).toLowerCase() : "";
     if (attribute === "class") {
       classWrite(at, value);
     } else if (attribute === "style") {
@@ -346,7 +398,11 @@ export function scan(text: string, markup = false): readonly Hit[] {
   for (const { at } of all(/\.cssText\s*\+?=(?![=>])/g)) {
     add(at, "css-text");
   }
-  for (const { at } of all(/\bnew\s+CSSStyleSheet\b/g)) {
+  // `style` forwards a write to `cssText` (CSSOM, [PutForwards=cssText]).
+  for (const { at } of all(/(?<!\bdataset\s*)\.style\s*\+?=(?![=>])/g)) {
+    add(at, "css-text");
+  }
+  for (const { at } of all(/\bnew\s+(?:[\w$]+\s*\.\s*)*CSSStyleSheet\b/g)) {
     add(at, "sheet");
   }
   for (const { at } of all(/\.insertRule\s*\(/g)) {
@@ -358,14 +414,18 @@ export function scan(text: string, markup = false): readonly Hit[] {
       add(at, "style-element");
     }
   }
-  for (const { m, at } of all(/\.style\s*\.\s*(setProperty|removeProperty)\s*\(/g)) {
+  for (const { m, at } of all(/\.style\s*\??\.\s*(setProperty|removeProperty)\s*\(/g)) {
     const [name = "", value = ""] = argsAt(at, m[0].length);
     const copy = new RegExp(
-      String.raw`\.style\s*\.\s*getPropertyValue\s*\(\s*${escape(name)}\s*\)`,
+      String.raw`\.style\s*\??\.\s*getPropertyValue\s*\(\s*${escape(name)}\s*\)`,
     );
     if (m[1] === "setProperty" && IS_IDENT.test(name) && copy.test(value)) {
       continue;
     }
+    add(at, "property", resolve(name, src, at));
+  }
+  for (const { m, at } of all(/\.attributeStyleMap\s*\??\.\s*(?:set|append)\s*\(/g)) {
+    const [name = ""] = argsAt(at, m[0].length);
     add(at, "property", resolve(name, src, at));
   }
   for (const { m, at } of all(/\.style\s*\.\s*([A-Za-z_$][\w$]*)\s*[-+*/]?=(?![=>])/g)) {
@@ -373,12 +433,19 @@ export function scan(text: string, markup = false): readonly Hit[] {
       add(at, "property", [kebab(m[1] ?? "")]);
     }
   }
-  for (const { m, at } of all(/\.style\s*\[/g)) {
+  for (const { m, at } of all(/\.style\s*(?:\?\.)?\s*\[/g)) {
     const end = items(mask, at + m[0].length - 1);
     const key = end[0];
     const close = key === undefined ? -1 : mask.indexOf("]", key.to);
     if (key !== undefined && /^\s*[-+*/]?=(?![=>])/.test(mask.slice(close + 1))) {
-      add(at, "property", resolve(src.slice(key.from, key.to), src, at).map(kebab));
+      const names = resolve(src.slice(key.from, key.to), src, at);
+      const others = names.filter((n) => n !== "cssText");
+      if (others.length < names.length) {
+        add(at, "css-text");
+      }
+      if (others.length > 0 || names.length === 0) {
+        add(at, "property", others.map(kebab));
+      }
     }
   }
   for (const { m, at } of all(/\bObject\s*\.\s*assign\s*\(/g)) {
@@ -398,14 +465,10 @@ export function scan(text: string, markup = false): readonly Hit[] {
     const [name = ""] = argsAt(at, m[0].length);
     add(at, "element", resolve(name, src, at));
   }
-
-  return lines(src, found);
+  return found;
 }
 
-function lines(
-  src: string,
-  found: readonly { at: number; form: Form; value: string }[],
-): readonly Hit[] {
+function lines(src: string, found: readonly Found[]): readonly Hit[] {
   const breaks: number[] = [];
   for (let k = 0; k < src.length; k++) {
     if (src[k] === "\n") {

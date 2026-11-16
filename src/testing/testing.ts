@@ -230,7 +230,21 @@ const STYLE_DETAIL = {
 
 const UI_TONES = new Set(["accent", "neutral", "danger", "warning", "success"]);
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
-const SYSTEM_IMPORT = /^(?:url\(\s*)?(["']?)(?:.*\/)?@cplieger\/ui\/css\/system(?:\.css)?\1\s*\)?$/;
+const IMPORT = /^(?:url\(\s*(["']?)([^"')]*)\1\s*\)|(["'])([^"']*)\3)$/;
+
+/** Whether `target` names ui's `file`: the bare package specifier, or a
+ *  relative or rooted path into `node_modules`, never another origin. */
+function isUiFile(target: string, file: RegExp): boolean {
+  const at = /^(?:\.{0,2}\/)*(?:node_modules\/|[^:]*?\/node_modules\/)?@cplieger\/ui\/(.*)$/.exec(
+    target,
+  );
+  return (
+    !/^[a-z][\w+.-]*:|^\/\//i.test(target) &&
+    at?.[1] !== undefined &&
+    (target.startsWith("@") || target.includes("node_modules/")) &&
+    file.test(at[1])
+  );
+}
 
 interface Block {
   readonly prelude: string;
@@ -301,10 +315,11 @@ export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding
     const where = prelude.replace(/\s+/g, " ");
     if (prelude.startsWith("@")) {
       const at = /^@[\w-]+/.exec(prelude)?.[0] ?? "@";
+      const target = IMPORT.exec(prelude.slice(at.length).trim());
       if (
         at !== "@import" ||
         body !== undefined ||
-        !SYSTEM_IMPORT.test(prelude.slice(at.length).trim())
+        !isUiFile(target?.[2] ?? target?.[4] ?? "", /^css\/system(?:\.css)?$/)
       ) {
         refuse(at, "only the system stylesheet's @import is an app's at-rule");
       }
@@ -338,8 +353,7 @@ export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding
         if (name !== "--cp-icon-image") {
           return `a glyph sets only --cp-icon-image, not ${name}`;
         }
-        return url !== undefined &&
-          new RegExp(`(?:^|/)@cplieger/ui/icons/svg/${glyph}\\.svg$`).test(url)
+        return url !== undefined && isUiFile(url, new RegExp(`^icons/svg/${glyph}\\.svg$`))
           ? undefined
           : `--cp-icon-image is not ui's icons/svg/${glyph}.svg`;
       };

@@ -31,6 +31,21 @@ describe("checkCSS", () => {
     ["an import of another sheet", '@import "./app.css";', "@import"],
     ["a layer", "@layer app;", "@layer"],
     [
+      "an import of a foreign sheet under ui's path",
+      '@import "https://cdn.example/@cplieger/ui/css/system.css";',
+      "@import",
+    ],
+    [
+      "a url() import of a foreign sheet under ui's path",
+      '@import url("//cdn.example/@cplieger/ui/css/system.css");',
+      "@import",
+    ],
+    [
+      "an import of a sheet named like ui's outside node_modules",
+      '@import "../theme/@cplieger/ui/css/system.css";',
+      "@import",
+    ],
+    [
       "a tone ui draws",
       '[data-tone="danger"] { --cp-tone-h: 1; --cp-tone-c: 0.1; }',
       '[data-tone="danger"]',
@@ -66,6 +81,10 @@ describe("checkCSS", () => {
       '[data-cp-icon="star"] { --cp-icon-image: url("@cplieger/ui/icons/svg/star.svg?v=2"); }',
     ],
     ["another property", '[data-cp-icon="star"] { color: red; }'],
+    [
+      "a foreign file under ui's path",
+      '[data-cp-icon="star"] { --cp-icon-image: url("https://cdn.example/@cplieger/ui/icons/svg/star.svg"); }',
+    ],
   ];
   it.each(glyphs)("reports a glyph rule with %s", (_, css) => {
     expect(where(css, ["star"]).map((w) => w.split(" ")[0])).toEqual(["css"]);

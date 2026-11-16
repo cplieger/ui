@@ -37,12 +37,21 @@ describe("styleWrites", () => {
       'c.style.setProperty("--cp-x", v);',
       '// d.style.cssText = "";',
       "e.style.cssText += x;",
+      'f.setAttribute("Style", v);',
+      "g.style = s;",
+      'h.style["cssText"] = v;',
+      "const k = 'cssText';",
+      "i.style[k] = v;",
     ].join("\n");
     expect(styleWrites([{ path: "src/a.ts", text }])).toEqual([
       "src/a.ts:1",
       "src/a.ts:2",
       "src/a.ts:3",
       "src/a.ts:6",
+      "src/a.ts:7",
+      "src/a.ts:8",
+      "src/a.ts:9",
+      "src/a.ts:11",
     ]);
   });
 });
@@ -61,6 +70,10 @@ describe("secureContextUses", () => {
         { path: "src/e.ts", text: 'await navigator.locks.request("x", f);' },
         { path: "src/ok.ts", text: "await navigator.clipboard.writeText(t);" },
         { path: "src/f.ts", text: "// navigator.clipboard is secure-context only" },
+        { path: "src/g.ts", text: 'await crypto["subtle"].digest("SHA-256", b);' },
+        { path: "src/h.ts", text: "await navigator['locks'].request(\"x\", f);" },
+        { path: "src/i.ts", text: 'await navigator?.["clipboard"].writeText(t);' },
+        { path: "src/j.ts", text: "const id = crypto['randomUUID']();" },
       ],
       allow,
     );
@@ -71,6 +84,10 @@ describe("secureContextUses", () => {
       "src/c.ts:2",
       "src/d.ts:1",
       "src/e.ts:1",
+      "src/g.ts:1",
+      "src/h.ts:1",
+      "src/i.ts:1",
+      "src/j.ts:1",
     ]);
   });
 });
