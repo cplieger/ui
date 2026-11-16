@@ -23,28 +23,28 @@ export interface SparkleOptions {
 
 const COLOURS = [2, 3, 1, 4].map((n) => `var(--cp-harmony-${String(n)})`);
 
-/** Moves `star`, appended at viewport point (`x`, `y`), so its centre sits
- *  there: a host with its own `scale` or `translate`, as a `.cp-dialog`
- *  carries, is a fixed star's containing block. Returns its `left` and
- *  `top`. */
-function settle(star: HTMLElement, x: number, y: number): readonly [number, number] {
-  const at = star.getBoundingClientRect();
-  const sx = at.width / star.offsetWidth || 1;
-  const sy = at.height / star.offsetHeight || 1;
-  return [x + (x - at.left - at.width / 2) / sx, y + (y - at.top - at.height / 2) / sy];
-}
-
 /** Throws stars from `target`'s centre. */
 export function sparkle(target: Element, options: SparkleOptions = {}): void {
   if (reducedMotion()) {
     return;
   }
   const r = target.getBoundingClientRect();
-  // The top layer covers the body, so a star from a modal dialog or an open
-  // popover is thrown inside it.
-  const host = target.closest("dialog:modal, :popover-open") ?? document.body;
-  let cx = r.left + r.width / 2;
-  let cy = r.top + r.height / 2;
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  // The top layer covers the body, and a dialog's overflow would clip a star
+  // thrown inside it, so a star from a modal dialog or an open popover goes
+  // in a holder shown as the newest top-layer element, above it.
+  let holder: HTMLElement | undefined;
+  if (target.closest("dialog:modal, :popover-open") !== null) {
+    holder = document.createElement("div");
+    holder.className = "cp-sparkles";
+    holder.popover = "manual";
+    holder.setAttribute("aria-hidden", "true");
+    document.body.append(holder);
+    holder.showPopover();
+  }
+  const host = holder ?? document.body;
+  const flights: Promise<unknown>[] = [];
   // A fingertip covers about 1cm round the touch and the hand sits below it,
   // so under a finger the stars start past it and fly up and to the sides,
   // over 240 degrees from lower left round to lower right.
@@ -62,17 +62,12 @@ export function sparkle(target: Element, options: SparkleOptions = {}): void {
     star.style.top = `${String(cy)}px`;
     star.style.setProperty("--cp-sparkle", COLOURS[i % COLOURS.length] ?? "");
     host.append(star);
-    if (i === 0 && host !== document.body) {
-      [cx, cy] = settle(star, cx, cy);
-      star.style.left = `${String(cx)}px`;
-      star.style.top = `${String(cy)}px`;
-    }
     const angle = from + ((i + 0.5 + (Math.random() - 0.5) * 0.6) / count) * arc;
     const dist = reach + Math.random() * reach;
     const size = ((touch ? 0.9 : 0.6) + Math.random() * 0.7) * scale;
     const x = Math.cos(angle) * dist;
     const y = Math.sin(angle) * dist;
-    star
+    const flight = star
       .animate(
         [
           { transform: "translate(0, 0) scale(0) rotate(0deg)", opacity: 1 },
@@ -99,5 +94,12 @@ export function sparkle(target: Element, options: SparkleOptions = {}): void {
           star.remove();
         },
       );
+    flights.push(flight);
+  }
+  if (holder !== undefined) {
+    const done = holder;
+    void Promise.all(flights).then(() => {
+      done.remove();
+    });
   }
 }

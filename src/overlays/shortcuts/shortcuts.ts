@@ -10,10 +10,11 @@ import { onApple } from "../../core/platform/platform.js";
 
 export interface Shortcut {
   /** One key as `KeyboardEvent.key` names it (`"/"`, `"j"`, `"Escape"`),
-   *  or `"Space"`; two keys pressed in turn within a second (`"g o"`); or a
-   *  key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod` (Ctrl, or ⌘ on a
-   *  Mac) joined by `+` (`"Mod+K"`). A letter answers in either case unless
-   *  the map also names it with Shift. */
+   *  or `"Space"`; two plain keys pressed in turn within a second
+   *  (`"g o"`); or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod`
+   *  (Ctrl, or ⌘ on a Mac) joined by `+` (`"Mod+K"`). Shift joins only a
+   *  letter or a named key; a letter answers in either case unless the map
+   *  also names it with Shift. */
   readonly keys: string;
   /** What the key does, as the list says it. */
   readonly label: string;
@@ -65,16 +66,34 @@ interface Entry extends Shortcut {
   readonly first: Step;
   /** The sequence's second key, if any. */
   readonly then: Step | undefined;
-  /** No Ctrl, Alt or Meta in any step: off with the switch and silent
-   *  while focus is where a letter types or picks. */
+  /** No Ctrl, Alt, Meta or Mod: off with the switch and silent while
+   *  focus is where a letter types or picks. */
   readonly single: boolean;
 }
 
 /** A second key of a sequence counts within this many milliseconds. */
 const WITHIN = 1000;
 const STEP = /^((?:(?:Ctrl|Alt|Shift|Meta|Mod)\+)*)(.+)$/;
-/** `KeyboardEvent.key`'s names for a key that types nothing are PascalCase. */
-const NAMED = /^[A-Z][A-Za-z0-9]+$/;
+/** The keys that type nothing a map can bind, as `KeyboardEvent.key` names
+ *  them (https://www.w3.org/TR/uievents-key/), and `Space` for " ". */
+const NAMED = new Set([
+  "Escape",
+  "Enter",
+  "Tab",
+  "Backspace",
+  "Delete",
+  "Insert",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Space",
+  ...Array.from({ length: 24 }, (_, i) => `F${String(i + 1)}`),
+]);
 /** Where a letter types or moves among options (a field, an open menu, a
  *  listbox), or a media player's own controls take Space and the arrows. */
 const TYPES =
@@ -112,8 +131,14 @@ function parse(keys: string): readonly [Step] | readonly [Step, Step] {
     if (key.length > 1 && key.includes("+")) {
       throw new TypeError(`enhanceShortcuts: "${keys}" names an unknown modifier`);
     }
-    if (key.length > 1 && !NAMED.test(key)) {
+    if (key.length > 1 && !NAMED.has(key)) {
       throw new TypeError(`enhanceShortcuts: "${key}" in "${keys}" is not a key's name`);
+    }
+    // "Shift+/" never runs: the press's key is "?", which carries the Shift.
+    if (mods.includes("Shift+") && key.length === 1 && key.toLowerCase() === key.toUpperCase()) {
+      throw new TypeError(
+        `enhanceShortcuts: "${keys}" names Shift on a typed character, which carries its own`,
+      );
     }
     return {
       // KeyboardEvent.key names Space " ", which the map cannot hold.
@@ -129,7 +154,14 @@ function parse(keys: string): readonly [Step] | readonly [Step, Step] {
   if (first === undefined || more !== undefined) {
     throw new TypeError(`enhanceShortcuts: "${keys}" is not one key or two in turn`);
   }
-  return then === undefined ? [first] : [first, then];
+  if (then === undefined) {
+    return [first];
+  }
+  // A sequence is plain keys, so the silences and the off switch cover it.
+  if ([first, then].some((p) => p.ctrl || p.alt || p.meta || p.mod)) {
+    throw new TypeError(`enhanceShortcuts: "${keys}" holds Ctrl, Alt, Meta or Mod in a sequence`);
+  }
+  return [first, then];
 }
 
 /** The same keys, written one way, to find two entries that collide. */
@@ -242,14 +274,14 @@ export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOpt
       ...s,
       first: steps[0],
       then: steps[1],
-      single: steps.every((p) => !(p.ctrl || p.alt || p.meta || p.mod)),
+      single: !(steps[0].ctrl || steps[0].alt || steps[0].meta || steps[0].mod),
     };
   });
   const seen = new Set<string>();
   const starts = new Set<string>();
   for (const e of entries) {
-    const thens = e.then === undefined ? [""] : presses(e.then);
-    const wholes = presses(e.first).flatMap((f) => thens.map((t) => `${f} ${t}`));
+    const then = e.then === undefined ? "" : canon(e.then);
+    const wholes = presses(e.first).map((f) => `${f} ${then}`);
     if (wholes.some((w) => seen.has(w))) {
       throw new TypeError(`enhanceShortcuts: "${e.keys}" is given twice`);
     }
@@ -257,13 +289,11 @@ export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOpt
       seen.add(w);
     }
     if (e.then !== undefined) {
-      for (const f of presses(e.first)) {
-        starts.add(f);
-      }
+      starts.add(canon(e.first));
     }
   }
   for (const e of entries) {
-    if (e.then === undefined && presses(e.first).some((f) => starts.has(f))) {
+    if (e.then === undefined && starts.has(canon(e.first))) {
       throw new TypeError(`enhanceShortcuts: "${e.keys}" also starts a sequence`);
     }
   }

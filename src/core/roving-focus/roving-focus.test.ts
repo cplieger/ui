@@ -119,4 +119,32 @@ describe("enhanceRovingFocus", () => {
     roving.move(1);
     expect(document.activeElement).toBe(buttons[0]);
   });
+
+  it("moves from the row of a control that is not an item, such as a row's checkbox", () => {
+    const list = document.createElement("ul");
+    const rows = ["Frieren", "Mushishi", "Ping Pong"].map((name) => {
+      const li = document.createElement("li");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      const link = document.createElement("a");
+      link.href = `#${name}`;
+      link.textContent = name;
+      li.append(box, link);
+      return { box, link };
+    });
+    list.append(...rows.map((r) => r.box.parentElement as HTMLElement));
+    document.body.append(list);
+    const roving = enhanceRovingFocus(list, {
+      items: "a",
+      orientation: "vertical",
+      signal: life.signal,
+    });
+    expect(roving.current()).toBe(rows[0]?.link);
+    rows[1]?.box.focus();
+    roving.move(1);
+    expect(document.activeElement).toBe(rows[2]?.link);
+    rows[1]?.box.focus();
+    roving.move(-1);
+    expect(document.activeElement).toBe(rows[0]?.link);
+  });
 });

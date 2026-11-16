@@ -12153,6 +12153,21 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
 }
 
+/* The holder sparkle() shows above a modal dialog or a popover: it covers
+ * the viewport, draws nothing and clips nothing. */
+.cp-sparkles {
+  position: fixed;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
 /* @cplieger/ui/icons paints a drawing through a mask in currentcolor, at
  * the size its data-cp-icon-size names. */
 :where(.cp) .cp-icon {

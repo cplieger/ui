@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 
 import { useSystemSheet } from "../../system/test-helpers/css.js";
 import { sparkle } from "./sparkle.js";
@@ -20,6 +21,25 @@ function target(): HTMLElement {
   b.textContent = "All set";
   document.body.append(b);
   return b;
+}
+
+/** What the page paints under `el`'s box, read back by CSS pixel as RGB. */
+async function paint(el: Element): Promise<(x: number, y: number) => number[]> {
+  const shot = await page.screenshot({ element: el, base64: true, save: false });
+  const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
+  const ctx = new OffscreenCanvas(img.width, img.height).getContext("2d");
+  if (ctx === null) {
+    throw new Error("no 2d context");
+  }
+  ctx.drawImage(img, 0, 0);
+  const box = el.getBoundingClientRect();
+  const scale = img.width / box.width;
+  const px = ctx.getImageData(0, 0, img.width, img.height).data;
+  return (x, y) => {
+    const i =
+      (Math.floor((y - box.top) * scale) * img.width + Math.floor((x - box.left) * scale)) * 4;
+    return [px[i] ?? -1, px[i + 1] ?? -1, px[i + 2] ?? -1];
+  };
 }
 
 const stars = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(".cp-sparkle")];
@@ -47,7 +67,7 @@ describe("sparkle", () => {
     ]);
   });
 
-  it("throws stars from a button in a modal dialog inside the dialog, at the button's centre", async () => {
+  it("throws stars from a button in a modal dialog in a holder above it, at the button's centre, unclipped", async () => {
     const d = document.createElement("dialog");
     d.className = "cp-dialog";
     d.append(target());
@@ -57,9 +77,12 @@ describe("sparkle", () => {
     const b = d.querySelector("button") as HTMLButtonElement;
     const r = b.getBoundingClientRect();
     sparkle(b, { count: 3 });
+    const holder = document.querySelector<HTMLElement>(".cp-sparkles");
+    expect(holder?.matches(":popover-open")).toBe(true);
+    expect(holder?.getAttribute("aria-hidden")).toBe("true");
     expect(stars()).toHaveLength(3);
     for (const s of stars()) {
-      expect(s.parentElement).toBe(d);
+      expect(s.parentElement).toBe(holder);
       for (const a of s.getAnimations()) {
         a.pause();
         a.currentTime = 0;
@@ -68,6 +91,53 @@ describe("sparkle", () => {
       expect(at.left + at.width / 2).toBeCloseTo(r.left + r.width / 2, 0);
       expect(at.top + at.height / 2).toBeCloseTo(r.top + r.height / 2, 0);
     }
+    const [over, past] = stars();
+    if (over === undefined || past === undefined || holder === null) {
+      throw new Error("no stars");
+    }
+    // Mid-flight, one star moved onto the button and one past the dialog's
+    // bottom edge.
+    const centre = (s: HTMLElement): readonly [number, number] => {
+      for (const a of s.getAnimations()) {
+        a.currentTime = 200;
+      }
+      const at = s.getBoundingClientRect();
+      return [at.left + at.width / 2, at.top + at.height / 2];
+    };
+    const x = r.left + r.width / 2;
+    const place = (s: HTMLElement, y: number): readonly [number, number] => {
+      const [nowX, nowY] = centre(s);
+      s.style.left = `${String(parseFloat(s.style.left) + x - nowX)}px`;
+      s.style.top = `${String(parseFloat(s.style.top) + y - nowY)}px`;
+      s.style.setProperty("--cp-sparkle", "rgb(255, 0, 0)");
+      return centre(s);
+    };
+    const points = [
+      place(over, r.top + r.height / 2),
+      place(past, d.getBoundingClientRect().bottom + 12),
+    ];
+    const at = await paint(holder);
+    const red = ([cr = 0, cg = 0, cb = 0]: readonly number[]): boolean =>
+      cr > 200 && cg < 60 && cb < 60;
+    for (const p of points) {
+      expect(red(at(...p)), `red at ${p.join(", ")}`).toBe(true);
+    }
+  });
+
+  it("removes the holder once its stars fade", async () => {
+    const d = document.createElement("dialog");
+    d.className = "cp-dialog";
+    d.append(target());
+    document.body.append(d);
+    d.showModal();
+    sparkle(d.querySelector("button") as HTMLButtonElement, { count: 2, duration: 40 });
+    expect(document.querySelector(".cp-sparkles")).not.toBeNull();
+    await Promise.all(
+      stars()
+        .flatMap((s) => s.getAnimations())
+        .map((a) => a.finished),
+    );
+    await expect.poll(() => document.querySelector(".cp-sparkles")).toBeNull();
   });
 
   it("moves each star only by transform and opacity, and removes it when it fades", async () => {

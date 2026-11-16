@@ -148,6 +148,41 @@ describe("enhanceShortcuts", () => {
     expect(ran).toEqual(["n", "Shift+N", "Shift+A"]);
   });
 
+  it("runs a sequence's second letter named with Shift only on Shift, and the same letter beside it only without", async () => {
+    const ran: string[] = [];
+    const entry = (keys: string): Shortcut => ({
+      keys,
+      label: keys,
+      group: "Go to",
+      run: () => ran.push(keys),
+    });
+    enhanceShortcuts([entry("g n"), entry("g Shift+N")], {
+      list: listDialog(),
+      signal: life.signal,
+    });
+    await userEvent.keyboard("gn");
+    expect(ran).toEqual(["g n"]);
+    await userEvent.keyboard("g{Shift>}n{/Shift}");
+    expect(ran).toEqual(["g n", "g Shift+N"]);
+  });
+
+  it("binds the named keys and F1 to F24", async () => {
+    const ran: string[] = [];
+    const entry = (keys: string): Shortcut => ({
+      keys,
+      label: keys,
+      group: "Anywhere",
+      run: () => ran.push(keys),
+    });
+    enhanceShortcuts([entry("PageDown"), entry("F24"), entry("Shift+Tab")], {
+      list: listDialog(),
+      signal: life.signal,
+    });
+    await userEvent.keyboard("{PageDown}{Shift>}{Tab}{/Shift}");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F24", bubbles: true }));
+    expect(ran).toEqual(["PageDown", "Shift+Tab", "F24"]);
+  });
+
   it("names Space as Space, and leaves Space to a focused control it presses", async () => {
     const ran: string[] = [];
     const list = listDialog();
@@ -331,9 +366,20 @@ describe("enhanceShortcuts", () => {
     [[{ keys: "n" }, { keys: "Shift+n" }, { keys: "Shift+N" }], "given twice"],
     [[{ keys: "Mod+K" }, { keys: "Ctrl+K" }], "given twice"],
     [[{ keys: "Meta+K" }, { keys: "Mod+K" }], "given twice"],
-    [[{ keys: "Mod+G" }, { keys: "Ctrl+G o" }], "also starts a sequence"],
+    [[{ keys: "Mod+G" }, { keys: "Ctrl+G o" }], "in a sequence"],
+    [[{ keys: "g Ctrl+K" }], "in a sequence"],
+    [[{ keys: "Mod+G o" }], "in a sequence"],
+    [[{ keys: "Alt+G o" }], "in a sequence"],
     [[{ keys: "space" }], "not a key's name"],
     [[{ keys: "ab" }], "not a key's name"],
+    [[{ keys: "Esc" }], "not a key's name"],
+    [[{ keys: "Del" }], "not a key's name"],
+    [[{ keys: "Arrowup" }], "not a key's name"],
+    [[{ keys: "SPACE" }], "not a key's name"],
+    [[{ keys: "F25" }], "not a key's name"],
+    [[{ keys: "Shift+/" }], "Shift on a typed character"],
+    [[{ keys: "Shift+?" }], "Shift on a typed character"],
+    [[{ keys: "Shift+1" }], "Shift on a typed character"],
     [[{ keys: "?" }], "given twice"],
     [[{ keys: "g" }, { keys: "g o" }], "also starts a sequence"],
   ])("throws for %j", (given, says) => {

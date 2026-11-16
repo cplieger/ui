@@ -22,14 +22,35 @@ export interface RovingFocusOptions {
 
 export interface RovingFocus {
   /** Moves focus to the next item (`1`) or the previous one (`-1`), by the
-   *  group's `wrap`, as its arrows do. From outside the group it focuses
-   *  the item Tab would enter at. A page's `j` and `k` keys call this. */
+   *  group's `wrap`, as its arrows do. From a control in an item's row it
+   *  moves from that row's item; from outside the group it focuses the
+   *  item Tab would enter at. A page's `j` and `k` keys call this. */
   move(step: 1 | -1): void;
   /** The item Tab enters the group at, the one last used. */
   current(): HTMLElement | undefined;
 }
 
 const DEFAULT_ITEMS = 'button, a[href], [role="option"]';
+
+/** The item `active` is, or the one item sharing its row: the nearest
+ *  ancestor below `group` that holds exactly one item. */
+function rowItem(
+  group: HTMLElement,
+  list: readonly HTMLElement[],
+  active: Element | null,
+): HTMLElement | undefined {
+  if (active === null || !group.contains(active)) {
+    return undefined;
+  }
+  for (let n: Element | null = active; n !== null && n !== group; n = n.parentElement) {
+    const row = n;
+    const inside = list.filter((i) => row.contains(i));
+    if (inside.length > 0) {
+      return inside.length === 1 ? inside[0] : undefined;
+    }
+  }
+  return undefined;
+}
 
 /** Makes `group` one Tab stop over its items. */
 export function enhanceRovingFocus(
@@ -146,7 +167,8 @@ export function enhanceRovingFocus(
         return;
       }
       const list = items();
-      const at = list.indexOf(document.activeElement as HTMLElement);
+      const from = rowItem(group, list, document.activeElement);
+      const at = from === undefined ? -1 : list.indexOf(from);
       go(at < 0 ? (current() ?? list[0]) : list[step(list, at, by)]);
     },
     current,
