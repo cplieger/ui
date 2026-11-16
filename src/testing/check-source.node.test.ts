@@ -10,7 +10,9 @@ describe("checkSource, classes", () => {
   const forms: [string, string][] = [
     ["a class= in a template", 'const t = `<div class="cp-stack app-card">${x}</div>`;'],
     ["a class= in a string", "const t = '<p class=\"app-card\">';"],
+    ["an unquoted class= in a template", "const t = `<p class=app-card>${x}</p>`;"],
     ["a className assignment", 'n.className = "cp-stack app-card";'],
+    ["a className append", 'n.className += " app-card";'],
     ["classList.add", 'n.classList.add("cp-stack", "app-card");'],
     ["classList.toggle", 'n.classList.toggle("app-card", on);'],
     ["classList.replace", 'n.classList.replace("cp-stack", "app-card");'],
@@ -39,6 +41,8 @@ describe("checkSource, classes", () => {
       'o.classNames = "app-card";',
       'myclassName = "app-card";',
       'const classList = ["app-card"];',
+      'if (n.className === "app-card") {}',
+      'n.classList.toggle("cp-mono", kind === "path");',
     ].join("\n");
     expect(found(text)).toEqual([]);
   });
@@ -59,12 +63,14 @@ describe("checkSource, classes", () => {
 describe("checkSource, styles", () => {
   const forms: [string, string][] = [
     ["a style= in a template", 'const t = `<div style="color: red">${x}</div>`;'],
+    ["an unquoted style= in a template", "const t = `<div style=${css}>${x}</div>`;"],
     ["a style: key in el()", 'el("div", { style: x, class: "cp-stack" });'],
     ["a cssText assignment", 'n.style.cssText = "color: red";'],
     ["setAttribute style", 'n.setAttribute("style", "color: red");'],
     ["a constructed sheet", "const s = new CSSStyleSheet();"],
     ["insertRule", 'sheet.insertRule(".a { color: red }");'],
     ["a style element", 'document.createElement("style");'],
+    ["a style element in markup", "const t = `<style>p { color: red }</style>`;"],
     ["a standard property write", 'n.style.color = "red";'],
     ["a standard setProperty", 'n.style.setProperty("color", "red");'],
     ["a custom property outside the list", 'n.style.setProperty("--app-x", "1");'],
@@ -89,6 +95,33 @@ describe("checkSource, styles", () => {
       'const v = n.style.getPropertyValue("color");',
     ].join("\n");
     expect(found(text)).toEqual([]);
+  });
+});
+
+describe("checkSource on a page", () => {
+  it("reports a class outside the stylesheet in the app's HTML shell", () => {
+    const page = [
+      "<!doctype html>",
+      '<html class="cp" lang="en">',
+      '<body><main class="cp-stack app-layout">Don\'t wait</main></body>',
+      "</html>",
+    ].join("\n");
+    expect(checkSource("index.html", page).map((f) => `${f.rule} ${f.where}`)).toEqual([
+      "class index.html:3",
+    ]);
+  });
+
+  it("reports a style in the page, and reads no HTML comment", () => {
+    const page = [
+      '<!-- <p class="app-old" style="color: red"> -->',
+      "<style>p { color: red }</style>",
+      "<p style=color:red class=app-card>",
+    ].join("\n");
+    expect(checkSource("index.html", page).map((f) => `${f.rule} ${f.where}`)).toEqual([
+      "style index.html:2",
+      "style index.html:3",
+      "class index.html:3",
+    ]);
   });
 });
 

@@ -38,13 +38,13 @@ it("draws the library screen with the design language only", () => {
 
 ## checkSource, over every source
 
-`checkSource(path, text)` reads one TypeScript source as text, with no parser, so it finds a class in a branch no screen test renders. It skips comments and reports:
+`checkSource(path, text)` reads one TypeScript source as text, with no parser, so it finds a class in a branch no screen test renders. A `path` ending in `.html` is read as the app's page instead, for the `class=`, `style=` and `<style>` in its markup. It skips comments and reports:
 
 - `class`: a class outside the stylesheet in a string written to `class=` in markup, `className`, `classList.add`, `toggle` or `replace`, `setAttribute("class", …)`, or a `class` or `className` key of an `el(` call's attributes. A class built at run time, such as `` `cp-${kind}` ``, is left to `checkDOM`.
-- `style`: a `style=` in markup, a `style` key of an `el(` call's attributes, a `cssText` write, `setAttribute("style", …)`, `new CSSStyleSheet`, `insertRule`, `document.createElement("style")`, and any other inline write (`style.setProperty`, `style.<name> =`, `Object.assign(x.style, …)`) unless it sets a custom property in `STYLE_PROPERTIES`, such as the `--cp-track-at` a [track](../design-components.md) reads.
+- `style`: a `style=` or a `<style>` element in markup, a `style` key of an `el(` call's attributes, a `cssText` write, `setAttribute("style", …)`, `new CSSStyleSheet`, `insertRule`, `document.createElement("style")`, and any other inline write (`style.setProperty`, `style.<name> =`, `Object.assign(x.style, …)`) unless it sets a custom property in `STYLE_PROPERTIES`, such as the `--cp-track-at` a [track](../design-components.md) reads.
 - `element`: a `customElements.define` call.
 
-`where` is `path:line`. A Node test runs it over the app's sources:
+`where` is `path:line`. A Node test runs it over the app's sources and its page:
 
 ```ts
 import { readdir, readFile } from "node:fs/promises";
@@ -60,6 +60,7 @@ it("writes no class or style of its own", async () => {
   const found = await Promise.all(
     files.map(async (f) => checkSource(f, await readFile(join(root, f), "utf8"))),
   );
+  found.push(checkSource("index.html", await readFile("static-src/index.html", "utf8")));
   expect(found.flat()).toEqual([]);
 });
 ```

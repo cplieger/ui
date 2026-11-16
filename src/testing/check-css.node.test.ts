@@ -16,6 +16,8 @@ describe("checkCSS", () => {
       "[data-cp-icon='moon'] { --cp-icon-image: url(../node_modules/@cplieger/ui/icons/svg/moon.svg); }",
     ].join("\n");
     expect(where(css, ["star", "moon"])).toEqual([]);
+    expect(where('@import url("@cplieger/ui/css/system");')).toEqual([]);
+    expect(where("@import url(@cplieger/ui/css/system);")).toEqual([]);
     expect(where("")).toEqual([]);
   });
 

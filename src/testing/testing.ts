@@ -183,10 +183,11 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
 }
 
 /** Reports the class literals outside `SYSTEM_CLASSES` and the style writes in
- *  one TypeScript source, read as text. A style write passes only when it sets
- *  a custom property in `STYLE_PROPERTIES`. */
+ *  one TypeScript source, or an HTML page when `path` ends in `.html`, read as
+ *  text. A style write passes only when it sets a custom property in
+ *  `STYLE_PROPERTIES`. */
 export function checkSource(path: string, text: string): readonly Finding[] {
-  return scan(text).flatMap((hit): Finding[] => {
+  return scan(text, path.endsWith(".html")).flatMap((hit): Finding[] => {
     const where = `${path}:${String(hit.line)}`;
     switch (hit.form) {
       case "class":

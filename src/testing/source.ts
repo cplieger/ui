@@ -248,10 +248,16 @@ function resolve(arg: string, text: string, at: number): string[] {
   return names?.every((s) => IS_LITERAL.test(s)) === true ? names.map(unquote) : [];
 }
 
+/** An HTML page's text with each comment blanked, read as one markup literal. */
+function page(text: string): Lexed {
+  const blanked = text.replace(/<!--[\s\S]*?(?:-->|$)/g, (c) => c.replace(/[^\n]/g, " "));
+  return { code: blanked, mask: blanked, literals: [{ start: -1, body: blanked }] };
+}
+
 /** Every class literal, style write and element definition in a TypeScript
- *  source's text, comments left out. */
-export function scan(text: string): readonly Hit[] {
-  const { code: src, mask, literals } = lex(text);
+ *  source's text, or in an HTML page's when `markup` is set, comments left out. */
+export function scan(text: string, markup = false): readonly Hit[] {
+  const { code: src, mask, literals } = markup ? page(text) : lex(text);
   const found: { at: number; form: Form; value: string }[] = [];
   const add = (at: number, form: Form, values: readonly string[] = []) => {
     for (const value of values.length === 0 ? [""] : values) {
@@ -283,22 +289,28 @@ export function scan(text: string): readonly Hit[] {
       });
 
   for (const lit of literals) {
-    for (const m of lit.body.matchAll(/(?<![\w$.-])(class|style)\s*=\s*\\?(["'])/g)) {
+    const attributes = /(?<![\w$.-])(class|style)\s*=\s*(?:\\?(["'])|(?=[^\s"'\\>]))/g;
+    for (const m of lit.body.matchAll(attributes)) {
       const from = m.index + m[0].length;
-      const to = lit.body.indexOf(m[2] ?? '"', from);
+      const quote = m[2];
+      const end =
+        quote === undefined ? lit.body.slice(from).search(/[\s>]/) : lit.body.indexOf(quote, from);
+      const to = end === -1 ? undefined : quote === undefined ? from + end : end;
       const at = lit.start + 1 + m.index;
       if (m[1] === "class") {
-        add(
-          at,
-          "class",
-          classNames(lit.body.slice(from, to === -1 ? undefined : to).replaceAll("\\", "")),
-        );
+        add(at, "class", classNames(lit.body.slice(from, to).replaceAll("\\", "")));
       } else {
         add(at, "template-style");
       }
     }
+    for (const m of lit.body.matchAll(/<style[\s>/]/gi)) {
+      add(lit.start + 1 + m.index, "style-element");
+    }
   }
-  for (const { m, at } of all(/(?<![\w$])className\s*=(?![=>])\s*/g)) {
+  if (markup) {
+    return lines(src, found);
+  }
+  for (const { m, at } of all(/(?<![\w$])className\s*\+?=(?![=>])\s*/g)) {
     const rest = src.slice(at + m[0].length);
     classWrite(at, new RegExp(`^${LITERAL}`).exec(rest)?.[0]);
   }
@@ -387,6 +399,13 @@ export function scan(text: string): readonly Hit[] {
     add(at, "element", resolve(name, src, at));
   }
 
+  return lines(src, found);
+}
+
+function lines(
+  src: string,
+  found: readonly { at: number; form: Form; value: string }[],
+): readonly Hit[] {
   const breaks: number[] = [];
   for (let k = 0; k < src.length; k++) {
     if (src[k] === "\n") {
@@ -406,7 +425,7 @@ export function scan(text: string): readonly Hit[] {
     }
     return lo + 1;
   };
-  return found
+  return [...found]
     .sort((a, b) => a.at - b.at)
     .map(({ at, form, value }) => ({ form, line: lineOf(at), value }));
 }
