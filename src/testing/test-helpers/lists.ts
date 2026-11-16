@@ -80,6 +80,11 @@ export function seedProperties(seeds: string): string[] {
     .filter((name) => name !== "--cp-tone-h" && name !== "--cp-tone-c");
 }
 
+/** The glyph name of each `.svg` file in `files`, sorted. */
+export function icons(files: readonly string[]): string[] {
+  throw new Error(`not built: ${String(files.length)} files`);
+}
+
 /** Every custom element `sources` define, sorted. */
 export function elements(sources: readonly Source[]): string[] {
   return sorted(

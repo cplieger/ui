@@ -3,10 +3,12 @@ import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { ELEMENTS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./testing.js";
+import { iconNames, ownIconNames } from "../foundations/icons/icons.js";
+import { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./testing.js";
 import {
   elements,
   generate,
+  icons,
   seedProperties,
   styleProperties,
   systemClasses,
@@ -46,6 +48,10 @@ describe("lists.gen.ts", () => {
         .flatMap((s) => [`--cp-${s}-h`, `--cp-${s}-c`])
         .sort(),
     );
+  });
+
+  it("names every glyph the package ships, Lucide's and its own", () => {
+    expect([...ICONS].sort()).toEqual([...iconNames, ...ownIconNames].sort());
   });
 });
 
@@ -146,6 +152,12 @@ describe("seedProperties", () => {
       ".a { --cp-y-h: 1; }",
     ].join("\n");
     expect(seedProperties(seeds)).toEqual(["--cp-x-h", "--cp-x-c"]);
+  });
+});
+
+describe("icons", () => {
+  it("names each SVG file's glyph, sorted, and nothing else in the folder", () => {
+    expect(icons(["zap.svg", "LICENSE", "arrow-up.svg", "notes.txt"])).toEqual(["arrow-up", "zap"]);
   });
 });
 

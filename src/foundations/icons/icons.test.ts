@@ -94,23 +94,27 @@ describe("createIcons", () => {
     }
   });
 
-  it("takes a host's own name union with a hashed-URL resolver", () => {
-    type Own = "pin" | "unpin";
-    const hashed: Record<Own, string> = {
+  it("resolves each shipped name through a hashed-URL resolver", () => {
+    const hashed: Partial<Record<IconName, string>> = {
       pin: "/assets/pin-3f2a.svg",
-      unpin: "/assets/unpin-91bc.svg",
+      zap: "/assets/zap-91bc.svg",
     };
-    const { icon } = createIcons<Own>({ url: (name) => hashed[name] });
-    for (const name of ["pin", "unpin"] as const) {
+    const { icon } = createIcons({ url: (name) => hashed[name] ?? "" });
+    for (const name of ["pin", "zap"] as const) {
       const span = icon(name, "inline");
       expect(span.getAttribute("data-cp-icon")).toBe(name);
-      expect(span.style.getPropertyValue("--cp-icon-image")).toBe(`url("${hashed[name]}")`);
+      expect(span.style.getPropertyValue("--cp-icon-image")).toBe(`url("${hashed[name] ?? ""}")`);
     }
   });
 
+  it("takes no name type of the host's own", () => {
+    // @ts-expect-error createIcons draws the shipped names only.
+    expect(createIcons<"star">({ base: "/i/" }).icon("star").dataset["cpIcon"]).toBe("star");
+  });
+
   it("keeps a quote, a backslash or a line break in a URL inside the CSS string", () => {
-    const { icon } = createIcons<"a">({ url: () => '/x"); background: red; ("\\\n.svg' });
-    const span = icon("a");
+    const { icon } = createIcons({ url: () => '/x"); background: red; ("\\\n.svg' });
+    const span = icon("zap");
     mount(span);
     expect(span.style.getPropertyValue("background")).toBe("");
     // Engines serialise the escapes differently; what holds everywhere is one
@@ -152,7 +156,7 @@ describe("the reference rule", () => {
   )}`;
 
   function button(color: string): { button: HTMLButtonElement; span: HTMLSpanElement } {
-    const span = createIcons<"box">({ url: () => svg }).icon("box");
+    const span = createIcons({ url: () => svg }).icon("zap");
     const b = document.createElement("button");
     b.style.color = color;
     b.append(span, "Refresh");
@@ -191,7 +195,7 @@ describe("the reference rule", () => {
       const link = document.createElement("a");
       link.href = "#icons";
       link.style.color = "rgb(255, 0, 0)";
-      const inLink = createIcons<"box">({ url: () => svg }).icon("box");
+      const inLink = createIcons({ url: () => svg }).icon("zap");
       link.append(inLink, "More");
       mount(link);
       const linkColor = getComputedStyle(link).color;

@@ -238,3 +238,6 @@ export const SEED_PROPERTIES: readonly string[] = [
 
 /** The custom elements ui defines. */
 export const ELEMENTS: ReadonlySet<string> = new Set([]);
+
+/** Every glyph `icons/svg/` holds. */
+export const ICONS: ReadonlySet<string> = new Set([]);

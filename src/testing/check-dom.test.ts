@@ -127,6 +127,65 @@ describe("checkDOM, the tree", () => {
   });
 });
 
+describe("checkDOM, icons and drawings", () => {
+  it("reports a glyph outside the package's icons, and passes a shipped one", () => {
+    const box = host(
+      '<span class="cp-icon" data-cp-icon="zap" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="app-star" aria-hidden="true"></span>',
+    );
+    const out = check(box);
+    expect(out.map((f) => [f.rule, f.detail])).toEqual([
+      ["icon", 'glyph "app-star" is not one of ui\'s icons'],
+    ]);
+    expect(node(out[0]?.where ?? "")).toBe(box.querySelectorAll("span")[1]);
+  });
+
+  it("reports an app's own SVG once, its inner drawing and nested SVG not again", () => {
+    const box = host(
+      '<div class="cp-stack"><svg viewBox="0 0 2 2"><svg><path class="app-line" d="M0 0"></path></svg><image href="x.svg"></image></svg></div>',
+    );
+    const out = check(box);
+    expect(rules(out)).toEqual(["icon"]);
+    expect(node(out[0]?.where ?? "")).toBe(box.querySelector("svg"));
+  });
+
+  it("reports an img showing an SVG file, and passes another image", () => {
+    const box = host(
+      '<img alt="" src="/assets/star.svg"><img alt="" src="/assets/star.svg?v=2"><img alt="" src="data:image/svg+xml,%3Csvg%3E%3C/svg%3E"><img alt="" src="/assets/photo.png">',
+    );
+    const imgs = [...box.querySelectorAll("img")];
+    const out = check(box);
+    expect(rules(out)).toEqual(["icon", "icon", "icon"]);
+    expect(out.map((f) => node(f.where))).toEqual(imgs.slice(0, 3));
+  });
+
+  it("passes an SVG and an SVG image inside the app's mark", () => {
+    const box = host(
+      '<a class="cp-wordmark" href="/"><span class="cp-mark"><svg viewBox="0 0 1 1"><path d="M0 0"></path></svg></span></a><span class="cp-mark"><img alt="" src="/logo.svg"></span>',
+    );
+    expect(check(box)).toEqual([]);
+  });
+
+  it("reports each frame and embedded document, and does not walk into one", () => {
+    const box = host(
+      '<iframe title="x" srcdoc="<p class=app-in></p>"></iframe><object><span class="app-fallback"></span></object><embed>',
+    );
+    for (const tag of ["frame", "portal"]) {
+      const n = document.createElement(tag);
+      n.append(Object.assign(document.createElement("span"), { className: "app-inside" }));
+      box.append(n);
+    }
+    const out = check(box);
+    expect(rules(out)).toEqual(["element", "element", "element", "element", "element"]);
+    expect(out.map((f) => node(f.where)?.localName)).toEqual([
+      "iframe",
+      "object",
+      "embed",
+      "frame",
+      "portal",
+    ]);
+  });
+});
+
 describe("checkDOM, the sheets", () => {
   it("reports a linked sheet outside the bundle's style entries, and passes one inside", async () => {
     const theirs = sheetURL(".a { color: red }");

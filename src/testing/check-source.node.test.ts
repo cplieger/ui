@@ -171,6 +171,76 @@ describe("checkSource on a page", () => {
   });
 });
 
+describe("checkSource, icons", () => {
+  const forms: [string, string][] = [
+    [
+      "a data-cp-icon= in a template",
+      'const t = `<span class="cp-icon" data-cp-icon="app-star">`;',
+    ],
+    ["an unquoted data-cp-icon= in a string", "const t = '<span data-cp-icon=app-star>';"],
+    ["setAttribute data-cp-icon", 'n.setAttribute("data-cp-icon", "app-star");'],
+    ["a data-cp-icon key in el()", 'el("span", { "data-cp-icon": "app-star" });'],
+    ["a dataset write", 'n.dataset.cpIcon = "app-star";'],
+    ["an icon() call", 'row.append(icon("app-star"));'],
+    ["an icons.icon() call", 'row.append(icons.icon("app-star", "lg"));'],
+  ];
+  it.each(forms)("reports a glyph outside the package's in %s", (_, text) => {
+    expect(found(text)).toEqual([
+      ["icon", `${PATH}:1`, 'glyph "app-star" is not one of ui\'s icons'],
+    ]);
+  });
+
+  it("passes a shipped glyph, a computed one and a look-alike call", () => {
+    const text = [
+      'const t = `<span class="cp-icon" data-cp-icon="zap">`;',
+      'const u = `<span data-cp-icon="${name}">`;',
+      'n.setAttribute("data-cp-icon", name);',
+      'row.append(icon("refresh-cw"), icons.icon(name));',
+      'favicon("app-star");',
+      'n.dataset.cpIconSize = "lg";',
+    ].join("\n");
+    expect(found(text)).toEqual([]);
+  });
+
+  it("reports a glyph outside the package's in the app's page", () => {
+    const page = '<span class="cp-icon" data-cp-icon="app-star" aria-hidden="true"></span>';
+    expect(checkSource("index.html", page).map((f) => `${f.rule} ${f.where}`)).toEqual([
+      "icon index.html:1",
+    ]);
+  });
+});
+
+describe("checkSource, other windows", () => {
+  const forms: [string, string][] = [
+    ["window.parent", "window.parent.postMessage(m, origin);"],
+    ["self.top", "if (self.top !== self) {}"],
+    ["globalThis.opener", "const o = globalThis.opener;"],
+    ["window.frameElement", "const f = window.frameElement;"],
+    ["an optional window?.opener", "window?.opener?.focus();"],
+    ["a bare frameElement", "const f = frameElement;"],
+    ["window.open", 'window.open("/help", "_blank");'],
+    ["document.open", "document.open();"],
+  ];
+  it.each(forms)("reports %s", (_, text) => {
+    expect(rules(text)).toEqual([`window ${PATH}:1`]);
+  });
+
+  it("passes a bare top, parent or open, a member of another object and a look-alike name", () => {
+    const text = [
+      "const top = rect.top;",
+      "walk(parent);",
+      "open(dialog);",
+      "dialog.open = true;",
+      "node.parentElement?.remove();",
+      "const w = window.innerWidth + window.topBar;",
+      "myframeElement.focus();",
+      "const s = 'window.open(x)';",
+      "// window.parent",
+    ].join("\n");
+    expect(found(text)).toEqual([]);
+  });
+});
+
 describe("checkSource, elements", () => {
   it("reports an element the app defines", () => {
     expect(rules('customElements.define("app-card", Card);')).toEqual([`element ${PATH}:1`]);

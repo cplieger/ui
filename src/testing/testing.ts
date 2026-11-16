@@ -7,15 +7,15 @@
  * @module
  */
 
-import { ELEMENTS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
+import { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
 import { isOwnSheet } from "./sheets.js";
 import { scan } from "./source.js";
 
-export { ELEMENTS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES };
+export { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES };
 
 /** One way a screen, source or sheet steps outside the design language. */
 export interface Finding {
-  readonly rule: "class" | "style" | "element" | "css";
+  readonly rule: "class" | "style" | "element" | "css" | "icon" | "window";
   /** The node, `path:line` or rule the finding is about. A node is a
    *  selector from its document, and from each open shadow root down,
    *  joined by ` >>> `. */
