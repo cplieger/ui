@@ -152,6 +152,8 @@ describe("enhanceShortcuts", () => {
     ['<div role="combobox" tabindex="0" aria-label="Pick"></div>'],
     ['<div role="menu"><button role="menuitem" type="button">One</button></div>'],
     ['<div role="listbox" aria-label="Pick"><div role="option" tabindex="0">One</div></div>'],
+    ['<video controls tabindex="0" aria-label="Clip"></video>'],
+    ['<audio controls tabindex="0" aria-label="Clip"></audio>'],
   ])("keeps every single key silent while focus is in %s, and answers a chord", async (html) => {
     const { ran, list } = page();
     const el = field(html);

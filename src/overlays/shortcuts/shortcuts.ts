@@ -72,10 +72,10 @@ interface Entry extends Shortcut {
 /** A second key of a sequence counts within this many milliseconds. */
 const WITHIN = 1000;
 const STEP = /^((?:(?:Ctrl|Alt|Shift|Meta|Mod)\+)*)(.+)$/;
-/** Where a letter types or moves among options: a field, an open menu, a
- *  listbox. */
+/** Where a letter types or moves among options (a field, an open menu, a
+ *  listbox), or a media player's own controls take Space and the arrows. */
 const TYPES =
-  'textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], [role="menu"], [role="menubar"], [role="listbox"]';
+  'textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], [role="menu"], [role="menubar"], [role="listbox"], video[controls], audio[controls]';
 /** Inputs a letter does not type in. */
 const KEYLESS = new Set([
   "checkbox",
@@ -185,7 +185,8 @@ function caps(s: Step, apple: boolean): HTMLElement {
 /**
  * Answers each key in `map` across the page, while no modal dialog is open
  * and focus is in no open popover. A key with no Ctrl, Alt or Meta stays
- * silent while focus is in a field, a combobox, a menu or a listbox, and
+ * silent while focus is in a field, a combobox, a menu, a listbox or a
+ * media player with controls, and
  * answers only while enabled; the first key of a sequence does nothing
  * alone. `?` opens `list`. A key a focused element already handled, its
  * event's default prevented, is left to it. Throws a `TypeError` for keys

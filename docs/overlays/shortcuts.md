@@ -45,7 +45,7 @@ Each entry is `{ keys, label, group, run }`.
 ## When a key answers
 
 - Never while a modal dialog is open or focus is in an open popover: an overlay keeps its own keys, Escape among them.
-- A key with no Ctrl, Alt or Meta stays silent while focus is where a letter types or picks: an `input` that takes text, a `textarea`, a `select`, a `[contenteditable]`, a `role="textbox"`, `searchbox` or `combobox`, an open menu or a listbox, which use letters for type-ahead. It stays silent during an input method's composition too.
+- A key with no Ctrl, Alt or Meta stays silent while focus is where a letter types or picks: an `input` that takes text, a `textarea`, a `select`, a `[contenteditable]`, a `role="textbox"`, `searchbox` or `combobox`, an open menu or a listbox, which use letters for type-ahead, or a `<video>` or `<audio>` with `controls`, whose player takes Space and the arrow keys. It stays silent during an input method's composition too.
 - A key a focused element already handled, by preventing its default, is left to it.
 
 ## The off switch
