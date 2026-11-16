@@ -76,6 +76,7 @@ const PURE = [
   "/tokens",
   "/tooltip",
   "/turn",
+  "/video",
   "/view-transition",
   "/wordmark",
 ];
