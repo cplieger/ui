@@ -4,10 +4,12 @@ import { constructSheet } from "./sheets.js";
 import { checkDOM, type Finding } from "./testing.js";
 
 let before: string[] = [];
+let harness: Element[] = [];
 const urls: string[] = [];
 
 beforeAll(() => {
   before = [...document.styleSheets].flatMap((s) => (s.href === null ? [] : [s.href]));
+  harness = [...document.querySelectorAll("style")];
 });
 
 afterEach(() => {
@@ -105,7 +107,9 @@ describe("checkDOM, the tree", () => {
     document.head.append(head);
     const shadow = (box.querySelector("div") as HTMLElement).attachShadow({ mode: "open" });
     shadow.setHTMLUnsafe("<style>.c { color: red }</style>");
-    const out = check(document);
+    const out = check(document).filter(
+      (f) => f.where.includes(" >>> ") || !harness.includes(node(f.where) as Element),
+    );
     expect(rules(out)).toEqual(["css", "css", "css"]);
     expect(
       out
@@ -129,7 +133,7 @@ describe("checkDOM, the sheets", () => {
     const ours = sheetURL(".b { color: blue }");
     await link(document.head, theirs);
     await link(document.head, ours);
-    const out = check(document, [ours]);
+    const out = check(document.body, [ours]);
     expect(out.map((f) => [f.rule, f.where])).toEqual([["css", theirs]]);
   });
 
@@ -150,7 +154,7 @@ describe("checkDOM, the sheets", () => {
     const entry = sheetURL(`@import url("${theirs}");\n@import url("${kept}");`);
     await link(document.head, entry);
     await expect.poll(() => [...document.styleSheets].some((s) => s.href === entry)).toBe(true);
-    const out = check(document, [entry, kept]);
+    const out = check(document.body, [entry, kept]);
     expect(out.map((f) => [f.rule, f.where])).toEqual([["css", theirs]]);
   });
 
@@ -161,7 +165,7 @@ describe("checkDOM, the sheets", () => {
     app.replaceSync(".a { color: red }");
     document.adoptedStyleSheets = [app];
     shadow.adoptedStyleSheets = [app];
-    const out = check(document);
+    const out = check(document.body);
     expect(rules(out)).toEqual(["css", "css"]);
     expect(out[1]?.where.split(" >>> ")[0]).toBeTruthy();
     expect(node(out[1]?.where.split(" >>> ")[0] ?? "")).toBe(box.firstElementChild);
@@ -174,7 +178,7 @@ describe("checkDOM, the sheets", () => {
     expect(ours.cssRules.length).toBe(1);
     document.adoptedStyleSheets = [ours];
     shadow.adoptedStyleSheets = [ours];
-    expect(check(document)).toEqual([]);
+    expect(check(document.body)).toEqual([]);
   });
 
   it("reports an app sheet whose rules copy the library's", () => {
@@ -182,6 +186,6 @@ describe("checkDOM, the sheets", () => {
     copy.replaceSync(".cp-x { color: red }");
     constructSheet(".cp-x { color: red }");
     document.adoptedStyleSheets = [copy];
-    expect(rules(check(document))).toEqual(["css"]);
+    expect(rules(check(document.body))).toEqual(["css"]);
   });
 });

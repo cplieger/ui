@@ -1,34 +1,116 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { scan } from "../source.js";
+import { sources } from "./gate.js";
+
 export interface Source {
   /** The path from the package root, as a finding names it. */
   readonly path: string;
   readonly text: string;
 }
 
+/** `css` with its comments and the bodies of its strings blanked. */
+const bare = (css: string): string =>
+  css.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(["'])(?:(?!\1)[^\\\n]|\\.)*\1/g, '""');
+
+const sorted = (names: Iterable<string>): string[] => [...new Set(names)].sort();
+
 /** Every class a selector of `css` names, sorted. Throws for a sheet with no
  *  `cp-stack`, so a moved stylesheet cannot empty the list. */
-export function systemClasses(_css: string): string[] {
-  throw new Error("not built");
+export function systemClasses(css: string): string[] {
+  const names: string[] = [];
+  for (const m of bare(css).matchAll(/([^{};]*)\{/g)) {
+    const prelude = (m[1] ?? "").trim();
+    if (prelude.startsWith("@")) {
+      continue;
+    }
+    const selector = prelude.replace(/\[[^\]]*\]/g, "");
+    for (const c of selector.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)) {
+      names.push(c[1] ?? "");
+    }
+  }
+  const out = sorted(names);
+  if (!out.includes("cp-stack")) {
+    throw new Error("the stylesheet names no .cp-stack: is it css/system.css?");
+  }
+  return out;
 }
 
 /** Every property `sources` write inline, and every custom property `css`
  *  reads and never declares, sorted. Throws naming `path:line` for a write
  *  whose name it cannot resolve. */
-export function styleProperties(_sources: readonly Source[], _css: string): string[] {
-  throw new Error("not built");
+export function styleProperties(sources: readonly Source[], css: string): string[] {
+  const names: string[] = [];
+  for (const { path, text } of sources) {
+    for (const hit of scan(text)) {
+      if (hit.form !== "property") {
+        continue;
+      }
+      if (hit.value === "") {
+        throw new Error(`${path}:${String(hit.line)}: name the property in a literal or a const`);
+      }
+      names.push(hit.value);
+    }
+  }
+  const sheet = bare(css);
+  const declared = new Set(
+    [...sheet.matchAll(/(?:^|[{;\s])(--[\w-]+)\s*:|@property\s+(--[\w-]+)/g)].map(
+      (m) => m[1] ?? m[2] ?? "",
+    ),
+  );
+  for (const m of sheet.matchAll(/var\(\s*(--[\w-]+)/g)) {
+    const name = m[1] ?? "";
+    if (!declared.has(name)) {
+      names.push(name);
+    }
+  }
+  return sorted(names);
 }
 
 /** Every `--cp-*-h` and `--cp-*-c` the `:root` rule of `seeds` declares,
  *  the tone pair left out, in declaration order. */
-export function seedProperties(_seeds: string): string[] {
-  throw new Error("not built");
+export function seedProperties(seeds: string): string[] {
+  const root = /(?:^|\})\s*:root\s*\{([^}]*)\}/.exec(bare(seeds))?.[1] ?? "";
+  return [...root.matchAll(/(--cp-[\w-]+-[hc])\s*:/g)]
+    .map((m) => m[1] ?? "")
+    .filter((name) => name !== "--cp-tone-h" && name !== "--cp-tone-c");
 }
 
 /** Every custom element `sources` define, sorted. */
-export function elements(_sources: readonly Source[]): string[] {
-  throw new Error("not built");
+export function elements(sources: readonly Source[]): string[] {
+  return sorted(
+    sources.flatMap(({ text }) =>
+      scan(text).flatMap((hit) => (hit.form === "element" && hit.value !== "" ? [hit.value] : [])),
+    ),
+  );
 }
 
+const set = (names: readonly string[]): string =>
+  names.length === 0 ? "new Set([])" : `new Set([\n${names.map((n) => `  "${n}",\n`).join("")}])`;
+const list = (names: readonly string[]): string =>
+  names.length === 0 ? "[]" : `[\n${names.map((n) => `  "${n}",\n`).join("")}]`;
+
 /** `src/testing/lists.gen.ts` as the package under `root` generates it. */
-export function generate(_root: string): Promise<string> {
-  throw new Error("not built");
+export async function generate(root: string): Promise<string> {
+  const css = await readFile(join(root, "css", "system.css"), "utf8");
+  const seeds = await readFile(join(root, "src", "foundations", "colour", "seeds.css"), "utf8");
+  const all = await sources(root);
+  return [
+    "// Written by `npm run testing:sync`; never edit.",
+    "",
+    "/** Every class a selector of `css/system.css` names. */",
+    `export const SYSTEM_CLASSES: ReadonlySet<string> = ${set(systemClasses(css))};`,
+    "",
+    "/** Every property ui's sources write inline, and the custom properties",
+    " *  `css/system.css` reads for an app to set. */",
+    `export const STYLE_PROPERTIES: ReadonlySet<string> = ${set(styleProperties(all, css))};`,
+    "",
+    "/** The seeds an app may set on `:root`. */",
+    `export const SEED_PROPERTIES: readonly string[] = ${list(seedProperties(seeds))};`,
+    "",
+    "/** The custom elements ui defines. */",
+    `export const ELEMENTS: ReadonlySet<string> = ${set(elements(all))};`,
+    "",
+  ].join("\n");
 }

@@ -367,7 +367,9 @@ const copyIcon = (from: Element): HTMLElement => {
     "aria-hidden": "true",
   });
   if (from instanceof HTMLElement) {
-    span.style.cssText = from.style.cssText;
+    for (const name of from.style) {
+      span.style.setProperty(name, from.style.getPropertyValue(name));
+    }
   }
   return span;
 };
@@ -453,7 +455,10 @@ function patch(old: Element, fresh: Element): Element {
     }
     // A strict content policy refuses a `style` set as an attribute.
     if (name === "style" && old instanceof HTMLElement && fresh instanceof HTMLElement) {
-      old.style.cssText = fresh.style.cssText;
+      old.removeAttribute("style");
+      for (const prop of fresh.style) {
+        old.style.setProperty(prop, fresh.style.getPropertyValue(prop));
+      }
     } else {
       old.setAttribute(name, value);
     }

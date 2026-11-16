@@ -43,6 +43,12 @@ describe("checkSource, classes", () => {
     expect(found(text)).toEqual([]);
   });
 
+  it("finds a class after a string holding a character outside the basic plane", () => {
+    expect(rules('const e = "\u{1F600} 😀";\nn.className = "app-card";')).toEqual([
+      `class ${PATH}:2`,
+    ]);
+  });
+
   it("reads no comment", () => {
     expect(found('// n.className = "app-card";\n/* el("p", { style: x }) */ const a = 1;')).toEqual(
       [],
