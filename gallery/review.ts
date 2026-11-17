@@ -47,7 +47,6 @@ const HARNESS = new Set([
   "g-ladder",
   "g-buttons",
   "g-heard",
-  "g-announce",
   "g-shape",
   "g-type",
   "g-icons",
