@@ -663,6 +663,34 @@ describe.each(browsers)("the gallery in %s", (name) => {
     60_000,
   );
 
+  // WCAG 2.4.7: a frame holding nothing to operate would be a Tab stop that shows no focus.
+  it.each(pageNames)(
+    "keeps %s's frames with nothing to focus out of the tab order",
+    async (page) => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/${page}.html`);
+      const stops: string[] = [];
+      for (const frame of tab.frames().slice(1)) {
+        const focusable = await frame.evaluate(
+          () =>
+            document.querySelector(
+              'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])',
+            ) !== null,
+        );
+        const element = await frame.frameElement();
+        const out = await element.evaluate(
+          (e) => (e as HTMLElement).tabIndex < 0 || (e as HTMLElement).closest("[inert]") !== null,
+        );
+        if (!focusable && !out) {
+          stops.push((await element.getAttribute("src")) ?? "");
+        }
+      }
+      await tab.close();
+      expect(stops).toEqual([]);
+    },
+    60_000,
+  );
+
   it("names no navigation on the navigation page as its frame names one, each skip link for its place", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/navigation.html`);
