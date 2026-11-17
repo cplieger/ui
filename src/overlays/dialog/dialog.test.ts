@@ -308,6 +308,64 @@ describe("installDialogs", () => {
     expect(d.returnValue).toBe("sent");
   });
 
+  /** Counts the cancel requests a marked dialog's listener refuses. */
+  function refusing(d: HTMLDialogElement): () => number {
+    let asked = 0;
+    d.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      asked += 1;
+    });
+    return () => asked;
+  }
+
+  it("leaves a formmethod=dialog submit in a get form to a marked dialog's cancel listener", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      { "data-cp-own-close": "" },
+      '<iframe name="cp-sink"></iframe>' +
+        '<form method="get" action="about:blank" target="cp-sink">' +
+        '<button formmethod="dialog" value="sent">Send</button></form>',
+    );
+    const asked = refusing(d);
+    d.showModal();
+    await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+    await settled();
+    expect([d.open, asked()]).toEqual([true, 1]);
+  });
+
+  it("lets a formmethod=get submit in a dialog form through, with the dialog left open", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      { "data-cp-own-close": "" },
+      '<iframe name="cp-sink"></iframe>' +
+        '<form method="dialog"><button formmethod="get" formaction="about:blank" ' +
+        'formtarget="cp-sink">Search</button></form>',
+    );
+    const asked = refusing(d);
+    let prevented: boolean | undefined;
+    addEventListener(
+      "submit",
+      (e) => {
+        prevented = e.defaultPrevented;
+      },
+      { signal: life.signal },
+    );
+    d.showModal();
+    await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+    await settled();
+    expect([prevented, d.open, asked()]).toEqual([false, true, 0]);
+  });
+
+  it("closes a dialog form submitted by an input with the input's value", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({}, '<form method="dialog"><input type="submit" value="Save"></form>');
+    d.showModal();
+    const shut = closing(d);
+    await userEvent.click(d.querySelector("input") as HTMLInputElement);
+    expect(await shut).toBe(false);
+    expect(d.returnValue).toBe("Save");
+  });
+
   it("refuses Escape on a held, marked dialog, and lets its close command reach its cancel listener", async () => {
     installDialogs({ signal: life.signal });
     const { d, command, asked, go } = owned();

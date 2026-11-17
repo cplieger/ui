@@ -345,7 +345,7 @@ function listen(signal: AbortSignal): void {
     on,
   );
   // A close command on a guarded dialog asks first. A close command or a
-  // <form method="dialog"> goes through requestClose where the dialog owns
+  // dialog form's submit goes through requestClose where the dialog owns
   // its close, or where the engine cannot animate the exit in CSS, since it
   // would end the dialog at once there.
   document.addEventListener(
@@ -370,7 +370,17 @@ function listen(signal: AbortSignal): void {
     "submit",
     (e) => {
       const form = e.target;
-      if (!(form instanceof HTMLFormElement) || form.method !== "dialog") {
+      if (!(form instanceof HTMLFormElement)) {
+        return;
+      }
+      const by = e.submitter;
+      const submitter =
+        by instanceof HTMLButtonElement || by instanceof HTMLInputElement ? by : null;
+      // The engine reads the submitter's formmethod over the form's method,
+      // and the dialog's result from the submitter's value.
+      const method =
+        submitter?.hasAttribute("formmethod") === true ? submitter.formMethod : form.method;
+      if (method !== "dialog") {
         return;
       }
       const d = form.closest("dialog");
@@ -380,8 +390,7 @@ function listen(signal: AbortSignal): void {
         (d.hasAttribute(OWN_CLOSE) || !cssExit())
       ) {
         e.preventDefault();
-        const submitter = e.submitter;
-        requestClose(d, submitter instanceof HTMLButtonElement ? submitter.value : "");
+        requestClose(d, submitter?.value ?? "");
       }
     },
     on,
