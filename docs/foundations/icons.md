@@ -23,7 +23,7 @@ A bundle that content-hashes its assets passes a resolver instead of a prefix:
 const { icon } = createIcons({ url: (name) => assetURL[`${name}.svg`] });
 ```
 
-The factory draws the shipped names only. An app draws no glyph of its own, and `@cplieger/ui/testing` reports one.
+The factory draws the shipped names only. An app draws no glyph of its own: [`@cplieger/ui/testing`](../testing/testing.md) reports a `data-cp-icon` outside the shipped names, an app's own `<svg>` or SVG image outside its `.cp-mark`, a source's write of `--cp-icon-image`, and an inline `--cp-icon-image` whose file name is not the element's own glyph's `<glyph>.svg` or `<glyph>-<hash>.svg`. That check reads only the file name, so a resolver that serves the shipped file under its hashed name passes.
 
 Without `@cplieger/ui/css/system`, which carries this rule, add the rule below to your own stylesheet.
 
