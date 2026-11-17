@@ -208,4 +208,14 @@ describe("checkCSS over ui's reference pages", () => {
       ).toEqual([]);
     },
   );
+
+  const templates = resolve(import.meta.dirname, "../../templates");
+  it.each(readdirSync(templates).filter((f) => f.endsWith(".html")))(
+    "links only the system stylesheet from templates/%s",
+    (page) => {
+      const html = readFileSync(join(templates, page), "utf8");
+      const hrefs = [...html.matchAll(/<link\b[^>]*\bhref="([^"]+)"/g)].map((m) => m[1] ?? "");
+      expect(hrefs.filter((h) => h.endsWith(".css"))).toEqual(["../css/system.css"]);
+    },
+  );
 });

@@ -15,11 +15,18 @@ declare global {
   }
 }
 
-const PAGES = import.meta.glob<string>("../../docs/system/*.html", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+const PAGES = {
+  ...import.meta.glob<string>("../../docs/system/*.html", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+  ...import.meta.glob<string>("../../templates/*.html", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+};
 
 let styles: string[] = [];
 
@@ -28,13 +35,15 @@ beforeAll(() => {
 });
 
 describe("checkDOM over ui's reference pages", () => {
-  const pages = Object.entries(PAGES).map(([path, html]) => [path.split("/").pop() ?? path, html]);
+  const pages = Object.entries(PAGES).map(([path, html]) => [path.replace("../../", ""), html]);
 
-  it("finds the reference pages", () => {
-    expect(pages.map(([name]) => name)).toContain("parts.html");
+  it("finds the reference pages and the templates", () => {
+    expect(pages.map(([name]) => name)).toEqual(
+      expect.arrayContaining(["docs/system/parts.html", "templates/app.html"]),
+    );
   });
 
-  it.each(pages)("passes docs/system/%s as rendered", (_, html) => {
+  it.each(pages)("passes %s as rendered", (_, html) => {
     const page = new DOMParser().parseFromString(html ?? "", "text/html");
     const host = build(page.body.innerHTML);
     expect(checkDOM(host, { styles })).toEqual([]);

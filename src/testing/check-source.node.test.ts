@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { checkSource } from "./testing.js";
 
 const PATH = "src/screens/library.ts";
-const SYSTEM_PAGES = resolve(import.meta.dirname, "../../docs/system");
+const ROOT = resolve(import.meta.dirname, "../..");
 const found = (text: string) => checkSource(PATH, text).map((f) => [f.rule, f.where, f.detail]);
 const rules = (text: string) => checkSource(PATH, text).map((f) => `${f.rule} ${f.where}`);
 
@@ -1683,15 +1683,19 @@ describe("checkSource on a screen", () => {
     expect(found(screen)).toEqual([]);
   });
 
-  const pages = readdirSync(SYSTEM_PAGES).filter((f) => f.endsWith(".html"));
+  const pages = ["docs/system", "templates"].flatMap((dir) =>
+    readdirSync(join(ROOT, dir))
+      .filter((f) => f.endsWith(".html"))
+      .map((f) => `${dir}/${f}`),
+  );
 
-  it("finds ui's reference pages", () => {
-    expect(pages).toContain("library.html");
+  it("finds ui's reference pages and templates", () => {
+    expect(pages).toEqual(
+      expect.arrayContaining(["docs/system/library.html", "templates/app.html"]),
+    );
   });
 
-  it.each(pages)("passes ui's reference page %s", (page) => {
-    expect(
-      checkSource(`docs/system/${page}`, readFileSync(join(SYSTEM_PAGES, page), "utf8")),
-    ).toEqual([]);
+  it.each(pages)("passes ui's page %s", (page) => {
+    expect(checkSource(page, readFileSync(join(ROOT, page), "utf8"))).toEqual([]);
   });
 });
