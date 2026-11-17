@@ -543,12 +543,15 @@ describe.each(browsers)("the gallery in %s", (name) => {
         leads.set(link.name, (leads.get(link.name) ?? new Set()).add(link.to));
       }
     }
+    const skip = (d: Outline | undefined) =>
+      d?.links.filter((l) => l.name.startsWith("skip to")).map((l) => l.name) ?? [];
     expect({
       navs: navs(page).filter((n) => framed.includes(n)),
       links: [...leads].flatMap(([name, to]) =>
         to.size > 1 ? [`${name}: ${[...to].join(" ")}`] : [],
       ),
-    }).toEqual({ navs: [], links: [] });
+      skips: [skip(page), ...frames.map(skip)],
+    }).toEqual({ navs: [], links: [], skips: [["skip to the releases"], ["skip to the content"]] });
   }, 60_000);
 
   it("names the overlays page's Filters button by its words and its count", async () => {
@@ -646,7 +649,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
   it("flips the header card's mark on five presses and turns its cog one tooth", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/navigation.html`);
-    const header = tab.locator(".card", { hasText: "Skip to the content" }).first();
+    const header = tab.locator(".card", { hasText: "Skip to the releases" }).first();
     const wordmark = header.locator(".cp-wordmark");
     // The flip and the stars end within a second, so record them as they start.
     await wordmark.evaluate((w) => {

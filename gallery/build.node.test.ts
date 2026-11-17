@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { drawnClasses } from "./build.js";
+import { drawnClasses, nameMain } from "./build.js";
 
 describe("drawnClasses", () => {
   it("lists every class a selector names, whatever its prefix", () => {
@@ -34,5 +34,21 @@ describe("drawnClasses", () => {
       a[href$=".html"] { color: inherit; }
     `;
     expect(drawnClasses(css)).toEqual([]);
+  });
+});
+
+describe("nameMain", () => {
+  it("names the main by its heading's own id, never a data-id", () => {
+    expect(nameMain('<main><h1 id="top" class="t">Top</h1></main>')).toBe(
+      '<main aria-labelledby="top"><h1 id="top" class="t">Top</h1></main>',
+    );
+    expect(nameMain('<main><h1 data-id="x">Top</h1></main>')).toBe(
+      '<main aria-labelledby="g-title"><h1 id="g-title" data-id="x">Top</h1></main>',
+    );
+  });
+
+  it("refuses a page with no main or no h1", () => {
+    expect(() => nameMain("<h1>Top</h1>")).toThrow(TypeError);
+    expect(() => nameMain("<main></main>")).toThrow(TypeError);
   });
 });

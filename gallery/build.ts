@@ -116,12 +116,12 @@ async function galleryClasses(): Promise<string> {
 /** `body` with its `<main>` named by its first `<h1>`, given an id when it
  *  has none: a screen reader lists a frame's landmarks with the page's, so
  *  an unnamed main would read as the framed page's own. */
-function nameMain(body: string): string {
+export function nameMain(body: string): string {
   const heading = /<h1\b([^>]*)>/.exec(body);
   if (heading === null || !/<main\b/.test(body)) {
     throw new TypeError("a gallery page needs a <main> and an <h1>");
   }
-  const own = /\bid="([^"]+)"/.exec(heading[1] ?? "")?.[1];
+  const own = /(?:^|\s)id="([^"]+)"/.exec(heading[1] ?? "")?.[1];
   const id = own ?? "g-title";
   const named =
     own === undefined ? body.replace(heading[0], `<h1 id="${id}"${heading[1] ?? ""}>`) : body;
