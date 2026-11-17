@@ -23,6 +23,7 @@ describe("checkCSS", () => {
     expect(where('@import url("@cplieger/ui/css/system");')).toEqual([]);
     expect(where("@import url(@cplieger/ui/css/system);")).toEqual([]);
     expect(where("")).toEqual([]);
+    expect(where('@charset "utf-8";\n:root { --cp-accent-h: 200; }')).toEqual([]);
   });
 
   const refused: [string, string, string][] = [
@@ -146,6 +147,15 @@ describe("checkCSS over a built sheet", () => {
     const out = checkCSS(`.app-card { gap: 1rem; }\n${SYSTEM}`, { system: SYSTEM });
     expect(out.map((f) => f.rule)).toEqual(["css"]);
     expect(out[0]?.detail).toContain("system");
+  });
+
+  it("passes a built sheet that starts with an encoding", () => {
+    expect(built(`@charset "UTF-8";\n${SYSTEM}`)).toEqual([]);
+  });
+
+  it("reports a system rule with a property added", () => {
+    const out = checkCSS(SYSTEM.replace("{", "{ color: red;"), { system: SYSTEM });
+    expect(out.map((f) => f.rule)).toEqual(["css"]);
   });
 
   it("reports a sheet that holds only part of the system rules", () => {

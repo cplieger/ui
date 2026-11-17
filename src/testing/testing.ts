@@ -38,8 +38,8 @@ export interface CheckCSSOptions {
 }
 
 export interface CheckSourceOptions {
-  /** The app's stylesheet entry, a path from the root `path` is under; its
-   *  import passes. */
+  /** The app's stylesheet entry, a path from the root `path` is under; an
+   *  import of it with no query passes. */
   readonly stylesheet?: string;
 }
 
@@ -388,21 +388,27 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
 }
 
 /** Reports the classes and glyphs outside `SYSTEM_CLASSES` and `ICONS`, the
- *  style writes, the element definitions and the reads of another window in
- *  one TypeScript source, or an HTML page when `path` ends in `.html`. Values
- *  are followed through the file's own names; one that crosses files is
+ *  style writes, element definitions, sheet imports other than the system
+ *  stylesheet and `o.stylesheet`, and reads of another window in a
+ *  TypeScript source, or an HTML page when `path` ends in `.html`. Values are
+ *  followed through the file's own names; one that crosses files is
  *  `checkDOM`'s. A style write passes only when it sets a custom property in
- *  `STYLE_PROPERTIES`; a `--cp-icon-image` write is an `icon` finding, since
- *  a glyph comes from `data-cp-icon`. A bare `top`, `parent` or `open` is
- *  not read. */
+ *  `STYLE_PROPERTIES` other than `--cp-icon-image`, which is an `icon`
+ *  finding. A bare `top`, `parent` or `open` is not read. */
 export function checkSource(
   path: string,
   text: string,
-  _o: CheckSourceOptions = {},
+  o: CheckSourceOptions = {},
 ): readonly Finding[] {
   return scan(text, path.endsWith(".html")).flatMap((hit): Finding[] => {
     const where = `${path}:${String(hit.line)}`;
     switch (hit.form) {
+      case "import":
+        return !isSheet(hit.value) ||
+          isUiFile(hit.value, SYSTEM_FILE) ||
+          isEntry(path, hit.value, o.stylesheet)
+          ? []
+          : [{ rule: "css", where, detail: `imports the sheet ${hit.value}` }];
       case "class":
         return isSystemClass(hit.value, hit.tag)
           ? []
@@ -451,6 +457,27 @@ const STYLE_DETAIL = {
   sheet: "a constructed stylesheet",
   "style-element": "a <style> element",
 } as const;
+
+// Vite's CSS_LANGS_RE, the files it bundles as a sheet:
+// https://github.com/vitejs/vite/blob/main/packages/vite/src/node/constants.ts
+const SHEET_FILE = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/;
+const SYSTEM_FILE = /^css\/system(?:\.css)?$/;
+
+/** Whether the module `spec` names is a sheet: a sheet's file or ui's css. */
+function isSheet(spec: string): boolean {
+  const file = spec.replace(/[?#][\s\S]*$/, "");
+  return SHEET_FILE.test(file) || isUiFile(file, /^css\//);
+}
+
+/** Whether `spec`, imported from `path`, is `entry` itself: a relative or
+ *  rooted specifier with no query, both paths from one root. */
+function isEntry(path: string, spec: string, entry: string | undefined): boolean {
+  if (entry === undefined || !/^\.{0,2}\//.test(spec)) {
+    return false;
+  }
+  const root = "file:///";
+  return new URL(spec, new URL(path, root)).href === new URL(entry, root).href;
+}
 
 const UI_TONES = new Set(["accent", "neutral", "danger", "warning", "success"]);
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -528,14 +555,68 @@ function declarations(body: string): [string, string][] | undefined {
 
 const ICON = /^url\(\s*(["']?)([^"')]*)\1\s*\)$/;
 
+/** A rule as a minifier keeps it: the prelude without whitespace or quotes,
+ *  each spelling below made one, then its nested rules' shapes or, for a
+ *  declaration, its property's name. */
+function shape({ prelude, body }: Block, keyframes = false): string {
+  const colon = prelude.indexOf(":");
+  if (body === undefined && !prelude.startsWith("@") && colon !== -1) {
+    return prelude.slice(0, colon).trim();
+  }
+  const head = prelude
+    .split(",")
+    .map((item) => {
+      const s = item.trim();
+      // A keyframe's from and to are 0% and 100%; a nested rule's leading
+      // `&` and a combinator is the relative form; a legacy pseudo-element
+      // takes one colon.
+      // https://www.w3.org/TR/css-animations-1/#typedef-keyframe-selector
+      // https://www.w3.org/TR/css-nesting-1/#syntax
+      // https://www.w3.org/TR/selectors-4/#pseudo-element-syntax
+      const offset = keyframes && s === "from" ? "0%" : keyframes && s === "to" ? "100%" : s;
+      return offset
+        .replace(/^&\s*(?=[>+~])|^&\s+/, "")
+        .replace(/::(before|after|first-line|first-letter)\b/g, ":$1")
+        .replace(/["'\s]/g, "");
+    })
+    .join(",");
+  if (body === undefined) {
+    return head;
+  }
+  const inner = blocks(body).map((b) => shape(b, /^@(?:-[a-z]+-)?keyframes\b/i.test(prelude)));
+  return `${head}{${inner.join("|")}}`;
+}
+
+/** `list` without a leading `@charset`, which is no rule: it names the
+ *  sheet's encoding. https://www.w3.org/TR/css-syntax-3/#charset-rule */
+const withoutCharset = (list: Block[]): Block[] =>
+  list[0]?.body === undefined && /^@charset\s/i.test(list[0]?.prelude ?? "") ? list.slice(1) : list;
+
 /** Reports every rule of an app's stylesheet beyond its seeds, its own tones
- *  and the glyphs it declares, and every `!important`. */
+ *  and the glyphs it declares, and every `!important`. With `o.system`, the
+ *  sheet is a built entry: it must start with the system stylesheet's rules,
+ *  which are compared by `shape` and skipped, and a glyph's file is read by
+ *  its name, hashed or not. */
 export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding[] {
   const glyphs = new Set(o.glyphs ?? []);
   const seeds = new Set(SEED_PROPERTIES);
   const out: Finding[] = [];
   const refuse = (where: string, detail: string) => out.push({ rule: "css", where, detail });
-  for (const { prelude, body } of blocks(css)) {
+  let list = withoutCharset(blocks(css));
+  if (o.system !== undefined) {
+    const system = withoutCharset(blocks(o.system));
+    const at = system.findIndex((b, i) => {
+      const got = list[i];
+      return got === undefined || shape(got) !== shape(b);
+    });
+    if (at !== -1) {
+      const where = list[at]?.prelude.replace(/\s+/g, " ") ?? "the sheet's end";
+      refuse(where, `rule ${String(at + 1)} is not the system stylesheet's`);
+      return out;
+    }
+    list = list.slice(system.length);
+  }
+  for (const { prelude, body } of list) {
     const where = prelude.replace(/\s+/g, " ");
     if (prelude.startsWith("@")) {
       const at = /^@[\w-]+/.exec(prelude)?.[0] ?? "@";
@@ -576,6 +657,11 @@ export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding
         const url = ICON.exec(value)?.[2];
         if (name !== "--cp-icon-image") {
           return `a glyph sets only --cp-icon-image, not ${name}`;
+        }
+        if (o.system !== undefined) {
+          return isGlyphFile(imageFile(value, "file:///") ?? "", glyph)
+            ? undefined
+            : `--cp-icon-image is not glyph "${glyph}"'s ${glyph}.svg`;
         }
         return url !== undefined && isUiFile(url, new RegExp(`^icons/svg/${glyph}\\.svg$`))
           ? undefined

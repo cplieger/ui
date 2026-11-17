@@ -1,7 +1,9 @@
 /** How a source writes a class, a style, a glyph or an element, reaches
- *  another window or uses a secure-context member; `value` is the class,
- *  property, glyph, element or member, `""` when there is none. */
+ *  another window, uses a secure-context member or imports a module;
+ *  `value` is the class, property, glyph, element, member or specifier, `""`
+ *  when there is none. */
 type Form =
+  | "import"
   | "class"
   | "icon"
   | "window"
@@ -2059,7 +2061,61 @@ function find(u: Unit): Found[] {
       access(values, name, key.at);
     }
   }
+  for (const k of specifiers(u)) {
+    const values = strings(u, { from: k, to: k + 1 });
+    if (values.length > 0) {
+      add(at(k), "import", values);
+    }
+  }
   return found;
+}
+
+/** The specifier token of each runtime import, re-export and `import()`
+ *  with a literal or constant specifier; `import type`, `export type` and
+ *  an `import()` type are erased by the compiler. */
+function specifiers(u: Unit): number[] {
+  const t = u.tokens;
+  const out: number[] = [];
+  // `X`, `* as X`, `{…}` and `type`, then `from` and the specifier.
+  const clause = (k: number): void => {
+    for (let j = k; j < t.length; j = skip(u, j)) {
+      const tk = t[j];
+      if (isWord(tk, "from") && t[j + 1]?.kind === "string") {
+        out.push(j + 1);
+        return;
+      }
+      if (tk?.kind !== "name" && !["*", ",", "{"].some((p) => isPunct(tk, p))) {
+        return;
+      }
+    }
+  };
+  for (let k = 0; k < t.length; k++) {
+    const next = t[k + 1];
+    if (isDot(t[k - 1]) || !(isWord(t[k], "import") || isWord(t[k], "export"))) {
+      continue;
+    }
+    if (isWord(t[k], "export")) {
+      if (isPunct(next, "*") || isPunct(next, "{")) {
+        clause(k + 1);
+      }
+    } else if (isPunct(next, "(")) {
+      const close = end(u, k + 1);
+      const member = isDot(t[close + 1]) && !isPunct(t[close + 3], "(");
+      const [arg] = slots(u, k + 1);
+      const first = arg?.from;
+      if (!isWord(t[k - 1], "typeof") && !member && first !== undefined && arg?.to === first + 1) {
+        out.push(first);
+      }
+    } else if (next?.kind === "string") {
+      out.push(k + 1);
+    } else if (
+      !isDot(next) &&
+      !(isWord(next, "type") && !isWord(t[k + 2], "from") && !isPunct(t[k + 2], ","))
+    ) {
+      clause(k + 1);
+    }
+  }
+  return out;
 }
 
 function lines(src: string, found: readonly Found[]): readonly Hit[] {

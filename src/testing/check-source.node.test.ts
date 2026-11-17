@@ -1402,6 +1402,13 @@ describe("checkSource, stylesheet imports", () => {
     ["a preprocessor's sheet", 'import "./own.scss";'],
     ["an import of the entry with a query", 'import own from "./app.css?inline";'],
     ["an import of another file beside the entry", 'import "./other.css";'],
+    ["a star re-export", 'export * from "./own.css";'],
+    ["a default import named type", 'import type from "./own.css";'],
+    ["a dynamic import of a constant", 'const s = "./lazy.css"; await import(s);'],
+    [
+      "an inline import of the system stylesheet",
+      'import s from "@cplieger/ui/css/system?inline";',
+    ],
   ];
   it.each(imported)("reports %s", (_, text) => {
     expect(
@@ -1420,6 +1427,11 @@ describe("checkSource, stylesheet imports", () => {
       'import data from "./data.json";\nimport { x } from "./x.js";',
     ],
     ["a string naming a sheet", A, 'const href = "./own.css";'],
+    ["a type-only import", A, 'import type { Card } from "./card.module.css";'],
+    ["a type-only re-export", A, 'export type { Card } from "./card.module.css";'],
+    ["an import type", A, 'type M = typeof import("./own.css");\nlet c: import("./a.css").C;'],
+    ["a dynamic import of an unknown name", A, "await import(name);"],
+    ["import.meta", A, 'const u = new URL("./own.css", import.meta.url);'],
   ];
   it.each(passed)("passes %s", (_, file, text) => {
     expect(checkSource(file, text, { stylesheet: "src/app.css" })).toEqual([]);
