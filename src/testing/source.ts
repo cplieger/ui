@@ -155,6 +155,10 @@ const OPERATOR_WORDS = new Set([
 const LINE_BREAK = /[\n\r\u2028\u2029]/;
 const IDENT_START = /[A-Za-z_$#\u0080-\uffff]/;
 const IDENT_PART = /[\w$\u0080-\uffff]/;
+// https://tc39.es/ecma262/#prod-IdentifierName: a name's `\u` escapes
+// spell its code points.
+const IDENT_ESCAPE = /\\u(?:\{([\da-fA-F]+)\}|([\da-fA-F]{4}))/y;
+const IDENT_ESCAPES = new RegExp(IDENT_ESCAPE.source, "g");
 const NUMBER = /(?:\d\w*(?:\.\d*)?|\.\d\w*)(?:[eE][+-]?\d+)?/y;
 const OPENS = new Set(["(", "[", "{"]);
 const CLOSES: ReadonlyMap<string, string> = new Map([
@@ -191,6 +195,10 @@ function lex(text: string, classic: boolean): Lexed {
       j++;
     }
     return j;
+  };
+  const escapeAt = (k: number): number => {
+    IDENT_ESCAPE.lastIndex = k;
+    return IDENT_ESCAPE.test(text) ? IDENT_ESCAPE.lastIndex - k : 0;
   };
   // `start` is the backtick, or the `}` that ends `t`'s current `${…}`.
   const template = (start: number, t?: Template): number => {
@@ -311,12 +319,19 @@ function lex(text: string, classic: boolean): Lexed {
       i = k;
       continue;
     }
-    if (IDENT_START.test(c)) {
-      let k = i + 1;
-      while (IDENT_PART.test(text[k] ?? "")) {
-        k++;
+    if (IDENT_START.test(c) || escapeAt(i) > 0) {
+      let k = i + (escapeAt(i) || 1);
+      for (;;) {
+        const step = IDENT_PART.test(text[k] ?? "") ? 1 : escapeAt(k);
+        if (step === 0) {
+          break;
+        }
+        k += step;
       }
-      const word = text.slice(i, k);
+      const word = text.slice(i, k).replace(IDENT_ESCAPES, (_, braced?: string, u4?: string) => {
+        const code = parseInt(braced ?? u4 ?? "", 16);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : "";
+      });
       regex = !isDot(tokens.at(-1)) && BEFORE_EXPRESSION.has(word);
       push({ kind: "name", text: word, at: i });
       i = k;
@@ -556,14 +571,16 @@ function kebab(key: string): string {
 }
 
 type Global = "window" | "document" | "navigator" | "crypto";
-type Plain = "style" | "style-map" | "class-list" | "dataset" | "sheet" | "registry" | "Object";
+type Plain =
+  "style" | "style-map" | "class-list" | "dataset" | "sheet" | "registry" | "Object" | "Reflect";
 
 /** What an expression can hold, as far as the checks read it; anything else
  *  is unknown and holds no value. An array's items are by position unless
  *  `exact` is false, when a spread of unknown length came before one; an
  *  object's members are by name, and `partial` when it may hold others.
- *  `member` is a guarded global's member, `bind` its `.bind`, whose call
- *  gives it back. */
+ *  A `method` is a function the checks read the calls of, read off
+ *  `receiver`; `via` is its `.call`, `.apply` or `.bind`, and `bound` the
+ *  arguments a `.bind` gave it. */
 type Value =
   | { readonly kind: "literal"; readonly literal: Literal }
   | {
@@ -577,9 +594,55 @@ type Value =
       readonly partial: boolean;
     }
   | { readonly kind: "global"; readonly global: Global }
-  | { readonly kind: "member" | "bind"; readonly global: Global; readonly member: string }
+  | {
+      readonly kind: "method";
+      readonly name: string;
+      readonly receiver: readonly Value[];
+      readonly via?: "call" | "apply" | "bind";
+      readonly bound: readonly Arg[];
+    }
   | { readonly kind: Plain };
 type Of<K extends Value["kind"]> = Extract<Value, { readonly kind: K }>;
+
+interface Arg {
+  readonly values: readonly Value[];
+  /** Its expression, when the call spells it. */
+  readonly range?: Range;
+}
+
+/** A call's arguments by position; `exact` is false after a spread of
+ *  unknown length. */
+interface Args {
+  readonly list: readonly Arg[];
+  readonly exact: boolean;
+}
+
+/** The functions whose calls the checks read. */
+const METHODS = new Set([
+  "add",
+  "replace",
+  "toggle",
+  "setAttribute",
+  "setAttributeNS",
+  "setProperty",
+  "removeProperty",
+  "set",
+  "append",
+  "insertRule",
+  "addRule",
+  "replaceSync",
+  "createElement",
+  "createElementNS",
+  "define",
+  "icon",
+  "el",
+  "assign",
+  "defineProperty",
+  "defineProperties",
+  "get",
+  "apply",
+  "open",
+]);
 
 const GLOBAL_NAMES: ReadonlyMap<string, Global> = new Map([
   ["window", "window"],
@@ -609,6 +672,24 @@ const itemsOf = (values: readonly Value[]): Value[] =>
 const globals = (values: readonly Value[]): Set<Global> =>
   new Set(values.flatMap((v) => (v.kind === "global" ? [v.global] : [])));
 
+/** The methods in `values`, one per name and `via`, so one call is read
+ *  once: their receivers joined, the first one's bound arguments kept. */
+function methodsOf(values: readonly Value[]): Of<"method">[] {
+  const out = new Map<string, Of<"method">>();
+  for (const v of values) {
+    if (v.kind !== "method") {
+      continue;
+    }
+    const key = `${v.name} ${v.via ?? ""}`;
+    const known = out.get(key);
+    out.set(
+      key,
+      known === undefined ? v : { ...known, receiver: [...known.receiver, ...v.receiver] },
+    );
+  }
+  return [...out.values()];
+}
+
 /** What `name` read off each of `values` can hold. A member named
  *  `navigator` or `crypto` is that global whatever holds it, since every
  *  such object is guarded; a `style` is a declaration on anything but a
@@ -622,6 +703,9 @@ function member(values: readonly Value[], name: string): Value[] {
   const plain = PLAIN_MEMBERS.get(name);
   if (plain !== undefined && !(plain === "style" && has(values, "dataset"))) {
     out.push({ kind: plain });
+  }
+  if (METHODS.has(name)) {
+    out.push({ kind: "method", name, receiver: values, bound: [] });
   }
   for (const v of values) {
     if (v.kind === "object") {
@@ -639,13 +723,13 @@ function member(values: readonly Value[], name: string): Value[] {
         out.push({ kind: "global", global: g });
       } else if (g === undefined && v.global === "window" && name === "customElements") {
         out.push({ kind: "registry" });
-      } else if (g === undefined) {
-        out.push({ kind: "member", global: v.global, member: name });
       }
-    } else if (v.kind === "member" && (name === "call" || name === "apply")) {
-      out.push(v);
-    } else if (v.kind === "member" && name === "bind") {
-      out.push({ kind: "bind", global: v.global, member: v.member });
+    } else if (
+      v.kind === "method" &&
+      v.via === undefined &&
+      (name === "call" || name === "apply" || name === "bind")
+    ) {
+      out.push({ ...v, via: name });
     }
   }
   return out;
@@ -1184,18 +1268,62 @@ function evaluate(u: Unit, { from, to }: Range): Value[] {
   return c?.end === to ? [...c.values] : [];
 }
 
-/** Each string the expression in `range` can be. */
-function strings(u: Unit, range: Range): string[] {
-  return literalsOf(evaluate(u, range))
+/** Each string `values` can be. */
+const textOf = (values: readonly Value[]): string[] =>
+  literalsOf(values)
     .filter((l) => l.holes.length === 0)
     .map(valueOf);
+
+/** Each string the expression in `range` can be. */
+const strings = (u: Unit, range: Range): string[] => textOf(evaluate(u, range));
+
+/** The arguments a spread of `values` passes. */
+function spreadOf(values: readonly Value[]): Args {
+  const [only] = values;
+  return values.length === 1 && only?.kind === "array" && only.exact
+    ? { list: only.items.map((v) => ({ values: v })), exact: true }
+    : { list: [{ values: itemsOf(values) }], exact: false };
 }
 
+function argsOf(u: Unit, ranges: readonly Range[]): Args {
+  const list: Arg[] = [];
+  let exact = true;
+  for (const range of ranges) {
+    if (!isPunct(u.tokens[range.from], "...")) {
+      list.push({ values: evaluate(u, range), range });
+      continue;
+    }
+    const spread = spreadOf(evaluate(u, { from: range.from + 1, to: range.to }));
+    list.push(...spread.list);
+    exact &&= spread.exact;
+  }
+  return { list, exact };
+}
+
+/** The function a `.bind` call of `m` with `args` returns. */
+function bound(m: Of<"method">, args: Args): Of<"method"> {
+  const [self, ...rest] = args.list;
+  return {
+    kind: "method",
+    name: m.name,
+    receiver: [...m.receiver, ...(self?.values ?? [])],
+    bound: [...m.bound, ...rest],
+  };
+}
+
+/** What the name at `k` holds. `el` and `icon` are also the library's
+ *  functions however they are bound, as an import or a parameter holds
+ *  nothing known. */
 function named(u: Unit, k: number): readonly Value[] {
   const name = u.tokens[k]?.text ?? "";
   const b = lookup(u, name, k);
+  const own: Value[] =
+    name === "el" || name === "icon" ? [{ kind: "method", name, receiver: [], bound: [] }] : [];
   if (b !== undefined) {
-    return valuesOf(u, b);
+    return [...valuesOf(u, b), ...own];
+  }
+  if (own.length > 0) {
+    return own;
   }
   const g = GLOBAL_NAMES.get(name);
   if (g !== undefined) {
@@ -1204,7 +1332,7 @@ function named(u: Unit, k: number): readonly Value[] {
   if (name === "customElements") {
     return [{ kind: "registry" }];
   }
-  return name === "Object" ? [{ kind: "Object" }] : [];
+  return name === "Object" || name === "Reflect" ? [{ kind: name }] : [];
 }
 
 function construct(u: Unit, k: number): { values: readonly Value[]; end: number } {
@@ -1365,9 +1493,10 @@ function chain(u: Unit, start: number): Chain | undefined {
         names === undefined ? anyMember(receiver) : names.flatMap((n) => member(receiver, n));
       k = skip(u, k);
     } else if (isPunct(tk, "(")) {
-      steps.push({ at: k, receiver, args: list(u, k) });
+      const args = list(u, k);
+      steps.push({ at: k, receiver, args });
       values = receiver.flatMap((v): Value[] =>
-        v.kind === "bind" ? [{ kind: "member", global: v.global, member: v.member }] : [],
+        v.kind === "method" && v.via === "bind" ? [bound(v, argsOf(u, args))] : [],
       );
       k = skip(u, k);
     } else if (tk.part === "whole" || tk.part === "head") {
@@ -1785,7 +1914,7 @@ function find(u: Unit): Found[] {
   }
   const nameValues =
     (form: "class" | "icon") =>
-    (k: number, values: readonly Value[], tag?: string): void => {
+    (k: number, values: readonly Value[] = [], tag?: string): void => {
       const list = new Set(literalsOf(values).flatMap((l) => names(u, l)));
       if (list.size > 0) {
         add(at(k), form, [...list], tag);
@@ -1793,18 +1922,6 @@ function find(u: Unit): Found[] {
     };
   const classValues = nameValues("class");
   const iconValues = nameValues("icon");
-  const nameWrite =
-    (form: "class" | "icon") =>
-    (k: number, r: Range | undefined, tag?: string): void => {
-      if (r === undefined) {
-        return;
-      }
-      const spread = isPunct(t[r.from], "...");
-      const values = evaluate(u, spread ? { from: r.from + 1, to: r.to } : r);
-      nameValues(form)(k, spread ? itemsOf(values) : values, tag);
-    };
-  const classWrite = nameWrite("class");
-  const iconWrite = nameWrite("icon");
   const access = (receiver: readonly Value[], name: string, k: number): void => {
     for (const g of globals(receiver)) {
       if (g === "window" && WINDOW_MEMBERS.has(name)) {
@@ -1837,45 +1954,94 @@ function find(u: Unit): Found[] {
     }
     return false;
   };
-  const assign = (k: number, args: readonly Range[]): void => {
-    const [targetRange, ...props] = args;
-    if (targetRange === undefined) {
+  // A `[[Set]]` of `names` on `receiver`, as `=`, `Object.assign` and
+  // `Reflect.set` write.
+  const write = (
+    receiver: readonly Value[],
+    names: readonly string[],
+    op: string,
+    rhs: () => readonly Value[],
+    k: number,
+  ): void => {
+    const set = REBIND.has(op);
+    const dataset = has(receiver, "dataset");
+    if (names.length === 0 && has(receiver, "style")) {
+      add(at(k), "property");
+    }
+    for (const name of names) {
+      if (name === "className" && (set || op === "+=") && !dataset) {
+        classValues(k, rhs());
+      } else if (
+        set &&
+        // `classList` forwards a write to `value` (DOM, [PutForwards=value]).
+        ((name === "value" && has(receiver, "class-list")) || name === "classList")
+      ) {
+        classValues(k, rhs());
+      } else if (name === "cpIcon" && set && dataset) {
+        iconValues(k, rhs());
+      } else if (
+        name === "cssText" ||
+        // `style` forwards a write to `cssText` (CSSOM, [PutForwards=cssText]).
+        (name === "style" && (set || op === "+=") && !dataset)
+      ) {
+        add(at(k), "css-text");
+      } else if (has(receiver, "style")) {
+        add(at(k), "property", [kebab(name)]);
+      }
+    }
+  };
+  const assign = (k: number, { list }: Args): void => {
+    const [into, ...props] = list;
+    if (into === undefined) {
       return;
     }
-    const into = evaluate(u, targetRange);
-    const style = has(into, "style");
-    const dataset = has(into, "dataset");
     for (const p of props) {
-      const objects = objectsOf(evaluate(u, p));
-      if (style && (objects.length === 0 || objects.some((o) => o.partial))) {
-        add(at(k), "property");
+      const objects = objectsOf(p.values);
+      if (objects.length === 0 || objects.some((o) => o.partial)) {
+        write(into.values, [], "=", () => [], k);
       }
       for (const [key, values] of objects.flatMap((o) => [...o.members])) {
-        if (style && key === "cssText") {
-          add(at(k), "css-text");
-        } else if (style) {
-          add(at(k), "property", [kebab(key)]);
-        } else if (dataset) {
-          if (key === "cpIcon") {
-            iconValues(k, values);
-          }
-        } else if (key === "className") {
-          classValues(k, values);
-        } else if (key === "style") {
-          add(at(k), "css-text");
+        write(into.values, [key], "=", () => values, k);
+      }
+    }
+  };
+  // A definition runs no setter but a named property setter's, of which
+  // only a dataset's is read (WebIDL, legacy platform object
+  // [[DefineOwnProperty]]: https://webidl.spec.whatwg.org/#legacy-platform-object-defineownproperty).
+  const define = (k: number, into: readonly Value[], key: string, desc: readonly Value[]) => {
+    const data = objectsOf(desc).filter((o) => o.members.has("value"));
+    if (has(into, "dataset") && data.length > 0) {
+      write(into, [key], "=", () => data.flatMap((o) => o.members.get("value") ?? []), k);
+    }
+  };
+  const el = (k: number, { list: [element, attrs] }: Args): void => {
+    const tag = element === undefined ? undefined : textOf(element.values)[0];
+    for (const o of objectsOf(attrs?.values ?? [])) {
+      for (const [key, values] of o.members) {
+        // Every key but `className` and a few properties goes to
+        // `setAttribute`, which lowercases it (DOM, setAttribute step 2).
+        const name = key === "className" ? "class" : key.toLowerCase();
+        if (name === "class") {
+          classValues(k, values, tag);
+        } else if (name === "data-cp-icon") {
+          iconValues(k, values);
+        } else if (name === "style") {
+          add(at(k), "key-style");
         }
       }
     }
   };
-  const call = (receiver: readonly Value[], name: string, args: readonly Range[], k: number) => {
-    const [first, second] = args;
+  const call = (receiver: readonly Value[], name: string, args: Args, k: number): void => {
+    const { list } = args;
+    const [first, second, third] = list;
+    const reflect = has(receiver, "Reflect");
     switch (name) {
       case "add":
       case "replace":
       case "toggle":
         if (has(receiver, "class-list")) {
-          for (const arg of name === "toggle" ? args.slice(0, 1) : args) {
-            classWrite(k, arg);
+          for (const arg of name === "toggle" ? list.slice(0, 1) : list) {
+            classValues(k, arg.values);
           }
         }
         if (name === "replace" && has(receiver, "sheet")) {
@@ -1884,16 +2050,14 @@ function find(u: Unit): Found[] {
         break;
       case "setAttribute":
       case "setAttributeNS": {
-        const [attr, value] = name === "setAttribute" ? args : args.slice(1);
+        const [attr, value] = name === "setAttribute" ? list : list.slice(1);
         // An HTML element lowercases the name (DOM, setAttribute step 2).
-        const attrs = new Set(
-          attr === undefined ? [] : strings(u, attr).map((s) => s.toLowerCase()),
-        );
+        const attrs = new Set(textOf(attr?.values ?? []).map((s) => s.toLowerCase()));
         if (attrs.has("class")) {
-          classWrite(k, value);
+          classValues(k, value?.values);
         }
         if (attrs.has("data-cp-icon")) {
-          iconWrite(k, value);
+          iconValues(k, value?.values);
         }
         if (attrs.has("style")) {
           add(at(k), "attribute-style");
@@ -1907,14 +2071,27 @@ function find(u: Unit): Found[] {
         }
         if (first === undefined) {
           add(at(k), "property");
-        } else if (!(name === "setProperty" && second !== undefined && copies(first, second))) {
-          add(at(k), "property", strings(u, first));
+        } else if (!(
+          name === "setProperty" &&
+          first.range !== undefined &&
+          second?.range !== undefined &&
+          copies(first.range, second.range)
+        )) {
+          add(at(k), "property", textOf(first.values));
         }
         break;
       case "set":
       case "append":
         if (has(receiver, "style-map")) {
-          add(at(k), "property", first === undefined ? [] : strings(u, first));
+          add(at(k), "property", textOf(first?.values ?? []));
+        }
+        if (name === "set" && reflect && first !== undefined) {
+          write(first.values, textOf(second?.values ?? []), "=", () => third?.values ?? [], k);
+        }
+        break;
+      case "get":
+        for (const key of reflect && first !== undefined ? textOf(second?.values ?? []) : []) {
+          access(first?.values ?? [], key, k);
         }
         break;
       case "insertRule":
@@ -1925,72 +2102,82 @@ function find(u: Unit): Found[] {
       case "createElement":
       case "createElementNS": {
         const element = name === "createElement" ? first : second;
-        if (element !== undefined && strings(u, element).some((s) => s.toLowerCase() === "style")) {
+        if (textOf(element?.values ?? []).some((s) => s.toLowerCase() === "style")) {
           add(at(k), "style-element");
         }
         break;
       }
       case "define":
         if (has(receiver, "registry")) {
-          add(at(k), "element", first === undefined ? [] : strings(u, first));
+          add(at(k), "element", textOf(first?.values ?? []));
         }
         break;
       case "icon":
-        iconWrite(k, first);
+        iconValues(k, first?.values);
+        break;
+      case "el":
+        el(k, args);
         break;
       case "assign":
         if (has(receiver, "Object")) {
           assign(k, args);
         }
         break;
-    }
-  };
-  const write = (
-    receiver: readonly Value[],
-    names: readonly string[],
-    op: string,
-    rhs: Range,
-    k: number,
-  ): void => {
-    const set = REBIND.has(op);
-    if (names.length === 0 && has(receiver, "style")) {
-      add(at(k), "property");
-    }
-    for (const name of names) {
-      if (name === "className" && (set || op === "+=")) {
-        classWrite(k, rhs);
-      } else if (name === "value" && set && has(receiver, "class-list")) {
-        classWrite(k, rhs);
-      } else if (name === "cpIcon" && set && has(receiver, "dataset")) {
-        iconWrite(k, rhs);
-      } else if (
-        name === "cssText" ||
-        // `style` forwards a write to `cssText` (CSSOM, [PutForwards=cssText]).
-        (name === "style" && (set || op === "+=") && !has(receiver, "dataset"))
-      ) {
-        add(at(k), "css-text");
-      } else if (has(receiver, "style")) {
-        add(at(k), "property", [kebab(name)]);
+      case "defineProperty":
+        if ((reflect || has(receiver, "Object")) && first !== undefined) {
+          for (const key of textOf(second?.values ?? [])) {
+            define(k, first.values, key, third?.values ?? []);
+          }
+        }
+        break;
+      case "defineProperties":
+        if (has(receiver, "Object") && first !== undefined) {
+          for (const [key, desc] of objectsOf(second?.values ?? []).flatMap((o) => [
+            ...o.members,
+          ])) {
+            define(k, first.values, key, desc);
+          }
+        }
+        break;
+      case "apply":
+        if (reflect) {
+          const self = second?.values ?? [];
+          const passed = third === undefined ? { list: [], exact: false } : spreadOf(third.values);
+          for (const m of methodsOf(first?.values ?? [])) {
+            invoke({ ...m, receiver: [...m.receiver, ...self] }, passed, k);
+          }
+        }
+        break;
+      case "open": {
+        const g = globals(receiver);
+        if (g.has("window")) {
+          add(at(k), "window", ["window.open"]);
+        }
+        // Only the three-argument form opens a window; the others open the
+        // document for writing (HTML, document.open()).
+        if (g.has("document") && (!args.exact || list.length >= 3)) {
+          add(at(k), "window", ["document.open"]);
+        }
+        break;
       }
     }
   };
-  const el = (k: number, args: readonly Range[]): void => {
-    const [element, attrs] = args;
-    if (attrs === undefined) {
+  // A call of `m` with `args`, through its `.call` or `.apply`.
+  const invoke = (m: Of<"method">, args: Args, k: number): void => {
+    if (m.via === "bind") {
       return;
     }
-    const tag = element === undefined ? undefined : strings(u, element)[0];
-    for (const o of objectsOf(evaluate(u, attrs))) {
-      for (const [key, values] of o.members) {
-        if (key === "class" || key === "className") {
-          classValues(k, values, tag);
-        } else if (key === "data-cp-icon") {
-          iconValues(k, values);
-        } else if (key === "style") {
-          add(at(k), "key-style");
-        }
-      }
-    }
+    const [self, second] = args.list;
+    const receiver = m.via === undefined ? m.receiver : [...m.receiver, ...(self?.values ?? [])];
+    const own =
+      m.via === undefined
+        ? args
+        : m.via === "call"
+          ? { list: args.list.slice(1), exact: args.exact }
+          : second === undefined
+            ? { list: [], exact: args.exact }
+            : spreadOf(second.values);
+    call(receiver, m.name, { list: [...m.bound, ...own.list], exact: own.exact }, k);
   };
   // A property or member name: `{ k: v }`, `{ a; k?: T }`.
   const isKey = (k: number): boolean => {
@@ -2017,42 +2204,21 @@ function find(u: Unit): Found[] {
       add(at(c.start), isWord(first, "frameElement") ? "window" : "secure", [first?.text ?? ""]);
     }
     c.steps.forEach((s, i) => {
-      const following = c.steps[i + 1]?.args;
       for (const name of s.names ?? []) {
         access(s.receiver, name, s.at);
-        if (following !== undefined) {
-          call(s.receiver, name, following, s.at);
-        }
       }
-      if (s.args === undefined) {
-        return;
-      }
-      for (const v of s.receiver) {
-        if (
-          v.kind === "member" &&
-          v.member === "open" &&
-          (v.global === "window" || v.global === "document")
-        ) {
-          add(at(c.steps[i - 1]?.at ?? c.start), "window", [`${v.global}.open`]);
+      if (s.args !== undefined) {
+        const args = argsOf(u, s.args);
+        for (const m of methodsOf(s.receiver)) {
+          invoke(m, args, c.steps[i - 1]?.at ?? c.start);
         }
       }
     });
-    const head = c.steps[0]?.args;
-    if (head !== undefined && isWord(first, "el")) {
-      el(c.start, head);
-    } else if (head !== undefined && isWord(first, "icon")) {
-      iconWrite(c.start, head[0]);
-    }
     const last = c.steps.at(-1);
     const op = t[c.end];
     if (last?.names !== undefined && op?.kind === "punct" && ASSIGN.has(op.text)) {
-      write(
-        last.receiver,
-        last.names,
-        op.text,
-        { from: c.end + 1, to: exprEnd(u, c.end + 1) },
-        last.at,
-      );
+      const rhs = { from: c.end + 1, to: exprEnd(u, c.end + 1) };
+      write(last.receiver, last.names, op.text, () => evaluate(u, rhs), last.at);
     }
   }
   for (const key of u.keys) {

@@ -233,7 +233,7 @@ describe("checkSource, other windows", () => {
     ["an optional window?.opener", "window?.opener?.focus();"],
     ["a bare frameElement", "const f = frameElement;"],
     ["window.open", 'window.open("/help", "_blank");'],
-    ["document.open", "document.open();"],
+    ["document.open", 'document.open("/help", "_blank", "");'],
   ];
   it.each(forms)("reports %s", (_, text) => {
     expect(rules(text)).toEqual([`window ${PATH}:1`]);
@@ -509,12 +509,12 @@ describe("checkSource, other-window spellings", () => {
   const rows: Row[] = [
     ["a window index", PATH, 'window["parent"].postMessage(m, o);', [`window ${PATH}:1`]],
     ["a globalThis index", PATH, 'globalThis["top"].focus();', [`window ${PATH}:1`]],
-    ["a document open index", PATH, 'document["open"]();', [`window ${PATH}:1`]],
+    ["a document open index", PATH, 'document["open"](u, "n", "");', [`window ${PATH}:1`]],
     ["a window open index", PATH, 'window["open"]("/help");', [`window ${PATH}:1`]],
     ["window.window", PATH, "window.window.parent.focus();", [`window ${PATH}:1`]],
     ["self.globalThis", PATH, "self.globalThis.top.focus();", [`window ${PATH}:1`]],
     ["document.defaultView", PATH, "document.defaultView.opener.focus();", [`window ${PATH}:1`]],
-    ["window.document.open", PATH, "window.document.open();", [`window ${PATH}:1`]],
+    ["window.document.open", PATH, 'window.document.open(u, "n", "");', [`window ${PATH}:1`]],
     ["a destructured parent", PATH, "const { parent } = window;", [`window ${PATH}:1`]],
     [
       "a renamed destructured opener",
@@ -641,7 +641,12 @@ describe("checkSource, aliases of the window", () => {
     ["a ?? branch", A, "const w = frame ?? window;\nw.top.focus();", ["window src/a.ts:2"]],
     ["a || branch", A, "const w = frame || window;\nw.top.focus();", ["window src/a.ts:2"]],
     ["a later assignment", A, "let w;\nw = window;\nw.parent.focus();", ["window src/a.ts:3"]],
-    ["a cast of document", A, "const d = document as Document;\nd.open();", ["window src/a.ts:2"]],
+    [
+      "a cast of document",
+      A,
+      'const d = document as Document;\nd.open(u, "n", "");',
+      ["window src/a.ts:2"],
+    ],
     ["an alias of window.open", A, "const o = window.open;\no(url);", ["window src/a.ts:2"]],
     ["window.open.call", A, "window.open.call(window, url);", ["window src/a.ts:1"]],
     ["window.open.apply", A, "window.open.apply(window, [url]);", ["window src/a.ts:1"]],
@@ -652,7 +657,7 @@ describe("checkSource, aliases of the window", () => {
       "const o = window.open.bind(window);\no(url);",
       ["window src/a.ts:2"],
     ],
-    ["document.open.call", A, "document.open.call(document);", ["window src/a.ts:1"]],
+    ["document.open.call", A, 'document.open.call(document, u, "n", "");', ["window src/a.ts:1"]],
     ["a test for open that calls nothing", A, "if (window.open) {}", []],
     ["an assignment to window.open", A, "window.open = f;", []],
     ["a cast alias's own member", A, "const w = window as Window;\nconst h = w.innerHeight;", []],
@@ -1348,22 +1353,22 @@ describe("checkSource, method and key spellings", () => {
     ],
     ["Reflect.get of the parent", A, 'Reflect.get(window, "parent");', ["window src/a.ts:1"]],
     [
-      "Reflect.defineProperty of className",
+      "Reflect.defineProperty of className, which shadows the setter",
       A,
       'Reflect.defineProperty(n, "className", { value: "app-x" });',
-      ["class src/a.ts:1"],
+      [],
     ],
     [
-      "Object.defineProperty of className",
+      "Object.defineProperty of className, which shadows the setter",
       A,
       'Object.defineProperty(n, "className", { value: "app-x" });',
-      ["class src/a.ts:1"],
+      [],
     ],
     [
-      "Object.defineProperties of className",
+      "Object.defineProperties of className, which shadows the setter",
       A,
       'Object.defineProperties(n, { className: { value: "app-x" } });',
-      ["class src/a.ts:1"],
+      [],
     ],
     [
       "setAttribute through call",
@@ -1459,9 +1464,21 @@ describe("checkSource, method and key spellings", () => {
     ["Reflect.set of another attribute", A, 'Reflect.set(n, "title", "app-x");', []],
     ["Reflect.get of the window's name", A, 'Reflect.get(window, "name");', []],
     [
+      "Reflect.defineProperty on a dataset",
+      A,
+      'Reflect.defineProperty(n.dataset, "cpIcon", { value: "nope" });',
+      ["icon src/a.ts:1"],
+    ],
+    [
+      "Object.defineProperties on a dataset",
+      A,
+      'Object.defineProperties(n.dataset, { cpIcon: { value: "nope" } });',
+      ["icon src/a.ts:1"],
+    ],
+    [
       "a getter Reflect.defineProperty sets",
       A,
-      'Reflect.defineProperty(n, "className", { get: f });',
+      'Reflect.defineProperty(n.dataset, "cpIcon", { get: f });',
       [],
     ],
     [
