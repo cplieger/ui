@@ -256,6 +256,296 @@ describe("checkSource, other windows", () => {
   });
 });
 
+// Each row: what it spells, the file, its text, and the `rule path:line` findings.
+type Row = [string, string, string, string[]];
+const spelled = (file: string, text: string) =>
+  checkSource(file, text).map((f) => `${f.rule} ${f.where}`);
+const HTML = "index.html";
+
+describe("checkSource, class spellings", () => {
+  const rows: Row[] = [
+    ["an upper-case CLASS= on a page", HTML, '<p CLASS="app-card">', ["class index.html:1"]],
+    [
+      "a mixed-case Class= in a template",
+      PATH,
+      "const t = `<p Class=app-card>`;",
+      [`class ${PATH}:1`],
+    ],
+    ["a className index", PATH, 'n["className"] = "app-card";', [`class ${PATH}:1`]],
+    ["a classList index", PATH, 'n["classList"].add("app-card");', [`class ${PATH}:1`]],
+    ["a classList method index", PATH, 'n.classList["add"]("app-card");', [`class ${PATH}:1`]],
+    [
+      "a ?: branch of className",
+      PATH,
+      'n.className = on ? "cp-stack" : "app-card";',
+      [`class ${PATH}:1`],
+    ],
+    ["a ?? branch of className", PATH, 'n.className = name ?? "app-card";', [`class ${PATH}:1`]],
+    ["a || branch of className", PATH, 'n.className = name || "app-card";', [`class ${PATH}:1`]],
+    [
+      "a ?: branch in classList.add",
+      PATH,
+      'n.classList.add(on ? "app-card" : "cp-stack");',
+      [`class ${PATH}:1`],
+    ],
+    [
+      "a ?: branch in setAttribute",
+      PATH,
+      'n.setAttribute("class", on ? "app-card" : "");',
+      [`class ${PATH}:1`],
+    ],
+    [
+      "a ?: branch in an el() key",
+      PATH,
+      'el("p", { class: on ? "cp-stack" : "app-card" });',
+      [`class ${PATH}:1`],
+    ],
+    [
+      "a ?: branch in a template's class",
+      PATH,
+      'const t = `<p class="${on ? "app-card" : "cp-stack"}">`;',
+      [`class ${PATH}:1`],
+    ],
+    [
+      "setAttributeNS class",
+      PATH,
+      'n.setAttributeNS(null, "class", "app-card");',
+      [`class ${PATH}:1`],
+    ],
+    [
+      "a className after a postfix ++ and a division",
+      PATH,
+      'a++ / 2; n.className = "app-x";',
+      [`class ${PATH}:1`],
+    ],
+    [
+      "a className after a postfix -- and a division",
+      PATH,
+      'a-- / 2; n.className = "app-x";',
+      [`class ${PATH}:1`],
+    ],
+    [
+      "markup in a text/html script",
+      HTML,
+      '<script type="text/html"><p class="app-card"></p></script>',
+      ["class index.html:1"],
+    ],
+    [
+      "a classic script",
+      HTML,
+      '<script type="text/javascript">n.className = "app-card";</script>',
+      ["class index.html:1"],
+    ],
+    [
+      "an on* attribute's script",
+      HTML,
+      "<button onclick=\"this.className='app-x'\">",
+      ["class index.html:1"],
+    ],
+    [
+      "a code language class on a div in a page",
+      HTML,
+      '<div class="language-go">',
+      ["class index.html:1"],
+    ],
+    [
+      "a code language class on a div in a template",
+      PATH,
+      'const t = `<div class="language-go">`;',
+      [`class ${PATH}:1`],
+    ],
+    ["a concatenated class, left unread", PATH, 'n.className = "cp-" + kind;', []],
+    ["two system branches", PATH, 'n.className = on ? "cp-stack" : "cp-cluster";', []],
+    ["a code language class on code", HTML, '<pre><code class="language-go">x</code></pre>', []],
+    ["class= inside another attribute's value", HTML, '<p title="class=app-x">', []],
+    [
+      "class= inside a template's attribute value",
+      PATH,
+      "const t = `<p title='a class=app-x'>`;",
+      [],
+    ],
+    ["a src script's body", HTML, '<script src="./a.js">n.className = "app-card";</script>', []],
+    [
+      "a JSON script",
+      HTML,
+      '<script type="application/json">{"a": "<p class=\\"app-card\\">"}</script>',
+      [],
+    ],
+    [
+      "an import map",
+      HTML,
+      '<script type="importmap">{"imports": {"<p class=app-x>": "./a.js"}}</script>',
+      [],
+    ],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, style spellings", () => {
+  const rows: Row[] = [
+    ["an upper-case STYLE= on a page", HTML, '<p STYLE="color: red">', ["style index.html:1"]],
+    [
+      "a mixed-case Style= in a template",
+      PATH,
+      'const t = `<p Style="color: red">`;',
+      [`style ${PATH}:1`],
+    ],
+    ["a style index assignment", PATH, 'el["style"] = s;', [`style ${PATH}:1`]],
+    [
+      "a cssText index through a style index",
+      PATH,
+      'n["style"]["cssText"] = s;',
+      [`style ${PATH}:1`],
+    ],
+    [
+      "a setProperty through a style index",
+      PATH,
+      'n["style"].setProperty("color", "red");',
+      [`style ${PATH}:1`],
+    ],
+    ["a setProperty index", PATH, 'n.style["setProperty"]("color", "red");', [`style ${PATH}:1`]],
+    ["a standard property index", PATH, 'n["style"]["color"] = "red";', [`style ${PATH}:1`]],
+    [
+      "setAttributeNS style",
+      PATH,
+      'n.setAttributeNS(null, "style", "color: red");',
+      [`style ${PATH}:1`],
+    ],
+    [
+      "a ?: branch of setAttribute's name",
+      PATH,
+      'n.setAttribute(on ? "style" : "title", v);',
+      [`style ${PATH}:1`],
+    ],
+    ["addRule", PATH, 'sheet.addRule(".a", "color: red");', [`style ${PATH}:1`]],
+    ["an addRule index", PATH, 'sheet["addRule"](".a", "color: red");', [`style ${PATH}:1`]],
+    ["an insertRule index", PATH, 'sheet["insertRule"](".a { color: red }");', [`style ${PATH}:1`]],
+    [
+      "a ?: branch outside the list",
+      PATH,
+      'n.style.setProperty(on ? "--cp-track-at" : "color", v);',
+      [`style ${PATH}:1`],
+    ],
+    [
+      "an on* attribute's script",
+      HTML,
+      "<button onclick=\"this.style.cssText='color: red'\">",
+      ["style index.html:1"],
+    ],
+    [
+      "a style element in a text/html script",
+      HTML,
+      '<script type="text/html"><style>p {}</style></script>',
+      ["style index.html:1"],
+    ],
+    [
+      "two listed branches",
+      PATH,
+      'n.style.setProperty(on ? "--cp-track-at" : "--cp-sticky-top", v);',
+      [],
+    ],
+    ["a ?? branch that is listed", PATH, 'n.style.setProperty(name ?? "--cp-list-h", v);', []],
+    ["style= inside another attribute's value", HTML, '<p title="style=color:red">', []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, icon spellings", () => {
+  const rows: Row[] = [
+    [
+      "an upper-case DATA-CP-ICON= on a page",
+      HTML,
+      '<span DATA-CP-ICON="app-star">',
+      ["icon index.html:1"],
+    ],
+    [
+      "a mixed-case Data-Cp-Icon= in a template",
+      PATH,
+      'const t = `<span Data-Cp-Icon="app-star">`;',
+      [`icon ${PATH}:1`],
+    ],
+    ["a dataset index", PATH, 'n["dataset"].cpIcon = "app-star";', [`icon ${PATH}:1`]],
+    [
+      "a ?: branch in icon()",
+      PATH,
+      'row.append(icon(on ? "zap" : "app-star"));',
+      [`icon ${PATH}:1`],
+    ],
+    [
+      "a ?? branch in setAttribute",
+      PATH,
+      'n.setAttribute("data-cp-icon", name ?? "app-star");',
+      [`icon ${PATH}:1`],
+    ],
+    [
+      "a || branch of a dataset write",
+      PATH,
+      'n.dataset.cpIcon = name || "app-star";',
+      [`icon ${PATH}:1`],
+    ],
+    [
+      "a ?: branch in a template's data-cp-icon",
+      PATH,
+      'const t = `<span data-cp-icon="${on ? "zap" : "app-star"}">`;',
+      [`icon ${PATH}:1`],
+    ],
+    [
+      "setAttributeNS data-cp-icon",
+      PATH,
+      'n.setAttributeNS(null, "data-cp-icon", "app-star");',
+      [`icon ${PATH}:1`],
+    ],
+    ["two shipped branches", PATH, 'row.append(icon(on ? "zap" : "refresh-cw"));', []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, other-window spellings", () => {
+  const rows: Row[] = [
+    ["a window index", PATH, 'window["parent"].postMessage(m, o);', [`window ${PATH}:1`]],
+    ["a globalThis index", PATH, 'globalThis["top"].focus();', [`window ${PATH}:1`]],
+    ["a document open index", PATH, 'document["open"]();', [`window ${PATH}:1`]],
+    ["a window open index", PATH, 'window["open"]("/help");', [`window ${PATH}:1`]],
+    ["window.window", PATH, "window.window.parent.focus();", [`window ${PATH}:1`]],
+    ["self.globalThis", PATH, "self.globalThis.top.focus();", [`window ${PATH}:1`]],
+    ["document.defaultView", PATH, "document.defaultView.opener.focus();", [`window ${PATH}:1`]],
+    ["window.document.open", PATH, "window.document.open();", [`window ${PATH}:1`]],
+    ["a destructured parent", PATH, "const { parent } = window;", [`window ${PATH}:1`]],
+    [
+      "a renamed destructured opener",
+      PATH,
+      "const { opener: o } = globalThis;",
+      [`window ${PATH}:1`],
+    ],
+    ["an alias of window", PATH, "const w = window;\nw.parent.focus();", [`window ${PATH}:2`]],
+    [
+      "an alias of document.defaultView",
+      PATH,
+      "const v = document.defaultView;\nv.top.focus();",
+      [`window ${PATH}:2`],
+    ],
+    [
+      "an on* attribute's script",
+      HTML,
+      '<button onclick="window.parent.x()">',
+      ["window index.html:1"],
+    ],
+    ["a destructured width", PATH, "const { innerWidth } = window;", []],
+    ["an alias's own member", PATH, "const w = window;\nconst h = w.innerHeight;", []],
+    ["a dialog's open index", PATH, 'dialog["open"] = true;', []],
+    ["another object's window", PATH, "frame.window.parent.focus();", []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
 describe("checkSource, elements", () => {
   it("reports an element the app defines", () => {
     expect(rules('customElements.define("app-card", Card);')).toEqual([`element ${PATH}:1`]);

@@ -56,6 +56,84 @@ describe("styleWrites", () => {
   });
 });
 
+describe("styleWrites, spellings", () => {
+  const rows: [string, string, string[]][] = [
+    ["an upper-case STYLE= in a template", 'const t = `<p STYLE="color: red">`;', ["src/a.ts:1"]],
+    ["a style index assignment", 'n["style"] = s;', ["src/a.ts:1"]],
+    ["a cssText index through a style index", 'n["style"]["cssText"] = s;', ["src/a.ts:1"]],
+    ["setAttributeNS style", 'n.setAttributeNS(null, "style", v);', ["src/a.ts:1"]],
+    [
+      "setAttributeNS with an upper-case STYLE",
+      'n.setAttributeNS(ns, "STYLE", v);',
+      ["src/a.ts:1"],
+    ],
+    [
+      "a ?: branch of setAttribute's name",
+      'n.setAttribute(on ? "style" : "title", v);',
+      ["src/a.ts:1"],
+    ],
+    ["a write after a postfix ++ and a division", "a++ / 2; n.style.cssText = s;", ["src/a.ts:1"]],
+    ["setAttributeNS of another name", 'n.setAttributeNS(null, "title", v);', []],
+  ];
+  it.each(rows)("%s", (_, text, want) => {
+    expect(styleWrites([{ path: "src/a.ts", text }])).toEqual(want);
+  });
+});
+
+describe("secureContextUses, spellings", () => {
+  const allow = new Map([["src/ok.ts", "src/ok.plain-http.test.ts"]]);
+  const rows: [string, string, string, string[]][] = [
+    [
+      "a destructured clipboard",
+      "src/a.ts",
+      "const { clipboard } = navigator;\nawait clipboard.writeText(t);",
+      ["src/a.ts:1"],
+    ],
+    [
+      "a renamed destructured locks",
+      "src/a.ts",
+      "const { locks: l } = window.navigator;",
+      ["src/a.ts:1"],
+    ],
+    ["a destructured subtle", "src/a.ts", "const { subtle } = crypto;", ["src/a.ts:1"]],
+    [
+      "an alias of navigator",
+      "src/a.ts",
+      "const n = window.navigator;\nawait n.clipboard.writeText(t);",
+      ["src/a.ts:2"],
+    ],
+    [
+      "an alias of crypto",
+      "src/a.ts",
+      "const c = globalThis.crypto;\nawait c.subtle.digest(a, b);",
+      ["src/a.ts:2"],
+    ],
+    [
+      "an index through window",
+      "src/a.ts",
+      'await window["navigator"]["clipboard"].writeText(t);',
+      ["src/a.ts:1"],
+    ],
+    [
+      "a destructured randomUUID inside the allow-list",
+      "src/ok.ts",
+      "const { randomUUID } = crypto;",
+      ["src/ok.ts:1"],
+    ],
+    [
+      "a destructured clipboard inside the allow-list",
+      "src/ok.ts",
+      "const { clipboard } = navigator;",
+      [],
+    ],
+    ["a destructured userAgent", "src/a.ts", "const { userAgent } = navigator;", []],
+    ["an alias's other member", "src/a.ts", "const n = navigator;\nconst on = n.onLine;", []],
+  ];
+  it.each(rows)("%s", (_, path, text, want) => {
+    expect(secureContextUses([{ path, text }], allow)).toEqual(want);
+  });
+});
+
 describe("secureContextUses", () => {
   const allow = new Map([["src/ok.ts", "src/ok.plain-http.test.ts"]]);
 
