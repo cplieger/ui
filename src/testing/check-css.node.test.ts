@@ -33,6 +33,7 @@ describe("checkCSS", () => {
     ["a class rule", ".app-card { color: red; }", ".app-card"],
     ["a root rule beside another selector", ":root, .app { --cp-accent-h: 1; }", ":root, .app"],
     ["an at-rule", "@media (width > 40rem) { :root { --cp-accent-h: 1; } }", "@media"],
+    ["a nested rule", ":root { --cp-accent-h: 1; & .app-card { color: red; } }", ":root"],
     ["an import of another sheet", '@import "./app.css";', "@import"],
     ["a layer", "@layer app;", "@layer"],
     [
@@ -172,6 +173,12 @@ describe("checkCSS over a built sheet", () => {
   ];
   it.each(glyphs)("on a glyph rule, reads %s", (_, url, want) => {
     expect(built(`${SYSTEM}\n[data-cp-icon="zap"] { --cp-icon-image: ${url}; }`)).toEqual(want);
+  });
+
+  it("reports an undeclared glyph's rule after the system rules", () => {
+    expect(
+      built(`${SYSTEM}\n[data-cp-icon="bell"] { --cp-icon-image: url(./bell-4YJ2LQZG.svg); }`),
+    ).toEqual(['css [data-cp-icon="bell"]']);
   });
 
   it("reports a longer glyph's hashed file", () => {
