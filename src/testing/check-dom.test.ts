@@ -1,7 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { drawSvg } from "./drawings.js";
 import { constructSheet } from "./sheets.js";
 import { checkDOM, type Finding } from "./testing.js";
+
+const SVG = "http://www.w3.org/2000/svg";
 
 let before: string[] = [];
 let harness: Element[] = [];
@@ -70,6 +73,16 @@ describe("checkDOM, the tree", () => {
     const out = check(box);
     expect(rules(out)).toEqual(["class"]);
     expect(out[0]?.detail).toContain("lang-go");
+  });
+
+  it("reports the language-<tag> class on an element other than code", () => {
+    const box = host('<div class="language-go"></div><pre class="language-go"></pre>');
+    const out = check(box);
+    expect(rules(out)).toEqual(["class", "class"]);
+    expect(out.map((f) => node(f.where))).toEqual([
+      box.querySelector("div"),
+      box.querySelector("pre"),
+    ]);
   });
 
   it("reports an inline property outside the list, and passes ui's own and a shorthand's longhands", () => {
@@ -167,16 +180,36 @@ describe("checkDOM, icons and drawings", () => {
 
   it("passes an SVG and an SVG image inside the app's mark", () => {
     const box = host(
-      '<a class="cp-wordmark" href="/"><span class="cp-mark"><svg viewBox="0 0 1 1"><path d="M0 0"></path></svg></span></a><span class="cp-mark"><img alt="" src="/logo.svg"></span>',
+      '<a class="cp-wordmark" href="/"><span class="cp-mark"><svg viewBox="0 0 1 1"><path class="app-line" style="fill: red" d="M0 0"></path><font-face></font-face><image href="/m.svg"></image></svg></span></a><span class="cp-mark"><img alt="" src="/logo.svg"></span>',
     );
     expect(check(box)).toEqual([]);
+  });
+
+  it("reports an image or use inside ui's drawing that pulls in an SVG file", () => {
+    const box = host("");
+    const drawing = drawSvg({ viewBox: "0 0 1 1" });
+    const [image, use] = [
+      ["image", "/x.svg"],
+      ["use", "/sprite.svg#a"],
+      ["image", "/p.png"],
+      ["use", "#a"],
+    ].map(([tag, href]) => {
+      const n = document.createElementNS(SVG, tag ?? "");
+      n.setAttribute("href", href ?? "");
+      drawing.append(n);
+      return n;
+    });
+    box.append(drawing);
+    const out = check(box);
+    expect(rules(out)).toEqual(["icon", "icon"]);
+    expect(out.map((f) => node(f.where))).toEqual([image, use]);
   });
 
   it("reports each frame and embedded document, and does not walk into one", () => {
     const box = host(
       '<iframe title="x" srcdoc="<p class=app-in></p>"></iframe><object><span class="app-fallback"></span></object><embed>',
     );
-    for (const tag of ["frame", "portal"]) {
+    for (const tag of ["frame", "fencedframe"]) {
       const n = document.createElement(tag);
       n.append(Object.assign(document.createElement("span"), { className: "app-inside" }));
       box.append(n);
@@ -188,8 +221,86 @@ describe("checkDOM, icons and drawings", () => {
       "object",
       "embed",
       "frame",
-      "portal",
+      "fencedframe",
     ]);
+  });
+
+  it("reports a style element inside an svg, in the app's mark and in a drawing of ui's", () => {
+    const box = host(
+      '<span class="cp-mark"><svg viewBox="0 0 1 1"><style>path { fill: red }</style><path d="M0 0"></path></svg></span>',
+    );
+    const drawing = drawSvg({ viewBox: "0 0 1 1" });
+    const style = document.createElementNS(SVG, "style");
+    style.textContent = "path { fill: red }";
+    drawing.append(style);
+    box.append(drawing);
+    const out = check(box);
+    expect(rules(out)).toEqual(["css", "css"]);
+    expect(out.map((f) => node(f.where))).toEqual([box.querySelector("svg > style"), style]);
+  });
+
+  it("reads a foreignObject's content as HTML, in the app's mark and in a drawing of ui's", () => {
+    const box = host(
+      '<span class="cp-mark"><svg viewBox="0 0 1 1"><foreignObject width="1" height="1"><div class="app-x" style="color: red"><iframe title="x"></iframe></div></foreignObject></svg></span>',
+    );
+    const drawing = drawSvg({ viewBox: "0 0 1 1" });
+    const fo = document.createElementNS(SVG, "foreignObject");
+    const span = Object.assign(document.createElement("span"), { className: "app-y" });
+    fo.append(span);
+    drawing.append(fo);
+    box.append(drawing);
+    const out = check(box);
+    expect(rules(out)).toEqual(["class", "style", "element", "class"]);
+    expect(out.map((f) => node(f.where))).toEqual([
+      box.querySelector("foreignObject > div"),
+      box.querySelector("foreignObject > div"),
+      box.querySelector("iframe"),
+      span,
+    ]);
+  });
+
+  it("reports an app's own SVG once, then its style element and foreignObject content", () => {
+    const box = host(
+      '<svg viewBox="0 0 2 2"><style>path { fill: red }</style><svg><path class="app-line" d="M0 0"></path></svg><foreignObject width="1" height="1"><span class="app-y"></span></foreignObject></svg>',
+    );
+    const out = check(box);
+    expect(rules(out)).toEqual(["icon", "css", "class"]);
+    expect(out.map((f) => node(f.where))).toEqual([
+      box.querySelector("svg"),
+      box.querySelector("style"),
+      box.querySelector("span"),
+    ]);
+  });
+
+  it("reports each image source showing an SVG, and passes raster ones", () => {
+    const box = host(
+      [
+        '<img alt="" srcset="/a.png 1x, /a.svg 2x">',
+        '<img alt="" src="/b.png" srcset="data:image/svg+xml,%3Csvg%3E%3C/svg%3E 2x">',
+        '<picture><source type="image/svg+xml" srcset="/c"><img alt="" src="/c.png"></picture>',
+        '<picture><source srcset="/d.svg 600w, /d.png 300w" sizes="50vw"><img alt="" src="/d.png"></picture>',
+        '<input type="Image" alt="Go" src="/go.svg">',
+        '<img alt="" srcset="/e.png 1x, /e-2x.png 2x">',
+        '<picture><source type="image/webp" srcset="/f.webp"><img alt="" src="/f.png"></picture>',
+        '<input type="image" alt="Go" src="/go.png">',
+      ].join(""),
+    );
+    const out = check(box);
+    expect(rules(out)).toEqual(["icon", "icon", "icon", "icon", "icon"]);
+    expect(out.map((f) => node(f.where))).toEqual([
+      box.querySelectorAll("img")[0],
+      box.querySelectorAll("img")[1],
+      box.querySelectorAll("source")[0],
+      box.querySelectorAll("source")[1],
+      box.querySelector("input"),
+    ]);
+  });
+
+  it("passes SVG image sources inside the app's mark", () => {
+    const box = host(
+      '<span class="cp-mark"><picture><source type="image/svg+xml" srcset="/logo"><img alt="" src="/logo.png" srcset="/logo.svg 2x"></picture></span>',
+    );
+    expect(check(box)).toEqual([]);
   });
 });
 

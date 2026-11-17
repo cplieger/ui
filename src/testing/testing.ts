@@ -85,7 +85,8 @@ function longhands(doc: Document): ReadonlySet<string> {
   return names;
 }
 
-const EMBEDS = new Set(["iframe", "frame", "object", "embed", "portal"]);
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+const EMBEDS = new Set(["iframe", "frame", "object", "embed", "fencedframe"]);
 
 /** Whether `src` shows an SVG file: a path ending in `.svg` or an SVG data URL. */
 function isSvgSource(src: string, base: string): boolean {
@@ -99,20 +100,86 @@ function isSvgSource(src: string, base: string): boolean {
   }
 }
 
+/** The image URLs of a `srcset`, which may hold commas inside a URL.
+ *  https://html.spec.whatwg.org/multipage/images.html#parse-a-srcset-attribute */
+function candidates(srcset: string): string[] {
+  const out: string[] = [];
+  let k = 0;
+  while (k < srcset.length) {
+    while (k < srcset.length && /[\s,]/.test(srcset.charAt(k))) {
+      k++;
+    }
+    const from = k;
+    while (k < srcset.length && !/\s/.test(srcset.charAt(k))) {
+      k++;
+    }
+    let url = srcset.slice(from, k);
+    if (url.endsWith(",")) {
+      url = url.replace(/,+$/, "");
+    } else {
+      for (let depth = 0; k < srcset.length && (depth > 0 || srcset.charAt(k) !== ","); k++) {
+        depth += srcset.charAt(k) === "(" ? 1 : srcset.charAt(k) === ")" ? -1 : 0;
+      }
+    }
+    if (url !== "") {
+      out.push(url);
+    }
+  }
+  return out;
+}
+
+/** Where `el` sits relative to an `<svg>`: outside one, inside one already
+ *  reported, or inside ui's drawing or the app's mark. */
+type InSvg = "none" | "reported" | "drawing";
+
+/** Whether `el` shows an SVG of its own: an outermost `<svg>`, an image
+ *  source of an SVG file, or, inside an allowed drawing, an `image` or
+ *  `use` that pulls one in. */
+function showsSvg(el: Element, at: InSvg, base: string): boolean {
+  const svg = (src: string | null) => src !== null && isSvgSource(src, base);
+  const srcset = (s: string | null) => candidates(s ?? "").some(svg);
+  if (el.namespaceURI === SVG_NS) {
+    return el.localName === "svg"
+      ? at === "none"
+      : at === "drawing" &&
+          (el.localName === "image" || el.localName === "use") &&
+          svg(el.getAttribute("href") ?? el.getAttributeNS("http://www.w3.org/1999/xlink", "href"));
+  }
+  switch (el.localName) {
+    case "img":
+      return svg(el.getAttribute("src")) || srcset(el.getAttribute("srcset"));
+    case "source":
+      return (
+        el.parentElement?.localName === "picture" &&
+        (/^\s*image\/svg\+xml\s*(?:;|$)/i.test(el.getAttribute("type") ?? "") ||
+          srcset(el.getAttribute("srcset")))
+      );
+    case "input":
+      return el.getAttribute("type")?.toLowerCase() === "image" && svg(el.getAttribute("src"));
+    default:
+      return false;
+  }
+}
+
 /** Reports every class, inline property, element, glyph, drawing and sheet
  *  under `root`, its open shadow roots and the document that the design
  *  language does not own. A `<style>` element is reported under `root` and
- *  its open shadow roots; pass the document to include the head. An `<svg>`
- *  or an embedded document is reported once and not walked into. */
+ *  its open shadow roots, inside an `<svg>` too; pass the document to include
+ *  the head. An app's `<svg>` is reported once, its content read for sheets
+ *  and a `foreignObject`'s HTML. An embedded document is not walked into. */
 export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Finding[] {
   const doc = root instanceof Document ? root : (root.ownerDocument ?? document);
   const out: Finding[] = [];
   const shadows: ShadowRoot[] = [];
   const styleProps = longhands(doc);
-  const visit = (el: Element) => {
+  const visit = (el: Element, at: InSvg) => {
     const where = () => selector(el);
-    for (const name of el.classList) {
-      if (!isSystemClass(name)) {
+    const html = el.namespaceURI === HTML_NS;
+    // A drawing's shapes carry the drawing's own classes and presentation
+    // styles; the outermost <svg> is the one finding about them.
+    const shape = at !== "none" && el.namespaceURI === SVG_NS;
+    for (const name of shape ? [] : el.classList) {
+      if (!isSystemClass(name, el.localName)) {
         out.push({
           rule: "class",
           where: where(),
@@ -120,13 +187,14 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
         });
       }
     }
-    const style = (el as Partial<ElementCSSInlineStyle>).style;
+    const style = shape ? undefined : (el as Partial<ElementCSSInlineStyle>).style;
     const foreign = style === undefined ? [] : [...style].filter((p) => !styleProps.has(p));
     if (foreign.length > 0) {
       out.push({ rule: "style", where: where(), detail: `inline ${foreign.join(", ")}` });
     }
-    const is = el.getAttribute("is");
-    for (const name of [el.localName.includes("-") ? el.localName : null, is]) {
+    // Custom elements are HTML only; SVG names such as font-face carry a hyphen.
+    const is = html ? el.getAttribute("is") : null;
+    for (const name of [html && el.localName.includes("-") ? el.localName : null, is]) {
       if (name !== null && !ELEMENTS.has(name)) {
         out.push({ rule: "element", where: where(), detail: `<${name}> is not a ui element` });
       }
@@ -134,7 +202,7 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
     if (el.localName === "style") {
       out.push({ rule: "css", where: where(), detail: "a <style> element" });
     }
-    const glyph = el.getAttribute("data-cp-icon");
+    const glyph = shape ? null : el.getAttribute("data-cp-icon");
     if (glyph !== null && !ICONS.has(glyph)) {
       out.push({
         rule: "icon",
@@ -142,36 +210,44 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
         detail: `glyph "${glyph}" is not one of ui's icons`,
       });
     }
-    if (EMBEDS.has(el.localName)) {
+    if (html && EMBEDS.has(el.localName)) {
       out.push({ rule: "element", where: where(), detail: `<${el.localName}> embeds a document` });
       return;
     }
-    const svg = el.localName === "svg" && el.namespaceURI === SVG_NS;
-    const image = el.localName === "img" && isSvgSource(el.getAttribute("src") ?? "", doc.baseURI);
-    if ((svg || image) && el.closest(".cp-mark") === null && !isOwnDrawing(el)) {
-      out.push({ rule: "icon", where: where(), detail: "a drawing outside ui and the app's mark" });
-    }
-    if (svg) {
-      return;
+    let next = at;
+    if (showsSvg(el, at, doc.baseURI)) {
+      const allowed = el.closest(".cp-mark") !== null || isOwnDrawing(el);
+      if (!allowed) {
+        out.push({
+          rule: "icon",
+          where: where(),
+          detail: "a drawing outside ui and the app's mark",
+        });
+      }
+      if (el.localName === "svg") {
+        next = allowed ? "drawing" : "reported";
+      }
+    } else if (el.namespaceURI === SVG_NS && el.localName === "foreignObject") {
+      next = "none";
     }
     if (el.shadowRoot !== null) {
       shadows.push(el.shadowRoot);
-      walk(el.shadowRoot);
+      walk(el.shadowRoot, next);
     }
     for (const child of el.children) {
-      visit(child);
+      visit(child, next);
     }
   };
-  const walk = (from: ParentNode) => {
+  const walk = (from: ParentNode, at: InSvg) => {
     if (from instanceof Element) {
-      visit(from);
+      visit(from, at);
     } else {
       for (const child of from.children) {
-        visit(child);
+        visit(child, at);
       }
     }
   };
-  walk(root);
+  walk(root, "none");
 
   const entries = new Set((o.styles ?? []).map((s) => new URL(s, doc.baseURI).href));
   const linked = (sheets: StyleSheetList) => {
