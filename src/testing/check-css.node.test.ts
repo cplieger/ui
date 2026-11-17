@@ -248,14 +248,6 @@ describe.each(bundlers)("checkCSS over an entry %s builds, minified %s", (_, min
     expect(out.map((f) => f.rule)).toEqual(["css"]);
   });
 
-  it("reports the entry against the system built for other targets", async () => {
-    const out = checkCSS(await bundle(file(APP), minify, ["safari16"]), {
-      glyphs: ["zap"],
-      system: await system(),
-    });
-    expect(out.map((f) => f.rule)).toEqual(["css"]);
-  });
-
   it("reports a system rule whose value the entry changed", async () => {
     const sheet = await bundle(file(APP), minify, FLOOR);
     const at = sheet.indexOf("font-weight:");
@@ -265,6 +257,21 @@ describe.each(bundlers)("checkCSS over an entry %s builds, minified %s", (_, min
     expect(out[0]?.detail).toContain("system");
   });
 });
+
+// An unminified Vite build writes the same CSS at any target, so only the
+// other three lower system.css differently for older engines.
+describe.each(bundlers.filter(([name, minify]) => name === "esbuild" || minify))(
+  "checkCSS over an entry %s builds for older engines, minified %s",
+  (_, minify, bundle) => {
+    it("reports the entry against the system built for the floor", async () => {
+      const out = checkCSS(await bundle(file(APP), minify, ["safari16"]), {
+        glyphs: ["zap"],
+        system: await bundle(SYSTEM_FILE, minify, FLOOR),
+      });
+      expect(out.map((f) => f.rule)).toEqual(["css"]);
+    });
+  },
+);
 
 describe("checkCSS over a built sheet", () => {
   it("passes the system stylesheet alone", () => {

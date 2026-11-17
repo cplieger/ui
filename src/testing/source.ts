@@ -2237,20 +2237,32 @@ function find(u: Unit): Found[] {
 }
 
 /** The specifier token of each runtime import, re-export and `import()`
- *  with a literal or constant specifier; `import type`, `export type` and
- *  an `import()` type are erased by the compiler. */
+ *  with a literal or constant specifier. The compiler erases `import type`,
+ *  `export type`, an `import()` type and a clause binding no value, such as
+ *  `{ type X }` or `{}`, as tsc and esbuild emit them. */
 function specifiers(u: Unit): number[] {
   const t = u.tokens;
   const out: number[] = [];
+  // `type as X` renames a value named `type`; `type as` and `type as as X`
+  // import the type `as`.
+  const typeOnly = ({ from, to }: Range): boolean =>
+    isWord(t[from], "type") && to - from > 1 && !(isWord(t[from + 1], "as") && to - from === 3);
   // `X`, `* as X`, `{…}` and `type`, then `from` and the specifier.
   const clause = (k: number): void => {
+    let value = false;
     for (let j = k; j < t.length; j = skip(u, j)) {
       const tk = t[j];
       if (isWord(tk, "from") && t[j + 1]?.kind === "string") {
-        out.push(j + 1);
+        if (value) {
+          out.push(j + 1);
+        }
         return;
       }
-      if (tk?.kind !== "name" && !["*", ",", "{"].some((p) => isPunct(tk, p))) {
+      if (isPunct(tk, "{")) {
+        value ||= list(u, j).some((r) => !typeOnly(r));
+      } else if (tk?.kind === "name" || isPunct(tk, "*")) {
+        value = true;
+      } else if (!isPunct(tk, ",")) {
         return;
       }
     }

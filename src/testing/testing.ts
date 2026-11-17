@@ -7,6 +7,7 @@
  * @module
  */
 
+import { pieces } from "./css.js";
 import { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
 import { isOwnDrawing } from "./drawings.js";
 import { isOwnSheet } from "./sheets.js";
@@ -32,8 +33,8 @@ export interface CheckDOMOptions {
 export interface CheckCSSOptions {
   /** The glyphs the app declares, each allowed one `[data-cp-icon]` rule. */
   readonly glyphs?: readonly string[];
-  /** The installed `css/system.css`, to check a built style entry, which
-   *  starts with its rules. */
+  /** `css/system.css` built alone by the entry's bundler with the entry's
+   *  targets, to check a built style entry, which starts with its rules. */
   readonly system?: string;
 }
 
@@ -503,49 +504,57 @@ interface Block {
   readonly body: string | undefined;
 }
 
-/** The top-level statements of a sheet with its comments removed. */
+/** The top-level statements of a sheet, each comment read as a space. A
+ *  `}` outside a block is the next rule's prelude, as CSS Syntax 3 reads it:
+ *  https://www.w3.org/TR/css-syntax-3/#consume-qualified-rule */
 function blocks(css: string): Block[] {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, " ");
   const out: Block[] = [];
+  let text = "";
   let from = 0;
   let depth = 0;
   let open = -1;
-  for (let k = 0; k < text.length; k++) {
-    const c = text[k];
-    if (c === '"' || c === "'") {
-      const end = text.indexOf(c, k + 1);
-      k = end === -1 ? text.length : end;
-    } else if (c === "{") {
-      if (depth === 0) {
-        open = k;
+  for (const p of pieces(css)) {
+    if (p.kind !== "code") {
+      text += p.kind === "comment" ? " " : css.slice(p.from, p.to);
+      continue;
+    }
+    for (let k = p.from; k < p.to; k++) {
+      const c = css[k] ?? "";
+      text += c;
+      if (c === "{") {
+        if (depth === 0) {
+          open = text.length - 1;
+        }
+        depth++;
+      } else if (c === "}" && depth > 0) {
+        depth--;
+        if (depth === 0) {
+          out.push({ prelude: text.slice(from, open).trim(), body: text.slice(open + 1, -1) });
+          from = text.length;
+        }
+      } else if (c === ";" && depth === 0) {
+        out.push({ prelude: text.slice(from, -1).trim(), body: undefined });
+        from = text.length;
       }
-      depth++;
-    } else if (c === "}") {
-      depth--;
-      if (depth === 0) {
-        out.push({ prelude: text.slice(from, open).trim(), body: text.slice(open + 1, k) });
-        from = k + 1;
-      }
-    } else if (c === ";" && depth === 0) {
-      out.push({ prelude: text.slice(from, k).trim(), body: undefined });
-      from = k + 1;
     }
   }
-  const rest = text.slice(from).trim();
+  const rest = depth === 0 ? text.slice(from).trim() : "";
   if (rest !== "") {
     out.push({ prelude: rest, body: undefined });
+  } else if (depth > 0) {
+    out.push({ prelude: text.slice(from, open).trim(), body: text.slice(open + 1) });
   }
   return out;
 }
 
 /** Each `name: value` of a rule's body; `undefined` when it nests a rule. */
 function declarations(body: string): [string, string][] | undefined {
-  if (body.includes("{")) {
+  const list = blocks(body);
+  if (list.some((b) => b.body !== undefined)) {
     return undefined;
   }
-  return body
-    .split(";")
-    .map((d) => d.trim())
+  return list
+    .map((b) => b.prelude)
     .filter((d) => d !== "")
     .map((d): [string, string] => {
       const colon = d.indexOf(":");
@@ -555,38 +564,6 @@ function declarations(body: string): [string, string][] | undefined {
 
 const ICON = /^url\(\s*(["']?)([^"')]*)\1\s*\)$/;
 
-/** A rule as a minifier keeps it: the prelude without whitespace or quotes,
- *  each spelling below made one, then its nested rules' shapes or, for a
- *  declaration, its property's name. */
-function shape({ prelude, body }: Block, keyframes = false): string {
-  const colon = prelude.indexOf(":");
-  if (body === undefined && !prelude.startsWith("@") && colon !== -1) {
-    return prelude.slice(0, colon).trim();
-  }
-  const head = prelude
-    .split(",")
-    .map((item) => {
-      const s = item.trim();
-      // A keyframe's from and to are 0% and 100%; a nested rule's leading
-      // `&` and a combinator is the relative form; a legacy pseudo-element
-      // takes one colon.
-      // https://www.w3.org/TR/css-animations-1/#typedef-keyframe-selector
-      // https://www.w3.org/TR/css-nesting-1/#syntax
-      // https://www.w3.org/TR/selectors-4/#pseudo-element-syntax
-      const offset = keyframes && s === "from" ? "0%" : keyframes && s === "to" ? "100%" : s;
-      return offset
-        .replace(/^&\s*(?=[>+~])|^&\s+/, "")
-        .replace(/::(before|after|first-line|first-letter)\b/g, ":$1")
-        .replace(/["'\s]/g, "");
-    })
-    .join(",");
-  if (body === undefined) {
-    return head;
-  }
-  const inner = blocks(body).map((b) => shape(b, /^@(?:-[a-z]+-)?keyframes\b/i.test(prelude)));
-  return `${head}{${inner.join("|")}}`;
-}
-
 /** `list` without a leading `@charset`, which is no rule: it names the
  *  sheet's encoding. https://www.w3.org/TR/css-syntax-3/#charset-rule */
 const withoutCharset = (list: Block[]): Block[] =>
@@ -594,9 +571,8 @@ const withoutCharset = (list: Block[]): Block[] =>
 
 /** Reports every rule of an app's stylesheet beyond its seeds, its own tones
  *  and the glyphs it declares, and every `!important`. With `o.system`, the
- *  sheet is a built entry: it must start with the system stylesheet's rules,
- *  which are compared by `shape` and skipped, and a glyph's file is read by
- *  its name, hashed or not. */
+ *  sheet is a built entry: it must start with exactly the rules of `system`,
+ *  which are skipped, and a glyph's file is read by its name, hashed or not. */
 export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding[] {
   const glyphs = new Set(o.glyphs ?? []);
   const seeds = new Set(SEED_PROPERTIES);
@@ -607,7 +583,7 @@ export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding
     const system = withoutCharset(blocks(o.system));
     const at = system.findIndex((b, i) => {
       const got = list[i];
-      return got === undefined || shape(got) !== shape(b);
+      return got?.prelude !== b.prelude || got.body !== b.body;
     });
     if (at !== -1) {
       const where = list[at]?.prelude.replace(/\s+/g, " ") ?? "the sheet's end";

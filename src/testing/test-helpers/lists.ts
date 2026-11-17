@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { pieces } from "../css.js";
 import { scan } from "../source.js";
 import { sources } from "./gate.js";
 
@@ -10,9 +11,11 @@ export interface Source {
   readonly text: string;
 }
 
-/** `css` with its comments and the bodies of its strings blanked. */
+/** `css` with each comment a space and each string `""`. */
 const bare = (css: string): string =>
-  css.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(["'])(?:(?!\1)[^\\\n]|\\.)*\1/g, '""');
+  pieces(css)
+    .map((p) => (p.kind === "comment" ? " " : p.kind === "string" ? '""' : css.slice(p.from, p.to)))
+    .join("");
 
 const sorted = (names: Iterable<string>): string[] => [...new Set(names)].sort();
 
