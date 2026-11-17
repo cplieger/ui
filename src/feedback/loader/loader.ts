@@ -1,6 +1,6 @@
 /**
- * loader.ts — `enhanceLoader()` turns a `.cp-loader`'s steady loop into
- * moves picked at random: a quarter turn either way, a half turn, a full
+ * loader.ts — `enhanceLoader()` turns a `.cp-loader`'s twirl into moves
+ * picked at random: a quarter turn either way, a half turn, a full
  * spin as a circle, a hop that rounds in the air and squashes as it lands,
  * or a round swell, now and then changing colour round the hue wheel. Every
  * move keeps the twirl's square-to-circle turn and runs on the compositor.
@@ -8,7 +8,7 @@
  */
 
 export interface LoaderOptions {
-  /** Stops the moves and gives the loader back its steady loop. */
+  /** Stops the moves and gives the loader back to the stylesheet's twirl. */
   readonly signal?: AbortSignal;
 }
 
@@ -26,6 +26,10 @@ const SPRING = "cubic-bezier(0.6, 0, 0.3, 1.2)";
 // The colours in the order the stylesheet gives the shapes theirs.
 const COLOURS = [2, 3, 1, 4].map((n) => `var(--cp-harmony-${String(n)})`);
 const PACE = 1.15;
+const SPREAD: readonly [number, number] = [0.9, 1.15];
+// Motion stops within 5 seconds of starting (WCAG 2.2.2,
+// https://www.w3.org/TR/WCAG22/#pause-stop-hide).
+const LIMIT = 5000;
 
 const between = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)] as T;
@@ -98,10 +102,10 @@ const moves = (size: number, [lo, hi]: readonly [number, number]): Move[] => [
 /**
  * Plays random moves on each shape of `loader`, a `.cp-loader` or a
  * `.cp-loader[data-variant="trio"]`, marking it `data-cp-random`. A shape
- * rests between moves, and makes none while the loader is hidden or the
- * stylesheet pulses it for reduced motion. A loader off the page when a
- * shape's next move is due stops and gets its steady loop back; enhance it
- * again once it is back.
+ * rests between moves and makes none while the loader is hidden or pulsing
+ * for reduced motion. The moves end at rest within 5 seconds of the loader
+ * starting to move, its stylesheet's turns counted. A loader off the page
+ * when a move is due stops and gets the stylesheet's twirl back.
  */
 export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}): void {
   if (options.signal?.aborted === true || loader.hasAttribute(RANDOM)) {
@@ -116,6 +120,11 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
   const timers = new Set<number>();
   const running = new Set<Animation>();
   const shapes = [...loader.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
+  // The stylesheet's turns already playing start the clock.
+  const begun = loader
+    .getAnimations({ subtree: true })
+    .flatMap((a) => (typeof a.startTime === "number" ? [a.startTime] : []));
+  let since = begun.length > 0 ? Math.min(...begun) : undefined;
   const later = (fn: () => void, ms: number): void => {
     const id = window.setTimeout(() => {
       timers.delete(id);
@@ -154,18 +163,24 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
         stop();
         return;
       }
+      const left = since === undefined ? LIMIT : since + LIMIT - performance.now();
       const size = shape.offsetHeight;
+      const fits = moves(size, reach).filter((m) => m.ms * PACE * SPREAD[1] <= left);
+      if (fits.length === 0) {
+        return;
+      }
       if (size === 0 || getComputedStyle(loader).animationName !== "none") {
         later(step, 600);
         return;
       }
-      const move = pick(moves(size, reach));
+      since ??= performance.now();
+      const move = pick(fits);
       const others = COLOURS.filter((c) => c !== colour);
       const next = Math.random() < 0.4 ? pick(others) : colour;
       paint(shape, colour, next);
       const [circle, held, square] = move.round;
       const timing: KeyframeAnimationOptions = {
-        duration: move.ms * PACE * between(0.9, 1.15),
+        duration: move.ms * PACE * between(...SPREAD),
         easing: move.easing,
         fill: "forwards",
       };

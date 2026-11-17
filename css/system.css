@@ -8593,8 +8593,8 @@ div.cp-list-foot {
       var(--cp-accent-9) 70%,
       transparent
     )
-    0 0 / 40% 100% no-repeat;
-  animation: cp-load-line 1.2s cubic-bezier(0.3, 0.25, 0.7, 0.75) infinite;
+    140% 0 / 40% 100% no-repeat;
+  animation: cp-load-line 1.2s cubic-bezier(0.3, 0.25, 0.7, 0.75) 4;
   pointer-events: none;
 }
 
@@ -8612,6 +8612,10 @@ div.cp-list-foot {
   font-size: var(--cp-text-xs);
 }
 
+/* Four runs end in 4.8 s, on the last run's end, where the line rests:
+ * motion stops within 5 seconds (WCAG 2.2.2,
+ * https://www.w3.org/TR/WCAG22/#pause-stop-hide), while aria-busy and the
+ * pressed button say the refresh still runs. */
 @keyframes cp-load-line {
   from {
     background-position: -40% 0;
@@ -10432,7 +10436,7 @@ button.cp-figure[aria-expanded="true"]::after {
 /* A loader for work of unknown length, about the size of a 24px icon, so it
  * sits beside words or alone in a panel: the checkbox's rounded square
  * turns a quarter at a time, rounding into a circle and back, through the
- * harmony colours. Markup: <span class="cp-loader" aria-hidden="true"><span></span></span>,
+ * harmony colours, then rests. Markup: <span class="cp-loader" aria-hidden="true"><span></span></span>,
  * beside words that say what is loading. */
 .cp-loader {
   --cp-loader-shape: 1.125rem;
@@ -10477,9 +10481,11 @@ button.cp-figure[aria-expanded="true"]::after {
   border-radius: 50%;
 }
 
-/* The loop shows harmony 2 as a square, 3 as a circle, 1 as a square and 4
+/* A turn shows harmony 2 as a square, 3 as a circle, 1 as a square and 4
  * as a circle, a quarter turn each, one spring per quarter. Circle 4 takes
- * over from circle 3 at the half, while square 1 covers both. */
+ * over from circle 3 at the half, while square 1 covers both. Two turns end
+ * within 5 seconds (WCAG 2.2.2, https://www.w3.org/TR/WCAG22/#pause-stop-hide)
+ * on a frame that paints as the rest state: square 2 upright over both. */
 .cp-loader:not([data-variant])::before {
   background: var(--cp-harmony-3);
 }
@@ -10499,19 +10505,19 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 .cp-loader:not([data-variant]) > span {
-  animation: cp-twirl-loop 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) infinite;
+  animation: cp-twirl-loop 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
 }
 
 .cp-loader:not([data-variant]) > span::before {
-  animation: cp-twirl-first 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) infinite;
+  animation: cp-twirl-first 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
 }
 
 .cp-loader:not([data-variant]) > span::after {
-  animation: cp-twirl-third 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) infinite;
+  animation: cp-twirl-third 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
 }
 
 .cp-loader:not([data-variant])::after {
-  animation: cp-twirl-last 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) infinite;
+  animation: cp-twirl-last 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) 2;
 }
 
 @keyframes cp-twirl-loop {
@@ -10576,7 +10582,8 @@ button.cp-figure[aria-expanded="true"]::after {
 /* Three shapes for a whole screen loading. Each is a circle in the colour
  * between its two squares, the square it leaves above it, and the square it
  * arrives at fading in, so `./loader`'s moves change colour by opacity too.
- * Until the script runs, they turn a quarter each in a wave. */
+ * Until the script runs, they turn a quarter each in a wave, three times,
+ * the delayed shapes ending first, each a square upright as it started. */
 .cp-loader[data-variant="trio"] {
   --cp-loader-shape: 1.25rem;
 
@@ -10616,11 +10623,11 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 .cp-loader[data-variant="trio"] > span {
-  animation: cp-twirl-quarter 1.6s var(--cp-loader-delay, 0s) infinite;
+  animation: cp-twirl-quarter 1.6s var(--cp-loader-delay, 0s) 3;
 }
 
 .cp-loader[data-variant="trio"] > span::before {
-  animation: cp-twirl-round 1.6s var(--cp-loader-delay, 0s) infinite;
+  animation: cp-twirl-round 1.6s var(--cp-loader-delay, 0s) 3;
 }
 
 /* A quarter turn, rounding into a circle halfway, then still for the rest
@@ -10654,7 +10661,7 @@ button.cp-figure[aria-expanded="true"]::after {
   }
 }
 
-/* While `./loader` plays its moves, the stylesheet's own loops stop. */
+/* While `./loader` plays its moves, the stylesheet's own turns stop. */
 .cp-loader[data-cp-random] > span,
 .cp-loader[data-cp-random] > span::before,
 .cp-loader[data-cp-random] > span::after {

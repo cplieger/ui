@@ -4328,9 +4328,43 @@ describe("css/system.css feedback and steps", () => {
     }
   });
 
+  it("stops a loader and a trio on their rest frames within 5 seconds, the status line still saying what loads", async () => {
+    theme("light");
+    const el = build(
+      '<span class="cp-loader" aria-hidden="true"><span></span></span><main class="cp-gate"><span class="cp-loader" data-variant="trio" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span><strong>Release tracker</strong><p role="status">Connecting to Sonarr…</p></main>',
+    );
+    const [single, trio] = [...el.querySelectorAll<HTMLElement>(".cp-loader")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const status = el.querySelector("p") as HTMLElement;
+    const all = () => [single, trio].flatMap((l) => l.getAnimations({ subtree: true }));
+    const ends = all().map((a) => Number(a.effect?.getComputedTiming().endTime));
+    expect(ends.length).toBe(10);
+    expect(ends.filter((end) => !(end <= 5000))).toEqual([]);
+    await new Promise((r) => setTimeout(r, 6000));
+    expect(all().filter((a) => a.playState === "running")).toEqual([]);
+    const opacity = (e: Element, p: string) => getComputedStyle(e, p).opacity;
+    const shape = single.firstElementChild as HTMLElement;
+    expect([
+      getComputedStyle(shape).rotate,
+      opacity(shape, "::before"),
+      opacity(shape, "::after"),
+      opacity(single, "::after"),
+    ]).toEqual(["none", "1", "0", "0"]);
+    for (const s of trio.children) {
+      expect([getComputedStyle(s).rotate, opacity(s, "::before")]).toEqual(["none", "1"]);
+    }
+    expect([status.textContent, getComputedStyle(status).opacity]).toEqual([
+      "Connecting to Sonarr…",
+      "1",
+    ]);
+  }, 15_000);
+
   // An endless animation of a painted property re-runs style and paint every
-  // frame it shows; these five run on the compositor.
-  it("animates only compositor properties in an endless animation", () => {
+  // frame it shows, and a loader shows for as long as its work runs; these
+  // five run on the compositor.
+  it("animates only compositor properties in an endless animation or a loader's", () => {
     const allowed = new Set(["transform", "opacity", "translate", "rotate", "scale"]);
     const keyframes = new Map<string, CSSKeyframesRule[]>();
     const uses: string[][] = [];
@@ -4364,7 +4398,10 @@ describe("css/system.css feedback and steps", () => {
           continue;
         }
         if (rule instanceof CSSStyleRule) {
-          uses.push(...animations(rule.style).filter((words) => words.includes("infinite")));
+          const loader = rule.selectorText.includes(".cp-loader");
+          uses.push(
+            ...animations(rule.style).filter((words) => loader || words.includes("infinite")),
+          );
         }
         if ("cssRules" in rule) {
           walk(rule.cssRules as CSSRuleList);
@@ -4372,12 +4409,18 @@ describe("css/system.css feedback and steps", () => {
       }
     };
     walk((sheet.sheet as CSSStyleSheet).cssRules);
-    const endless = new Set(uses.flat().filter((word) => keyframes.has(word)));
-    expect([...endless]).toEqual(
-      expect.arrayContaining(["cp-spin", "cp-skeleton", "cp-twirl-loop", "cp-loader-pulse"]),
+    const walked = new Set(uses.flat().filter((word) => keyframes.has(word)));
+    expect([...walked]).toEqual(
+      expect.arrayContaining([
+        "cp-spin",
+        "cp-skeleton",
+        "cp-twirl-loop",
+        "cp-twirl-quarter",
+        "cp-loader-pulse",
+      ]),
     );
     const painted: string[] = [];
-    for (const name of endless) {
+    for (const name of walked) {
       expect(keyframes.has(name), name).toBe(true);
       for (const rule of keyframes.get(name) ?? []) {
         for (const frame of rule.cssRules) {

@@ -707,6 +707,35 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect(spinning).toEqual([]);
   }, 60_000);
 
+  it("rests the feedback page's loaders, and Play again or the full screen moves them again", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/feedback.html`);
+    // How many of each #progress card's loaders have an animation running.
+    const moving = (): Promise<number[][]> =>
+      tab.evaluate(() =>
+        [...document.querySelectorAll("#progress .card:has([data-replay])")].map((card) =>
+          [...card.querySelectorAll(".cp-loader")].map(
+            (l) =>
+              l.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
+          ),
+        ),
+      );
+    await expect.poll(moving, { timeout: 10_000, interval: 250 }).toEqual([[0, 0, 0], [0]]);
+    await tab.waitForTimeout(1500);
+    const rested = await moving();
+    await tab.locator("#progress [data-full]").click();
+    await expect.poll(async () => (await moving())[1]?.[0]).toBeGreaterThan(0);
+    await tab.keyboard.press("Escape");
+    for (const button of await tab.locator("#progress [data-replay]").all()) {
+      await button.click();
+    }
+    await expect.poll(async () => (await moving()).flat().every((n) => n > 0)).toBe(true);
+    const replayed = await moving();
+    await tab.close();
+    expect(rested).toEqual([[0, 0, 0], [0]]);
+    expect(replayed.map((card) => card.length)).toEqual([3, 1]);
+  }, 60_000);
+
   // WCAG 2.4.7: a control whose ring shows at rest shows no change when focused. An inert
   // node is not exposed to accessibility APIs, https://html.spec.whatwg.org/multipage/interaction.html#inert-subtrees
   // (Playwright's aria snapshot does not apply inert, so the test reads the attribute).

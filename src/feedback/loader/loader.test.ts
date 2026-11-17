@@ -43,6 +43,22 @@ const trio =
 const scripted = (el: Element): Animation[] =>
   el.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSAnimation));
 
+const playing = (el: Element): Animation[] => scripted(el).filter((a) => a.playState === "running");
+
+// When a move was first and last seen playing, read every 50 ms until `end`.
+async function seen(el: Element, end: number): Promise<{ first: number; last: number }> {
+  let first = Number.NaN;
+  let last = Number.NaN;
+  while (performance.now() < end) {
+    if (playing(el).length > 0) {
+      last = performance.now();
+      first = Number.isNaN(first) ? last : first;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return { first, last };
+}
+
 const properties = (a: Animation): string[] => {
   const keys = (a.effect as KeyframeEffect).getKeyframes();
   return [...new Set(keys.flatMap((k) => Object.keys(k)))].filter(
@@ -154,7 +170,42 @@ describe("enhanceLoader", () => {
     await expect.poll(() => scripted(el).length).toBe(3);
   });
 
-  it("gives the loader its loop back when the signal aborts", async () => {
+  it.each([
+    ["a loader", single],
+    ["a trio", trio],
+  ])(
+    "ends %s's moves at rest within 5 seconds of the first",
+    async (_, markup) => {
+      const el = loader(markup);
+      enhanceLoader(el);
+      const { first, last } = await seen(el, performance.now() + 6000);
+      expect(last - first).toBeGreaterThan(3500);
+      expect(last - first).toBeLessThan(5000);
+      expect(el.getAnimations({ subtree: true }).filter((a) => a.playState === "running")).toEqual(
+        [],
+      );
+      for (const shape of el.children) {
+        const style = getComputedStyle(shape);
+        expect([style.rotate, style.translate, style.scale]).toEqual(["none", "none", "none"]);
+      }
+    },
+    10_000,
+  );
+
+  it("counts the stylesheet's turns already playing toward the 5 seconds", async () => {
+    const el = loader(single);
+    await expect
+      .poll(() => el.getAnimations({ subtree: true }).every((a) => typeof a.startTime === "number"))
+      .toBe(true);
+    const from = performance.now();
+    await new Promise((r) => setTimeout(r, 2500));
+    enhanceLoader(el);
+    const { first, last } = await seen(el, from + 8000);
+    expect(first - from).toBeGreaterThanOrEqual(2500);
+    expect(last - from).toBeLessThan(5000);
+  }, 12_000);
+
+  it("gives the loader back to the stylesheet when the signal aborts", async () => {
     const el = loader(single);
     const shape = el.firstElementChild as HTMLElement;
     const stop = new AbortController();

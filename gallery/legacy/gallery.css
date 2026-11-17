@@ -17,14 +17,6 @@
   --ease-bounce: linear(0, 0.048, 0.174, 0.349, 0.546, 0.742, 0.919, 1.065, 1.173, 1.241, 1.272, 1.271, 1.245, 1.202, 1.15, 1.095, 1.043, 0.999, 0.964, 0.941, 0.928, 0.924, 0.929, 0.939, 0.952, 0.967, 0.982, 0.995, 1.006, 1.014, 1.019, 1.021, 1.02, 1.018, 1.015, 1.011, 1.007, 1.003, 1, 0.997, 1);
   --dur-spring: 520ms;
 
-  /* Surprise colours are css/system's harmony colours: the two partners of
-   * the accent's split complement first, so the twirl takes a partner, then
-   * the accent and a lighter accent. */
-  --pop-1: var(--cp-harmony-2);
-  --pop-2: var(--cp-harmony-3);
-  --pop-3: var(--cp-harmony-1);
-  --pop-4: var(--cp-harmony-4);
-
   /* A green dark enough for white words in both themes: about 5:1. */
   --done-bg: oklch(from var(--cp-success-9) min(l, 0.52) c h);
 }
@@ -219,65 +211,6 @@
   }
 }
 
-/* Done: the fill fades to green and a check pops in at its end. The check's
- * place is kept while it is hidden, so nothing moves when it appears. */
-
-/* A loader for work of unknown length, at about the size of a 24px icon, so
- * it sits beside words or alone in a panel. */
-
-.loader {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  color: var(--cp-accent-9);
-}
-
-/* Twirl: the checkbox's rounded square turns a quarter, becoming a circle,
- * rests, and turns the next quarter back to a square, through the four
- * surprise colours. */
-.load-twirl > span {
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
-  border-radius: 30%;
-  background: var(--pop-1);
-  /* each quarter springs over and rests, as the checkbox does */
-  animation: twirl-loop 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) infinite;
-}
-
-@keyframes twirl-loop {
-  0% {
-    rotate: 0deg;
-    border-radius: 30%;
-    background: var(--pop-1);
-  }
-
-  25% {
-    rotate: 90deg;
-    border-radius: 50%;
-    background: var(--pop-2);
-  }
-
-  50% {
-    rotate: 180deg;
-    border-radius: 30%;
-    background: var(--pop-3);
-  }
-
-  75% {
-    rotate: 270deg;
-    border-radius: 50%;
-    background: var(--pop-4);
-  }
-
-  100% {
-    rotate: 360deg;
-    border-radius: 30%;
-    background: var(--pop-1);
-  }
-}
-
 /* A full-screen loading page, previewed in a frame. */
 
 .card.wide {
@@ -331,11 +264,6 @@
     transition-duration: 1ms !important;
     transition-delay: 0s !important;
   }
-
-  /* a loader still has to read as busy, so it pulses slowly instead */
-  :root:not([data-motion="full"]) .loader {
-    animation: loop-pulse 2s ease-in-out infinite !important;
-  }
 }
 
 :root[data-motion="reduced"] *,
@@ -349,16 +277,6 @@
 
 :root[data-motion="reduced"] .cp-button:is(:active, [data-cp-pressed]) {
   transform: none;
-}
-
-:root[data-motion="reduced"] .loader {
-  animation: loop-pulse 2s ease-in-out infinite !important;
-}
-
-@keyframes loop-pulse {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 /* Gallery: the recurring elements and the standard layouts, built on

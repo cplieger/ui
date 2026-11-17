@@ -59,7 +59,6 @@ describe("turnWhile", () => {
     const finish = work.resolve;
     const run = turnWhile(button, work.promise);
     const [a] = icon.getAnimations();
-    expect(a?.effect?.getTiming().iterations).toBe(Infinity);
     expect(button.getAttribute("aria-busy")).toBe("true");
     (a as Animation).currentTime = 1000;
     finish(42);
@@ -88,11 +87,24 @@ describe("turnWhile", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(button.getAttribute("aria-busy")).toBe("true");
     const [a] = icon.getAnimations();
-    expect(a?.effect?.getTiming().iterations).toBe(Infinity);
+    (a as Animation).currentTime = 1000;
     second.resolve(2);
     await expect(two).resolves.toBe(2);
     expect(button.hasAttribute("aria-busy")).toBe(false);
-    expect(a?.effect?.getTiming().iterations).not.toBe(Infinity);
+    expect(a?.effect?.getTiming().iterations).toBe(2);
+  });
+
+  it("stops turning upright within 5 seconds while the work still runs, still busy", () => {
+    const { button, icon } = refresh();
+    void turnWhile(button, Promise.withResolvers<never>().promise);
+    const [a] = icon.getAnimations() as [Animation];
+    const timing = a.effect?.getComputedTiming();
+    expect(Number(timing?.endTime)).toBeLessThanOrEqual(5000);
+    expect(Number.isInteger(timing?.iterations)).toBe(true);
+    a.currentTime = 6000;
+    expect(icon.getAnimations().filter((x) => x.playState === "running")).toEqual([]);
+    expect(getComputedStyle(icon).rotate).toBe("none");
+    expect(button.getAttribute("aria-busy")).toBe("true");
   });
 
   it("pulses instead of turning under reduced motion", () => {
