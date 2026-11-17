@@ -61,7 +61,7 @@ It reads the app's shipped sources and its page, the code that draws its screens
 - `style`: a `style=` or a `<style>` element in markup, a `style` key of an `el(` call's attributes or of an `Object.assign` onto an element, a `cssText` write or a `style =` assignment, which sets `cssText`, `setAttribute("style", …)` or `setAttributeNS(ns, "style", …)`, `new CSSStyleSheet`, a call of `insertRule`, the older `addRule` or `replaceSync`, or `replace` on a constructed sheet, `document.createElement("style")` or `createElementNS(ns, "style")`, and any other inline write (`style.setProperty`, `style.<name> =`, `Object.assign(x.style, …)`, `attributeStyleMap.set`) unless it sets a custom property in `STYLE_PROPERTIES`, such as the `--cp-track-at` a [track](../design-components.md) reads. A copy of a declaration the library wrote, `for (const name of a.style) b.style.setProperty(name, a.style.getPropertyValue(name))`, writes nothing new and passes.
 - `element`: a `customElements.define` call.
 - `icon`: a glyph outside `ICONS`: `data-cp-icon=` in markup, `setAttribute("data-cp-icon", …)` or its `setAttributeNS` form, a `data-cp-icon` key of an `el(` call, a `dataset.cpIcon` write or a `cpIcon` key of an `Object.assign` onto a dataset, or the first argument of `icon(` or `.icon(`. Any write of `--cp-icon-image` is an `icon` finding too, as in `checkDOM`: a glyph's image comes from its `data-cp-icon`. An inline `<svg>` is left to `checkDOM`, which sees where it is drawn.
-- `css`: an import of a stylesheet other than `@cplieger/ui/css/system` and the app's style entry. The imports read are `import "…"`, an `import` or `export … from "…"` clause, and an `import(…)` of a string or of a name holding one; `import type`, `export type` and a type such as `typeof import("…")` are erased by the compiler and pass. A specifier is a stylesheet when its file, with any `?` query or `#` fragment cut, ends in one of the extensions [Vite bundles as CSS](https://github.com/vitejs/vite/blob/main/packages/vite/src/node/constants.ts) (`CSS_LANGS_RE`: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, `.sss`), or is under ui's `css/`. The system import passes as `@cplieger/ui/css/system` or `@cplieger/ui/css/system.css`, or as a path to that file inside `node_modules`, with no query. `stylesheet` names the entry as a path from the same root as `path`, and a `./`, `../` or `/` import that resolves to it with no query or fragment passes; with no `stylesheet` set, only the system import passes, so an app whose modules import its entry names it. A page's module script is read like a source; a `<link>` is no import, and `checkDOM`'s `styles` checks it.
+- `css`: an import of a stylesheet other than `@cplieger/ui/css/system` and the app's style entry. The imports read are `import "…"`, an `import` or `export … from "…"` clause, and an `import(…)` of a string or of a name holding one. The compiler erases `import type`, `export type`, a clause whose every name carries the inline `type` modifier (`import { type X } from "…"`, `export { type X } from "…"`), an empty clause (`import {} from "…"`) and a type such as `typeof import("…")`, so these pass; a clause mixing a type and a value, such as `{ type X, y }`, is read. An import whose binding the file never reads is still read, though the compiler drops it. A specifier is a stylesheet when its file, with any `?` query or `#` fragment cut, ends in one of the extensions [Vite bundles as CSS](https://github.com/vitejs/vite/blob/main/packages/vite/src/node/constants.ts) (`CSS_LANGS_RE`: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, `.sss`), or is under ui's `css/`. The system import passes as `@cplieger/ui/css/system` or `@cplieger/ui/css/system.css`, or as a path to that file inside `node_modules`, with no query. `stylesheet` names the entry as a path from the same root as `path`, and a `./`, `../` or `/` import that resolves to it with no query or fragment passes; with no `stylesheet` set, only the system import passes, so an app whose modules import its entry names it. A page's module script is read like a source; a `<link>` is no import, and `checkDOM`'s `styles` checks it.
 - `window`: a read of another window: `parent`, `top`, `opener` or `frameElement` on the window, however it is spelled, a bare `frameElement`, a call of `open` on the window, `.call`, `.apply` and a called `.bind` included, and `document.open` with three arguments or a spread of unknown length. `document.open()` and `document.open(type, replace)` open the document for writing, and only the three-argument form opens a window ([HTML](https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-document-open-window)), so those pass. A test such as `if (window.open)` calls nothing and passes. A bare `top`, `parent` or `open` is not read, since only the program's types tell those from a local name.
 
 `where` is `path:line`. A Node test runs it over the app's sources and its page, naming the style entry they import:
@@ -95,26 +95,43 @@ it("writes no class or style of its own", async () => {
 - A `[data-tone="<name>"]` rule for a tone of the app's own, any name but `accent`, `neutral`, `danger`, `warning` and `success`, setting only `--cp-tone-h` and `--cp-tone-c` to bare numbers ([tones](../design-colour.md#tones)).
 - A `[data-cp-icon="<glyph>"]` rule for a glyph in `glyphs`, setting only `--cp-icon-image` to a `url()` of the glyph's file ([icons](../foundations/icons.md#with-no-script)).
 
-Every other rule, at-rule or `!important` is a `css` finding, with the rule's selector or at-rule name as `where`. A leading `@charset` names the sheet's encoding and is no rule, so it passes.
+Every other rule, at-rule or `!important` is a `css` finding, with the rule's selector or at-rule name as `where`. A leading `@charset` names the sheet's encoding and is no rule, so it passes. The sheet is read in the states of the [CSS tokenizer](https://www.w3.org/TR/css-syntax-3/#tokenization): a `/*` inside a string or an unquoted `url()` opens no comment, an escaped quote does not end its string while a newline does, and a `}` outside any block starts the next rule's selector, so no text hides the rules after it.
 
-Check the style entry the build ships, with `system` set to the installed `css/system.css`. The entry holds what every sheet the app's modules import brings, so a second sheet's rules are found there. It must start with the system stylesheet's rules: each is compared by its shape, its selector or at-rule with whitespace and quotes ignored and the spellings a minifier changes taken as one (`from` and `to` as `0%` and `100%`, `::before` as `:before`, a nested rule's leading `&`), then its nested rules or its declarations' property names. Values are not compared, since a bundler rewrites URLs and numbers. The first rule that differs, or the end of a sheet holding only part of them, is one finding, `rule <n> is not the system stylesheet's`, and the rest is not read. After them come the rules above, and a glyph's `url()` passes by its file name, as `checkDOM` reads an inline `--cp-icon-image`: `<glyph>.svg` or `<glyph>-<hash>.svg`, whatever folder serves it.
+Check the style entry the build ships, with `system` set to `css/system.css` built alone by the same bundler with the entry's targets. The entry holds what every sheet the app's modules import brings, so a second sheet's rules are found there. A bundler with engine targets rewrites the system stylesheet, adding prefixed twins of some declarations or reordering rules, so the entry never holds the installed file's text; one bundler at one set of targets writes the same text both times. The entry must start with exactly the rules of `system`, each selector or at-rule and its body compared as text, with comments read as a space and a leading `@charset` skipped. The first rule that differs, or the end of an entry holding only part of them, is one finding, `rule <n> is not the system stylesheet's`, and the rest is not read. After them come the rules above, and a glyph's `url()` passes by its file name, as `checkDOM` reads an inline `--cp-icon-image`: `<glyph>.svg` or `<glyph>-<hash>.svg`, whatever folder serves it.
+
+With webbundle, the entry is the Style entry that `bundle.json` lists by name in the build's `Out`, and webbundle's `cmd/style` prints a file under `Src` built as a Style entry is, at the webbundle version the app's `go.mod` pins. This test runs from `Src`, and `OUT` is the build's `Out` from there:
 
 ```ts
-import { readdir, readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 import { checkCSS } from "@cplieger/ui/testing";
 
+const OUT = "../static";
+
+interface Bundle {
+  readonly entries: readonly { readonly name: string; readonly kind: string; readonly path: string }[];
+}
+
 it("ships the system stylesheet, its seeds, tones and glyphs only", async () => {
-  const system = await readFile(createRequire(import.meta.url).resolve("@cplieger/ui/css/system"), "utf8");
-  const dir = "dist/assets";
-  const entries = (await readdir(dir)).filter((f) => f.endsWith(".css"));
-  expect(entries).toHaveLength(1);
-  const css = await readFile(join(dir, entries[0] ?? ""), "utf8");
+  const bundle = JSON.parse(await readFile(join(OUT, "bundle.json"), "utf8")) as Bundle;
+  const entry = bundle.entries.find((e) => e.kind === "style" && e.name === "app");
+  expect(entry).toBeDefined();
+  const css = await readFile(join(OUT, entry?.path ?? ""), "utf8");
+  const { stdout: system } = await promisify(execFile)("go", [
+    "run",
+    "github.com/cplieger/go/webbundle/cmd/style",
+    "-src",
+    ".",
+    "node_modules/@cplieger/ui/css/system.css",
+  ]);
   expect(checkCSS(css, { glyphs: ["telescope"], system })).toEqual([]);
 });
 ```
+
+With another bundler, build `@cplieger/ui/css/system` alone through the config and targets that build the entry, and pass its output as `system`.
 
 With no `system`, `css` is the app's stylesheet source, as its bundler reads it: a glyph's `url()` must name the package's own `icons/svg/<glyph>.svg`, which the bundler resolves.
 
