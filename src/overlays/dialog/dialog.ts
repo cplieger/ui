@@ -92,7 +92,7 @@ const asking = new WeakSet<HTMLDialogElement>();
 /** Asks each guard's question, one at a time, and once every one said yes
  *  discards their changes, then closes `dialog`, so its close listeners see
  *  the form discarded. A reset a listener cancels keeps it open. */
-function askThenClose(dialog: HTMLDialogElement, askers: readonly Asker[], value: string): void {
+function askThenClose(dialog: HTMLDialogElement, askers: readonly Asker[], value?: string): void {
   if (asking.has(dialog)) {
     return;
   }
@@ -105,25 +105,30 @@ function askThenClose(dialog: HTMLDialogElement, askers: readonly Asker[], value
   });
 }
 
-/** The close requests the library sends a `data-cp-own-close` dialog, past
- *  its holds and guards, since they have answered. */
+/** The close requests the library sends, past the holds and guards, since
+ *  they have answered. */
 const sent = new WeakSet<Event>();
 
-/** Closes `dialog` for a close path the library runs. A dialog marked
+/** Sends `dialog` a cancelable `cancel`, as the engine does for Escape;
+ *  false when a listener prevented it. */
+function cancelled(dialog: HTMLDialogElement): boolean {
+  const request = new Event("cancel", { cancelable: true });
+  sent.add(request);
+  return dialog.dispatchEvent(request);
+}
+
+/** Closes `dialog` for a close path the library runs, with `value` as its
+ *  result, or keeping `returnValue` with none. A dialog marked
  *  `data-cp-own-close` gets a cancelable `cancel` first, as the engine sends
  *  for Escape, and closes only if no listener prevented it. */
-function requestClose(dialog: HTMLDialogElement, value: string): void {
+function requestClose(dialog: HTMLDialogElement, value?: string): void {
   // A guard's question can outlast the dialog; the engine sends no cancel to
   // a closed one.
   if (!dialog.open || dialog.hasAttribute(LEAVING)) {
     return;
   }
-  if (dialog.hasAttribute(OWN_CLOSE)) {
-    const request = new Event("cancel", { cancelable: true });
-    sent.add(request);
-    if (!dialog.dispatchEvent(request)) {
-      return;
-    }
+  if (dialog.hasAttribute(OWN_CLOSE) && !cancelled(dialog)) {
+    return;
   }
   closeDialog(dialog, value);
 }
@@ -252,6 +257,10 @@ function listen(signal: AbortSignal): void {
     },
     { once: true },
   );
+  // The dialog a person asked to close, by an Escape or a press outside it,
+  // for the cancel the engine sends next: any other cancel, such as a page's
+  // requestClose(value), carries the page's value, which the engine keeps.
+  let escaped: HTMLDialogElement | null = null;
   let startedOutside: HTMLDialogElement | null = null;
 
   document.addEventListener(
@@ -266,12 +275,13 @@ function listen(signal: AbortSignal): void {
     "click",
     (e) => {
       const d = dialogOf(e);
+      const from = startedOutside;
+      startedOutside = null;
       // The press must start and end outside, so a drag out of a field
       // closes nothing.
-      if (d === null || d !== startedOutside || !outside(d, e)) {
+      if (d === null || d !== from || !outside(d, e)) {
         return;
       }
-      startedOutside = null;
       if (isHeld(d)) {
         refuseHeld(d);
         return;
@@ -280,16 +290,16 @@ function listen(signal: AbortSignal): void {
         if (holdsChanges(d)) {
           refuse(d, KEPT);
         } else {
-          requestClose(d, "cancel");
+          requestClose(d);
         }
         return;
       }
       if (d.getAttribute("closedby") === "any" && !nativeClosedBy()) {
         const a = waitingAskers(d);
         if (a.length === 0) {
-          requestClose(d, "cancel");
+          requestClose(d);
         } else {
-          askThenClose(d, a, "cancel");
+          askThenClose(d, a);
         }
       }
     },
@@ -321,7 +331,15 @@ function listen(signal: AbortSignal): void {
         refuseHeld(d);
       } else if (a.length > 0) {
         e.preventDefault();
-        askThenClose(d, a, "cancel");
+        askThenClose(d, a);
+      } else {
+        // Every engine sends Escape's cancel within the key's task.
+        escaped = d;
+        setTimeout(() => {
+          if (escaped === d) {
+            escaped = null;
+          }
+        });
       }
     },
     { signal },
@@ -333,25 +351,29 @@ function listen(signal: AbortSignal): void {
       if (d === null || sent.has(e)) {
         return;
       }
+      const asked = escaped === d || startedOutside === d;
+      if (asked) {
+        escaped = null;
+        // The press is answered here, so its click asks nothing again.
+        startedOutside = null;
+      }
       const a = waitingAskers(d);
       if (isHeld(d)) {
         e.preventDefault();
         refuseHeld(d);
       } else if (a.length > 0) {
         e.preventDefault();
-        askThenClose(d, a, "cancel");
-      } else if (!cssExit()) {
-        // Escape ends the dialog at once in these engines; it goes through
-        // closeDialog instead, for the exit. A dialog owning its close is
-        // asked again by requestClose, whose cancel it can still refuse; a
-        // cancel that cannot be refused is the engine closing regardless.
-        if (!d.hasAttribute(OWN_CLOSE)) {
-          e.preventDefault();
-          closeDialog(d, "cancel");
-        } else if (e.cancelable) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          requestClose(d, "cancel");
+        askThenClose(d, a);
+      } else if (asked && e.cancelable) {
+        // A person's close is the library's: for the exit where the engine
+        // drops the dialog at once, and for the kept returnValue where
+        // Chromium's Escape writes "" (the standard closes with null:
+        // https://html.spec.whatwg.org/multipage/interactive-elements.html#close-the-dialog).
+        // The page's listeners get the cancel again, which they can refuse.
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (cancelled(d)) {
+          closeDialog(d);
         }
       }
     },
@@ -365,16 +387,22 @@ function listen(signal: AbortSignal): void {
     "command",
     (e) => {
       const d = dialogOf(e);
-      if (d === null || (e as Event & { command?: string }).command !== "close") {
+      const { command, source } = e as Event & { command?: string; source?: Element | null };
+      if (d === null || command !== "close") {
         return;
       }
+      // A button's optional value: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-fe-optional-value
+      const value =
+        source instanceof HTMLButtonElement && source.hasAttribute("value")
+          ? source.value
+          : undefined;
       const a = waitingAskers(d);
       if (a.length > 0) {
         e.preventDefault();
-        askThenClose(d, a, "");
+        askThenClose(d, a, value);
       } else if (d.hasAttribute(OWN_CLOSE) || !cssExit()) {
         e.preventDefault();
-        requestClose(d, "");
+        requestClose(d, value);
       }
     },
     on,
@@ -389,11 +417,13 @@ function listen(signal: AbortSignal): void {
       const by = e.submitter;
       const submitter =
         by instanceof HTMLButtonElement || by instanceof HTMLInputElement ? by : null;
-      // The engine reads the submitter's formmethod over the form's method,
-      // and the dialog's result from the submitter's value.
+      // As form submission reads them: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-form-submit
       const method =
         submitter?.hasAttribute("formmethod") === true ? submitter.formMethod : form.method;
-      if (method !== "dialog") {
+      if (
+        method !== "dialog" ||
+        (submitter instanceof HTMLInputElement && submitter.type === "image")
+      ) {
         return;
       }
       const d = form.closest("dialog");
@@ -403,7 +433,7 @@ function listen(signal: AbortSignal): void {
         (d.hasAttribute(OWN_CLOSE) || !cssExit())
       ) {
         e.preventDefault();
-        requestClose(d, submitter?.value ?? "");
+        requestClose(d, submitter?.hasAttribute("value") === true ? submitter.value : undefined);
       }
     },
     on,

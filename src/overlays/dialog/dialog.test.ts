@@ -396,6 +396,123 @@ describe("installDialogs", () => {
     expect([asked(), d.returnValue]).toEqual([1, "route"]);
   });
 
+  const marks = [
+    ["an unmarked", {}],
+    ["a data-cp-own-close", { "data-cp-own-close": "" }],
+  ] as const;
+
+  it.each(marks)(
+    "closes %s dialog with the value a script's requestClose gives",
+    async (_, attrs) => {
+      installDialogs({ signal: life.signal });
+      const d = dialog(attrs, '<button type="button">Keep</button>');
+      d.showModal();
+      const shut = closing(d);
+      d.requestClose("saved");
+      expect(await shut).toBe(false);
+      expect(d.returnValue).toBe("saved");
+    },
+  );
+
+  const press = {
+    Escape: async (d: HTMLDialogElement) => {
+      (d.querySelector("button") as HTMLButtonElement).focus();
+      await userEvent.keyboard("{Escape}");
+    },
+    "a press outside": async () => {
+      await userEvent.click(document.body, { position: { x: 5, y: 5 } });
+    },
+    "a close command with no value": async (d: HTMLDialogElement) => {
+      await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+    },
+  };
+  it.each(
+    Object.keys(press).flatMap((path) =>
+      marks.map(([mark, attrs]) => [path as keyof typeof press, mark, attrs] as const),
+    ),
+  )("keeps the returnValue an earlier close set on %s to %s dialog", async (path, _, attrs) => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      { id: "kept", closedby: "any", ...attrs },
+      '<button type="button" commandfor="kept" command="close">Close</button>',
+    );
+    d.returnValue = "earlier";
+    d.showModal();
+    const shut = closing(d);
+    await press[path](d);
+    expect(await shut).toBe(false);
+    expect(d.returnValue).toBe("earlier");
+  });
+
+  it.each(marks)("closes %s dialog with its close command's value", async (_, attrs) => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      { id: "valued", ...attrs },
+      '<button type="button" commandfor="valued" command="close" value="x">Close</button>',
+    );
+    d.returnValue = "earlier";
+    d.showModal();
+    const shut = closing(d);
+    await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+    expect(await shut).toBe(false);
+    expect(d.returnValue).toBe("x");
+  });
+
+  it.each(marks)(
+    "keeps the returnValue an earlier close set when %s dialog's form is sent by a button with no value",
+    async (_, attrs) => {
+      installDialogs({ signal: life.signal });
+      const d = dialog(attrs, '<form method="dialog"><button>Send</button></form>');
+      d.returnValue = "earlier";
+      d.showModal();
+      const shut = closing(d);
+      await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+      expect(await shut).toBe(false);
+      expect(d.returnValue).toBe("earlier");
+    },
+  );
+
+  // Firefox reads an image with no picture as pressed at 0,0.
+  it("closes a dialog form sent by an image button with the point pressed, not its value", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      {},
+      '<form method="dialog"><input type="image" alt="Go" value="v" ' +
+        'style="inline-size: 40px; block-size: 20px"></form>',
+    );
+    d.showModal();
+    const shut = closing(d);
+    await userEvent.click(d.querySelector("input") as HTMLInputElement, {
+      position: { x: 3, y: 4 },
+    });
+    expect(await shut).toBe(false);
+    expect(d.returnValue).toMatch(/^\d+,\d+$/);
+  });
+
+  it.each([
+    ["Escape", press.Escape],
+    ["a press outside", press["a press outside"]],
+  ])("lets an unmarked dialog's own cancel listener refuse %s", async (_, act) => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({ closedby: "any" }, '<button type="button">Keep</button>');
+    const asked = refusing(d);
+    d.showModal();
+    await act(d);
+    await settled();
+    expect([d.open, asked()]).toEqual([true, 1]);
+  });
+
+  it("refuses a press outside a held closedby=any dialog once", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({ closedby: "any" }, '<button type="button">Done</button>');
+    holdDialog(d, () => true, { signal: life.signal });
+    const refused = refusals(d);
+    d.showModal();
+    await userEvent.click(document.body, { position: { x: 5, y: 5 } });
+    await settled();
+    expect([d.open, refused()]).toEqual([true, 1]);
+  });
+
   it("measures the scrollbar the page lock pads by, and forgets it once its signals abort", () => {
     installDialogs({ signal: life.signal });
     const w = document.documentElement.style.getPropertyValue("--cp-scrollbar-w");
