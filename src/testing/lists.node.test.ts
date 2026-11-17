@@ -66,6 +66,17 @@ describe("systemClasses", () => {
     expect(systemClasses(css)).toEqual(["cp", "cp-a", "cp-b", "cp-c", "cp-d", "cp-stack"]);
   });
 
+  it("reads a comment only outside a string, and an escape inside one", () => {
+    const css = [
+      '.cp-stack { content: "/*"; }',
+      ".cp-a { }",
+      "/* don't */ .cp-b { }",
+      '[data-x="a\\"b"] .cp-c { content: "\\"/*"; }',
+      ".cp-d { } /* end */",
+    ].join("\n");
+    expect(systemClasses(css)).toEqual(["cp-a", "cp-b", "cp-c", "cp-d", "cp-stack"]);
+  });
+
   it("refuses a sheet with no cp-stack", () => {
     expect(() => systemClasses(".cp-a { }")).toThrow(/cp-stack/);
   });
@@ -142,6 +153,10 @@ describe("styleProperties", () => {
       ".c { left: var(--cp-p); }",
     ].join("\n");
     expect(one("", css)).toEqual(["--cp-fallback", "--cp-top", "--cp-w"]);
+  });
+
+  it("reads a property after a string holding a comment's opening", () => {
+    expect(one("", '.a { content: "/*"; top: var(--cp-x); } /* end */')).toEqual(["--cp-x"]);
   });
 });
 

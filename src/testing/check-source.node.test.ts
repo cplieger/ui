@@ -1619,6 +1619,14 @@ describe("checkSource, stylesheet imports", () => {
       "an inline import of the system stylesheet",
       'import s from "@cplieger/ui/css/system?inline";',
     ],
+    [
+      "a named import beside an inline type",
+      'import { type Card, card } from "./card.module.css";',
+    ],
+    ["a re-export beside an inline type", 'export { type Card, card } from "./card.module.css";'],
+    ["a default import beside an inline type", 'import d, { type Card } from "./card.module.css";'],
+    ["a value named type", 'import { type } from "./card.module.css";'],
+    ["a value named type, renamed", 'import { type as t } from "./card.module.css";'],
   ];
   it.each(imported)("reports %s", (_, text) => {
     expect(
@@ -1639,6 +1647,14 @@ describe("checkSource, stylesheet imports", () => {
     ["a string naming a sheet", A, 'const href = "./own.css";'],
     ["a type-only import", A, 'import type { Card } from "./card.module.css";'],
     ["a type-only re-export", A, 'export type { Card } from "./card.module.css";'],
+    ["an inline type import", A, 'import { type Card } from "./card.module.css";'],
+    ["an inline type re-export", A, 'export { type Card } from "./card.module.css";'],
+    [
+      "inline types only",
+      A,
+      'import { type Card, type Row as R, type as, type as as T } from "./card.module.css";',
+    ],
+    ["an empty clause", A, 'import {} from "./card.module.css";\nexport {} from "./own.css";'],
     ["an import type", A, 'type M = typeof import("./own.css");\nlet c: import("./a.css").C;'],
     ["a dynamic import of an unknown name", A, "await import(name);"],
     ["import.meta", A, 'const u = new URL("./own.css", import.meta.url);'],

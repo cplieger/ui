@@ -1,8 +1,10 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { build } from "esbuild";
-import { describe, expect, it } from "vitest";
+import { build as esbuild } from "esbuild";
+import { build as vite } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { checkCSS } from "./testing.js";
 
@@ -95,51 +97,176 @@ describe("checkCSS", () => {
   it.each(glyphs)("reports a glyph rule with %s", (_, css) => {
     expect(where(css, ["star"]).map((w) => w.split(" ")[0])).toEqual(["css"]);
   });
+
+  // CSS Syntax 3 opens a comment only outside a string or a url, an escape
+  // never ends either, and a newline ends a string as a bad string:
+  // https://www.w3.org/TR/css-syntax-3/#consume-token
+  const read: [string, string, string[]][] = [
+    [
+      "a comment's opening in a charset",
+      '@charset "/*"; .hidden { color: red } /* x */',
+      [".hidden"],
+    ],
+    [
+      "a comment's opening in a value",
+      '.app { content: "/*"; } .hidden { color: red } /* end */',
+      [".app", ".hidden"],
+    ],
+    ["an escaped quote", '.app { content: "a\\"b"; } .hidden { color: red }', [".app", ".hidden"]],
+    [
+      "a comment's opening in a url",
+      ".app { background: url(./a/*b.png) } .hidden { color: red } /* end */",
+      [".app", ".hidden"],
+    ],
+    ["an escaped brace", ".a\\{ { color: red } .hidden { color: red }", [".a\\{", ".hidden"]],
+    [
+      "a string a newline ends",
+      '.app { content: "x\n} .hidden { color: red }',
+      [".app", ".hidden"],
+    ],
+    ["a quote in a comment", ":root { --cp-accent-h: 200; /* don't */ } .hidden { }", [".hidden"]],
+    [
+      "a stray closing brace",
+      ":root { --cp-accent-h: 200; } } .hidden { color: red } .app { }",
+      ["} .hidden", ".app"],
+    ],
+  ];
+  it.each(read)("reads the rules around %s", (_, css, want) => {
+    expect(checkCSS(css).map((f) => f.where)).toEqual(want);
+  });
+
+  it("reads a declaration whose value holds a brace or a semicolon", () => {
+    expect(checkCSS(':root { --cp-gap: "{;"; --cp-accent-h: 1; }').map((f) => f.detail)).toEqual([
+      "--cp-gap is no seed",
+    ]);
+  });
 });
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const SYSTEM = readFileSync(join(ROOT, "css/system.css"), "utf8");
+const SYSTEM_FILE = join(ROOT, "css/system.css");
+const SYSTEM = readFileSync(SYSTEM_FILE, "utf8");
 
-/** The style entry a bundler writes for an app sheet that imports the system
- *  stylesheet, with ui's files copied beside it under hashed names. */
-async function bundle(css: string, minify: boolean): Promise<string> {
-  const out = await build({
-    stdin: { contents: css, resolveDir: ROOT, loader: "css", sourcefile: "app.css" },
+// The support floor: Safari 27 and the current Chrome and Firefox, the
+// engines the browser suite runs. esnext names no engine and lowers nothing.
+const FLOOR = ["chrome159", "firefox159", "safari27"];
+
+type Bundler = (file: string, minify: boolean, target: readonly string[]) => Promise<string>;
+
+/** esbuild with the loaders and asset names a style entry is built with. */
+const viaEsbuild: Bundler = async (file, minify, target) => {
+  const out = await esbuild({
+    entryPoints: [file],
     bundle: true,
     minify,
+    target: [...target],
     write: false,
-    outdir: join(ROOT, "dist"),
+    outdir: join(dir, "out"),
     loader: { ".svg": "file", ".woff2": "file" },
     assetNames: "[name]-[hash]",
     logLevel: "silent",
   });
   return out.outputFiles.find((f) => f.path.endsWith(".css"))?.text ?? "";
+};
+
+/** A Vite build of a style entry, its CSS minified by Vite's default. */
+const viaVite: Bundler = async (file, minify, target) => {
+  const out = await vite({
+    configFile: false,
+    root: dir,
+    logLevel: "silent",
+    mode: "production",
+    build: {
+      write: false,
+      minify,
+      cssMinify: minify,
+      target: [...target],
+      cssTarget: [...target],
+      assetsInlineLimit: 0,
+      rolldownOptions: { input: file },
+    },
+  });
+  const outputs = (Array.isArray(out) ? out : [out]).flatMap((o) =>
+    "output" in o ? o.output : [],
+  );
+  const css = outputs.find((f) => f.fileName.endsWith(".css"));
+  return css?.type === "asset" ? String(css.source) : "";
+};
+
+let dir = "";
+let entry = 0;
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "cp-check-css-"));
+});
+
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** `css` written as an entry file, so each build reads it from disk. */
+function file(css: string): string {
+  const path = join(dir, `entry-${String(entry++)}.css`);
+  writeFileSync(path, css);
+  return path;
 }
 
 const APP = [
-  '@import "./css/system.css";',
+  `@import ${JSON.stringify(SYSTEM_FILE)};`,
   ":root { --cp-accent-h: 200; --cp-accent-c: 0.13; }",
   '[data-tone="best"] { --cp-tone-h: 162; --cp-tone-c: 0.11; }',
-  '[data-cp-icon="zap"] { --cp-icon-image: url("./icons/svg/zap.svg"); }',
+  `[data-cp-icon="zap"] { --cp-icon-image: url(${JSON.stringify(join(ROOT, "icons/svg/zap.svg"))}); }`,
 ].join("\n");
 
 const built = (css: string, glyphs: readonly string[] = ["zap"]) =>
   checkCSS(css, { glyphs, system: SYSTEM }).map((f) => `${f.rule} ${f.where}`);
 
-describe("checkCSS over a built sheet", () => {
-  it.each([false, true])(
-    "passes the system rules, seeds, a tone and a hashed glyph, minified %s",
-    async (minify) => {
-      expect(built(await bundle(APP, minify))).toEqual([]);
-    },
-  );
+const bundlers: [string, boolean, Bundler][] = [
+  ["esbuild", false, viaEsbuild],
+  ["esbuild", true, viaEsbuild],
+  ["Vite", false, viaVite],
+  ["Vite", true, viaVite],
+];
 
-  it.each([false, true])("reports a second file's class rule, minified %s", async (minify) => {
-    expect(built(await bundle(`${APP}\n.app-card { gap: 1rem; }`, minify))).toEqual([
-      "css .app-card",
-    ]);
+describe.each(bundlers)("checkCSS over an entry %s builds, minified %s", (_, minify, bundle) => {
+  const system = () => bundle(SYSTEM_FILE, minify, FLOOR);
+  const check = async (css: string) =>
+    checkCSS(await bundle(file(css), minify, FLOOR), {
+      glyphs: ["zap"],
+      system: await system(),
+    }).map((f) => `${f.rule} ${f.where}`);
+
+  it("passes the system rules, seeds, a tone and a hashed glyph", async () => {
+    expect(await check(APP)).toEqual([]);
   });
 
+  it("reports a second file's class rule", async () => {
+    expect(await check(`${APP}\n.app-card { gap: 1rem; }`)).toEqual(["css .app-card"]);
+  });
+
+  it("reports the entry against the installed file, which its targets rewrite", async () => {
+    const out = checkCSS(await bundle(file(APP), minify, FLOOR), { system: SYSTEM });
+    expect(out.map((f) => f.rule)).toEqual(["css"]);
+  });
+
+  it("reports the entry against the system built for other targets", async () => {
+    const out = checkCSS(await bundle(file(APP), minify, ["safari16"]), {
+      glyphs: ["zap"],
+      system: await system(),
+    });
+    expect(out.map((f) => f.rule)).toEqual(["css"]);
+  });
+
+  it("reports a system rule whose value the entry changed", async () => {
+    const sheet = await bundle(file(APP), minify, FLOOR);
+    const at = sheet.indexOf("font-weight:");
+    const changed = `${sheet.slice(0, at)}font-weight:100 ${sheet.slice(at + "font-weight:".length)}`;
+    const out = checkCSS(changed, { glyphs: ["zap"], system: await system() });
+    expect(out.map((f) => f.rule)).toEqual(["css"]);
+    expect(out[0]?.detail).toContain("system");
+  });
+});
+
+describe("checkCSS over a built sheet", () => {
   it("passes the system stylesheet alone", () => {
     expect(built(SYSTEM)).toEqual([]);
   });
