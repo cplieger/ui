@@ -2,7 +2,7 @@
 
 `@cplieger/ui/testing`
 
-Checks for an app's own tests that its screens are drawn with the design language only: the stylesheet's classes, the inline properties, elements, glyphs and drawings the library writes, the app's own mark, and no stylesheet of the app's own beyond its seeds, tones and glyphs. Each check returns a list of findings, empty when the screen, source or sheet passes, so a test asserts it equals `[]`.
+Checks for an app's own tests that its screens are drawn with the design language only: the stylesheet's classes, the inline properties, elements, glyphs and drawings the library writes, the app's own mark, and no stylesheet of the app's own beyond its seeds, tones and glyphs, with no embedded frame and no read of another window. Each check returns a list of findings, empty when the screen, source or sheet passes, so a test asserts it equals `[]`.
 
 ```ts
 import { checkCSS, checkDOM, checkSource } from "@cplieger/ui/testing";
@@ -24,8 +24,6 @@ A finding is `{ rule, where, detail }`. `rule` is `class`, `style`, `element`, `
 
 It runs in Chromium, Firefox and WebKit, and in a DOM emulation that implements the CSSOM. In a browser test, take the sheets the test page links before the screen renders as `styles`, and pass the screen's own element as `root`, so the runner's own `<style>` in the head is left out:
 
-In a Vite dev server, and so in a Vitest browser test, a stylesheet a module imports is a `<style>` in the head rather than a linked sheet, so a check of the document reports it. Passing the screen as `root` leaves those out. `styles` and the head are for the built page, which links the bundle's style entries at their stamped URLs: check the whole document there, served the way production serves it.
-
 ```ts
 let styles: string[] = [];
 
@@ -39,15 +37,21 @@ it("draws the library screen with the design language only", () => {
 });
 ```
 
+In a Vite dev server, and so in a Vitest browser test, a stylesheet a module imports is a `<style>` in the head rather than a linked sheet, so a check of the document reports it. Passing the screen as `root` leaves those out. `styles` and the head are for the built page, which links the bundle's style entries at their stamped URLs: check the whole document there, served the way production serves it.
+
 ## checkSource, over every source
 
-`checkSource(path, text)` reads one TypeScript source as text, with no parser, so it finds a class in a branch no screen test renders. A `path` ending in `.html` is read as the app's page instead: its markup for `class=`, `style=`, `data-cp-icon=` and `<style>`, and each inline `<script>` as a source, with the page's line numbers. It skips comments and reports:
+`checkSource(path, text)` reads one TypeScript source as text, with no parser, so it finds a class in a branch no screen test renders. A `path` ending in `.html` is read as the app's page instead: its markup for `class=`, `style=`, `data-cp-icon=` and `<style>`, with attribute names in any case, as the HTML parser reads them. A `<script>` with no `src` whose `type` is empty, `module` or a [JavaScript MIME type](https://mimesniff.spec.whatwg.org/#javascript-mime-type) is read as a source, a `text/html`, `text/template` or `text/x-template` one as markup, and any other, such as `application/json` or `importmap`, not at all. Each `on*` attribute's value is read as a source too, all on the page's line numbers.
 
-- `class`: a class outside the stylesheet in a string written to `class=` in markup, `className`, `classList.add`, `toggle` or `replace`, `setAttribute("class", …)` in any case, or a `class` or `className` key of an `el(` call's attributes. In a template, the names around an interpolation are read and the interpolation is not. A class built at run time, such as `` `cp-${kind}` ``, is left to `checkDOM`, and a `language-<tag>` class passes as there.
-- `style`: a `style=` or a `<style>` element in markup, a `style` key of an `el(` call's attributes, a `cssText` write or a `style =` assignment, which sets `cssText`, `setAttribute("style", …)`, `new CSSStyleSheet`, `insertRule`, `document.createElement("style")`, and any other inline write (`style.setProperty`, `style.<name> =`, `Object.assign(x.style, …)`, `attributeStyleMap.set`) unless it sets a custom property in `STYLE_PROPERTIES`, such as the `--cp-track-at` a [track](../design-components.md) reads.
+It reads the app's shipped sources and its page, the code that draws its screens. Leave its tests and test helpers out, as the example's filter does with `.test.ts` files and a `test-helpers` folder: a helper that reads `window.top` to drive a test is reported like a screen's code.
+
+Before any rule, it skips comments, reads `x["name"]` as `x.name`, and resolves each read of `window`, `document`, `navigator` and `crypto` through its spellings: `self`, `globalThis`, `document.defaultView`, a chain of them such as `window.window`, an `as` cast, and a same-file alias or destructuring, such as `const w = window` or `const { parent } = window`. A written class or glyph is read as each string literal it can be: the literal itself, each literal branch of `?:`, `??` and `||`, and the last operand of `&&`. An attribute, property or element name can also be a same-file constant, or the variable of a `for (const x of [...])` over literals. It reports:
+
+- `class`: a class outside the stylesheet written to `class=` in markup, `className`, `classList.add`, `toggle` or `replace`, `setAttribute("class", …)` or `setAttributeNS(ns, "class", …)` with the name in any case, or a `class` or `className` key of an `el(` call's attributes. In a template, the names around an interpolation are read and the interpolation is not, unless it is a whole name. A class built at run time, such as `"cp-" + kind` or `` `cp-${kind}` ``, is left to `checkDOM`. A `language-<tag>` class passes on a `code` element, or where the source does not name the element.
+- `style`: a `style=` or a `<style>` element in markup, a `style` key of an `el(` call's attributes, a `cssText` write or a `style =` assignment, which sets `cssText`, `setAttribute("style", …)` or `setAttributeNS(ns, "style", …)`, `new CSSStyleSheet`, `insertRule` or the older `addRule`, `document.createElement("style")`, and any other inline write (`style.setProperty`, `style.<name> =`, `Object.assign(x.style, …)`, `attributeStyleMap.set`) unless it sets a custom property in `STYLE_PROPERTIES`, such as the `--cp-track-at` a [track](../design-components.md) reads.
 - `element`: a `customElements.define` call.
-- `icon`: a glyph outside `ICONS` written as a literal: `data-cp-icon=` in markup, `setAttribute("data-cp-icon", …)`, a `data-cp-icon` key of an `el(` call, a `dataset.cpIcon` write, or the first argument of `icon(` or `.icon(`. An inline `<svg>` is left to `checkDOM`, which sees where it is drawn.
-- `window`: a read of another window: `window.`, `self.` or `globalThis.` followed by `parent`, `top`, `opener` or `frameElement`, a bare `frameElement`, `window.open(` and `document.open(`. A bare `top`, `parent` or `open` is not read, since only the program's types tell those from a local name.
+- `icon`: a glyph outside `ICONS` written as a literal: `data-cp-icon=` in markup, `setAttribute("data-cp-icon", …)` or its `setAttributeNS` form, a `data-cp-icon` key of an `el(` call, a `dataset.cpIcon` write, or the first argument of `icon(` or `.icon(`. An inline `<svg>` is left to `checkDOM`, which sees where it is drawn.
+- `window`: a read of another window: `parent`, `top`, `opener` or `frameElement` on the window, however it is spelled, a bare `frameElement`, and a call of `open` on the window or the document. A bare `top`, `parent` or `open` is not read, since only the program's types tell those from a local name.
 
 `where` is `path:line`. A Node test runs it over the app's sources and its page:
 
@@ -60,7 +64,7 @@ import { checkSource } from "@cplieger/ui/testing";
 it("writes no class or style of its own", async () => {
   const root = "static-src/src";
   const files = (await readdir(root, { recursive: true })).filter(
-    (f) => f.endsWith(".ts") && !f.endsWith(".test.ts"),
+    (f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.includes("test-helpers"),
   );
   const found = await Promise.all(
     files.map(async (f) => checkSource(f, await readFile(join(root, f), "utf8"))),

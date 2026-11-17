@@ -1,7 +1,5 @@
-/* A list taller than its box scrolls inside this region, at most
- * --cp-list-h tall, else the window's height, so its pinned foot stays on
- * screen. The region is the list's box, so the list in it is
- * data-surface="plain", whose items a sticky foot can escape. */
+/* The region is the list's box: a boxed list's overflow: hidden would hold
+ * a sticky foot in place, so the list in it is data-surface="plain". */
 .cp-list-scroll {
   max-block-size: var(--cp-list-h, 100dvh);
   overflow-y: auto;

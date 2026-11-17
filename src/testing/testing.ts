@@ -1,8 +1,9 @@
 /**
  * Checks that an app draws its screens with the design language only: ui's
  * classes, inline properties, elements, glyphs and drawings, the app's mark,
- * and no sheet of the app's own beyond its seeds, tones and glyphs. `checkDOM`
- * reads a rendered screen, `checkSource` a source file and `checkCSS` a sheet.
+ * no sheet of the app's own beyond its seeds, tones and glyphs, no embedded
+ * frame and no read of another window. `checkDOM` reads a rendered screen,
+ * `checkSource` a source file and `checkCSS` a sheet.
  * @module
  */
 

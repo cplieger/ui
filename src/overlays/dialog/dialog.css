@@ -188,9 +188,8 @@
   max-block-size: none;
 }
 
-/* A sheet drawn in place: open without showModal(), so it stays in the
- * page's flow, at the width it opens at and its content's height, outlined
- * on every side, with no slide. */
+/* A sheet opened without showModal() is drawn in the page's flow, so the
+ * modal sheet's slide is undone too. */
 .cp-dialog[data-variant="sheet"][open]:not(:modal) {
   position: static;
   inline-size: min(26rem, 100%);
