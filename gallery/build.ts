@@ -113,6 +113,21 @@ async function galleryClasses(): Promise<string> {
   return drawnClasses(await readFile(join(HERE, "legacy", "gallery.css"), "utf8")).join(" ");
 }
 
+/** `body` with its `<main>` named by its first `<h1>`, given an id when it
+ *  has none: a screen reader lists a frame's landmarks with the page's, so
+ *  an unnamed main would read as the framed page's own. */
+function nameMain(body: string): string {
+  const heading = /<h1\b([^>]*)>/.exec(body);
+  if (heading === null || !/<main\b/.test(body)) {
+    throw new TypeError("a gallery page needs a <main> and an <h1>");
+  }
+  const own = /\bid="([^"]+)"/.exec(heading[1] ?? "")?.[1];
+  const id = own ?? "g-title";
+  const named =
+    own === undefined ? body.replace(heading[0], `<h1 id="${id}"${heading[1] ?? ""}>`) : body;
+  return named.replace(/<main\b/, `<main aria-labelledby="${id}"`);
+}
+
 function frame(title: string, page: string, body: string, classes: string): string {
   return `<!DOCTYPE html>
 <html lang="en" class="cp" data-theme="light">
@@ -127,13 +142,13 @@ function frame(title: string, page: string, body: string, classes: string): stri
 <meta name="gallery-classes" content="${classes}">
 </head>
 <body data-page="${page}">
-<header class="cp-header g-header">
+<header class="cp-header g-header" aria-label="Gallery">
   <a class="cp-wordmark" href="index.html"><span class="cp-mark" aria-hidden="true">C</span><span class="cp-hidden-narrow">Gallery</span></a>
   <nav class="cp-nav g-nav" aria-label="Gallery">
 ${nav(page)}
   </nav>
 </header>
-${body}
+${nameMain(body)}
 <aside class="controls" aria-label="Gallery controls">
   <label>Theme <span class="cp-select"><select class="cp-input" name="theme"><option value="light">Light</option><option value="dark">Dark</option></select></span></label>
   <label>Hue <input class="cp-range" name="hue" type="range" min="0" max="359" value="255"></label>

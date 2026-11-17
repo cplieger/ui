@@ -5633,6 +5633,31 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(summary.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   });
 
+  // WCAG 2.5.8's spacing exception: a target under 24px passes when a 24px
+  // circle on its centre meets no other target's, so centres sit 24px apart.
+  // https://www.w3.org/TR/WCAG22/#target-size-minimum
+  it("spaces the links alone on a context panel list's lines the tier's hit height apart", () => {
+    theme("light");
+    const el = build(
+      `<details class="cp-context-panel" open><summary>Followers</summary><section><h3>Followers</h3><ul>${["kiro", "codex", "gpt"].map((n) => `<li><a href="#${n}">@${n}</a></li>`).join("")}</ul></section></details>`,
+    );
+    const gaps = () => {
+      const centres = [...el.querySelectorAll("a")].map((a) => {
+        const r = a.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+      return centres.slice(1).map((c, i) => c - (centres[i] ?? 0));
+    };
+    const fine = gaps();
+    root.dataset["pointer"] = "coarse";
+    const coarse = gaps();
+    expect({
+      fine: fine.filter((g) => g < 24),
+      coarse: coarse.filter((g) => g < 44),
+      pairs: fine.length,
+    }).toEqual({ fine: [], coarse: [], pairs: 2 });
+  });
+
   it("docks the context panel behind one line at its inline end, sticky under a sticky header", () => {
     theme("light");
     const el = build(

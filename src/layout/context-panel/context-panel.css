@@ -85,6 +85,13 @@
   font-size: var(--cp-text-sm);
 }
 
+/* A link alone on its line is no inline target (WCAG 2.5.8), so an item
+ * and the list's gap above make the tier's hit height, the line centred. */
+.cp-context-panel :is(ul, ol) > li {
+  min-block-size: calc(var(--cp-hit-min) - var(--cp-space-1));
+  align-content: center;
+}
+
 .cp-context-panel > section > .cp-skeleton {
   inline-size: 80%;
 }

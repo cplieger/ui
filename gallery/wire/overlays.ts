@@ -135,16 +135,18 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-filter-panel]"
   const trigger = document.querySelector<HTMLElement>(
     `[popovertarget="${panel.id}"]:not([popovertargetaction])`,
   );
+  // The badge reads ", 2 on" to a screen reader, its number the one text
+  // node between two hidden words, so the button's name holds its words.
   const badge = trigger?.querySelector<HTMLElement>(".cp-badge");
+  const count = [...(badge?.childNodes ?? [])].find((n) => n instanceof Text);
   const boxes = [...panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
   const showButton = panel.querySelector("[data-panel-show]");
   const update = (): void => {
     const n = boxes.filter((b) => b.checked).length;
-    if (trigger !== null && badge !== null && badge !== undefined) {
-      badge.textContent = String(n);
+    if (trigger !== null && badge !== null && badge !== undefined && count !== undefined) {
+      count.textContent = String(n);
       badge.hidden = n === 0;
       trigger.toggleAttribute("data-active", n > 0);
-      trigger.setAttribute("aria-label", n > 0 ? `Filters, ${String(n)} on` : "Filters");
     }
     if (showButton !== null) {
       // The gallery's made-up result counts for none to three filters.

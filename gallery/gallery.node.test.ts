@@ -138,6 +138,45 @@ async function lowContrast(
   );
 }
 
+interface Outline {
+  /** Each landmark as its role and quoted name, as `navigation "Main"`. */
+  readonly landmarks: string[];
+  /** Each link's words, lower-cased with punctuation dropped, and its document. */
+  readonly links: { name: string; to: string }[];
+}
+
+/** The landmarks and links of the page and of each frame in it, the page
+ *  first, from the accessibility tree a screen reader lists them from. */
+async function outline(tab: Page): Promise<Outline[]> {
+  const docs: Outline[] = [];
+  for (const frame of tab.frames()) {
+    const lines = (await frame.locator("body").ariaSnapshot()).split("\n");
+    const landmarks: string[] = [];
+    const links: { name: string; to: string }[] = [];
+    for (const [i, line] of lines.entries()) {
+      const landmark = /^\s*- '?(banner|main|navigation)(?: ("[^"]*"))?/.exec(line);
+      if (landmark !== null) {
+        landmarks.push(
+          landmark[2] === undefined ? (landmark[1] ?? "") : `${landmark[1] ?? ""} ${landmark[2]}`,
+        );
+      }
+      const link = /^\s*- '?link "([^"]*)"/.exec(line);
+      const url = /^\s*- \/url: "?([^"]*)"?$/.exec(lines[i + 1] ?? "");
+      if (link !== null && url !== null) {
+        const to = new URL(url[1] ?? "", frame.url());
+        to.hash = "";
+        const name = (link[1] ?? "")
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, " ")
+          .trim();
+        links.push({ name, to: to.href });
+      }
+    }
+    docs.push({ landmarks, links });
+  }
+  return docs;
+}
+
 describe.each(browsers)("the gallery in %s", (name) => {
   let browser: Browser | undefined;
 
@@ -429,6 +468,82 @@ describe.each(browsers)("the gallery in %s", (name) => {
     }
     await tab.close();
     expect(low).toEqual([]);
+  }, 60_000);
+
+  it.each(pageNames)(
+    "names %s's banner and main apart from its frames', its main by its heading",
+    async (page) => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/${page}.html`);
+      const docs = await outline(tab);
+      const heading = await tab.evaluate(() =>
+        document.querySelector("main h1")?.textContent.trim().replace(/\s+/g, " "),
+      );
+      await tab.close();
+      const landmarks = docs.flatMap((d) =>
+        d.landmarks.filter((l) => l.startsWith("banner") || l.startsWith("main")),
+      );
+      expect({
+        twice: landmarks.filter((l, i) => landmarks.indexOf(l) !== i),
+        main: docs[0]?.landmarks.find((l) => l.startsWith("main")),
+      }).toEqual({ twice: [], main: `main "${heading ?? ""}"` });
+    },
+    60_000,
+  );
+
+  it("names no navigation or link on the navigation page as its frame names one leading elsewhere", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/navigation.html`);
+    const [page, ...frames] = await outline(tab);
+    await tab.close();
+    const navs = (d: Outline | undefined) =>
+      d?.landmarks.filter((l) => l.startsWith("navigation")) ?? [];
+    const framed = frames.flatMap(navs);
+    // WCAG 2.4.9 reads a link's purpose from its words, so one name leads to
+    // one document; a fragment is a place in that document.
+    const leads = new Map<string, Set<string>>();
+    for (const d of [page, ...frames]) {
+      for (const link of d?.links ?? []) {
+        leads.set(link.name, (leads.get(link.name) ?? new Set()).add(link.to));
+      }
+    }
+    expect({
+      navs: navs(page).filter((n) => framed.includes(n)),
+      links: [...leads].flatMap(([name, to]) =>
+        to.size > 1 ? [`${name}: ${[...to].join(" ")}`] : [],
+      ),
+    }).toEqual({ navs: [], links: [] });
+  }, 60_000);
+
+  it("names the overlays page's Filters button by its words and its count", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/overlays.html`);
+    const trigger = tab.locator('button[popovertarget="p-filters"]:not([popovertargetaction])');
+    const named = async () => ({
+      label: await trigger.getAttribute("aria-label"),
+      // Engines differ on a space where an inline box ends before a comma.
+      name: /^- button "([^"]*)"/.exec(await trigger.ariaSnapshot())?.[1]?.replace(/ ,/g, ","),
+    });
+    const two = await named();
+    // The panel's own clicks, not a pointer's: the panel glides as it opens.
+    const press = (selector: string) =>
+      tab
+        .locator(selector)
+        .first()
+        .evaluate((e) => {
+          (e as HTMLElement).click();
+        });
+    await press('button[popovertarget="p-filters"]:not([popovertargetaction])');
+    await press("#p-filters [data-panel-clear]");
+    const none = await named();
+    await press("#p-filters .cp-checkbox");
+    const one = await named();
+    await tab.close();
+    expect({ two, none, one }).toEqual({
+      two: { label: null, name: "Filters, 2 on" },
+      none: { label: null, name: "Filters" },
+      one: { label: null, name: "Filters, 1 on" },
+    });
   }, 60_000);
 
   it("writes the ladders' numbers and the frames' words at 4.5:1 or more in both themes", async () => {
