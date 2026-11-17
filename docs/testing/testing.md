@@ -41,21 +41,28 @@ In a Vite dev server, and so in a Vitest browser test, a stylesheet a module imp
 
 ## checkSource, over every source
 
-`checkSource(path, text)` reads one TypeScript source as tokens, with no parser package and no type checker, so it finds a class in a branch no screen test renders. It follows each value through the file's own names: a `const`, `let` or `var` and each later `=`, `||=`, `??=` or `&&=` to it, a destructured name, renamed or nested, and the items of an array a `for…of` walks, each in its block, so a parameter or an inner name that shadows an outer one is its own name. An expression holds what each branch of `?:`, `||` and `??` holds, the last operand of `&&`, and what is inside parentheses, `as`, `satisfies`, `!` and `await`. A value held by a name imported from another file, passed as a parameter, returned by a function or built by any other operator, such as `"cp-" + kind` or `` `cp-${kind}` ``, is unknown here and left to `checkDOM`, which sees what the screen renders.
+`checkSource(path, text, { stylesheet })` reads one TypeScript source as tokens, with no parser package and no type checker, so it finds a class in a branch no screen test renders. It follows each value through the file's own names: a `const`, `let` or `var` and each later `=`, `||=`, `??=` or `&&=` to it, a parameter's default, and the items of an array a `for…of` walks. A `let` or `const` belongs to its block, so a parameter or an inner name that shadows an outer one is its own name. A `var` belongs to its function, or to the file, so it is read after its block or loop and from code above its declaration, and two declarations of it are one name.
 
-Beside strings, the values it follows are the window, which it also knows as `self`, `globalThis`, `document.defaultView` and chains such as `window.window`; the document; `navigator` and `crypto`; and an element's `style`, `attributeStyleMap`, `classList` and `dataset`. So `const s = el.style; s.left = "0px"`, `const { classList } = el`, `const n = navigator as Navigator & { … }`, `let w; w = window` and `const o = window.open; o(url)` are each read as the direct spelling. `x["name"]` is read as `x.name`, and a key in brackets as the string it holds. A class, glyph or property name is read as each string it can be, escapes decoded.
+Beside strings, the values it follows are the window, which it also knows as `self`, `globalThis`, `document.defaultView` and chains such as `window.window`; the document; `navigator` and `crypto`; and an element's `style`, `attributeStyleMap`, `classList` and `dataset`. So `const s = el.style; s.left = "0px"`, `const { classList } = el`, `const n = navigator as Navigator & { … }`, `let w; w = window` and `const o = window.open; o(url)` are each read as the direct spelling. `x["name"]` is read as `x.name`, and a key in brackets as each string it can hold. A class, glyph or property name is read as each string it can be, escapes decoded.
 
-A `path` ending in `.html` is read as the app's page instead, in the states of the [HTML tokenizer](https://html.spec.whatwg.org/multipage/parsing.html#tokenization). Its markup gives `class=`, `style=`, `data-cp-icon=` and `<style>`, attribute names in any case, and values with numeric character references and `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;` and `&nbsp;` decoded. A comment runs from `<!--` to its end only in markup, and a `<!--` inside an attribute value or a `<script>`, `<style>`, `<textarea>`, `<title>` or other raw-text element's text is that text. A `<script>` with no `src` whose `type` is empty, `module` or a [JavaScript MIME type](https://mimesniff.spec.whatwg.org/#javascript-mime-type) is read as a source, a `text/html`, `text/template` or `text/x-template` one as markup, and any other, such as `application/json` or `importmap`, not at all. A classic script reads `<!--`, and `-->` at a line's start, as a line comment, as [ECMAScript's HTML-like comments](https://tc39.es/ecma262/#sec-html-like-comments) do; a module script does not. Each `on*` attribute's value is read as a source too, all on the page's line numbers.
+Arrays and objects hold these values too, an array by position and an object by name. An object's member is read by its name, dotted or in brackets, by a number, or by a constant or a union of strings; a key it cannot know reads every member, so `TABLE[state].css` holds each record's `css`. An array's element is read by its index, and every element when the index is unknown or the array holds a spread of unknown length. Every destructuring form, in a declaration, a parameter or an assignment such as `[a, b] = pair` or `({ k: a } = o)`, reads its names out of the value it takes: object and array patterns, nested, renamed, past a hole, and an object's or array's rest. A default (`{ className = "app-x" } = {}`, `function f(w = window)`) is a second value the name can hold.
+
+An expression holds what each branch of `?:`, `||` and `??` holds, the last operand of `&&`, and what is inside parentheses, `as`, `satisfies`, `!` and `await`. A value held by a name imported from another file, passed as a parameter with no default, returned by a function or method or built by any other operator, such as `"cp-" + kind` or `` `cp-${kind}` ``, is unknown here and left to `checkDOM`, which sees what the screen renders. An unknown value is never a finding, and neither is a member the object does not have, such as `constructor`.
+
+A `path` ending in `.html` is read as the app's page instead, in the states of the [HTML tokenizer](https://html.spec.whatwg.org/multipage/parsing.html#tokenization). Its markup gives `class=`, `style=`, `data-cp-icon=` and `<style>`, attribute names in any case, and values with numeric character references and `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;` and `&nbsp;` decoded. A comment runs from `<!--` to its end only in markup, and a `<!--` inside an attribute value or a `<script>`, `<style>`, `<textarea>`, `<title>` or other raw-text element's text is that text. A `<script>` with no `src` whose `type` is empty, `module` or a [JavaScript MIME type](https://mimesniff.spec.whatwg.org/#javascript-mime-type) is read as a source, a `text/html`, `text/template` or `text/x-template` one as markup, and any other, such as `application/json` or `importmap`, not at all. A classic script reads `<!--`, and `-->` at a line's start, as a line comment, as [ECMAScript's HTML-like comments](https://tc39.es/ecma262/#sec-html-like-comments) do; a module script does not. A script ends at its first `</script>` outside the [double-escaped state](https://html.spec.whatwg.org/multipage/parsing.html#script-data-double-escaped-state), which a `<script` after `<!--` enters: in `<script><!--<script></script>…</script>`, the first `</script>` leaves that state and the text after it is still the script. Every finding in a script is placed on the page's own line numbers.
+
+Each `on*` attribute's value is read as a classic script, once, in a page and in the markup of a source's strings and templates alike, with its character references decoded. In a template, a `${…}` hole in a handler is unknown and the text around it is read.
 
 It reads the app's shipped sources and its page, the code that draws its screens. Leave its tests and test helpers out, as the example's filter does with `.test.ts` files and a `test-helpers` folder: a helper that reads `window.top` to drive a test is reported like a screen's code. It reports:
 
 - `class`: a class outside the stylesheet written to `class=` in markup, `className` (by `=`, `+=`, `||=`, `??=`, `&&=` or `Object.assign(el, { className })`), `classList.add`, `toggle` or `replace`, `classList.value`, `setAttribute("class", …)` or `setAttributeNS(ns, "class", …)` with the name in any case, or a `class` or `className` key of an `el(` call's attributes. In a template, the names around an interpolation are read and the interpolation is not, unless it is a whole name. A `language-<tag>` class passes on a `code` element, or where the source does not name the element.
-- `style`: a `style=` or a `<style>` element in markup, a `style` key of an `el(` call's attributes, a `cssText` write or a `style =` assignment, which sets `cssText`, `setAttribute("style", …)` or `setAttributeNS(ns, "style", …)`, `new CSSStyleSheet`, a call of `insertRule`, the older `addRule` or `replaceSync`, or `replace` on a constructed sheet, `document.createElement("style")` or `createElementNS(ns, "style")`, and any other inline write (`style.setProperty`, `style.<name> =`, `Object.assign(x.style, …)`, `attributeStyleMap.set`) unless it sets a custom property in `STYLE_PROPERTIES`, such as the `--cp-track-at` a [track](../design-components.md) reads. `--cp-icon-image` is the exception: a glyph's image comes from its `data-cp-icon`, so an app's write of it is reported. A copy of a declaration the library wrote, `for (const name of a.style) b.style.setProperty(name, a.style.getPropertyValue(name))`, writes nothing new and passes.
+- `style`: a `style=` or a `<style>` element in markup, a `style` key of an `el(` call's attributes or of an `Object.assign` onto an element, a `cssText` write or a `style =` assignment, which sets `cssText`, `setAttribute("style", …)` or `setAttributeNS(ns, "style", …)`, `new CSSStyleSheet`, a call of `insertRule`, the older `addRule` or `replaceSync`, or `replace` on a constructed sheet, `document.createElement("style")` or `createElementNS(ns, "style")`, and any other inline write (`style.setProperty`, `style.<name> =`, `Object.assign(x.style, …)`, `attributeStyleMap.set`) unless it sets a custom property in `STYLE_PROPERTIES`, such as the `--cp-track-at` a [track](../design-components.md) reads. A copy of a declaration the library wrote, `for (const name of a.style) b.style.setProperty(name, a.style.getPropertyValue(name))`, writes nothing new and passes.
 - `element`: a `customElements.define` call.
-- `icon`: a glyph outside `ICONS`: `data-cp-icon=` in markup, `setAttribute("data-cp-icon", …)` or its `setAttributeNS` form, a `data-cp-icon` key of an `el(` call, a `dataset.cpIcon` write, or the first argument of `icon(` or `.icon(`. An inline `<svg>` is left to `checkDOM`, which sees where it is drawn.
+- `icon`: a glyph outside `ICONS`: `data-cp-icon=` in markup, `setAttribute("data-cp-icon", …)` or its `setAttributeNS` form, a `data-cp-icon` key of an `el(` call, a `dataset.cpIcon` write or a `cpIcon` key of an `Object.assign` onto a dataset, or the first argument of `icon(` or `.icon(`. Any write of `--cp-icon-image` is an `icon` finding too, as in `checkDOM`: a glyph's image comes from its `data-cp-icon`. An inline `<svg>` is left to `checkDOM`, which sees where it is drawn.
+- `css`: an import of a stylesheet other than `@cplieger/ui/css/system` and the app's style entry. The imports read are `import "…"`, an `import` or `export … from "…"` clause, and an `import(…)` of a string or of a name holding one; `import type`, `export type` and a type such as `typeof import("…")` are erased by the compiler and pass. A specifier is a stylesheet when its file, with any `?` query or `#` fragment cut, ends in one of the extensions [Vite bundles as CSS](https://github.com/vitejs/vite/blob/main/packages/vite/src/node/constants.ts) (`CSS_LANGS_RE`: `.css`, `.less`, `.sass`, `.scss`, `.styl`, `.stylus`, `.pcss`, `.postcss`, `.sss`), or is under ui's `css/`. The system import passes as `@cplieger/ui/css/system` or `@cplieger/ui/css/system.css`, or as a path to that file inside `node_modules`, with no query. `stylesheet` names the entry as a path from the same root as `path`, and a `./`, `../` or `/` import that resolves to it with no query or fragment passes; with no `stylesheet` set, only the system import passes, so an app whose modules import its entry names it. A page's module script is read like a source; a `<link>` is no import, and `checkDOM`'s `styles` checks it.
 - `window`: a read of another window: `parent`, `top`, `opener` or `frameElement` on the window, however it is spelled, a bare `frameElement`, and a call of `open` on the window or the document, `.call`, `.apply` and a called `.bind` included. A test such as `if (window.open)` calls nothing and passes. A bare `top`, `parent` or `open` is not read, since only the program's types tell those from a local name.
 
-`where` is `path:line`. A Node test runs it over the app's sources and its page:
+`where` is `path:line`. A Node test runs it over the app's sources and its page, naming the style entry they import:
 
 ```ts
 import { readdir, readFile } from "node:fs/promises";
@@ -64,32 +71,50 @@ import { join } from "node:path";
 import { checkSource } from "@cplieger/ui/testing";
 
 it("writes no class or style of its own", async () => {
-  const root = "static-src/src";
-  const files = (await readdir(root, { recursive: true })).filter(
-    (f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.includes("test-helpers"),
-  );
+  const root = "static-src";
+  const sources = (await readdir(join(root, "src"), { recursive: true }))
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.includes("test-helpers"))
+    .map((f) => join("src", f));
   const found = await Promise.all(
-    files.map(async (f) => checkSource(f, await readFile(join(root, f), "utf8"))),
+    [...sources, "index.html"].map(async (f) =>
+      checkSource(f, await readFile(join(root, f), "utf8"), { stylesheet: "src/app.css" }),
+    ),
   );
-  found.push(checkSource("index.html", await readFile("static-src/index.html", "utf8")));
   expect(found.flat()).toEqual([]);
 });
 ```
 
 ## checkCSS, on the app's stylesheet
 
-`checkCSS(css, { glyphs })` reads the app's own stylesheet source and passes only:
+`checkCSS(css, { glyphs, system })` reads the app's stylesheet and passes only:
 
 - `@import` of `@cplieger/ui/css/system`.
 - A `:root` rule setting the seeds in `SEED_PROPERTIES` to bare numbers ([colour](../design-colour.md#seeds)).
 - A `[data-tone="<name>"]` rule for a tone of the app's own, any name but `accent`, `neutral`, `danger`, `warning` and `success`, setting only `--cp-tone-h` and `--cp-tone-c` to bare numbers ([tones](../design-colour.md#tones)).
-- A `[data-cp-icon="<glyph>"]` rule for a glyph in `glyphs`, setting only `--cp-icon-image` to a `url()` of the package's own `icons/svg/<glyph>.svg`, which the app's bundler resolves ([icons](../foundations/icons.md#with-no-script)).
+- A `[data-cp-icon="<glyph>"]` rule for a glyph in `glyphs`, setting only `--cp-icon-image` to a `url()` of the glyph's file ([icons](../foundations/icons.md#with-no-script)).
 
-Every other rule, at-rule or `!important` is a `css` finding, with the rule's selector or at-rule name as `where`.
+Every other rule, at-rule or `!important` is a `css` finding, with the rule's selector or at-rule name as `where`. A leading `@charset` names the sheet's encoding and is no rule, so it passes.
+
+Check the style entry the build ships, with `system` set to the installed `css/system.css`. The entry holds what every sheet the app's modules import brings, so a second sheet's rules are found there. It must start with the system stylesheet's rules: each is compared by its shape, its selector or at-rule with whitespace and quotes ignored and the spellings a minifier changes taken as one (`from` and `to` as `0%` and `100%`, `::before` as `:before`, a nested rule's leading `&`), then its nested rules or its declarations' property names. Values are not compared, since a bundler rewrites URLs and numbers. The first rule that differs, or the end of a sheet holding only part of them, is one finding, `rule <n> is not the system stylesheet's`, and the rest is not read. After them come the rules above, and a glyph's `url()` passes by its file name, as `checkDOM` reads an inline `--cp-icon-image`: `<glyph>.svg` or `<glyph>-<hash>.svg`, whatever folder serves it.
 
 ```ts
-expect(checkCSS(await readFile("static-src/app.css", "utf8"), { glyphs: ["telescope"] })).toEqual([]);
+import { readdir, readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+import { checkCSS } from "@cplieger/ui/testing";
+
+it("ships the system stylesheet, its seeds, tones and glyphs only", async () => {
+  const system = await readFile(createRequire(import.meta.url).resolve("@cplieger/ui/css/system"), "utf8");
+  const dir = "dist/assets";
+  const entries = (await readdir(dir)).filter((f) => f.endsWith(".css"));
+  expect(entries).toHaveLength(1);
+  const css = await readFile(join(dir, entries[0] ?? ""), "utf8");
+  expect(checkCSS(css, { glyphs: ["telescope"], system })).toEqual([]);
+});
 ```
+
+With no `system`, `css` is the app's stylesheet source, as its bundler reads it: a glyph's `url()` must name the package's own `icons/svg/<glyph>.svg`, which the bundler resolves.
 
 ## The lists
 
