@@ -691,6 +691,71 @@ describe.each(browsers)("the gallery in %s", (name) => {
     60_000,
   );
 
+  it("stops the icon grid's spinner-arc under reduced motion", async () => {
+    const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+    await tab.goto(`${origin}/index.html`);
+    const spinning = await tab.evaluate(() => {
+      const spinner = document.querySelector('.g-icons .cp-icon[data-cp-icon="spinner-arc"]');
+      return spinner === null
+        ? null
+        : spinner
+            .getAnimations()
+            .filter((a) => a instanceof CSSAnimation && a.playState === "running")
+            .map((a) => (a as CSSAnimation).animationName);
+    });
+    await tab.close();
+    expect(spinning).toEqual([]);
+  }, 60_000);
+
+  // WCAG 2.4.7: a control whose ring shows at rest shows no change when focused. An inert
+  // node is not exposed to accessibility APIs, https://html.spec.whatwg.org/multipage/interaction.html#inert-subtrees
+  // (Playwright's aria snapshot does not apply inert, so the test reads the attribute).
+  it("keeps the Focus card's ringed demo out of the tab order and the accessibility tree", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.goto(`${origin}/index.html`);
+    const demos = await tab.locator(".g-focus-demo").evaluateAll((all) =>
+      all.map((e) => {
+        (e as HTMLElement).focus();
+        return { focused: document.activeElement === e, inert: e.closest("[inert]") !== null };
+      }),
+    );
+    await tab.close();
+    expect(demos).toEqual([
+      { focused: false, inert: true },
+      { focused: false, inert: true },
+    ]);
+  }, 60_000);
+
+  // WCAG 2.4.13: a scroller clips at its padding box, which a ring drawn outside the link crosses.
+  it("draws each gallery nav link's whole focus ring inside the scrolling nav", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/scope.html`);
+    await tab.keyboard.press("Shift");
+    const wrong = await tab.evaluate(() => {
+      const nav = document.querySelector(".g-nav") as HTMLElement;
+      const box = nav.getBoundingClientRect();
+      return [...nav.querySelectorAll<HTMLElement>(":scope > .cp-nav-item")].flatMap((link) => {
+        link.focus();
+        const s = getComputedStyle(link);
+        const r = link.getBoundingClientRect();
+        const width = parseFloat(s.outlineWidth);
+        const out = parseFloat(s.outlineOffset) + width;
+        const name = link.textContent.trim();
+        if (!link.matches(":focus-visible") || s.outlineStyle !== "solid" || width < 2) {
+          return [`${name}: no ring`];
+        }
+        return r.top - out < box.top - 0.5 ||
+          r.bottom + out > box.bottom + 0.5 ||
+          r.left - out < box.left - 0.5 ||
+          r.right + out > box.right + 0.5
+          ? [`${name}: clipped`]
+          : [];
+      });
+    });
+    await tab.close();
+    expect(wrong).toEqual([]);
+  }, 60_000);
+
   it("names no navigation on the navigation page as its frame names one, each skip link for its place", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/navigation.html`);
