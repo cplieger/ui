@@ -900,6 +900,25 @@ describe("guardChanges: in a dialog", () => {
     expect([asked, d.returnValue]).toEqual([1, "route"]);
   });
 
+  it("sends no close request to a dialog marked data-cp-own-close that closed while its question showed", async () => {
+    const { d, f, close } = dialog();
+    d.setAttribute("data-cp-own-close", "");
+    let asked = 0;
+    d.addEventListener("cancel", () => {
+      asked += 1;
+    });
+    guardChanges(f, { words, signal: life.signal });
+    d.showModal();
+    get<HTMLInputElement>(f, "#subject").value = "Hello";
+    await userEvent.click(close);
+    expect(title()).toBe("Discard this message?");
+    const shut = closing(d);
+    closeDialog(d, "route");
+    expect(await shut).toBe(false);
+    await answer("Discard");
+    expect([asked, d.returnValue]).toEqual([0, "route"]);
+  });
+
   it("shakes on a press outside instead of asking, and sends without a question", async () => {
     const { d, f } = dialog();
     guardChanges(f, { words, signal: life.signal });

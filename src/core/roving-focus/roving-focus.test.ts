@@ -148,9 +148,9 @@ describe("enhanceRovingFocus", () => {
     expect(document.activeElement).toBe(rows[0]?.link);
   });
 
-  it("makes a press on a control in an item's row settle the Tab stop on that row when the press focuses nothing", () => {
+  it("makes a press on a control in an item's row that focuses nothing settle on that row and step from it", () => {
     const list = document.createElement("ul");
-    const rows = ["Frieren", "Mushishi", "Ping Pong"].map((name) => {
+    const rows = ["Frieren", "Mushishi", "Ping Pong", "Monster"].map((name) => {
       const li = document.createElement("li");
       const box = document.createElement("input");
       box.type = "checkbox";
@@ -170,9 +170,26 @@ describe("enhanceRovingFocus", () => {
     });
     outside.focus();
     rows[2]?.box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(document.activeElement).toBe(outside);
     expect(roving.current()).toBe(rows[2]?.link);
-    expect(rows.map((r) => r.link.tabIndex)).toEqual([-1, -1, 0]);
+    expect(rows.map((r) => r.link.tabIndex)).toEqual([-1, -1, 0, -1]);
+    roving.move(1);
+    expect(document.activeElement).toBe(rows[3]?.link);
+  });
+
+  it("leaves focus where a press on a row's control put it", () => {
+    const list = document.createElement("ul");
+    const li = document.createElement("li");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    const link = document.createElement("a");
+    link.href = "#Frieren";
+    li.append(box, link);
+    list.append(li);
+    document.body.append(list);
+    enhanceRovingFocus(list, { items: "a", orientation: "vertical", signal: life.signal });
+    box.focus();
+    box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.activeElement).toBe(box);
   });
 
   it("makes a focus on a control in an item's row settle the Tab stop and current() on that row", async () => {

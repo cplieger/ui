@@ -243,9 +243,6 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
     if (onDismiss === undefined) {
       api.close();
     } else {
-      // installDialogs' cancel handler starts closing the sheet in engines
-      // with no CSS exit; the route decides whether it closes.
-      stopDialogExit(dialog);
       onDismiss();
     }
   };

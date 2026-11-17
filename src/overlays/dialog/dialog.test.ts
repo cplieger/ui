@@ -203,6 +203,19 @@ describe("installDialogs", () => {
     expect([asked, d.returnValue]).toEqual([3, "route"]);
   });
 
+  it("closes a dialog marked data-cp-own-close with its exit on Escape when no listener refuses", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({ "data-cp-own-close": "" }, '<button type="button">Keep</button>');
+    const leaving = sets(d, "data-cp-leaving");
+    const exits = CSS.supports("overlay", "auto") ? 0 : 1;
+    d.showModal();
+    (d.querySelector("button") as HTMLButtonElement).focus();
+    const shut = closing(d);
+    await userEvent.keyboard("{Escape}");
+    expect(await shut).toBe(false);
+    expect(leaving()).toBe(exits);
+  });
+
   it("still refuses a close request on a held dialog marked data-cp-own-close", async () => {
     installDialogs({ signal: life.signal });
     const d = dialog({ "data-cp-own-close": "" }, '<button type="button">Keep</button>');

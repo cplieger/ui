@@ -113,6 +113,11 @@ const sent = new WeakSet<Event>();
  *  `data-cp-own-close` gets a cancelable `cancel` first, as the engine sends
  *  for Escape, and closes only if no listener prevented it. */
 function requestClose(dialog: HTMLDialogElement, value: string): void {
+  // A guard's question can outlast the dialog; the engine sends no cancel to
+  // a closed one.
+  if (!dialog.open || dialog.hasAttribute(LEAVING)) {
+    return;
+  }
   if (dialog.hasAttribute(OWN_CLOSE)) {
     const request = new Event("cancel", { cancelable: true });
     sent.add(request);
@@ -335,11 +340,19 @@ function listen(signal: AbortSignal): void {
       } else if (a.length > 0) {
         e.preventDefault();
         askThenClose(d, a, "cancel");
-      } else if (!cssExit() && !d.hasAttribute(OWN_CLOSE)) {
+      } else if (!cssExit()) {
         // Escape ends the dialog at once in these engines; it goes through
-        // closeDialog instead, for the exit.
-        e.preventDefault();
-        closeDialog(d, "cancel");
+        // closeDialog instead, for the exit. A dialog owning its close is
+        // asked again by requestClose, whose cancel it can still refuse; a
+        // cancel that cannot be refused is the engine closing regardless.
+        if (!d.hasAttribute(OWN_CLOSE)) {
+          e.preventDefault();
+          closeDialog(d, "cancel");
+        } else if (e.cancelable) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          requestClose(d, "cancel");
+        }
       }
     },
     on,
