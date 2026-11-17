@@ -58,7 +58,9 @@ const SVG_NS = "http://www.w3.org/2000/svg";
  *  https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element */
 const CODE_LANGUAGE = /^language-[A-Za-z0-9_+.#-]{1,32}$/;
 
-const isSystemClass = (name: string) => SYSTEM_CLASSES.has(name) || CODE_LANGUAGE.test(name);
+/** Whether `name` is ui's, on `tag` when the source names the element. */
+const isSystemClass = (name: string, tag?: string) =>
+  SYSTEM_CLASSES.has(name) || (CODE_LANGUAGE.test(name) && (tag === undefined || tag === "code"));
 
 const allowed = new WeakMap<Document, ReadonlySet<string>>();
 
@@ -238,7 +240,7 @@ export function checkSource(path: string, text: string): readonly Finding[] {
     const where = `${path}:${String(hit.line)}`;
     switch (hit.form) {
       case "class":
-        return isSystemClass(hit.value)
+        return isSystemClass(hit.value, hit.tag)
           ? []
           : [{ rule: "class", where, detail: `class "${hit.value}" is not in the stylesheet` }];
       case "element":
@@ -249,6 +251,8 @@ export function checkSource(path: string, text: string): readonly Finding[] {
           : [{ rule: "icon", where, detail: `glyph "${hit.value}" is not one of ui's icons` }];
       case "window":
         return [{ rule: "window", where, detail: `reaches another window through ${hit.value}` }];
+      case "secure":
+        return [];
       case "property":
         return hit.value.startsWith("--") && STYLE_PROPERTIES.has(hit.value)
           ? []
@@ -264,9 +268,10 @@ export function checkSource(path: string, text: string): readonly Finding[] {
       case "css-text":
       case "attribute-style":
       case "sheet":
-      case "insert-rule":
       case "style-element":
         return [{ rule: "style", where, detail: STYLE_DETAIL[hit.form] }];
+      case "insert-rule":
+        return [{ rule: "style", where, detail: `an ${hit.value} call` }];
     }
   });
 }
@@ -277,7 +282,6 @@ const STYLE_DETAIL = {
   "css-text": "a cssText write",
   "attribute-style": 'setAttribute("style")',
   sheet: "a constructed stylesheet",
-  "insert-rule": "an insertRule call",
   "style-element": "a <style> element",
 } as const;
 

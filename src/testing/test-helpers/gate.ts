@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 
-import { code, scan } from "../source.js";
+import { scan } from "../source.js";
 import type { Source } from "./lists.js";
 
 /** Each `path:line` where a source writes a style the strict content policy
@@ -20,22 +20,19 @@ export function styleWrites(sources: readonly Source[]): string[] {
   ]);
 }
 
-const SECURE =
-  /\brandomUUID\b|\bcrypto\s*(?:\??\.\s*subtle\b|(?:\?\.)?\[\s*(["'`])subtle\1)|\bnavigator\s*(?:\??\.\s*(?:locks|clipboard)\b|(?:\?\.)?\[\s*(["'`])(?:locks|clipboard)\2)/g;
-
-/** Each `path:line` that calls `randomUUID`, or `crypto.subtle`,
- *  `navigator.locks` or `navigator.clipboard` in a file `allow` does not
- *  name. `allow` maps a file to the test that runs its non-secure arm. */
+/** Each `path:line` that calls `randomUUID`, or reads `crypto.subtle`,
+ *  `navigator.locks` or `navigator.clipboard` in any spelling in a file
+ *  `allow` does not name. `allow` maps a file to the test that runs its
+ *  non-secure arm. */
 export function secureContextUses(
   sources: readonly Source[],
   allow: ReadonlyMap<string, string>,
 ): string[] {
-  return sources.flatMap(({ path, text }) => {
-    const src = code(text);
-    return [...src.matchAll(SECURE)]
-      .filter((m) => m[0] === "randomUUID" || !allow.has(path))
-      .map((m) => `${path}:${String(src.slice(0, m.index).split("\n").length)}`);
-  });
+  return sources.flatMap(({ path, text }) =>
+    scan(text)
+      .filter((h) => h.form === "secure" && (h.value === "randomUUID" || !allow.has(path)))
+      .map((h) => `${path}:${String(h.line)}`),
+  );
 }
 
 /** Every non-test TypeScript source under `root`'s `src/`, as the package
