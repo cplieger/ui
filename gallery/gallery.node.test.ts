@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 
-import { chromium, firefox, webkit, type Browser, type BrowserType } from "playwright";
+import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildGallery, frameNames, pageNames } from "./build.js";
@@ -85,6 +85,58 @@ afterAll(async () => {
   close();
   await rm(out, { recursive: true, force: true });
 });
+
+/** Each element of `selector` whose words hold less than `least` against
+ *  the first painted background at or above it, in `theme`, as "theme
+ *  words: ratio". */
+async function lowContrast(
+  tab: Page,
+  selector: string,
+  theme: string,
+  least: number,
+): Promise<string[]> {
+  return tab.evaluate(
+    ([sel, t, want]) => {
+      document.documentElement.dataset["theme"] = t;
+      const ctx = document.createElement("canvas").getContext("2d", {
+        willReadFrequently: true,
+      }) as CanvasRenderingContext2D;
+      const rgba = (css: string): number[] => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        return [...ctx.getImageData(0, 0, 1, 1).data];
+      };
+      // WCAG 2.2 relative luminance, https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
+      const lum = (c: number[]): number => {
+        const [r = 0, g = 0, b = 0] = c.map((v) => {
+          const s = v / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const under = (e: Element): number[] => {
+        for (let at: Element | null = e; at !== null; at = at.parentElement) {
+          const c = rgba(getComputedStyle(at).backgroundColor);
+          if ((c[3] ?? 0) > 0) {
+            return c;
+          }
+        }
+        return [255, 255, 255, 255];
+      };
+      return [...document.querySelectorAll(sel)].flatMap((e) => {
+        const bg = under(e);
+        const fg = rgba(getComputedStyle(e).color);
+        const a = (fg[3] ?? 255) / 255;
+        const ink = [0, 1, 2].map((i) => (fg[i] ?? 0) * a + (bg[i] ?? 0) * (1 - a));
+        const [hi, lo] = [lum(ink), lum(bg)].sort((x, y) => y - x);
+        const ratio = ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+        return ratio < want ? [`${t} ${e.textContent.trim()}: ${ratio.toFixed(2)}`] : [];
+      });
+    },
+    [selector, theme, least] as const,
+  );
+}
 
 describe.each(browsers)("the gallery in %s", (name) => {
   let browser: Browser | undefined;
@@ -317,6 +369,68 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("gives every gallery control a target of 24px or more on a phone", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+    await tab.goto(`${origin}/index.html`);
+    const small = await tab.evaluate(() =>
+      [...document.querySelectorAll("aside.controls :is(select, input)")].flatMap((c) => {
+        const r = c.getBoundingClientRect();
+        const size = `${r.width.toFixed(1)}x${r.height.toFixed(1)}`;
+        return r.width < 24 || r.height < 24 ? [`${c.getAttribute("name") ?? ""} ${size}`] : [];
+      }),
+    );
+    await tab.close();
+    expect(small).toEqual([]);
+  }, 60_000);
+
+  it("keeps every gallery control clear of the bottom bar on a phone", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+    await tab.goto(`${origin}/index.html`);
+    const covered = await tab.evaluate(() =>
+      [...document.querySelectorAll("aside.controls :is(select, input)")].flatMap((c) => {
+        const r = c.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return hit === c || c.contains(hit) ? [] : [c.getAttribute("name") ?? ""];
+      }),
+    );
+    await tab.close();
+    expect(covered).toEqual([]);
+  }, 60_000);
+
+  it("stops focus and scrolling above the gallery controls at every width", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/index.html`);
+    const short: string[] = [];
+    for (const width of [1440, 700, 390, 320]) {
+      await tab.setViewportSize({ width, height: 800 });
+      const [pad, bar] = await tab.evaluate(async () => {
+        await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+        const top = document.querySelector("aside.controls")?.getBoundingClientRect().top ?? 0;
+        const end = getComputedStyle(document.documentElement).scrollPaddingBlockEnd;
+        return [Number.parseFloat(end), innerHeight - top];
+      });
+      if (!(pad >= bar)) {
+        short.push(`${String(width)}: ${String(pad)} under ${String(bar)}`);
+      }
+    }
+    await tab.close();
+    expect(short).toEqual([]);
+  }, 60_000);
+
+  it("writes the gallery controls' choices at 7:1 or more under more contrast", async () => {
+    const tab = await (browser as Browser).newPage({
+      viewport: { width: 1440, height: 900 },
+      contrast: "more",
+    });
+    await tab.goto(`${origin}/index.html`);
+    const low: string[] = [];
+    for (const theme of ["light", "dark"]) {
+      low.push(...(await lowContrast(tab, "aside.controls select", theme, 7)));
+    }
+    await tab.close();
+    expect(low).toEqual([]);
+  }, 60_000);
+
   it("writes the ladders' numbers and the frames' words at 4.5:1 or more in both themes", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     const low: string[] = [];
@@ -326,49 +440,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     ] as const) {
       await tab.goto(`${origin}/${page}.html`);
       for (const theme of ["light", "dark"]) {
-        low.push(
-          ...(await tab.evaluate(
-            ([sel, t]) => {
-              document.documentElement.dataset["theme"] = t;
-              const ctx = document.createElement("canvas").getContext("2d", {
-                willReadFrequently: true,
-              }) as CanvasRenderingContext2D;
-              const rgba = (css: string): number[] => {
-                ctx.clearRect(0, 0, 1, 1);
-                ctx.fillStyle = css;
-                ctx.fillRect(0, 0, 1, 1);
-                return [...ctx.getImageData(0, 0, 1, 1).data];
-              };
-              // WCAG 2.2 relative luminance, https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
-              const lum = (c: number[]): number => {
-                const [r = 0, g = 0, b = 0] = c.map((v) => {
-                  const s = v / 255;
-                  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-                });
-                return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-              };
-              const under = (e: Element): number[] => {
-                for (let at: Element | null = e; at !== null; at = at.parentElement) {
-                  const c = rgba(getComputedStyle(at).backgroundColor);
-                  if ((c[3] ?? 0) > 0) {
-                    return c;
-                  }
-                }
-                return [255, 255, 255, 255];
-              };
-              return [...document.querySelectorAll(sel)].flatMap((e) => {
-                const bg = under(e);
-                const fg = rgba(getComputedStyle(e).color);
-                const a = (fg[3] ?? 255) / 255;
-                const ink = [0, 1, 2].map((i) => (fg[i] ?? 0) * a + (bg[i] ?? 0) * (1 - a));
-                const [hi, lo] = [lum(ink), lum(bg)].sort((x, y) => y - x);
-                const ratio = ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
-                return ratio < 4.5 ? [`${t} ${e.textContent.trim()}: ${ratio.toFixed(2)}`] : [];
-              });
-            },
-            [words, theme] as const,
-          )),
-        );
+        low.push(...(await lowContrast(tab, words, theme, 4.5)));
       }
     }
     const ladders = await tab.goto(`${origin}/index.html`).then(() =>
@@ -543,6 +615,14 @@ describe.each(browsers)("the gallery in %s", (name) => {
     const violet = await tab.evaluate(() => ({
       hue: document.documentElement.style.getPropertyValue("--cp-accent-h"),
       control: document.querySelector<HTMLInputElement>('.controls [name="hue"]')?.value,
+      chroma: document.documentElement.style.getPropertyValue("--cp-accent-c"),
+      fill: Math.round(
+        Number.parseFloat(
+          document
+            .querySelector<HTMLInputElement>('.controls [name="hue"]')
+            ?.style.getPropertyValue("--cp-range-fill") ?? "",
+        ),
+      ),
       swatches: new Set(
         [...document.querySelectorAll("#st-appearance .cp-swatch")].map(
           (s) => getComputedStyle(s).backgroundColor,
@@ -573,7 +653,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
       reveal: true,
       followed: { theme: "dark", chosen: "system", saved: true, select: "dark" },
       pinned: { theme: "light", chosen: "light", saved: true, select: "light" },
-      violet: { hue: "300", control: "300", swatches: 4 },
+      violet: { hue: "300", control: "300", chroma: "0.13", fill: 84, swatches: 4 },
       teal: true,
       off: 0,
     });

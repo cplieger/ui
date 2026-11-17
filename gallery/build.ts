@@ -135,10 +135,10 @@ ${nav(page)}
 </header>
 ${body}
 <aside class="controls" aria-label="Gallery controls">
-  <label>Theme <select name="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
-  <label>Hue <input name="hue" type="range" min="0" max="359" value="255"></label>
-  <label><input name="motion" type="checkbox"> Reduced motion</label>
-  <label>Show <select name="show"><option value="all">Every card</option><option value="review">To review</option><option value="mockup">Mockups</option><option value="built">Built</option></select></label>
+  <label>Theme <span class="cp-select"><select class="cp-input" name="theme"><option value="light">Light</option><option value="dark">Dark</option></select></span></label>
+  <label>Hue <input class="cp-range" name="hue" type="range" min="0" max="359" value="255"></label>
+  <label><input class="cp-switch" name="motion" type="checkbox" role="switch"> Reduced motion</label>
+  <label>Show <span class="cp-select"><select class="cp-input" name="show"><option value="all">Every card</option><option value="review">To review</option><option value="mockup">Mockups</option><option value="built">Built</option></select></span></label>
 </aside>
 <script type="module" src="gallery.js"></script>
 </body>

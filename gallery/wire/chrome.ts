@@ -46,10 +46,20 @@ if (controls !== null) {
       theme.value = root.dataset["theme"] ?? "light";
     }
     const accent = root.style.getPropertyValue("--cp-accent-h").trim();
-    if (hue !== null && accent !== "") {
+    if (hue !== null && accent !== "" && hue.value !== accent) {
       hue.value = accent;
+      // The range module fills its track on input; a bubbling one would
+      // reach the listener above and drop a chosen accent's chroma.
+      hue.dispatchEvent(new Event("input"));
     }
   }).observe(root, { attributes: true, attributeFilter: ["data-theme", "style"] });
+  // Focus and scrolling stop above the bar, and a focus ring's 4px with them.
+  const clear = (): void => {
+    const under = Math.ceil(innerHeight - controls.getBoundingClientRect().top) + 4;
+    root.style.setProperty("scroll-padding-block-end", `${String(under)}px`);
+  };
+  new ResizeObserver(clear).observe(controls);
+  addEventListener("resize", clear);
 }
 // The cards' own motion follows the Reduced motion box, which starts clear.
 root.dataset["motion"] = "full";

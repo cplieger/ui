@@ -122,6 +122,18 @@
   gap: var(--cp-space-2);
 }
 
+/* A range fills its container, which a shrink-to-fit bar does not size. */
+.controls .cp-range {
+  inline-size: 8rem;
+}
+
+/* Under 40rem the header's nav is the 3.5rem bottom bar (nav.css). */
+@media (width < 40rem) {
+  .controls {
+    inset-block-end: calc(3.5rem + env(safe-area-inset-bottom) + var(--cp-space-3));
+  }
+}
+
 /* A fast second tap never zooms, and a long press neither selects a
  * control's words nor opens the iOS callout. */
 .play :is(button, label),
@@ -972,17 +984,10 @@ input.cp-input::-webkit-calendar-picker-indicator {
   align-self: flex-start;
 }
 
-/* Focus and scrolling stop below the sticky header and above the controls
- * bar fixed at the window's foot, which wraps to two lines on a phone, so
- * neither covers what they bring into view. */
+/* Focus and scrolling stop below the sticky header; wire/chrome.ts keeps
+ * them above the controls bar, whose height follows its wrapping. */
 html:has(.g-header) {
-  scroll-padding-block: 4.5rem 6.5rem;
-}
-
-@media (width >= 48rem) {
-  html:has(.g-header) {
-    scroll-padding-block-end: 4.5rem;
-  }
+  scroll-padding-block-start: 4.5rem;
 }
 
 /* The gallery's own nav scrolls sideways on a phone rather than widening
