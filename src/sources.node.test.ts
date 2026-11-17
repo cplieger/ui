@@ -78,6 +78,8 @@ describe("styleWrites, spellings", () => {
       'Object.assign(n, { style: "color: red" });',
       ["src/a.ts:1"],
     ],
+    ["Reflect.set of a style", 'Reflect.set(n, "style", s);', ["src/a.ts:1"]],
+    ["an escaped style name", "n.st\\u0079le = s;", ["src/a.ts:1"]],
     ["setAttributeNS of another name", 'n.setAttributeNS(null, "title", v);', []],
   ];
   it.each(rows)("%s", (_, text, want) => {

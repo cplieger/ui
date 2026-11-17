@@ -1298,6 +1298,199 @@ describe("checkSource, Object.assign keys", () => {
   });
 });
 
+describe("checkSource, method and key spellings", () => {
+  const rows: Row[] = [
+    ["an el() class key in capitals", A, 'el("div", { CLASS: "app-x" });', ["class src/a.ts:1"]],
+    ["an el() style key in capitals", A, 'el("p", { STYLE: "color: red" });', ["style src/a.ts:1"]],
+    [
+      "an el() glyph key in capitals",
+      A,
+      'el("i", { "DATA-CP-ICON": "nope" });',
+      ["icon src/a.ts:1"],
+    ],
+    [
+      "el through a namespace import",
+      A,
+      'import * as dom from "@cplieger/reactive/dom";\ndom.el("div", { class: "app-x" });',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "el through an alias",
+      A,
+      'const make = el;\nmake("div", { class: "app-x" });',
+      ["class src/a.ts:2"],
+    ],
+    ["an escaped className", A, 'n.cl\\u0061ssName = "app-x";', ["class src/a.ts:1"]],
+    ["a braced escape in className", A, 'n.\\u{63}lassName = "app-x";', ["class src/a.ts:1"]],
+    ["an escaped style", A, 'n.st\\u0079le.color = "red";', ["style src/a.ts:1"]],
+    ["an escaped window", A, "void win\\u0064ow.parent;", ["window src/a.ts:1"]],
+    ["a classList write", A, 'n.classList = "app-x";', ["class src/a.ts:1"]],
+    [
+      "Object.assign of a class list's value",
+      A,
+      'Object.assign(n.classList, { value: "app-x" });',
+      ["class src/a.ts:1"],
+    ],
+    ["Reflect.set of className", A, 'Reflect.set(n, "className", "app-x");', ["class src/a.ts:1"]],
+    ["Reflect.set of style", A, 'Reflect.set(n, "style", "color: red");', ["style src/a.ts:1"]],
+    ["Reflect.set on a style", A, 'Reflect.set(n.style, "color", "red");', ["style src/a.ts:1"]],
+    [
+      "Reflect.set of a class list's value",
+      A,
+      'Reflect.set(n.classList, "value", "app-x");',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "Reflect.set on a dataset",
+      A,
+      'Reflect.set(n.dataset, "cpIcon", "nope");',
+      ["icon src/a.ts:1"],
+    ],
+    ["Reflect.get of the parent", A, 'Reflect.get(window, "parent");', ["window src/a.ts:1"]],
+    [
+      "Reflect.defineProperty of className",
+      A,
+      'Reflect.defineProperty(n, "className", { value: "app-x" });',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "Object.defineProperty of className",
+      A,
+      'Object.defineProperty(n, "className", { value: "app-x" });',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "Object.defineProperties of className",
+      A,
+      'Object.defineProperties(n, { className: { value: "app-x" } });',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "setAttribute through call",
+      A,
+      'n.setAttribute.call(n, "class", "app-x");',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "setAttribute through apply",
+      A,
+      'n.setAttribute.apply(n, ["class", "app-x"]);',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "classList.add through call",
+      A,
+      'n.classList.add.call(n.classList, "app-x");',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "setProperty through call on a held style",
+      A,
+      'const s = n.style;\ns.setProperty.call(s, "color", "red");',
+      ["style src/a.ts:2"],
+    ],
+    [
+      "Object.assign through call",
+      A,
+      'Object.assign.call(Object, n, { className: "app-x" });',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "Object.assign through apply",
+      A,
+      'Object.assign.apply(Object, [n, { className: "app-x" }]);',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "Object.assign held in a name",
+      A,
+      'const assign = Object.assign;\nassign(n, { className: "app-x" });',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "a bound setAttribute held in a name",
+      A,
+      'const set = n.setAttribute.bind(n);\nset("class", "app-x");',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "Reflect.apply of Object.assign",
+      A,
+      'Reflect.apply(Object.assign, Object, [n, { className: "app-x" }]);',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "Reflect.apply of the prototype's setAttribute",
+      A,
+      'Reflect.apply(Element.prototype.setAttribute, n, ["class", "app-x"]);',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "Object.assign of a spread array",
+      A,
+      'Object.assign(...[n, { className: "app-x" }]);',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "setAttribute of a spread array",
+      A,
+      'n.setAttribute(...["class", "app-x"]);',
+      ["class src/a.ts:1"],
+    ],
+    [
+      "document.open with a window's arguments",
+      A,
+      'document.open(u, "n", "");',
+      ["window src/a.ts:1"],
+    ],
+    [
+      "a bound document.open called with a window's arguments",
+      A,
+      'const o = document.open.bind(document);\no(u, "n", "");',
+      ["window src/a.ts:2"],
+    ],
+    ["document.open with spread arguments", A, "document.open(...args);", ["window src/a.ts:1"]],
+    [
+      "an el() class key in capitals holding a system class",
+      A,
+      'el("div", { Class: "cp-stack" });',
+      [],
+    ],
+    ["Reflect.set of another attribute", A, 'Reflect.set(n, "title", "app-x");', []],
+    ["Reflect.get of the window's name", A, 'Reflect.get(window, "name");', []],
+    [
+      "a getter Reflect.defineProperty sets",
+      A,
+      'Reflect.defineProperty(n, "className", { get: f });',
+      [],
+    ],
+    [
+      "setAttribute of another name through call",
+      A,
+      'n.setAttribute.call(n, "title", "app-x");',
+      [],
+    ],
+    [
+      "classList.add of a system class through call",
+      A,
+      'n.classList.add.call(n.classList, "cp-stack");',
+      [],
+    ],
+    ["document.open, which opens the document", A, "document.open();", []],
+    ["document.open with a type and replace", A, 'document.open("text/html", "replace");', []],
+    [
+      "a bound document.open called with none",
+      A,
+      "const o = document.open.bind(document);\no();",
+      [],
+    ],
+    ["another object's open", A, 'x.open("GET", u);', []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
 describe("checkSource, handlers in markup", () => {
   const rows: Row[] = [
     [
