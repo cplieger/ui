@@ -73,6 +73,11 @@ describe("styleWrites, spellings", () => {
       ["src/a.ts:1"],
     ],
     ["a write after a postfix ++ and a division", "a++ / 2; n.style.cssText = s;", ["src/a.ts:1"]],
+    [
+      "a style key Object.assign sets",
+      'Object.assign(n, { style: "color: red" });',
+      ["src/a.ts:1"],
+    ],
     ["setAttributeNS of another name", 'n.setAttributeNS(null, "title", v);', []],
   ];
   it.each(rows)("%s", (_, text, want) => {

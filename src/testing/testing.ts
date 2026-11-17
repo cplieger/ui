@@ -32,6 +32,15 @@ export interface CheckDOMOptions {
 export interface CheckCSSOptions {
   /** The glyphs the app declares, each allowed one `[data-cp-icon]` rule. */
   readonly glyphs?: readonly string[];
+  /** The installed `css/system.css`, to check a built style entry, which
+   *  starts with its rules. */
+  readonly system?: string;
+}
+
+export interface CheckSourceOptions {
+  /** The app's stylesheet entry, a path from the root `path` is under; its
+   *  import passes. */
+  readonly stylesheet?: string;
 }
 
 /** The selector of `el` from its tree's root, each step `tag:nth-child(n)`. */
@@ -385,7 +394,11 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
  *  `checkDOM`'s. A style write passes only when it sets a custom property in
  *  `STYLE_PROPERTIES` other than `--cp-icon-image`, whose glyph comes from
  *  `data-cp-icon`. A bare `top`, `parent` or `open` is not read. */
-export function checkSource(path: string, text: string): readonly Finding[] {
+export function checkSource(
+  path: string,
+  text: string,
+  _o: CheckSourceOptions = {},
+): readonly Finding[] {
   return scan(text, path.endsWith(".html")).flatMap((hit): Finding[] => {
     const where = `${path}:${String(hit.line)}`;
     switch (hit.form) {

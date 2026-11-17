@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 
 import { checkCSS } from "./testing.js";
@@ -91,6 +92,85 @@ describe("checkCSS", () => {
   ];
   it.each(glyphs)("reports a glyph rule with %s", (_, css) => {
     expect(where(css, ["star"]).map((w) => w.split(" ")[0])).toEqual(["css"]);
+  });
+});
+
+const ROOT = resolve(import.meta.dirname, "../..");
+const SYSTEM = readFileSync(join(ROOT, "css/system.css"), "utf8");
+
+/** The style entry a bundler writes for an app sheet that imports the system
+ *  stylesheet, with ui's files copied beside it under hashed names. */
+async function bundle(css: string, minify: boolean): Promise<string> {
+  const out = await build({
+    stdin: { contents: css, resolveDir: ROOT, loader: "css", sourcefile: "app.css" },
+    bundle: true,
+    minify,
+    write: false,
+    outdir: join(ROOT, "dist"),
+    loader: { ".svg": "file", ".woff2": "file" },
+    assetNames: "[name]-[hash]",
+    logLevel: "silent",
+  });
+  return out.outputFiles.find((f) => f.path.endsWith(".css"))?.text ?? "";
+}
+
+const APP = [
+  '@import "./css/system.css";',
+  ":root { --cp-accent-h: 200; --cp-accent-c: 0.13; }",
+  '[data-tone="best"] { --cp-tone-h: 162; --cp-tone-c: 0.11; }',
+  '[data-cp-icon="zap"] { --cp-icon-image: url("./icons/svg/zap.svg"); }',
+].join("\n");
+
+const built = (css: string, glyphs: readonly string[] = ["zap"]) =>
+  checkCSS(css, { glyphs, system: SYSTEM }).map((f) => `${f.rule} ${f.where}`);
+
+describe("checkCSS over a built sheet", () => {
+  it.each([false, true])(
+    "passes the system rules, seeds, a tone and a hashed glyph, minified %s",
+    async (minify) => {
+      expect(built(await bundle(APP, minify))).toEqual([]);
+    },
+  );
+
+  it.each([false, true])("reports a second file's class rule, minified %s", async (minify) => {
+    expect(built(await bundle(`${APP}\n.app-card { gap: 1rem; }`, minify))).toEqual([
+      "css .app-card",
+    ]);
+  });
+
+  it("passes the system stylesheet alone", () => {
+    expect(built(SYSTEM)).toEqual([]);
+  });
+
+  it("reports a sheet that does not start with the system rules", () => {
+    const out = checkCSS(`.app-card { gap: 1rem; }\n${SYSTEM}`, { system: SYSTEM });
+    expect(out.map((f) => f.rule)).toEqual(["css"]);
+    expect(out[0]?.detail).toContain("system");
+  });
+
+  it("reports a sheet that holds only part of the system rules", () => {
+    const half = SYSTEM.slice(0, SYSTEM.indexOf("}", SYSTEM.length / 2) + 1);
+    expect(checkCSS(half, { system: SYSTEM }).map((f) => f.rule)).toEqual(["css"]);
+  });
+
+  const glyphs: [string, string, string[]][] = [
+    ["the glyph's own file", 'url("./zap.svg")', []],
+    ["a hashed file from a folder", "url(/assets/zap-4YJ2LQZG.svg)", []],
+    ["another glyph's hashed file", 'url("./clock-4YJ2LQZG.svg")', ['css [data-cp-icon="zap"]']],
+    ["a short hash", 'url("./zap-ab12.svg")', ['css [data-cp-icon="zap"]']],
+    ["a data URL", 'url("data:image/svg+xml,<svg/>")', ['css [data-cp-icon="zap"]']],
+  ];
+  it.each(glyphs)("on a glyph rule, reads %s", (_, url, want) => {
+    expect(built(`${SYSTEM}\n[data-cp-icon="zap"] { --cp-icon-image: ${url}; }`)).toEqual(want);
+  });
+
+  it("reports a longer glyph's hashed file", () => {
+    expect(
+      built(
+        `${SYSTEM}\n[data-cp-icon="bell"] { --cp-icon-image: url(./bell-ring-4YJ2LQZG.svg); }`,
+        ["bell"],
+      ),
+    ).toEqual(['css [data-cp-icon="bell"]']);
   });
 });
 

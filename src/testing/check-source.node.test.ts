@@ -792,25 +792,25 @@ describe("checkSource, the icon image", () => {
       "setProperty",
       A,
       'n.style.setProperty("--cp-icon-image", \'url("/own/logo.svg")\');',
-      ["style src/a.ts:1"],
+      ["icon src/a.ts:1"],
     ],
     [
       "setProperty through an alias",
       A,
       'const s = n.style;\ns.setProperty("--cp-icon-image", v);',
-      ["style src/a.ts:2"],
+      ["icon src/a.ts:2"],
     ],
     [
       "Object.assign onto a style",
       A,
       'Object.assign(n.style, { "--cp-icon-image": v });',
-      ["style src/a.ts:1"],
+      ["icon src/a.ts:1"],
     ],
     [
       "attributeStyleMap.set",
       A,
       'n.attributeStyleMap.set("--cp-icon-image", v);',
-      ["style src/a.ts:1"],
+      ["icon src/a.ts:1"],
     ],
   ];
   it.each(rows)("%s", (_, file, text, want) => {
@@ -959,6 +959,480 @@ describe("checkSource, page tokenizer states", () => {
   ];
   it.each(rows)("%s", (_, file, text, want) => {
     expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+// What a generated program holds, read by a sink: a class, the window or a
+// style declaration, each with a stand-in the check must pass.
+interface Held {
+  readonly before: readonly string[];
+  readonly after: readonly string[];
+  readonly expr: string;
+}
+type Form = readonly [string, (v: Held, n: string) => Held];
+
+const held = (expr: string): Held => ({ before: [], after: [], expr });
+const decl = (
+  v: Held,
+  lines: readonly string[],
+  expr: string,
+  after: readonly string[] = [],
+): Held => ({
+  before: [...v.before, ...lines],
+  after: [...after, ...v.after],
+  expr,
+});
+
+const FORMS: readonly Form[] = [
+  ["a const", (v, n) => decl(v, [`const ${n} = ${v.expr};`], n)],
+  ["a let assigned later", (v, n) => decl(v, [`let ${n};`, `${n} = ${v.expr};`], n)],
+  [
+    "a var in a block, read after it",
+    (v, n) => decl(v, ["if (ok) {", `  var ${n} = ${v.expr};`, "}"], n),
+  ],
+  [
+    "a var in a for head, read after the loop",
+    (v, n) => decl(v, [`for (var ${n} of [${v.expr}]) {}`], n),
+  ],
+  [
+    "a var declared twice",
+    (v, n) => decl(v, [`var ${n} = other;`, "if (ok) {", `  var ${n} = ${v.expr};`, "}"], n),
+  ],
+  [
+    "a var read in a function before its declaration",
+    (v, n) => decl(v, [`function ${n}f() {`], n, ["}", `var ${n} = ${v.expr};`]),
+  ],
+  ["an object's dotted member", (v, n) => decl(v, [`const ${n} = { k: ${v.expr} };`], `${n}.k`)],
+  [
+    "an object's bracketed member",
+    (v, n) => decl(v, [`const ${n} = { k: ${v.expr} };`], `${n}["k"]`),
+  ],
+  [
+    "an object's member by a constant key",
+    (v, n) => decl(v, [`const ${n}k = "k";`, `const ${n} = { k: ${v.expr} };`], `${n}[${n}k]`),
+  ],
+  [
+    "an object's member by a union of keys",
+    (v, n) =>
+      decl(
+        v,
+        [`const ${n}k = ok ? "a" : "b";`, `const ${n} = { a: "cp-stack", b: ${v.expr} };`],
+        `${n}[${n}k]`,
+      ),
+  ],
+  [
+    "an object's member by an unknown key",
+    (v, n) => decl(v, [`const ${n} = { a: "cp-stack", b: ${v.expr} };`], `${n}[key]`),
+  ],
+  [
+    "an object's quoted key",
+    (v, n) => decl(v, [`const ${n} = { "k-1": ${v.expr} };`], `${n}["k-1"]`),
+  ],
+  [
+    "an object's shorthand member",
+    (v, n) => decl(v, [`const ${n}v = ${v.expr};`, `const ${n} = { ${n}v };`], `${n}.${n}v`),
+  ],
+  [
+    "an object's spread member",
+    (v, n) =>
+      decl(v, [`const ${n}a = { k: ${v.expr} };`, `const ${n} = { a: 1, ...${n}a };`], `${n}.k`),
+  ],
+  [
+    "an array's element by index",
+    (v, n) => decl(v, [`const ${n} = ["cp-stack", ${v.expr}];`], `${n}[1]`),
+  ],
+  [
+    "an array's element by an unknown index",
+    (v, n) => decl(v, [`const ${n} = [${v.expr}];`], `${n}[i]`),
+  ],
+  ["an array destructured", (v, n) => decl(v, [`const [${n}] = [${v.expr}];`], n)],
+  [
+    "an array destructured past a hole",
+    (v, n) => decl(v, [`const [, ${n}] = ["cp-stack", ${v.expr}];`], n),
+  ],
+  [
+    "an array destructured after a spread",
+    (v, n) => decl(v, [`const ${n}a = [${v.expr}];`, `const [${n}] = [...${n}a];`], n),
+  ],
+  [
+    "an array's rest",
+    (v, n) => decl(v, [`const [, ...${n}] = ["cp-stack", ${v.expr}];`], `${n}[0]`),
+  ],
+  ["an object destructured", (v, n) => decl(v, [`const { k: ${n} } = { k: ${v.expr} };`], n)],
+  [
+    "an object's rest",
+    (v, n) => decl(v, [`const { a, ...${n} } = { a: "cp-stack", k: ${v.expr} };`], `${n}.k`),
+  ],
+  ["an object pattern's default", (v, n) => decl(v, [`const { k: ${n} = ${v.expr} } = {};`], n)],
+  ["a shorthand pattern's default", (v, n) => decl(v, [`const { ${n} = ${v.expr} } = {};`], n)],
+  ["an array pattern's default", (v, n) => decl(v, [`const [${n} = ${v.expr}] = [];`], n)],
+  ["a parameter's default", (v, n) => decl(v, [`function ${n}f(${n} = ${v.expr}) {`], n, ["}"])],
+  [
+    "a typed parameter's default",
+    (v, n) => decl(v, [`function ${n}f(a: A, ${n}: T = ${v.expr}) {`], n, ["}"]),
+  ],
+  [
+    "an arrow parameter's default",
+    (v, n) => decl(v, [`const ${n}f = (${n} = ${v.expr}) => {`], n, ["};"]),
+  ],
+  [
+    "a destructured parameter's default",
+    (v, n) => decl(v, [`function ${n}f({ ${n} = ${v.expr} } = {}) {`], n, ["}"]),
+  ],
+  [
+    "a parameter pattern's default value",
+    (v, n) => decl(v, [`function ${n}f({ k: ${n} } = { k: ${v.expr} }) {`], n, ["}"]),
+  ],
+  ["an array pattern assignment", (v, n) => decl(v, [`let ${n};`, `[${n}] = [${v.expr}];`], n)],
+  [
+    "an object pattern assignment",
+    (v, n) => decl(v, [`let ${n};`, `({ k: ${n} } = { k: ${v.expr} });`], n),
+  ],
+  [
+    "a for-of over a const array",
+    (v, n) => decl(v, [`const ${n}a = [${v.expr}];`, `for (const ${n} of ${n}a) {`], n, ["}"]),
+  ],
+];
+
+// Each value, the stand-in that must pass, the sink reading it and the rule.
+const VALUES = [
+  ["a class", '"app-bad"', '"cp-stack"', (x: string) => `n.className = ${x};`, "class"],
+  ["the window", "window", "location", (x: string) => `${x}.parent.focus();`, "window"],
+  ["a style declaration", "n.style", "n.dataset", (x: string) => `${x}.color = "red";`, "style"],
+] as const;
+
+function program(
+  forms: readonly Form[],
+  value: string,
+  sink: (x: string) => string,
+): [string, number] {
+  let v = held(value);
+  forms.forEach(([, form], i) => {
+    v = form(v, `N${String(i)}`);
+  });
+  return [[...v.before, sink(v.expr), ...v.after].join("\n"), v.before.length + 1];
+}
+
+describe("checkSource, values in every binding form", () => {
+  const cases = [
+    ...FORMS.map((f) => [f[0], [f]] as const),
+    ...FORMS.flatMap((outer) =>
+      FORMS.map((inner) => [`${outer[0]} holding ${inner[0]}`, [inner, outer]] as const),
+    ),
+  ];
+  it.each(cases)("follows %s", (_, forms) => {
+    for (const [what, value, standIn, sink, rule] of VALUES) {
+      const [text, line] = program(forms, value, sink);
+      expect(spelled(A, text), `${what} in\n${text}`).toEqual([`${rule} src/a.ts:${String(line)}`]);
+      expect(spelled(A, program(forms, standIn, sink)[0]), `the stand-in for ${what}`).toEqual([]);
+    }
+  });
+});
+
+const sorted = (file: string, text: string) =>
+  checkSource(file, text)
+    .map((f) => `${f.where} ${f.detail}`)
+    .sort();
+
+describe("checkSource, values in objects", () => {
+  it("reads a status table's records, as a server list's status dot writes them", () => {
+    const text = [
+      "const STATUS_META: Readonly<Record<RuntimeState, { css: string; title: string }>> = {",
+      '  connected: { css: "connected", title: "Connected" },',
+      '  needs_auth: { css: "oauth", title: "Needs authentication" },',
+      '  idle: { css: "idle", title: "Not connected" },',
+      "};",
+      "function applyForeign(dot: HTMLSpanElement, st: RuntimeStatus): void {",
+      '  dot.className = "mcp-dot";',
+      "  const meta = STATUS_META[st.state] ?? STATUS_META.idle;",
+      "  dot.classList.add(meta.css);",
+      "}",
+      "function apply(dot: HTMLSpanElement, st: RuntimeStatus): void {",
+      '  if (st.origin !== "user") {',
+      "    dot.classList.add(STATUS_META.idle.css);",
+      "    return;",
+      "  }",
+      "  const meta = STATUS_META[st.state] ?? STATUS_META.idle;",
+      "  dot.classList.add(meta.css);",
+      "}",
+    ].join("\n");
+    const cls = (line: number, name: string) =>
+      `src/a.ts:${String(line)} class "${name}" is not in the stylesheet`;
+    expect(sorted(A, text)).toEqual(
+      [
+        cls(7, "mcp-dot"),
+        cls(9, "connected"),
+        cls(9, "oauth"),
+        cls(9, "idle"),
+        cls(13, "idle"),
+        cls(17, "connected"),
+        cls(17, "oauth"),
+        cls(17, "idle"),
+      ].sort(),
+    );
+  });
+
+  it("reads every record a loop over the table's keys toggles, as a status glyph paints it", () => {
+    const text = [
+      'export const STATUS_CLASS = "work-status";',
+      "export const STATUS: Readonly<Record<PlanStatus, StatusLook>> = {",
+      '  pending: { className: "work-status-pending", word: "pending" },',
+      '  in_progress: { className: "work-status-in-progress", word: "in progress" },',
+      "};",
+      "export function paintStatus(el: HTMLElement, status: PlanStatus): void {",
+      "  el.classList.add(STATUS_CLASS);",
+      "  for (const s of Object.keys(STATUS) as PlanStatus[]) {",
+      "    el.classList.toggle(STATUS[s].className, s === status);",
+      "  }",
+      "}",
+    ].join("\n");
+    expect(sorted(A, text)).toEqual(
+      [
+        'src/a.ts:7 class "work-status" is not in the stylesheet',
+        'src/a.ts:9 class "work-status-pending" is not in the stylesheet',
+        'src/a.ts:9 class "work-status-in-progress" is not in the stylesheet',
+      ].sort(),
+    );
+  });
+
+  const rows: Row[] = [
+    [
+      "an object holding a style",
+      A,
+      'const o = { s: n.style };\no.s.color = "red";',
+      ["style src/a.ts:2"],
+    ],
+    [
+      "an object as const",
+      A,
+      'const C = { active: "app-active" } as const;\nn.classList.add(C.active);',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "a nested object",
+      A,
+      'const C = { a: { b: { c: "app-x" } } };\nn.className = C.a.b.c;',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "a computed key a const holds",
+      A,
+      'const K = "k";\nconst C = { [K]: "app-x" };\nn.className = C.k;',
+      ["class src/a.ts:3"],
+    ],
+    ["a numeric key", A, 'const C = { 1: "app-x" };\nn.className = C[1];', ["class src/a.ts:2"]],
+    [
+      "an object of system classes by an unknown key",
+      A,
+      'const C = { a: "cp-stack", b: "cp-cluster" };\nn.className = C[k];',
+      [],
+    ],
+    ["a member the object does not have", A, 'const C = { a: "app-x" };\nn.className = C.b;', []],
+    [
+      "a name every object inherits",
+      A,
+      'const C = { a: "app-x" };\nn.className = C.constructor;',
+      [],
+    ],
+    ["a method's return", A, 'const C = { f() { return "app-x"; } };\nn.className = C.f();', []],
+    ["an object that refers to itself", A, "const C = { a: C.a, b: C };\nn.className = C.b.a;", []],
+    [
+      "a let in a block, read after it",
+      A,
+      'if (ok) {\n  let C = "app-x";\n}\nn.className = C;',
+      [],
+    ],
+    [
+      "a const in a for head, read after the loop",
+      A,
+      'for (const C of ["app-x"]) {}\nn.className = C;',
+      [],
+    ],
+    ["a var in another function", A, 'function f() {\n  var C = "app-x";\n}\nn.className = C;', []],
+    [
+      "a var in a catch block",
+      A,
+      'try {\n  go();\n} catch (e) {\n  var C = "app-x";\n}\nn.className = C;',
+      ["class src/a.ts:6"],
+    ],
+    ["a parameter with no default", A, "function f(w) {\n  w.parent.focus();\n}", []],
+    ["an array of one name read past its end", A, 'const [, C] = ["app-x"];\nn.className = C;', []],
+    [
+      "an index into an array after a spread",
+      A,
+      'const C = [...rest, "app-x"];\nn.className = C[0];',
+      ["class src/a.ts:2"],
+    ],
+    ["a member write in a pattern assignment", A, '[o.a] = ["app-x"];\nn.className = o.a;', []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, Object.assign keys", () => {
+  const rows: Row[] = [
+    [
+      "a style key on an element",
+      A,
+      'Object.assign(n, { style: "color: red" });',
+      ["style src/a.ts:1"],
+    ],
+    [
+      "a cpIcon key on a dataset",
+      A,
+      'Object.assign(n.dataset, { cpIcon: "nope" });',
+      ["icon src/a.ts:1"],
+    ],
+    ["a shipped glyph's cpIcon key", A, 'Object.assign(n.dataset, { cpIcon: "zap" });', []],
+    [
+      "a className an object const holds",
+      A,
+      'const P = { className: "app-x" };\nObject.assign(n, P);',
+      ["class src/a.ts:2"],
+    ],
+    ["a style key on a dataset", A, 'Object.assign(n.dataset, { style: "x" });', []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, handlers in markup", () => {
+  const rows: Row[] = [
+    [
+      "a template's onclick",
+      A,
+      'const t = `<div onclick="window.parent.focus()"></div>`;',
+      ["window src/a.ts:1"],
+    ],
+    [
+      "a string's onclick",
+      A,
+      'const t = "<button onclick=\\"window.open(url)\\">Go</button>";',
+      ["window src/a.ts:1"],
+    ],
+    [
+      "a template's handler over lines",
+      A,
+      'const t = `<div\n  onclick="a();\n  window.top.focus()">`;',
+      ["window src/a.ts:3"],
+    ],
+    [
+      "a string's handler writing a class",
+      A,
+      "const t = '<b onclick=\"this.className=&quot;app-x&quot;\">';",
+      ["class src/a.ts:1"],
+    ],
+    [
+      "a handler around a template's hole",
+      A,
+      'const t = `<b onclick="go(${id}); window.parent.focus()">`;',
+      ["window src/a.ts:1"],
+    ],
+    ["a handler that is a whole hole", A, 'const t = `<b onclick="${handler}">`;', []],
+    [
+      "a page's handler, once",
+      HTML,
+      '<b onclick="window.parent.focus()">',
+      ["window index.html:1"],
+    ],
+    [
+      "a handler's text in an attribute value",
+      A,
+      'const t = `<b title="onclick=window.parent.focus()">`;',
+      [],
+    ],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, script escape states", () => {
+  const rows: Row[] = [
+    [
+      "an end tag inside a double-escaped script",
+      HTML,
+      "<script><!--<script></script>\nwindow.parent.focus();\n</script>",
+      ["window index.html:2"],
+    ],
+    [
+      "an escaped script's end tag",
+      HTML,
+      '<script><!--\n</script>\n<p class="app-x">',
+      ["class index.html:3"],
+    ],
+    [
+      "a double-escaped script left by -->",
+      HTML,
+      '<script><!--<script>-->\n</script><p class="app-x">',
+      ["class index.html:2"],
+    ],
+    [
+      "a double-escaped script's end tag, then -->",
+      HTML,
+      '<script><!--<script></script>--></script><p class="app-x">',
+      ["class index.html:1"],
+    ],
+    [
+      "a look-alike script start in an escaped script",
+      HTML,
+      '<script><!--<scripty></script><p class="app-x">',
+      ["class index.html:1"],
+    ],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, stylesheet imports", () => {
+  const imported: [string, string][] = [
+    ["a side-effect import", 'import "./own.css";'],
+    ["a default import of ?inline", 'import own from "./own.css?inline";'],
+    ["a ?raw import", 'import raw from "./own.css?raw";'],
+    ["a ?url import", 'import href from "./own.css?url";'],
+    ["a namespace import of a module sheet", 'import * as m from "./card.module.css";'],
+    ["a named import", 'import { card } from "./card.module.css";'],
+    ["a re-export", 'export { card } from "./card.module.css";'],
+    ["a dynamic import", 'const m = await import("./lazy.css");'],
+    ["a CSS module script", 'import sheet from "./own.css" with { type: "css" };'],
+    ["a dependency's sheet", 'import "@fontsource/inter/index.css";'],
+    ["a preprocessor's sheet", 'import "./own.scss";'],
+    ["an import of the entry with a query", 'import own from "./app.css?inline";'],
+    ["an import of another file beside the entry", 'import "./other.css";'],
+  ];
+  it.each(imported)("reports %s", (_, text) => {
+    expect(
+      checkSource(A, text, { stylesheet: "src/app.css" }).map((f) => `${f.rule} ${f.where}`),
+    ).toEqual(["css src/a.ts:1"]);
+  });
+
+  const passed: [string, string, string][] = [
+    ["the system stylesheet", A, 'import "@cplieger/ui/css/system";'],
+    ["the system stylesheet's file", A, 'import "@cplieger/ui/css/system.css";'],
+    ["the app's entry", A, 'import "./app.css";'],
+    ["the app's entry from a folder below", "src/screens/x.ts", 'import "../app.css";'],
+    [
+      "a module that is no sheet",
+      A,
+      'import data from "./data.json";\nimport { x } from "./x.js";',
+    ],
+    ["a string naming a sheet", A, 'const href = "./own.css";'],
+  ];
+  it.each(passed)("passes %s", (_, file, text) => {
+    expect(checkSource(file, text, { stylesheet: "src/app.css" })).toEqual([]);
+  });
+
+  it("reports the entry's import when no entry is named", () => {
+    expect(spelled(A, 'import "./app.css";')).toEqual(["css src/a.ts:1"]);
+  });
+
+  it("reads a page's module script", () => {
+    expect(spelled(HTML, '<script type="module">import "./own.css";</script>')).toEqual([
+      "css index.html:1",
+    ]);
   });
 });
 
