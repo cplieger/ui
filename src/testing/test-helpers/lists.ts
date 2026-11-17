@@ -104,6 +104,8 @@ export async function generate(root: string): Promise<string> {
   const css = await readFile(join(root, "css", "system.css"), "utf8");
   const seeds = await readFile(join(root, "src", "foundations", "colour", "seeds.css"), "utf8");
   const all = await sources(root);
+  // The checks' own probe sets every listed property on a detached element and draws nothing.
+  const drawing = all.filter((s) => !s.path.startsWith("src/testing/"));
   const svg = await readdir(join(root, "icons", "svg"));
   return [
     "// Written by `npm run testing:sync`; never edit.",
@@ -113,7 +115,7 @@ export async function generate(root: string): Promise<string> {
     "",
     "/** Every property ui's sources write inline, and the custom properties",
     " *  `css/system.css` reads for an app to set. */",
-    `export const STYLE_PROPERTIES: ReadonlySet<string> = ${set(styleProperties(all, css))};`,
+    `export const STYLE_PROPERTIES: ReadonlySet<string> = ${set(styleProperties(drawing, css))};`,
     "",
     "/** The seeds an app may set on `:root`. */",
     `export const SEED_PROPERTIES: readonly string[] = ${list(seedProperties(seeds))};`,

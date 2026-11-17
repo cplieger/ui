@@ -657,6 +657,10 @@ describe("checkSource, aliases of the window", () => {
     ["an assignment to window.open", A, "window.open = f;", []],
     ["a cast alias's own member", A, "const w = window as Window;\nconst h = w.innerHeight;", []],
     ["a local named self", A, "const self = this;\nconst t = self.top;", []],
+    ["a parameter named window", A, "function f(window: Frame) {\n  window.parent.focus();\n}", []],
+    ["a type member named frameElement", A, "type T = { a: 1; frameElement?: Element };", []],
+    ["an object key named frameElement", A, "const o = { frameElement: 1 };", []],
+    ["a shorthand frameElement", A, "const o = { frameElement };", ["window src/a.ts:1"]],
     [
       "an inner name that shadows an alias",
       A,
@@ -845,6 +849,8 @@ describe("checkSource, sibling spellings", () => {
       'if (ok) /"/.test(s);\nn.className = "app-x";',
       ["class src/a.ts:2"],
     ],
+    ["a tab escape between two classes", A, 'n.className = "cp-stack\\tcp-cluster";', []],
+    ["a unicode escape in a class", A, 'n.className = "cp\\u002dstack";', []],
     ["a string's replace", A, 'const t = "a-b".replace("-", "");', []],
     ["createElementNS of another element", A, 'document.createElementNS(SVG, "path");', []],
     ["Object.assign of a system class", A, 'Object.assign(el, { className: "cp-stack" });', []],
@@ -922,6 +928,34 @@ describe("checkSource, page tokenizer states", () => {
       ["class index.html:1"],
     ],
     ["markup in a textarea", HTML, '<textarea><p class="app-x"></textarea>', []],
+    ["a character reference in a class", HTML, '<p class="cp&#45;stack">', []],
+    [
+      "character references in an on* attribute's script",
+      HTML,
+      '<b\n onclick="a();\n this.className=&quot;app-x&quot;">',
+      ["class index.html:3"],
+    ],
+    [
+      "a script end tag with a space before its >",
+      HTML,
+      '<script>n.className = "app-a";</script >\n<p class="app-b">',
+      ["class index.html:1", "class index.html:2"],
+    ],
+    [
+      "a script string holding a look-alike end tag",
+      HTML,
+      '<script>const s = "</scripty>"; n.className = "app-a";</script>',
+      ["class index.html:1"],
+    ],
+    [
+      "a bogus comment, then a class",
+      HTML,
+      '<! hidden class="app-a">\n<p class="app-b">',
+      ["class index.html:2"],
+    ],
+    ["a comment closed by --!>", HTML, '<!-- a --!><p class="app-b">', ["class index.html:1"]],
+    ["an empty comment <!-->", HTML, '<!--><p class="app-b">', ["class index.html:1"]],
+    ["markup in an iframe's raw text", HTML, '<iframe><p class="app-a"></iframe>', []],
   ];
   it.each(rows)("%s", (_, file, text, want) => {
     expect(spelled(file, text)).toEqual(want);
