@@ -75,6 +75,7 @@ export const SYSTEM_CLASSES: ReadonlySet<string> = new Set([
   "cp-list-heading",
   "cp-list-pending",
   "cp-list-row",
+  "cp-list-scroll",
   "cp-listbox",
   "cp-listbox-empty",
   "cp-loader",

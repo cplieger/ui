@@ -8511,6 +8511,30 @@ div.cp-list-foot {
   }
 }
 
+/* A list taller than its box scrolls inside this region, at most
+ * --cp-list-h tall, else the window's height, so its pinned foot stays on
+ * screen. The region is the list's box, so the list in it is
+ * data-surface="plain", whose items a sticky foot can escape. */
+.cp-list-scroll {
+  max-block-size: var(--cp-list-h, 100dvh);
+  overflow-y: auto;
+  overscroll-behavior-block: contain;
+  border: var(--cp-line-w) solid var(--cp-line);
+  border-radius: var(--cp-radius-surface);
+  scrollbar-width: thin;
+}
+
+.cp-list-scroll > .cp-list-foot,
+.cp-list-scroll > .cp-list > .cp-list-foot:last-child {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin: 0;
+  padding: var(--cp-space-2);
+  border-block-start: var(--cp-line-w) solid var(--cp-line);
+  background: var(--cp-chart-surface);
+}
+
 /* The rows a list holds back while the reader is in it, or at its end edge
  * those that went in below the reader: their count and the Show button. */
 .cp-list-pending {
@@ -9480,6 +9504,20 @@ div.cp-list-foot {
  * equal halves that stack once the box is under twice --cp-grid-min. */
 .cp-grid[data-variant="fit"] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cp-grid-min)), 1fr));
+}
+
+/* Wide: columns of 22rem or more, 24px apart, for parts that each hold
+ * their own heading and content, each at its own height. */
+.cp-grid[data-min="wide"] {
+  --cp-grid-min: 22rem;
+
+  gap: var(--cp-space-6);
+  align-items: start;
+}
+
+/* An item on a row of its own, across every column. */
+.cp-grid > [data-span="row"] {
+  grid-column: 1 / -1;
 }
 
 /* List and detail: a list with the chosen entry's detail docked beside it
@@ -11687,6 +11725,21 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-dialog[data-variant="sheet"] > form {
   block-size: 100%;
   max-block-size: none;
+}
+
+/* A sheet drawn in place: open without showModal(), so it stays in the
+ * page's flow, at the width it opens at and its content's height, outlined
+ * on every side, with no slide. */
+.cp-dialog[data-variant="sheet"][open]:not(:modal) {
+  position: static;
+  inline-size: min(26rem, 100%);
+  block-size: auto;
+  max-block-size: none;
+  margin: 0;
+  border: var(--cp-line-w) solid var(--cp-line);
+  border-radius: var(--cp-radius-overlay);
+  translate: none;
+  transition: none;
 }
 
 /* A dialog that keeps typed changes says no to a press outside, and

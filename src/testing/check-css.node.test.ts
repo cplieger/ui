@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { checkCSS } from "./testing.js";
@@ -89,4 +92,30 @@ describe("checkCSS", () => {
   it.each(glyphs)("reports a glyph rule with %s", (_, css) => {
     expect(where(css, ["star"]).map((w) => w.split(" ")[0])).toEqual(["css"]);
   });
+});
+
+describe("checkCSS over ui's reference pages", () => {
+  const dir = resolve(import.meta.dirname, "../../docs/system");
+  const sheets = readdirSync(dir).filter((f) => f.endsWith(".css"));
+
+  it("finds the reference pages' own sheets", () => {
+    expect(sheets).toContain("specimen.css");
+  });
+
+  it.each(sheets)("passes docs/system/%s", (sheet) => {
+    expect(where(readFileSync(join(dir, sheet), "utf8"))).toEqual([]);
+  });
+
+  it.each(readdirSync(dir).filter((f) => f.endsWith(".html")))(
+    "links only the system and the page's own sheets from docs/system/%s",
+    (page) => {
+      const html = readFileSync(join(dir, page), "utf8");
+      const hrefs = [...html.matchAll(/<link\b[^>]*\bhref="([^"]+)"/g)].map((m) => m[1] ?? "");
+      expect(
+        hrefs.filter(
+          (h) => h.endsWith(".css") && h !== "../../css/system.css" && !sheets.includes(h),
+        ),
+      ).toEqual([]);
+    },
+  );
 });

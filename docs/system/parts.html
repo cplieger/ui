@@ -2,7 +2,6 @@
 <html
   lang="en"
   class="cp"
-  data-app="library"
 >
   <head>
     <meta charset="utf-8">
@@ -13,6 +12,9 @@
     <link
       rel="stylesheet"
       href="../../css/system.css">
+    <link
+      rel="stylesheet"
+      href="library.css">
     <link
       rel="stylesheet"
       href="specimen.css">
@@ -35,8 +37,8 @@
         <div class="cp-heading-row">
           <h1>Components</h1>
         </div>
-        <div class="parts">
-          <section>
+        <div class="cp-grid" data-min="wide">
+          <section class="cp-stack">
             <h2>Buttons</h2>
             <div class="cp-toolbar">
               <button
@@ -100,7 +102,7 @@
               </button>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Groups, toggles and confirming</h2>
             <div class="cp-cluster">
               <div class="cp-split" role="group" aria-label="Grab">
@@ -136,7 +138,7 @@
               </div>
             </div>
           </section>
-          <section class="wide">
+          <section class="cp-stack" data-span="row">
             <h2>List and detail</h2>
             <div class="cp-list-detail" data-cp-docked>
               <div class="cp-panel" data-flush>
@@ -157,7 +159,7 @@
               </section>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Fields</h2>
             <div class="cp-stack">
               <div class="cp-field">
@@ -217,7 +219,7 @@
               </div>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Switches and choices</h2>
             <div class="cp-stack">
               <div class="cp-setting">
@@ -308,7 +310,7 @@
               </div>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Chips</h2>
             <div class="cp-toolbar">
               <span
@@ -363,7 +365,7 @@
               >
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Notices</h2>
             <div class="cp-stack">
               <div
@@ -412,7 +414,7 @@
               </div>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Tabs and progress</h2>
             <div class="cp-stack">
               <div
@@ -456,7 +458,7 @@
               >
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Loading and empty</h2>
             <div class="cp-panel">
               <div class="cp-stack">
@@ -480,7 +482,7 @@
               </button>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Prose and code</h2>
             <div class="cp-prose">
               <p>Set <code>SONARR_URL</code> in <code>config/library.env</code>, then restart the checker:</p>
@@ -544,93 +546,91 @@
               </div>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Sheet</h2>
-            <div class="sheet-frame">
-              <div
-                class="cp-dialog"
-                data-variant="sheet"
-                role="group"
-                aria-labelledby="sheet-title"
-              >
-                <form method="dialog">
-                <header>
-                  <h3 id="sheet-title">Filters</h3>
-                  <button
-                    class="cp-button"
-                    data-variant="quiet"
-                    type="button"
-                    aria-label="Close filters"
+            <dialog
+              class="cp-dialog"
+              data-variant="sheet"
+              aria-labelledby="sheet-title"
+              open
+            >
+              <form method="dialog">
+              <header>
+                <h3 id="sheet-title">Filters</h3>
+                <button
+                  class="cp-button"
+                  data-variant="quiet"
+                  type="button"
+                  aria-label="Close filters"
+                >
+                  <span
+                    class="cp-icon"
+                    data-cp-icon="x"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <div class="cp-dialog-body">
+                <div>
+                  <div class="cp-list-heading">Verdict</div>
+                  <ul
+                    class="cp-list"
+                    data-surface="plain"
+                    data-divider="none"
+                    data-density="compact"
                   >
-                    <span
-                      class="cp-icon"
-                      data-cp-icon="x"
-                      aria-hidden="true"
-                    ></span>
-                  </button>
-                </header>
-                <div class="cp-dialog-body">
-                  <div>
-                    <div class="cp-list-heading">Verdict</div>
-                    <ul
-                      class="cp-list"
-                      data-surface="plain"
-                      data-divider="none"
-                      data-density="compact"
-                    >
-                      <li>
-                        <button
-                          class="cp-list-row"
-                          type="button"
-                          aria-pressed="false"
-                        >
-                          <span class="cp-cell-stack">All entries</span><span data-part="end"><span class="cp-badge" data-variant="quiet">412</span></span>
-                        </button>
-                      </li>
-                      <li>
-                        <button
-                          class="cp-list-row"
-                          type="button"
-                          aria-pressed="true"
-                          data-tone="worse"
-                        >
-                          <span class="cp-swatch"></span><span class="cp-cell-stack">Not the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">33</span></span>
-                        </button>
-                      </li>
-                      <li>
-                        <button
-                          class="cp-list-row"
-                          type="button"
-                          aria-pressed="true"
-                          data-tone="missing"
-                        >
-                          <span class="cp-swatch"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span>
-                        </button>
-                      </li>
-                    </ul>
-                  </div>
+                    <li>
+                      <button
+                        class="cp-list-row"
+                        type="button"
+                        aria-pressed="false"
+                      >
+                        <span class="cp-cell-stack">All entries</span><span data-part="end"><span class="cp-badge" data-variant="quiet">412</span></span>
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        class="cp-list-row"
+                        type="button"
+                        aria-pressed="true"
+                        data-tone="worse"
+                      >
+                        <span class="cp-swatch"></span><span class="cp-cell-stack">Not the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">33</span></span>
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        class="cp-list-row"
+                        type="button"
+                        aria-pressed="true"
+                        data-tone="missing"
+                      >
+                        <span class="cp-swatch"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span>
+                      </button>
+                    </li>
+                  </ul>
                 </div>
-                <footer>
-                  <button
-                    class="cp-button"
-                    data-variant="quiet"
-                    type="button"
-                  >
-                    Clear all
-                  </button>
-                  <button
-                    class="cp-button"
-                    data-variant="primary"
-                    type="submit"
-                  >
-                    Show 42 results
-                  </button>
-                </footer>
-                </form>
               </div>
-            </div>
+              <footer>
+                <button
+                  class="cp-button"
+                  data-variant="quiet"
+                  type="button"
+                >
+                  Clear all
+                </button>
+                <button
+                  class="cp-button"
+                  data-variant="primary"
+                  type="submit"
+                >
+                  Show 42 results
+                </button>
+              </footer>
+              </form>
+            </dialog>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Lists</h2>
             <div class="cp-stack">
               <ul class="cp-list" aria-label="Conversations">
@@ -647,9 +647,9 @@
               </div>
             </div>
           </section>
-          <section class="wide">
+          <section class="cp-stack" data-span="row">
             <h2>Messages</h2>
-            <div class="feed-frame">
+            <div class="cp-list-scroll">
               <ol class="cp-feed" aria-label="Messages">
                 <li class="cp-feed-day"><time datetime="2026-11-10">10 November</time></li>
                 <li class="cp-feed-entry">

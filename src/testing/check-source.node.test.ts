@@ -3,8 +3,7 @@ import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { PENDING } from "./test-helpers/pending.js";
-import { checkSource, type Finding } from "./testing.js";
+import { checkSource } from "./testing.js";
 
 const PATH = "src/screens/library.ts";
 const SYSTEM_PAGES = resolve(import.meta.dirname, "../../docs/system");
@@ -577,25 +576,9 @@ describe("checkSource on a screen", () => {
     expect(pages).toContain("library.html");
   });
 
-  const classOf = (f: Finding) =>
-    f.rule === "class" ? /^class "(.*)" is/.exec(f.detail)?.[1] : undefined;
-
-  it.each(pages)("passes ui's reference page %s, but for the classes pending there", (page) => {
-    const pending = Object.hasOwn(PENDING, page) ? (PENDING[page] ?? {}) : {};
-    const out = checkSource(`docs/system/${page}`, readFileSync(join(SYSTEM_PAGES, page), "utf8"));
-    const listed = (f: Finding) => {
-      const name = classOf(f);
-      return name !== undefined && Object.hasOwn(pending, name);
-    };
-    expect(out.filter((f) => !listed(f))).toEqual([]);
-    const still = new Set(out.filter(listed).map(classOf));
+  it.each(pages)("passes ui's reference page %s", (page) => {
     expect(
-      Object.keys(pending).filter((c) => !still.has(c)),
-      "drop it from PENDING",
+      checkSource(`docs/system/${page}`, readFileSync(join(SYSTEM_PAGES, page), "utf8")),
     ).toEqual([]);
-  });
-
-  it("lists pending classes only for pages that exist", () => {
-    expect(Object.keys(PENDING).filter((p) => !pages.includes(p))).toEqual([]);
   });
 });

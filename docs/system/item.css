@@ -1,0 +1,9 @@
+/* The item reference app's seeds: its colour identity is these values and
+ * nothing else. */
+:root {
+  --cp-accent-h: 32;
+  --cp-accent-c: 0.136;
+  --cp-neutral-h: 40;
+  --cp-neutral-c: 0.006;
+  --cp-danger-h: 0;
+}

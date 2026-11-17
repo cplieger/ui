@@ -188,6 +188,21 @@
   max-block-size: none;
 }
 
+/* A sheet drawn in place: open without showModal(), so it stays in the
+ * page's flow, at the width it opens at and its content's height, outlined
+ * on every side, with no slide. */
+.cp-dialog[data-variant="sheet"][open]:not(:modal) {
+  position: static;
+  inline-size: min(26rem, 100%);
+  block-size: auto;
+  max-block-size: none;
+  margin: 0;
+  border: var(--cp-line-w) solid var(--cp-line);
+  border-radius: var(--cp-radius-overlay);
+  translate: none;
+  transition: none;
+}
+
 /* A dialog that keeps typed changes says no to a press outside, and
  * @cplieger/ui/dialog says why to a screen reader. */
 .cp-dialog[data-cp-refused] {
