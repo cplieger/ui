@@ -9260,12 +9260,6 @@ div.cp-list-foot {
   overflow-x: auto;
 }
 
-.cp-stack {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--cp-space-4);
-}
-
 .cp-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -9428,6 +9422,12 @@ div.cp-list-foot {
     flex: 1 1 8rem;
     min-inline-size: 0;
   }
+}
+
+.cp-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cp-space-4);
 }
 
 /* A stack's gap is its children's spacing. */
