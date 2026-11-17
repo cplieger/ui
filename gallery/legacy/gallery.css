@@ -1,6 +1,6 @@
 /* Motion and personality for the gallery's cards. Everything reads the
- * system's tokens; every effect stops under
- * prefers-reduced-motion or the page's "Reduced motion" switch.
+ * system's tokens; under prefers-reduced-motion, which the page's "Reduced
+ * motion" switch stands in for (motion.ts), only the fades stay.
  *
  * Every effect starts from a press, a change or a selection, so a finger,
  * a mouse and a key all get it. Hover only ever adds to a mouse; nothing
@@ -253,32 +253,6 @@
   scale: 1.25;
 }
 
-/* Reduced motion: from the OS, or from the page's switch. */
-
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) *,
-  :root:not([data-motion="full"]) *::before,
-  :root:not([data-motion="full"]) *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
-    transition-delay: 0s !important;
-  }
-}
-
-:root[data-motion="reduced"] *,
-:root[data-motion="reduced"] *::before,
-:root[data-motion="reduced"] *::after {
-  animation-duration: 1ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 1ms !important;
-  transition-delay: 0s !important;
-}
-
-:root[data-motion="reduced"] .cp-button:is(:active, [data-cp-pressed]) {
-  transform: none;
-}
-
 /* Gallery: the recurring elements and the standard layouts, built on
  * css/system and the motion above: native elements first, CSS for the
  * look, script only where the platform has no behaviour. */
@@ -365,111 +339,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
   gap: var(--cp-space-2);
 }
 
-/* Popovers: a menu or a panel anchored to its button with CSS anchor
- * positioning, in the top layer, so no z-index decides it. It grows out of
- * the corner nearest its button. */
-
-/* Dialogs: a modal in the middle, a confirmation, a sheet from the inline
- * end, and a full-screen one. All are native <dialog>, so focus moves in,
- * the page goes inert and Escape closes. They fade and settle in and fade
- * out; on a phone the middle ones rise from the bottom instead. */
-
-.g-dialog {
-  overflow: hidden;
-  inline-size: min(32rem, calc(100vw - 2rem));
-  max-block-size: calc(100dvh - 4rem);
-  margin: auto;
-  padding: 0;
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-overlay);
-  background: var(--cp-surface-overlay);
-  color: var(--cp-ink);
-  box-shadow: var(--cp-shadow-overlay);
-  opacity: 0;
-  scale: 0.96;
-  transition:
-    opacity 160ms var(--cp-ease-out),
-    scale 160ms var(--cp-ease-out),
-    translate 160ms var(--cp-ease-out),
-    overlay 160ms allow-discrete,
-    display 160ms allow-discrete;
-}
-
-.g-dialog[open] {
-  opacity: 1;
-  scale: 1;
-  transition-duration: 240ms;
-  transition-timing-function: var(--ease-spring);
-}
-
-@starting-style {
-  .g-dialog[open] {
-    opacity: 0;
-    scale: 0.96;
-  }
-}
-
-.g-dialog::backdrop {
-  background: oklch(from var(--cp-neutral-12) 15% c h / 0%);
-  transition:
-    background-color 200ms var(--cp-ease-out),
-    overlay 200ms allow-discrete,
-    display 200ms allow-discrete;
-}
-
-.g-dialog[open]::backdrop {
-  background: oklch(from var(--cp-neutral-12) 15% c h / 45%);
-}
-
-@starting-style {
-  .g-dialog[open]::backdrop {
-    background: oklch(from var(--cp-neutral-12) 15% c h / 0%);
-  }
-}
-
-.g-dialog > form {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  max-block-size: inherit;
-}
-
-.g-dialog header,
-.g-dialog footer {
-  display: flex;
-  align-items: center;
-  gap: var(--cp-space-2);
-  padding: var(--cp-space-4) var(--cp-space-5);
-}
-
-.g-dialog header > h2 {
-  flex: 1;
-  font-size: var(--cp-text-lg);
-}
-
-.g-dialog footer {
-  flex-wrap: wrap;
-  justify-content: end;
-  border-block-start: var(--cp-line-w) solid var(--cp-line);
-}
-
-/* The body scrolls, so it keeps 4px above its first control for a focus
- * ring, which its overflow would clip; the header gives those 4px back. */
-.g-dialog .g-body {
-  display: grid;
-  gap: var(--cp-space-4);
-  padding: var(--cp-space-1) var(--cp-space-5) var(--cp-space-5);
-  overflow: auto;
-  line-height: var(--cp-leading-body);
-}
-
-.g-dialog header {
-  padding-block-end: calc(var(--cp-space-4) - var(--cp-space-1));
-}
-
-.g-dialog .g-body > :is(button, .cp-button) {
-  justify-self: start;
-}
-
 /* What a screen reader heard, and from where: the demo's only window on it. */
 .g-heard {
   display: grid;
@@ -491,56 +360,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
 .g-heard > li > q {
   color: var(--cp-ink);
   font-weight: var(--cp-weight-medium);
-}
-
-/* The confirmation leads with its icon and keeps its words short. */
-.g-confirm {
-  inline-size: min(26rem, calc(100vw - 2rem));
-}
-
-.g-confirm .g-body {
-  grid-template-columns: auto 1fr;
-  align-items: start;
-  padding-block-start: var(--cp-space-5);
-}
-
-.g-confirm .g-body > .cp-icon {
-  --cp-icon-size: 1.5rem;
-
-  color: var(--cp-danger-9);
-}
-
-.g-confirm .g-body h2 {
-  font-size: var(--cp-text-lg);
-}
-
-.g-confirm .g-body p {
-  margin: var(--cp-space-1) 0 0;
-  color: var(--cp-ink-muted);
-}
-
-@media (width < 40rem) {
-  .g-dialog {
-    inline-size: 100vw;
-    max-inline-size: 100vw;
-    margin: auto 0 0;
-    border-radius: var(--cp-radius-overlay) var(--cp-radius-overlay) 0 0;
-    scale: 1;
-    translate: 0 100%;
-    opacity: 1;
-  }
-
-  .g-dialog[open] {
-    translate: 0 0;
-  }
-
-  @starting-style {
-    .g-dialog[open] {
-      translate: 0 100%;
-      opacity: 1;
-      scale: 1;
-    }
-  }
 }
 
 /* Tables and lists */
@@ -604,7 +423,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
 
 .g-row > .cp-icon {
   color: var(--cp-ink-muted);
-  transition: translate 200ms var(--cp-ease-out);
 }
 
 .g-row[aria-current="true"] {
@@ -701,10 +519,20 @@ input.cp-input::-webkit-calendar-picker-indicator {
   mix-blend-mode: normal;
 }
 
+/* Reduced motion keeps the gallery's own fades and drops its movement, as
+ * the library's looks do; a word roll changes at once, as roll() does. */
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) :is(.g-dialog, .cp-tooltip) {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
+  .roll,
+  .roll > span,
+  .g-refused {
+    transition: none;
+    animation: none;
+  }
+
+  .btn-done {
+    transition:
+      background-color 600ms var(--cp-ease-out),
+      color 600ms var(--cp-ease-out);
   }
 }
 
@@ -910,6 +738,12 @@ html:has(.g-header) {
   border-radius: 50%;
   background: var(--cp-accent);
   animation: token-in 300ms var(--ease-bounce);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-settings-nav a[data-dirty]::after {
+    animation-name: cp-fade-in;
+  }
 }
 
 /* ===== Layouts and the rest of the scope ===== */

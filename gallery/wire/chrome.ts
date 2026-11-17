@@ -4,6 +4,8 @@
  * frames, and the full-screen preview.
  */
 
+import { emulateMotion } from "../motion.js";
+
 const root = document.documentElement;
 const all = <E extends Element>(selector: string, from: ParentNode = document): E[] => [
   ...from.querySelectorAll<E>(selector),
@@ -30,6 +32,8 @@ if (controls !== null) {
     if (changed instanceof HTMLSelectElement && changed.name === "theme") {
       root.dataset["theme"] = changed.value;
     } else if (changed instanceof HTMLInputElement && changed.name === "motion") {
+      emulateMotion(changed.checked);
+      // The frames take it from here (wire/nav-feedback.ts).
       root.dataset["motion"] = changed.checked ? "reduced" : "full";
     } else if (changed instanceof HTMLInputElement && changed.name === "hue") {
       root.style.setProperty("--cp-accent-h", changed.value);
@@ -60,9 +64,17 @@ if (controls !== null) {
   };
   new ResizeObserver(clear).observe(controls);
   addEventListener("resize", clear);
+  // The switch reads the system's setting until it is pressed.
+  const motion = control<HTMLInputElement>("motion");
+  const system = matchMedia("(prefers-reduced-motion: reduce)");
+  const follow = (): void => {
+    if (motion !== null && root.dataset["motion"] === undefined) {
+      motion.checked = system.matches;
+    }
+  };
+  system.addEventListener("change", follow);
+  follow();
 }
-// The cards' own motion follows the Reduced motion box, which starts clear.
-root.dataset["motion"] = "full";
 
 // Each family's twelve steps, with the ink a step takes for words, then the
 // solid step under its on-colour.

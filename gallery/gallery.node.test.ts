@@ -53,7 +53,7 @@ beforeAll(async () => {
     if (framed !== null) {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(
-        `<link rel="icon" href="data:,"><iframe sandbox="allow-scripts" src="/${framed[1] ?? ""}.html"></iframe>`,
+        `<link rel="icon" href="data:,"><iframe sandbox="allow-scripts" width="1200" height="800" src="/${framed[1] ?? ""}.html"></iframe>`,
       );
       return;
     }
@@ -496,7 +496,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.check('.controls [name="motion"]');
     const index = await tab.evaluate(() => ({
       theme: document.documentElement.dataset["theme"],
-      motion: document.documentElement.dataset["motion"],
+      motion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       ladders: [...document.querySelectorAll(".g-ladder")].map((r) => r.children.length),
     }));
     await tab.goto(`${origin}/layouts.html`);
@@ -517,7 +517,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.close();
     expect({ landmark, index, frames, opened, closed }).toEqual({
       landmark: 1,
-      index: { theme: "dark", motion: "reduced", ladders: [14, 14, 14, 14, 14] },
+      index: { theme: "dark", motion: true, ladders: [14, 14, 14, 14, 14] },
       frames: { groups: [3], first: "Settings, at 390px" },
       opened: true,
       closed: false,
@@ -705,6 +705,114 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
     await tab.close();
     expect(spinning).toEqual([]);
+  }, 60_000);
+
+  // What a page shows under reduced motion: the library's loader pulse, its
+  // scripts' reading and its press scale, all from prefers-reduced-motion.
+  const motionLook = (): {
+    pulse: number[];
+    moving: number;
+    script: boolean;
+    press: string;
+  } => {
+    const loader = document.querySelector("#progress .cp-loader");
+    const running =
+      loader?.getAnimations({ subtree: true }).filter((a) => a.playState === "running") ?? [];
+    const pulse = running.filter((a) => (a as CSSAnimation).animationName === "cp-loader-pulse");
+    return {
+      pulse: pulse.map((a) => Number(a.effect?.getTiming().duration)),
+      moving: running.length - pulse.length,
+      script: matchMedia("(prefers-reduced-motion: reduce)").matches,
+      press: getComputedStyle(document.documentElement).getPropertyValue("--cp-press-scale").trim(),
+    };
+  };
+
+  it("shows the library's reduced-motion looks under the Reduced motion switch, in a preview tab's sandbox", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/framed/feedback`);
+    const frame = tab.frames()[1];
+    if (frame === undefined) {
+      throw new Error("no framed page");
+    }
+    await frame.check('.controls [name="motion"]');
+    const reduced = await frame.evaluate(motionLook);
+    await frame.uncheck('.controls [name="motion"]');
+    const full = await frame.evaluate(motionLook);
+    await tab.close();
+    expect({ reduced, full: { ...full, moving: full.moving > 0 } }).toEqual({
+      reduced: { pulse: [2000], moving: 0, script: true, press: "1" },
+      full: { pulse: [], moving: true, script: false, press: "0.97" },
+    });
+  }, 60_000);
+
+  it("starts the Reduced motion switch at the system's setting, and turns motion back on", async () => {
+    const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+    await tab.goto(`${origin}/feedback.html`);
+    const motion = tab.locator('.controls [name="motion"]');
+    const checked = await motion.isChecked();
+    const system = await tab.evaluate(motionLook);
+    await motion.uncheck();
+    const full = await tab.evaluate(motionLook);
+    await tab.close();
+    expect({ checked, system, full: { ...full, moving: full.moving > 0 } }).toEqual({
+      checked: true,
+      system: { pulse: [2000], moving: 0, script: true, press: "1" },
+      full: { pulse: [], moving: true, script: false, press: "0.97" },
+    });
+  }, 60_000);
+
+  it("carries the Reduced motion switch into the page's frames", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.goto(`${origin}/navigation.html`);
+    await tab.check('.controls [name="motion"]');
+    const frame = tab.frames().find((f) => f.url().endsWith("/frame-bottom-nav.html"));
+    const look = (): Promise<{ script: boolean; press: string } | undefined> =>
+      frame === undefined
+        ? Promise.resolve(undefined)
+        : frame.evaluate(() => ({
+            script: matchMedia("(prefers-reduced-motion: reduce)").matches,
+            press: getComputedStyle(document.documentElement)
+              .getPropertyValue("--cp-press-scale")
+              .trim(),
+          }));
+    await expect.poll(look).toEqual({ script: true, press: "1" });
+    await tab.uncheck('.controls [name="motion"]');
+    await expect.poll(look).toEqual({ script: false, press: "0.97" });
+    await tab.close();
+  }, 60_000);
+
+  // The language's reduced motion keeps fades and drops movement (css/system.css,
+  // "Motion"); roll() changes its words at once.
+  it("keeps the gallery's own effects to fades under reduced motion", async () => {
+    const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+    await tab.goto(`${origin}/settings.html`);
+    const effects = await tab.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.innerHTML =
+        '<button class="cp-button btn-done"><span class="roll"><span>Save</span></span></button>' +
+        '<div class="cp-panel g-refused"></div>' +
+        '<nav class="cp-settings-nav"><a href="#x" data-dirty>X</a></nav>';
+      document.body.append(probe);
+      const style = (selector: string, pseudo?: string): CSSStyleDeclaration =>
+        getComputedStyle(probe.querySelector(selector) as Element, pseudo);
+      const read = {
+        done: style(".btn-done").transitionProperty,
+        roll: style(".roll").transitionProperty,
+        line: style(".roll > span").transitionProperty,
+        refused: style(".g-refused").animationName,
+        dirty: style("a[data-dirty]", "::after").animationName,
+      };
+      probe.remove();
+      return read;
+    });
+    await tab.close();
+    expect(effects).toEqual({
+      done: "background-color, color",
+      roll: "none",
+      line: "none",
+      refused: "none",
+      dirty: "cp-fade-in",
+    });
   }, 60_000);
 
   it("rests the feedback page's loaders, and Play again or the full screen moves them again", async () => {

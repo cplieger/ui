@@ -154,8 +154,8 @@ function frame(title: string, page: string, body: string, classes: string): stri
 <meta name="marotte-preview" content="desktop">
 <title>${title}: cplieger gallery</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/system.css">
-<link rel="stylesheet" href="gallery.css">
+<link rel="stylesheet" href="css/system.css" crossorigin>
+<link rel="stylesheet" href="gallery.css" crossorigin>
 <meta name="gallery-classes" content="${classes}">
 </head>
 <body data-page="${page}">
@@ -187,7 +187,7 @@ function bare(title: string, body: string, script: boolean): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}: cplieger gallery</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/system.css">
+<link rel="stylesheet" href="css/system.css" crossorigin>
 </head>
 <body>
 ${body}
@@ -218,11 +218,14 @@ export async function buildGallery(out = join(HERE, "dist")): Promise<void> {
   await mkdir(join(out, "templates"));
   for (const [name, script] of TEMPLATES) {
     // A template links no icon, the app's to choose; with none a browser
-    // asks the server for /favicon.ico, which the gallery has not.
-    const page = (await readFile(join(ROOT, "templates", `${name}.html`), "utf8")).replace(
-      "  </head>",
-      '    <link rel="icon" href="data:,">\n  </head>',
-    );
+    // asks the server for /favicon.ico, which the gallery has not. Its
+    // stylesheet is linked crossorigin, as the gallery's are (motion.ts).
+    const page = (await readFile(join(ROOT, "templates", `${name}.html`), "utf8"))
+      .replace("  </head>", '    <link rel="icon" href="data:,">\n  </head>')
+      .replaceAll(
+        '<link rel="stylesheet" href="../css/system.css">',
+        '<link rel="stylesheet" href="../css/system.css" crossorigin>',
+      );
     const tag = '    <script type="module" src="../frame.js"></script>\n  </body>';
     await writeFile(
       join(out, "templates", `${name}.html`),

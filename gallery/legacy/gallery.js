@@ -1,50 +1,12 @@
 import { toast } from "@cplieger/ui/toast";
 
 // The gallery's own behaviour for the cards that do not run on src/ yet, in plain DOM.
-const root = document.documentElement;
-
-const reduced = () =>
-  root.dataset.motion === "reduced" ||
-  (root.dataset.motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Gallery behaviour: what the platform lacks, one small enhancer each, with
 // no dependency.
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-
-// ------------------------------------------------------------ dialogs
-// Buttons open and close dialogs through commandfor; this fills in only for
-// an engine without invoker commands.
-if (!("command" in HTMLButtonElement.prototype)) {
-  for (const b of $$("[commandfor]")) {
-    b.addEventListener("click", () => {
-      const d = document.getElementById(b.getAttribute("commandfor"));
-      const c = b.getAttribute("command");
-      if (c === "show-modal") d.showModal();
-      else if (c === "close") d.close();
-    });
-  }
-}
-// A press outside a dialog closes it, as closedby="any" does in the engines
-// that ship it (Safari does not yet). It must start and end outside, so a
-// drag out of a field closes nothing.
-for (const d of $$("dialog.g-dialog")) {
-  const outside = (e) => {
-    const r = d.getBoundingClientRect();
-    return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
-  };
-  let startedOutside = false;
-  d.addEventListener("pointerdown", (e) => (startedOutside = outside(e)));
-  d.addEventListener("click", (e) => {
-    if (!startedOutside || !outside(e)) return;
-    startedOutside = false;
-    d.close("cancel");
-  });
-}
-
-for (const d of $$("dialog.g-dialog[data-says]")) {
-  d.addEventListener("close", () => d.returnValue && d.returnValue !== "cancel" && toast({ kind: d.returnValue === "delete" ? "success" : "info", title: d.dataset.says }));
-}
 
 // ------------------------------------------------------- settings form
 // A change shows the save bar with its count; Save confirms on the button,
@@ -218,42 +180,7 @@ for (const form of $$("form[data-settings]")) {
   }, { capture: true });
 }
 
-// ======================================== the dialog exit and the word glide
-
-// A dialog's exit: Chromium animates it in CSS (overlay and display allow
-// discrete); an engine that cannot gets the same fade in script
-// before the dialog really closes.
-if (!CSS.supports("overlay", "auto")) {
-  for (const d of $$("dialog.g-dialog")) {
-    const close = HTMLDialogElement.prototype.close;
-    const leave = (value) => {
-      if (!d.open || d.dataset.leaving !== undefined) return;
-      if (reduced()) return close.call(d, value);
-      d.dataset.leaving = "";
-      const frames = [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.96 }];
-      d.animate(frames, { duration: 160, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }).onfinish = (e) => {
-        delete d.dataset.leaving;
-        close.call(d, value);
-        e.target.cancel();
-      };
-    };
-    d.close = leave;
-    d.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      leave("cancel");
-    });
-    d.addEventListener("submit", (e) => {
-      if (e.target.method !== "dialog") return;
-      e.preventDefault();
-      leave(e.submitter?.value ?? "");
-    });
-    d.addEventListener("command", (e) => {
-      if (e.command !== "close") return;
-      e.preventDefault();
-      leave("");
-    });
-  }
-}
+// ===================================================== the word glide
 
 // A word that changes, Grab to Grabbed: the label's box glides to the new
 // word's width, so the button never sits wider than what it says.

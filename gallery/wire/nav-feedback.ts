@@ -253,6 +253,7 @@ for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe[data-fr
         theme: root.dataset["theme"],
         accent: root.style.getPropertyValue("--cp-accent-h"),
         neutral: root.style.getPropertyValue("--cp-neutral-h"),
+        motion: root.dataset["motion"],
       },
       "*",
     );
@@ -264,7 +265,7 @@ for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe[data-fr
   });
   new MutationObserver(send).observe(root, {
     attributes: true,
-    attributeFilter: ["data-theme", "style"],
+    attributeFilter: ["data-theme", "data-motion", "style"],
   });
   send();
 }
