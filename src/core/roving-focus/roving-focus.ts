@@ -146,8 +146,9 @@ export function enhanceRovingFocus(
   // A press or a focus on an item, or on a control in its row, makes that
   // item the one Tab returns to, so `current()` names the row the person is
   // on. A press is heard as a click too, since macOS Safari focuses no
-  // pressed checkbox or link; focus then goes to the row's item, so `move()`
-  // steps from the row.
+  // pressed checkbox or link; a press that moved no focus then focuses the
+  // row's item, so `move()` steps from the row. The capture reading runs
+  // before the row's own handlers, so focus one of them moved is left there.
   const reach = (e: Event): HTMLElement | undefined => {
     const at = rowItem(group, items(), e.target instanceof Element ? e.target : null);
     if (at !== undefined) {
@@ -156,11 +157,20 @@ export function enhanceRovingFocus(
     return at;
   };
   group.addEventListener("focusin", reach, listen);
+  let pressed: Element | null = null;
+  group.addEventListener(
+    "click",
+    () => {
+      pressed = document.activeElement;
+    },
+    until(signal, true),
+  );
   group.addEventListener(
     "click",
     (e) => {
       const at = reach(e);
-      if (at !== undefined && !group.contains(document.activeElement)) {
+      const active = document.activeElement;
+      if (at !== undefined && active === pressed && rowItem(group, items(), active) !== at) {
         at.focus();
       }
     },
