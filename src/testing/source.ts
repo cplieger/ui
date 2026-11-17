@@ -431,16 +431,15 @@ function exprEnd(u: Lexed, from: number, limit = u.tokens.length): number {
   return limit;
 }
 
-/** The top-level items between the bracket at `open` and its partner. */
-function list(u: Lexed, open: number): Range[] {
+/** The top-level items between the bracket at `open` and its partner, by
+ *  position: an elision is `undefined`, and a trailing comma adds none. */
+function slots(u: Lexed, open: number): (Range | undefined)[] {
   const close = end(u, open);
-  const out: Range[] = [];
+  const out: (Range | undefined)[] = [];
   let from = open + 1;
   for (let k = from; k < close; k = skip(u, k)) {
     if (isPunct(u.tokens[k], ",")) {
-      if (k > from) {
-        out.push({ from, to: k });
-      }
+      out.push(k > from ? { from, to: k } : undefined);
       from = k + 1;
     }
   }
@@ -449,6 +448,8 @@ function list(u: Lexed, open: number): Range[] {
   }
   return out;
 }
+
+const list = (u: Lexed, open: number): Range[] => slots(u, open).filter((r) => r !== undefined);
 
 const ESCAPES: ReadonlyMap<string, string> = new Map([
   ["n", "\n"],
@@ -533,16 +534,30 @@ function kebab(key: string): string {
 }
 
 type Global = "window" | "document" | "navigator" | "crypto";
-type Plain = "style" | "style-map" | "class-list" | "dataset" | "sheet" | "registry" | "object";
+type Plain = "style" | "style-map" | "class-list" | "dataset" | "sheet" | "registry" | "Object";
 
-/** What an expression can hold, as far as the checks read it: `member` is
- *  a guarded global's member, `bind` its `.bind`, whose call gives it back. */
+/** What an expression can hold, as far as the checks read it; anything else
+ *  is unknown and holds no value. An array's items are by position unless
+ *  `exact` is false, when a spread of unknown length came before one; an
+ *  object's members are by name, and `partial` when it may hold others.
+ *  `member` is a guarded global's member, `bind` its `.bind`, whose call
+ *  gives it back. */
 type Value =
   | { readonly kind: "literal"; readonly literal: Literal }
-  | { readonly kind: "array"; readonly items: readonly Literal[] }
+  | {
+      readonly kind: "array";
+      readonly items: readonly (readonly Value[])[];
+      readonly exact: boolean;
+    }
+  | {
+      readonly kind: "object";
+      readonly members: ReadonlyMap<string, readonly Value[]>;
+      readonly partial: boolean;
+    }
   | { readonly kind: "global"; readonly global: Global }
   | { readonly kind: "member" | "bind"; readonly global: Global; readonly member: string }
   | { readonly kind: Plain };
+type Of<K extends Value["kind"]> = Extract<Value, { readonly kind: K }>;
 
 const GLOBAL_NAMES: ReadonlyMap<string, Global> = new Map([
   ["window", "window"],
@@ -558,20 +573,25 @@ const PLAIN_MEMBERS: ReadonlyMap<string, Plain> = new Map([
   ["classList", "class-list"],
   ["dataset", "dataset"],
 ]);
+const INDEX = /^(?:0|[1-9]\d*)$/;
 
 const has = (values: readonly Value[], kind: Value["kind"]): boolean =>
   values.some((v) => v.kind === kind);
 const literalsOf = (values: readonly Value[]): Literal[] =>
   values.flatMap((v) => (v.kind === "literal" ? [v.literal] : []));
-const itemsOf = (values: readonly Value[]): Literal[] =>
-  values.flatMap((v) => (v.kind === "array" ? v.items : []));
+const objectsOf = (values: readonly Value[]): Of<"object">[] =>
+  values.flatMap((v) => (v.kind === "object" ? [v] : []));
+/** Every item of each array in `values`, as `for…of` or a spread reads them. */
+const itemsOf = (values: readonly Value[]): Value[] =>
+  values.flatMap((v) => (v.kind === "array" ? v.items.flat() : []));
 const globals = (values: readonly Value[]): Set<Global> =>
   new Set(values.flatMap((v) => (v.kind === "global" ? [v.global] : [])));
 
 /** What `name` read off each of `values` can hold. A member named
  *  `navigator` or `crypto` is that global whatever holds it, since every
  *  such object is guarded; a `style` is a declaration on anything but a
- *  dataset. */
+ *  dataset. An object's members are a `Map`, so an inherited name such as
+ *  `constructor` holds nothing. */
 function member(values: readonly Value[], name: string): Value[] {
   const out: Value[] = [];
   if (name === "navigator" || name === "crypto") {
@@ -582,7 +602,11 @@ function member(values: readonly Value[], name: string): Value[] {
     out.push({ kind: plain });
   }
   for (const v of values) {
-    if (v.kind === "global") {
+    if (v.kind === "object") {
+      out.push(...(v.members.get(name) ?? []));
+    } else if (v.kind === "array" && INDEX.test(name)) {
+      out.push(...(v.exact ? (v.items[Number(name)] ?? []) : v.items.flat()));
+    } else if (v.kind === "global") {
       const g =
         v.global === "window"
           ? GLOBAL_NAMES.get(name)
@@ -605,26 +629,43 @@ function member(values: readonly Value[], name: string): Value[] {
   return out;
 }
 
+/** What a member whose name is unknown can hold: every member of each
+ *  object and every item of each array. */
+const anyMember = (values: readonly Value[]): Value[] => [
+  ...objectsOf(values).flatMap((o) => [...o.members.values()].flat()),
+  ...itemsOf(values),
+];
+
+/** A key a pattern or a member read names, or the range of its computed
+ *  `[…]` expression, read once the file's bindings are known. */
+type KeyName = string | Range;
+
+/** One step from a value to what a pattern's target takes: a member, the
+ *  items from position `from` on (an array rest), the members but `keys`
+ *  (an object rest), or each item (`for…of`). */
+type Read =
+  | { readonly kind: "member"; readonly key: KeyName }
+  | { readonly kind: "tail"; readonly from: number }
+  | { readonly kind: "without"; readonly keys: readonly KeyName[] }
+  | { readonly kind: "items" };
+
 interface Source {
   readonly range: Range;
-  /** The members read off the value, for a destructured name. */
-  readonly path: readonly string[];
-  /** The name takes each item of the value, as `for…of` does. */
-  readonly items: boolean;
+  /** The reads from the range's value to the name's. */
+  readonly path: readonly Read[];
 }
 
 interface Binding {
   readonly scope: Range;
-  /** Its initialiser and each later assignment. */
+  /** Its initialiser, each default and each later assignment. */
   readonly sources: Source[];
 }
 
-/** A destructured key `name`, read off `value` after `path`. */
+/** A destructured key, read off `source`'s value. */
 interface Key {
   readonly at: number;
-  readonly value: Range;
-  readonly path: readonly string[];
-  readonly name: string;
+  readonly source: Source;
+  readonly key: KeyName;
 }
 
 interface Unit extends Lexed {
@@ -652,72 +693,117 @@ const TYPE_BEFORE = new Set([
 ]);
 const REBIND = new Set(["=", "||=", "??=", "&&="]);
 
+/** The property key a name, number or string token names. */
+function literalKey(u: Lexed, k: number): string | undefined {
+  const tk = u.tokens[k];
+  if (tk?.kind === "name") {
+    return tk.text;
+  }
+  if (tk?.kind === "number") {
+    const n = Number(tk.text.replaceAll("_", ""));
+    return Number.isNaN(n) ? tk.text : String(n);
+  }
+  const l = tk?.kind === "string" ? u.literals.get(k) : undefined;
+  return l?.holes.length === 0 ? valueOf(l) : undefined;
+}
+
+type Bind = (k: number, sources: readonly Source[]) => void;
+
 /** `lexed` with the names each scope declares: variables, parameters,
- *  functions, classes and imports, each with the values assigned to it. */
+ *  functions, classes and imports, each with the values assigned to it. A
+ *  `var` binds in its function, or the file, as a hoisted name does. */
 function analyse(lexed: Lexed): Unit {
   const t = lexed.tokens;
   const bindings = new Map<string, Binding[]>();
   const keys: Key[] = [];
   const u: Unit = { ...lexed, bindings, keys, cache: new Map() };
-  const declared = new Set<number>();
+  const handled = new Set<number>();
   const root: Range = { from: 0, to: t.length };
-  const declare = (k: number, scope: Range, source?: Source): void => {
-    const name = t[k]?.text ?? "";
-    declared.add(k);
-    const known = bindings.get(name) ?? [];
-    bindings.set(name, known);
-    let b = known.find((x) => x.scope.from === scope.from && x.scope.to === scope.to);
-    if (b === undefined) {
-      b = { scope, sources: [] };
-      known.push(b);
-    }
-    if (source !== undefined) {
-      b.sources.push(source);
-    }
+  const functions: Range[] = [];
+  const declare =
+    (scope: Range): Bind =>
+    (k, sources) => {
+      const name = t[k]?.text ?? "";
+      handled.add(k);
+      const known = bindings.get(name) ?? [];
+      bindings.set(name, known);
+      let b = known.find((x) => x.scope.from === scope.from && x.scope.to === scope.to);
+      if (b === undefined) {
+        b = { scope, sources: [] };
+        known.push(b);
+      }
+      b.sources.push(...sources);
+    };
+  const assignTo: Bind = (k, sources) => {
+    handled.add(k);
+    lookup(u, t[k]?.text ?? "", k)?.sources.push(...sources);
   };
-  const keyOf = (k: number): string | undefined => {
-    const tk = t[k];
-    if (tk?.kind === "name" || tk?.kind === "number") {
-      return tk.text;
-    }
-    const l = u.literals.get(tk?.kind === "string" ? k : k + 1);
-    if (tk?.kind === "string" || (isPunct(tk, "[") && end(u, k) === k + 2)) {
-      return l?.holes.length === 0 ? valueOf(l) : undefined;
+  const functionOf = (k: number): Range =>
+    functions.reduce(
+      (best, r) => (r.from <= k && k < r.to && r.to - r.from < best.to - best.from ? r : best),
+      root,
+    );
+  const keyOf = (k: number): KeyName | undefined =>
+    isPunct(t[k], "[") ? { from: k + 1, to: end(u, k) } : literalKey(u, k);
+  const defaultOf = (from: number, to: number): Range | undefined => {
+    for (let k = from; k < to; k = skip(u, k)) {
+      if (isPunct(t[k], "=")) {
+        return { from: k + 1, to };
+      }
     }
     return undefined;
   };
-  const target = (k: number, scope: Range, source?: Source): void => {
-    if (t[k]?.kind === "name") {
-      declare(k, scope, source);
-    } else if (isPunct(t[k], "{") || isPunct(t[k], "[")) {
-      pattern(k, scope, source);
+  // The target of a declaration, parameter or pattern element at `k`, its
+  // `= default` before `to` a source of its own.
+  const target = (k: number, to: number, sources: readonly Source[], bind: Bind): void => {
+    const tk = t[k];
+    const named = tk?.kind === "name";
+    const fallback = defaultOf(named ? k + 1 : skip(u, k), to);
+    const all = fallback === undefined ? sources : [...sources, { range: fallback, path: [] }];
+    const next = t[k + 1];
+    if (named && !isDot(next) && !isPunct(next, "[") && !isPunct(next, "(")) {
+      bind(k, all);
+    } else if (isPunct(tk, "{") || isPunct(tk, "[")) {
+      pattern(k, all, bind);
     }
   };
-  const pattern = (open: number, scope: Range, source?: Source): void => {
-    const object = isPunct(t[open], "{");
+  const pattern = (open: number, sources: readonly Source[], bind: Bind): void => {
+    handled.add(open);
+    const via = (read: Read): Source[] =>
+      sources.map((s) => ({ range: s.range, path: [...s.path, read] }));
+    if (isPunct(t[open], "[")) {
+      slots(u, open).forEach((item, i) => {
+        if (item === undefined) {
+          return;
+        }
+        if (isPunct(t[item.from], "...")) {
+          target(item.from + 1, item.to, via({ kind: "tail", from: i }), bind);
+        } else {
+          target(item.from, item.to, via({ kind: "member", key: String(i) }), bind);
+        }
+      });
+      return;
+    }
+    const named: KeyName[] = [];
     for (const item of list(u, open)) {
       const k = item.from;
       if (isPunct(t[k], "...")) {
-        target(k + 1, scope);
-        continue;
-      }
-      if (!object) {
-        target(k, scope);
+        target(k + 1, item.to, via({ kind: "without", keys: [...named] }), bind);
         continue;
       }
       const key = keyOf(k);
-      const child =
-        source === undefined || key === undefined
-          ? undefined
-          : { ...source, path: [...source.path, key] };
-      if (source !== undefined && key !== undefined && !source.items) {
-        keys.push({ at: k, value: source.range, path: source.path, name: key });
+      if (key === undefined) {
+        continue;
+      }
+      named.push(key);
+      for (const source of sources) {
+        keys.push({ at: k, source, key });
       }
       const after = skip(u, k);
       if (isPunct(t[after], ":")) {
-        target(after + 1, scope, child);
+        target(after + 1, item.to, via({ kind: "member", key }), bind);
       } else if (t[k]?.kind === "name") {
-        declare(k, scope, child);
+        target(k, item.to, via({ kind: "member", key }), bind);
       }
     }
   };
@@ -754,14 +840,19 @@ function analyse(lexed: Lexed): Unit {
     const head =
       isPunct(t[k - 1], "(") &&
       (isWord(t[k - 2], "for") || (isWord(t[k - 2], "await") && isWord(t[k - 3], "for")));
-    const scope = head ? { from: k - 1, to: statementEnd(skip(u, k - 1)) } : block;
+    const scope = isWord(t[k], "var")
+      ? functionOf(k)
+      : head
+        ? { from: k - 1, to: statementEnd(skip(u, k - 1)) }
+        : block;
     let d = k + 1;
     for (;;) {
       const named = t[d]?.kind === "name";
       if (!named && !isPunct(t[d], "{") && !isPunct(t[d], "[")) {
         return;
       }
-      let j = named ? d + 1 : skip(u, d);
+      const name = named ? d + 1 : skip(u, d);
+      let j = name;
       if (isPunct(t[j], "!")) {
         j++;
       }
@@ -769,15 +860,15 @@ function analyse(lexed: Lexed): Unit {
         j = typeEnd(j + 1);
       }
       const op = t[j];
-      let source: Source | undefined;
+      const sources: Source[] = [];
       if (isPunct(op, "=") || isWord(op, "of")) {
         const range = { from: j + 1, to: exprEnd(u, j + 1) };
-        source = { range, path: [], items: isWord(op, "of") };
+        sources.push({ range, path: isWord(op, "of") ? [{ kind: "items" }] : [] });
         j = range.to;
       } else if (isWord(op, "in")) {
         j = exprEnd(u, j + 1);
       }
-      target(d, scope, source);
+      target(d, name, sources, declare(scope));
       if (!isPunct(t[j], ",")) {
         return;
       }
@@ -818,11 +909,12 @@ function analyse(lexed: Lexed): Unit {
         k++;
       }
       if (!isWord(t[k], "this")) {
-        target(k, scope);
+        target(k, item.to, [], declare(scope));
       }
     }
   };
   // A `(` that opens a function's, method's, arrow's or catch's parameters.
+  // A catch block is no function: a `var` in it binds outside.
   const fn = (open: number): void => {
     const close = end(u, open);
     const body = close === open ? undefined : bodyOf(close);
@@ -830,13 +922,19 @@ function analyse(lexed: Lexed): Unit {
       return;
     }
     if ("arrow" in body) {
-      params(open, { from: open, to: arrowEnd(body.arrow) });
+      const scope = { from: open, to: arrowEnd(body.arrow) };
+      functions.push(scope);
+      params(open, scope);
       return;
     }
     const prev = t[open - 1];
-    const named = prev?.kind === "name" && !CONTROL.has(prev.text);
+    const named = prev?.kind === "name" && !CONTROL.has(prev.text) && prev.text !== "await";
     if (named || isPunct(prev, ">") || isPunct(prev, "*")) {
-      params(open, { from: open, to: skip(u, body.block) });
+      const scope = { from: open, to: skip(u, body.block) };
+      if (!isWord(prev, "catch")) {
+        functions.push(scope);
+      }
+      params(open, scope);
     }
   };
   const imports = (k: number): void => {
@@ -849,7 +947,7 @@ function analyse(lexed: Lexed): Unit {
         return;
       }
       if (tk.kind === "name" && tk.text !== "type" && tk.text !== "as" && !isWord(t[j + 1], "as")) {
-        declare(j, root);
+        declare(root)(j, []);
       }
     }
   };
@@ -871,31 +969,45 @@ function analyse(lexed: Lexed): Unit {
     } else if (tk.text === "function" || tk.text === "class") {
       const n = isPunct(t[k + 1], "*") ? k + 2 : k + 1;
       if (t[n]?.kind === "name" && !isWord(t[n], "extends") && !isWord(t[n], "implements")) {
-        declare(n, block);
+        declare(block)(n, []);
       }
     } else if (tk.text === "import") {
       imports(k);
     } else if (isPunct(t[k + 1], "=>")) {
-      declare(k, { from: k, to: arrowEnd(k + 1) });
+      const scope = { from: k, to: arrowEnd(k + 1) };
+      functions.push(scope);
+      declare(scope)(k, []);
     }
   }
+  const rhs = (eq: number): Source[] => [
+    { range: { from: eq + 1, to: exprEnd(u, eq + 1) }, path: [] },
+  ];
   for (let k = 0; k < t.length; k++) {
     const tk = t[k];
-    const op = t[k + 1];
-    if (
-      tk?.kind !== "name" ||
-      declared.has(k) ||
-      isDot(t[k - 1]) ||
-      op?.kind !== "punct" ||
-      !REBIND.has(op.text)
-    ) {
+    const prev = t[k - 1];
+    if (handled.has(k) || isDot(prev)) {
       continue;
     }
-    lookup(u, tk.text, k)?.sources.push({
-      range: { from: k + 2, to: exprEnd(u, k + 2) },
-      path: [],
-      items: false,
-    });
+    const op = t[k + 1];
+    if (tk?.kind === "name" && op?.kind === "punct" && REBIND.has(op.text)) {
+      assignTo(k, rhs(k + 1));
+      continue;
+    }
+    const eq = end(u, k) + 1;
+    if (!isPunct(t[eq], "=") || eq === k + 1) {
+      continue;
+    }
+    // `[a] = …` after an operand is an index write, and `{…} =` is a
+    // pattern only where an expression starts.
+    const array =
+      isPunct(tk, "[") &&
+      (prev === undefined ||
+        ["{", "}", ";", "(", ",", "=", "["].some((p) => isPunct(prev, p)) ||
+        (!endsOperand(prev) && !isPunct(prev, ":")));
+    const object = isPunct(tk, "{") && ["(", ",", "=", "["].some((p) => isPunct(prev, p));
+    if (array || object) {
+      pattern(k, rhs(eq), assignTo);
+    }
   }
   return u;
 }
@@ -923,18 +1035,48 @@ function valuesOf(u: Unit, b: Binding): readonly Value[] {
   }
   // A binding that reaches itself through its own sources adds nothing.
   u.cache.set(b, []);
-  const out = b.sources.flatMap((s) => {
-    let values: readonly Value[] = evaluate(u, s.range);
-    if (s.items) {
-      values = itemsOf(values).map((literal) => ({ kind: "literal", literal }) as const);
-    }
-    for (const name of s.path) {
-      values = member(values, name);
-    }
-    return values;
-  });
+  const out = b.sources.flatMap((s) => through(u, s));
   u.cache.set(b, out);
   return out;
+}
+
+/** What `source`'s range holds once its path is read. */
+const through = (u: Unit, source: Source): readonly Value[] =>
+  source.path.reduce<readonly Value[]>((v, read) => follow(u, v, read), evaluate(u, source.range));
+
+/** The keys a computed key's expression can be, `undefined` when unknown. */
+function keysOf(u: Unit, range: Range): string[] | undefined {
+  const known = range.to === range.from + 1 ? literalKey(u, range.from) : undefined;
+  if (known !== undefined && u.tokens[range.from]?.kind !== "name") {
+    return [known];
+  }
+  const found = strings(u, range);
+  return found.length === 0 ? undefined : found;
+}
+
+const namesOf = (u: Unit, key: KeyName): string[] | undefined =>
+  typeof key === "string" ? [key] : keysOf(u, key);
+
+function follow(u: Unit, values: readonly Value[], read: Read): readonly Value[] {
+  switch (read.kind) {
+    case "member": {
+      const names = namesOf(u, read.key);
+      return names === undefined ? anyMember(values) : names.flatMap((n) => member(values, n));
+    }
+    case "items":
+      return itemsOf(values);
+    case "tail":
+      return values.flatMap((v) =>
+        v.kind === "array" ? [{ ...v, items: v.exact ? v.items.slice(read.from) : v.items }] : [],
+      );
+    case "without": {
+      const omit = new Set(read.keys.flatMap((k) => namesOf(u, k) ?? []));
+      return objectsOf(values).map((o) => ({
+        ...o,
+        members: new Map([...o.members].filter(([k]) => !omit.has(k))),
+      }));
+    }
+  }
 }
 
 const ASSIGN = new Set([
@@ -1040,7 +1182,7 @@ function named(u: Unit, k: number): readonly Value[] {
   if (name === "customElements") {
     return [{ kind: "registry" }];
   }
-  return name === "Object" ? [{ kind: "object" }] : [];
+  return name === "Object" ? [{ kind: "Object" }] : [];
 }
 
 function construct(u: Unit, k: number): { values: readonly Value[]; end: number } {
@@ -1062,12 +1204,63 @@ function construct(u: Unit, k: number): { values: readonly Value[]; end: number 
 }
 
 function array(u: Unit, open: number): Value[] {
-  const items = list(u, open).flatMap((item) => {
-    const spread = isPunct(u.tokens[item.from], "...");
-    const values = evaluate(u, spread ? { from: item.from + 1, to: item.to } : item);
-    return spread ? itemsOf(values) : literalsOf(values);
-  });
-  return items.length === 0 ? [] : [{ kind: "array", items }];
+  const items: (readonly Value[])[] = [];
+  let exact = true;
+  for (const item of slots(u, open)) {
+    if (item === undefined || !isPunct(u.tokens[item.from], "...")) {
+      items.push(item === undefined ? [] : evaluate(u, item));
+      continue;
+    }
+    const spread = evaluate(u, { from: item.from + 1, to: item.to });
+    const [only] = spread;
+    if (spread.length === 1 && only?.kind === "array" && only.exact) {
+      items.push(...only.items);
+    } else {
+      exact = false;
+      items.push(itemsOf(spread));
+    }
+  }
+  return [{ kind: "array", items, exact }];
+}
+
+/** An object literal's members: a spread's, a shorthand name's and each
+ *  keyed value's; a method or accessor holds no value read here. */
+function object(u: Unit, open: number): Value[] {
+  const t = u.tokens;
+  const members = new Map<string, readonly Value[]>();
+  let partial = false;
+  for (const item of list(u, open)) {
+    const k = item.from;
+    const tk = t[k];
+    if (isPunct(tk, "...")) {
+      const spread = objectsOf(evaluate(u, { from: k + 1, to: item.to }));
+      partial ||= spread.length === 0 || spread.some((o) => o.partial);
+      for (const o of spread) {
+        for (const [key, values] of o.members) {
+          members.set(key, [...(members.get(key) ?? []), ...values]);
+        }
+      }
+      continue;
+    }
+    if (item.to === k + 1 && tk?.kind === "name") {
+      members.set(tk.text, named(u, k));
+      continue;
+    }
+    const colon = skip(u, k);
+    if (!isPunct(t[colon], ":")) {
+      continue;
+    }
+    const key = isPunct(tk, "[") ? keysOf(u, { from: k + 1, to: end(u, k) }) : literalKey(u, k);
+    if (key === undefined) {
+      partial = true;
+      continue;
+    }
+    const values = evaluate(u, { from: colon + 1, to: item.to });
+    for (const name of typeof key === "string" ? [key] : key) {
+      members.set(name, values);
+    }
+  }
+  return [{ kind: "object", members, partial }];
 }
 
 function primary(u: Unit, k: number): { values: readonly Value[]; end: number } | undefined {
@@ -1091,6 +1284,9 @@ function primary(u: Unit, k: number): { values: readonly Value[]; end: number } 
     case "punct":
       if (tk.text === "(") {
         return { values: evaluate(u, { from: k + 1, to: end(u, k) }), end: skip(u, k) };
+      }
+      if (tk.text === "{") {
+        return { values: object(u, k), end: skip(u, k) };
       }
       return tk.text === "[" ? { values: array(u, k), end: skip(u, k) } : undefined;
     case "name":
@@ -1141,9 +1337,10 @@ function chain(u: Unit, start: number): Chain | undefined {
     } else if (isPunct(tk, "!")) {
       k++;
     } else if (isPunct(tk, "[")) {
-      const names = strings(u, { from: k + 1, to: end(u, k) });
-      steps.push({ at: k, receiver, names });
-      values = names.flatMap((n) => member(receiver, n));
+      const names = keysOf(u, { from: k + 1, to: end(u, k) });
+      steps.push({ at: k, receiver, names: names ?? [] });
+      values =
+        names === undefined ? anyMember(receiver) : names.flatMap((n) => member(receiver, n));
       k = skip(u, k);
     } else if (isPunct(tk, "(")) {
       steps.push({ at: k, receiver, args: list(u, k) });
@@ -1496,6 +1693,16 @@ function find(u: Unit): Found[] {
       }
     }
   }
+  const nameValues =
+    (form: "class" | "icon") =>
+    (k: number, values: readonly Value[], tag?: string): void => {
+      const list = new Set(literalsOf(values).flatMap((l) => names(u, l)));
+      if (list.size > 0) {
+        add(at(k), form, [...list], tag);
+      }
+    };
+  const classValues = nameValues("class");
+  const iconValues = nameValues("icon");
   const nameWrite =
     (form: "class" | "icon") =>
     (k: number, r: Range | undefined, tag?: string): void => {
@@ -1504,36 +1711,10 @@ function find(u: Unit): Found[] {
       }
       const spread = isPunct(t[r.from], "...");
       const values = evaluate(u, spread ? { from: r.from + 1, to: r.to } : r);
-      const list = (spread ? itemsOf(values) : literalsOf(values)).flatMap((l) => names(u, l));
-      if (list.length > 0) {
-        add(at(k), form, list, tag);
-      }
+      nameValues(form)(k, spread ? itemsOf(values) : values, tag);
     };
   const classWrite = nameWrite("class");
   const iconWrite = nameWrite("icon");
-  const entries = (open: number): { keys: string[]; value: Range }[] =>
-    list(u, open).flatMap((item) => {
-      const tk = t[item.from];
-      if (tk === undefined || isPunct(tk, "...")) {
-        return [];
-      }
-      if (item.to === item.from + 1 && tk.kind === "name") {
-        return [{ keys: [tk.text], value: item }];
-      }
-      const colon = skip(u, item.from);
-      if (!isPunct(t[colon], ":")) {
-        return [];
-      }
-      const value = { from: colon + 1, to: item.to };
-      if (isPunct(tk, "[")) {
-        return [{ keys: strings(u, { from: item.from + 1, to: end(u, item.from) }), value }];
-      }
-      const l = u.literals.get(item.from);
-      if (tk.kind === "string" && l !== undefined) {
-        return [{ keys: [valueOf(l)], value }];
-      }
-      return tk.kind === "name" || tk.kind === "number" ? [{ keys: [tk.text], value }] : [];
-    });
   const access = (receiver: readonly Value[], name: string, k: number): void => {
     for (const g of globals(receiver)) {
       if (g === "window" && WINDOW_MEMBERS.has(name)) {
@@ -1571,25 +1752,27 @@ function find(u: Unit): Found[] {
     if (targetRange === undefined) {
       return;
     }
-    const style = has(evaluate(u, targetRange), "style");
+    const into = evaluate(u, targetRange);
+    const style = has(into, "style");
+    const dataset = has(into, "dataset");
     for (const p of props) {
-      if (!isPunct(t[p.from], "{") || end(u, p.from) !== p.to - 1) {
-        if (style) {
-          add(at(k), "property");
-        }
-        continue;
+      const objects = objectsOf(evaluate(u, p));
+      if (style && (objects.length === 0 || objects.some((o) => o.partial))) {
+        add(at(k), "property");
       }
-      for (const { keys, value } of entries(p.from)) {
-        for (const key of keys) {
-          if (!style) {
-            if (key === "className") {
-              classWrite(k, value);
-            }
-          } else if (key === "cssText") {
-            add(at(k), "css-text");
-          } else {
-            add(at(k), "property", [kebab(key)]);
+      for (const [key, values] of objects.flatMap((o) => [...o.members])) {
+        if (style && key === "cssText") {
+          add(at(k), "css-text");
+        } else if (style) {
+          add(at(k), "property", [kebab(key)]);
+        } else if (dataset) {
+          if (key === "cpIcon") {
+            iconValues(k, values);
           }
+        } else if (key === "className") {
+          classValues(k, values);
+        } else if (key === "style") {
+          add(at(k), "css-text");
         }
       }
     }
@@ -1666,7 +1849,7 @@ function find(u: Unit): Found[] {
         iconWrite(k, first);
         break;
       case "assign":
-        if (has(receiver, "object")) {
+        if (has(receiver, "Object")) {
           assign(k, args);
         }
         break;
@@ -1703,16 +1886,16 @@ function find(u: Unit): Found[] {
   };
   const el = (k: number, args: readonly Range[]): void => {
     const [element, attrs] = args;
-    if (attrs === undefined || !isPunct(t[attrs.from], "{")) {
+    if (attrs === undefined) {
       return;
     }
     const tag = element === undefined ? undefined : strings(u, element)[0];
-    for (const { keys, value } of entries(attrs.from)) {
-      for (const key of keys) {
+    for (const o of objectsOf(evaluate(u, attrs))) {
+      for (const [key, values] of o.members) {
         if (key === "class" || key === "className") {
-          classWrite(k, value, tag);
+          classValues(k, values, tag);
         } else if (key === "data-cp-icon") {
-          iconWrite(k, value);
+          iconValues(k, values);
         } else if (key === "style") {
           add(at(k), "key-style");
         }
@@ -1783,11 +1966,10 @@ function find(u: Unit): Found[] {
     }
   }
   for (const key of u.keys) {
-    let values: readonly Value[] = evaluate(u, key.value);
-    for (const name of key.path) {
-      values = member(values, name);
+    const values = through(u, key.source);
+    for (const name of namesOf(u, key.key) ?? []) {
+      access(values, name, key.at);
     }
-    access(values, key.name, key.at);
   }
   return found;
 }
