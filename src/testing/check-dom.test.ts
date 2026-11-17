@@ -334,6 +334,25 @@ describe("checkDOM, the icon image", () => {
     expect(out[0]?.detail).toContain("zap");
   });
 
+  it("reports another glyph's file whose name starts with the element's glyph", () => {
+    const box = host("");
+    const spans = [
+      glyph("bell", 'url("/static/icons/bell-ring-filled.svg")'),
+      glyph("bell", 'url("/assets/bell-ring-AbCd12_-.svg")'),
+      glyph("arrow-up", "url(/assets/arrow-up-down.svg)"),
+    ];
+    box.append(...spans);
+    const out = check(box);
+    expect(rules(out)).toEqual(["icon", "icon", "icon"]);
+    expect(indexes(out, spans)).toEqual([0, 1, 2]);
+  });
+
+  it("decodes a CSS escape in the URL before reading the file name", () => {
+    const box = host("");
+    box.append(glyph("zap", 'url("/static/icons/\\7a ap.svg")'));
+    expect(check(box)).toEqual([]);
+  });
+
   it("reports an inline image on an element with no glyph", () => {
     const box = host("");
     const spans = [glyph(null, 'url("/static/icons/zap.svg")')];

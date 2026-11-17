@@ -129,6 +129,65 @@ function candidates(srcset: string): string[] {
   return out;
 }
 
+/** The file name of the one `url()` that `value` is, CSS escapes decoded,
+ *  or undefined for any other value or a data URL.
+ *  https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point */
+function imageFile(value: string, base: string): string | undefined {
+  const m =
+    /^url\(\s*(?:"((?:[^"\\\n]|\\[\s\S])*)"|'((?:[^'\\\n]|\\[\s\S])*)'|((?:[^"'()\\\s]|\\[\s\S])*))\s*\)$/i.exec(
+      value.trim(),
+    );
+  if (m === null) {
+    return undefined;
+  }
+  const raw = (m[1] ?? m[2] ?? m[3] ?? "").replace(
+    /\\(?:([0-9a-fA-F]{1,6})\s?|\n|([\s\S]))/g,
+    (_, hex: string | undefined, char: string | undefined) => {
+      if (hex === undefined) {
+        return char ?? "";
+      }
+      const code = parseInt(hex, 16);
+      const valid = code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff);
+      return String.fromCodePoint(valid ? code : 0xfffd);
+    },
+  );
+  try {
+    const url = new URL(raw, base);
+    if (url.protocol === "data:") {
+      return undefined;
+    }
+    return decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf("/") + 1));
+  } catch {
+    return undefined;
+  }
+}
+
+/** A bundler's content hash after a file name: Vite and Rollup write 8
+ *  base64url characters, webpack's `[contenthash]` 20 hex. */
+const HASH = /^[A-Za-z0-9_-]{8,}$/;
+
+/** Whether `file` is `<glyph>.svg` or `<glyph>-<hash>.svg`. A hash may hold
+ *  `-`, so a longer glyph such as `zap-off` is never read as `zap` hashed. */
+function isGlyphFile(file: string, glyph: string): boolean {
+  if (!file.endsWith(".svg")) {
+    return false;
+  }
+  const stem = file.slice(0, -".svg".length);
+  if (stem === glyph) {
+    return true;
+  }
+  const prefix = `${glyph}-`;
+  if (!stem.startsWith(prefix) || !HASH.test(stem.slice(prefix.length))) {
+    return false;
+  }
+  for (const other of ICONS) {
+    if (other.startsWith(prefix) && (stem === other || stem.startsWith(`${other}-`))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Where `el` sits relative to an `<svg>`: outside one, inside one already
  *  reported, or inside ui's drawing or the app's mark. */
 type InSvg = "none" | "reported" | "drawing";
@@ -210,6 +269,18 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
         where: where(),
         detail: `glyph "${glyph}" is not one of ui's icons`,
       });
+    }
+    const image = style?.getPropertyValue("--cp-icon-image") ?? "";
+    if (image !== "") {
+      if (glyph === null) {
+        out.push({ rule: "icon", where: where(), detail: "--cp-icon-image with no data-cp-icon" });
+      } else if (!isGlyphFile(imageFile(image, doc.baseURI) ?? "", glyph)) {
+        out.push({
+          rule: "icon",
+          where: where(),
+          detail: `--cp-icon-image is not glyph "${glyph}"'s ${glyph}.svg`,
+        });
+      }
     }
     if (html && EMBEDS.has(el.localName)) {
       out.push({ rule: "element", where: where(), detail: `<${el.localName}> embeds a document` });
