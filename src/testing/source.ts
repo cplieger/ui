@@ -461,11 +461,49 @@ const ESCAPES: ReadonlyMap<string, string> = new Map([
   ["0", "\0"],
 ]);
 
+interface Mapped {
+  readonly text: string;
+  /** For each unit of `text`, the offset in the input it came from, plus
+   *  one entry for the end. */
+  readonly origin: readonly number[];
+}
+
+/** `text` with each match of `re` replaced by `value(match)`, mapped. */
+function replaced(
+  text: string,
+  re: RegExp,
+  value: (m: RegExpExecArray) => string | undefined,
+): Mapped {
+  let out = "";
+  const origin: number[] = [];
+  let last = 0;
+  const copy = (to: number) => {
+    out += text.slice(last, to);
+    for (let k = last; k < to; k++) {
+      origin.push(k);
+    }
+  };
+  for (const m of text.matchAll(re)) {
+    const v = value(m);
+    if (v === undefined) {
+      continue;
+    }
+    copy(m.index);
+    out += v;
+    origin.push(...Array<number>(v.length).fill(m.index));
+    last = m.index + m[0].length;
+  }
+  copy(text.length);
+  origin.push(text.length);
+  return { text: out, origin };
+}
+
 /** A string literal's value: https://tc39.es/ecma262/#sec-literals-string-literals */
-function unescape(body: string): string {
-  return body.replace(
+function unescaped(body: string): Mapped {
+  return replaced(
+    body,
     /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\r\n|[\s\S]))/g,
-    (_, braced?: string, u4?: string, x2?: string, c?: string) => {
+    ([, braced, u4, x2, c]) => {
       const code = parseInt(braced ?? u4 ?? x2 ?? "", 16);
       if (!Number.isNaN(code)) {
         return code <= 0x10ffff ? String.fromCodePoint(code) : "";
@@ -475,6 +513,8 @@ function unescape(body: string): string {
     },
   );
 }
+
+const unescape = (body: string): string => unescaped(body).text;
 
 const valueOf = (l: Literal): string => (l.page === true ? l.body : unescape(l.body));
 
@@ -487,38 +527,18 @@ const REFERENCES: ReadonlyMap<string, string> = new Map([
   ["nbsp", "\u00a0"],
 ]);
 
-/** `text` with its character references decoded, and for each decoded unit
- *  the offset in `text` it came from, plus one for the end. Named
- *  references outside `REFERENCES` are kept as written. */
-function decode(text: string): { readonly text: string; readonly origin: readonly number[] } {
-  let out = "";
-  const origin: number[] = [];
-  let last = 0;
-  const copy = (to: number) => {
-    out += text.slice(last, to);
-    for (let k = last; k < to; k++) {
-      origin.push(k);
-    }
-  };
-  for (const m of text.matchAll(/&(?:#(\d+)|#[xX]([\da-fA-F]+)|([A-Za-z]+));/g)) {
+/** `text` with its character references decoded. Named references outside
+ *  `REFERENCES` are kept as written. */
+function decode(text: string): Mapped {
+  return replaced(text, /&(?:#(\d+)|#[xX]([\da-fA-F]+)|([A-Za-z]+));/g, (m) => {
     const code = m[1] !== undefined ? Number(m[1]) : m[2] !== undefined ? parseInt(m[2], 16) : NaN;
     // https://html.spec.whatwg.org/multipage/parsing.html#numeric-character-reference-end-state
-    const value = Number.isNaN(code)
+    return Number.isNaN(code)
       ? REFERENCES.get(m[3] ?? "")
       : code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
         ? String.fromCodePoint(code)
         : "\ufffd";
-    if (value === undefined) {
-      continue;
-    }
-    copy(m.index);
-    out += value;
-    origin.push(...Array<number>(value.length).fill(m.index));
-    last = m.index + m[0].length;
-  }
-  copy(text.length);
-  origin.push(text.length);
-  return { text: out, origin };
+  });
 }
 
 /** The kebab-case CSS name of a `CSSStyleDeclaration` key. */
@@ -1458,8 +1478,64 @@ function declaration(body: string, lt: number, to: number): number | undefined {
   return c === "!" || c === "?" || c === "/" ? close(body.indexOf(">", lt + 1), 1) : undefined;
 }
 
+const SCRIPT_END = /<\/script(?=[\t\n\f\r />]|$)/iy;
+const SCRIPT_START = /<script[\t\n\f\r />]/iy;
+const SCRIPT_CLOSE = /<\/script[\t\n\f\r />]/iy;
+
+const matchesAt = (re: RegExp, body: string, k: number): boolean => {
+  re.lastIndex = k;
+  return re.test(body);
+};
+
+/** Where a script's content that starts at `k` ends: a `</script>` inside
+ *  `<!--<script>` does not end it.
+ *  https://html.spec.whatwg.org/multipage/parsing.html#script-data-state */
+function scriptEnd(body: string, k: number, to: number): number {
+  let state: "data" | "escaped" | "double" = "data";
+  let dashes = 0;
+  for (let i = k; i < to; i++) {
+    if (state === "data") {
+      i = body.indexOf("<", i);
+      if (i === -1 || i >= to) {
+        return to;
+      }
+      if (body.startsWith("<!--", i)) {
+        state = "escaped";
+        dashes = 2;
+        i += 3;
+      } else if (matchesAt(SCRIPT_END, body, i)) {
+        return i;
+      }
+      continue;
+    }
+    const c = body[i];
+    if (c === "-") {
+      dashes++;
+      continue;
+    }
+    const closes = c === ">" && dashes >= 2;
+    dashes = 0;
+    if (closes) {
+      state = "data";
+    } else if (c === "<" && state === "escaped") {
+      if (matchesAt(SCRIPT_END, body, i)) {
+        return i;
+      }
+      if (matchesAt(SCRIPT_START, body, i)) {
+        state = "double";
+      }
+    } else if (c === "<" && matchesAt(SCRIPT_CLOSE, body, i)) {
+      state = "escaped";
+    }
+  }
+  return to;
+}
+
 /** Where a raw-text element's content that starts at `k` ends. */
 function rawEnd(body: string, name: string, k: number, to: number): number {
+  if (name === "script") {
+    return scriptEnd(body, k, to);
+  }
   const re = new RegExp(String.raw`</${name}(?=[\t\n\f\r />]|$)`, "gi");
   re.lastIndex = k;
   const m = re.exec(body);
@@ -1564,7 +1640,21 @@ const collector = (found: Found[]): Add => {
   };
 };
 
-/** The class, glyph and style findings of `list`, tags read in `lit`'s body. */
+/** The findings of the `on*` attribute value between `from` and `to` in
+ *  `lit`'s body, read as a classic script; a `${…}` in it is a name with no
+ *  value. */
+function handler(lit: Literal, from: number, to: number): Found[] {
+  const raw = lit.body.slice(from, to);
+  const escapes = lit.page === true ? undefined : unescaped(raw);
+  const d = decode(escapes?.text ?? raw);
+  const base = lit.start + 1 + from;
+  return shift(source(d.text.replaceAll("\0", "_"), true), (at) => {
+    const k = d.origin[at] ?? 0;
+    return base + (escapes?.origin[k] ?? k);
+  });
+}
+
+/** The findings of `list`, tags read in `lit`'s body. */
 function markupFinds(u: Unit, lit: Literal, list: readonly Tag[], add: Add): void {
   const base = lit.start + 1;
   for (const tag of list) {
@@ -1582,6 +1672,10 @@ function markupFinds(u: Unit, lit: Literal, list: readonly Tag[], add: Add): voi
         }
       } else if (name === "style") {
         add(base + at, "template-style");
+      } else if (name.startsWith("on")) {
+        for (const f of handler(lit, value.from, value.to)) {
+          add(f.at, f.form, [f.value], f.tag);
+        }
       }
     }
   }
@@ -1632,12 +1726,6 @@ function page(text: string, from: number, to: number): Found[] {
         : decode(text.slice(a.value.from, a.value.to)).text;
   };
   for (const tag of list) {
-    for (const { name, value } of tag.attributes) {
-      if (name.startsWith("on") && value !== undefined) {
-        const d = decode(text.slice(value.from, value.to));
-        found.push(...shift(source(d.text, true), (at) => value.from + (d.origin[at] ?? 0)));
-      }
-    }
     if (tag.name !== "script" || tag.content === undefined || attribute(tag, "src") !== undefined) {
       continue;
     }

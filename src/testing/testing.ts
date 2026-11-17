@@ -392,8 +392,9 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
  *  one TypeScript source, or an HTML page when `path` ends in `.html`. Values
  *  are followed through the file's own names; one that crosses files is
  *  `checkDOM`'s. A style write passes only when it sets a custom property in
- *  `STYLE_PROPERTIES` other than `--cp-icon-image`, whose glyph comes from
- *  `data-cp-icon`. A bare `top`, `parent` or `open` is not read. */
+ *  `STYLE_PROPERTIES`; a `--cp-icon-image` write is an `icon` finding, since
+ *  a glyph comes from `data-cp-icon`. A bare `top`, `parent` or `open` is
+ *  not read. */
 export function checkSource(
   path: string,
   text: string,
@@ -417,9 +418,10 @@ export function checkSource(
       case "secure":
         return [];
       case "property":
-        return hit.value.startsWith("--") &&
-          hit.value !== "--cp-icon-image" &&
-          STYLE_PROPERTIES.has(hit.value)
+        if (hit.value === "--cp-icon-image") {
+          return [{ rule: "icon", where, detail: "writes --cp-icon-image; set data-cp-icon" }];
+        }
+        return hit.value.startsWith("--") && STYLE_PROPERTIES.has(hit.value)
           ? []
           : [
               {
