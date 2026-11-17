@@ -1,6 +1,10 @@
+/* Stretched taller than its children, as a grid or flex item is, a stack
+ * keeps them at their own heights from its start: a grid's rows would
+ * otherwise share the extra height. */
 .cp-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--cp-space-4);
 }
 

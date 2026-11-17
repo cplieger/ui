@@ -16,12 +16,11 @@
 }
 
 /* Wide: columns of 22rem or more, 24px apart, for parts that each hold
- * their own heading and content, each at its own height. */
+ * their own heading and content. */
 .cp-grid[data-min="wide"] {
   --cp-grid-min: 22rem;
 
   gap: var(--cp-space-6);
-  align-items: start;
 }
 
 /* An item on a row of its own, across every column. */

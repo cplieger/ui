@@ -9,6 +9,9 @@ const LINES =
 
 const box = (el: Element) => el.getBoundingClientRect();
 
+/** Each child's height to 0.1px, past an engine's subpixel snapping. */
+const heights = (el: Element) => [...el.children].map((c) => Math.round(box(c).height * 10) / 10);
+
 /** The space between each line's end and the next line's start, in px. */
 const spacing = (list: Element) => {
   const lines = [...list.children];
@@ -81,5 +84,26 @@ describe("stack", () => {
     );
     const cs = getComputedStyle(q(host, "ul"));
     expect([cs.paddingInlineStart, cs.listStyleType]).toEqual(["8px", "square"]);
+  });
+
+  it("keeps its children at their own heights, a gap apart, when stretched taller than them", () => {
+    const host = build(
+      '<div class="cp-stack"><p>One</p><p>Two</p></div><div style="display: grid; grid-template-rows: 300px"><div class="cp-stack"><p>One</p><p>Two</p></div></div>',
+    );
+    const [rest, stretched] = [...host.querySelectorAll(".cp-stack")] as [Element, Element];
+    expect(box(stretched).height).toBe(300);
+    expect(heights(stretched)).toEqual(heights(rest));
+    expect(box(stretched.children[0] as Element).top).toBe(box(stretched).top);
+    expect(spacing(stretched)).toEqual([16]);
+  });
+
+  it("keeps a tight stack's lines at their own heights when stretched", () => {
+    const host = build(
+      `<ul class="cp-stack" data-gap="tight">${LINES}</ul><div style="display: flex; block-size: 300px"><ul class="cp-stack" data-gap="tight">${LINES}</ul></div>`,
+    );
+    const [rest, stretched] = [...host.querySelectorAll<Element>("ul")] as [Element, Element];
+    expect(box(stretched).height).toBe(300);
+    expect(heights(stretched)).toEqual(heights(rest));
+    expect(spacing(stretched)).toEqual([4, 4]);
   });
 });

@@ -9424,9 +9424,13 @@ div.cp-list-foot {
   }
 }
 
+/* Stretched taller than its children, as a grid or flex item is, a stack
+ * keeps them at their own heights from its start: a grid's rows would
+ * otherwise share the extra height. */
 .cp-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--cp-space-4);
 }
 
@@ -9507,12 +9511,11 @@ div.cp-list-foot {
 }
 
 /* Wide: columns of 22rem or more, 24px apart, for parts that each hold
- * their own heading and content, each at its own height. */
+ * their own heading and content. */
 .cp-grid[data-min="wide"] {
   --cp-grid-min: 22rem;
 
   gap: var(--cp-space-6);
-  align-items: start;
 }
 
 /* An item on a row of its own, across every column. */

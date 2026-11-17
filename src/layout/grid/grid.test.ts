@@ -34,15 +34,6 @@ describe("grid", () => {
     expect([getComputedStyle(g).columnGap, getComputedStyle(g).rowGap]).toEqual(["24px", "24px"]);
   });
 
-  it("keeps each wide part at its own height", () => {
-    const g = grid(1000, ' data-min="wide"', [
-      "<div>Short</div>",
-      "<div><p>Tall</p><p>Tall</p><p>Tall</p></div>",
-    ]);
-    const [short, tall] = [...g.children].map(box) as [DOMRect, DOMRect];
-    expect(short.height).toBeLessThan(tall.height);
-  });
-
   it("stretches a default grid's items to their row's height", () => {
     const g = grid(1000, "", ["<div>Short</div>", "<div><p>Tall</p><p>Tall</p><p>Tall</p></div>"]);
     const [short, tall] = [...g.children].map(box) as [DOMRect, DOMRect];
