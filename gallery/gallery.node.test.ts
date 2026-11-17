@@ -456,6 +456,42 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect(short).toEqual([]);
   }, 60_000);
 
+  it("keeps the gallery controls' field corners concentric with the bar's at every width", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/index.html`);
+    const off: string[] = [];
+    for (const width of [1440, 390]) {
+      await tab.setViewportSize({ width, height: 800 });
+      off.push(
+        ...(await tab.evaluate((w) => {
+          const bar = document.querySelector("aside.controls");
+          if (!bar) {
+            return ["no bar"];
+          }
+          const b = bar.getBoundingClientRect();
+          const declared = Number.parseFloat(getComputedStyle(bar).borderTopLeftRadius);
+          // CSS Backgrounds 3 "Overlapping Curves": radii scale down to fit the box.
+          const used = declared * Math.min(1, b.width / (2 * declared), b.height / (2 * declared));
+          return [...bar.querySelectorAll("select, input")].flatMap((f) => {
+            const r = f.getBoundingClientRect();
+            const own = Number.parseFloat(getComputedStyle(f).borderTopLeftRadius);
+            if (own >= Math.min(r.width, r.height) / 2) {
+              return [];
+            }
+            const v = Math.min(r.top - b.top, b.bottom - r.bottom);
+            const h = Math.min(r.left - b.left, b.right - r.right);
+            const inArc = v <= used + 0.75 && h <= used + 0.75;
+            const nests = Math.abs(v - h) <= 0.75 && Math.abs(own - (used - v)) <= 0.75;
+            const name = f.getAttribute("name") ?? "";
+            return inArc && !nests ? [`${String(w)} ${name}: ${own} in ${used} at ${v}, ${h}`] : [];
+          });
+        }, width)),
+      );
+    }
+    await tab.close();
+    expect(off).toEqual([]);
+  }, 60_000);
+
   it("writes the gallery controls' choices at 7:1 or more under more contrast", async () => {
     const tab = await (browser as Browser).newPage({
       viewport: { width: 1440, height: 900 },

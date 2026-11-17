@@ -108,7 +108,7 @@
   gap: var(--cp-space-2) var(--cp-space-4);
   align-items: center;
   padding: var(--cp-space-2) var(--cp-space-4);
-  border-radius: var(--cp-radius-round);
+  border-radius: var(--cp-radius-overlay);
   background: var(--cp-surface-overlay);
   border: var(--cp-line-w) solid var(--cp-line);
   box-shadow: var(--cp-shadow-overlay);
