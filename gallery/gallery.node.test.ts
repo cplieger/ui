@@ -1082,6 +1082,46 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect(seen).toEqual(["100% still", "110% up", "100% down", "90% down", "100% up"]);
   }, 60_000);
 
+  it("describes the buttons page's zoom value as resetting to 100%, by keyboard and by pointer", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/buttons.html`);
+    const zoom = tab.getByRole("group", { name: "Zoom" });
+    const value = zoom.locator("[data-demo-zoom]");
+    // The description accname computes from aria-describedby's targets.
+    const described = () =>
+      value.evaluate((b) =>
+        (b.getAttribute("aria-describedby") ?? "")
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? "")
+          .join(" ")
+          .trim(),
+      );
+    await zoom.getByRole("button", { name: "Zoom out" }).click();
+    await zoom.getByRole("button", { name: "90%", exact: true }).waitFor();
+    await tab.keyboard.press("Tab");
+    const byKey = {
+      focused: await value.evaluate((b) => b === document.activeElement),
+      description: await described(),
+    };
+    await tab.keyboard.press("Escape");
+    await tab.mouse.move(0, 0);
+    await value.hover();
+    await tab
+      .waitForFunction(
+        () => document.querySelector("[data-demo-zoom]")?.hasAttribute("aria-describedby") === true,
+        undefined,
+        { timeout: 3000 },
+      )
+      .catch(() => undefined);
+    const byPointer = await described();
+    await tab.close();
+    expect({ ...byKey, byPointer }).toEqual({
+      focused: true,
+      description: "Reset to 100%",
+      byPointer: "Reset to 100%",
+    });
+  }, 60_000);
+
   it("runs the settings page's appearance on the theme module and the accent's swatches", async () => {
     const tab = await (browser as Browser).newPage({
       viewport: { width: 1440, height: 900 },

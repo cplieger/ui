@@ -32,10 +32,10 @@
 }
 
 /* An icon-only choice, such as a List, Grid or Table view: square
- * segments, each named by its radio's aria-label or by visually hidden
- * words in its label. */
+ * segments, never narrower than the tier's hit size, each named by its
+ * radio's aria-label or by visually hidden words in its label. */
 .cp-segmented[data-variant="icons"] > label {
-  inline-size: calc(var(--cp-control-h) - 2 * var(--cp-space-1));
+  inline-size: max(calc(var(--cp-control-h) - 2 * var(--cp-space-1)), var(--cp-hit-min));
   min-inline-size: 0;
   padding-inline: 0;
 }

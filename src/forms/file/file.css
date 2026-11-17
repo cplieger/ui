@@ -45,7 +45,7 @@
   --cp-icon-size: 1.5rem;
 
   color: var(--cp-accent);
-  transition: translate 300ms var(--cp-ease-spring);
+  transition: translate var(--cp-dur-medium) var(--cp-ease-spring);
 }
 
 .cp-drop[data-cp-over] {

@@ -25,7 +25,7 @@ enhanceStepper(stepper, { signal: page.signal });
 - Each change fires `input` and `change` on the field, as typing would, and is said through [announce](../feedback/announce.md) when an announcer is installed.
 - The button at an end the value cannot pass carries `aria-disabled="true"`, keeps its focus and does nothing. The marks follow typed values too.
 - The number rolls up as it grows and down as it shrinks, laid over the field. A keystroke ends the roll at once, and under reduced motion the value only changes.
-- A `.cp-stepper` whose value is a `.cp-stepper-value` button, such as a zoom that resets on a press, takes the same look and leaves the steps to the app.
+- A `.cp-stepper` whose value is a `.cp-stepper-value` button, such as a zoom that resets on a press, takes the same look and leaves the steps to the app. Its name stays its visible value, and a tip says what a press does (`data-cp-tip="Reset to 100%"`), which [tooltip](../overlays/tooltip.md) gives as its description.
 - Shift with Up or Down moves ten steps.
 - `signal` removes the listeners, the roll and the end marks.
 

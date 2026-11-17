@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { installRadioFocus } from "../core/radio-focus/radio-focus.js";
@@ -114,6 +114,35 @@ function build(markup: string): HTMLElement {
 
 const media = (name: string, value: string) =>
   cdp().send("Emulation.setEmulatedMedia", { features: [{ name, value }] });
+
+// Firefox and WebKit take no media emulation from a browser test, so there
+// the linked sheet's own reduced-motion blocks are switched on in place,
+// keeping their place in the cascade, and a script's matchMedia agrees.
+async function reduceMotion(): Promise<void> {
+  if (emulates) {
+    await media("prefers-reduced-motion", "reduce");
+    return;
+  }
+  const flip = (rules: CSSRuleList) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSMediaRule) {
+        rule.media.mediaText = rule.media.mediaText
+          .replaceAll(/\(prefers-reduced-motion:\s*reduce\)/g, "(min-width: 0px)")
+          .replaceAll(/\(prefers-reduced-motion:\s*no-preference\)/g, "(max-width: -1px)");
+      }
+      if ("cssRules" in rule) {
+        flip(rule.cssRules as CSSRuleList);
+      }
+    }
+  };
+  flip((sheet.sheet as CSSStyleSheet).cssRules);
+  const real = matchMedia.bind(window);
+  vi.stubGlobal("matchMedia", (q: string) =>
+    q.includes("prefers-reduced-motion")
+      ? ({ matches: q.includes("reduce"), media: q } as MediaQueryList)
+      : real(q),
+  );
+}
 
 const theme = (t: "light" | "dark") => {
   root.classList.add("cp");
@@ -3697,6 +3726,60 @@ describe("css/system.css buttons and arrangements", () => {
     );
     const box = (el.querySelector("label") as HTMLElement).getBoundingClientRect();
     expect(box.width).toBeCloseTo(box.height, 0);
+  });
+
+  it("gives each icon segment a press target the tier's hit size wide and high", () => {
+    theme("light");
+    for (const [tier, min] of [
+      ["fine", 24],
+      ["coarse", 44],
+    ] as const) {
+      root.dataset["pointer"] = tier;
+      const el = build(
+        '<div style="padding: 40px"><div class="cp-segmented" data-variant="icons" role="radiogroup" aria-label="View">' +
+          '<label><input type="radio" name="hv" aria-label="List" checked><span class="cp-icon"></span></label>' +
+          '<label><input type="radio" name="hv" aria-label="Grid"><span class="cp-icon"></span></label>' +
+          '<label><input type="radio" name="hv" aria-label="Table"><span class="cp-icon"></span></label></div></div>',
+      );
+      const group = (el.querySelector(".cp-segmented") as HTMLElement).getBoundingClientRect();
+      const y = group.top + group.height / 2;
+      const reach = min / 2 - 0.5;
+      for (const label of el.querySelectorAll("label")) {
+        const input = label.querySelector("input");
+        const box = label.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        expect([
+          document.elementFromPoint(x - reach, y),
+          document.elementFromPoint(x + reach, y),
+          document.elementFromPoint(x, y - reach),
+          document.elementFromPoint(x, y + reach),
+        ]).toEqual([input, input, input, input]);
+      }
+      el.remove();
+    }
+  });
+
+  it("lifts a drop zone's icon over a medium move, and a short one under reduced motion", async () => {
+    theme("light");
+    const lift = () => {
+      const el = build(
+        '<label class="cp-drop"><span class="cp-icon" aria-hidden="true"></span><strong>Drop files here</strong><input type="file"></label>',
+      );
+      const zone = el.querySelector(".cp-drop") as HTMLElement;
+      const icon = zone.querySelector(".cp-icon") as HTMLElement;
+      void getComputedStyle(icon).translate;
+      zone.toggleAttribute("data-cp-over", true);
+      void getComputedStyle(icon).translate;
+      const moves = icon
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition && a.transitionProperty === "translate");
+      const timing = moves.map((a) => a.effect?.getTiming().duration);
+      el.remove();
+      return timing;
+    };
+    expect(lift()).toEqual([240]);
+    await reduceMotion();
+    expect(lift()).toEqual([160]);
   });
 
   it("wraps a cluster, stacks a side column once the rest would be narrow, and fits a grid's columns to its box", () => {

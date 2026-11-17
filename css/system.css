@@ -3290,7 +3290,7 @@ form:has(.cp-savebar:not([hidden])) {
   --cp-icon-size: 1.5rem;
 
   color: var(--cp-accent);
-  transition: translate 300ms var(--cp-ease-spring);
+  transition: translate var(--cp-dur-medium) var(--cp-ease-spring);
 }
 
 .cp-drop[data-cp-over] {
@@ -9224,10 +9224,10 @@ div.cp-list-foot {
 }
 
 /* An icon-only choice, such as a List, Grid or Table view: square
- * segments, each named by its radio's aria-label or by visually hidden
- * words in its label. */
+ * segments, never narrower than the tier's hit size, each named by its
+ * radio's aria-label or by visually hidden words in its label. */
 .cp-segmented[data-variant="icons"] > label {
-  inline-size: calc(var(--cp-control-h) - 2 * var(--cp-space-1));
+  inline-size: max(calc(var(--cp-control-h) - 2 * var(--cp-space-1)), var(--cp-hit-min));
   min-inline-size: 0;
   padding-inline: 0;
 }
