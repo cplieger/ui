@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { createIcons } from "../foundations/icons/icons.js";
 import { drawSvg } from "./drawings.js";
 import { constructSheet } from "./sheets.js";
 import { checkDOM, type Finding } from "./testing.js";
@@ -90,7 +91,7 @@ describe("checkDOM, the tree", () => {
     const [ours, theirs] = box.querySelectorAll("p") as unknown as [HTMLElement, HTMLElement];
     ours.style.setProperty("--cp-track-at", "40%");
     ours.style.inset = "0";
-    ours.style.setProperty("--cp-icon-image", 'url("x.svg")');
+    ours.style.setProperty("--cp-sticky-top", "4rem");
     theirs.style.color = "red";
     const out = check(box);
     expect(rules(out)).toEqual(["style"]);
@@ -299,6 +300,66 @@ describe("checkDOM, icons and drawings", () => {
   it("passes SVG image sources inside the app's mark", () => {
     const box = host(
       '<span class="cp-mark"><picture><source type="image/svg+xml" srcset="/logo"><img alt="" src="/logo.png" srcset="/logo.svg 2x"></picture></span>',
+    );
+    expect(check(box)).toEqual([]);
+  });
+});
+
+describe("checkDOM, the icon image", () => {
+  const glyph = (name: string | null, image: string): HTMLElement => {
+    const span = document.createElement("span");
+    span.className = "cp-icon";
+    if (name !== null) {
+      span.setAttribute("data-cp-icon", name);
+    }
+    span.style.setProperty("--cp-icon-image", image);
+    return span;
+  };
+  const indexes = (out: readonly Finding[], all: readonly Element[]) =>
+    out.map((f) => all.indexOf(node(f.where) as Element));
+
+  it("reports an inline image whose file is not the element's glyph", () => {
+    const box = host("");
+    const spans = [
+      glyph("zap", 'url("/own/logo.svg")'),
+      glyph("zap", 'url("/static/icons/zap-off.svg")'),
+      glyph("zap", 'url("data:image/svg+xml,%3Csvg%3E%3C/svg%3E")'),
+      glyph("zap", 'url("/static/icons/zap.png")'),
+      glyph("zap", 'url("/static/icons/refresh-cw.svg")'),
+    ];
+    box.append(...spans);
+    const out = check(box);
+    expect(rules(out)).toEqual(["icon", "icon", "icon", "icon", "icon"]);
+    expect(indexes(out, spans)).toEqual([0, 1, 2, 3, 4]);
+    expect(out[0]?.detail).toContain("zap");
+  });
+
+  it("reports an inline image on an element with no glyph", () => {
+    const box = host("");
+    const spans = [glyph(null, 'url("/static/icons/zap.svg")')];
+    box.append(...spans);
+    const out = check(box);
+    expect(rules(out)).toEqual(["icon"]);
+    expect(indexes(out, spans)).toEqual([0]);
+  });
+
+  it("passes the glyph's own file, content-hashed or not, and a query or fragment after it", () => {
+    const box = host("");
+    box.append(
+      glyph("zap", 'url("/static/icons/zap.svg")'),
+      glyph("zap", "url(/assets/zap-AbCd12_-.svg)"),
+      glyph("zap", 'url("zap.svg?v=2")'),
+      glyph("zap", 'url("https://cdn.example/icons/zap.svg#a")'),
+      glyph("refresh-cw", "url('/static/icons/refresh-cw-Zz09_-Aa.svg')"),
+    );
+    expect(check(box)).toEqual([]);
+  });
+
+  it("passes createIcons' spans, from a prefix and from a resolver", () => {
+    const box = host("");
+    box.append(
+      createIcons({ base: "/static/icons/" }).icon("zap"),
+      createIcons({ url: (n) => `/assets/${n}-AbCd12_-.svg` }).icon("refresh-cw", "lg"),
     );
     expect(check(box)).toEqual([]);
   });

@@ -134,6 +134,44 @@ describe("secureContextUses, spellings", () => {
   });
 });
 
+describe("secureContextUses, aliases", () => {
+  const rows: [string, string, string[]][] = [
+    [
+      "an as cast",
+      "const n = navigator as Navigator;\nawait n.clipboard.writeText(t);",
+      ["src/a.ts:2"],
+    ],
+    [
+      "an as cast to an intersection",
+      "const nav = navigator as Navigator & { clipboard?: Clipboard };\nawait nav.clipboard?.writeText(t);",
+      ["src/a.ts:2"],
+    ],
+    [
+      "a satisfies check",
+      'const n = navigator satisfies Navigator;\nawait n.locks.request("x", f);',
+      ["src/a.ts:2"],
+    ],
+    ["a non-null assertion", "const n = navigator!;\nn.clipboard;", ["src/a.ts:2"]],
+    ["a ?? branch", "const n = other ?? navigator;\nn.clipboard;", ["src/a.ts:2"]],
+    ["a || branch", "const n = other || navigator;\nn.clipboard;", ["src/a.ts:2"]],
+    ["parentheses", "const c = (crypto);\nawait c.subtle.digest(a, b);", ["src/a.ts:2"]],
+    [
+      "a later assignment",
+      "let n;\nn = navigator;\nawait n.clipboard.writeText(t);",
+      ["src/a.ts:3"],
+    ],
+    [
+      "a later assignment of a cast",
+      "let n: Navigator | undefined;\nn = window.navigator as Navigator;\nn.clipboard;",
+      ["src/a.ts:3"],
+    ],
+    ["a cast alias's other member", "const n = navigator as Navigator;\nconst on = n.onLine;", []],
+  ];
+  it.each(rows)("%s", (_, text, want) => {
+    expect(secureContextUses([{ path: "src/a.ts", text }], new Map())).toEqual(want);
+  });
+});
+
 describe("secureContextUses", () => {
   const allow = new Map([["src/ok.ts", "src/ok.plain-http.test.ts"]]);
 

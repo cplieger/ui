@@ -545,6 +545,389 @@ describe("checkSource, other-window spellings", () => {
   });
 });
 
+const A = "src/a.ts";
+
+describe("checkSource, values through names", () => {
+  const rows: Row[] = [
+    [
+      "a const in classList.toggle",
+      A,
+      'const ACTIVE = "app-active";\nel.classList.toggle(ACTIVE, on);',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "a const in a className write",
+      A,
+      'const ACTIVE = "app-active";\nel.className = ACTIVE;',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "a const cast as const",
+      A,
+      'const ACTIVE = "app-active" as const;\nel.className = ACTIVE;',
+      ["class src/a.ts:2"],
+    ],
+    ["a const in icon()", A, 'const G = "app-star";\nrow.append(icon(G));', ["icon src/a.ts:2"]],
+    [
+      "a const in setAttribute's value",
+      A,
+      'const G = "app-star";\nn.setAttribute("data-cp-icon", G);',
+      ["icon src/a.ts:2"],
+    ],
+    [
+      "a const in an el() key",
+      A,
+      'const CARD = "app-card";\nel("p", { class: CARD });',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "a const in a template's class",
+      A,
+      'const CARD = "app-card";\nconst t = `<p class="${CARD}">`;',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "a for-of over a const array",
+      A,
+      'const KINDS = ["app-a", "cp-stack"] as const;\nfor (const k of KINDS) n.classList.add(k);',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "a const another const holds",
+      A,
+      'const BASE = "app-card";\nconst CARD = BASE;\nn.className = CARD;',
+      ["class src/a.ts:3"],
+    ],
+    [
+      "class names held in module consts, as a chat's tool group writes them",
+      A,
+      [
+        'const CLS_COLLAPSED = "tool-group-collapsed";',
+        'const CLS_BARE = "tool-group-bare";',
+        "function refresh(group: HTMLElement, bare: boolean): void {",
+        "  group.classList.toggle(CLS_BARE, bare);",
+        "}",
+        "function markAutoCollapsed(group: HTMLElement): void {",
+        "  group.classList.add(CLS_COLLAPSED);",
+        "}",
+      ].join("\n"),
+      ["class src/a.ts:4", "class src/a.ts:7"],
+    ],
+    ["a const holding a system class", A, 'const C = "cp-stack";\nn.className = C;', []],
+    ["a const no literal holds", A, "const C = pick();\nn.className = C;", []],
+    [
+      "an inner const that shadows an outer one",
+      A,
+      'const C = "app-a";\nfunction f() {\n  const C = "cp-stack";\n  n.className = C;\n}',
+      [],
+    ],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, aliases of the window", () => {
+  const rows: Row[] = [
+    ["an as cast", A, "const w = window as Window;\nw.top.focus();", ["window src/a.ts:2"]],
+    [
+      "a satisfies check",
+      A,
+      "const w = window satisfies Window;\nw.parent.focus();",
+      ["window src/a.ts:2"],
+    ],
+    ["a non-null assertion", A, "const w = window!;\nw.opener?.focus();", ["window src/a.ts:2"]],
+    ["parentheses", A, "const w = (window);\nw.parent.focus();", ["window src/a.ts:2"]],
+    ["a ?? branch", A, "const w = frame ?? window;\nw.top.focus();", ["window src/a.ts:2"]],
+    ["a || branch", A, "const w = frame || window;\nw.top.focus();", ["window src/a.ts:2"]],
+    ["a later assignment", A, "let w;\nw = window;\nw.parent.focus();", ["window src/a.ts:3"]],
+    ["a cast of document", A, "const d = document as Document;\nd.open();", ["window src/a.ts:2"]],
+    ["an alias of window.open", A, "const o = window.open;\no(url);", ["window src/a.ts:2"]],
+    ["window.open.call", A, "window.open.call(window, url);", ["window src/a.ts:1"]],
+    ["window.open.apply", A, "window.open.apply(window, [url]);", ["window src/a.ts:1"]],
+    ["window.open.bind, called", A, "window.open.bind(window)(url);", ["window src/a.ts:1"]],
+    [
+      "an alias of a bound window.open",
+      A,
+      "const o = window.open.bind(window);\no(url);",
+      ["window src/a.ts:2"],
+    ],
+    ["document.open.call", A, "document.open.call(document);", ["window src/a.ts:1"]],
+    ["a test for open that calls nothing", A, "if (window.open) {}", []],
+    ["an assignment to window.open", A, "window.open = f;", []],
+    ["a cast alias's own member", A, "const w = window as Window;\nconst h = w.innerHeight;", []],
+    ["a local named self", A, "const self = this;\nconst t = self.top;", []],
+    [
+      "an inner name that shadows an alias",
+      A,
+      "const w = window;\n{\n  const w = frame;\n  w.parent.focus();\n}",
+      [],
+    ],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, style declarations through names", () => {
+  const rows: Row[] = [
+    [
+      "a property through an alias",
+      A,
+      'const s = el.style;\ns.left = "0px";',
+      ["style src/a.ts:2"],
+    ],
+    [
+      "setProperty through an alias",
+      A,
+      'const s = el.style;\ns.setProperty("color", v);',
+      ["style src/a.ts:2"],
+    ],
+    ["cssText through an alias", A, "const s = el.style;\ns.cssText = v;", ["style src/a.ts:2"]],
+    [
+      "a destructured style",
+      A,
+      'const { style } = el;\nstyle.color = "red";',
+      ["style src/a.ts:2"],
+    ],
+    [
+      "a renamed destructured style",
+      A,
+      'const { style: s } = el;\ns.color = "red";',
+      ["style src/a.ts:2"],
+    ],
+    [
+      "an alias of a cast element's style",
+      A,
+      'const s = (el as HTMLElement).style;\ns.top = "0";',
+      ["style src/a.ts:2"],
+    ],
+    [
+      "a destructured classList",
+      A,
+      'const { classList } = el;\nclassList.add("app-card");',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "an alias of classList",
+      A,
+      'const list = el.classList;\nlist.toggle("app-card", on);',
+      ["class src/a.ts:2"],
+    ],
+    [
+      "a probe through an alias, as a file dialog's overlay writes it",
+      A,
+      [
+        "function overlay(input: HTMLInputElement, trigger: Element): void {",
+        "  const want = trigger.getBoundingClientRect();",
+        "  const s = input.style;",
+        "  const PROBE = 100;",
+        '  s.left = "0px";',
+        '  s.top = "0px";',
+        "  s.width = `${String(PROBE)}px`;",
+        "}",
+      ].join("\n"),
+      ["style src/a.ts:5", "style src/a.ts:6", "style src/a.ts:7"],
+    ],
+    [
+      "a member's style through an alias in a method, as a viewer's probe writes it",
+      A,
+      [
+        "class Viewer {",
+        "  private boxed(): boolean {",
+        "    const style = this.spacer.style;",
+        "    const was = style.blockSize;",
+        "    style.blockSize = `${String(1)}px`;",
+        "    style.blockSize = was;",
+        "    return true;",
+        "  }",
+        "}",
+      ].join("\n"),
+      ["style src/a.ts:5", "style src/a.ts:6"],
+    ],
+    ["a read through an alias", A, "const s = el.style;\nconst v = s.getPropertyValue(x);", []],
+    [
+      "a listed custom property through an alias",
+      A,
+      'const s = el.style;\ns.setProperty("--cp-track-at", v);',
+      [],
+    ],
+    [
+      "the copy idiom through an alias",
+      A,
+      "const s = to.style;\nfor (const name of from.style) s.setProperty(name, from.style.getPropertyValue(name));",
+      [],
+    ],
+    [
+      "a parameter that shadows an alias",
+      A,
+      "const s = el.style;\nfunction f(s: Box) {\n  s.left = 1;\n}",
+      [],
+    ],
+    [
+      "an arrow parameter that shadows an alias",
+      A,
+      "const s = el.style;\nitems.forEach((s) => {\n  s.left = 1;\n});",
+      [],
+    ],
+    [
+      "the same name in two functions",
+      A,
+      'function a() {\n  const s = el.style;\n  s.left = "0";\n}\nfunction b() {\n  const s = box;\n  s.left = 1;\n}',
+      ["style src/a.ts:3"],
+    ],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, the icon image", () => {
+  const rows: Row[] = [
+    [
+      "setProperty",
+      A,
+      'n.style.setProperty("--cp-icon-image", \'url("/own/logo.svg")\');',
+      ["style src/a.ts:1"],
+    ],
+    [
+      "setProperty through an alias",
+      A,
+      'const s = n.style;\ns.setProperty("--cp-icon-image", v);',
+      ["style src/a.ts:2"],
+    ],
+    [
+      "Object.assign onto a style",
+      A,
+      'Object.assign(n.style, { "--cp-icon-image": v });',
+      ["style src/a.ts:1"],
+    ],
+    [
+      "attributeStyleMap.set",
+      A,
+      'n.attributeStyleMap.set("--cp-icon-image", v);',
+      ["style src/a.ts:1"],
+    ],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, sibling spellings", () => {
+  const rows: Row[] = [
+    [
+      "createElementNS of a style",
+      A,
+      'document.createElementNS(SVG, "style");',
+      ["style src/a.ts:1"],
+    ],
+    ["replaceSync", A, "sheet.replaceSync(css);", ["style src/a.ts:1"]],
+    [
+      "replace on a constructed sheet",
+      A,
+      "const sheet = new CSSStyleSheet();\nawait sheet.replace(css);",
+      ["style src/a.ts:1", "style src/a.ts:2"],
+    ],
+    [
+      "Object.assign of a className",
+      A,
+      'Object.assign(el, { className: "app-x" });',
+      ["class src/a.ts:1"],
+    ],
+    ["a className ||=", A, 'el.className ||= "app-x";', ["class src/a.ts:1"]],
+    ["a className ??=", A, 'el.className ??= "app-x";', ["class src/a.ts:1"]],
+    ["a className &&=", A, 'el.className &&= "app-x";', ["class src/a.ts:1"]],
+    ["a classList.value write", A, 'el.classList.value = "app-x";', ["class src/a.ts:1"]],
+    [
+      "a regular expression after an if's condition",
+      A,
+      'if (ok) /"/.test(s);\nn.className = "app-x";',
+      ["class src/a.ts:2"],
+    ],
+    ["a string's replace", A, 'const t = "a-b".replace("-", "");', []],
+    ["createElementNS of another element", A, 'document.createElementNS(SVG, "path");', []],
+    ["Object.assign of a system class", A, 'Object.assign(el, { className: "cp-stack" });', []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, computed el() keys", () => {
+  const rows: Row[] = [
+    ["a computed style key", A, 'el("div", { ["style"]: x });', ["style src/a.ts:1"]],
+    ["a computed class key", A, 'el("p", { ["class"]: "app-card" });', ["class src/a.ts:1"]],
+    [
+      "a computed glyph key",
+      A,
+      'el("span", { ["data-cp-icon"]: "app-star" });',
+      ["icon src/a.ts:1"],
+    ],
+    [
+      "a computed key a const holds",
+      A,
+      'const K = "class";\nel("p", { [K]: "app-card" });',
+      ["class src/a.ts:2"],
+    ],
+    ["a computed key no literal holds", A, 'el("p", { [name]: "app-card" });', []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
+describe("checkSource, page tokenizer states", () => {
+  const rows: Row[] = [
+    [
+      "a classic script's HTML-like comment line",
+      HTML,
+      "<script>\n<!-- hide\nwindow.parent.focus();\n</script>",
+      ["window index.html:3"],
+    ],
+    [
+      "a class after a script string holding <!--",
+      HTML,
+      '<script>const s = "<!--";</script>\n<p class="app-card">',
+      ["class index.html:2"],
+    ],
+    [
+      "a class after an attribute value holding <!--",
+      HTML,
+      '<div title="keep <!-- note" class="app-card">',
+      ["class index.html:1"],
+    ],
+    [
+      "a class after a style sheet's comment holding <!--",
+      HTML,
+      '<style>/* <!-- */</style><p class="app-card">',
+      ["style index.html:1", "class index.html:1"],
+    ],
+    [
+      "a class after a textarea holding <!--",
+      HTML,
+      '<textarea><!--</textarea>\n<p class="app-card">',
+      ["class index.html:2"],
+    ],
+    [
+      "a script line opening with -->",
+      HTML,
+      '<script>\nn.className = "app-a";\n--> end\nn.className = "app-b";\n</script>',
+      ["class index.html:2", "class index.html:4"],
+    ],
+    [
+      "a comment in the page's text",
+      HTML,
+      '<!-- <p class="app-old"> --><p class="app-card">',
+      ["class index.html:1"],
+    ],
+    ["markup in a textarea", HTML, '<textarea><p class="app-x"></textarea>', []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
+  });
+});
+
 describe("checkSource, elements", () => {
   it("reports an element the app defines", () => {
     expect(rules('customElements.define("app-card", Card);')).toEqual([`element ${PATH}:1`]);
