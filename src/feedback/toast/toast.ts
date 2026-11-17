@@ -1,11 +1,9 @@
 /**
- * toast.ts — short notices in a stack at the window's inline-end corner, in
- * a `popover="manual"` so they sit above the page, kept inside the topmost
- * modal dialog while one is open. A passing toast leaves after its time, which a
- * pointer or focus on the stack pauses; a danger toast, one with an action and
- * a working toast stay until dismissed or updated. A press anywhere on a
- * toast but its own buttons dismisses it, and a finger can swipe it away.
- * Each toast is a live region, so it is said as it appears.
+ * toast.ts — short notices stacked at the window's inline-end corner in a
+ * `popover="manual"`, inside the topmost modal dialog while one is open. A
+ * passing toast leaves after its time (paused by a pointer or focus on the
+ * stack); a danger toast, one with an action and a working toast stay until
+ * dismissed or updated. Each toast is a live region, said as it appears.
  * @module
  */
 
