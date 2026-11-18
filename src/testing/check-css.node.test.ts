@@ -98,8 +98,10 @@ describe("checkCSS", () => {
     expect(where(css, ["star"]).map((w) => w.split(" ")[0])).toEqual(["css"]);
   });
 
-  // CSS Syntax 3 opens a comment only outside a string or a url, an escape
-  // never ends either, and a newline ends a string as a bad string:
+  // CSS Syntax 3 preprocesses the input (CRLF, CR and FF read as LF, NUL and a
+  // surrogate as U+FFFD), opens a comment only outside a string or a url, an
+  // escape never ends either, and a newline ends a string as a bad string:
+  // https://www.w3.org/TR/css-syntax-3/#input-preprocessing
   // https://www.w3.org/TR/css-syntax-3/#consume-token
   const read: [string, string, string[]][] = [
     [
@@ -129,6 +131,42 @@ describe("checkCSS", () => {
       "a stray closing brace",
       ":root { --cp-accent-h: 200; } } .hidden { color: red } .app { }",
       ["} .hidden", ".app"],
+    ],
+    ...[
+      ["CRLF", "\r\n"],
+      ["a lone CR", "\r"],
+      ["FF", "\f"],
+    ].flatMap(([name, end = ""]): [string, string, string[]][] => [
+      [
+        `a backslash before ${name} in a string`,
+        `.app { content: "a\\${end}b"; } .hidden { color: red }`,
+        [".app", ".hidden"],
+      ],
+      [
+        `a backslash before ${name} in a url`,
+        `.app { background: url(./a\\${end}.png) } .hidden { color: red }`,
+        [".app", ".hidden"],
+      ],
+      [
+        `a backslash before ${name} in a charset`,
+        `@charset "utf-8\\${end}"; .hidden { color: red }`,
+        [".hidden"],
+      ],
+    ]),
+    [
+      "a CRLF in a comment",
+      ":root { --cp-accent-h: 200; } /* a\r\nb */ .hidden { color: red }",
+      [".hidden"],
+    ],
+    [
+      "a NUL in an identifier",
+      ".a\u0000b { color: red } .hidden { color: red }",
+      [".a\uFFFDb", ".hidden"],
+    ],
+    [
+      "a lone surrogate in an identifier",
+      ".a\uD800b { color: red } .hidden { color: red }",
+      [".a\uFFFDb", ".hidden"],
     ],
   ];
   it.each(read)("reads the rules around %s", (_, css, want) => {
@@ -286,6 +324,14 @@ describe("checkCSS over a built sheet", () => {
 
   it("passes a built sheet that starts with an encoding", () => {
     expect(built(`@charset "UTF-8";\n${SYSTEM}`)).toEqual([]);
+  });
+
+  const crlf = SYSTEM.replaceAll("\n", "\r\n");
+  it.each([
+    ["a system with CRLF line ends", SYSTEM, crlf],
+    ["an entry with CRLF line ends", crlf, SYSTEM],
+  ])("passes %s against the same rules with LF", (_, css, system) => {
+    expect(checkCSS(css, { system })).toEqual([]);
   });
 
   it("reports a system rule with a property added", () => {

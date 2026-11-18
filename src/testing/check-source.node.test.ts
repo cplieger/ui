@@ -53,6 +53,18 @@ describe("checkSource, classes", () => {
     ]);
   });
 
+  // ECMAScript's line terminators: https://tc39.es/ecma262/#sec-line-terminators
+  it.each([
+    ["CRLF", "\r\n", 3],
+    ["a lone CR", "\r", 3],
+    ["LS", "\u2028", 3],
+    ["PS", "\u2029", 3],
+  ])("counts %s as a line end", (_, end, line) => {
+    expect(rules(`n.className = "cp-stack";${end}${end}m.className = "app-a";`)).toEqual([
+      `class ${PATH}:${String(line)}`,
+    ]);
+  });
+
   it("passes the stylesheet's classes, a computed class and a look-alike name", () => {
     const text = [
       'n.className = "cp cp-stack";',
@@ -182,6 +194,24 @@ describe("checkSource on a page", () => {
       ["class", "index.html:4", 'class "app-card" is not in the stylesheet'],
       ["class", "index.html:5", 'class "app-row" is not in the stylesheet'],
     ]);
+  });
+
+  // HTML reads CRLF and a lone CR as one LF, and no other line end:
+  // https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream
+  it.each([
+    ["CRLF", "\r\n", 2],
+    ["a lone CR", "\r", 2],
+    ["LS", "\u2028", 1],
+  ])("counts the page's lines at %s, its script's too", (_, end, line) => {
+    const at = `index.html:${String(line)}`;
+    expect(
+      checkSource("index.html", `<p>${end}<p class=app-card>`).map((f) => `${f.rule} ${f.where}`),
+    ).toEqual([`class ${at}`]);
+    expect(
+      checkSource("index.html", `<script>${end}el.className = "app-card";</script>`).map(
+        (f) => `${f.rule} ${f.where}`,
+      ),
+    ).toEqual([`class ${at}`]);
   });
 });
 

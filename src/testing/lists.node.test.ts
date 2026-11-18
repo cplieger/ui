@@ -77,6 +77,13 @@ describe("systemClasses", () => {
     expect(systemClasses(css)).toEqual(["cp-a", "cp-b", "cp-c", "cp-d", "cp-stack"]);
   });
 
+  it("reads a string a backslash and CRLF continue as one string", () => {
+    expect(systemClasses('.cp-stack { content: "a\\\r\nb"; } .cp-a { }')).toEqual([
+      "cp-a",
+      "cp-stack",
+    ]);
+  });
+
   it("refuses a sheet with no cp-stack", () => {
     expect(() => systemClasses(".cp-a { }")).toThrow(/cp-stack/);
   });
@@ -158,6 +165,10 @@ describe("styleProperties", () => {
   it("reads a property after a string holding a comment's opening", () => {
     expect(one("", '.a { content: "/*"; top: var(--cp-x); } /* end */')).toEqual(["--cp-x"]);
   });
+
+  it("reads a property after a string a backslash and CRLF continue", () => {
+    expect(one("", '.a { content: "x\\\r\ny"; top: var(--cp-x); }')).toEqual(["--cp-x"]);
+  });
 });
 
 describe("seedProperties", () => {
@@ -167,6 +178,13 @@ describe("seedProperties", () => {
       ".a { --cp-y-h: 1; }",
     ].join("\n");
     expect(seedProperties(seeds)).toEqual(["--cp-x-h", "--cp-x-c"]);
+  });
+
+  it("reads a brace in a string a backslash and CRLF continue as the string's", () => {
+    expect(seedProperties(':root { --cp-x-h: 1; --cp-q: "a\\\r\n}"; --cp-x-c: 2; }')).toEqual([
+      "--cp-x-h",
+      "--cp-x-c",
+    ]);
   });
 });
 
