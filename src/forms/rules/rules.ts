@@ -23,6 +23,8 @@ export interface RulesWords {
   readonly removeRule?: (when: string) => string;
   /** Said when a target goes. Default "{name} removed". */
   readonly removed?: (name: string) => string;
+  /** Said when a rule goes. Default "Rule {when} removed". */
+  readonly ruleRemoved?: (when: string) => string;
   /** Said when a rule reaches `max`. Default "{max} is the most". */
   readonly full?: (max: number) => string;
 }
@@ -95,6 +97,7 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
       options.words?.removeTarget ?? ((name: string, when: string) => `Remove ${name} ${when}`),
     removeRule: options.words?.removeRule ?? ((w: string) => `Remove the rule ${w}`),
     removed: options.words?.removed ?? ((name: string) => `${name} removed`),
+    ruleRemoved: options.words?.ruleRemoved ?? ((w: string) => `Rule ${w} removed`),
     full: options.words?.full ?? ((n: number) => `${String(n)} is the most`),
   };
   const list = rules.querySelector<HTMLOListElement>(":scope > ol");
@@ -199,11 +202,13 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
         onChange?.();
       } else if (b.hasAttribute("data-remove-rule") && row !== null) {
         const next = row.nextElementSibling ?? row.previousElementSibling;
+        const gone = when(row);
         row.remove();
         (
           next?.querySelector<HTMLButtonElement>("[data-add-target]") ??
           rules.querySelector<HTMLButtonElement>("[data-add-rule]")
         )?.focus();
+        announce(words.ruleRemoved(gone));
         onChange?.();
       } else if (b.hasAttribute("data-add-rule") && options.rule !== undefined) {
         const r = options.rule();

@@ -135,6 +135,39 @@ describe("enhanceRules", () => {
     expect(document.activeElement).toBe(q(list, "[data-add-target]"));
   });
 
+  it("says a removed rule politely once focus has moved on", async () => {
+    installAnnouncer({ signal: life.signal });
+    const { box, list, addRule } = rules();
+    const changes = make(box);
+    await userEvent.click(addRule);
+    let focusedWhenSaid: Element | null = null;
+    const polite = q<HTMLElement>(document, '[aria-live="polite"]');
+    new MutationObserver(() => {
+      if (polite.textContent !== "") {
+        focusedWhenSaid ??= document.activeElement;
+      }
+    }).observe(polite, { childList: true, characterData: true, subtree: true });
+    await userEvent.click(
+      q<HTMLButtonElement>(list.lastElementChild as Element, "[data-remove-rule]"),
+    );
+    await expect.poll(() => polite.textContent).toBe("Rule when the audio is Japanese removed");
+    expect(focusedWhenSaid).toBe(q(list, "[data-add-target]"));
+    expect(changes).toHaveLength(2);
+  });
+
+  it("says a removed rule in the words it is given", async () => {
+    installAnnouncer({ signal: life.signal });
+    const { box, list, addRule } = rules();
+    make(box, { words: { ruleRemoved: (w) => `Deleted the rule ${w}` } });
+    await userEvent.click(addRule);
+    await userEvent.click(
+      q<HTMLButtonElement>(list.lastElementChild as Element, "[data-remove-rule]"),
+    );
+    await expect
+      .poll(() => document.querySelector('[aria-live="polite"]')?.textContent)
+      .toBe("Deleted the rule when the audio is Japanese");
+  });
+
   it("renames a target's remove when its picker changes, and stops once its signal aborts", async () => {
     const { box } = rules();
     make(box);
