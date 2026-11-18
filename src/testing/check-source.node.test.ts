@@ -194,6 +194,16 @@ describe("checkSource, classes", () => {
       5,
     ],
     [
+      "an overload whose generic return type ends its line before an async function",
+      "function f(a: T): Set<T>\nasync function f(a) {\n  return a\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      5,
+    ],
+    [
+      "an overload whose generic return type ends its line before a class",
+      "function f(a: T): Set<T>\nclass A {\n  b = 1\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      5,
+    ],
+    [
       "a function whose return type is an abstract constructor type over lines",
       "function f(): abstract\n  new (x: string) => R {\n  return a\n}\n/'/.test(s); m.className = \"app-a\"; // '",
       5,

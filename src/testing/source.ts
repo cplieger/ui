@@ -205,6 +205,7 @@ const TYPE_WORDS = new Set([
   "typeof",
   "readonly",
   "unique",
+  "abstract",
   "infer",
   "new",
   "extends",
@@ -282,6 +283,9 @@ export function lex(text: string, classic: boolean): Lexed {
   const bodies: Head[] = [];
   // Whether the last `:` closed a `?`.
   let ternary = false;
+  // The last token of an overload's head that a line break ended: a
+  // statement starts after it, whatever token it is.
+  let headEnd: Token | undefined;
   let nl = false;
   let regex = true;
   const push = (token: Omit<Token, "nl">): void => {
@@ -347,6 +351,9 @@ export function lex(text: string, classic: boolean): Lexed {
   // Whether a `function` or `class` after `prev` is an expression, whose
   // body's `}` a `/` divides after.
   const expressionAfter = (prev: Token | undefined, br: boolean): boolean => {
+    if (prev !== undefined && prev === headEnd) {
+      return false;
+    }
     switch (prev?.kind) {
       case undefined:
       case "number":
@@ -469,6 +476,7 @@ export function lex(text: string, classic: boolean): Lexed {
         head.q > 0;
       if (nl && head.kind === "function" && !head.expr && head.done && !goesOn) {
         bodies.pop();
+        headEnd = tokens.at(-1);
         regex = true;
       }
     }
@@ -566,7 +574,13 @@ export function lex(text: string, classic: boolean): Lexed {
         const h = bodies.at(-1);
         if (h?.kind === "class" && h.depth === ctx.length) {
           h.done = true;
-        } else if (word === "extends" && h?.depth === ctx.length && h.done && h.angle === 0) {
+        } else if (
+          word === "extends" &&
+          h?.depth === ctx.length &&
+          h.done &&
+          h.angle === 0 &&
+          !isWord(tokens.at(-2), "infer")
+        ) {
           h.ext++;
         }
       }
@@ -605,10 +619,10 @@ export function lex(text: string, classic: boolean): Lexed {
         h.angle++;
       } else if (/^>+$/.test(p)) {
         h.angle = Math.max(0, h.angle - p.length);
-      } else if (p === "?" && h.ext > 0) {
+      } else if (p === "?" && h.angle === 0 && h.ext > 0) {
         h.ext--;
         h.q++;
-      } else if (p === ":" && h.q > 0) {
+      } else if (p === ":" && h.angle === 0 && h.q > 0) {
         h.q--;
       }
     }
