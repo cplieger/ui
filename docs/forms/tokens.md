@@ -29,7 +29,7 @@ for (const picker of pickers) enhanceTokens(picker, { limit: tags, signal: page.
 ```
 
 - A chip in the markup is a `.cp-token` with `data-value`, its words and an empty remove `<button>`, which the field gives its `x` icon span unless it holds a `.cp-icon` already. The field names each remove button, by default "Remove English", and keeps it out of the tab order, since the arrow keys reach it.
-- A value already there, in any case, shakes instead of doubling. Each add and removal is said through [announce](../feedback/announce.md), by default "French added" and "French removed", and `onChange` gets the values in order.
+- A value already there, in any case, shakes instead of doubling, or rings once under reduced motion, and is said as its chip writes it, by default "French is already chosen". Each add and removal is said through [announce](../feedback/announce.md), by default "French added" and "French removed", and `onChange` gets the values in order.
 - `max` sets a limit. At the limit the field turns read-only and `aria-disabled="true"`, never disabled, so focus on it is never lost and Backspace still reaches the chips. `note`, or a `.cp-help` made after the field, says "3 chosen, the most allowed." and describes the field.
 - `limit` shares one limit across several fields, such as three tag pickers that fill one setting of at most 32 tags. `createTokenLimit(32)` makes it, and each field takes it as `limit`. A value counts once, whichever fields hold it, and `limit.size` is the count. A field whose `signal` aborts leaves the count.
 - At the shared limit a field still takes a value another field holds, since that adds nothing to the count, and its note says "32 chosen, the most allowed. You can still add one chosen in another field." A field turns read-only only once it holds every value counted.
@@ -37,6 +37,7 @@ for (const picker of pickers) enhanceTokens(picker, { limit: tags, signal: page.
 - `suggestions` is a listbox that [combobox](combobox.md) drives. The field hides the options that are chosen, that do not match the typed text or that a limit leaves no room for, and opens the list as it takes focus. An option's value is its `data-value`, or else its text before any element, such as the words before a `<small>`.
 - `allowNew` lets typed words become a value of their own. It is on without suggestions and off with them. With both, the last option offers to add the typed words, such as `Add “winter”`, whenever they match no option exactly.
 - A search field's glass is a `.cp-icon` first in the field. While results load, a `.cp-loader` takes its place at its size, so the chips and the words do not move.
-- `words` gives other words for `remove`, `added`, `removed`, `addNew`, `full` and `limited`.
+- Under a finger each remove button's target is 44px square. The rows of chips, the chips beside each other and the field's edge sit far enough apart that no target covers another, and one line stays one control tall.
+- `words` gives other words for `remove`, `added`, `removed`, `already`, `addNew`, `full` and `limited`.
 - `add(value)` adds a value as a press would, and returns false when it is empty, already there or past a limit. `remove(value)` removes one.
 - `signal` removes the listeners and a note the field made.

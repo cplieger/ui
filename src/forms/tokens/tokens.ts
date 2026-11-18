@@ -4,8 +4,8 @@
  * adds the typed words, or with suggestions the list narrows as you type and
  * a press or Enter takes an option. Left or Backspace from the field reaches
  * the chips, where Left and Right move and Backspace or Delete removes one.
- * A value already there shakes instead of doubling, and past `max` the field
- * says so and takes no more. `createTokenLimit()` gives several fields one
+ * A value already there shakes instead of doubling and is said, and past
+ * `max` the field says so and takes no more. `createTokenLimit()` gives several fields one
  * limit of distinct values.
  * @module
  */
@@ -24,6 +24,9 @@ export interface TokensWords {
   readonly added?: (value: string) => string;
   /** Said when a chip is removed. Default "{value} removed". */
   readonly removed?: (value: string) => string;
+  /** Said when a value already there is added again, given the chip's
+   *  value. Default "{value} is already chosen". */
+  readonly already?: (value: string) => string;
   /** The option that adds the typed words as a new value. Default
    *  "Add “{text}”". */
   readonly addNew?: (text: string) => string;
@@ -143,6 +146,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     remove: options.words?.remove ?? ((v: string) => `Remove ${v}`),
     added: options.words?.added ?? ((v: string) => `${v} added`),
     removed: options.words?.removed ?? ((v: string) => `${v} removed`),
+    already: options.words?.already ?? ((v: string) => `${v} is already chosen`),
     addNew: options.words?.addNew ?? ((t: string) => `Add “${t}”`),
     full: options.words?.full ?? ((n: number) => `${String(n)} chosen, the most allowed.`),
     limited:
@@ -280,6 +284,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       // Read layout so the shake restarts.
       same.getBoundingClientRect();
       same.setAttribute(AGAIN, "");
+      announce(words.already(same.dataset["value"] ?? v));
       return false;
     }
     if (!room(v)) {

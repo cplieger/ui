@@ -198,16 +198,16 @@
   <section class="g-section" id="chosen">
     <h2>Chosen items</h2>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>Search terms</h2>
         <div class="cp-field">
           <label class="cp-label" for="f-terms">Must contain</label>
           <div class="cp-tokens" data-tokens="terms"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><span class="cp-token" data-value="1080p"><span>1080p</span><button type="button" aria-label="Remove 1080p" tabindex="-1"></button></span><span class="cp-token" data-value="dual audio"><span>dual audio</span><button type="button" aria-label="Remove dual audio" tabindex="-1"></button></span><input id="f-terms" placeholder="Add a term"></div>
           <span class="cp-help">Enter or a comma adds a term. Left or Backspace from the field moves to the terms, where Backspace removes one.</span>
         </div>
-        <footer>Each term pops in and shrinks away; a term already there shakes instead of doubling.</footer>
+        <footer>Each term pops in and shrinks away; a term already there shakes instead of doubling, rings once under reduced motion, and is said.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Pick from suggestions</h2>
         <div class="cp-field">
           <label class="cp-label" for="f-langs">Subtitle languages, in order</label>
@@ -225,7 +225,7 @@
         </div>
         <footer>The combobox pattern: the list narrows as you type, Alt+Down opens it whole, arrows move through it and Enter takes one. A language already chosen leaves the list, and the list holds only real languages, so there is no free text. Three is the limit here, and the field says so.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Tags, with new ones</h2>
         <div class="cp-field">
           <label class="cp-label" for="f-tags">Tags</label>
@@ -241,7 +241,7 @@
         </div>
         <footer>Like the language picker, and each tag says how many entries carry it. Words that match no tag end the list with Add “…”, so Enter takes a match first and a new tag only when nothing matches. Five is the limit.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Recipients, some away</h2>
         <div class="cp-field">
           <label class="cp-label" for="f-recipients">To</label>
@@ -256,7 +256,7 @@
         </div>
         <footer>The To field of a message. A dormant recipient can still be chosen: Dormant ends its row in muted words and is read with the name, and its chip holds the name alone.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>One limit across pickers</h2>
         <div class="cp-stack">
           <div class="cp-field">
@@ -321,7 +321,7 @@
         </div>
         <footer>Each field has its own error, shown when you leave it. Type a path without a leading / to see one.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Unsaved changes</h2>
         <form class="cp-form" id="f-unsaved" data-unsaved novalidate>
           <div class="cp-notice" data-tone="warning" hidden><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span><span>These settings were saved in another tab at 14:05.</span><button class="cp-button" type="button" data-rebase>Load the latest and keep my changes</button></div>

@@ -106,6 +106,29 @@ describe("enhanceTokens", () => {
     expect(f.box.querySelector(".cp-token")?.hasAttribute("data-cp-again")).toBe(true);
   });
 
+  it("says a value already there through the announcer, as the chip writes it, on Enter or a comma", async () => {
+    installAnnouncer({ signal: life.signal });
+    const f = field(["seasonal"]);
+    const { t } = make(f);
+    f.input.focus();
+    await userEvent.keyboard("Seasonal{Enter}");
+    await expect.poll(polite).toBe("seasonal is already chosen");
+    f.input.value = "";
+    await userEvent.keyboard("winter,");
+    await expect.poll(polite).toBe("winter added");
+    await userEvent.keyboard("WINTER,");
+    expect([t.values, f.input.value]).toEqual([["seasonal", "winter"], ""]);
+    await expect.poll(polite).toBe("winter is already chosen");
+  });
+
+  it("says a value already there in the words it is given", async () => {
+    installAnnouncer({ signal: life.signal });
+    const f = field(["seasonal"]);
+    const { t } = make(f, { words: { already: (v) => `${v} est déjà choisi` } });
+    expect(t.add("SEASONAL")).toBe(false);
+    await expect.poll(polite).toBe("seasonal est déjà choisi");
+  });
+
   it("reaches the chips from the field and removes one with Backspace, moving focus on", async () => {
     const f = field(["a", "b", "c"]);
     const { t } = make(f);

@@ -1336,6 +1336,51 @@ describe("css/system.css", () => {
     }
   });
 
+  it("gives each chip's remove button a finger's target that meets its neighbours' without covering them", () => {
+    theme("light");
+    root.dataset["pointer"] = "coarse";
+    const chips = ["i", "j", "k", "l"]
+      .map(
+        (v) =>
+          `<span class="cp-token" data-value="${v}" style="animation: none"><span>${v}</span><button type="button" aria-label="Remove ${v}"></button></span>`,
+      )
+      .join("");
+    const el = build(
+      `<div style="padding: 40px; inline-size: 12rem"><div class="cp-tokens">${chips}<input aria-label="Tags"></div></div>` +
+        `<div style="padding: 40px; inline-size: 12rem"><div class="cp-active-filters">${chips}</div></div>`,
+    );
+    for (const row of el.querySelectorAll<HTMLElement>(".cp-tokens, .cp-active-filters")) {
+      const buttons = [...row.querySelectorAll<HTMLElement>(".cp-token > button")];
+      const tops = new Set(buttons.map((b) => b.getBoundingClientRect().top));
+      expect(tops.size, row.className).toBe(2);
+      for (const b of buttons) {
+        const box = b.getBoundingClientRect();
+        const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+        // A whole pixel short of the edge, since Chromium and WebKit round a
+        // hit point and the next row's target starts right at it.
+        const reach = (44 - box.height) / 2 - 1;
+        const at = (px: number, py: number) => document.elementFromPoint(px, py);
+        const label = `${row.className} ${b.getAttribute("aria-label") ?? ""}`;
+        const target = getComputedStyle(b, "::after");
+        expect([target.width, target.height], label).toEqual(["44px", "44px"]);
+        expect(
+          [
+            at(x, box.top - reach),
+            at(x, box.bottom + reach),
+            at(box.left - reach, y),
+            at(box.right + reach, y),
+          ].map((hit) => hit === b),
+          label,
+        ).toEqual([true, true, true, true]);
+        if (row.classList.contains("cp-tokens")) {
+          const field = row.getBoundingClientRect();
+          expect(box.top - (reach + 1), label).toBeGreaterThanOrEqual(field.top);
+          expect(box.bottom + reach + 1, label).toBeLessThanOrEqual(field.bottom);
+        }
+      }
+    }
+  });
+
   it("keeps its forced-colour rules for a range's track and thumb in every engine", () => {
     // A selector list naming another engine's pseudo-element drops the whole
     // rule, so each engine must keep at least its own thumb rule.
@@ -3825,6 +3870,43 @@ describe("css/system.css buttons and arrangements", () => {
     expect(lift()).toEqual([240]);
     await reduceMotion();
     expect(lift()).toEqual([160]);
+  });
+
+  it("shakes a chip added again, and rings it once, still, under reduced motion", async () => {
+    theme("light");
+    const again = () => {
+      const el = build(
+        '<div class="cp-tokens"><span class="cp-token" data-value="a"><span>a</span><button type="button" aria-label="Remove a"></button></span><input aria-label="Tags"></div>',
+      );
+      const chip = el.querySelector(".cp-token") as HTMLElement;
+      const rest = getComputedStyle(chip).outlineStyle;
+      chip.toggleAttribute("data-cp-again", true);
+      const run = chip
+        .getAnimations()
+        .find(
+          (a): a is CSSAnimation => a instanceof CSSAnimation && a.animationName !== "cp-token-in",
+        );
+      run?.pause();
+      if (run !== undefined) {
+        run.currentTime = 190;
+      }
+      const moved = (run?.effect as KeyframeEffect | undefined)
+        ?.getKeyframes()
+        .some((k) => ["translate", "transform", "rotate", "scale"].some((p) => p in k));
+      const seen = {
+        name: run?.animationName,
+        duration: run?.effect?.getTiming().duration,
+        moved,
+        rest,
+        mid: [getComputedStyle(chip).outlineStyle, parseFloat(getComputedStyle(chip).outlineWidth)],
+      };
+      el.remove();
+      return seen;
+    };
+    expect(again()).toMatchObject({ name: "cp-token-again", duration: 380, moved: true });
+    await reduceMotion();
+    const still = again();
+    expect(still).toMatchObject({ duration: 380, moved: false, rest: "none", mid: ["solid", 2] });
   });
 
   it("wraps a cluster, stacks a side column once the rest would be narrow, and fits a grid's columns to its box", () => {
