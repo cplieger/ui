@@ -21,7 +21,8 @@ const EASE_OUT = "cubic-bezier(0.2, 0, 0, 1)";
 const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
 
 const glides = new WeakMap<HTMLElement, Animation>();
-const enhanced = new WeakSet<HTMLDetailsElement>();
+/** Each enhanced section to its summary. */
+const enhanced = new WeakMap<HTMLDetailsElement, HTMLElement>();
 
 /** Glides `el`'s height from `from` to `to` pixels, then runs `done`. The
  *  end height holds until `done` commits the open or shut state. */
@@ -52,18 +53,10 @@ function summaryOf(d: HTMLDetailsElement): HTMLElement | null {
 /** The height `d` takes once shut: its start edge to its summary's end, then
  *  its end padding and border. The glide ends here, so the shut state draws
  *  the glide's last frame and nothing jumps back after it. */
-function shutHeight(d: HTMLDetailsElement): number {
-  const summary = summaryOf(d);
+function shutHeight(d: HTMLDetailsElement, summary: HTMLElement): number {
   const style = getComputedStyle(d);
   const end =
     Number.parseFloat(style.paddingBlockEnd) + Number.parseFloat(style.borderBlockEndWidth);
-  if (summary === null) {
-    return (
-      Number.parseFloat(style.paddingBlockStart) +
-      Number.parseFloat(style.borderBlockStartWidth) +
-      end
-    );
-  }
   // With no end padding or border the summary's end margin collapses
   // through the section, so it is no part of the section's height.
   const margin = end > 0 ? Number.parseFloat(getComputedStyle(summary).marginBlockEnd) : 0;
@@ -72,9 +65,9 @@ function shutHeight(d: HTMLDetailsElement): number {
 
 /** Glides `d` shut, keeping it open while it shrinks so its content stays
  *  drawn; the open state flips at the end. */
-function shut(d: HTMLDetailsElement): void {
+function shut(d: HTMLDetailsElement, summary: HTMLElement): void {
   const from = d.getBoundingClientRect().height;
-  const to = shutHeight(d);
+  const to = shutHeight(d, summary);
   d.setAttribute(CLOSING, "");
   glide(d, from, to, () => {
     d.removeAttribute(CLOSING);
@@ -102,13 +95,13 @@ export function enhanceDisclosure(
     details.removeAttribute("name");
     details.dataset["cpGroup"] = name;
   }
-  enhanced.add(details);
+  enhanced.set(details, summary);
   summary.addEventListener(
     "click",
     (e) => {
       e.preventDefault();
       if (details.open && !details.hasAttribute(CLOSING)) {
-        shut(details);
+        shut(details, summary);
         return;
       }
       const from = details.getBoundingClientRect().height;
@@ -117,13 +110,15 @@ export function enhanceDisclosure(
       if (group !== undefined) {
         const root = details.getRootNode() as Document | ShadowRoot;
         for (const other of root.querySelectorAll<HTMLDetailsElement>("details[data-cp-group]")) {
+          const otherSummary = enhanced.get(other);
           if (
+            otherSummary !== undefined &&
             other !== details &&
             other.dataset["cpGroup"] === group &&
             other.open &&
             !other.hasAttribute(CLOSING)
           ) {
-            shut(other);
+            shut(other, otherSummary);
           }
         }
       }
@@ -166,7 +161,8 @@ export function groupDisclosures(
 ): void {
   let kept = false;
   for (const d of sections) {
-    if (!enhanced.has(d)) {
+    const summary = enhanced.get(d);
+    if (summary === undefined) {
       if (name === null) {
         d.removeAttribute("name");
       } else {
@@ -181,7 +177,7 @@ export function groupDisclosures(
     d.dataset["cpGroup"] = name;
     if (d.open && !d.hasAttribute(CLOSING)) {
       if (kept) {
-        shut(d);
+        shut(d, summary);
       }
       kept = true;
     }
