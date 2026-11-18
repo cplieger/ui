@@ -124,7 +124,8 @@ function theStack(): HTMLElement {
 
 /** Moves focus off a leaving toast, so it never falls to the page: to the
  *  nearest toast still showing (the next, else the one before), else to the
- *  control focus came from, else to the main region. */
+ *  control focus came from, else to where the stack lives (the modal dialog
+ *  it sits in, else the main region), each tried until one takes focus. */
 function refocus(slot: HTMLElement): void {
   const showing = [
     ...(stack?.querySelectorAll(":scope > .cp-toast-slot:not([data-cp-leaving])") ?? []),
@@ -132,17 +133,19 @@ function refocus(slot: HTMLElement): void {
   const near =
     showing.find((s) => slot.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) ??
     showing.at(-1);
+  const host = stack?.parentElement;
+  const last = host instanceof HTMLDialogElement ? host : document.querySelector("main");
   for (const to of [near?.querySelector("button"), before]) {
     to?.focus();
     if (!slot.contains(document.activeElement)) {
       return;
     }
   }
-  const main = document.querySelector("main");
-  if (main !== null && !main.hasAttribute("tabindex")) {
-    main.tabIndex = -1;
+  last?.focus();
+  if (last !== null && slot.contains(document.activeElement) && !last.hasAttribute("tabindex")) {
+    last.tabIndex = -1;
+    last.focus();
   }
-  main?.focus();
 }
 
 /** Leaves in two beats: slides out toward its edge and fades, then its row

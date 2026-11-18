@@ -341,6 +341,35 @@ describe("toast focus as a focused toast leaves", () => {
     expect(document.activeElement).toBe(main);
   });
 
+  it("moves focus to the modal dialog the stack sits in when the control in it has gone", async () => {
+    control("main");
+    const d = document.createElement("dialog");
+    const remove = document.createElement("button");
+    remove.textContent = "Remove";
+    d.append(remove);
+    document.body.append(d);
+    d.showModal();
+    remove.focus();
+    toast({ title: "3 entries removed", actions: [{ label: "Undo" }] });
+    firstButton(toasts()[0]).focus();
+    remove.remove();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(d);
+  });
+
+  it("moves focus to the modal dialog the stack sits in when nothing was focused before", async () => {
+    control("main");
+    const d = document.createElement("dialog");
+    d.textContent = "Import finished";
+    document.body.append(d);
+    d.showModal();
+    (document.activeElement as HTMLElement).blur();
+    toast({ title: "3 entries removed", actions: [{ label: "Undo" }] });
+    firstButton(toasts()[0]).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(d);
+  });
+
   it("leaves focus where an action put it", async () => {
     control("button", "Remove").focus();
     const field = document.createElement("input");
