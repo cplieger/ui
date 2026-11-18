@@ -815,6 +815,49 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  // WCAG 2.4.3 and 2.4.11: focus stays on what covers the page, and 4.1.2 names it.
+  it("opens the feedback page's full screen as a modal dialog named for its app, keeping focus in it", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/feedback.html`);
+    const button = tab.getByRole("button", { name: "View full screen" });
+    // Past a modal dialog's last stop Tab may go to the browser's own
+    // controls, where no page element holds focus; never to the page behind.
+    const inside = (): Promise<boolean> =>
+      tab.evaluate(() => {
+        const at = document.activeElement;
+        return at === null || at === document.body || at.closest("dialog:modal") !== null;
+      });
+    await button.focus();
+    await tab.keyboard.press("Enter");
+    const dialog = tab.getByRole("dialog", { name: "Release tracker, full screen" });
+    const opened = await dialog.count();
+    const named = /^- dialog "([^"]*)"/.exec(await dialog.ariaSnapshot())?.[1];
+    const focused = [await inside()];
+    for (let i = 0; i < 3; i += 1) {
+      await tab.keyboard.press("Tab");
+      focused.push(await inside());
+    }
+    await tab.keyboard.press("Escape");
+    const back = await button.evaluate((b) => b === document.activeElement);
+    const shut = await dialog.count();
+    await button.click();
+    await tab.mouse.click(40, 40);
+    const clicked = {
+      open: await tab.evaluate(() => document.querySelector("dialog:modal") !== null),
+      back: await button.evaluate((b) => b === document.activeElement),
+      full: await tab.locator(".screen.is-full").count(),
+    };
+    await tab.close();
+    expect({ opened, named, focused, back, shut, clicked }).toEqual({
+      opened: 1,
+      named: "Release tracker, full screen",
+      focused: [true, true, true, true],
+      back: true,
+      shut: 0,
+      clicked: { open: false, back: true, full: 0 },
+    });
+  }, 60_000);
+
   it("rests the feedback page's loaders, and Play again or the full screen moves them again", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/feedback.html`);

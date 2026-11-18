@@ -145,32 +145,39 @@ for (const [n, host] of all<HTMLElement>(".g-shell[data-frame-name]").entries())
   fit();
 }
 
-// The button opens its screen over the window, and Escape or a press closes
-// it. Reopening replays the status line's delay, a CSS animation the clone
-// starts again.
+// The button opens its screen over the window in a modal dialog named for
+// the app, the screen its one Tab stop, so focus stays in it while it
+// covers the page. Escape or a press
+// anywhere closes it, and focus goes back to the button. Reopening replays
+// the status line's delay, a CSS animation the clone starts again.
 for (const button of all<HTMLButtonElement>("[data-full]")) {
   const screen = button.parentElement?.querySelector<HTMLElement>(".screen");
   if (screen === null || screen === undefined) {
     continue;
   }
-  const close = (): void => {
+  const app = screen.querySelector("strong")?.textContent ?? "App";
+  const dialog = document.createElement("dialog");
+  dialog.className = "g-full-screen";
+  dialog.setAttribute("aria-label", `${app}, full screen`);
+  const place = document.createComment("full screen");
+  screen.before(place);
+  button.after(dialog);
+  dialog.addEventListener("close", () => {
     screen.classList.remove("is-full");
+    screen.tabIndex = -1;
+    place.after(screen);
     button.focus();
-  };
+  });
   button.addEventListener("click", () => {
     screen.classList.add("is-full");
     const status = screen.querySelector('[role="status"]');
     status?.replaceWith(status.cloneNode(true));
+    screen.tabIndex = 0;
+    dialog.append(screen);
+    dialog.showModal();
     screen.focus();
   });
-  screen.addEventListener("click", () => {
-    if (screen.classList.contains("is-full")) {
-      close();
-    }
-  });
-  screen.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      close();
-    }
+  dialog.addEventListener("click", () => {
+    dialog.close();
   });
 }

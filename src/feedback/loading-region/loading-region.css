@@ -63,11 +63,12 @@
   }
 }
 
-/* Under reduced motion the line stays whole and pulses. */
+/* Under reduced motion the line stays whole and pulses twice, 4 s, resting
+ * at full opacity. */
 @media (prefers-reduced-motion: reduce) {
   [data-cp-load="refreshing"]::before {
     background: var(--cp-accent-9);
-    animation: cp-load-pulse 2s ease-in-out infinite;
+    animation: cp-load-pulse 2s ease-in-out 2;
   }
 }
 

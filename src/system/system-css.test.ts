@@ -4567,6 +4567,46 @@ describe("css/system.css feedback and steps", () => {
     }
   });
 
+  it("pulses a loader, a trio and a refresh line twice under reduced motion, resting at full opacity within 5 seconds", async () => {
+    theme("light");
+    await reduceMotion();
+    const el = build(
+      '<span class="cp-loader" aria-hidden="true"><span></span></span><span class="cp-loader" data-variant="trio"><span></span><span></span><span></span></span><div data-cp-load="refreshing"><p>Old rows</p></div>',
+    );
+    const ends = [...el.children].map((part) => {
+      const pulses = part
+        .getAnimations({ subtree: true })
+        .filter(
+          (a): a is CSSAnimation =>
+            a instanceof CSSAnimation && /^cp-load(er)?-pulse$/.test(a.animationName),
+        );
+      return pulses.map((a) => {
+        const timing = a.effect?.getComputedTiming();
+        const end = Number(timing?.endTime);
+        if (!Number.isFinite(end)) {
+          return { name: a.animationName, iterations: timing?.iterations, end };
+        }
+        a.pause();
+        a.currentTime = end - 1;
+        const pseudo = (a.effect as KeyframeEffect).pseudoElement;
+        const last = Number(getComputedStyle(part, pseudo).opacity);
+        a.finish();
+        return {
+          name: a.animationName,
+          iterations: timing?.iterations,
+          end,
+          last: last > 0.99,
+          rest: getComputedStyle(part, pseudo).opacity,
+        };
+      });
+    });
+    expect(ends).toEqual([
+      [{ name: "cp-loader-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-loader-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-load-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+    ]);
+  });
+
   it("stops a loader and a trio on their rest frames within 5 seconds, the status line still saying what loads", async () => {
     theme("light");
     const el = build(

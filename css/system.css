@@ -8678,11 +8678,12 @@ div.cp-list-foot {
   }
 }
 
-/* Under reduced motion the line stays whole and pulses. */
+/* Under reduced motion the line stays whole and pulses twice, 4 s, resting
+ * at full opacity. */
 @media (prefers-reduced-motion: reduce) {
   [data-cp-load="refreshing"]::before {
     background: var(--cp-accent-9);
-    animation: cp-load-pulse 2s ease-in-out infinite;
+    animation: cp-load-pulse 2s ease-in-out 2;
   }
 }
 
@@ -10763,7 +10764,8 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 /* It still reads as busy under reduced motion, so the whole loader pulses
- * instead, its layers still. */
+ * instead, its layers still: twice, 4 s, resting at full opacity, as every
+ * motion stops within 5 seconds. */
 @keyframes cp-loader-pulse {
   50% {
     opacity: 0.35;
@@ -10774,7 +10776,7 @@ button.cp-figure[aria-expanded="true"]::after {
  * these later rules win. */
 @media (prefers-reduced-motion: reduce) {
   .cp-loader {
-    animation: cp-loader-pulse 2s ease-in-out infinite;
+    animation: cp-loader-pulse 2s ease-in-out 2;
   }
 
   :is(.cp-loader:not([data-variant]), .cp-loader[data-variant]) > span,

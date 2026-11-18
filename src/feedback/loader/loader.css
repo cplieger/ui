@@ -276,7 +276,8 @@
 }
 
 /* It still reads as busy under reduced motion, so the whole loader pulses
- * instead, its layers still. */
+ * instead, its layers still: twice, 4 s, resting at full opacity, as every
+ * motion stops within 5 seconds. */
 @keyframes cp-loader-pulse {
   50% {
     opacity: 0.35;
@@ -287,7 +288,7 @@
  * these later rules win. */
 @media (prefers-reduced-motion: reduce) {
   .cp-loader {
-    animation: cp-loader-pulse 2s ease-in-out infinite;
+    animation: cp-loader-pulse 2s ease-in-out 2;
   }
 
   :is(.cp-loader:not([data-variant]), .cp-loader[data-variant]) > span,

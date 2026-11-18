@@ -233,12 +233,20 @@
   background: var(--cp-surface-page);
 }
 
-/* The preview opened over the whole window. */
+/* The preview opened over the whole window, in its modal dialog. */
+.g-full-screen {
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100%;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--cp-surface-page);
+}
+
 .screen.is-full {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  block-size: auto;
+  block-size: 100%;
   border: 0;
   border-radius: 0;
 }
