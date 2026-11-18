@@ -507,8 +507,10 @@ const SOURCES = ["src", "gallery"]
 const WIDTHS = [undefined, 40] as const;
 
 // Return types whose head ends where only TypeScript's type grammar says:
-// conditionals inside type arguments and type arguments inside conditionals,
-// infer constraints, constructor types and types prettier splits over lines.
+// conditionals and type arguments inside each other, infer constraints,
+// signatures with type parameters, `<<` opening two lists, type predicates,
+// `typeof import` and negative literals. Each is long enough for prettier to
+// split it at 40 columns.
 const RETURN_TYPES = [
   "T extends Map<K extends V ? A : B> ? X : Y",
   "T extends Wrapper<Item extends Base ? Item : never> ? Result<T> : Empty",
@@ -521,14 +523,22 @@ const RETURN_TYPES = [
   "T extends Promise<infer Value extends object> ? Value : undefined",
   "(T extends infer U extends string ? U : never) extends Uppercase<string> ? Loud : Quiet",
   "T extends infer U extends string ? (U extends Uppercase<U> ? Loud<U> : Quiet<U>) : never",
-  "new (x: string) => R",
-  "abstract new (x: string) => R",
+  "new (first: string, second: number) => Result<string>",
+  "abstract new (first: string, second: number) => Result<string>",
   "abstract new (...args: Array<Parameter>) => Instance<Parameter>",
   "T extends abstract new (...args: infer A) => infer R ? [A, R] : never",
-  "new <T>(value: T) => Box<T>",
+  "new <T>(first: T, second: number) => Box<T>",
   '{ kind: "first"; value: string } | { kind: "second"; value: number }',
   "Readonly<Record<string, Array<Map<string, Set<number>>>>>",
   "T extends readonly [infer First, ...infer Rest] ? [First, ...Reverse<Rest>] : []",
+  "Map<<T>(value: T) => T, Fallback<string>>",
+  "T extends Array<<U>(value: U) => U> ? Map<<V>() => V, T> : never",
+  "<U extends T>(first: U, second: number) => Result<U>",
+  "new <T extends U>(first: T, second: number) => Result<T>",
+  "abstract new <T>(first: T, second: number) => Result<T>",
+  'typeof import("./first").value | typeof import("./second").value',
+  "asserts input is Readonly<Record<string, number>>",
+  "-1 | 2 | -3 | 4 | -5 | 6 | -7 | 8 | -9 | 10",
 ];
 const HEADS: readonly (readonly [string, (type: string) => string])[] = [
   ["a function", (type) => `function f(input: T): ${type} {\n  return input;\n}\n`],
@@ -570,6 +580,38 @@ function firstDifference(src: string): string | undefined {
   return undefined;
 }
 
+/** The type with a line break written at each gap between two of its tokens. */
+function brokenAtEachGap(type: string): string[] {
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, type);
+  const broken: string[] = [];
+  let end = -1;
+  for (let kind = scanner.scan(); kind !== K.EndOfFileToken; kind = scanner.scan()) {
+    if (end !== -1) {
+      broken.push(`${type.slice(0, end)}\n  ${type.slice(scanner.getTokenStart())}`);
+    }
+    end = scanner.getTokenEnd();
+  }
+  return broken;
+}
+
+const parses = (src: string) =>
+  ts.transpileModule(src, { reportDiagnostics: true }).diagnostics?.length === 0;
+
+// Prettier writes none of these breaks. An input tsc reports a parse error for
+// is no program, so it is dropped; every other one is compared.
+const HAND_BROKEN = RETURN_TYPES.flatMap((type) =>
+  HEADS.flatMap(([head, write]) =>
+    brokenAtEachGap(type).map((broken) => ({ type, head, src: write(broken) + AFTER_HEAD })),
+  ),
+).filter(({ src }) => parses(src));
+
+/** The return type's own text, as the parser reads the first function. */
+function returnTypeOf(src: string): string {
+  const file = ts.createSourceFile("t.ts", src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const fn = file.statements.find((s) => ts.isFunctionDeclaration(s));
+  return fn?.type === undefined ? "" : src.slice(fn.type.getStart(file), fn.type.end);
+}
+
 describe("lex against the TypeScript scanner", () => {
   it.each(PROBES)("reads %j as the scanner does", (src) => {
     compare(src, false);
@@ -600,7 +642,6 @@ describe("lex against the TypeScript scanner", () => {
       const config = await prettier.resolveConfig(join(ROOT, "src", "testing", "source.ts"));
       let split = false;
       for (const [head, write] of HEADS) {
-        const lines = new Map<number | undefined, number>();
         for (const layout of LAYOUTS) {
           const width = "printWidth" in layout ? layout.printWidth : undefined;
           const formatted = await prettier.format(write(type), {
@@ -610,7 +651,6 @@ describe("lex against the TypeScript scanner", () => {
           });
           const src = formatted + AFTER_HEAD;
           const line = formatted.split("\n").length;
-          lines.set(width, line);
           const named = `${head} at width ${String(width ?? config?.printWidth)}, semi ${String(layout.semi)}`;
           expect.soft(firstDifference(src), named).toBeUndefined();
           expect
@@ -622,10 +662,25 @@ describe("lex against the TypeScript scanner", () => {
               `class src/screens/library.ts:${String(line)}`,
               `class src/screens/library.ts:${String(line + 1)}`,
             ]);
+          split ||= returnTypeOf(formatted).includes("\n");
         }
-        split ||= (lines.get(40) ?? 0) > (lines.get(undefined) ?? 0);
       }
-      expect(split, "prettier splits the return type at 40 columns").toBe(true);
+      expect(split, "prettier splits the return type over lines").toBe(true);
+    },
+  );
+
+  it("keeps each hand-broken return type tsc parses", () => {
+    expect(HAND_BROKEN.length).toBe(1680);
+  });
+
+  it.each(RETURN_TYPES)(
+    "ends a function head returning %s broken by hand at any token gap where the parser does",
+    (type) => {
+      const kept = HAND_BROKEN.filter((input) => input.type === type);
+      expect(new Set(kept.map((input) => input.head))).toEqual(new Set(HEADS.map(([h]) => h)));
+      for (const { head, src } of kept) {
+        expect.soft(firstDifference(src), `${head}: ${JSON.stringify(src)}`).toBeUndefined();
+      }
     },
   );
 
