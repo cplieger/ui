@@ -37,6 +37,50 @@ const HINT_MS = 6000;
 
 const copyKeys = (): string => (onApple() ? "⌘C" : "Ctrl+C");
 
+/** The attributes `watchOverflow` writes, so its abort takes back only them. */
+const STOP = ["tabindex", "role", "aria-labelledby", "aria-label"] as const;
+
+/**
+ * While `code` overflows `box` it is a region named as the box is, a stop
+ * the arrow keys scroll; a text that fits is no stop. Written rather than
+ * left to the engine: a scroller an engine makes a stop has no role or name.
+ * Follows the box's size and the text's changes.
+ */
+function watchOverflow(code: HTMLElement, box: Element, signal: AbortSignal | undefined): void {
+  const sync = (): void => {
+    const over = code.scrollWidth > code.clientWidth;
+    if (!over) {
+      for (const name of STOP) {
+        code.removeAttribute(name);
+      }
+      return;
+    }
+    code.setAttribute("tabindex", "0");
+    code.setAttribute("role", "region");
+    for (const name of ["aria-labelledby", "aria-label"] as const) {
+      const value = box.getAttribute(name);
+      if (value !== null) {
+        code.setAttribute(name, value);
+      }
+    }
+  };
+  const resized = new ResizeObserver(sync);
+  resized.observe(code);
+  const changed = new MutationObserver(sync);
+  changed.observe(code, { childList: true, characterData: true, subtree: true });
+  signal?.addEventListener(
+    "abort",
+    () => {
+      resized.disconnect();
+      changed.disconnect();
+      for (const name of STOP) {
+        code.removeAttribute(name);
+      }
+    },
+    { once: true },
+  );
+}
+
 async function write(text: string): Promise<boolean> {
   const clipboard = (globalThis as { readonly navigator?: { readonly clipboard?: Clipboard } })
     .navigator?.clipboard;
@@ -55,7 +99,8 @@ async function write(text: string): Promise<boolean> {
  * `button` keeps its word, Copy. It holds the copy drawing and a check
  * marked `data-part="done"`, shown while `data-cp-state="done"` turns it
  * green. Give `source`, `text` or both. With no `source`, a refused write
- * shows the text in the hint and selects it there.
+ * shows the text in the hint and selects it there. A `source` that is its
+ * named `.cp-code`'s own text is a named scroll region while it overflows.
  */
 export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): void {
   const { source, signal } = options;
@@ -66,6 +111,10 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
     return;
   }
   const read = options.text ?? ((): string => source?.textContent ?? "");
+  const box = source?.parentElement;
+  if (source !== undefined && box?.matches(".cp-code") === true) {
+    watchOverflow(source, box, signal);
+  }
   let hint = options.hint;
   const made = hint === undefined;
   if (hint === undefined) {

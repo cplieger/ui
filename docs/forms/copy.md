@@ -8,7 +8,7 @@ A Copy button that says Copied only for a write that happened. The clipboard exi
 <div class="cp-field">
   <span class="cp-label" id="key-l">API key, shown once</span>
   <div class="cp-code" role="group" aria-labelledby="key-l">
-    <code id="key" tabindex="0">cpk_9a1f43b2e07d4c55a8</code>
+    <code id="key">cpk_9a1f43b2e07d4c55a8</code>
     <button class="cp-button cp-copy" type="button">
       <span class="cp-icon" data-cp-icon="copy" aria-hidden="true"></span>
       <span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span>Copy
@@ -24,7 +24,8 @@ enhanceCopy(button, { source: keyElement, signal: page.signal });
 enhanceCopy(feedButton, { text: () => feed.url, copied: "Feed address copied", signal: page.signal });
 ```
 
-- The `<code>` scrolls a value longer than its box, so it takes `tabindex="0"` for the arrow keys to reach the rest.
+- The `<code>` scrolls a value longer than its box. When it is the `.cp-code`'s own `source`, `enhanceCopy` makes it a stop for the arrow keys only while it overflows: `tabindex="0"` and `role="region"`, named by the box's `aria-labelledby` or `aria-label`, so name the box. A value that fits is no stop. The `signal` takes them back.
+- Under a finger, Copy's target reaches 44px past the box's border.
 - Give `source`, the element whose text is copied and selected when the write is refused, `text`, or both. With neither, `enhanceCopy` throws a `TypeError`. With `text` alone, a refused write puts the text in the hint and selects it there.
 - `onCopy` runs after a written copy, so a page can tell whether a secret was copied.
 - A written copy sets `data-cp-state="done"` for 1.6 seconds. The button turns green, the check draws in place of the copy drawing, and its word stays Copy. `copied`, by default "Copied", is said through [announce](../feedback/announce.md).

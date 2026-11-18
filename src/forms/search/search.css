@@ -42,6 +42,12 @@
     visibility var(--cp-dur-micro) allow-discrete;
 }
 
+/* The ring stays in the room inside the field's border: where it crossed
+ * the border, those pixels would change to the ring under 3:1. */
+.cp-search > .cp-button:focus-visible {
+  outline-offset: 0;
+}
+
 /* Hidden, not only clear, so an empty field has no clear button to tab to
  * or to hear. */
 .cp-search:has(> .cp-input:placeholder-shown) > .cp-button {

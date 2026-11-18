@@ -1317,7 +1317,8 @@ describe("css/system.css", () => {
     const el = build(
       '<div style="padding: 40px; inline-size: 20rem"><div class="cp-search"><input class="cp-input" type="search" placeholder="Search" value="x"><button class="cp-button" aria-label="Clear"></button></div></div>' +
         '<div style="padding: 40px; inline-size: 20rem"><div class="cp-input-wrap"><input class="cp-input" type="password"><button class="cp-button" aria-label="Show"></button></div></div>' +
-        '<div style="padding: 40px"><div class="cp-stepper"><button class="cp-button" aria-label="Fewer">-</button><input type="number" value="3"><button class="cp-button" aria-label="More">+</button></div></div>',
+        '<div style="padding: 40px"><div class="cp-stepper"><button class="cp-button" aria-label="Fewer">-</button><input type="number" value="3"><button class="cp-button" aria-label="More">+</button></div></div>' +
+        '<div style="padding: 40px; inline-size: 20rem"><div class="cp-code"><code>cpk_test-key</code><button class="cp-button cp-copy" type="button" aria-label="Copy">Copy</button></div></div>',
     );
     for (const b of el.querySelectorAll("button")) {
       b.style.transition = "none";
@@ -1326,6 +1327,10 @@ describe("css/system.css", () => {
       const reach = (44 - box.height) / 2 - 0.5;
       expect(
         document.elementFromPoint(mid, box.top - reach),
+        b.getAttribute("aria-label") ?? "",
+      ).toBe(b);
+      expect(
+        document.elementFromPoint(mid, box.bottom + reach),
         b.getAttribute("aria-label") ?? "",
       ).toBe(b);
     }
@@ -1586,6 +1591,46 @@ describe("css/system.css", () => {
       expect(getComputedStyle(el.querySelector(".cp-affix") as Element).outlineStyle).toBe("solid");
     }
   });
+
+  // WCAG 2.4.13: where a ring crosses its box's border, those pixels change
+  // from the border's colour to the ring's, under 3:1, so the control rings
+  // in the room inside the border.
+  for (const [what, markup, box] of [
+    [
+      "a search field's clear button",
+      '<div class="cp-search"><input class="cp-input" type="search" placeholder="Search" value="x"><button class="cp-button" type="button" aria-label="Clear"></button></div>',
+      ".cp-input",
+    ],
+  ] as const) {
+    it(`rings ${what} inside its box's border on every tier`, () => {
+      theme("light");
+      for (const tier of ["fine", "coarse"]) {
+        root.dataset["pointer"] = tier;
+        const el = build(`<div style="padding: 40px; inline-size: 20rem">${markup}</div>`);
+        const button = el.querySelector("button") as HTMLElement;
+        const frame = el.querySelector(box) as HTMLElement;
+        button.style.transition = "none";
+        button.focus({ focusVisible: true });
+        const ring = getComputedStyle(button);
+        expect([ring.outlineStyle, ring.outlineWidth], tier).toEqual(["solid", "2px"]);
+        const reach = Number.parseFloat(ring.outlineOffset) + Number.parseFloat(ring.outlineWidth);
+        expect(Number.parseFloat(ring.outlineOffset), tier).toBeGreaterThanOrEqual(0);
+        const b = button.getBoundingClientRect();
+        const f = frame.getBoundingClientRect();
+        const edge = getComputedStyle(frame);
+        const inside = {
+          top: f.top + Number.parseFloat(edge.borderTopWidth),
+          right: f.right - Number.parseFloat(edge.borderRightWidth),
+          bottom: f.bottom - Number.parseFloat(edge.borderBottomWidth),
+          left: f.left + Number.parseFloat(edge.borderLeftWidth),
+        };
+        expect(b.top - reach, tier).toBeGreaterThanOrEqual(inside.top - 0.5);
+        expect(b.right + reach, tier).toBeLessThanOrEqual(inside.right + 0.5);
+        expect(b.bottom + reach, tier).toBeLessThanOrEqual(inside.bottom + 0.5);
+        expect(b.left - reach, tier).toBeGreaterThanOrEqual(inside.left - 0.5);
+      }
+    });
+  }
 
   it("shows a search field's clear button only while it holds text, and draws its glass", () => {
     theme("light");
