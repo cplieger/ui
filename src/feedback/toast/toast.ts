@@ -8,7 +8,7 @@
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
-import { announce, installAnnouncer, type Politeness } from "../announce/announce.js";
+import { GAP_MS, announce, installAnnouncer, type Politeness } from "../announce/announce.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 
@@ -212,13 +212,10 @@ function spoken(o: ToastOptions): string {
   return o.body === undefined || o.body === "" ? o.title : sentences(o.title, o.body);
 }
 
-/** `announce()` writes 100ms after its last call at a politeness, and a
- *  second call within that time replaces the first: equal to its own pause,
- *  or a toast raised in the window is lost. */
-const ANNOUNCE_GAP_MS = 100;
 const unsaid = new Map<Politeness, { words: string; timer: ReturnType<typeof setTimeout> }>();
 
-/** Says `words`, with any toast's words the announcer has not yet written. */
+/** Says `words`, with any toast's words the announcer has not yet written:
+ *  a second `announce()` within its pause replaces the first. */
 function tell(words: string, politeness: Politeness): void {
   const before = unsaid.get(politeness);
   clearTimeout(before?.timer);
@@ -226,7 +223,7 @@ function tell(words: string, politeness: Politeness): void {
   announce(all, politeness);
   unsaid.set(politeness, {
     words: all,
-    timer: setTimeout(() => unsaid.delete(politeness), ANNOUNCE_GAP_MS),
+    timer: setTimeout(() => unsaid.delete(politeness), GAP_MS),
   });
 }
 

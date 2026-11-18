@@ -7,6 +7,8 @@
  * @module
  */
 
+import { reducedMotion } from "../../core/lifetime/lifetime.js";
+
 export interface LoaderOptions {
   /** Stops the moves and gives the loader back to the stylesheet's twirl. */
   readonly signal?: AbortSignal;
@@ -120,11 +122,13 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
   const timers = new Set<number>();
   const running = new Set<Animation>();
   const shapes = [...loader.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
-  // The stylesheet's turns already playing start the clock.
-  const begun = loader
-    .getAnimations({ subtree: true })
-    .flatMap((a) => (typeof a.startTime === "number" ? [a.startTime] : []));
-  let since = begun.length > 0 ? Math.min(...begun) : undefined;
+  // The stylesheet's turns already playing start the clock. A rendered
+  // loader with none, pending ones included, has played them out, so its
+  // 5 seconds are spent and it rests in the colour they left it in.
+  const sheet = loader.getAnimations({ subtree: true });
+  const begun = sheet.flatMap((a) => (typeof a.startTime === "number" ? [a.startTime] : []));
+  const spent = sheet.length === 0 && loader.offsetHeight > 0 && !reducedMotion();
+  let since = begun.length > 0 ? Math.min(...begun) : spent ? performance.now() - LIMIT : undefined;
   const later = (fn: () => void, ms: number): void => {
     const id = window.setTimeout(() => {
       timers.delete(id);
@@ -156,7 +160,7 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
 
   loader.setAttribute(RANDOM, "");
   shapes.forEach((shape, n) => {
-    let colour = (trio ? COLOURS[n] : pick(COLOURS)) ?? COLOURS[0] ?? "";
+    let colour = (trio || spent ? COLOURS[n] : pick(COLOURS)) ?? COLOURS[0] ?? "";
     paint(shape, colour, colour);
     const step = (): void => {
       if (!loader.isConnected) {

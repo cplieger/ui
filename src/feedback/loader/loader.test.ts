@@ -205,6 +205,44 @@ describe("enhanceLoader", () => {
     expect(last - from).toBeLessThan(5000);
   }, 12_000);
 
+  it.each([
+    ["a loader", single, [2]],
+    ["a trio", trio, [2, 3, 1]],
+  ])(
+    "makes no move on %s enhanced once the stylesheet's turns have ended, resting as they left it",
+    async (_, markup, harmonies) => {
+      // A pick past the first colour, so a shape repainted at rest would show.
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      const el = loader(markup);
+      await expect
+        .poll(() =>
+          el.getAnimations({ subtree: true }).some((a) => typeof a.startTime === "number"),
+        )
+        .toBe(true);
+      await new Promise((r) => setTimeout(r, 5500));
+      enhanceLoader(el);
+      const { first } = await seen(el, performance.now() + 5000);
+      expect(first).toBeNaN();
+      const rest = harmonies.map((n) => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = `var(--cp-harmony-${String(n)})`;
+        document.body.append(probe);
+        return getComputedStyle(probe).backgroundColor;
+      });
+      const shapes = [...el.children].map((shape) => {
+        const style = getComputedStyle(shape);
+        return [
+          style.rotate,
+          style.translate,
+          style.scale,
+          getComputedStyle(shape, "::before").backgroundColor,
+        ];
+      });
+      expect(shapes).toEqual(rest.map((colour) => ["none", "none", "none", colour]));
+    },
+    15_000,
+  );
+
   it("gives the loader back to the stylesheet when the signal aborts", async () => {
     const el = loader(single);
     const shape = el.firstElementChild as HTMLElement;

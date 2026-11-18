@@ -1122,6 +1122,29 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("describes the forms page's upload field by its error only while a refused file shows it", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/forms.html`);
+    await tab.getByRole("button", { name: "Add a file…" }).click();
+    const field = tab.locator("#up-file");
+    const described = () => field.evaluate((f) => f.getAttribute("aria-describedby"));
+    const rest = await described();
+    await field.setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("x"),
+    });
+    const refused = await described();
+    await field.setInputFiles({
+      name: "episode.srt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("x"),
+    });
+    const taken = await described();
+    await tab.close();
+    expect({ rest, refused, taken }).toEqual({ rest: null, refused: "up-file-error", taken: null });
+  }, 60_000);
+
   it("highlights a whole search word on the search page when a shorter word is its start", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/search.html`);
