@@ -95,6 +95,36 @@ describe("checkSource, classes", () => {
     expect(rules(text)).toEqual([]);
   });
 
+  // A regex's backslash never takes a line terminator, so a line end stops
+  // the regex: https://tc39.es/ecma262/#prod-RegularExpressionBackslashSequence
+  it.each([
+    ["a regex a backslash and LF stop", 'x = /a\\\nm.className = "app-a";'],
+    ["a regex a backslash and LS stop", 'x = /a\\\u2028m.className = "app-a";'],
+    ["a regex class a backslash and LF stop", 'x = /[a\\\n]m.className = "app-a";'],
+  ])("reads the write after %s", (_, text) => {
+    expect(rules(text)).toEqual([`class ${PATH}:2`]);
+  });
+
+  // A `!` after an operand on its line is TypeScript's non-null assertion,
+  // after which a `/` divides: https://github.com/microsoft/TypeScript/blob/v6.0.2/src/compiler/parser.ts
+  it.each([
+    ["a non-null name", 'const b = n! / 2; m.className = "app-a"; // x/y'],
+    ["a non-null call", 'const b = f()! / 2; m.className = "app-a"; // x/y'],
+    ["a non-null index", 'const b = a[i]! / n; m.className = "app-a"; // x/y'],
+    ["a non-null name with no space", 'const b = n!/2; m.className = "app-a"; // x/y'],
+    ["a prefix ! before a regex", 'const b = !/a/.test(s); m.className = "app-a";'],
+    ["a ++ before a name of", 'let of = 1; const b = ++of / 2; m.className = "app-a"; // x/y'],
+    ["a -- before a name of", 'let of = 1; const b = --of / 2; m.className = "app-a"; // x/y'],
+  ])("reads the write after %s and a division", (_, text) => {
+    expect(rules(text)).toEqual([`class ${PATH}:1`]);
+  });
+
+  it("reads a ! on the line after an operand as a prefix", () => {
+    expect(rules('x = a\n!/b/.test(s); m.className = "app-a"; // x/y')).toEqual([
+      `class ${PATH}:2`,
+    ]);
+  });
+
   it("reads the style write after a string a backslash and CRLF continue", () => {
     expect(rules('const s = "\\\r\n"; el.style.left = "1px";')).toEqual([`style ${PATH}:2`]);
   });
@@ -1742,6 +1772,41 @@ describe("checkSource, stylesheet imports", () => {
     expect(spelled(HTML, '<script type="module">import "./own.css";</script>')).toEqual([
       "css index.html:1",
     ]);
+  });
+});
+
+// HTML whitespace is tab, LF, FF, CR and space; an NBSP or another Unicode
+// space is part of a name or an unquoted value:
+// https://infra.spec.whatwg.org/#ascii-whitespace
+describe("checkSource, HTML whitespace", () => {
+  const rows: Row[] = [
+    [
+      "an unquoted class an NBSP runs through, on a page",
+      HTML,
+      "<main class=cp-stack\u00a0app-a>x</main>",
+      ["class index.html:1"],
+    ],
+    [
+      "an unquoted class an NBSP runs through, in a template",
+      PATH,
+      "const t = `<p class=cp-stack\u00a0app-a>`;",
+      [`class ${PATH}:1`],
+    ],
+    [
+      "an unquoted class an ideographic space runs through",
+      HTML,
+      "<main class=cp-stack\u3000app-a>x</main>",
+      ["class index.html:1"],
+    ],
+    ["an unquoted class an FF ends", HTML, "<main class=cp-stack\fcp-grid>x</main>", []],
+    ["a quoted class an FF splits", HTML, '<main class="cp-stack\fcp-grid">x</main>', []],
+    ["a tag name an NBSP runs through", HTML, '<main\u00a0class="app-a">x</main>', []],
+    ["an attribute name an NBSP runs through", HTML, '<p data-x\u00a0class="app-a">', []],
+    ["an attribute name an NBSP ends", HTML, '<p class\u00a0="app-a">', []],
+    ["a tag's text an NBSP starts", PATH, 'const a = "\u00a0class=app-a";', []],
+  ];
+  it.each(rows)("%s", (_, file, text, want) => {
+    expect(spelled(file, text)).toEqual(want);
   });
 });
 

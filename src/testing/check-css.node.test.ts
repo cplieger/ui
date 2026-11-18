@@ -183,6 +183,13 @@ describe("checkCSS", () => {
       ".a\uD800b { color: red } .hidden { color: red }",
       [".a\uFFFDb", ".hidden"],
     ],
+    // `<!--` is one CDO token, so the `--url(` after it is no name and the
+    // url opens: https://www.w3.org/TR/css-syntax-3/#CDO-token-diagram
+    [
+      "a CDO before a url holding a comment's start",
+      "<!--url(/*) {} .hidden{color:red} /* */",
+      ["<!--url(/*)", ".hidden"],
+    ],
   ];
   it.each(read)("reads the rules around %s", (_, css, want) => {
     expect(checkCSS(css).map((f) => f.where)).toEqual(want);
