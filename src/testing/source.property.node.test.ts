@@ -1,18 +1,18 @@
 import { join } from "node:path";
 
-import { type Token, parse } from "acorn";
 import fc from "fast-check";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { lex, lineOf, unescape } from "./source.js";
 import { literals } from "./test-helpers/literals.js";
 
-// acorn's parser follows ECMA-262's lexical grammar, so the tokens it reads
-// are the oracle for each token's kind, where it starts and ends, the line it
-// starts on, whether a line ends before it, and a string's value. Its bare
-// tokenizer guesses where only the grammar can tell (`(async function () {}/ a)`
-// reads a regex), so the tokens come from a parse:
-// https://tc39.es/ecma262/#sec-ecmascript-language-lexical-grammar
+// The TypeScript compiler's scanner is the oracle for each token's kind, where
+// it starts and ends, the line it starts on, whether a line ends before it,
+// and a string's value, on any text, broken text included. Only its parser
+// knows where a `/` opens a regular expression and a `}` continues a template,
+// so the scanner rescans where the parsed tree holds one:
+// https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/scanner.ts
 type Row = [
   kind: string,
   at: number,
@@ -22,61 +22,134 @@ type Row = [
   value?: string,
 ];
 
-// acorn's types leave out the value each token carries:
-// https://github.com/acornjs/acorn/blob/master/acorn/src/tokenize.js
-const valueOf = (t: Token): string => String((t as Token & { readonly value?: unknown }).value);
+const K = ts.SyntaxKind;
+const NAMES_OF = new Set<ts.SyntaxKind>([K.Identifier, K.PrivateIdentifier]);
+const TEMPLATES = new Set<ts.SyntaxKind>([
+  K.NoSubstitutionTemplateLiteral,
+  K.TemplateHead,
+  K.TemplateMiddle,
+  K.TemplateTail,
+]);
 
-const sourceType = (classic: boolean) => (classic ? "script" : "module");
+/** Where the parser rescans: each regular expression's `/` and each
+ *  template piece's `}`. */
+function rescans(file: ts.SourceFile) {
+  const regex = new Set<number>();
+  const template = new Set<number>();
+  const visit = (node: ts.Node): void => {
+    if (node.end > node.pos) {
+      const at = node.getStart(file);
+      if (node.kind === K.RegularExpressionLiteral) {
+        regex.add(at);
+      } else if (node.kind === K.TemplateMiddle || node.kind === K.TemplateTail) {
+        template.add(at);
+      }
+    }
+    node.forEachChild(visit);
+  };
+  visit(file);
+  return { regex, template };
+}
+
+interface Scanned {
+  readonly kind: ts.SyntaxKind;
+  readonly at: number;
+  readonly end: number;
+  readonly nl: boolean;
+  readonly value: string;
+}
+
+function scanned(src: string): { readonly file: ts.SourceFile; readonly tokens: Scanned[] } {
+  const file = ts.createSourceFile("t.ts", src, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const { regex, template } = rescans(file);
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, src);
+  const tokens: Scanned[] = [];
+  for (let kind = scanner.scan(); kind !== K.EndOfFileToken; kind = scanner.scan()) {
+    const at = scanner.getTokenStart();
+    if ((kind === K.SlashToken || kind === K.SlashEqualsToken) && regex.has(at)) {
+      kind = scanner.reScanSlashToken();
+    } else if (kind === K.CloseBraceToken && template.has(at)) {
+      kind = scanner.reScanTemplateToken(false);
+    } else if (kind === K.GreaterThanToken) {
+      // ECMA-262 takes the longest punctuator; the scanner leaves each `>`
+      // alone only for its type parser to close nested type arguments:
+      // https://tc39.es/ecma262/#sec-ecmascript-language-lexical-grammar
+      kind = scanner.reScanGreaterToken();
+    }
+    tokens.push({
+      kind,
+      at,
+      end: scanner.getTokenEnd(),
+      nl: scanner.hasPrecedingLineBreak(),
+      value: scanner.getTokenValue(),
+    });
+  }
+  return { file, tokens };
+}
+
+function kindOf(kind: ts.SyntaxKind): string {
+  if (NAMES_OF.has(kind) || (kind >= K.FirstKeyword && kind <= K.LastKeyword)) {
+    return "name";
+  }
+  if (TEMPLATES.has(kind)) {
+    return "template";
+  }
+  switch (kind) {
+    case K.StringLiteral:
+      return "string";
+    case K.NumericLiteral:
+    case K.BigIntLiteral:
+      return "number";
+    case K.RegularExpressionLiteral:
+      return "regex";
+    default:
+      return "punct";
+  }
+}
+
+/** The text a classic script reads, each HTML-like comment spelled as the
+ *  `//` comment it stands for, at the same length:
+ *  https://tc39.es/ecma262/#sec-html-like-comments */
+function classicText(src: string): string {
+  let text = src;
+  for (;;) {
+    const { tokens } = scanned(text);
+    let from = -1;
+    let length = 0;
+    for (const [k, t] of tokens.entries()) {
+      const open = text.slice(t.at, t.end + 3).indexOf("<!--");
+      if (kindOf(t.kind) === "punct" && open !== -1 && open < t.end - t.at) {
+        from = t.at + open;
+        length = 4;
+        break;
+      }
+      if (t.kind === K.MinusMinusToken && (t.nl || k === 0) && text[t.end] === ">") {
+        from = t.at;
+        length = 3;
+        break;
+      }
+    }
+    if (from === -1) {
+      return text;
+    }
+    text = `${text.slice(0, from)}//${" ".repeat(length - 2)}${text.slice(from + length)}`;
+  }
+}
 
 function theirs(src: string, classic: boolean): Row[] {
-  const tokens: Token[] = [];
-  parse(src, {
-    ecmaVersion: "latest",
-    sourceType: sourceType(classic),
-    locations: true,
-    allowHashBang: true,
-    onToken: tokens,
+  const { file, tokens } = scanned(classic ? classicText(src) : src);
+  return tokens.map((t): Row => {
+    const kind = kindOf(t.kind);
+    const line = file.getLineAndCharacterOfPosition(t.at).line + 1;
+    if (kind === "name") {
+      return [kind, t.at, t.value, line, t.nl];
+    }
+    const row: Row = [kind, t.at, t.end, line, t.nl];
+    if (t.kind === K.StringLiteral || t.kind === K.NoSubstitutionTemplateLiteral) {
+      row.push(t.value);
+    }
+    return row;
   });
-  if (tokens.at(-1)?.type.label === "eof") {
-    tokens.pop();
-  }
-  const out: Row[] = [];
-  let last = 1;
-  const push = (row: Row, endLine: number) => {
-    out.push(row);
-    last = endLine;
-  };
-  for (let k = 0; k < tokens.length; k++) {
-    const t = tokens[k];
-    if (t === undefined || t.loc === undefined || t.loc === null) {
-      continue;
-    }
-    const label = t.type.label;
-    const line = t.loc.start.line;
-    const nl = line > last;
-    const chunk = tokens[k + 1];
-    if ((label === "`" || label === "}") && chunk?.type.label === "template") {
-      const close = tokens[k + 2];
-      const whole = label === "`" && close?.type.label === "`";
-      const row: Row = ["template", t.start, close?.end ?? src.length, line, nl];
-      if (whole) {
-        row.push(valueOf(chunk));
-      }
-      push(row, close?.loc?.end.line ?? line);
-      k += 2;
-      continue;
-    }
-    const end = t.loc.end.line;
-    if (label === "name" || label === "privateId" || t.type.keyword !== undefined) {
-      push(["name", t.start, (label === "privateId" ? "#" : "") + valueOf(t), line, nl], end);
-    } else if (label === "string") {
-      push(["string", t.start, t.end, line, nl, valueOf(t)], end);
-    } else {
-      const kind = label === "num" ? "number" : label === "regexp" ? "regex" : "punct";
-      push([kind, t.start, t.end, line, nl], end);
-    }
-  }
-  return out;
 }
 
 function ours(src: string, classic: boolean): Row[] {
@@ -101,15 +174,6 @@ function ours(src: string, classic: boolean): Row[] {
 function compare(src: string, classic: boolean): void {
   expect(ours(src, classic), JSON.stringify(src)).toEqual(theirs(src, classic));
 }
-
-const parses = (src: string, classic: boolean): boolean => {
-  try {
-    parse(src, { ecmaVersion: "latest", sourceType: sourceType(classic) });
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 const LINE_ENDS = ["\n", "\r", "\r\n", "\u2028", "\u2029"];
 const SPACES = [
@@ -233,29 +297,44 @@ const chunk = fc
     { maxLength: 5 },
   )
   .map(joined);
+const REGEX_UNITS = ["a", " ", "\\/", "[/]", "[\\]/]", ".", "\\d", "x*", "(?:b)", "\\u2028"];
 const regex = fc
   .tuple(
     fc.constantFrom("a", "[/]", "\\/", ".", "(?:b)"),
-    fc.array(
-      fc.constantFrom("a", " ", "\\/", "[/]", "[\\]/]", ".", "\\d", "x*", "(?:b)", "\\u2028"),
-      {
-        maxLength: 3,
-      },
-    ),
+    fc.array(fc.constantFrom(...REGEX_UNITS), { maxLength: 3 }),
     fc.constantFrom("", "g", "gi", "u"),
   )
   .map(([first, rest, flags]) => `/${first}${joined(rest)}/${flags}`);
+// A regular expression a backslash and a line end stop, in its class or not.
+const brokenRegex = fc
+  .tuple(fc.constantFrom("", "["), fc.constantFrom(...REGEX_UNITS), lineEnd)
+  .map(([open, body, e]) => `/${open}${body}\\${e}`);
+const name = fc.constantFrom(...NAMES);
 const atom = fc.oneof(
-  fc.constantFrom(...NAMES),
+  name,
   fc.constantFrom(...NUMBERS),
   string,
   regex,
-  fc.constantFrom(...NAMES).map((n) => `${n}++`),
-  fc.constantFrom(...NAMES).map((n) => `${n}?.b`),
-  fc.constantFrom(...NAMES).map((n) => `${n}?.5 : 1`),
-  fc.constantFrom("function () {}", "async function () {}", "class {}", "a ? {k: 1} : {}"),
+  brokenRegex,
+  name.map((n) => `${n}++`),
+  name.map((n) => `++${n}`),
+  name.map((n) => `--${n}`),
+  name.map((n) => `${n}!`),
+  name.map((n) => `${n}[0]!`),
+  name.map((n) => `${n} as T`),
+  name.map((n) => `${n}?.b`),
+  name.map((n) => `${n}?.5 : 1`),
+  fc.constantFrom(
+    "f()!",
+    "f<T>()",
+    "((v: T) => v)",
+    "function () {}",
+    "async function () {}",
+    "class {}",
+    "a ? {k: 1} : {}",
+  ),
 );
-const OPERATORS = ["+", "-", "*", "/", "??", "===", ">>>", "<", "&&"];
+const OPERATORS = ["+", "-", "*", "/", "??", "===", ">>>", ">=", "<", "&&"];
 
 const { expr } = fc.letrec<{ expr: string }>((tie) => ({
   expr: fc.oneof(
@@ -283,6 +362,7 @@ interface Statement {
 }
 const statement = fc.oneof(
   fc.tuple(gap, expr).map(([g, e]): Statement => ({ text: `x =${g} ${e};` })),
+  fc.tuple(gap, expr).map(([g, e]): Statement => ({ text: `let v: T =${g} ${e};` })),
   fc.tuple(expr, regex).map(([e, r]): Statement => ({ text: `if (${e}) ${r}.test(a);` })),
   fc.tuple(gap, expr, regex).map(([g, e, r]): Statement => ({ text: `{${g}x = ${e};}${g}${r};` })),
   fc
@@ -339,32 +419,39 @@ const PROBES = [
   "x\u00a0= 1",
   "x = 1e+3",
   "x = {} / 2",
+  'x = /a\\\nm.className = "app-a";',
+  'x = /a\\\u2028m.className = "app-a";',
+  'x = /[a\\\nm.className = "app-a";',
+  'const b = n! / 2; m.className = "app-a"; // x/y',
+  'const b = f()! / 2; m.className = "app-a"; // x/y',
+  'const b = a[i]! / n; m.className = "app-a"; // x/y',
+  'let of = 1; const b = ++of / 2; m.className = "app-a"; // x/y',
+  "x = /a) + b\n",
+  "x = /a; \n",
+  "class A extends B / 2",
 ];
 
 const TABLES = literals(join(import.meta.dirname, "check-source.node.test.ts"));
 
-describe("lex against ECMA-262's lexical grammar", () => {
-  it.each(PROBES)("reads %j as the grammar does", (src) => {
+describe("lex against the TypeScript scanner", () => {
+  it.each(PROBES)("reads %j as the scanner does", (src) => {
     compare(src, false);
   });
 
-  it("reads every program of the hand tables as the grammar does", () => {
-    let read = 0;
+  it("reads every literal of the hand tables as the scanner does, in both goals", () => {
+    expect(TABLES.length).toBeGreaterThan(1000);
     for (const src of TABLES) {
       for (const classic of [false, true]) {
-        if (parses(src, classic)) {
-          compare(src, classic);
-          read++;
-        }
+        expect
+          .soft(ours(src, classic), JSON.stringify([src, classic]))
+          .toEqual(theirs(src, classic));
       }
     }
-    expect(read).toBeGreaterThan(500);
   });
 
-  it("reads generated programs as the grammar does", () => {
+  it("reads generated programs as the scanner does", () => {
     fc.assert(
       fc.property(program, ({ classic, src }) => {
-        fc.pre(parses(src, classic));
         compare(src, classic);
       }),
     );

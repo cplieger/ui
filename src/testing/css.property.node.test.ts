@@ -67,6 +67,10 @@ const UNITS = [
   "rl",
   "-",
   "--",
+  "<",
+  ">",
+  "<!--",
+  "-->",
   "#",
   "@",
   "5",
@@ -134,6 +138,9 @@ const PROBES = [
   '.a{content:"x\r\n} .hidden{color:red}',
   '.a{content:"\0"} .hidden{}',
   '@charset "utf-8\r; .hidden { color: red }',
+  "<!--url(/*) {} .hidden{color:red} /* */",
+  "a<!--url(/*) {} .hidden{color:red}",
+  "-->url(/*) {} .hidden{color:red}",
 ];
 
 const HERE = import.meta.dirname;

@@ -297,6 +297,25 @@ describe("checkDOM, icons and drawings", () => {
     ]);
   });
 
+  it("reads a srcset's URL up to ASCII whitespace and skips a candidate it cannot parse", () => {
+    const box = host(
+      [
+        '<img alt="" srcset="/g.png\u00a0/g.svg 1x">',
+        '<img alt="" srcset="/h.png\v.svg">',
+        '<img alt="" srcset="/i.svg\u00a01x">',
+        '<img alt="" srcset="/j.svg 1X">',
+        '<img alt="" srcset="/k.svg 1x 2x">',
+        '<img alt="" srcset="/l.svg 1x\u00a0">',
+      ].join(""),
+    );
+    const out = check(box);
+    expect(rules(out)).toEqual(["icon", "icon"]);
+    expect(out.map((f) => node(f.where))).toEqual([
+      box.querySelectorAll("img")[0],
+      box.querySelectorAll("img")[1],
+    ]);
+  });
+
   it("passes SVG image sources inside the app's mark", () => {
     const box = host(
       '<span class="cp-mark"><picture><source type="image/svg+xml" srcset="/logo"><img alt="" src="/logo.png" srcset="/logo.svg 2x"></picture></span>',

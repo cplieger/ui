@@ -1804,6 +1804,19 @@ describe("checkSource, HTML whitespace", () => {
     ["an attribute name an NBSP runs through", HTML, '<p data-x\u00a0class="app-a">', []],
     ["an attribute name an NBSP ends", HTML, '<p class\u00a0="app-a">', []],
     ["a tag's text an NBSP starts", PATH, 'const a = "\u00a0class=app-a";', []],
+    ["a tag's text whose attribute name an NBSP ends", PATH, 'const a = "class\u00a0=app-a";', []],
+    [
+      "a script whose type an NBSP starts, which is no script",
+      HTML,
+      '<script type="\u00a0module">n.className = "app-a";</script>',
+      [],
+    ],
+    [
+      "a script whose type an FF starts",
+      HTML,
+      '<script type="\fmodule">n.className = "app-a";</script>',
+      ["class index.html:1"],
+    ],
   ];
   it.each(rows)("%s", (_, file, text, want) => {
     expect(spelled(file, text)).toEqual(want);

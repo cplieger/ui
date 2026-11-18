@@ -1812,7 +1812,7 @@ function rawEnd(body: string, name: string, k: number, to: number): number {
  *  and attribute names are lower-cased. When `inTag` is set the text starts
  *  inside a tag with no name. A value quoted by `\"` or `\'` is read too,
  *  for markup in a string literal. */
-function tags(body: string, from: number, to: number, inTag: boolean): Tag[] {
+export function tags(body: string, from: number, to: number, inTag: boolean): Tag[] {
   const out: Tag[] = [];
   let tag: Tag | undefined = inTag ? { name: "", at: from, attributes: [] } : undefined;
   let k = from;
