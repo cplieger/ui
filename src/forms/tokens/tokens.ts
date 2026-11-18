@@ -1,13 +1,9 @@
 /**
  * tokens.ts — `enhanceTokens()` makes a `.cp-tokens` field hold chosen
- * values as chips, such as search terms, languages or tags. Enter or a comma
- * adds the typed words, or with suggestions the list narrows as you type and
- * a press or Enter takes an option. Left or Backspace from the field reaches
- * the chips, where Left and Right move and Backspace or Delete removes one.
- * A value already there shakes instead of doubling and is said, and past
- * `max` the field says so and takes no more; the words it refused stay in
- * the field, and each change is said once. `createTokenLimit()` gives
- * several fields one limit of distinct values.
+ * values as chips (search terms, languages, tags), taken from Enter, a comma,
+ * a paste, a drop or a suggestion. Words it refuses stay in the field, each
+ * change is said once, and arrows and Backspace reach the chips.
+ * `createTokenLimit()` gives several fields one limit of distinct values.
  * @module
  */
 
