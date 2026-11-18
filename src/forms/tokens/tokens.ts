@@ -6,8 +6,8 @@
  * the chips, where Left and Right move and Backspace or Delete removes one.
  * A value already there shakes instead of doubling and is said, and past
  * `max` the field says so and takes no more; the words it refused stay in
- * the field. `createTokenLimit()` gives several fields one
- * limit of distinct values.
+ * the field, and each change is said once. `createTokenLimit()` gives
+ * several fields one limit of distinct values.
  * @module
  */
 
@@ -125,6 +125,7 @@ const NEW = "data-cp-new";
 let seq = 0;
 
 const commas = (text: string): number => text.split(",").length - 1;
+const LINES = /\r\n?|\n/g;
 
 /** An option's value: its `data-value`, else its text before any element. */
 function valueOf(option: HTMLElement): string {
@@ -191,6 +192,37 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     touched(box);
     options.onChange?.(values());
   };
+  let heard: { parts: string[]; limits: string[] } | undefined;
+  /** Says `message` now, or with the rest of the change `once` runs, a
+   *  limit's words after the parts'. */
+  const say = (message: string, limit = false): void => {
+    if (heard === undefined) {
+      announce(message);
+      return;
+    }
+    const list = limit ? heard.limits : heard.parts;
+    if (!list.includes(message)) {
+      list.push(message);
+    }
+  };
+  /** Runs `change` and says its words in one message, since `announce`
+   *  replaces a message said within its pause: a batch would be heard as
+   *  its last part only. */
+  const once = <T>(change: () => T): T => {
+    if (heard !== undefined) {
+      return change();
+    }
+    heard = { parts: [], limits: [] };
+    try {
+      return change();
+    } finally {
+      const all = [...heard.parts, ...heard.limits];
+      heard = undefined;
+      if (all.length > 0) {
+        announce(all.join("; "));
+      }
+    }
+  };
 
   let note = options.note;
   const made = note === undefined;
@@ -226,7 +258,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       note.hidden = said === "";
     }
     if (!quiet && ((f && !wasFull) || (limited && !wasLimited))) {
-      announce(said);
+      say(said, true);
     }
     wasFull = f;
     wasLimited = limited;
@@ -276,7 +308,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     dress(chip);
     return chip;
   };
-  const add = (raw: string): boolean => {
+  const attempt = (raw: string): boolean => {
     const v = raw.trim();
     if (v === "") {
       return false;
@@ -287,33 +319,33 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       // Read layout so the shake restarts.
       same.getBoundingClientRect();
       same.setAttribute(AGAIN, "");
-      announce(words.already(same.dataset["value"] ?? v));
+      say(words.already(same.dataset["value"] ?? v));
       return false;
     }
     if (!room(v)) {
       if (note !== undefined && note.textContent !== "") {
-        announce(note.textContent);
+        say(note.textContent, true);
       }
       return false;
     }
     input.before(make(v));
-    announce(words.added(v));
+    say(words.added(v));
     changed();
     tell();
     return true;
   };
-  /** Adds each comma-separated part of `text`, the last only when `whole`,
-   *  and gives back what the field keeps: the parts `add` refused, so no
-   *  typed words are lost, then the last part as typed. */
-  const take = (text: string, whole: boolean): string => {
-    const parts = text.split(",");
-    const rest = whole ? "" : (parts.pop() ?? "");
-    const kept = parts.map((p) => p.trim()).filter((p) => p !== "" && !add(p));
-    if (kept.length === 0) {
-      return rest;
-    }
-    return [...kept, rest.trimStart()].filter((p) => p !== "").join(", ");
-  };
+  const add = (raw: string): boolean => once(() => attempt(raw));
+  /** Every way text becomes chips ends here. Adds each comma-separated part
+   *  of `text`, the last only when `whole`, and gives back what the field
+   *  keeps: the parts refused, each followed by a comma so the next word
+   *  starts a part of its own, then the last part as typed. */
+  const commit = (text: string, whole: boolean): string =>
+    once(() => {
+      const parts = text.split(",");
+      const rest = whole ? "" : (parts.pop() ?? "");
+      const kept = parts.map((p) => p.trim()).filter((p) => p !== "" && !attempt(p));
+      return kept.length === 0 ? rest : [...kept, rest.trimStart()].join(", ");
+    });
   const drop = (chip: HTMLElement, next: HTMLElement): void => {
     const v = chip.dataset["value"] ?? "";
     chip.setAttribute(LEAVING, "");
@@ -323,8 +355,10 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       chip.remove();
     };
     void Promise.all(chip.getAnimations({ subtree: true }).map((a) => a.finished)).then(gone, gone);
-    announce(words.removed(v));
-    changed();
+    once(() => {
+      say(words.removed(v));
+      changed();
+    });
     tell();
   };
   const buttonOf = (chip: HTMLElement | undefined): HTMLElement | undefined =>
@@ -440,15 +474,37 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         // Enter adds; it never submits the form around the field.
         e.preventDefault();
         if (allowNew) {
-          input.value = take(input.value, true);
+          input.value = commit(input.value, true);
         }
       }
     },
     listen,
   );
   if (allowNew) {
-    // Only a comma the edit itself brings in splits the field, so editing
-    // a part it kept never adds that part half typed.
+    // A text input strips a paste's line breaks, gluing its lines together
+    // (https://html.spec.whatwg.org/multipage/input.html#text-(type=text)-state-and-search-state-(type=search),
+    // value sanitization), so a paste of lines goes in with each break a
+    // comma; any other paste stays the engine's, with its undo step.
+    input.addEventListener(
+      "paste",
+      (e) => {
+        const text = e.clipboardData?.getData("text/plain") ?? "";
+        if (e.defaultPrevented || !/[\r\n]/.test(text) || input.readOnly) {
+          return;
+        }
+        e.preventDefault();
+        const end = input.value.length;
+        const at = [input.selectionStart ?? end, input.selectionEnd ?? end] as const;
+        input.setRangeText(text.replace(LINES, ","), ...at, "end");
+        input.dispatchEvent(
+          new InputEvent("input", { inputType: "insertFromPaste", data: text, bubbles: true }),
+        );
+      },
+      listen,
+    );
+    // Pasted or dropped text splits whatever its comma count; a caret edit
+    // splits only on a comma it brings in, so editing a kept part never
+    // adds that part half typed.
     let before = 0;
     input.addEventListener(
       "beforeinput",
@@ -459,9 +515,10 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     );
     input.addEventListener(
       "input",
-      () => {
-        if (commas(input.value) > before) {
-          input.value = take(input.value, false);
+      (e) => {
+        const pasted = e instanceof InputEvent && e.inputType.startsWith("insertFrom");
+        if (pasted || commas(input.value) > before) {
+          input.value = commit(input.value, false);
         }
       },
       { ...listen, capture: true },
