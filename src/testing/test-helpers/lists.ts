@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { pieces, preprocess } from "../css.js";
+import { pieces, read } from "../css.js";
 import { scan } from "../source.js";
 import { sources } from "./gate.js";
 
@@ -11,9 +11,9 @@ export interface Source {
   readonly text: string;
 }
 
-/** `css`, preprocessed, with each comment a space and each string `""`. */
+/** `css` as `read` gives it, with each comment a space and each string `""`. */
 const bare = (raw: string): string => {
-  const css = preprocess(raw);
+  const css = read(raw);
   return pieces(css)
     .map((p) => (p.kind === "comment" ? " " : p.kind === "string" ? '""' : css.slice(p.from, p.to)))
     .join("");
@@ -26,7 +26,7 @@ const sorted = (names: Iterable<string>): string[] => [...new Set(names)].sort()
 export function systemClasses(css: string): string[] {
   const names: string[] = [];
   for (const m of bare(css).matchAll(/([^{};]*)\{/g)) {
-    const prelude = (m[1] ?? "").trim();
+    const prelude = (m[1] ?? "").replace(/^[\t\n ]+|[\t\n ]+$/g, "");
     if (prelude.startsWith("@")) {
       continue;
     }
@@ -63,11 +63,11 @@ export function styleProperties(sources: readonly Source[], css: string): string
   }
   const sheet = bare(css);
   const declared = new Set(
-    [...sheet.matchAll(/(?:^|[{;\s])(--[\w-]+)\s*:|@property\s+(--[\w-]+)/g)].map(
+    [...sheet.matchAll(/(?:^|[{;\t\n ])(--[\w-]+)[\t\n ]*:|@property[\t\n ]+(--[\w-]+)/g)].map(
       (m) => m[1] ?? m[2] ?? "",
     ),
   );
-  for (const m of sheet.matchAll(/var\(\s*(--[\w-]+)/g)) {
+  for (const m of sheet.matchAll(/var\([\t\n ]*(--[\w-]+)/g)) {
     const name = m[1] ?? "";
     if (!declared.has(name)) {
       names.push(name);
@@ -79,8 +79,8 @@ export function styleProperties(sources: readonly Source[], css: string): string
 /** Every `--cp-*-h` and `--cp-*-c` the `:root` rule of `seeds` declares,
  *  the tone pair left out, in declaration order. */
 export function seedProperties(seeds: string): string[] {
-  const root = /(?:^|\})\s*:root\s*\{([^}]*)\}/.exec(bare(seeds))?.[1] ?? "";
-  return [...root.matchAll(/(--cp-[\w-]+-[hc])\s*:/g)]
+  const root = /(?:^|\})[\t\n ]*:root[\t\n ]*\{([^}]*)\}/.exec(bare(seeds))?.[1] ?? "";
+  return [...root.matchAll(/(--cp-[\w-]+-[hc])[\t\n ]*:/g)]
     .map((m) => m[1] ?? "")
     .filter((name) => name !== "--cp-tone-h" && name !== "--cp-tone-c");
 }

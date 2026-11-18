@@ -81,6 +81,16 @@ interface Template {
   depth: number;
 }
 
+/** An open bracket or template hole. */
+interface Ctx {
+  readonly kind: "(" | "[" | "block" | "object" | "body" | "hole";
+  /** A `(` heading an if, while, for or with, or the body of a function or
+   *  class expression. */
+  readonly flag: boolean;
+  /** Its `?`s whose `:` is still to come. */
+  q: number;
+}
+
 const PUNCTUATORS = [
   ">>>=",
   "...",
@@ -134,6 +144,7 @@ const BEFORE_EXPRESSION = new Set([
   "instanceof",
 ]);
 const CONTROL = new Set(["if", "while", "for", "with", "switch"]);
+const STATEMENT_WORDS = new Set(["else", "do", "try", "finally"]);
 const OPERATOR_WORDS = new Set([
   ...BEFORE_EXPRESSION,
   ...CONTROL,
@@ -152,14 +163,20 @@ const OPERATOR_WORDS = new Set([
   "catch",
   "finally",
 ]);
-const LINE_BREAK = /[\n\r\u2028\u2029]/;
-const IDENT_START = /[A-Za-z_$#\u0080-\uffff]/;
-const IDENT_PART = /[\w$\u0080-\uffff]/;
+// The one line terminator of strings, comments, continuations and line
+// counts, CRLF being one: https://tc39.es/ecma262/#sec-line-terminators
+const LINE_END = /\r\n|[\n\r\u2028\u2029]/;
+const LINE_ENDS = new RegExp(LINE_END.source, "g");
+// https://tc39.es/ecma262/#sec-names-and-keywords
+const IDENT_START = /[\p{ID_Start}$_#]/u;
+const IDENT_PART = /[\p{ID_Continue}$\u200c\u200d]/u;
 // https://tc39.es/ecma262/#prod-IdentifierName: a name's `\u` escapes
 // spell its code points.
 const IDENT_ESCAPE = /\\u(?:\{([\da-fA-F]+)\}|([\da-fA-F]{4}))/y;
 const IDENT_ESCAPES = new RegExp(IDENT_ESCAPE.source, "g");
-const NUMBER = /(?:\d\w*(?:\.\d*)?|\.\d\w*)(?:[eE][+-]?\d+)?/y;
+// https://tc39.es/ecma262/#sec-literals-numeric-literals
+const NUMBER =
+  /0[xX][\da-fA-F_]*n?|0[bBoO][\d_]*n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?[\d_]*)?n?/y;
 const OPENS = new Set(["(", "[", "{"]);
 const CLOSES: ReadonlyMap<string, string> = new Map([
   [")", "("],
@@ -182,7 +199,14 @@ export function lex(text: string, classic: boolean): Lexed {
   const open: Template[] = [];
   // Whether each open `(` heads an if, while, for or with, after whose `)` a
   // `/` opens a regular expression.
-  const parens: boolean[] = [];
+  // Each open bracket and template hole. After a block's `}` a `/` opens a
+  // regular expression, after an object's or an expression body's it divides.
+  const ctx: Ctx[] = [{ kind: "block", flag: false, q: 0 }];
+  // Each `function` or `class` whose body's `{` is still to come, with the
+  // depth of `ctx` it was read at.
+  const bodies: { readonly depth: number; readonly expr: boolean }[] = [];
+  // Whether the last `:` closed a `?`.
+  let ternary = false;
   let nl = false;
   let regex = true;
   const push = (token: Omit<Token, "nl">): void => {
@@ -191,20 +215,70 @@ export function lex(text: string, classic: boolean): Lexed {
   };
   const lineEnd = (k: number): number => {
     let j = k;
-    while (j < text.length && !LINE_BREAK.test(text[j] ?? "")) {
+    while (j < text.length && !LINE_END.test(text[j] ?? "")) {
       j++;
     }
     return j;
   };
+  // A backslash and the unit it escapes, a CRLF it continues over being one.
+  const escaped = (k: number): number => (text.startsWith("\r\n", k + 1) ? 3 : 2);
   const escapeAt = (k: number): number => {
     IDENT_ESCAPE.lastIndex = k;
     return IDENT_ESCAPE.test(text) ? IDENT_ESCAPE.lastIndex - k : 0;
+  };
+  const unit = (k: number): string => String.fromCodePoint(text.codePointAt(k) ?? 0);
+  const inBlock = (): boolean => {
+    const top = ctx.at(-1)?.kind;
+    return top === "block" || top === "body";
+  };
+  // Whether a statement may start after `prev`, so a `{` there opens a
+  // block; else it opens an object. Where only the grammar can tell, as
+  // acorn's tokenizer guesses: https://github.com/acornjs/acorn/blob/master/acorn/src/tokencontext.js
+  const blockAfter = (prev: Token | undefined, br: boolean): boolean => {
+    if (prev === undefined) {
+      return true;
+    }
+    if (prev.kind === "punct") {
+      return (
+        [";", ")", "}", "=>"].includes(prev.text) ||
+        (prev.text === "{" && inBlock()) ||
+        (prev.text === ":" && !ternary && inBlock())
+      );
+    }
+    return (
+      prev.kind === "name" && (STATEMENT_WORDS.has(prev.text) || (prev.text === "return" && br))
+    );
+  };
+  // Whether a `function` or `class` after `prev` is an expression, whose
+  // body's `}` a `/` divides after.
+  const expressionAfter = (prev: Token | undefined, br: boolean): boolean => {
+    switch (prev?.kind) {
+      case undefined:
+      case "number":
+      case "string":
+      case "regex":
+        return false;
+      case "template":
+        return prev.part === "head" || prev.part === "middle";
+      case "punct":
+        return (
+          ![";", "}", ")", "]", "++", "--"].includes(prev.text) &&
+          !((prev.text === "{" || (prev.text === ":" && !ternary)) && inBlock())
+        );
+      case "name":
+        if (prev.text === "async") {
+          return expressionAfter(tokens.at(-2), prev.nl);
+        }
+        return prev.text === "return"
+          ? !br
+          : !STATEMENT_WORDS.has(prev.text) && BEFORE_EXPRESSION.has(prev.text);
+    }
   };
   // `start` is the backtick, or the `}` that ends `t`'s current `${…}`.
   const template = (start: number, t?: Template): number => {
     let k = start + 1;
     while (k < text.length && text[k] !== "`" && !(text[k] === "$" && text[k + 1] === "{")) {
-      k += text[k] === "\\" ? 2 : 1;
+      k += text[k] === "\\" ? escaped(k) : 1;
     }
     const closes = text[k] !== "$";
     const stop = Math.min(closes ? k + 1 : k + 2, text.length);
@@ -234,15 +308,31 @@ export function lex(text: string, classic: boolean): Lexed {
       current.first = tokens.length;
       current.depth = 0;
       open.push(current);
+      ctx.push({ kind: "hole", flag: false, q: 0 });
     }
     regex = !closes;
     return stop;
   };
   let i = 0;
+  // https://tc39.es/ecma262/#sec-hashbang
+  if (text.startsWith("#!")) {
+    i = lineEnd(0);
+  }
+  const close = (kinds: readonly Ctx["kind"][]): Ctx | undefined => {
+    const at = ctx.findLastIndex((x) => kinds.includes(x.kind));
+    const top = at > 0 ? ctx[at] : undefined;
+    if (top !== undefined) {
+      ctx.length = at;
+    }
+    while ((bodies.at(-1)?.depth ?? 0) > ctx.length) {
+      bodies.pop();
+    }
+    return top;
+  };
   while (i < text.length) {
     const c = text[i] ?? "";
     const next = text[i + 1] ?? "";
-    if (LINE_BREAK.test(c)) {
+    if (LINE_END.test(c)) {
       nl = true;
       i++;
       continue;
@@ -256,9 +346,9 @@ export function lex(text: string, classic: boolean): Lexed {
       continue;
     }
     if (c === "/" && next === "*") {
-      const close = text.indexOf("*/", i + 2);
-      const stop = close === -1 ? text.length : close + 2;
-      if (LINE_BREAK.test(text.slice(i, stop))) {
+      const shut = text.indexOf("*/", i + 2);
+      const stop = shut === -1 ? text.length : shut + 2;
+      if (LINE_END.test(text.slice(i, stop))) {
         nl = true;
       }
       i = stop;
@@ -270,10 +360,12 @@ export function lex(text: string, classic: boolean): Lexed {
       i = lineEnd(i);
       continue;
     }
+    // https://tc39.es/ecma262/#sec-literals-string-literals: only a raw LF
+    // or CR ends a string early; LS and PS are its text.
     if (c === '"' || c === "'") {
       let k = i + 1;
-      while (k < text.length && text[k] !== c && !LINE_BREAK.test(text[k] ?? "")) {
-        k += text[k] === "\\" ? 2 : 1;
+      while (k < text.length && text[k] !== c && text[k] !== "\n" && text[k] !== "\r") {
+        k += text[k] === "\\" ? escaped(k) : 1;
       }
       const stop = Math.min(text[k] === c ? k + 1 : k, text.length);
       literals.set(tokens.length, {
@@ -294,13 +386,14 @@ export function lex(text: string, classic: boolean): Lexed {
     const t = open.at(-1);
     if (c === "}" && t?.depth === 0) {
       open.pop();
+      close(["hole"]);
       i = template(i, t);
       continue;
     }
     if (c === "/" && regex) {
       let k = i + 1;
       let inClass = false;
-      while (k < text.length && !LINE_BREAK.test(text[k] ?? "") && (inClass || text[k] !== "/")) {
+      while (k < text.length && !LINE_END.test(text[k] ?? "") && (inClass || text[k] !== "/")) {
         if (text[k] === "\\") {
           k++;
         } else if (text[k] === "[") {
@@ -319,11 +412,11 @@ export function lex(text: string, classic: boolean): Lexed {
       i = k;
       continue;
     }
-    if (IDENT_START.test(c) || escapeAt(i) > 0) {
-      let k = i + (escapeAt(i) || 1);
+    if (IDENT_START.test(unit(i)) || escapeAt(i) > 0) {
+      let k = i + (escapeAt(i) || unit(i).length);
       for (;;) {
-        const step = IDENT_PART.test(text[k] ?? "") ? 1 : escapeAt(k);
-        if (step === 0) {
+        const step = IDENT_PART.test(unit(k)) ? unit(k).length : escapeAt(k);
+        if (k >= text.length || step === 0) {
           break;
         }
         k += step;
@@ -332,7 +425,12 @@ export function lex(text: string, classic: boolean): Lexed {
         const code = parseInt(braced ?? u4 ?? "", 16);
         return code <= 0x10ffff ? String.fromCodePoint(code) : "";
       });
-      regex = !isDot(tokens.at(-1)) && BEFORE_EXPRESSION.has(word);
+      const prev = tokens.at(-1);
+      if (!isDot(prev) && (word === "function" || word === "class")) {
+        bodies.push({ depth: ctx.length, expr: expressionAfter(prev, nl) });
+      }
+      // `of` starts an expression only after the operand it follows.
+      regex = !isDot(prev) && (word === "of" ? !regex : BEFORE_EXPRESSION.has(word));
       push({ kind: "name", text: word, at: i });
       i = k;
       continue;
@@ -351,17 +449,45 @@ export function lex(text: string, classic: boolean): Lexed {
       p = "?";
     }
     const prev = tokens.at(-1);
-    if (p === "(") {
-      parens.push(
+    const top = ctx.at(-1);
+    if (p === "(" || p === "[") {
+      const control =
+        p === "(" &&
         prev?.kind === "name" &&
-          ((CONTROL.has(prev.text) && !isDot(tokens.at(-2))) ||
-            (prev.text === "await" && isWord(tokens.at(-2), "for"))),
+        ((CONTROL.has(prev.text) && !isDot(tokens.at(-2))) ||
+          (prev.text === "await" && isWord(tokens.at(-2), "for")));
+      ctx.push({ kind: p, flag: control, q: 0 });
+    } else if (p === "{") {
+      const body = bodies.at(-1)?.depth === ctx.length ? bodies.pop() : undefined;
+      ctx.push(
+        body !== undefined
+          ? { kind: "body", flag: body.expr, q: 0 }
+          : { kind: blockAfter(prev, nl) ? "block" : "object", flag: false, q: 0 },
       );
+    } else if ((p === ";" || p === ",") && bodies.at(-1)?.depth === ctx.length) {
+      bodies.pop();
+    } else if (p === "?" && top !== undefined) {
+      top.q++;
+    } else if (p === ":") {
+      ternary = (top?.q ?? 0) > 0;
+      if (top !== undefined && ternary) {
+        top.q--;
+      }
     }
     if (t !== undefined && (p === "{" || p === "}")) {
       t.depth += p === "{" ? 1 : -1;
     }
-    regex = p === ")" ? parens.pop() === true : p !== "]" && p !== "++" && p !== "--";
+    if (p === ")") {
+      regex = close(["("])?.flag === true;
+    } else if (p === "]") {
+      close(["["]);
+      regex = false;
+    } else if (p === "}") {
+      const b = close(["block", "object", "body"]);
+      regex = b === undefined || b.kind === "block" || (b.kind === "body" && !b.flag);
+    } else {
+      regex = p !== "++" && p !== "--";
+    }
     push({ kind: "punct", text: p, at: i });
     i += p.length;
   }
@@ -515,18 +641,26 @@ function replaced(
   return { text: out, origin };
 }
 
-/** A string literal's value: https://tc39.es/ecma262/#sec-literals-string-literals */
+/** A string or template literal's value; a raw CR or CRLF, which only a
+ *  template holds, reads as LF.
+ *  https://tc39.es/ecma262/#sec-literals-string-literals
+ *  https://tc39.es/ecma262/#sec-static-semantics-tv */
 function unescaped(body: string): Mapped {
   return replaced(
     body,
-    /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\r\n|[\s\S]))/g,
+    new RegExp(
+      String.raw`\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(${LINE_END.source}|[\s\S]))|\r\n?`,
+      "g",
+    ),
     ([, braced, u4, x2, c]) => {
       const code = parseInt(braced ?? u4 ?? x2 ?? "", 16);
       if (!Number.isNaN(code)) {
         return code <= 0x10ffff ? String.fromCodePoint(code) : "";
       }
-      const char = c ?? "";
-      return ESCAPES.get(char) ?? (LINE_BREAK.test(char) ? "" : char);
+      if (c === undefined) {
+        return "\n";
+      }
+      return ESCAPES.get(c) ?? (LINE_END.test(c) ? "" : c);
     },
   );
 }
@@ -2301,9 +2435,7 @@ function specifiers(u: Unit): number[] {
  *  https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream
  *  https://tc39.es/ecma262/#sec-line-terminators */
 export function lineOf(src: string, markup: boolean): (at: number) => number {
-  const breaks = [...src.matchAll(markup ? /\r\n?|\n/g : /\r\n?|[\n\u2028\u2029]/g)].map(
-    (m) => m.index,
-  );
+  const breaks = [...src.matchAll(markup ? /\r\n?|\n/g : LINE_ENDS)].map((m) => m.index);
   return (at) => {
     let lo = 0;
     let hi = breaks.length;

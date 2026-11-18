@@ -1,15 +1,18 @@
 import { join } from "node:path";
 
-import { type Token, parse, tokenizer } from "acorn";
+import { type Token, parse } from "acorn";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { lex, lineOf, unescape } from "./source.js";
 import { literals } from "./test-helpers/literals.js";
 
-// acorn's tokenizer follows ECMA-262's lexical grammar, so it is the oracle for
-// each token's kind, where it starts and ends, the line it starts on, whether a
-// line ends before it, and a string's value: https://tc39.es/ecma262/#sec-ecmascript-language-lexical-grammar
+// acorn's parser follows ECMA-262's lexical grammar, so the tokens it reads
+// are the oracle for each token's kind, where it starts and ends, the line it
+// starts on, whether a line ends before it, and a string's value. Its bare
+// tokenizer guesses where only the grammar can tell (`(async function () {}/ a)`
+// reads a regex), so the tokens come from a parse:
+// https://tc39.es/ecma262/#sec-ecmascript-language-lexical-grammar
 type Row = [
   kind: string,
   at: number,
@@ -26,9 +29,17 @@ const valueOf = (t: Token): string => String((t as Token & { readonly value?: un
 const sourceType = (classic: boolean) => (classic ? "script" : "module");
 
 function theirs(src: string, classic: boolean): Row[] {
-  const tokens = [
-    ...tokenizer(src, { ecmaVersion: "latest", sourceType: sourceType(classic), locations: true }),
-  ];
+  const tokens: Token[] = [];
+  parse(src, {
+    ecmaVersion: "latest",
+    sourceType: sourceType(classic),
+    locations: true,
+    allowHashBang: true,
+    onToken: tokens,
+  });
+  if (tokens.at(-1)?.type.label === "eof") {
+    tokens.pop();
+  }
   const out: Row[] = [];
   let last = 1;
   const push = (row: Row, endLine: number) => {
@@ -145,7 +156,6 @@ const NAMES = [
   "this",
   "null",
   "of",
-  "#p",
 ];
 const NUMBERS = [
   "0",
@@ -243,6 +253,7 @@ const atom = fc.oneof(
   fc.constantFrom(...NAMES).map((n) => `${n}++`),
   fc.constantFrom(...NAMES).map((n) => `${n}?.b`),
   fc.constantFrom(...NAMES).map((n) => `${n}?.5 : 1`),
+  fc.constantFrom("function () {}", "async function () {}", "class {}", "a ? {k: 1} : {}"),
 );
 const OPERATORS = ["+", "-", "*", "/", "??", "===", ">>>", "<", "&&"];
 
@@ -274,6 +285,12 @@ const statement = fc.oneof(
   fc.tuple(gap, expr).map(([g, e]): Statement => ({ text: `x =${g} ${e};` })),
   fc.tuple(expr, regex).map(([e, r]): Statement => ({ text: `if (${e}) ${r}.test(a);` })),
   fc.tuple(gap, expr, regex).map(([g, e, r]): Statement => ({ text: `{${g}x = ${e};}${g}${r};` })),
+  fc
+    .tuple(fc.constantFrom("function f() {}", "class A {}", "l: {}"), gap, regex)
+    .map(([d, g, r]): Statement => ({ text: `${d}${g}${r};` })),
+  fc
+    .tuple(gap, expr)
+    .map(([g, e]): Statement => ({ text: `class P { #p = 1; m() { x = this.#p${g} / ${e}; } }` })),
   lineEnd.map((e): Statement => ({ text: `<!-- c${e}`, classic: true })),
   lineEnd.map((e): Statement => ({ text: `${e}--> c${e}`, classic: true })),
 );
@@ -347,6 +364,7 @@ describe("lex against ECMA-262's lexical grammar", () => {
   it("reads generated programs as the grammar does", () => {
     fc.assert(
       fc.property(program, ({ classic, src }) => {
+        fc.pre(parses(src, classic));
         compare(src, classic);
       }),
     );

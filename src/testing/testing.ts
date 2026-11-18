@@ -7,7 +7,7 @@
  * @module
  */
 
-import { pieces, preprocess } from "./css.js";
+import { pieces, read } from "./css.js";
 import { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
 import { isOwnDrawing } from "./drawings.js";
 import { isOwnSheet } from "./sheets.js";
@@ -144,14 +144,14 @@ function candidates(srcset: string): string[] {
  *  https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point */
 function imageFile(value: string, base: string): string | undefined {
   const m =
-    /^url\(\s*(?:"((?:[^"\\\n]|\\[\s\S])*)"|'((?:[^'\\\n]|\\[\s\S])*)'|((?:[^"'()\\\s]|\\[\s\S])*))\s*\)$/i.exec(
-      value.trim(),
+    /^url\([\t\n ]*(?:"((?:[^"\\\n]|\\[\s\S])*)"|'((?:[^'\\\n]|\\[\s\S])*)'|((?:[^"'()\\\t\n ]|\\[^\n])*))[\t\n ]*\)$/i.exec(
+      trim(value),
     );
   if (m === null) {
     return undefined;
   }
   const raw = (m[1] ?? m[2] ?? m[3] ?? "").replace(
-    /\\(?:([0-9a-fA-F]{1,6})\s?|\n|([\s\S]))/g,
+    /\\(?:([0-9a-fA-F]{1,6})[\t\n ]?|\n|([\s\S]))/g,
     (_, hex: string | undefined, char: string | undefined) => {
       if (hex === undefined) {
         return char ?? "";
@@ -482,7 +482,12 @@ function isEntry(path: string, spec: string, entry: string | undefined): boolean
 
 const UI_TONES = new Set(["accent", "neutral", "danger", "warning", "success"]);
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
-const IMPORT = /^(?:url\(\s*(["']?)([^"')]*)\1\s*\)|(["'])([^"']*)\3)$/;
+const IMPORT = /^(?:url\([\t\n ]*(["']?)([^"')]*)\1[\t\n ]*\)|(["'])([^"']*)\3)$/;
+
+/** `s` without the CSS whitespace around it, which is tab, LF and space
+ *  only: https://www.w3.org/TR/css-syntax-3/#whitespace */
+const trim = (s: string): string => s.replace(/^[\t\n ]+|[\t\n ]+$/g, "");
+const collapse = (s: string): string => s.replace(/[\t\n ]+/g, " ");
 
 /** Whether `target` names ui's `file`: the bare package specifier, or a
  *  relative or rooted path into `node_modules`, never another origin. */
@@ -529,20 +534,20 @@ function blocks(css: string): Block[] {
       } else if (c === "}" && depth > 0) {
         depth--;
         if (depth === 0) {
-          out.push({ prelude: text.slice(from, open).trim(), body: text.slice(open + 1, -1) });
+          out.push({ prelude: trim(text.slice(from, open)), body: text.slice(open + 1, -1) });
           from = text.length;
         }
       } else if (c === ";" && depth === 0) {
-        out.push({ prelude: text.slice(from, -1).trim(), body: undefined });
+        out.push({ prelude: trim(text.slice(from, -1)), body: undefined });
         from = text.length;
       }
     }
   }
-  const rest = depth === 0 ? text.slice(from).trim() : "";
+  const rest = depth === 0 ? trim(text.slice(from)) : "";
   if (rest !== "") {
     out.push({ prelude: rest, body: undefined });
   } else if (depth > 0) {
-    out.push({ prelude: text.slice(from, open).trim(), body: text.slice(open + 1) });
+    out.push({ prelude: trim(text.slice(from, open)), body: text.slice(open + 1) });
   }
   return out;
 }
@@ -558,16 +563,18 @@ function declarations(body: string): [string, string][] | undefined {
     .filter((d) => d !== "")
     .map((d): [string, string] => {
       const colon = d.indexOf(":");
-      return colon === -1 ? [d, ""] : [d.slice(0, colon).trim(), d.slice(colon + 1).trim()];
+      return colon === -1 ? [d, ""] : [trim(d.slice(0, colon)), trim(d.slice(colon + 1))];
     });
 }
 
-const ICON = /^url\(\s*(["']?)([^"')]*)\1\s*\)$/;
+const ICON = /^url\([\t\n ]*(["']?)([^"')]*)\1[\t\n ]*\)$/;
 
 /** `list` without a leading `@charset`, which is no rule: it names the
  *  sheet's encoding. https://www.w3.org/TR/css-syntax-3/#charset-rule */
 const withoutCharset = (list: Block[]): Block[] =>
-  list[0]?.body === undefined && /^@charset\s/i.test(list[0]?.prelude ?? "") ? list.slice(1) : list;
+  list[0]?.body === undefined && /^@charset[\t\n ]/i.test(list[0]?.prelude ?? "")
+    ? list.slice(1)
+    : list;
 
 /** Reports every rule of an app's stylesheet beyond its seeds, its own tones
  *  and the glyphs it declares, and every `!important`. With `o.system`, the
@@ -578,25 +585,25 @@ export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding
   const seeds = new Set(SEED_PROPERTIES);
   const out: Finding[] = [];
   const refuse = (where: string, detail: string) => out.push({ rule: "css", where, detail });
-  let list = withoutCharset(blocks(preprocess(css)));
+  let list = withoutCharset(blocks(read(css)));
   if (o.system !== undefined) {
-    const system = withoutCharset(blocks(preprocess(o.system)));
+    const system = withoutCharset(blocks(read(o.system)));
     const at = system.findIndex((b, i) => {
       const got = list[i];
       return got?.prelude !== b.prelude || got.body !== b.body;
     });
     if (at !== -1) {
-      const where = list[at]?.prelude.replace(/\s+/g, " ") ?? "the sheet's end";
+      const where = collapse(list[at]?.prelude ?? "the sheet's end");
       refuse(where, `rule ${String(at + 1)} is not the system stylesheet's`);
       return out;
     }
     list = list.slice(system.length);
   }
   for (const { prelude, body } of list) {
-    const where = prelude.replace(/\s+/g, " ");
+    const where = collapse(prelude);
     if (prelude.startsWith("@")) {
       const at = /^@[\w-]+/.exec(prelude)?.[0] ?? "@";
-      const target = IMPORT.exec(prelude.slice(at.length).trim());
+      const target = IMPORT.exec(trim(prelude.slice(at.length)));
       if (
         at !== "@import" ||
         body !== undefined ||
@@ -649,7 +656,7 @@ export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding
       continue;
     }
     for (const [name, raw] of decls) {
-      const value = raw.replace(/\s*!\s*important$/i, "");
+      const value = raw.replace(/[\t\n ]*![\t\n ]*important$/i, "");
       const why = value === raw ? check(name, value) : `${name} is !important`;
       if (why !== undefined) {
         refuse(where, why);
