@@ -209,6 +209,26 @@ describe("checkSource, classes", () => {
       5,
     ],
     [
+      "a function whose return type opens two type-argument lists with <<",
+      "function f(): Map<<T>() => T, A> {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      4,
+    ],
+    [
+      "a function expression whose type parameter's constraint opens with <<",
+      'x = function <A extends Array<<T>() => T>, B>() {}\n/ 2; m.className = "app-a"; // x/y',
+      2,
+    ],
+    [
+      "an async before a line break, which ends its statement",
+      "x = async\nfunction f() {}\n/'/.test(s); m.className = \"app-a\"; // '",
+      3,
+    ],
+    [
+      "an overload whose type arguments end its line before a parenthesis",
+      'function f(): Foo<T>\n(x) / 2; m.className = "app-a"; // x/y',
+      2,
+    ],
+    [
       "a function whose parameters and union return type run over lines",
       "export function f(\n  input: string,\n):\n  | A\n  | B {\n  function g() {}\n  /'/.test(s); m.className = \"app-a\"; // '\n}",
       7,
@@ -252,6 +272,28 @@ describe("checkSource, classes", () => {
     ["a class's heritage list", "x = class extends B /'/; m.className = \"app-a\"; // '", 1],
   ])("reads the write after %s", (_, text, line) => {
     expect(rules(text)).toEqual([`class ${PATH}:${String(line)}`]);
+  });
+
+  // tsc reads a signature's `(` after its type parameters, `is` after
+  // `asserts x`, `import`'s `(` and a negative literal's digits over a line
+  // break: https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/parser.ts
+  const AFTER =
+    '/\'/.test(s); m.className = "app-a"; // \'\nconst b = a / 2; m.className = "app-b"; // x/y';
+  it.each([
+    ["a constructor type's type parameters", "function f(): new <T>\n  (value: T) => Box<T>"],
+    ["a function type's type parameters", "function f(): <U extends T>\n  (x: U) => U"],
+    [
+      "an abstract constructor type's type parameters",
+      "function f(): abstract new <T>\n  (x: T) => R",
+    ],
+    ["an assertion's name", "function f(x: unknown): asserts x\n  is T"],
+    ["an import type's import", 'function f(): typeof import\n  ("x").y'],
+    ["a negative literal type's minus", "function f(): -\n  1"],
+  ])("reads both writes after a return type broken after %s", (_, head) => {
+    expect(rules(`${head} {\n  return a;\n}\n${AFTER}`)).toEqual([
+      `class ${PATH}:5`,
+      `class ${PATH}:6`,
+    ]);
   });
 
   it("reads a ! on the line after an operand as a prefix", () => {
