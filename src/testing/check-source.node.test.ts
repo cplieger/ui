@@ -189,6 +189,11 @@ describe("checkSource, classes", () => {
       9,
     ],
     [
+      "an overload whose generic return type ends its line before a function",
+      "function f(a: T): Set<T>\nfunction f(a) {\n  return a\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      5,
+    ],
+    [
       "a function whose return type is an abstract constructor type over lines",
       "function f(): abstract\n  new (x: string) => R {\n  return a\n}\n/'/.test(s); m.className = \"app-a\"; // '",
       5,

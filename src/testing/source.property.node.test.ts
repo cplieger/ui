@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { lex, lineOf, unescape } from "./source.js";
 import { literals } from "./test-helpers/literals.js";
+import { checkSource } from "./testing.js";
 
 // The TypeScript compiler's scanner is the oracle for each token's kind, where
 // it starts and ends, the line it starts on, whether a line ends before it,
@@ -408,6 +409,7 @@ const statement = fc.oneof(
     )
     .map(([d, g, e]): Statement => ({ text: `${d}${g}/ ${e};` })),
   lineEnd.map((e): Statement => ({ text: `function f(a): T${e}` })),
+  lineEnd.map((e): Statement => ({ text: `function f(a): Set<T>${e}` })),
   lineEnd.map((e): Statement => ({
     text: `function f(a): T extends infer U extends string ? U : never${e}`,
   })),
@@ -502,6 +504,56 @@ const SOURCES = ["src", "gallery"]
   .sort();
 const WIDTHS = [undefined, 40] as const;
 
+// Return types whose head ends where only TypeScript's type grammar says:
+// conditionals inside type arguments and type arguments inside conditionals,
+// infer constraints, constructor types and types prettier splits over lines.
+const RETURN_TYPES = [
+  "T extends Map<K extends V ? A : B> ? X : Y",
+  "T extends Wrapper<Item extends Base ? Item : never> ? Result<T> : Empty",
+  "Promise<T extends string ? Uppercase<T> : Lowercase<T>>",
+  "Map<Key extends string ? Key : never, Value extends object ? Value : never>",
+  "T extends Array<infer Element> ? Map<string, Element> : Set<T>",
+  "T extends Record<string, unknown> ? Partial<T> : Readonly<Array<T>>",
+  "T extends infer U extends string ? U : never",
+  "T extends [infer Head extends string, ...infer Rest] ? Head : never",
+  "T extends Promise<infer Value extends object> ? Value : undefined",
+  "(T extends infer U extends string ? U : never) extends Uppercase<string> ? Loud : Quiet",
+  "T extends infer U extends string ? (U extends Uppercase<U> ? Loud<U> : Quiet<U>) : never",
+  "new (x: string) => R",
+  "abstract new (x: string) => R",
+  "abstract new (...args: Array<Parameter>) => Instance<Parameter>",
+  "T extends abstract new (...args: infer A) => infer R ? [A, R] : never",
+  "new <T>(value: T) => Box<T>",
+  '{ kind: "first"; value: string } | { kind: "second"; value: number }',
+  "Readonly<Record<string, Array<Map<string, Set<number>>>>>",
+  "T extends readonly [infer First, ...infer Rest] ? [First, ...Reverse<Rest>] : []",
+];
+const HEADS: readonly (readonly [string, (type: string) => string])[] = [
+  ["a function", (type) => `function f(input: T): ${type} {\n  return input;\n}\n`],
+  [
+    "an exported generic function",
+    (type) =>
+      `export function parse<T>(input: string, options: Options): ${type} {\n  return input;\n}\n`,
+  ],
+  [
+    "an overload",
+    (type) => `function f(input: T): ${type}\nfunction f(input: T) {\n  return input;\n}\n`,
+  ],
+  ["a declared function", (type) => `declare function f(input: T): ${type}\n`],
+];
+// Prettier keeps an overload's semicolon unless told not to write any.
+const LAYOUTS = [
+  { semi: true },
+  { printWidth: 40, semi: true },
+  { semi: false },
+  { printWidth: 40, semi: false },
+] as const;
+// A statement-start regex holding a quote, then a division: a head ended too
+// early reads the first as a division, one never ended reads the second as a
+// regex, and either hides a write.
+const AFTER_HEAD =
+  '/\'/.test(s); m.className = "app-a"; // \'\nconst b = a / 2; m.className = "app-b"; // x/y\n';
+
 /** Where the two readings first part, by the line the token starts on. */
 function firstDifference(src: string): string | undefined {
   const a = ours(src, false);
@@ -539,6 +591,41 @@ describe("lex against the TypeScript scanner", () => {
       }),
     );
   });
+
+  it.each(RETURN_TYPES)(
+    "ends a function head returning %s where the parser does, as prettier lays it out",
+    async (type) => {
+      const config = await prettier.resolveConfig(join(ROOT, "src", "testing", "source.ts"));
+      let split = false;
+      for (const [head, write] of HEADS) {
+        const lines = new Map<number | undefined, number>();
+        for (const layout of LAYOUTS) {
+          const width = "printWidth" in layout ? layout.printWidth : undefined;
+          const formatted = await prettier.format(write(type), {
+            ...config,
+            ...layout,
+            parser: "typescript",
+          });
+          const src = formatted + AFTER_HEAD;
+          const line = formatted.split("\n").length;
+          lines.set(width, line);
+          const named = `${head} at width ${String(width ?? config?.printWidth)}, semi ${String(layout.semi)}`;
+          expect.soft(firstDifference(src), named).toBeUndefined();
+          expect
+            .soft(
+              checkSource("src/screens/library.ts", src).map((f) => `${f.rule} ${f.where}`),
+              named,
+            )
+            .toEqual([
+              `class src/screens/library.ts:${String(line)}`,
+              `class src/screens/library.ts:${String(line + 1)}`,
+            ]);
+        }
+        split ||= (lines.get(40) ?? 0) > (lines.get(undefined) ?? 0);
+      }
+      expect(split, "prettier splits the return type at 40 columns").toBe(true);
+    },
+  );
 
   it("finds the library's own TypeScript", () => {
     expect(SOURCES.length).toBeGreaterThan(300);
