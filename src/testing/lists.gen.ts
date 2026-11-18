@@ -254,6 +254,8 @@ export const ICONS: ReadonlySet<string> = new Set([
   "badge-check",
   "ban",
   "bell",
+  "bell-body-filled",
+  "bell-clapper",
   "bell-ring",
   "bell-ring-filled",
   "book-open",
