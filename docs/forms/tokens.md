@@ -2,7 +2,7 @@
 
 `@cplieger/ui/tokens`
 
-A field that holds chosen values as chips, such as search terms, languages or tags. Enter or a comma adds the typed words. With suggestions, the list narrows as you type, and Enter or a press takes an option. Left or Backspace from the field reaches the chips, where Left and Right move and Backspace or Delete removes one.
+A field that holds chosen values as chips, such as search terms, languages or tags. Enter or a comma adds the typed words, and the words it refuses, a value already there or one past a limit, stay in the field. With suggestions, the list narrows as you type, and Enter or a press takes an option. Left or Backspace from the field reaches the chips, where Left and Right move and Backspace or Delete removes one.
 
 ```html
 <div class="cp-field">
@@ -29,7 +29,7 @@ for (const picker of pickers) enhanceTokens(picker, { limit: tags, signal: page.
 ```
 
 - A chip in the markup is a `.cp-token` with `data-value`, its words and an empty remove `<button>`, which the field gives its `x` icon span unless it holds a `.cp-icon` already. The field names each remove button, by default "Remove English", and keeps it out of the tab order, since the arrow keys reach it.
-- A value already there, in any case, shakes instead of doubling, or rings once under reduced motion, and is said as its chip writes it, by default "French is already chosen". Each add and removal is said through [announce](../feedback/announce.md), by default "French added" and "French removed", and `onChange` gets the values in order.
+- A value already there, in any case, shakes instead of doubling, or rings once under reduced motion, and is said as its chip writes it, by default "French is already chosen". Pasted words split at each comma; the parts refused stay in the field, joined by commas, and only a new comma or Enter tries them again, so editing one never adds it half typed. Each add and removal is said through [announce](../feedback/announce.md), by default "French added" and "French removed", and `onChange` gets the values in order.
 - `max` sets a limit. At the limit the field turns read-only and `aria-disabled="true"`, never disabled, so focus on it is never lost and Backspace still reaches the chips. `note`, or a `.cp-help` made after the field, says "3 chosen, the most allowed." and describes the field.
 - `limit` shares one limit across several fields, such as three tag pickers that fill one setting of at most 32 tags. `createTokenLimit(32)` makes it, and each field takes it as `limit`. A value counts once, whichever fields hold it, and `limit.size` is the count. A field whose `signal` aborts leaves the count.
 - At the shared limit a field still takes a value another field holds, since that adds nothing to the count, and its note says "32 chosen, the most allowed. You can still add one chosen in another field." A field turns read-only only once it holds every value counted.

@@ -5,7 +5,8 @@
  * a press or Enter takes an option. Left or Backspace from the field reaches
  * the chips, where Left and Right move and Backspace or Delete removes one.
  * A value already there shakes instead of doubling and is said, and past
- * `max` the field says so and takes no more. `createTokenLimit()` gives several fields one
+ * `max` the field says so and takes no more; the words it refused stay in
+ * the field. `createTokenLimit()` gives several fields one
  * limit of distinct values.
  * @module
  */
@@ -122,6 +123,8 @@ const LEAVING = "data-cp-leaving";
 const AGAIN = "data-cp-again";
 const NEW = "data-cp-new";
 let seq = 0;
+
+const commas = (text: string): number => text.split(",").length - 1;
 
 /** An option's value: its `data-value`, else its text before any element. */
 function valueOf(option: HTMLElement): string {
@@ -299,6 +302,18 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     tell();
     return true;
   };
+  /** Adds each comma-separated part of `text`, the last only when `whole`,
+   *  and gives back what the field keeps: the parts `add` refused, so no
+   *  typed words are lost, then the last part as typed. */
+  const take = (text: string, whole: boolean): string => {
+    const parts = text.split(",");
+    const rest = whole ? "" : (parts.pop() ?? "");
+    const kept = parts.map((p) => p.trim()).filter((p) => p !== "" && !add(p));
+    if (kept.length === 0) {
+      return rest;
+    }
+    return [...kept, rest.trimStart()].filter((p) => p !== "").join(", ");
+  };
   const drop = (chip: HTMLElement, next: HTMLElement): void => {
     const v = chip.dataset["value"] ?? "";
     chip.setAttribute(LEAVING, "");
@@ -424,25 +439,30 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       } else if (e.key === "Enter" && suggestions === undefined) {
         // Enter adds; it never submits the form around the field.
         e.preventDefault();
-        if (allowNew && add(input.value)) {
-          input.value = "";
+        if (allowNew) {
+          input.value = take(input.value, true);
         }
       }
     },
     listen,
   );
   if (allowNew) {
+    // Only a comma the edit itself brings in splits the field, so editing
+    // a part it kept never adds that part half typed.
+    let before = 0;
+    input.addEventListener(
+      "beforeinput",
+      () => {
+        before = commas(input.value);
+      },
+      listen,
+    );
     input.addEventListener(
       "input",
       () => {
-        if (!input.value.includes(",")) {
-          return;
+        if (commas(input.value) > before) {
+          input.value = take(input.value, false);
         }
-        const parts = input.value.split(",");
-        for (const part of parts.slice(0, -1)) {
-          add(part);
-        }
-        input.value = parts.at(-1) ?? "";
       },
       { ...listen, capture: true },
     );

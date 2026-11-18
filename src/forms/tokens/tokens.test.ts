@@ -106,19 +106,48 @@ describe("enhanceTokens", () => {
     expect(f.box.querySelector(".cp-token")?.hasAttribute("data-cp-again")).toBe(true);
   });
 
-  it("says a value already there through the announcer, as the chip writes it, on Enter or a comma", async () => {
+  it("says a value already there as the chip writes it, and keeps the typed words, on Enter or a comma", async () => {
     installAnnouncer({ signal: life.signal });
     const f = field(["seasonal"]);
     const { t } = make(f);
     f.input.focus();
     await userEvent.keyboard("Seasonal{Enter}");
+    expect(f.input.value).toBe("Seasonal");
     await expect.poll(polite).toBe("seasonal is already chosen");
     f.input.value = "";
     await userEvent.keyboard("winter,");
+    expect(f.input.value).toBe("");
     await expect.poll(polite).toBe("winter added");
     await userEvent.keyboard("WINTER,");
-    expect([t.values, f.input.value]).toEqual([["seasonal", "winter"], ""]);
+    expect([t.values, f.input.value]).toEqual([["seasonal", "winter"], "WINTER"]);
     await expect.poll(polite).toBe("winter is already chosen");
+  });
+
+  it("keeps the pasted parts it refused, which typing on does not add, until the next comma or Enter", async () => {
+    const f = field(["seasonal", "BD"]);
+    const { t } = make(f, { max: 4 });
+    f.input.focus();
+    f.input.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromPaste" }));
+    f.input.value = "Seasonal, bd,dub,4K,HDR,x";
+    f.input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste" }));
+    expect([t.values, f.input.value]).toEqual([
+      ["seasonal", "BD", "dub", "4K"],
+      "Seasonal, bd, HDR, x",
+    ]);
+    t.remove("dub");
+    f.input.focus();
+    await userEvent.keyboard("y");
+    expect([t.values, f.input.value]).toEqual([["seasonal", "BD", "4K"], "Seasonal, bd, HDR, xy"]);
+    await userEvent.keyboard("{Enter}");
+    expect([t.values, f.input.value]).toEqual([
+      ["seasonal", "BD", "4K", "HDR"],
+      "Seasonal, bd, xy",
+    ]);
+    await userEvent.keyboard(",");
+    expect([t.values, f.input.value]).toEqual([
+      ["seasonal", "BD", "4K", "HDR"],
+      "Seasonal, bd, xy",
+    ]);
   });
 
   it("says a value already there in the words it is given", async () => {
