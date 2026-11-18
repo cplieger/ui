@@ -1774,18 +1774,26 @@ function starts(u: Unit, k: number): boolean {
   }
 }
 
-const HTML_SPACE = /[^\t\n\f\r ]+/g;
+// HTML's whitespace is ASCII's; every other Unicode space is part of the name
+// or value it sits in: https://infra.spec.whatwg.org/#ascii-whitespace
+const SPACES = "\\t\\n\\f\\r ";
+const HTML_SPACE = new RegExp(`[${SPACES}]`);
+const HTML_WORDS = new RegExp(`[^${SPACES}]+`, "g");
+const HTML_TRIM = new RegExp(`^[${SPACES}]+|[${SPACES}]+$`, "g");
+/** `s` with the HTML whitespace at its ends removed. */
+export const trimHTML = (s: string): string => s.replace(HTML_TRIM, "");
+const asciiLower = (s: string): string => s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
 
 /** The names between `from` and `to` in `lit`'s body, leaving out each one a
  *  `${…}` touches unless the `${…}` is the whole name, whose values are read
  *  instead. `markup` decodes character references, as an attribute value's. */
 function names(u: Unit, lit: Literal, from = 0, to = lit.body.length, markup = false): string[] {
   const out: string[] = [];
-  for (const m of lit.body.slice(from, to).matchAll(HTML_SPACE)) {
+  for (const m of lit.body.slice(from, to).matchAll(HTML_WORDS)) {
     const token = m[0];
     if (!token.includes("\0")) {
       const text = lit.page === true ? token : unescape(token);
-      out.push(...((markup ? decode(text).text : text).match(HTML_SPACE) ?? []));
+      out.push(...((markup ? decode(text).text : text).match(HTML_WORDS) ?? []));
       continue;
     }
     const at = lit.start + 1 + from + m.index;
@@ -1822,11 +1830,27 @@ const RAW = new Set([
   "iframe",
   "noembed",
   "noframes",
+  "plaintext",
 ]);
-const TAG_NAME = /<([A-Za-z][^\s/>\0"'\\]*)/y;
-const ATTRIBUTE_NAME = /[^\s"'>/=\0\\]+/y;
+/** How `tags` reads its text: an HTML page as the HTML tokenizer does, or a
+ *  string literal's markup, which may be cut short, may start inside a tag
+ *  with no name, quotes values with `\"` and holds `\0` for each `${…}`. */
+type Markup = "page" | "literal" | "in-tag";
 
-const isSpace = (c: string | undefined): boolean => c !== undefined && /\s/.test(c);
+const TAG_NAMES: Readonly<Record<"page" | "literal", RegExp>> = {
+  page: new RegExp(`</?([A-Za-z][^${SPACES}/>]*)`, "y"),
+  literal: new RegExp(`</?([A-Za-z][^${SPACES}/>\\0"'\\\\]*)`, "y"),
+};
+// On a page `=` may start an attribute's name, and `"`, `'` and `<` are part
+// of one: https://html.spec.whatwg.org/multipage/parsing.html#before-attribute-name-state
+const ATTRIBUTE_NAMES: Readonly<Record<"page" | "literal", RegExp>> = {
+  page: new RegExp(`[^${SPACES}/>][^${SPACES}/>=]*`, "y"),
+  literal: new RegExp(`[^${SPACES}"'>/=\\0\\\\]+`, "y"),
+};
+
+/** Whether `c`, one code unit, is HTML whitespace. */
+export const isSpace = (c: string | undefined): boolean =>
+  c !== undefined && c !== "" && HTML_SPACE.test(c);
 
 function after(s: string, k: number): number {
   let j = k;
@@ -1836,9 +1860,9 @@ function after(s: string, k: number): number {
   return j;
 }
 
-/** Where a comment, doctype, end tag or other markup declaration at the `<`
- *  at `lt` ends, or `undefined` when a start tag or text is there:
- *  https://html.spec.whatwg.org/multipage/parsing.html#tag-open-state */
+/** Where a comment, doctype, bogus comment or other markup declaration at
+ *  the `<` at `lt` ends, or `undefined` when a start tag, an end tag or text
+ *  is there: https://html.spec.whatwg.org/multipage/parsing.html#tag-open-state */
 function declaration(body: string, lt: number, to: number): number | undefined {
   const close = (k: number, length: number) => (k === -1 || k >= to ? to : k + length);
   if (body.startsWith("<!--", lt)) {
@@ -1850,6 +1874,9 @@ function declaration(body: string, lt: number, to: number): number | undefined {
     return bang !== -1 && (plain === -1 || bang < plain) ? close(bang, 4) : close(plain, 3);
   }
   const c = body[lt + 1] ?? "";
+  if (c === "/" && /[A-Za-z]/.test(body[lt + 2] ?? "")) {
+    return undefined;
+  }
   return c === "!" || c === "?" || c === "/" ? close(body.indexOf(">", lt + 1), 1) : undefined;
 }
 
@@ -1911,6 +1938,9 @@ function rawEnd(body: string, name: string, k: number, to: number): number {
   if (name === "script") {
     return scriptEnd(body, k, to);
   }
+  if (name === "plaintext") {
+    return to;
+  }
   const re = new RegExp(String.raw`</${name}(?=[\t\n\f\r />]|$)`, "gi");
   re.lastIndex = k;
   const m = re.exec(body);
@@ -1918,81 +1948,95 @@ function rawEnd(body: string, name: string, k: number, to: number): number {
 }
 
 /** The start tags between `from` and `to`, read in the HTML tokenizer's
- *  states: comments, raw text and quoted values hold no tags or attributes,
- *  and attribute names are lower-cased. When `inTag` is set the text starts
- *  inside a tag with no name. A value quoted by `\"` or `\'` is read too,
- *  for markup in a string literal. */
-export function tags(body: string, from: number, to: number, inTag: boolean): Tag[] {
+ *  states: comments, raw text, quoted values and end tags hold no tags or
+ *  attributes, names are ASCII-lowercased and a repeated attribute is
+ *  dropped. A page drops a tag the end of its text cuts, as the tokenizer
+ *  does; a literal keeps it. */
+export function tags(body: string, from: number, to: number, markup: Markup): Tag[] {
+  const text = body.slice(0, to);
+  const page = markup === "page";
+  const tagName = TAG_NAMES[page ? "page" : "literal"];
+  const attributeName = ATTRIBUTE_NAMES[page ? "page" : "literal"];
   const out: Tag[] = [];
-  let tag: Tag | undefined = inTag ? { name: "", at: from, attributes: [] } : undefined;
+  let tag: Tag | undefined =
+    markup === "in-tag" ? { name: "", at: from, attributes: [] } : undefined;
+  let closing = false;
   let k = from;
   while (k < to) {
     if (tag === undefined) {
-      const lt = body.indexOf("<", k);
-      if (lt === -1 || lt >= to) {
+      const lt = text.indexOf("<", k);
+      if (lt === -1) {
         break;
       }
-      const skipped = declaration(body, lt, to);
+      const skipped = declaration(text, lt, to);
       if (skipped !== undefined) {
         k = skipped;
         continue;
       }
-      TAG_NAME.lastIndex = lt;
-      const m = TAG_NAME.exec(body);
-      if (m === null || lt + m[0].length > to) {
+      tagName.lastIndex = lt;
+      const m = tagName.exec(text);
+      if (m === null) {
         k = lt + 1;
         continue;
       }
-      tag = { name: (m[1] ?? "").toLowerCase(), at: lt, attributes: [] };
+      closing = text[lt + 1] === "/";
+      tag = { name: asciiLower(m[1] ?? ""), at: lt, attributes: [] };
       k = lt + m[0].length;
       continue;
     }
-    if (body[k] === ">") {
-      out.push(tag);
+    if (text[k] === ">") {
       k++;
-      if (RAW.has(tag.name)) {
-        const stop = rawEnd(body, tag.name, k, to);
-        tag.content = { from: k, to: stop };
-        k = stop;
+      if (!closing) {
+        out.push(tag);
+        if (RAW.has(tag.name)) {
+          const stop = rawEnd(text, tag.name, k, to);
+          tag.content = { from: k, to: stop };
+          k = stop;
+        }
       }
       tag = undefined;
       continue;
     }
-    ATTRIBUTE_NAME.lastIndex = k;
-    const m = ATTRIBUTE_NAME.exec(body);
-    if (m === null || k + m[0].length > to) {
+    attributeName.lastIndex = k;
+    const m = attributeName.exec(text);
+    if (m === null) {
       k++;
       continue;
     }
     const at = k;
-    const name = m[0].toLowerCase();
-    k = after(body, k + m[0].length);
-    if (body[k] !== "=") {
-      tag.attributes.push({ name, at });
+    const name = asciiLower(m[0]);
+    const add = (attribute: Attribute) => {
+      if (tag !== undefined && !tag.attributes.some((a) => a.name === name)) {
+        tag.attributes.push(attribute);
+      }
+    };
+    k = after(text, k + m[0].length);
+    if (text[k] !== "=") {
+      add({ name, at });
       continue;
     }
-    let v = after(body, k + 1);
-    const escaped = body[v] === "\\" && /["']/.test(body[v + 1] ?? "");
-    const quote = escaped ? body[v + 1] : /["']/.test(body[v] ?? "") ? body[v] : undefined;
+    let v = after(text, k + 1);
+    const escaped = !page && text[v] === "\\" && /["']/.test(text[v + 1] ?? "");
+    const quote = escaped ? text[v + 1] : /["']/.test(text[v] ?? "") ? text[v] : undefined;
     let stop: number;
     if (quote === undefined) {
       stop = v;
-      while (stop < to && !/[\s>]/.test(body[stop] ?? "")) {
+      while (stop < to && !isSpace(text[stop]) && text[stop] !== ">") {
         stop++;
       }
       k = stop;
     } else {
       v += escaped ? 2 : 1;
-      const close = body.indexOf(quote, v);
-      stop = close === -1 || close > to ? to : close;
+      const close = text.indexOf(quote, v);
+      stop = close === -1 ? to : close;
       k = Math.min(stop + 1, to);
-      if (escaped && body[stop - 1] === "\\") {
+      if (escaped && text[stop - 1] === "\\") {
         stop--;
       }
     }
-    tag.attributes.push({ name, at, value: { from: v, to: stop } });
+    add({ name, at, value: { from: v, to: stop } });
   }
-  if (tag !== undefined) {
+  if (tag !== undefined && !page && !closing) {
     out.push(tag);
   }
   return out;
@@ -2090,7 +2134,7 @@ function page(text: string, from: number, to: number): Found[] {
   const found: Found[] = [];
   const add = collector(found);
   const whole: Literal = { start: -1, end: text.length + 1, body: text, holes: [], page: true };
-  const list = tags(text, from, to, false);
+  const list = tags(text, from, to, "page");
   markupFinds(NONE, whole, list, add);
   const attribute = (tag: Tag, name: string) => {
     const a = tag.attributes.find((x) => x.name === name);
@@ -2104,7 +2148,7 @@ function page(text: string, from: number, to: number): Found[] {
     if (tag.name !== "script" || tag.content === undefined || attribute(tag, "src") !== undefined) {
       continue;
     }
-    const type = (attribute(tag, "type") ?? "").trim().toLowerCase();
+    const type = asciiLower(trimHTML(attribute(tag, "type") ?? ""));
     const { from: a, to: b } = tag.content;
     if (JAVASCRIPT.has(type)) {
       found.push(...shift(source(text.slice(a, b), type !== "module"), (at) => at + a));
@@ -2130,7 +2174,8 @@ function source(text: string, classic: boolean): Found[] {
   return find(analyse(lex(text, classic)));
 }
 
-const STARTS_IN_TAG = /^[A-Za-z_:][\w:.-]*\s*=/;
+const TEXT_START = new RegExp(`[^${SPACES}\\0]`);
+const STARTS_IN_TAG = new RegExp(`^[A-Za-z_:][\\w:.-]*[${SPACES}]*=`);
 const WINDOW_MEMBERS = new Set(["parent", "top", "opener", "frameElement"]);
 const SECURE_MEMBERS: ReadonlyMap<Global, ReadonlySet<string>> = new Map([
   ["navigator", new Set(["locks", "clipboard"])],
@@ -2431,9 +2476,9 @@ function find(u: Unit): Found[] {
   };
 
   for (const lit of u.literals.values()) {
-    const first = lit.body.search(/[^\s\0]/);
+    const first = lit.body.search(TEXT_START);
     const inTag = first !== -1 && STARTS_IN_TAG.test(lit.body.slice(first));
-    markupFinds(u, lit, tags(lit.body, 0, lit.body.length, inTag), add);
+    markupFinds(u, lit, tags(lit.body, 0, lit.body.length, inTag ? "in-tag" : "literal"), add);
   }
   for (const c of chains) {
     const first = t[c.start];

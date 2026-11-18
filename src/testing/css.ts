@@ -211,6 +211,8 @@ export function pieces(css: string): Piece[] {
       word(k, to);
     } else if (css.startsWith("-->", k)) {
       to = k + 3;
+    } else if (css.startsWith("<!--", k)) {
+      to = k + 4;
     } else if (startsIdent(css, k)) {
       to = identEnd(css, k);
       let m = to + 1;

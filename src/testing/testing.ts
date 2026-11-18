@@ -11,7 +11,7 @@ import { pieces, read } from "./css.js";
 import { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
 import { isOwnDrawing } from "./drawings.js";
 import { isOwnSheet } from "./sheets.js";
-import { scan } from "./source.js";
+import { isSpace, scan, trimHTML } from "./source.js";
 
 export { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES };
 
@@ -99,44 +99,136 @@ function longhands(doc: Document): ReadonlySet<string> {
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const EMBEDS = new Set(["iframe", "frame", "object", "embed", "fencedframe"]);
 
-/** Whether `src` shows an SVG file: a path ending in `.svg` or an SVG data URL. */
+/** The essence of MIME type `s`, lower-cased, or undefined when it does not
+ *  parse. https://mimesniff.spec.whatwg.org/#parse-a-mime-type */
+function mimeEssence(s: string): string | undefined {
+  const m = /^[\t\n\r ]*([^/]*)\/([^;]*?)[\t\n\r ]*(?:;[^]*)?$/.exec(s);
+  const token = /^[-!#$%&'*+.^_`|~\dA-Za-z]+$/;
+  if (m === null || !token.test(m[1] ?? "") || !token.test(m[2] ?? "")) {
+    return undefined;
+  }
+  return `${m[1] ?? ""}/${m[2] ?? ""}`.replace(/[A-Z]+/g, (u) => u.toLowerCase());
+}
+
+/** A `<source>` type some engine reads as SVG. No engine parses it as a MIME
+ *  type: each trims the ends and before `;` by its own whitespace, Blink's
+ *  adding VT and the WS bidi class to ASCII's, and Gecko trims around `/`.
+ *  https://html.spec.whatwg.org/multipage/images.html#update-the-source-set */
+const SVG_TYPE =
+  /^[\t\n\v\f\r \u1680\u2000-\u200a\u2028\u205f\u3000]*image[\t\n\f\r ]*\/[\t\n\f\r ]*svg\+xml[\t\n\v\f\r \u1680\u2000-\u200a\u2028\u205f\u3000]*(?:;|$)/i;
+
+/** Whether `src` shows an SVG file: a path ending in `.svg` or an SVG data URL.
+ *  https://fetch.spec.whatwg.org/#data-url-processor */
 function isSvgSource(src: string, base: string): boolean {
   try {
-    const url = new URL(src, base);
-    return url.protocol === "data:"
-      ? /^image\/svg\+xml[;,]/i.test(url.pathname)
-      : url.pathname.toLowerCase().endsWith(".svg");
+    // The URL standard drops every tab and newline before parsing; Chromium
+    // writes a data URL's as `%09`: https://url.spec.whatwg.org/#concept-basic-url-parser
+    const url = new URL(src.replace(/[\t\n\r]/g, ""), base);
+    if (url.protocol !== "data:") {
+      return url.pathname.toLowerCase().endsWith(".svg");
+    }
+    const input = url.href.slice("data:".length).split("#", 1)[0] ?? "";
+    const comma = input.indexOf(",");
+    if (comma === -1) {
+      return false;
+    }
+    const type = trimHTML(input.slice(0, comma)).replace(/; *base64$/i, "");
+    return mimeEssence(type) === "image/svg+xml";
   } catch {
     return false;
   }
 }
 
-/** The image URLs of a `srcset`, which may hold commas inside a URL.
+/** Whether a srcset candidate's descriptors parse, so the browser keeps it.
+ *  https://html.spec.whatwg.org/multipage/images.html#parse-a-srcset-attribute */
+function validDescriptors(descriptors: readonly string[]): boolean {
+  let width = false;
+  let density = false;
+  let height = false;
+  for (const d of descriptors) {
+    const n = d.slice(0, -1);
+    switch (d.at(-1)) {
+      case "w":
+        if (width || density || !/^\d+$/.test(n) || Number(n) === 0) {
+          return false;
+        }
+        width = true;
+        break;
+      case "x":
+        if (width || density || height || !/^-?(?:\d+|\d*\.\d+)(?:[eE][-+]?\d+)?$/.test(n)) {
+          return false;
+        }
+        if (!Number.isFinite(Number(n)) || Number(n) < 0) {
+          return false;
+        }
+        density = true;
+        break;
+      case "h":
+        if (height || density || !/^\d+$/.test(n) || Number(n) === 0) {
+          return false;
+        }
+        height = true;
+        break;
+      default:
+        return false;
+    }
+  }
+  return !height || width;
+}
+
+/** The image URLs of the candidates a `srcset` keeps; a URL may hold commas.
  *  https://html.spec.whatwg.org/multipage/images.html#parse-a-srcset-attribute */
 function candidates(srcset: string): string[] {
   const out: string[] = [];
+  const at = (k: number) => srcset.charAt(k);
   let k = 0;
-  while (k < srcset.length) {
-    while (k < srcset.length && /[\s,]/.test(srcset.charAt(k))) {
+  for (;;) {
+    while (isSpace(at(k)) || at(k) === ",") {
       k++;
     }
+    if (k >= srcset.length) {
+      return out;
+    }
     const from = k;
-    while (k < srcset.length && !/\s/.test(srcset.charAt(k))) {
+    while (k < srcset.length && !isSpace(at(k))) {
       k++;
     }
     let url = srcset.slice(from, k);
+    const descriptors: string[] = [];
     if (url.endsWith(",")) {
       url = url.replace(/,+$/, "");
     } else {
-      for (let depth = 0; k < srcset.length && (depth > 0 || srcset.charAt(k) !== ","); k++) {
-        depth += srcset.charAt(k) === "(" ? 1 : srcset.charAt(k) === ")" ? -1 : 0;
+      while (isSpace(at(k))) {
+        k++;
+      }
+      let current = "";
+      let parens = false;
+      for (; k < srcset.length; k++) {
+        const c = at(k);
+        if (parens) {
+          current += c;
+          parens = c !== ")";
+        } else if (isSpace(c)) {
+          if (current !== "") {
+            descriptors.push(current);
+            current = "";
+          }
+        } else if (c === ",") {
+          k++;
+          break;
+        } else {
+          current += c;
+          parens = c === "(";
+        }
+      }
+      if (current !== "") {
+        descriptors.push(current);
       }
     }
-    if (url !== "") {
+    if (validDescriptors(descriptors)) {
       out.push(url);
     }
   }
-  return out;
 }
 
 /** The file name of the one `url()` that `value` is, CSS escapes decoded,
@@ -221,8 +313,7 @@ function showsSvg(el: Element, at: InSvg, base: string): boolean {
     case "source":
       return (
         el.parentElement?.localName === "picture" &&
-        (/^\s*image\/svg\+xml\s*(?:;|$)/i.test(el.getAttribute("type") ?? "") ||
-          srcset(el.getAttribute("srcset")))
+        (SVG_TYPE.test(el.getAttribute("type") ?? "") || srcset(el.getAttribute("srcset")))
       );
     case "input":
       return el.getAttribute("type")?.toLowerCase() === "image" && svg(el.getAttribute("src"));
