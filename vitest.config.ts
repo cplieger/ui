@@ -181,6 +181,7 @@ export default defineConfig({
           isolate: true,
           exclude: EXCLUDE,
           include: ["src/**/*.node.test.ts", "gallery/*.node.test.ts"],
+          setupFiles: ["./src/fc-strict-setup.ts"],
         },
       },
     ],

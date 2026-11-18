@@ -175,7 +175,7 @@ const isDot = (t: Token | undefined): boolean => isPunct(t, ".") || isPunct(t, "
 
 /** The tokens of TypeScript `text`; `classic` reads a classic script's
  *  HTML-like comments. */
-function lex(text: string, classic: boolean): Lexed {
+export function lex(text: string, classic: boolean): Lexed {
   const tokens: Token[] = [];
   const match = new Map<number, number>();
   const literals = new Map<number, Literal>();
@@ -531,7 +531,7 @@ function unescaped(body: string): Mapped {
   );
 }
 
-const unescape = (body: string): string => unescaped(body).text;
+export const unescape = (body: string): string => unescaped(body).text;
 
 const valueOf = (l: Literal): string => (l.page === true ? l.body : unescape(l.body));
 
@@ -2296,14 +2296,15 @@ function specifiers(u: Unit): number[] {
   return out;
 }
 
-/** HTML ends a line at CRLF, CR or LF; ECMAScript at LS and PS too.
+/** The 1-based line of each index into `src`. HTML ends a line at CRLF, CR
+ *  or LF; ECMAScript at LS and PS too.
  *  https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream
  *  https://tc39.es/ecma262/#sec-line-terminators */
-function lines(src: string, found: readonly Found[], markup: boolean): readonly Hit[] {
+export function lineOf(src: string, markup: boolean): (at: number) => number {
   const breaks = [...src.matchAll(markup ? /\r\n?|\n/g : /\r\n?|[\n\u2028\u2029]/g)].map(
     (m) => m.index,
   );
-  const lineOf = (at: number): number => {
+  return (at) => {
     let lo = 0;
     let hi = breaks.length;
     while (lo < hi) {
@@ -2316,11 +2317,13 @@ function lines(src: string, found: readonly Found[], markup: boolean): readonly 
     }
     return lo + 1;
   };
+}
+
+function lines(src: string, found: readonly Found[], markup: boolean): readonly Hit[] {
+  const line = lineOf(src, markup);
   return [...found]
     .sort((a, b) => a.at - b.at)
     .map(({ at, form, value, tag }) =>
-      tag === undefined
-        ? { form, line: lineOf(at), value }
-        : { form, line: lineOf(at), value, tag },
+      tag === undefined ? { form, line: line(at), value } : { form, line: line(at), value, tag },
     );
 }
