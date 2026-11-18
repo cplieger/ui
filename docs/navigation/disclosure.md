@@ -21,7 +21,7 @@ groupDisclosures(seasons, oneAtATime ? "seasons" : null);
 glideShow(batchBar, selected > 0);
 ```
 
-- A section stays open while it glides shut, so its content stays drawn, and shuts at the end. It carries `data-cp-closing` meanwhile, so its chevron can turn back as the close begins.
+- A section stays open while it glides shut, so its content stays drawn, and shuts at the end. It carries `data-cp-closing` meanwhile, so its chevron can turn back as the close begins. The height only falls as it glides shut and only rises as it glides open, on an ease-out with no overshoot, and the shut glide ends on the height the shut section keeps (its summary, padding and border), so nothing moves once it ends.
 - In a group sharing a `name`, opening one glides the open one shut. The browser's own group would shut the section just opened while a sibling still glides, so the group is kept under `data-cp-group`. Aborting `signal` gives the section the `name` of the group it is in then.
 - `groupDisclosures(sections, name)` puts sections in one group at run time, or with `null` lets each open on its own. Grouping keeps the first open section open and glides the others shut. A section not enhanced takes the `name` itself, and the browser shuts the others at once.
 - `glideShow(el, show)` glides any element in or out by its height, such as a bar that pushes the content under it.

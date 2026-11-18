@@ -49,11 +49,32 @@ function summaryOf(d: HTMLDetailsElement): HTMLElement | null {
   return d.querySelector<HTMLElement>(":scope > summary");
 }
 
+/** The height `d` takes once shut: its start edge to its summary's end, then
+ *  its end padding and border. The glide ends here, so the shut state draws
+ *  the glide's last frame and nothing jumps back after it. */
+function shutHeight(d: HTMLDetailsElement): number {
+  const summary = summaryOf(d);
+  const style = getComputedStyle(d);
+  const end =
+    Number.parseFloat(style.paddingBlockEnd) + Number.parseFloat(style.borderBlockEndWidth);
+  if (summary === null) {
+    return (
+      Number.parseFloat(style.paddingBlockStart) +
+      Number.parseFloat(style.borderBlockStartWidth) +
+      end
+    );
+  }
+  // With no end padding or border the summary's end margin collapses
+  // through the section, so it is no part of the section's height.
+  const margin = end > 0 ? Number.parseFloat(getComputedStyle(summary).marginBlockEnd) : 0;
+  return summary.getBoundingClientRect().bottom - d.getBoundingClientRect().top + margin + end;
+}
+
 /** Glides `d` shut, keeping it open while it shrinks so its content stays
  *  drawn; the open state flips at the end. */
 function shut(d: HTMLDetailsElement): void {
   const from = d.getBoundingClientRect().height;
-  const to = summaryOf(d)?.getBoundingClientRect().height ?? 0;
+  const to = shutHeight(d);
   d.setAttribute(CLOSING, "");
   glide(d, from, to, () => {
     d.removeAttribute(CLOSING);
