@@ -138,6 +138,51 @@ describe("checkSource, classes", () => {
       'function f(a: string):\n  string\nfunction f(a: any) { return a }\nconst o = { k: 1 } / 2; m.className = "app-a"; // x/y',
       4,
     ],
+    [
+      "a function whose return type is a union over lines",
+      "function f():\n  | A\n  | B {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      6,
+    ],
+    [
+      "a function whose generic return type closes on its own line",
+      "function f(): Map<\n  string,\n  number\n> {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      7,
+    ],
+    [
+      "a function whose generic return type holds a comma",
+      "function f(): Map<string, number> {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      4,
+    ],
+    [
+      "a function whose return type nests generics",
+      "function f(): Map<A, Map<B, C>> {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      4,
+    ],
+    [
+      "a function whose return type is an intersection over lines",
+      "function f(): A\n  & B {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      5,
+    ],
+    [
+      "a function whose return type is a conditional over lines",
+      "function f(): T extends U\n  ? A\n  : B {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      7,
+    ],
+    [
+      "a function whose parameters and union return type run over lines",
+      "export function f(\n  input: string,\n):\n  | A\n  | B {\n  function g() {}\n  /'/.test(s); m.className = \"app-a\"; // '\n}",
+      7,
+    ],
+    [
+      "an overload whose next line starts with a bracket",
+      'function f(): A\n[0] / 2; m.className = "app-a"; // x/y',
+      2,
+    ],
+    [
+      "an overload whose next line starts with a type assertion",
+      'function f(): A\n<B>x / 2; m.className = "app-a"; // x/y',
+      2,
+    ],
     ["a function declaration's head", "function f() /'/; m.className = \"app-a\"; // '", 1],
     ["a class's heritage list", "x = class extends B /'/; m.className = \"app-a\"; // '", 1],
   ])("reads the write after %s", (_, text, line) => {

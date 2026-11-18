@@ -367,7 +367,23 @@ const statement = fc.oneof(
   fc.tuple(expr, regex).map(([e, r]): Statement => ({ text: `if (${e}) ${r}.test(a);` })),
   fc.tuple(gap, expr, regex).map(([g, e, r]): Statement => ({ text: `{${g}x = ${e};}${g}${r};` })),
   fc
-    .tuple(fc.constantFrom("function f() {}", "class A {}", "l: {}", "function f(): T"), gap, regex)
+    .tuple(
+      fc.constantFrom(
+        "function f() {}",
+        "class A {}",
+        "l: {}",
+        "function f(): T",
+        "function f():\n  | A\n  | B {}",
+        "function f(): Map<\n  A,\n  B\n> {}",
+        "function f(): Map<A, Map<B, C>> {}",
+        "function f(): A\n  & B {}",
+        "function f(): T extends U\n  ? A\n  : B {}",
+        "function f(): (a: A)\n  => B {}",
+        "function f(): A\n  .B {}",
+      ),
+      gap,
+      regex,
+    )
     .map(([d, g, r]): Statement => ({ text: `${d}${g}${r};` })),
   fc
     .tuple(fc.constantFrom("x = class A", "x = function f()", "x = class {}"), gap, expr)
