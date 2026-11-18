@@ -11,6 +11,7 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
+import { GAP_MS } from "./gap.js";
 
 export type Politeness = "polite" | "assertive";
 
@@ -23,10 +24,6 @@ export interface AnnouncerOptions {
  *  attribute, never a class: the stylesheet draws the pair as any visually
  *  hidden box. */
 const PAIR = "data-cp-live-regions";
-/** The pause between emptying a region and writing to it, so the same
- *  message twice is read twice.
- *  @internal */
-export const GAP_MS = 100;
 
 const pending = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
 
