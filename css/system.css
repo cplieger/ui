@@ -7811,21 +7811,68 @@ button.cp-list-row[aria-pressed] .cp-badge {
   }
 }
 
-/* A list's last item and a feed's head before its first entry each hold one
- * action for the whole list, such as Show older, centred. */
+/* A list's foot and a feed's head are a row of their own that is one
+ * action for the whole list, such as Show older: the button fills the row,
+ * one control tall for the tier, its words centred, with a row's fill
+ * under a mouse and a row's press. A foot after a list's groups is divided
+ * from them as a row is; after a table or its panel, their edge divides. */
 .cp-list-foot,
 .cp-feed-head {
-  display: flex;
-  justify-content: center;
-  padding: var(--cp-space-2);
+  display: grid;
+  padding: 0;
 }
 
-/* A foot after a list or its groups, as under a day-by-day history, sits at
- * their start edge below them, where a plain list's rows begin. */
 div.cp-list-foot {
-  justify-content: start;
-  margin-block-start: var(--cp-space-3);
-  padding: 0;
+  border-block-start: var(--cp-line-w) solid var(--cp-line);
+}
+
+:is(.cp-table, .cp-panel) + div.cp-list-foot {
+  border-block-start: 0;
+}
+
+.cp-feed-head {
+  border-block-end: var(--cp-line-w) solid var(--cp-line);
+}
+
+:is(.cp-list-foot, .cp-feed-head) > .cp-button {
+  --cp-press-scale: 1;
+
+  inline-size: 100%;
+  min-block-size: var(--cp-control-h);
+  padding-inline: var(--cp-space-4);
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--cp-text-ui);
+  outline-offset: calc(-1 * var(--cp-focus-w));
+}
+
+:is(.cp-list-foot, .cp-feed-head) > .cp-button:not(:disabled, [aria-disabled="true"]) {
+  color: var(--cp-ink);
+}
+
+:where(.cp-list[data-density="compact"]) > .cp-list-foot > .cp-button {
+  min-block-size: var(--cp-control-h-sm);
+  padding-inline: var(--cp-space-2);
+}
+
+/* In the hovers' scope and after button.css, so the row's fill wins theirs
+ * on order; the press rule ties the hover the same way and comes after. */
+@media (any-hover: hover) {
+  @scope (:root:not([data-pointer="coarse"])) {
+    .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]),
+    .cp-feed-head > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--cp-list-row-hover, var(--cp-fill));
+    }
+  }
+}
+
+@scope (:root) {
+  .cp-list-foot > .cp-button:active:not(:disabled, [aria-disabled="true"]),
+  .cp-list-foot > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]),
+  .cp-feed-head > .cp-button:active:not(:disabled, [aria-disabled="true"]),
+  .cp-feed-head > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
+    background: var(--cp-fill-active);
+  }
 }
 
 /* What is new since the last visit, in a list or a feed: its words at the

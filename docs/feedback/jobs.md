@@ -14,7 +14,7 @@ A list of jobs the app runs, such as finding subtitles for a season: what each j
       <small><span data-part="count">12 of 40</span> · <span data-part="phase">Searching providers</span></small>
     </div>
   </li>
-  <li class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Show all 5 running</button></li>
+  <li class="cp-list-foot"><button class="cp-button" type="button">Show all 5 running</button></li>
 </ul>
 ```
 

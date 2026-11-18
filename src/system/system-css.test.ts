@@ -5259,36 +5259,112 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(words.getBoundingClientRect().left).toBeCloseTo(mark.left, 0);
   });
 
-  it("centres a feed head's one action before the feed, and sets a foot after a list's groups at their start", () => {
-    theme("light");
-    const el = build(
-      '<div class="cp-feed-head"><button class="cp-button" data-size="sm" type="button">Show older</button></div><ol class="cp-feed"></ol>' +
-        '<div><h3 class="cp-list-heading">Today</h3><ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row">Added</div></li></ol></div>' +
-        '<div class="cp-list-foot"><button class="cp-button" data-size="sm" type="button">Load older</button></div>',
-    );
-    el.style.inlineSize = "30rem";
-    const head = (el.querySelector(".cp-feed-head") as Element).getBoundingClientRect();
-    const older = (el.querySelector(".cp-feed-head > button") as Element).getBoundingClientRect();
-    expect(older.left - head.left).toBeCloseTo(head.right - older.right, 1);
-    expect(older.top - head.top).toBe(8);
-    expect(getComputedStyle(el.querySelector(".cp-feed-head") as Element).position).toBe("static");
-    const groups = (
-      el.querySelector("div:has(> .cp-list-heading)") as Element
-    ).getBoundingClientRect();
-    const foot = el.querySelector("div.cp-list-foot") as Element;
-    const load = (foot.querySelector("button") as Element).getBoundingClientRect();
-    expect(load.left).toBe(groups.left);
-    expect(load.top - groups.bottom).toBe(12);
-  });
-
-  it("mutes a job that ended and centres the list's foot action", () => {
+  it("mutes a job that ended", () => {
     theme("light");
     const el = build(job("data-ended"));
     expect(getComputedStyle(row(el)).color).toBe(resolved("var(--cp-ink-muted)"));
-    const foot = (el.querySelector(".cp-list-foot") as Element).getBoundingClientRect();
-    const more = (el.querySelector(".cp-list-foot > button") as Element).getBoundingClientRect();
-    expect(more.left - foot.left).toBeCloseTo(foot.right - more.right, 1);
   });
+
+  // Every list foot and a feed's head, as the docs write them: the button
+  // and the box its row spans, and the edge its divider is on.
+  const groups =
+    '<div><h3 class="cp-list-heading">Today</h3><ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row">Added</div></li></ol></div>';
+  const ends = [
+    { form: "a list's foot", markup: job(), line: "start" },
+    {
+      form: "a compact plain list's foot link",
+      markup:
+        '<ul class="cp-list" data-surface="plain" data-density="compact"><li><div class="cp-list-row">Sync</div></li><li class="cp-list-foot"><a class="cp-button" data-size="sm" href="#all">Show all 12 running</a></li></ul>',
+      line: "start",
+    },
+    {
+      form: "a foot after a list's groups",
+      markup: `${groups}<div class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Load older</button></div>`,
+      line: "start",
+    },
+    {
+      form: "a foot after a table's panel",
+      markup:
+        '<div class="cp-panel" data-flush><table class="cp-table"><tbody><tr><td>Mushishi</td></tr></tbody></table></div><div class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Show 2 more</button></div>',
+      line: "none",
+    },
+    {
+      form: "a feed's head",
+      markup:
+        '<div class="cp-feed-head"><button class="cp-button" data-size="sm" type="button">Show older</button></div><ol class="cp-feed"><li class="cp-feed-entry">Hi</li></ol>',
+      line: "end",
+    },
+  ] as const;
+
+  for (const { form, markup, line } of ends) {
+    for (const tier of ["fine", "coarse"] as const) {
+      it(`draws ${form} as a row the button fills, one control tall, under a ${tier} pointer`, async () => {
+        theme("light");
+        root.setAttribute("data-pointer", tier);
+        const el = build(markup);
+        el.style.inlineSize = "30rem";
+        const part = el.querySelector(".cp-list-foot, .cp-feed-head") as HTMLElement;
+        const button = part.querySelector(".cp-button") as HTMLElement;
+        const box = button.getBoundingClientRect();
+        const span = (part.parentElement === el ? el : part).getBoundingClientRect();
+        expect([box.left, box.right], "spans the list").toEqual([span.left, span.right]);
+        const compact = part.closest('[data-density="compact"]');
+        const tall = compact === null ? (tier === "coarse" ? 44 : 32) : row(el).offsetHeight;
+        expect(box.height, "one row tall").toBe(tall);
+        const words = document.createRange();
+        words.selectNodeContents(button);
+        const w = words.getBoundingClientRect();
+        expect(w.left - box.left, "words centred").toBeCloseTo(box.right - w.right, 0);
+        const cs = getComputedStyle(part);
+        const edges = { start: cs.borderTopWidth, end: cs.borderBottomWidth };
+        expect([edges.start, edges.end], "divided from the rows").toEqual([
+          line === "start" ? "1px" : "0px",
+          line === "end" ? "1px" : "0px",
+        ]);
+        if (line !== "none") {
+          const colour = line === "start" ? cs.borderTopColor : cs.borderBottomColor;
+          expect(colour).toBe(resolved("var(--cp-line)"));
+        }
+        // A boxed list's rounded corner clips the row's corner pixels too, so
+        // the corners are probed one surface radius in.
+        const [x0, x1, y0, y1] = [box.left + 1, box.right - 1, box.top + 1, box.bottom - 1];
+        const r = 6;
+        const ym = (y0 + y1) / 2;
+        for (const [x, y] of [
+          [x0 + r, y0],
+          [x1 - r, y0],
+          [x0 + r, y1],
+          [x1 - r, y1],
+          [x0, ym],
+          [x1, ym],
+        ] as const) {
+          const hit = document.elementFromPoint(x, y);
+          expect(hit !== null && button.contains(hit), `pressed at ${String(x)},${String(y)}`).toBe(
+            true,
+          );
+        }
+        const plain = build('<button class="cp-button" type="button">Save</button>')
+          .firstElementChild as HTMLElement;
+        expect(
+          [getComputedStyle(button).color, getComputedStyle(button).fontSize],
+          "a row's words, whatever the button's size or variant",
+        ).toEqual([resolved("var(--cp-ink)"), getComputedStyle(plain).fontSize]);
+        expect(getComputedStyle(button).getPropertyValue("--cp-press-scale").trim()).toBe("1");
+        expect(getComputedStyle(button).backgroundColor, "no fill at rest").toBe(
+          "rgba(0, 0, 0, 0)",
+        );
+        await userEvent.hover(button);
+        await expect
+          .poll(() => getComputedStyle(button).backgroundColor, { message: "the row's hover" })
+          .toBe(
+            tier === "fine" ? resolved("var(--cp-fill)", "backgroundColor") : "rgba(0, 0, 0, 0)",
+          );
+        await userEvent.unhover(button);
+        // A list clips at its border, so the ring is drawn inside the row.
+        expect(getComputedStyle(button).outlineOffset).toBe("-2px");
+      });
+    }
+  }
 
   it("draws a native progress as a round track in the tone with its solid for the value", () => {
     theme("light");
