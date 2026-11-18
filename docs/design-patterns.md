@@ -34,13 +34,13 @@ Every region that loads data has four designed states, for loading, empty, error
 **An item's own work.** An item that runs work of its own, such as an upload, a send or a check, says where that work is in a `.cp-state` with `data-cp-state`, which holds only its word: `busy`, such as "Uploading…", `done`, such as "Uploaded", or `failed`, such as "Not uploaded". The stylesheet draws the spinner, the check or the cross. In a list row the state sits in the row's end and a failure's reason is the row's second line. A state that is its line's own content, such as a test's answer beside its button, holds the whole sentence. A failed item that can run again has one action, Retry, a small `.cp-button` whose accessible name adds the item, such as "Retry Frieren.S01E05.en.ass", run through [confirm](buttons/confirm.md) with `done: false`. A failure that would fail the same way again, such as a file over the size limit or a format the app cannot write, is final: the item shows its reason and no Retry. An upload's row is [file](forms/file.md)'s `uploadFile`, which runs these steps.
 
 ```html
-<div class="cp-list-row" tabindex="-1">
+<div class="cp-list-row" tabindex="-1" role="group" aria-labelledby="up-5-name up-5-state">
   <span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span>
   <span class="cp-cell-stack">
-    <span class="cp-truncate cp-mono">Frieren.S01E05.en.ass</span>
+    <span class="cp-mono" id="up-5-name">Frieren.S01E05.en.ass</span>
     <small>The server did not answer.</small>
   </span>
-  <span data-part="end"><span class="cp-state" data-cp-state="failed">Not uploaded</span></span>
+  <span data-part="end"><span class="cp-state" data-cp-state="failed" id="up-5-state">Not uploaded</span></span>
   <button class="cp-button" data-size="sm" type="button" aria-label="Retry Frieren.S01E05.en.ass">
     <span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>
     <span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span>

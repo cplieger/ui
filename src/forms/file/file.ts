@@ -41,6 +41,7 @@ export interface Files {
 }
 
 const OVER = "data-cp-over";
+let seq = 0;
 
 /** A size as people read it, "12 KB" or "4.2 MB", in binary units. */
 export function fileSize(bytes: number): string {
@@ -295,16 +296,24 @@ export function uploadFile(
   };
   const signal = options.signal ?? new AbortController().signal;
   const { item, row, body, end } = fileRow(file);
-  // Focus lands on the row when its Retry leaves, so it never falls to the page.
+  // Focus lands on the row when its Retry leaves, so it never falls to the
+  // page, and the row is named by its file and state so that stop is heard.
   row.tabIndex = -1;
+  const id = `cp-upload-${String(++seq)}`;
+  const name = document.createElement("span");
+  name.id = `${id}-name`;
+  name.textContent = file.name;
   // The size moves under the name, so the end holds the state alone and a
   // failed row's Retry still leaves the name room at a phone's width.
   const line = document.createElement("small");
   line.textContent = fileSize(file.size);
-  body.append(line);
+  body.replaceChildren(name, line);
   const state = document.createElement("span");
   state.className = "cp-state";
+  state.id = `${id}-state`;
   end.replaceChildren(state);
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-labelledby", `${name.id} ${state.id}`);
   let retry: HTMLButtonElement | null = null;
   if (signal.aborted) {
     return item;
