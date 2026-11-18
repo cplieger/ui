@@ -169,6 +169,31 @@ describe("checkSource, classes", () => {
       6,
     ],
     [
+      "a function whose conditional return type holds a conditional in its type arguments",
+      "function f(): T extends Map<K extends V ? A : B>\n  ? X\n  : Y {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      6,
+    ],
+    [
+      "a function whose conditional return type prettier splits at its type arguments",
+      "export function parse(\n  input: string,\n): T extends Wrapper<\n  Item extends Base ? Item : never\n>\n  ? Result<T>\n  : Empty {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      10,
+    ],
+    [
+      "an overload whose conditional return type constrains an infer type",
+      'function f(a: T): T extends infer U extends string ? U : never\nfunction f(a) { return a }\nconst b = a / 2; m.className = "app-a"; // x/y',
+      3,
+    ],
+    [
+      "an overload whose conditional return type constrains an infer type over lines",
+      'function f(\n  a: T,\n): T extends infer U extends string\n  ? U\n  : never\nfunction f(a) {\n  return a\n}\nconst b = a / 2; m.className = "app-a"; // x/y',
+      9,
+    ],
+    [
+      "a function whose return type is an abstract constructor type over lines",
+      "function f(): abstract\n  new (x: string) => R {\n  return a\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      5,
+    ],
+    [
       "a function whose parameters and union return type run over lines",
       "export function f(\n  input: string,\n):\n  | A\n  | B {\n  function g() {}\n  /'/.test(s); m.className = \"app-a\"; // '\n}",
       7,

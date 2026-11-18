@@ -385,6 +385,8 @@ const statement = fc.oneof(
         "function f<A, B>(a: A) {}",
         "function f(): A | { a: 1 } {}",
         "function f(): keyof\n  T {}",
+        "function f(): T extends Map<\n  K extends V ? A : B\n>\n  ? X\n  : Y {}",
+        "function f(): abstract\n  new (x: string) => R {}",
         "class A implements B, C {}",
         "class A<T, U> extends B<T, U> {}",
       ),
@@ -406,6 +408,9 @@ const statement = fc.oneof(
     )
     .map(([d, g, e]): Statement => ({ text: `${d}${g}/ ${e};` })),
   lineEnd.map((e): Statement => ({ text: `function f(a): T${e}` })),
+  lineEnd.map((e): Statement => ({
+    text: `function f(a): T extends infer U extends string ? U : never${e}`,
+  })),
   fc
     .tuple(fc.constantFrom("a", "$b", "of", "\\u0061b", "[a, of]", "{ of }"), expr)
     .map(([n, e]): Statement => ({ text: `for (const ${n} of ${e}) f(${n});` })),
