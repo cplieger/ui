@@ -65,6 +65,47 @@ describe("checkSource, classes", () => {
     ]);
   });
 
+  // A string ends at its quote or at an unescaped LF or CR; a backslash
+  // before a line terminator, CRLF as one, continues it, and LS and PS are
+  // string characters: https://tc39.es/ecma262/#sec-literals-string-literals
+  it.each([
+    [
+      "a backslash before CRLF in a double-quoted string",
+      'const s = "\\\r\n"; m.className = "app-a";',
+      2,
+    ],
+    [
+      "a backslash before CRLF in a single-quoted string",
+      "const s = '\\\r\n'; m.className = \"app-a\";",
+      2,
+    ],
+    ["an LS in a string", 'const s = "a\u2028b"; m.className = "app-a";', 2],
+    ["a PS in a string", 'const s = "a\u2029b"; m.className = "app-a";', 2],
+    ["a line comment an LS ends", '// a\u2028m.className = "app-a";', 2],
+    ["a line comment a PS ends", '// a\u2029m.className = "app-a";', 2],
+  ])("reads the write after %s", (_, text, line) => {
+    expect(rules(text)).toEqual([`class ${PATH}:${String(line)}`]);
+  });
+
+  it.each([
+    ["a backslash and CRLF continue", "const s = \"\\\r\nm.className = 'app-a';\";"],
+    ["an LS runs through", "const s = \"\u2028m.className = 'app-a';\";"],
+    ["a PS runs through", "const s = \"\u2029m.className = 'app-a';\";"],
+  ])("passes a write inside a string %s", (_, text) => {
+    expect(rules(text)).toEqual([]);
+  });
+
+  it("reads the style write after a string a backslash and CRLF continue", () => {
+    expect(rules('const s = "\\\r\n"; el.style.left = "1px";')).toEqual([`style ${PATH}:2`]);
+  });
+
+  it("reads the write after a page script's string a backslash and CRLF continue", () => {
+    const page = '<script>const s = "\\\r\n"; el.className = "app-card";</script>';
+    expect(checkSource("index.html", page).map((f) => `${f.rule} ${f.where}`)).toEqual([
+      "class index.html:2",
+    ]);
+  });
+
   it("passes the stylesheet's classes, a computed class and a look-alike name", () => {
     const text = [
       'n.className = "cp cp-stack";',

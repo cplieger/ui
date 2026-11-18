@@ -154,6 +154,21 @@ describe("checkCSS", () => {
       ],
     ]),
     [
+      "a lone CR that ends a string",
+      '.app { content: "x\r} .hidden { color: red }',
+      [".app", ".hidden"],
+    ],
+    [
+      "an FF that ends a string",
+      '.app { content: "x\f} .hidden { color: red }',
+      [".app", ".hidden"],
+    ],
+    [
+      "an NBSP in a selector, which CSS reads as part of a name",
+      ".a\u00a0b { color: red } .hidden { color: red }",
+      [".a\u00a0b", ".hidden"],
+    ],
+    [
       "a CRLF in a comment",
       ":root { --cp-accent-h: 200; } /* a\r\nb */ .hidden { color: red }",
       [".hidden"],
@@ -171,6 +186,18 @@ describe("checkCSS", () => {
   ];
   it.each(read)("reads the rules around %s", (_, css, want) => {
     expect(checkCSS(css).map((f) => f.where)).toEqual(want);
+  });
+
+  // CSS whitespace is tab, LF and space; an NBSP is a name's code point:
+  // https://www.w3.org/TR/css-syntax-3/#whitespace
+  it("reports a rule whose selector an NBSP starts, which is no :root", () => {
+    expect(where("\u00a0:root { --cp-accent-h: 200; }")).toEqual(["css \u00a0:root"]);
+  });
+
+  // Decoding drops a leading byte order mark:
+  // https://encoding.spec.whatwg.org/#decode
+  it("passes an encoding after a byte order mark", () => {
+    expect(where('\uFEFF@charset "utf-8";\n:root { --cp-accent-h: 200; }')).toEqual([]);
   });
 
   it("reads a declaration whose value holds a brace or a semicolon", () => {
@@ -351,6 +378,20 @@ describe("checkCSS over a built sheet", () => {
     ["another glyph's hashed file", 'url("./clock-4YJ2LQZG.svg")', ['css [data-cp-icon="zap"]']],
     ["a short hash", 'url("./zap-ab12.svg")', ['css [data-cp-icon="zap"]']],
     ["a data URL", 'url("data:image/svg+xml,<svg/>")', ['css [data-cp-icon="zap"]']],
+    // An unquoted url with a backslash before a newline is a bad url, which
+    // draws nothing; a string continues over it:
+    // https://www.w3.org/TR/css-syntax-3/#consume-url-token
+    [
+      "a backslash before LF in an unquoted url",
+      "url(./zap\\\n.svg)",
+      ['css [data-cp-icon="zap"]'],
+    ],
+    [
+      "a backslash before CRLF in an unquoted url",
+      "url(./zap\\\r\n.svg)",
+      ['css [data-cp-icon="zap"]'],
+    ],
+    ["a backslash before LF in a quoted url", 'url("./zap\\\n.svg")', []],
   ];
   it.each(glyphs)("on a glyph rule, reads %s", (_, url, want) => {
     expect(built(`${SYSTEM}\n[data-cp-icon="zap"] { --cp-icon-image: ${url}; }`)).toEqual(want);
