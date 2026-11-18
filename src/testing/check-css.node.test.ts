@@ -148,7 +148,7 @@ const SYSTEM = readFileSync(SYSTEM_FILE, "utf8");
 
 // The support floor: Safari 27 and the current Chrome and Firefox, the
 // engines the browser suite runs. esnext names no engine and lowers nothing.
-const FLOOR = ["chrome159", "firefox159", "safari27"];
+const FLOOR = ["chrome157", "firefox160", "safari27"];
 
 type Bundler = (file: string, minify: boolean, target: readonly string[]) => Promise<string>;
 
