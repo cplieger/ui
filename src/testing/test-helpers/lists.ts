@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { pieces } from "../css.js";
+import { pieces, preprocess } from "../css.js";
 import { scan } from "../source.js";
 import { sources } from "./gate.js";
 
@@ -11,11 +11,13 @@ export interface Source {
   readonly text: string;
 }
 
-/** `css` with each comment a space and each string `""`. */
-const bare = (css: string): string =>
-  pieces(css)
+/** `css`, preprocessed, with each comment a space and each string `""`. */
+const bare = (raw: string): string => {
+  const css = preprocess(raw);
+  return pieces(css)
     .map((p) => (p.kind === "comment" ? " " : p.kind === "string" ? '""' : css.slice(p.from, p.to)))
     .join("");
+};
 
 const sorted = (names: Iterable<string>): string[] => [...new Set(names)].sort();
 

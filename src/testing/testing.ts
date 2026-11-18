@@ -7,7 +7,7 @@
  * @module
  */
 
-import { pieces } from "./css.js";
+import { pieces, preprocess } from "./css.js";
 import { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
 import { isOwnDrawing } from "./drawings.js";
 import { isOwnSheet } from "./sheets.js";
@@ -578,9 +578,9 @@ export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding
   const seeds = new Set(SEED_PROPERTIES);
   const out: Finding[] = [];
   const refuse = (where: string, detail: string) => out.push({ rule: "css", where, detail });
-  let list = withoutCharset(blocks(css));
+  let list = withoutCharset(blocks(preprocess(css)));
   if (o.system !== undefined) {
-    const system = withoutCharset(blocks(o.system));
+    const system = withoutCharset(blocks(preprocess(o.system)));
     const at = system.findIndex((b, i) => {
       const got = list[i];
       return got?.prelude !== b.prelude || got.body !== b.body;

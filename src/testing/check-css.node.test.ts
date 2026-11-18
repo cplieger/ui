@@ -184,8 +184,8 @@ const ROOT = resolve(import.meta.dirname, "../..");
 const SYSTEM_FILE = join(ROOT, "css/system.css");
 const SYSTEM = readFileSync(SYSTEM_FILE, "utf8");
 
-// The support floor: Safari 27 and the current Chrome and Firefox, the
-// engines the browser suite runs. esnext names no engine and lowers nothing.
+// webbundle's support floor, as its Engines() reports it. esnext names no
+// engine and lowers nothing.
 const FLOOR = ["chrome157", "firefox160", "safari27"];
 
 type Bundler = (file: string, minify: boolean, target: readonly string[]) => Promise<string>;
@@ -206,7 +206,8 @@ const viaEsbuild: Bundler = async (file, minify, target) => {
   return out.outputFiles.find((f) => f.path.endsWith(".css"))?.text ?? "";
 };
 
-/** A Vite build of a style entry, its CSS minified by Vite's default. */
+/** A Vite build of a style entry, its CSS minified by Vite's own minifier
+ *  when `minify` is set. */
 const viaVite: Bundler = async (file, minify, target) => {
   const out = await vite({
     configFile: false,

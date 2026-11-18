@@ -6,6 +6,14 @@ export interface Piece {
   readonly to: number;
 }
 
+/** `css` as CSS reads it: CRLF, CR and FF become LF, NUL and a lone surrogate
+ *  U+FFFD. https://www.w3.org/TR/css-syntax-3/#input-preprocessing */
+export const preprocess = (css: string): string =>
+  css
+    .replace(/\r\n?|\f/g, "\n")
+    .replaceAll("\0", "\uFFFD")
+    .toWellFormed();
+
 const URL_OPEN = /url\(\s*(?!["'\s])/iy;
 const IDENT = /[\w\-\\\u0080-\uffff]/;
 
@@ -20,7 +28,7 @@ function stringEnd(css: string, k: number): number {
     }
     if (c === "\\") {
       j++;
-    } else if (c === "\n" || c === "\r" || c === "\f") {
+    } else if (c === "\n") {
       return j;
     }
   }
@@ -39,8 +47,8 @@ function urlEnd(css: string, k: number): number {
   return css.length;
 }
 
-/** `css` cut into pieces in the states of the CSS tokenizer: a comment opens
- *  only outside a string or a url, and an escape ends neither.
+/** `css`, preprocessed, cut into pieces in the states of the CSS tokenizer: a
+ *  comment opens only outside a string or a url, and an escape ends neither.
  *  https://www.w3.org/TR/css-syntax-3/#tokenization */
 export function pieces(css: string): Piece[] {
   const out: Piece[] = [];

@@ -1878,7 +1878,7 @@ function page(text: string, from: number, to: number): Found[] {
  *  attributes are read as script on the page's lines, a data block holding
  *  markup as markup. */
 export function scan(text: string, markup = false): readonly Hit[] {
-  return lines(text, markup ? page(text, 0, text.length) : source(text, false));
+  return lines(text, markup ? page(text, 0, text.length) : source(text, false), markup);
 }
 
 /** The findings of TypeScript `text`; `classic` for a classic script. */
@@ -2296,13 +2296,13 @@ function specifiers(u: Unit): number[] {
   return out;
 }
 
-function lines(src: string, found: readonly Found[]): readonly Hit[] {
-  const breaks: number[] = [];
-  for (let k = 0; k < src.length; k++) {
-    if (src[k] === "\n") {
-      breaks.push(k);
-    }
-  }
+/** HTML ends a line at CRLF, CR or LF; ECMAScript at LS and PS too.
+ *  https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream
+ *  https://tc39.es/ecma262/#sec-line-terminators */
+function lines(src: string, found: readonly Found[], markup: boolean): readonly Hit[] {
+  const breaks = [...src.matchAll(markup ? /\r\n?|\n/g : /\r\n?|[\n\u2028\u2029]/g)].map(
+    (m) => m.index,
+  );
   const lineOf = (at: number): number => {
     let lo = 0;
     let hi = breaks.length;
