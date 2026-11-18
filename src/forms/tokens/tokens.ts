@@ -331,16 +331,16 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     return true;
   };
   const add = (raw: string): boolean => once(() => attempt(raw));
-  /** Every way text becomes chips ends here. Adds each comma-separated part
-   *  of `text`, the last only when `whole`, and gives back what the field
-   *  keeps: the parts refused, each followed by a comma so the next word
-   *  starts a part of its own, then the last part as typed. */
+  /** Every way typed, pasted or dropped text becomes chips ends here. Adds
+   *  each comma-separated part of `text`, the last only when `whole`, and
+   *  gives back what the field keeps: the parts refused, each followed by a
+   *  comma so the next word starts a part of its own, then the last part. */
   const commit = (text: string, whole: boolean): string =>
     once(() => {
       const parts = text.split(",");
-      const rest = whole ? "" : (parts.pop() ?? "");
+      const tail = whole ? "" : (parts.pop() ?? "").trimStart();
       const kept = parts.map((p) => p.trim()).filter((p) => p !== "" && !attempt(p));
-      return kept.length === 0 ? rest : [...kept, rest.trimStart()].join(", ");
+      return [...kept, tail].join(", ");
     });
   const drop = (chip: HTMLElement, next: HTMLElement): void => {
     const v = chip.dataset["value"] ?? "";
@@ -460,7 +460,8 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         return;
       }
       const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
-      if ((e.key === "Backspace" && input.value === "") || (e.key === "ArrowLeft" && atStart)) {
+      const stuck = input.value === "" || input.readOnly;
+      if ((e.key === "Backspace" && stuck) || (e.key === "ArrowLeft" && atStart)) {
         const last = buttonOf(chips().at(-1));
         if (last !== undefined) {
           e.preventDefault();
@@ -477,24 +478,37 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     listen,
   );
   if (allowNew) {
-    // A text input strips a paste's line breaks, gluing its lines together
-    // (https://html.spec.whatwg.org/multipage/input.html#text-(type=text)-state-and-search-state-(type=search),
-    // value sanitization), so a paste of lines goes in with each break a
-    // comma; any other paste stays the engine's, with its undo step.
+    // Engines turn the line breaks of text pasted or dropped into a text
+    // input into spaces, so lines go in with each break a comma instead.
+    const lines = (
+      e: Event,
+      text: string,
+      at: readonly [number, number],
+      inputType: "insertFromPaste" | "insertFromDrop",
+    ): void => {
+      if (e.defaultPrevented || !/[\r\n]/.test(text) || input.readOnly) {
+        return;
+      }
+      e.preventDefault();
+      input.focus();
+      input.setRangeText(text.replace(LINES, ","), ...at, "end");
+      input.dispatchEvent(new InputEvent("input", { inputType, data: text, bubbles: true }));
+    };
     input.addEventListener(
       "paste",
       (e) => {
-        const text = e.clipboardData?.getData("text/plain") ?? "";
-        if (e.defaultPrevented || !/[\r\n]/.test(text) || input.readOnly) {
-          return;
-        }
-        e.preventDefault();
         const end = input.value.length;
         const at = [input.selectionStart ?? end, input.selectionEnd ?? end] as const;
-        input.setRangeText(text.replace(LINES, ","), ...at, "end");
-        input.dispatchEvent(
-          new InputEvent("input", { inputType: "insertFromPaste", data: text, bubbles: true }),
-        );
+        lines(e, e.clipboardData?.getData("text/plain") ?? "", at, "insertFromPaste");
+      },
+      listen,
+    );
+    input.addEventListener(
+      "drop",
+      (e) => {
+        const p = document.caretPositionFromPoint(e.clientX, e.clientY);
+        const n = p?.offsetNode === input ? p.offset : input.value.length;
+        lines(e, e.dataTransfer?.getData("text/plain") ?? "", [n, n], "insertFromDrop");
       },
       listen,
     );

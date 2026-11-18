@@ -162,6 +162,24 @@ describe("enhanceTokens", () => {
     ]);
   });
 
+  it("splits a paste over the whole field, leaving its last part without its space", async () => {
+    const f = field();
+    const { t } = make(f);
+    f.input.value = "Seasonal, HDR";
+    await paste(f, "dub, 4K");
+    expect([t.values, f.input.value]).toEqual([["dub"], "4K"]);
+  });
+
+  it("drops lines at the drop point, each break a comma, and leaves a single line to the engine", () => {
+    const f = field();
+    const { t } = make(f);
+    f.input.value = "HDR";
+    const r = f.input.getBoundingClientRect();
+    const lines = dropText(f, "dub\n4K\n", r.left + 1);
+    expect([lines.defaultPrevented, t.values, f.input.value]).toEqual([true, ["dub", "4K"], "HDR"]);
+    expect(dropText(f, "dual audio").defaultPrevented).toBe(false);
+  });
+
   it("says a value already there in the words it is given", async () => {
     installAnnouncer({ signal: life.signal });
     const f = field(["seasonal"]);
@@ -226,6 +244,21 @@ describe("enhanceTokens", () => {
     await userEvent.keyboard("{Backspace}{Backspace}");
     expect([t.values, f.input.readOnly, note.hidden]).toEqual([["a"], false, true]);
     expect(f.input.placeholder).toBe("Add a tag");
+  });
+
+  it("reaches the chips with Backspace from a full field that holds the words it refused", async () => {
+    const f = field(["a"]);
+    const { t } = make(f, { max: 2 });
+    f.input.focus();
+    f.input.value = "b, c";
+    await userEvent.keyboard("{Enter}");
+    expect([t.values, f.input.value, f.input.readOnly]).toEqual([["a", "b"], "c, ", true]);
+    await userEvent.keyboard("{Backspace}");
+    const [a, b] = chipButtons(f.box);
+    expect(document.activeElement).toBe(b);
+    await userEvent.keyboard("{Backspace}");
+    expect(document.activeElement).toBe(a);
+    expect([t.values, f.input.value, f.input.readOnly]).toEqual([["a"], "c, ", false]);
   });
 
   it("shares one limit of distinct values across fields, a value in two counted once", () => {
@@ -380,11 +413,13 @@ describe("enhanceTokens", () => {
     await userEvent.keyboard("late{Enter}");
     expect(t.values).toEqual([]);
   });
-  // Each row's text reaches the field by every way text becomes chips. The
-  // last part is followed by a separator, so every path commits all of it.
+  // Each row's text reaches the field by every way text becomes chips,
+  // followed by a separator and the row's tail, which stays in the field.
+  // Enter commits the whole field, so it drives only the rows with no tail.
   const rows = [
     {
       name: "one word",
+      tail: "",
       chips: [],
       text: "dub",
       max: undefined,
@@ -394,6 +429,7 @@ describe("enhanceTokens", () => {
     },
     {
       name: "a batch",
+      tail: "",
       chips: [],
       text: "dub, 4K, HDR",
       max: undefined,
@@ -403,6 +439,7 @@ describe("enhanceTokens", () => {
     },
     {
       name: "a batch with repeats",
+      tail: "",
       chips: ["seasonal"],
       text: "Seasonal, dub, DUB",
       max: undefined,
@@ -412,6 +449,7 @@ describe("enhanceTokens", () => {
     },
     {
       name: "a batch with empty parts",
+      tail: "",
       chips: [],
       text: " , dub,, ,4K",
       max: undefined,
@@ -421,12 +459,33 @@ describe("enhanceTokens", () => {
     },
     {
       name: "a batch past the limit",
+      tail: "",
       chips: ["a"],
       text: "b, c, d",
       max: 2,
       values: ["a", "b"],
       left: "c, d, ",
       said: "b added; 2 chosen, the most allowed.",
+    },
+    {
+      name: "a word and a tail",
+      tail: " 4K",
+      chips: [],
+      text: "dub",
+      max: undefined,
+      values: ["dub"],
+      left: "4K",
+      said: "dub added",
+    },
+    {
+      name: "a repeat, a word and a tail",
+      tail: " 4K",
+      chips: ["seasonal"],
+      text: "Seasonal, dub",
+      max: undefined,
+      values: ["seasonal", "dub"],
+      left: "Seasonal, 4K",
+      said: "seasonal is already chosen; dub added",
     },
   ];
   const engine = (f: ReturnType<typeof field>, value: string, inputType: string, from = "") => {
@@ -450,60 +509,87 @@ describe("enhanceTokens", () => {
     }
     await userEvent.paste();
   };
+  // An engine's own drop inserts nothing for a constructed event, so only
+  // the field's own handling can change the value.
+  const dropText = (f: ReturnType<typeof field>, text: string, x?: number) => {
+    const r = f.input.getBoundingClientRect();
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", text);
+    const e = new DragEvent("drop", {
+      dataTransfer,
+      bubbles: true,
+      cancelable: true,
+      clientX: x ?? r.right - 2,
+      clientY: r.top + r.height / 2,
+    });
+    f.input.dispatchEvent(e);
+    return e;
+  };
   const commas = (text: string) => text.split(",").length - 1;
-  const paths = [
+  type Go = (f: ReturnType<typeof field>, text: string, tail: string) => unknown;
+  const paths: readonly { name: string; whole?: true; go: Go }[] = [
     {
       name: "Enter",
-      go: async (f: ReturnType<typeof field>, text: string) => {
+      whole: true,
+      go: async (f, text) => {
         f.input.value = text;
         await userEvent.keyboard("{Enter}");
       },
     },
     {
       name: "a typed comma",
-      go: async (f: ReturnType<typeof field>, text: string) => {
-        f.input.value = text;
+      go: async (f, text, tail) => {
+        f.input.value = `${text}${tail}`;
         f.input.setSelectionRange(text.length, text.length);
         await userEvent.keyboard(",");
       },
     },
     {
       name: "a paste",
-      go: (f: ReturnType<typeof field>, text: string) => paste(f, `${text},`),
+      go: (f, text, tail) => paste(f, `${text},${tail}`),
     },
     {
       name: "a paste of lines",
-      go: (f: ReturnType<typeof field>, text: string) =>
-        paste(f, `${text.replaceAll(",", "\n")}\r\n`),
+      go: (f, text, tail) => paste(f, `${text.replaceAll(",", "\n")}\r\n${tail}`),
     },
     {
       name: "a paste over as many commas",
-      go: (f: ReturnType<typeof field>, text: string) => {
+      go: (f, text, tail) => {
         f.input.value = "x,".repeat(commas(text) + 1);
-        return paste(f, `${text},`);
+        return paste(f, `${text},${tail}`);
       },
     },
     {
       name: "the engine's paste over as many commas",
-      go: (f: ReturnType<typeof field>, text: string) => {
-        engine(f, `${text},`, "insertFromPaste", "x,".repeat(commas(text) + 1));
+      go: (f, text, tail) => {
+        engine(f, `${text},${tail}`, "insertFromPaste", "x,".repeat(commas(text) + 1));
       },
     },
     {
       name: "a drop",
-      go: (f: ReturnType<typeof field>, text: string) => {
-        engine(f, `${text},`, "insertFromDrop", "x,".repeat(commas(text) + 1));
+      go: (f, text, tail) => {
+        engine(f, `${text},${tail}`, "insertFromDrop", "x,".repeat(commas(text) + 1));
       },
     },
+    {
+      name: "a drop of lines",
+      go: (f, text, tail) => dropText(f, `${text.replaceAll(",", "\n")}\n${tail}`),
+    },
   ];
-  it.each(rows.flatMap((r) => paths.map((p) => [r.name, p.name, r, p] as const)))(
+  it.each(
+    rows.flatMap((r) =>
+      paths
+        .filter((p) => r.tail === "" || p.whole !== true)
+        .map((p) => [r.name, p.name, r, p] as const),
+    ),
+  )(
     "commits %s through %s to the same chips, field text and one announcement",
     async (_row, _path, r, p) => {
       installAnnouncer({ signal: life.signal });
       const f = field(r.chips);
       const { t } = make(f, r.max === undefined ? {} : { max: r.max });
       f.input.focus();
-      await p.go(f, r.text);
+      await p.go(f, r.text, r.tail);
       expect([t.values, f.input.value]).toEqual([r.values, r.left]);
       await expect.poll(polite).toBe(r.said);
     },
