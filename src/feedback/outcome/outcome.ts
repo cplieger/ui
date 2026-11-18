@@ -7,6 +7,7 @@
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { measureRoll, rollText } from "../../core/roll/roll.js";
 import { safely } from "../../core/safely/safely.js";
 import { glyph, toneGlyph } from "../../foundations/icons/glyph.js";
 import { announce } from "../announce/announce.js";
@@ -61,6 +62,33 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   whenAborted(options.signal, () => {
     life.abort();
   });
+  const cell = button.parentElement;
+
+  // The cell, not its controls, holds the widest state it has shown, so
+  // every state hugs its content at the cell's end and the columns before
+  // it stay put. It never narrows back. A failure's sentence is known only
+  // once it shows, so the cell widens once for one wider than the rest.
+  const reserve = (shown: HTMLElement, control?: HTMLButtonElement): void => {
+    if (cell === null) {
+      return;
+    }
+    const cs = getComputedStyle(cell);
+    const px = (v: string): number => Number.parseFloat(v) || 0;
+    const frame =
+      px(cs.paddingInlineStart) +
+      px(cs.paddingInlineEnd) +
+      px(cs.borderInlineStartWidth) +
+      px(cs.borderInlineEndWidth);
+    const roll = control?.querySelector<HTMLElement>(":scope > .cp-roll") ?? null;
+    const growth =
+      roll === null
+        ? 0
+        : Math.max(0, measureRoll(roll, words.busy) - measureRoll(roll, rollText(roll)));
+    const width = Math.ceil(px(getComputedStyle(shown).inlineSize) + growth + frame);
+    if (width > px(cell.style.minInlineSize)) {
+      cell.style.minInlineSize = `${String(width)}px`;
+    }
+  };
 
   // Focus follows only when it was on what goes, or the swap would drop it
   // to the page; a reader who moved on keeps their place.
@@ -81,6 +109,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     outcome.className = "cp-outcome";
     outcome.append(link);
     settle(from, outcome, link);
+    reserve(outcome);
     announce(
       safely(
         () => words.said?.(result) ?? result.words,
@@ -124,12 +153,19 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
 
   // `swap` is what the result replaces: the button itself, or the failed
   // outcome holding Retry.
-  function wire(control: HTMLButtonElement, swap: Element): void {
-    const cycle = enhanceConfirm(control, { busy: words.busy, done: false, signal: life.signal });
+  function wire(control: HTMLButtonElement, swap: HTMLElement): void {
+    const cycle = enhanceConfirm(control, {
+      busy: words.busy,
+      done: false,
+      width: "glide",
+      signal: life.signal,
+    });
+    reserve(swap, control);
     let result: OutcomeResult | undefined;
     control.addEventListener(
       "click",
       () => {
+        reserve(swap, control);
         cycle
           .run(async () => {
             result = await options.run(life.signal);

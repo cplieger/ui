@@ -45,6 +45,8 @@ Settled, the cell reads:
 </td>
 ```
 
+Every state, the button, its busy words, the link and the failure with Retry, sits at the cell's end, the end of a table's actions cell. The cell holds the widest state it has shown, so the columns before it stay where they are through the busy state and Retry, and it never narrows back. The result's words and the failure's sentence are known only once they show, so the cell widens once for one wider than the states before it.
+
 ## API
 
 - `enhanceOutcome(button, opts)` wires `button`, which holds a `.cp-roll` with its words and its `spinner-arc` busy span. It throws a `TypeError` without the `.cp-roll`.
