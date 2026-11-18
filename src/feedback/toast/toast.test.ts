@@ -1,13 +1,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { installAnnouncer } from "../announce/announce.js";
 import { toast } from "./toast.js";
 
 afterEach(() => {
   for (const d of document.querySelectorAll("dialog")) {
     d.close();
   }
-  document.body.replaceChildren();
+  // The announcer's pair stays, as it does on a page, emptied.
+  const pairs = [...document.body.querySelectorAll(":scope > [data-cp-live-regions]")];
+  document.body.replaceChildren(...pairs);
+  for (const r of document.querySelectorAll("[data-cp-politeness]")) {
+    r.textContent = "";
+  }
 });
 
 const stack = () => document.querySelector(".cp-toaster") as HTMLElement;
@@ -15,23 +21,90 @@ const toasts = () => [
   ...document.querySelectorAll<HTMLElement>(".cp-toast-slot:not([data-cp-leaving]) .cp-toast"),
 ];
 const gone = () => new Promise((r) => setTimeout(r, 700));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** The words in `host`'s own announcer region at that politeness, once written. */
+const heard = async (politeness: "polite" | "assertive", host: Element = document.body) => {
+  await wait(250);
+  return host.querySelector(
+    `:scope > [data-cp-live-regions] > [data-cp-politeness="${politeness}"]`,
+  )?.textContent;
+};
+const LIVE = '[aria-live], [role="status"], [role="alert"], [role="log"]';
 
 describe("toast", () => {
-  it("shows a toast in the stack, said as it appears, in the top layer", () => {
+  it("shows a toast in the stack, in the top layer, the toast itself no live region", () => {
     toast({ kind: "success", title: "Saved", body: "The next check uses the new interval." });
     expect(stack().matches(":popover-open")).toBe(true);
     const [t] = toasts();
-    expect(t?.getAttribute("role")).toBe("status");
+    expect(t?.matches(LIVE)).toBe(false);
+    expect(stack().querySelector(LIVE)).toBeNull();
     expect(t?.dataset["kind"]).toBe("success");
     expect(t?.querySelector("strong")?.textContent).toBe("Saved");
     expect(t?.querySelector("p")?.textContent).toBe("The next check uses the new interval.");
   });
 
-  it("makes a danger toast an alert that stays, led by circle-x, and a passing toast one that drains", () => {
+  it("says a toast's words through regions in the page before they arrive, a danger assertively", async () => {
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    await wait(250);
+    const regions = new Set(document.querySelectorAll(LIVE));
+    const arrived: string[] = [];
+    const watch = new MutationObserver((records) => {
+      for (const n of records.flatMap((r) => [...r.addedNodes])) {
+        if (n instanceof Element) {
+          for (const live of [n, ...n.querySelectorAll("*")].filter((x) => x.matches(LIVE))) {
+            if ((live.textContent ?? "").trim() !== "") {
+              arrived.push(live.outerHTML);
+            }
+          }
+        }
+      }
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+    toast({ kind: "success", title: "Saved", body: "The next check uses the new interval." });
+    toast({ kind: "danger", title: "Sonarr refused the API key" });
+    const polite = await heard("polite");
+    const assertive = await heard("assertive");
+    watch.disconnect();
+    life.abort();
+    expect(polite).toBe("Saved. The next check uses the new interval.");
+    expect(assertive).toBe("Sonarr refused the API key");
+    const pair = document.body.querySelector(":scope > [data-cp-live-regions]");
+    expect([...(pair?.children ?? [])].every((r) => regions.has(r))).toBe(true);
+    expect(arrived).toEqual([]);
+  });
+
+  it("says toasts raised together in turn, and an update only when its words or politeness change", async () => {
+    await wait(250);
+    toast({ kind: "success", title: "Copied" });
+    toast({ title: "Link saved", body: "It opens the same view." });
+    expect(await heard("polite")).toBe("Copied. Link saved. It opens the same view.");
+    const t = toast({ title: "Checking 0 of 412 entries…", busy: true });
+    expect(await heard("polite")).toBe("Checking 0 of 412 entries…");
+    const region = document.querySelector('[data-cp-politeness="polite"]');
+    t.update({ title: "Checking 0 of 412 entries…", busy: true });
+    // announce() empties its region at once before writing, so an unchanged
+    // update that was said again would leave it empty here.
+    expect(region?.textContent).toBe("Checking 0 of 412 entries…");
+    t.update({ title: "Checking 103 of 412 entries…", busy: true });
+    expect(await heard("polite")).toBe("Checking 103 of 412 entries…");
+    t.update({ kind: "danger", title: "Checking 103 of 412 entries…" });
+    expect(await heard("assertive")).toBe("Checking 103 of 412 entries…");
+  });
+
+  it("is heard on a page whose own announcer has stopped", async () => {
+    await wait(250);
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    life.abort();
+    toast({ title: "Copied" });
+    expect(await heard("polite")).toBe("Copied");
+  });
+
+  it("makes a danger toast one that stays, led by circle-x, and a passing toast one that drains", () => {
     toast({ kind: "danger", title: "Sonarr refused the API key" });
     toast({ kind: "info", title: "The next check starts at 14:30", life: 3000 });
     const [danger, info] = toasts();
-    expect(danger?.getAttribute("role")).toBe("alert");
     expect(danger?.dataset["kind"]).toBe("danger");
     expect(danger?.querySelector(".cp-toast-time")).toBeNull();
     expect(danger?.querySelector<HTMLElement>(".cp-toast-lead")?.dataset["cpIcon"]).toBe(
@@ -149,7 +222,8 @@ describe("toast", () => {
     ]);
   });
 
-  it("stays readable and pressable inside a modal dialog that opens, and comes back out as it closes", async () => {
+  it("stays readable, pressable and heard inside a modal dialog that opens, and comes back out as it closes", async () => {
+    await wait(250);
     toast({ title: "first" });
     const d = document.createElement("dialog");
     document.body.append(d);
@@ -159,6 +233,9 @@ describe("toast", () => {
     const top = document.elementFromPoint((box?.left ?? 0) + 4, (box?.top ?? 0) + 4);
     expect(stack().contains(top)).toBe(true);
     expect(stack().parentElement).toBe(d);
+    // The first toast's words, not yet written when the dialog made the page
+    // inert, are said from the dialog with the second's.
+    expect(await heard("polite", d)).toBe("first. second");
     const closed = new Promise((r) => {
       d.addEventListener("toggle", (e) => {
         if ((e as ToggleEvent).newState === "closed") {

@@ -16,7 +16,7 @@ check.update({ kind: "success", title: "Check finished" });
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `kind` | `"info"` | `"success"`, `"warning"` or `"danger"`, which picks the glyph, a `.cp-icon` span the [icon list](../foundations/icons.md) draws, and the tone. A danger toast leads with `circle-x`, as every danger does, and is an alert. |
+| `kind` | `"info"` | `"success"`, `"warning"` or `"danger"`, which picks the glyph, a `.cp-icon` span the [icon list](../foundations/icons.md) draws, and the tone. A danger toast leads with `circle-x`, as every danger does, and is said assertively. |
 | `title`, `body` | | The words, the title in medium weight. |
 | `actions` | none | Buttons, each `{ label, run, keep }`. An action closes the toast unless `keep`. |
 | `sticky` | true for a danger toast or with an action | Stays until dismissed. |
@@ -27,4 +27,4 @@ check.update({ kind: "success", title: "Check finished" });
 - A press anywhere on a toast but its buttons dismisses it, and a finger can swipe it away. It leaves by sliding out and fading, then its row closes so the toasts above settle.
 - Four show at once. The oldest passing one makes room, or the oldest of all when every one stays.
 - The stack is a popover, kept inside the topmost modal dialog while one is open, since the dialog makes the rest of the page inert.
-- Each toast is a live region, so it is said as it appears.
+- A toast's title and body are said through [announce](announce.md) once it is in the page, politely, or assertively for a danger toast, and again when an update changes them. The toast itself is no live region, since one inserted already holding its words is missed by some browser and screen reader pairs. Toasts raised within 100ms of each other are said together, in turn. A toast installs the announcer if the page has not.

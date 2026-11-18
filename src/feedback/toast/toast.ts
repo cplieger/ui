@@ -3,11 +3,12 @@
  * `popover="manual"`, inside the topmost modal dialog while one is open. A
  * passing toast leaves after its time (paused by a pointer or focus on the
  * stack); a danger toast, one with an action and a working toast stay until
- * dismissed or updated. Each toast is a live region, said as it appears.
+ * dismissed or updated. A toast's words are said through `./announce`.
  * @module
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
+import { announce, installAnnouncer, type Politeness } from "../announce/announce.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 
@@ -201,8 +202,41 @@ function swipeAway(toast: HTMLElement, dismiss: () => void): void {
   toast.addEventListener("pointercancel", end);
 }
 
+/** Two sentences read with a pause between them. */
+function sentences(a: string, b: string): string {
+  return /[.!?…:]$/u.test(a) ? `${a} ${b}` : `${a}. ${b}`;
+}
+
+/** What a reader hears: the title, then the body. */
+function spoken(o: ToastOptions): string {
+  return o.body === undefined || o.body === "" ? o.title : sentences(o.title, o.body);
+}
+
+/** `announce()` writes 100ms after its last call at a politeness, and a
+ *  second call within that time replaces the first: equal to its own pause,
+ *  or a toast raised in the window is lost. */
+const ANNOUNCE_GAP_MS = 100;
+const unsaid = new Map<Politeness, { words: string; timer: ReturnType<typeof setTimeout> }>();
+
+/** Says `words`, with any toast's words the announcer has not yet written. */
+function tell(words: string, politeness: Politeness): void {
+  const before = unsaid.get(politeness);
+  clearTimeout(before?.timer);
+  const all = before === undefined ? words : sentences(before.words, words);
+  announce(all, politeness);
+  unsaid.set(politeness, {
+    words: all,
+    timer: setTimeout(() => unsaid.delete(politeness), ANNOUNCE_GAP_MS),
+  });
+}
+
 /** Shows a toast. Returns its handle. */
 export function toast(options: ToastOptions): ToastHandle {
+  // A live region inserted already holding its words is missed by some
+  // browser and reader pairs, so the words go to the announcer's regions,
+  // which are in the page before they arrive. A toast is heard on a page
+  // that installed no announcer too.
+  installAnnouncer();
   const s = theStack();
   const el = node("div", "cp-toast");
   const lead = node("span", "cp-toast-lead");
@@ -228,6 +262,7 @@ export function toast(options: ToastOptions): ToastHandle {
   text.append(title);
   let actions: readonly ToastAction[] = [];
   let row: HTMLElement | null = null;
+  let said = "";
 
   // An update keeps the loader, the body and the buttons whose labels did
   // not change, and leaves unchanged words alone, so a working toast that
@@ -236,7 +271,6 @@ export function toast(options: ToastOptions): ToastHandle {
   const render = (o: ToastOptions): void => {
     const kind = o.kind ?? "info";
     el.dataset["kind"] = kind;
-    el.setAttribute("role", kind === "danger" ? "alert" : "status");
     if (lead.classList.contains("cp-loader") !== (o.busy === true)) {
       lead.classList.toggle("cp-loader", o.busy === true);
       lead.replaceChildren(...(o.busy === true ? [document.createElement("span")] : []));
@@ -298,6 +332,17 @@ export function toast(options: ToastOptions): ToastHandle {
     }
   };
 
+  // Said once the toast is in the page, and again only when an update
+  // changes its words or its politeness.
+  const say = (o: ToastOptions): void => {
+    const politeness = o.kind === "danger" ? "assertive" : "polite";
+    const next = `${politeness}\n${spoken(o)}`;
+    if (next !== said) {
+      said = next;
+      tell(spoken(o), politeness);
+    }
+  };
+
   render(options);
   close.addEventListener("click", dismiss);
   el.addEventListener("click", (e) => {
@@ -320,5 +365,12 @@ export function toast(options: ToastOptions): ToastHandle {
       leave(passing);
     }
   }
-  return { dismiss, update: render };
+  say(options);
+  return {
+    dismiss,
+    update: (next) => {
+      render(next);
+      say(next);
+    },
+  };
 }
