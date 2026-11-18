@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { closeDialog, holdDialog, installDialogs, stopDialogExit } from "./dialog.js";
 
@@ -358,6 +358,29 @@ describe("installDialogs", () => {
     expect([d.open, refused()]).toEqual([true, 1]);
   });
 
+  // closedBy is taken off the prototype for an engine without it; a synthetic
+  // press sends no light dismiss, so only the library can close the dialog.
+  it("closes a closedby=any dialog in an engine without closedby on a touch tap outside whose click comes a task after the lift", async () => {
+    const closedBy = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "closedBy");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "closedBy");
+    try {
+      installDialogs({ signal: life.signal });
+      const d = dialog({ closedby: "any" }, "<p>Hi</p>");
+      d.showModal();
+      const shut = closing(d);
+      const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerType: "touch" };
+      d.dispatchEvent(new PointerEvent("pointerdown", at));
+      d.dispatchEvent(new PointerEvent("pointerup", at));
+      await new Promise((r) => setTimeout(r));
+      d.dispatchEvent(new MouseEvent("click", at));
+      expect(await shut).toBe(false);
+    } finally {
+      if (closedBy !== undefined) {
+        Object.defineProperty(HTMLDialogElement.prototype, "closedBy", closedBy);
+      }
+    }
+  });
+
   it("measures the scrollbar the page lock pads by, and forgets it once its signals abort", () => {
     installDialogs({ signal: life.signal });
     const w = document.documentElement.style.getPropertyValue("--cp-scrollbar-w");
@@ -393,6 +416,28 @@ describe("every way a dialog closes", () => {
     (d) =>
       userEvent.click(d.querySelector(`#${id}`) as HTMLElement, position && { position });
   const outsideAt = { position: { x: 5, y: 5 } };
+  /** A finger on the backdrop at (5, 5), lifted; a tap's click follows a task later. */
+  const finger = (d: HTMLDialogElement, ...types: string[]): void => {
+    for (const type of types) {
+      d.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          composed: true,
+          clientX: 5,
+          clientY: 5,
+          pointerType: "touch",
+          isPrimary: true,
+        }),
+      );
+    }
+  };
+  const tap: Act = async (d) => {
+    finger(d, "pointerdown", "pointerup");
+    await new Promise((r) => setTimeout(r));
+    d.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true, clientX: 5, clientY: 5 }),
+    );
+  };
 
   /** Which dialogs' `cancel` listeners hear of a close: every dialog where
    *  the platform sends one, a `data-cp-own-close` one for a chosen close,
@@ -431,6 +476,26 @@ describe("every way a dialog closes", () => {
       async (d) => {
         await userEvent.click(document.body, { ...outsideAt, button: "right" });
         d.requestClose("saved");
+      },
+      "every",
+      "saved",
+      false,
+    ],
+    [
+      "a touch tap outside a data-keep-typed dialog",
+      { "data-keep-typed": "" },
+      tap,
+      "every",
+      "earlier",
+      true,
+    ],
+    [
+      "a script's requestClose after a touch long press outside",
+      {},
+      (d) => {
+        finger(d, "pointerdown", "pointerup", "contextmenu");
+        d.requestClose("saved");
+        return undefined;
       },
       "every",
       "saved",
@@ -731,6 +796,27 @@ describe("data-keep-typed", () => {
     box.checked = true;
     const shut = closing(d);
     await userEvent.click(document.body, { position: { x: 5, y: 5 } });
+    expect(await shut).toBe(false);
+  });
+});
+
+// Only Chromium's provider sends real touch input, through the DevTools protocol.
+describe.skipIf(server.browser !== "chromium")("installDialogs with a real finger", () => {
+  afterEach(async () => {
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  });
+
+  it("closes a data-keep-typed dialog holding no change on a tap outside it", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({ "data-keep-typed": "" }, '<input value="Sonarr">');
+    d.showModal();
+    const shut = closing(d);
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    await cdp().send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: 5, y: 5 }],
+    });
+    await cdp().send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     expect(await shut).toBe(false);
   });
 });

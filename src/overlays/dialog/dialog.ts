@@ -342,11 +342,16 @@ function listen(signal: AbortSignal): void {
     },
     on,
   );
+  // A mouse's click, or none for another button, comes in its pointerup's
+  // task, so the mark goes a task later. A touch or pen tap's click may come
+  // in a later task (https://w3c.github.io/pointerevents/#the-click-auxclick-and-contextmenu-events),
+  // so that mark waits for the click, a pointercancel, a contextmenu (a long
+  // press sends no click) or the next pointerdown.
   document.addEventListener(
     "pointerup",
-    () => {
+    (e) => {
       const mark = pressed;
-      if (mark === null) {
+      if (mark === null || (e.pointerType !== "mouse" && e.button === 0)) {
         return;
       }
       later(() => {
@@ -357,13 +362,11 @@ function listen(signal: AbortSignal): void {
     },
     on,
   );
-  document.addEventListener(
-    "pointercancel",
-    () => {
-      pressed = null;
-    },
-    on,
-  );
+  const drop = (): void => {
+    pressed = null;
+  };
+  document.addEventListener("pointercancel", drop, on);
+  document.addEventListener("contextmenu", drop, on);
   document.addEventListener(
     "click",
     (e) => {
