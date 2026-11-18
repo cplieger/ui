@@ -119,6 +119,31 @@ describe("checkSource, classes", () => {
     expect(rules(text)).toEqual([`class ${PATH}:1`]);
   });
 
+  // tsc ends a function declaration with no body at a line break, and reads
+  // a `/` after a declaration's head or a class's heritage list as a regex:
+  // https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/parser.ts
+  it.each([
+    [
+      "overloads with no semicolon",
+      'function f(a: string): string\nfunction f(a: any) { return a }\nconst b = a / 2; m.className = "app-a"; // x/y',
+      3,
+    ],
+    [
+      "overloads with no semicolon and an object",
+      'function f(a: string): string\nfunction f(a: any) { return a }\nconst o = { k: 1 } / 2; m.className = "app-a"; // x/y',
+      3,
+    ],
+    [
+      "an overload whose return type runs over a line",
+      'function f(a: string):\n  string\nfunction f(a: any) { return a }\nconst o = { k: 1 } / 2; m.className = "app-a"; // x/y',
+      4,
+    ],
+    ["a function declaration's head", "function f() /'/; m.className = \"app-a\"; // '", 1],
+    ["a class's heritage list", "x = class extends B /'/; m.className = \"app-a\"; // '", 1],
+  ])("reads the write after %s", (_, text, line) => {
+    expect(rules(text)).toEqual([`class ${PATH}:${String(line)}`]);
+  });
+
   it("reads a ! on the line after an operand as a prefix", () => {
     expect(rules('x = a\n!/b/.test(s); m.className = "app-a"; // x/y')).toEqual([
       `class ${PATH}:2`,

@@ -321,7 +321,8 @@ const atom = fc.oneof(
   name.map((n) => `--${n}`),
   name.map((n) => `${n}!`),
   name.map((n) => `${n}[0]!`),
-  name.map((n) => `${n} as T`),
+  // A `<` after a type opens its arguments, so `as` stays in parentheses.
+  name.map((n) => `(${n} as T)`),
   name.map((n) => `${n}?.b`),
   name.map((n) => `${n}?.5 : 1`),
   fc.constantFrom(
@@ -366,8 +367,15 @@ const statement = fc.oneof(
   fc.tuple(expr, regex).map(([e, r]): Statement => ({ text: `if (${e}) ${r}.test(a);` })),
   fc.tuple(gap, expr, regex).map(([g, e, r]): Statement => ({ text: `{${g}x = ${e};}${g}${r};` })),
   fc
-    .tuple(fc.constantFrom("function f() {}", "class A {}", "l: {}"), gap, regex)
+    .tuple(fc.constantFrom("function f() {}", "class A {}", "l: {}", "function f(): T"), gap, regex)
     .map(([d, g, r]): Statement => ({ text: `${d}${g}${r};` })),
+  fc
+    .tuple(fc.constantFrom("x = class A", "x = function f()", "x = class {}"), gap, expr)
+    .map(([d, g, e]): Statement => ({ text: `${d}${g}/ ${e};` })),
+  lineEnd.map((e): Statement => ({ text: `function f(a): T${e}` })),
+  fc
+    .tuple(fc.constantFrom("a", "$b", "of", "\\u0061b", "[a, of]", "{ of }"), expr)
+    .map(([n, e]): Statement => ({ text: `for (const ${n} of ${e}) f(${n});` })),
   fc
     .tuple(gap, expr)
     .map(([g, e]): Statement => ({ text: `class P { #p = 1; m() { x = this.#p${g} / ${e}; } }` })),
@@ -429,6 +437,18 @@ const PROBES = [
   "x = /a) + b\n",
   "x = /a; \n",
   "class A extends B / 2",
+  'function f(a: string): string\nfunction f(a: any) { return a }\nconst o = { k: 1 } / 2; m.className = "app-a"; // x/y',
+  'function f(a: string):\n  string\nfunction f(a: any) { return a }\nconst b = a / 2; m.className = "app-a"; // x/y',
+  "function f() /'/; m.className = \"app-a\"; // '",
+  "x = class extends B /'/; m.className = \"app-a\"; // '",
+  "x = class A /'/; m.className = \"app-a\"; // '",
+  "x = function f() /'/; m.className = \"app-a\"; // '",
+  "for (const x of /a/g) f(x)",
+  "if (x) of / 2",
+  "x = function f()/a\\u2028/;",
+  "x = a\\u0020b",
+  "x = \\u0023a",
+  'x = a as T / 2; m.className = "app-a"; // x/y',
 ];
 
 const TABLES = literals(join(import.meta.dirname, "check-source.node.test.ts"));

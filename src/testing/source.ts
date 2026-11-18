@@ -91,6 +91,16 @@ interface Ctx {
   q: number;
 }
 
+/** A `function` or `class` whose body is still to come. */
+interface Head {
+  readonly kind: "function" | "class";
+  readonly depth: number;
+  readonly expr: boolean;
+  /** A class read `extends` or `implements`; a function closed its
+   *  parameters. */
+  done: boolean;
+}
+
 const PUNCTUATORS = [
   ">>>=",
   "...",
@@ -169,15 +179,21 @@ const LINE_END = /\r\n|[\n\r\u2028\u2029]/;
 const LINE_ENDS = new RegExp(LINE_END.source, "g");
 // https://tc39.es/ecma262/#sec-names-and-keywords
 const IDENT_START = /[\p{ID_Start}$_#]/u;
+const ESCAPED_START = /[\p{ID_Start}$_]/u;
 const IDENT_PART = /[\p{ID_Continue}$\u200c\u200d]/u;
 // https://tc39.es/ecma262/#prod-IdentifierName: a name's `\u` escapes
-// spell its code points.
+// spell its code points, and one spelling no start or part code point ends
+// the name.
 const IDENT_ESCAPE = /\\u(?:\{([\da-fA-F]+)\}|([\da-fA-F]{4}))/y;
 const IDENT_ESCAPES = new RegExp(IDENT_ESCAPE.source, "g");
 // https://tc39.es/ecma262/#sec-literals-numeric-literals
 const NUMBER =
   /0[xX][\da-fA-F_]*n?|0[bBoO][\d_]*n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?[\d_]*)?n?/y;
 const OPENS = new Set(["(", "[", "{"]);
+// Punctuators a return type continues over a line break after.
+const TYPE_GLUE = new Set([":", "|", "&", ",", ".", "<", "=>", "?", "="]);
+// tsc's whitespace, which adds U+0085 and U+200B to ECMAScript's, and `;`.
+const REGEX_TRIM = /[\s\u0085\u200b;]/;
 const CLOSES: ReadonlyMap<string, string> = new Map([
   [")", "("],
   ["]", "["],
@@ -190,6 +206,46 @@ const isWord = (t: Token | undefined, text: string): boolean =>
   t?.kind === "name" && t.text === text;
 const isDot = (t: Token | undefined): boolean => isPunct(t, ".") || isPunct(t, "?.");
 
+/** Where a regular expression from `from` that a line end or the input's
+ *  end stops at `to` ends: tsc's guess, its first unbalanced `)`, `]` or `}`
+ *  with whitespace and `;` trimmed, so the tokens after it read as tsc reads
+ *  them. https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/scanner.ts */
+function unterminated(text: string, from: number, to: number): number {
+  let k = from;
+  let inClass = 0;
+  let quantifier = false;
+  let group = 0;
+  for (; k < to; k++) {
+    const u = text[k];
+    if (u === "\\") {
+      k++;
+    } else if (u === "[") {
+      inClass++;
+    } else if (u === "]" && inClass > 0) {
+      inClass--;
+    } else if (inClass === 0) {
+      if (u === "{") {
+        quantifier = true;
+      } else if (u === "}" && quantifier) {
+        quantifier = false;
+      } else if (!quantifier) {
+        if (u === "(") {
+          group++;
+        } else if (u === ")" && group > 0) {
+          group--;
+        } else if (u === ")" || u === "]" || u === "}") {
+          break;
+        }
+      }
+    }
+  }
+  k = Math.min(k, to);
+  while (k > from && REGEX_TRIM.test(text[k - 1] ?? "")) {
+    k--;
+  }
+  return k;
+}
+
 /** The tokens of TypeScript `text`; `classic` reads a classic script's
  *  HTML-like comments. */
 export function lex(text: string, classic: boolean): Lexed {
@@ -197,14 +253,12 @@ export function lex(text: string, classic: boolean): Lexed {
   const match = new Map<number, number>();
   const literals = new Map<number, Literal>();
   const open: Template[] = [];
-  // Whether each open `(` heads an if, while, for or with, after whose `)` a
-  // `/` opens a regular expression.
   // Each open bracket and template hole. After a block's `}` a `/` opens a
   // regular expression, after an object's or an expression body's it divides.
   const ctx: Ctx[] = [{ kind: "block", flag: false, q: 0 }];
   // Each `function` or `class` whose body's `{` is still to come, with the
   // depth of `ctx` it was read at.
-  const bodies: { readonly depth: number; readonly expr: boolean }[] = [];
+  const bodies: Head[] = [];
   // Whether the last `:` closed a `?`.
   let ternary = false;
   let nl = false;
@@ -222,9 +276,13 @@ export function lex(text: string, classic: boolean): Lexed {
   };
   // A backslash and the unit it escapes, a CRLF it continues over being one.
   const escaped = (k: number): number => (text.startsWith("\r\n", k + 1) ? 3 : 2);
-  const escapeAt = (k: number): number => {
+  const escapeAt = (k: number, spells: RegExp): number => {
     IDENT_ESCAPE.lastIndex = k;
-    return IDENT_ESCAPE.test(text) ? IDENT_ESCAPE.lastIndex - k : 0;
+    const m = IDENT_ESCAPE.exec(text);
+    const code = parseInt(m?.[1] ?? m?.[2] ?? "", 16);
+    return m !== null && code <= 0x10ffff && spells.test(String.fromCodePoint(code))
+      ? m[0].length
+      : 0;
   };
   const unit = (k: number): string => String.fromCodePoint(text.codePointAt(k) ?? 0);
   const inBlock = (): boolean => {
@@ -360,6 +418,17 @@ export function lex(text: string, classic: boolean): Lexed {
       i = lineEnd(i);
       continue;
     }
+    const head = bodies.at(-1);
+    if (head?.depth === ctx.length) {
+      // A function declaration with no body, an overload, ends at a line
+      // break before anything but its body or the rest of its return type.
+      const prev = tokens.at(-1);
+      const glued = prev?.kind === "punct" && TYPE_GLUE.has(prev.text);
+      if (nl && head.kind === "function" && !head.expr && head.done && c !== "{" && !glued) {
+        bodies.pop();
+        regex = true;
+      }
+    }
     // https://tc39.es/ecma262/#sec-literals-string-literals: only a raw LF
     // or CR ends a string early; LS and PS are its text.
     if (c === '"' || c === "'") {
@@ -390,32 +459,45 @@ export function lex(text: string, classic: boolean): Lexed {
       i = template(i, t);
       continue;
     }
-    if (c === "/" && regex) {
+    const pending = bodies.at(-1);
+    // A `/` after a declaration's head, or a class's heritage list, starts
+    // a statement or a heritage item, never a division, as tsc parses it.
+    const afterHead =
+      pending?.depth === ctx.length &&
+      (!pending.expr || (pending.kind === "class" && pending.done));
+    if (c === "/" && (regex || afterHead)) {
       let k = i + 1;
       let inClass = false;
       while (k < text.length && !LINE_END.test(text[k] ?? "") && (inClass || text[k] !== "/")) {
         if (text[k] === "\\") {
-          k++;
-        } else if (text[k] === "[") {
+          // https://tc39.es/ecma262/#prod-RegularExpressionBackslashSequence
+          k += LINE_END.test(text[k + 1] ?? "\n") ? 1 : 2;
+          continue;
+        }
+        if (text[k] === "[") {
           inClass = true;
         } else if (text[k] === "]") {
           inClass = false;
         }
         k++;
       }
-      k++;
-      while (IDENT_PART.test(text[k] ?? "")) {
+      if (text[k] === "/") {
         k++;
+        while (IDENT_PART.test(text[k] ?? "")) {
+          k++;
+        }
+      } else {
+        k = unterminated(text, i + 1, k);
       }
       push({ kind: "regex", text: text.slice(i, k), at: i });
       regex = false;
       i = k;
       continue;
     }
-    if (IDENT_START.test(unit(i)) || escapeAt(i) > 0) {
-      let k = i + (escapeAt(i) || unit(i).length);
+    if (IDENT_START.test(unit(i)) || escapeAt(i, ESCAPED_START) > 0) {
+      let k = i + (escapeAt(i, ESCAPED_START) || unit(i).length);
       for (;;) {
-        const step = IDENT_PART.test(unit(k)) ? unit(k).length : escapeAt(k);
+        const step = IDENT_PART.test(unit(k)) ? unit(k).length : escapeAt(k, IDENT_PART);
         if (k >= text.length || step === 0) {
           break;
         }
@@ -426,11 +508,30 @@ export function lex(text: string, classic: boolean): Lexed {
         return code <= 0x10ffff ? String.fromCodePoint(code) : "";
       });
       const prev = tokens.at(-1);
+      const top = ctx.at(-1);
       if (!isDot(prev) && (word === "function" || word === "class")) {
-        bodies.push({ depth: ctx.length, expr: expressionAfter(prev, nl) });
+        bodies.push({
+          kind: word,
+          depth: ctx.length,
+          expr: expressionAfter(prev, nl),
+          done: false,
+        });
+      } else if (word === "extends" || word === "implements") {
+        const h = bodies.at(-1);
+        if (h?.kind === "class" && h.depth === ctx.length) {
+          h.done = true;
+        }
       }
-      // `of` starts an expression only after the operand it follows.
-      regex = !isDot(prev) && (word === "of" ? !regex : BEFORE_EXPRESSION.has(word));
+      // `of` is an operator only after a for head's binding; after `++` or
+      // `--` it is the operand.
+      const forOf: boolean =
+        top?.kind === "(" &&
+        top.flag &&
+        prev !== undefined &&
+        (endsOperand(prev) || (isWord(prev, "of") && !regex)) &&
+        !isPunct(prev, "++") &&
+        !isPunct(prev, "--");
+      regex = !isDot(prev) && (word === "of" ? forOf : BEFORE_EXPRESSION.has(word));
       push({ kind: "name", text: word, at: i });
       i = k;
       continue;
@@ -479,12 +580,21 @@ export function lex(text: string, classic: boolean): Lexed {
     }
     if (p === ")") {
       regex = close(["("])?.flag === true;
+      const h = bodies.at(-1);
+      if (h?.kind === "function" && h.depth === ctx.length) {
+        h.done = true;
+      }
     } else if (p === "]") {
       close(["["]);
       regex = false;
     } else if (p === "}") {
       const b = close(["block", "object", "body"]);
       regex = b === undefined || b.kind === "block" || (b.kind === "body" && !b.flag);
+    } else if (p === "!") {
+      // A `!` after an operand on its line is TypeScript's non-null
+      // assertion, after which a `/` divides:
+      // https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-0.html#non-null-assertion-operator
+      regex = regex || nl;
     } else {
       regex = p !== "++" && p !== "--";
     }
