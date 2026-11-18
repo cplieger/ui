@@ -51,6 +51,8 @@ const MAX = 4;
 const SWIPE_PX = 80;
 
 let stack: HTMLElement | null = null;
+/** The control focus came from as it entered the stack. */
+let before: HTMLElement | SVGElement | null = null;
 
 function node(tag: string, className: string, text?: string): HTMLElement {
   const n = document.createElement(tag);
@@ -92,9 +94,17 @@ const LEAD: Record<ToastKind, IconName> = {
 
 function theStack(): HTMLElement {
   if (stack?.isConnected !== true) {
-    stack = node("section", "cp-toaster");
-    stack.popover = "manual";
-    stack.setAttribute("aria-label", "Notifications");
+    const s = node("section", "cp-toaster");
+    s.popover = "manual";
+    s.setAttribute("aria-label", "Notifications");
+    before = null;
+    s.addEventListener("focusin", (e) => {
+      const from = e.relatedTarget;
+      if ((from instanceof HTMLElement || from instanceof SVGElement) && !s.contains(from)) {
+        before = from;
+      }
+    });
+    stack = s;
   }
   if (!following) {
     following = true;
@@ -112,13 +122,41 @@ function theStack(): HTMLElement {
   return stack;
 }
 
+/** Moves focus off a leaving toast, so it never falls to the page: to the
+ *  nearest toast still showing (the next, else the one before), else to the
+ *  control focus came from, else to the main region. */
+function refocus(slot: HTMLElement): void {
+  const showing = [
+    ...(stack?.querySelectorAll(":scope > .cp-toast-slot:not([data-cp-leaving])") ?? []),
+  ];
+  const near =
+    showing.find((s) => slot.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) ??
+    showing.at(-1);
+  for (const to of [near?.querySelector("button"), before]) {
+    to?.focus();
+    if (!slot.contains(document.activeElement)) {
+      return;
+    }
+  }
+  const main = document.querySelector("main");
+  if (main !== null && !main.hasAttribute("tabindex")) {
+    main.tabIndex = -1;
+  }
+  main?.focus();
+}
+
 /** Leaves in two beats: slides out toward its edge and fades, then its row
- *  closes so the toasts above settle. Reduced motion only fades. */
+ *  closes so the toasts above settle. Reduced motion only fades. A leaving
+ *  toast is inert, so focus and presses pass it by. */
 function leave(slot: HTMLElement): void {
   if (slot.hasAttribute("data-cp-leaving")) {
     return;
   }
   slot.setAttribute("data-cp-leaving", "");
+  if (slot.contains(document.activeElement)) {
+    refocus(slot);
+  }
+  slot.inert = true;
   const out = reducedMotion() ? 120 : 280;
   const toast = slot.firstElementChild?.firstElementChild;
   const finish = (): void => {

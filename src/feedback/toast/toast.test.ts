@@ -92,6 +92,40 @@ describe("toast", () => {
     expect(await heard("assertive")).toBe("Checking 103 of 412 entries…");
   });
 
+  it("says a counting toast's new title once at each count, never its buttons' words", async () => {
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    await wait(250);
+    const region = document.querySelector('[data-cp-politeness="polite"]') as HTMLElement;
+    const written: string[] = [];
+    const watch = new MutationObserver(() => {
+      if ((region.textContent ?? "") !== "") {
+        written.push(region.textContent ?? "");
+      }
+    });
+    watch.observe(region, { childList: true, characterData: true, subtree: true });
+    const actions = [{ label: "Open", keep: true }, { label: "Cancel" }];
+    const buttonWords = () =>
+      [...document.querySelectorAll(LIVE)].filter((r) => /Open|Cancel/u.test(r.textContent ?? ""));
+    const t = toast({ title: "Checking 0 of 412 entries…", busy: true, actions });
+    await wait(250);
+    expect(buttonWords()).toEqual([]);
+    t.update({ title: "Checking 103 of 412 entries…", busy: true, actions });
+    await wait(250);
+    t.update({ title: "Checking 103 of 412 entries…", busy: true, actions });
+    await wait(250);
+    t.update({ title: "Checking 206 of 412 entries…", busy: true, actions });
+    await wait(250);
+    expect(buttonWords()).toEqual([]);
+    watch.disconnect();
+    life.abort();
+    expect(written).toEqual([
+      "Checking 0 of 412 entries…",
+      "Checking 103 of 412 entries…",
+      "Checking 206 of 412 entries…",
+    ]);
+  });
+
   it("is heard on a page whose own announcer has stopped", async () => {
     await wait(250);
     const life = new AbortController();
@@ -247,5 +281,73 @@ describe("toast", () => {
     await closed;
     expect(stack().parentElement).toBe(document.body);
     expect(stack().matches(":popover-open")).toBe(true);
+  });
+});
+
+describe("toast focus as a focused toast leaves", () => {
+  const control = (tag: "button" | "main", label = "") => {
+    const el = document.createElement(tag);
+    el.textContent = label;
+    document.body.append(el);
+    return el;
+  };
+  const firstButton = (t: HTMLElement | undefined) => t?.querySelector("button") as HTMLElement;
+
+  it.each([
+    ["Undo", ".cp-toast-actions button"],
+    ["Dismiss", ".cp-toast-close"],
+  ])("returns focus to the control that raised it when %s is pressed by key", async (_, which) => {
+    const remove = control("button", "Remove");
+    remove.focus();
+    toast({ title: "3 entries removed", actions: [{ label: "Undo" }] });
+    const t = toasts()[0] as HTMLElement;
+    (t.querySelector(which) as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(remove);
+    // The leaving toast takes no focus back while it slides out.
+    await userEvent.tab();
+    expect(t.contains(document.activeElement)).toBe(false);
+  });
+
+  it("moves focus to the next toast's first button, else the one before", async () => {
+    control("button", "Remove").focus();
+    toast({ title: "first removed", actions: [{ label: "Undo first" }] });
+    toast({ title: "second removed", actions: [{ label: "Undo second" }] });
+    toast({ kind: "danger", title: "Radarr is offline" });
+    const [first, second, third] = toasts();
+    firstButton(second).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(firstButton(third));
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(firstButton(first));
+  });
+
+  it("moves focus to the main region when the control focused before has gone", async () => {
+    const main = control("main");
+    const remove = control("button", "Remove");
+    remove.focus();
+    toast({ title: "3 entries removed", actions: [{ label: "Undo" }] });
+    firstButton(toasts()[0]).focus();
+    remove.remove();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(main);
+  });
+
+  it("moves focus to the main region when nothing was focused before", async () => {
+    const main = control("main");
+    toast({ title: "3 entries removed", actions: [{ label: "Undo" }] });
+    firstButton(toasts()[0]).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(main);
+  });
+
+  it("leaves focus where an action put it", async () => {
+    control("button", "Remove").focus();
+    const field = document.createElement("input");
+    document.body.append(field);
+    toast({ title: "Name kept", actions: [{ label: "Rename", run: () => field.focus() }] });
+    firstButton(toasts()[0]).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(field);
   });
 });

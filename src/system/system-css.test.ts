@@ -7,6 +7,7 @@ import { enhanceMeter } from "../data/meter/meter.js";
 import { enhanceRankedBars } from "../data/ranked-bars/ranked-bars.js";
 import { renderSparkline } from "../data/sparkline/sparkline.js";
 import { enhanceRange } from "../forms/range/range.js";
+import { toast } from "../feedback/toast/toast.js";
 
 const root = document.documentElement;
 let sheet: HTMLLinkElement;
@@ -4280,6 +4281,34 @@ describe("css/system.css feedback and steps", () => {
     expect(
       getComputedStyle(success?.querySelector(".cp-toast-time") as Element).animationName,
     ).toBe("cp-toast-drain");
+  });
+
+  it("gives each toast button a target 44px square under a finger", () => {
+    theme("light");
+    root.dataset["pointer"] = "coarse";
+    toast({ title: "3 entries removed", actions: [{ label: "Undo" }] });
+    const stack = document.querySelector(".cp-toaster") as HTMLElement;
+    onTestFinished(() => {
+      stack.remove();
+    });
+    for (const a of stack.getAnimations({ subtree: true })) {
+      a.finish();
+    }
+    const buttons = [...stack.querySelectorAll<HTMLElement>(".cp-toast button")];
+    const name = (b: HTMLElement) => b.getAttribute("aria-label") ?? b.textContent;
+    expect(buttons.map(name)).toEqual(["Undo", "Dismiss"]);
+    for (const b of buttons) {
+      const box = b.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      for (const [dx, dy] of [
+        [-21.5, -21.5],
+        [21.5, -21.5],
+        [-21.5, 21.5],
+        [21.5, 21.5],
+      ] as const) {
+        expect(document.elementFromPoint(x + dx, y + dy), `${name(b)} ${String([dx, dy])}`).toBe(b);
+      }
+    }
   });
 
   it("flashes a chip's solid at 110% and fades it back to its wash from the first fifth", () => {
