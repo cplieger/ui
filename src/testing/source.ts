@@ -99,6 +99,12 @@ interface Head {
   /** A class read `extends` or `implements`; a function closed its
    *  parameters. */
   done: boolean;
+  /** Its type parameters' or type arguments' `<`s still open. */
+  angle: number;
+  /** Its return type's conditionals awaiting their `?`. */
+  ext: number;
+  /** Its return type's conditionals awaiting their `:`. */
+  q: number;
 }
 
 const PUNCTUATORS = [
@@ -190,8 +196,23 @@ const IDENT_ESCAPES = new RegExp(IDENT_ESCAPE.source, "g");
 const NUMBER =
   /0[xX][\da-fA-F_]*n?|0[bBoO][\d_]*n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?[\d_]*)?n?/y;
 const OPENS = new Set(["(", "[", "{"]);
-// Punctuators a return type continues over a line break after.
+// Punctuators a type continues after, over a line break or into a `{`.
 const TYPE_GLUE = new Set([":", "|", "&", ",", ".", "<", "=>", "?", "="]);
+// Type operators a return type continues after, as tsc 6.0.3's parser
+// reads one: https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/parser.ts
+const TYPE_WORDS = new Set([
+  "keyof",
+  "typeof",
+  "readonly",
+  "unique",
+  "infer",
+  "new",
+  "extends",
+  "is",
+]);
+// What a return type continues with at the next line's start; tsc ends it
+// before anything else, `<`, `[`, `?` and `>` among them.
+const TYPE_NEXT = new Set(["|", "&", ".", "=>", ":"]);
 // tsc's whitespace, which adds U+0085 and U+200B to ECMAScript's, and `;`.
 const REGEX_TRIM = /[\s\u0085\u200b;]/;
 const CLOSES: ReadonlyMap<string, string> = new Map([
@@ -305,6 +326,22 @@ export function lex(text: string, classic: boolean): Lexed {
     }
     return (
       prev.kind === "name" && (STATEMENT_WORDS.has(prev.text) || (prev.text === "return" && br))
+    );
+  };
+  // Whether the last token leaves `h`'s type unfinished, so a line break or
+  // a `{` continues it. Only a function's return type reads type operators;
+  // `is` is one only after the parameter it narrows.
+  const glued = (h: Head): boolean => {
+    const t = tokens.at(-1);
+    if (t?.kind === "punct") {
+      return TYPE_GLUE.has(t.text);
+    }
+    return (
+      h.kind === "function" &&
+      h.done &&
+      t?.kind === "name" &&
+      TYPE_WORDS.has(t.text) &&
+      (t.text !== "is" || tokens.at(-2)?.kind === "name")
     );
   };
   // Whether a `function` or `class` after `prev` is an expression, whose
@@ -422,9 +459,15 @@ export function lex(text: string, classic: boolean): Lexed {
     if (head?.depth === ctx.length) {
       // A function declaration with no body, an overload, ends at a line
       // break before anything but its body or the rest of its return type.
-      const prev = tokens.at(-1);
-      const glued = prev?.kind === "punct" && TYPE_GLUE.has(prev.text);
-      if (nl && head.kind === "function" && !head.expr && head.done && c !== "{" && !glued) {
+      const p = PUNCTUATORS.find((q) => text.startsWith(q, i)) ?? c;
+      const goesOn =
+        c === "{" ||
+        glued(head) ||
+        (TYPE_NEXT.has(p) && !(p === "." && /\d/.test(next))) ||
+        head.angle > 0 ||
+        head.ext > 0 ||
+        head.q > 0;
+      if (nl && head.kind === "function" && !head.expr && head.done && !goesOn) {
         bodies.pop();
         regex = true;
       }
@@ -515,11 +558,16 @@ export function lex(text: string, classic: boolean): Lexed {
           depth: ctx.length,
           expr: expressionAfter(prev, nl),
           done: false,
+          angle: 0,
+          ext: 0,
+          q: 0,
         });
       } else if (word === "extends" || word === "implements") {
         const h = bodies.at(-1);
         if (h?.kind === "class" && h.depth === ctx.length) {
           h.done = true;
+        } else if (word === "extends" && h?.depth === ctx.length && h.done && h.angle === 0) {
+          h.ext++;
         }
       }
       // `of` is an operator only after a for head's binding; after `++` or
@@ -551,6 +599,19 @@ export function lex(text: string, classic: boolean): Lexed {
     }
     const prev = tokens.at(-1);
     const top = ctx.at(-1);
+    const h = bodies.at(-1)?.depth === ctx.length ? bodies.at(-1) : undefined;
+    if (h !== undefined) {
+      if (p === "<") {
+        h.angle++;
+      } else if (/^>+$/.test(p)) {
+        h.angle = Math.max(0, h.angle - p.length);
+      } else if (p === "?" && h.ext > 0) {
+        h.ext--;
+        h.q++;
+      } else if (p === ":" && h.q > 0) {
+        h.q--;
+      }
+    }
     if (p === "(" || p === "[") {
       const control =
         p === "(" &&
@@ -559,13 +620,18 @@ export function lex(text: string, classic: boolean): Lexed {
           (prev.text === "await" && isWord(tokens.at(-2), "for")));
       ctx.push({ kind: p, flag: control, q: 0 });
     } else if (p === "{") {
-      const body = bodies.at(-1)?.depth === ctx.length ? bodies.pop() : undefined;
+      // A `{` inside type arguments or after a type's glue opens an object
+      // type, not the body.
+      const body = h?.angle === 0 && !glued(h) ? bodies.pop() : undefined;
       ctx.push(
         body !== undefined
           ? { kind: "body", flag: body.expr, q: 0 }
           : { kind: blockAfter(prev, nl) ? "block" : "object", flag: false, q: 0 },
       );
-    } else if ((p === ";" || p === ",") && bodies.at(-1)?.depth === ctx.length) {
+    } else if (
+      h !== undefined &&
+      (p === ";" || (p === "," && h.angle === 0 && !(h.kind === "class" && h.done)))
+    ) {
       bodies.pop();
     } else if (p === "?" && top !== undefined) {
       top.q++;

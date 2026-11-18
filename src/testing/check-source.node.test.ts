@@ -166,12 +166,37 @@ describe("checkSource, classes", () => {
     [
       "a function whose return type is a conditional over lines",
       "function f(): T extends U\n  ? A\n  : B {\n  return a;\n}\n/'/.test(s); m.className = \"app-a\"; // '",
-      7,
+      6,
     ],
     [
       "a function whose parameters and union return type run over lines",
       "export function f(\n  input: string,\n):\n  | A\n  | B {\n  function g() {}\n  /'/.test(s); m.className = \"app-a\"; // '\n}",
       7,
+    ],
+    [
+      "a function expression's type parameters",
+      'x = function <A, B>(a: A) {\n} / 2; m.className = "app-a"; // x/y',
+      2,
+    ],
+    [
+      "a function expression whose return type is an object type",
+      'x = function (): { a: 1 } {\n  return a;\n} / 2; m.className = "app-a"; // x/y',
+      3,
+    ],
+    [
+      "a function expression whose return type is a union holding an object type",
+      'x = function (): A | { a: 1 } {\n  return a;\n} / 2; m.className = "app-a"; // x/y',
+      3,
+    ],
+    [
+      "a class implementing two interfaces",
+      "class A implements B, C {\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      3,
+    ],
+    [
+      "a generic class extending a generic class",
+      "class A<T, U> extends B<T, U> {\n}\n/'/.test(s); m.className = \"app-a\"; // '",
+      3,
     ],
     [
       "an overload whose next line starts with a bracket",

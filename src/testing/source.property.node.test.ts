@@ -382,13 +382,28 @@ const statement = fc.oneof(
         "function f(): T extends U\n  ? A\n  : B {}",
         "function f(): (a: A)\n  => B {}",
         "function f(): A\n  .B {}",
+        "function f<A, B>(a: A) {}",
+        "function f(): A | { a: 1 } {}",
+        "function f(): keyof\n  T {}",
+        "class A implements B, C {}",
+        "class A<T, U> extends B<T, U> {}",
       ),
       gap,
       regex,
     )
     .map(([d, g, r]): Statement => ({ text: `${d}${g}${r};` })),
   fc
-    .tuple(fc.constantFrom("x = class A", "x = function f()", "x = class {}"), gap, expr)
+    .tuple(
+      fc.constantFrom(
+        "x = class A",
+        "x = function f()",
+        "x = class {}",
+        "x = function <A, B>() {}",
+        "x = function (): { a: 1 } {}",
+      ),
+      gap,
+      expr,
+    )
     .map(([d, g, e]): Statement => ({ text: `${d}${g}/ ${e};` })),
   lineEnd.map((e): Statement => ({ text: `function f(a): T${e}` })),
   fc
