@@ -1122,6 +1122,24 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("highlights a whole search word on the search page when a shorter word is its start", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/search.html`);
+    const input = tab.getByRole("textbox", { name: "Search the library and releases" });
+    await input.fill("re");
+    await input.press("Enter");
+    await input.fill("release");
+    await tab.waitForFunction(() => {
+      const results = document.getElementById("results");
+      return results?.hasAttribute("aria-busy") === false && results.querySelector("mark") !== null;
+    });
+    const firsts = await tab
+      .locator('#results > li[data-kind="release"]:not([hidden]) small')
+      .evaluateAll((smalls) => smalls.map((s) => s.querySelector("mark")?.textContent ?? ""));
+    await tab.close();
+    expect(firsts).toEqual(["Release", "Release", "Release"]);
+  }, 60_000);
+
   it("runs the settings page's appearance on the theme module and the accent's swatches", async () => {
     const tab = await (browser as Browser).newPage({
       viewport: { width: 1440, height: 900 },

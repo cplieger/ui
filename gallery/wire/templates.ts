@@ -258,7 +258,7 @@ function mark(node: HTMLElement, words: readonly string[]): void {
     texts.push(walker.currentNode as Text);
   }
   // Alternation takes the first word that matches, so a longer word goes first.
-  const longest = [...words].sort((a, b) => b.length - a.length);
+  const longest = words.toSorted((a, b) => b.length - a.length);
   const re = new RegExp(
     longest.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
     "gi",
