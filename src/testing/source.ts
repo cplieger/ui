@@ -77,6 +77,9 @@ interface Lexed {
   readonly match: ReadonlyMap<number, number>;
   /** Each string and template, by its first token. */
   readonly literals: ReadonlyMap<number, Literal>;
+  /** The `{` of each class body and of each object literal or pattern. */
+  readonly classes: ReadonlySet<number>;
+  readonly objects: ReadonlySet<number>;
 }
 
 /** A template the lexer is inside a `${…}` of. */
@@ -254,6 +257,8 @@ export function lex(text: string, classic: boolean): Lexed {
   const tokens: Token[] = [];
   const match = new Map<number, number>();
   const literals = new Map<number, Literal>();
+  const classes = new Set<number>();
+  const objects = new Set<number>();
   const open: Template[] = [];
   // Each open bracket and template hole. After a block's `}` a `/` opens a
   // regular expression, after an object's or an expression body's it divides.
@@ -560,11 +565,13 @@ export function lex(text: string, classic: boolean): Lexed {
       ctx.push({ kind: p, flag: control, q: 0 });
     } else if (p === "{") {
       const body = h === undefined ? undefined : bodies.pop();
-      ctx.push(
-        body !== undefined
-          ? { kind: "body", flag: body.expr, q: 0 }
-          : { kind: blockAfter(prev, nl) ? "block" : "object", flag: false, q: 0 },
-      );
+      const kind = body !== undefined ? "body" : blockAfter(prev, nl) ? "block" : "object";
+      ctx.push({ kind, flag: body?.expr === true, q: 0 });
+      if (body?.kind === "class") {
+        classes.add(tokens.length);
+      } else if (kind === "object") {
+        objects.add(tokens.length);
+      }
     } else if (h !== undefined && (p === ";" || p === ",")) {
       bodies.pop();
     } else if (p === "?" && top !== undefined) {
@@ -610,7 +617,7 @@ export function lex(text: string, classic: boolean): Lexed {
       stack.length = at;
     }
   });
-  return { tokens, match, literals };
+  return { tokens, match, literals, classes, objects };
 }
 
 const end = (u: Lexed, k: number): number => u.match.get(k) ?? k;
@@ -2072,8 +2079,8 @@ function page(text: string, from: number, to: number): Found[] {
  *  are followed through the file's own names; a page's scripts and `on*`
  *  attributes are read as script on the page's lines, a data block holding
  *  markup as markup. A TypeScript source is read through Node's type
- *  stripper, so it needs Node 22.13 or later (a TypeError elsewhere), and
- *  one the stripper refuses is that one `Refusal`. */
+ *  stripper, so it needs a `node:module` with `stripTypeScriptTypes` (a
+ *  TypeError elsewhere), and one the stripper refuses is that one `Refusal`. */
 export function scan(text: string, markup = false): readonly Hit[] | readonly [Refusal] {
   if (markup) {
     return lines(text, page(text, 0, text.length), true);
@@ -2100,7 +2107,7 @@ function stripped(text: string): string | Refusal {
   const strip = node?.stripTypeScriptTypes;
   if (proc === undefined || typeof strip !== "function") {
     throw new TypeError(
-      "a TypeScript source is read through node:module's stripTypeScriptTypes: run it in Node 22.13 or later",
+      "a TypeScript source is read through node:module's stripTypeScriptTypes: run it in Node 22.13 or later on the 22 line, or 23.2 or later",
     );
   }
   // Node warns once per process that the stripper is experimental, which
@@ -2113,23 +2120,92 @@ function stripped(text: string): string | Refusal {
       Reflect.apply(emit, proc, [warning, ...rest]);
     }
   };
-  try {
-    return (strip as Strip)(text, { mode: "strip" });
-  } catch (e) {
-    const { code, message, stack } = e as { code?: unknown; message?: unknown; stack?: unknown };
-    if (typeof code !== "string" || !REFUSED.has(code)) {
-      throw e;
+  const attempt = (code: string): string | Refused => {
+    try {
+      return (strip as Strip)(code, { mode: "strip" });
+    } catch (e) {
+      const {
+        code: id,
+        message,
+        stack,
+      } = e as { code?: unknown; message?: unknown; stack?: unknown };
+      if (typeof id !== "string" || !REFUSED.has(id)) {
+        throw e;
+      }
+      // Node heads the stack with `<file>:<line>` and the line, the file
+      // empty here: https://github.com/nodejs/node/blob/main/lib/internal/modules/typescript.js
+      const line = /^:(\d+)\n/.exec(String(stack))?.[1];
+      return { id, reason: String(message), line: line === undefined ? undefined : Number(line) };
     }
-    // Node heads the stack with `<file>:<line>` and the line, the file
-    // empty here: https://github.com/nodejs/node/blob/main/lib/internal/modules/typescript.js
-    const line = /^:(\d+)\n/.exec(String(stack))?.[1];
-    const reason = String(message);
+  };
+  try {
+    const first = attempt(text);
+    if (typeof first === "string") {
+      return first;
+    }
+    const { reason, line } = first;
     return line === undefined
       ? { form: "syntax", reason }
-      : { form: "syntax", line: Number(line), reason };
+      : {
+          form: "syntax",
+          line: placed(text, line, (variant) => {
+            const r = attempt(variant);
+            return typeof r !== "string" && r.id === first.id && r.reason === reason
+              ? r.line
+              : undefined;
+          }),
+          reason,
+        };
   } finally {
     proc.emitWarning = emit;
   }
+}
+
+interface Refused {
+  readonly id: string;
+  readonly reason: string;
+  readonly line: number | undefined;
+}
+
+const SWC_LINE_END = /\r\n?|\n/g;
+
+/** The source's own line of a refusal Node places on `line`, which swc
+ *  counts at LF, CR and CRLF only. An LS or PS on that line is before the
+ *  refused syntax when, turned into a CR, or a backslash and a CR inside a
+ *  string, it moves the same refusal one line down; `refusedAt` is that
+ *  refusal's line in a variant of `text`, `undefined` for any other outcome.
+ *  The first one that leaves the refusal on its line ends the walk. */
+function placed(
+  text: string,
+  line: number,
+  refusedAt: (variant: string) => number | undefined,
+): number {
+  const breaks = [...text.matchAll(SWC_LINE_END)];
+  if (line > breaks.length + 1) {
+    return line;
+  }
+  const prior = breaks[line - 2];
+  const start = prior === undefined ? 0 : prior.index + prior[0].length;
+  const stop = breaks[line - 1]?.index ?? text.length;
+  let before = 0;
+  for (let q = start; q < stop; q++) {
+    if (text[q] !== "\u2028" && text[q] !== "\u2029") {
+      continue;
+    }
+    const as = (end: string): number | undefined =>
+      refusedAt(text.slice(0, q) + end + text.slice(q + 1));
+    let moved = as("\r");
+    if (moved !== line && moved !== line + 1) {
+      moved = as("\\\r");
+    }
+    if (moved === line) {
+      break;
+    }
+    if (moved === line + 1) {
+      before++;
+    }
+  }
+  return lineOf(text, false)(start) + before;
 }
 
 /** The findings of JavaScript `text`; `classic` for a classic script. */
@@ -2145,8 +2221,74 @@ const SECURE_MEMBERS: ReadonlyMap<Global, ReadonlySet<string>> = new Map([
   ["crypto", new Set(["subtle"])],
 ]);
 
+// https://tc39.es/ecma262/#prod-ClassElement
+const MODIFIERS = new Set(["static", "get", "set", "async", "accessor"]);
+
+/** The name token of each class element and object method: a property name,
+ *  which reads no binding. https://tc39.es/ecma262/#prod-ClassElementName */
+function propertyNames(u: Lexed): ReadonlySet<number> {
+  const t = u.tokens;
+  const out = new Set<number>();
+  const modifier = (k: number): boolean => {
+    const word = t[k];
+    const next = t[k + 1];
+    if (isPunct(word, "*")) {
+      return true;
+    }
+    if (word?.kind !== "name" || !MODIFIERS.has(word.text) || next === undefined) {
+      return false;
+    }
+    // No line terminator after `async` (https://tc39.es/ecma262/#prod-AsyncMethod)
+    // or `accessor` (https://github.com/tc39/proposal-decorators).
+    if (next.nl && (word.text === "async" || word.text === "accessor")) {
+      return false;
+    }
+    return (
+      ["name", "string", "number"].includes(next.kind) || isPunct(next, "[") || isPunct(next, "*")
+    );
+  };
+  for (const open of u.classes) {
+    const close = end(u, open);
+    let k = open + 1;
+    while (k < close) {
+      if (isPunct(t[k], ";")) {
+        k++;
+        continue;
+      }
+      while (k < close - 1 && modifier(k)) {
+        k++;
+      }
+      if (t[k]?.kind === "name") {
+        out.add(k);
+      }
+      k = skip(u, k);
+      if (isPunct(t[k], "(")) {
+        k = skip(u, k);
+        k = isPunct(t[k], "{") ? skip(u, k) : k;
+      } else if (isPunct(t[k], "{")) {
+        k = skip(u, k);
+      } else if (isPunct(t[k], "=")) {
+        k = exprEnd(u, k + 1, close);
+      }
+    }
+  }
+  for (const open of u.objects) {
+    for (const r of list(u, open)) {
+      let k = r.from;
+      while (k < r.to - 1 && modifier(k)) {
+        k++;
+      }
+      if (t[k]?.kind === "name" && isPunct(t[k + 1], "(")) {
+        out.add(k);
+      }
+    }
+  }
+  return out;
+}
+
 function find(u: Unit): Found[] {
   const t = u.tokens;
+  const props = propertyNames(u);
   const found: Found[] = [];
   const add = collector(found);
   const at = (k: number): number => t[k]?.at ?? 0;
@@ -2448,7 +2590,8 @@ function find(u: Unit): Found[] {
     if (
       (isWord(first, "frameElement") || isWord(first, "randomUUID")) &&
       lookup(u, first?.text ?? "", c.start) === undefined &&
-      !isKey(c.start)
+      !isKey(c.start) &&
+      !props.has(c.start)
     ) {
       add(at(c.start), isWord(first, "frameElement") ? "window" : "secure", [first?.text ?? ""]);
     }

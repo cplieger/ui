@@ -485,8 +485,9 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
  *  TypeScript source, or an HTML page when `path` ends in `.html`; values
  *  are followed through the file's own names. A style write passes only for
  *  a custom property in `STYLE_PROPERTIES` but `--cp-icon-image`. A source
- *  needs Node 22.13 or later (a TypeError elsewhere), and one Node's type
- *  stripper refuses is one `syntax` finding. */
+ *  needs Node 22.13 or later on the 22 line, or 23.2 or later (a TypeError
+ *  in a runtime with no type stripper), and one Node's type stripper
+ *  refuses is one `syntax` finding. */
 export function checkSource(
   path: string,
   text: string,

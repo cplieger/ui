@@ -11,7 +11,8 @@ export function hits(path: string, text: string): readonly Hit[] {
   const out = scan(text);
   const [first] = out;
   if (first?.form === "syntax") {
-    throw new Error(`${path}:${String(first.line ?? 1)}: ${first.reason}`);
+    const where = first.line === undefined ? path : `${path}:${String(first.line)}`;
+    throw new Error(`${where}: ${first.reason}`);
   }
   return out as readonly Hit[];
 }
