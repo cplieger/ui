@@ -2266,6 +2266,20 @@ describe("checkSource, stylesheet imports", () => {
     ["a concatenation of a template", 'await import(`./${dir}/` + n + ".css");'],
     ["a sheet whose URL has an invalid host", 'import "//a b.css";'],
     ["a glob whose URL has an invalid host", 'import.meta.glob("//a b/*.css");'],
+    ["a dynamic import of a conditional", 'await import(dark ? "./d.css" : "./x.js");'],
+    ["a dynamic import with a fallback", 'await import(p || "./a.css");'],
+    [
+      "a conditional whose branch is a concatenation",
+      'await import(dark ? "./" + n + ".css" : "./x.js");',
+    ],
+    ["a parenthesized concatenation", 'await import(("./a" + ".css"));'],
+    ["a parenthesized conditional", 'await import((dark ? "./d.css" : "./x.js"));'],
+    ["a member of a constant object", 'const P = { t: "./t.css" }; await import(P.t);'],
+    ["an assignment in the argument", 'await import((s = "./a.css"));'],
+    ["a concat call", 'await import("./themes/".concat(n, ".css"));'],
+    ["chained concat calls", 'await import("./".concat(dir, "/").concat(n, ".scss"));'],
+    ["a concat call in a concatenation", 'await import("./a/" + "b".concat(n) + ".css");'],
+    ["a concat call on a name", 'await import(base.concat(".css"));'],
   ];
   it.each(imported)("reports %s", (_, text) => {
     expect(
@@ -2306,6 +2320,10 @@ describe("checkSource, stylesheet imports", () => {
     ["a glob excluding a sheet", A, 'import.meta.glob(["./*.ts", "!./a.css"]);'],
     ["a concatenation whose tail is a script", A, 'await import("./pages/" + n + ".js");'],
     ["a concatenation ending in a name", A, 'await import("./a/" + n);'],
+    ["a conditional of scripts", A, 'await import(dark ? "./d.js" : "./l.js");'],
+    ["a sheet passed to a call in the argument", A, 'await import(f("./a.css"));'],
+    ["a concat call whose tail is a script", A, 'await import("./pages/".concat(n, ".js"));'],
+    ["a concat call ending in a name", A, 'await import("./a/".concat(n));'],
   ];
   it.each(passed)("passes %s", (_, file, text) => {
     expect(checkSource(file, text, { stylesheet: "src/app.css" })).toEqual([]);
@@ -2321,6 +2339,16 @@ describe("checkSource, stylesheet imports", () => {
       "a concatenation, its operands elided",
       'await import("./themes/" + theme.name + "-" + mode + ".css");',
       ["src/a.ts:1 imports the sheet ./themes/${…}-${…}.css"],
+    ],
+    [
+      "a conditional, each branch",
+      'await import(dark ? "./d.css" : "./l.css");',
+      ["src/a.ts:1 imports the sheet ./d.css", "src/a.ts:1 imports the sheet ./l.css"],
+    ],
+    [
+      "concat calls, their arguments elided",
+      'await import("./".concat(dir, "/").concat(theme.name, ".css"));',
+      ["src/a.ts:1 imports the sheet ./${…}/${…}.css"],
     ],
     [
       "a glob's sheet pattern beside a script's",
