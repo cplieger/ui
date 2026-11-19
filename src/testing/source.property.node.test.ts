@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 
 import fc from "fast-check";
@@ -10,11 +11,12 @@ import { lex, lineOf, unescape } from "./source.js";
 import { literals } from "./test-helpers/literals.js";
 import { checkSource } from "./testing.js";
 
-// The TypeScript compiler's scanner is the oracle for each token's kind, where
-// it starts and ends, the line it starts on, whether a line ends before it,
-// and a string's value, on any text, broken text included. Only its parser
-// knows where a `/` opens a regular expression and a `}` continues a template,
-// so the scanner rescans where the parsed tree holds one:
+// The lexer reads JavaScript: a page's script as written, or a TypeScript
+// source as Node's type stripper leaves it. The TypeScript compiler's scanner
+// is the oracle for each token's kind, where it starts and ends, its line,
+// whether a line ends before it, and a string's value. Only its parser knows
+// where a `/` opens a regular expression and a `}` continues a template, so
+// the scanner rescans where the parsed tree holds one:
 // https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/scanner.ts
 type Row = [
   kind: string,
@@ -178,6 +180,27 @@ function compare(src: string, classic: boolean): void {
   expect(ours(src, classic), JSON.stringify(src)).toEqual(theirs(src, classic));
 }
 
+const REFUSED = new Set(["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX", "ERR_INVALID_TYPESCRIPT_SYNTAX"]);
+
+/** The JavaScript checkSource lexes for the TypeScript source `src`, or
+ *  undefined when the stripper refuses it. */
+function stripped(src: string): string | undefined {
+  try {
+    return stripTypeScriptTypes(src, { mode: "strip" });
+  } catch (e) {
+    if (REFUSED.has(String((e as { code?: unknown }).code))) {
+      return undefined;
+    }
+    throw e;
+  }
+}
+
+function strippedOf(src: string): string {
+  const js = stripped(src);
+  expect(js, `the stripper takes ${JSON.stringify(src)}`).toBeDefined();
+  return js ?? "";
+}
+
 const LINE_ENDS = ["\n", "\r", "\r\n", "\u2028", "\u2029"];
 const SPACES = [
   "\t",
@@ -313,61 +336,64 @@ const brokenRegex = fc
   .tuple(fc.constantFrom("", "["), fc.constantFrom(...REGEX_UNITS), lineEnd)
   .map(([open, body, e]) => `/${open}${body}\\${e}`);
 const name = fc.constantFrom(...NAMES);
-const atom = fc.oneof(
+const SCRIPT_ATOMS = [
   name,
   fc.constantFrom(...NUMBERS),
   string,
   regex,
-  brokenRegex,
   name.map((n) => `${n}++`),
   name.map((n) => `++${n}`),
   name.map((n) => `--${n}`),
+  name.map((n) => `${n}?.b`),
+  name.map((n) => `${n}?.5 : 1`),
+  fc.constantFrom("f()", "function () {}", "async function () {}", "class {}", "a ? {k: 1} : {}"),
+];
+// The stripper refuses a broken regular expression, so only a page's script
+// holds one.
+const scriptAtom = fc.oneof(...SCRIPT_ATOMS, brokenRegex);
+const typedAtom = fc.oneof(
+  ...SCRIPT_ATOMS,
   name.map((n) => `${n}!`),
   name.map((n) => `${n}[0]!`),
   // A `<` after a type opens its arguments, so `as` stays in parentheses.
   name.map((n) => `(${n} as T)`),
-  name.map((n) => `${n}?.b`),
-  name.map((n) => `${n}?.5 : 1`),
-  fc.constantFrom(
-    "f()!",
-    "f<T>()",
-    "((v: T) => v)",
-    "function () {}",
-    "async function () {}",
-    "class {}",
-    "a ? {k: 1} : {}",
-  ),
+  fc.constantFrom("f()!", "f<T>()", "((v: T) => v)"),
 );
 const OPERATORS = ["+", "-", "*", "/", "??", "===", ">>>", ">=", "<", "&&"];
 
-const { expr } = fc.letrec<{ expr: string }>((tie) => ({
-  expr: fc.oneof(
-    { depthSize: "small" },
-    atom,
-    fc
-      .tuple(tie("expr"), gap, fc.constantFrom(...OPERATORS), gap, tie("expr"))
-      // A non-null `!` glued to `===` scans as `!==` then `=`, no program.
-      .map(([l, g1, op, g2, r]) => `${l}${g1 === "" && l.endsWith("!") ? " " : g1}${op} ${g2}${r}`),
-    fc.tuple(gap, tie("expr"), gap).map(([g1, e, g2]) => `(${g1}${e}${g2})`),
-    fc.tuple(tie("expr"), gap, tie("expr")).map(([a, g, b]) => `f(${a},${g}${b})`),
-    fc.tuple(gap, tie("expr")).map(([g, e]) => `{${g}k: ${e}}`),
-    fc
-      .tuple(chunk, fc.array(fc.tuple(gap, tie("expr"), gap, chunk), { maxLength: 2 }))
-      .map(
-        ([head, holes]) =>
-          `\`${head}${joined(holes.map(([g1, e, g2, c]) => `\${${g1}${e}${g2}}${c}`))}\``,
-      ),
-  ),
-}));
+const expressions = (atom: fc.Arbitrary<string>) =>
+  fc.letrec<{ expr: string }>((tie) => ({
+    expr: fc.oneof(
+      { depthSize: "small" },
+      atom,
+      fc
+        .tuple(tie("expr"), gap, fc.constantFrom(...OPERATORS), gap, tie("expr"))
+        // A non-null `!` glued to `===` scans as `!==` then `=`, no program.
+        .map(
+          ([l, g1, op, g2, r]) =>
+            `${l}${g1 === "" && l.endsWith("!") && op.startsWith("=") ? " " : g1}${op} ${g2}${r}`,
+        ),
+      fc.tuple(gap, tie("expr"), gap).map(([g1, e, g2]) => `(${g1}${e}${g2})`),
+      fc.tuple(tie("expr"), gap, tie("expr")).map(([a, g, b]) => `f(${a},${g}${b})`),
+      fc.tuple(gap, tie("expr")).map(([g, e]) => `{${g}k: ${e}}`),
+      fc
+        .tuple(chunk, fc.array(fc.tuple(gap, tie("expr"), gap, chunk), { maxLength: 2 }))
+        .map(
+          ([head, holes]) =>
+            `\`${head}${joined(holes.map(([g1, e, g2, c]) => `\${${g1}${e}${g2}}${c}`))}\``,
+        ),
+    ),
+  })).expr;
+const scriptExpr = expressions(scriptAtom);
+const typedExpr = expressions(typedAtom);
 
 interface Statement {
   readonly text: string;
   /** HTML-like comments, which only a classic script reads. */
   readonly classic?: true;
 }
-const statement = fc.oneof(
+const statements = (expr: fc.Arbitrary<string>) => [
   fc.tuple(gap, expr).map(([g, e]): Statement => ({ text: `x =${g} ${e};` })),
-  fc.tuple(gap, expr).map(([g, e]): Statement => ({ text: `let v: T =${g} ${e};` })),
   fc.tuple(expr, regex).map(([e, r]): Statement => ({ text: `if (${e}) ${r}.test(a);` })),
   fc.tuple(gap, expr, regex).map(([g, e, r]): Statement => ({ text: `{${g}x = ${e};}${g}${r};` })),
   fc
@@ -376,7 +402,35 @@ const statement = fc.oneof(
         "function f() {}",
         "class A {}",
         "l: {}",
-        "function f(): T",
+        "x = async\nfunction f() {}",
+        "class A extends B {}",
+      ),
+      gap,
+      regex,
+    )
+    .map(([d, g, r]): Statement => ({ text: `${d}${g}${r};` })),
+  fc
+    .tuple(fc.constantFrom("x = class {}", "x = function () {}"), gap, expr)
+    .map(([d, g, e]): Statement => ({ text: `${d}${g}/ ${e};` })),
+  fc
+    .tuple(fc.constantFrom("a", "$b", "of", "\\u0061b", "[a, of]", "{ of }"), expr)
+    .map(([n, e]): Statement => ({ text: `for (const ${n} of ${e}) f(${n});` })),
+  fc
+    .tuple(gap, expr)
+    .map(([g, e]): Statement => ({ text: `class P { #p = 1; m() { x = this.#p${g} / ${e}; } }` })),
+];
+const scriptStatement = fc.oneof(
+  ...statements(scriptExpr),
+  lineEnd.map((e): Statement => ({ text: `<!-- c${e}`, classic: true })),
+  lineEnd.map((e): Statement => ({ text: `${e}--> c${e}`, classic: true })),
+);
+const typedStatement = fc.oneof(
+  ...statements(typedExpr),
+  fc.tuple(gap, typedExpr).map(([g, e]): Statement => ({ text: `let v: T =${g} ${e};` })),
+  fc
+    .tuple(
+      fc.constantFrom(
+        "function f(): T;",
         "function f():\n  | A\n  | B {}",
         "function f(): Map<\n  A,\n  B\n> {}",
         "function f(): Map<A, Map<B, C>> {}",
@@ -390,7 +444,6 @@ const statement = fc.oneof(
         "function f(): T extends Map<\n  K extends V ? A : B\n>\n  ? X\n  : Y {}",
         "function f(): abstract\n  new (x: string) => R {}",
         "function f(): Map<<T>() => T, A> {}",
-        "x = async\nfunction f() {}",
         "class A implements B, C {}",
         "class A<T, U> extends B<T, U> {}",
       ),
@@ -400,15 +453,9 @@ const statement = fc.oneof(
     .map(([d, g, r]): Statement => ({ text: `${d}${g}${r};` })),
   fc
     .tuple(
-      fc.constantFrom(
-        "x = class A",
-        "x = function f()",
-        "x = class {}",
-        "x = function <A, B>() {}",
-        "x = function (): { a: 1 } {}",
-      ),
+      fc.constantFrom("x = function <A, B>() {}", "x = function (): { a: 1 } {}"),
       gap,
-      expr,
+      typedExpr,
     )
     .map(([d, g, e]): Statement => ({ text: `${d}${g}/ ${e};` })),
   lineEnd.map((e): Statement => ({ text: `function f(a): T${e}` })),
@@ -416,27 +463,19 @@ const statement = fc.oneof(
   lineEnd.map((e): Statement => ({
     text: `function f(a): T extends infer U extends string ? U : never${e}`,
   })),
-  fc
-    .tuple(fc.constantFrom("a", "$b", "of", "\\u0061b", "[a, of]", "{ of }"), expr)
-    .map(([n, e]): Statement => ({ text: `for (const ${n} of ${e}) f(${n});` })),
-  fc
-    .tuple(gap, expr)
-    .map(([g, e]): Statement => ({ text: `class P { #p = 1; m() { x = this.#p${g} / ${e}; } }` })),
-  lineEnd.map((e): Statement => ({ text: `<!-- c${e}`, classic: true })),
-  lineEnd.map((e): Statement => ({ text: `${e}--> c${e}`, classic: true })),
 );
-const program = fc
-  .tuple(
-    fc.boolean(),
-    fc.option(lineEnd.map((e) => `#!/usr/bin/env node${e}`)),
-    fc.array(fc.tuple(gap, statement), { maxLength: 4 }),
-  )
+const shebang = fc.option(lineEnd.map((e) => `#!/usr/bin/env node${e}`));
+const script = fc
+  .tuple(fc.boolean(), shebang, fc.array(fc.tuple(gap, scriptStatement), { maxLength: 4 }))
   .map(([classic, bang, list]) => ({
     classic,
     src:
       (bang ?? "") +
       joined(list.map(([g, s]) => (s.classic === true && !classic ? g : `${g}${s.text}`))),
   }));
+const typed = fc
+  .tuple(shebang, fc.array(fc.tuple(gap, typedStatement), { maxLength: 4 }))
+  .map(([bang, list]) => (bang ?? "") + joined(list.map(([g, s]) => `${g}${s.text}`)));
 
 // Inputs that once found a drift in this reader, kept so a fix to one state
 // cannot reopen another.
@@ -470,28 +509,31 @@ const PROBES = [
   "x\u00a0= 1",
   "x = 1e+3",
   "x = {} / 2",
-  'x = /a\\\nm.className = "app-a";',
-  'x = /a\\\u2028m.className = "app-a";',
-  'x = /[a\\\nm.className = "app-a";',
   'const b = n! / 2; m.className = "app-a"; // x/y',
   'const b = f()! / 2; m.className = "app-a"; // x/y',
   'const b = a[i]! / n; m.className = "app-a"; // x/y',
   'let of = 1; const b = ++of / 2; m.className = "app-a"; // x/y',
-  "x = /a) + b\n",
-  "x = /a; \n",
-  "class A extends B / 2",
   'function f(a: string): string\nfunction f(a: any) { return a }\nconst o = { k: 1 } / 2; m.className = "app-a"; // x/y',
   'function f(a: string):\n  string\nfunction f(a: any) { return a }\nconst b = a / 2; m.className = "app-a"; // x/y',
-  "function f() /'/; m.className = \"app-a\"; // '",
-  "x = class extends B /'/; m.className = \"app-a\"; // '",
-  "x = class A /'/; m.className = \"app-a\"; // '",
-  "x = function f() /'/; m.className = \"app-a\"; // '",
   "for (const x of /a/g) f(x)",
   "if (x) of / 2",
+  'x = a as T / 2; m.className = "app-a"; // x/y',
+];
+
+// Page scripts the stripper refuses as TypeScript.
+const SCRIPT_PROBES = [
   "x = function f()/a\\u2028/;",
+  "x = function f() /'/; m.className = \"app-a\"; // '",
+  "x = class extends B /'/; m.className = \"app-a\"; // '",
+  "x = class A /'/; m.className = \"app-a\"; // '",
   "x = a\\u0020b",
   "x = \\u0023a",
-  'x = a as T / 2; m.className = "app-a"; // x/y',
+  'x = /a\\\u2028m.className = "app-a";',
+  'x = /a\\\nm.className = "app-a";',
+  "x = /a; \n",
+  "x = /a) + b\n",
+  'x = /[a\\\nm.className = "app-a";',
+  "class A extends B / 2",
 ];
 
 const TABLES = literals(join(import.meta.dirname, "check-source.node.test.ts"));
@@ -598,13 +640,28 @@ function brokenAtEachGap(type: string): string[] {
 const parses = (src: string) =>
   ts.transpileModule(src, { reportDiagnostics: true }).diagnostics?.length === 0;
 
+const PATH = "src/screens/library.ts";
+
+/** checkSource's findings on `src`, each as its rule and where. */
+const findings = (src: string) => checkSource(PATH, src).map((f) => `${f.rule} ${f.where}`);
+
+/** The two class writes AFTER_HEAD makes, the first on `line`. */
+const afterHead = (line: number) => [
+  `class ${PATH}:${String(line)}`,
+  `class ${PATH}:${String(line + 1)}`,
+];
+
 // Prettier writes none of these breaks. An input tsc reports a parse error for
-// is no program, so it is dropped; every other one is compared.
+// is no program, so it is dropped; every other one is checked.
 const HAND_BROKEN = RETURN_TYPES.flatMap((type) =>
   HEADS.flatMap(([head, write]) =>
-    brokenAtEachGap(type).map((broken) => ({ type, head, src: write(broken) + AFTER_HEAD })),
+    brokenAtEachGap(type).map((broken) => {
+      const fn = write(broken);
+      return { type, head, src: fn + AFTER_HEAD, line: fn.split("\n").length };
+    }),
   ),
 ).filter(({ src }) => parses(src));
+const HAND_REFUSED = HAND_BROKEN.filter(({ src }) => stripped(src) === undefined);
 
 /** The return type's own text, as the parser reads the first function. */
 function returnTypeOf(src: string): string {
@@ -614,13 +671,20 @@ function returnTypeOf(src: string): string {
 }
 
 describe("lex against the TypeScript scanner", () => {
-  it.each(PROBES)("reads %j as the scanner does", (src) => {
-    compare(src, false);
+  it.each(PROBES)("reads %j, stripped, as the scanner does", (src) => {
+    compare(strippedOf(src), false);
   });
 
-  it("reads every literal of the hand tables as the scanner does, in both goals", () => {
+  it.each(SCRIPT_PROBES)("reads the page script %j as the scanner does, in both goals", (src) => {
+    compare(src, false);
+    compare(src, true);
+  });
+
+  it("reads every literal of the hand tables the stripper takes as the scanner does, in both goals", () => {
     expect(TABLES.length).toBeGreaterThan(1000);
-    for (const src of TABLES) {
+    const sources = TABLES.flatMap((src) => stripped(src) ?? []);
+    expect(sources.length).toBeGreaterThan(500);
+    for (const src of sources) {
       for (const classic of [false, true]) {
         expect
           .soft(ours(src, classic), JSON.stringify([src, classic]))
@@ -629,16 +693,27 @@ describe("lex against the TypeScript scanner", () => {
     }
   });
 
-  it("reads generated programs as the scanner does", () => {
+  it("reads generated page scripts as the scanner does", () => {
     fc.assert(
-      fc.property(program, ({ classic, src }) => {
+      fc.property(script, ({ classic, src }) => {
         compare(src, classic);
       }),
     );
   });
 
+  it("reads generated TypeScript, stripped, as the scanner does", () => {
+    fc.assert(
+      fc.property(
+        typed.map(stripped).filter((js) => js !== undefined),
+        (js) => {
+          compare(js, false);
+        },
+      ),
+    );
+  });
+
   it.each(RETURN_TYPES)(
-    "ends a function head returning %s where the parser does, as prettier lays it out",
+    "reports both writes after a function head returning %s, as prettier lays it out",
     async (type) => {
       const config = await prettier.resolveConfig(join(ROOT, "src", "testing", "source.ts"));
       let split = false;
@@ -651,18 +726,9 @@ describe("lex against the TypeScript scanner", () => {
             parser: "typescript",
           });
           const src = formatted + AFTER_HEAD;
-          const line = formatted.split("\n").length;
           const named = `${head} at width ${String(width ?? config?.printWidth)}, semi ${String(layout.semi)}`;
-          expect.soft(firstDifference(src), named).toBeUndefined();
-          expect
-            .soft(
-              checkSource("src/screens/library.ts", src).map((f) => `${f.rule} ${f.where}`),
-              named,
-            )
-            .toEqual([
-              `class src/screens/library.ts:${String(line)}`,
-              `class src/screens/library.ts:${String(line + 1)}`,
-            ]);
+          expect.soft(firstDifference(strippedOf(src)), named).toBeUndefined();
+          expect.soft(findings(src), named).toEqual(afterHead(formatted.split("\n").length));
           split ||= returnTypeOf(formatted).includes("\n");
         }
       }
@@ -672,18 +738,35 @@ describe("lex against the TypeScript scanner", () => {
 
   it("keeps each hand-broken return type tsc parses", () => {
     expect(HAND_BROKEN.length).toBe(1680);
+    expect(HAND_REFUSED.length).toBe(28);
   });
 
   it.each(RETURN_TYPES)(
-    "ends a function head returning %s broken by hand at any token gap where the parser does",
+    "reports both writes after a function head returning %s broken by hand at any token gap",
     (type) => {
       const kept = HAND_BROKEN.filter((input) => input.type === type);
       expect(new Set(kept.map((input) => input.head))).toEqual(new Set(HEADS.map(([h]) => h)));
-      for (const { head, src } of kept) {
-        expect.soft(firstDifference(src), `${head}: ${JSON.stringify(src)}`).toBeUndefined();
+      for (const { head, src, line } of kept.filter((input) => !HAND_REFUSED.includes(input))) {
+        const named = `${head}: ${JSON.stringify(src)}`;
+        expect.soft(firstDifference(strippedOf(src)), named).toBeUndefined();
+        expect.soft(findings(src), named).toEqual(afterHead(line));
       }
     },
   );
+
+  // tsc reads a head's type on past a break before `<` or `is`; Node's
+  // stripper ends the head at the break and refuses what follows.
+  it("reports each hand-broken head the stripper refuses as one syntax finding", () => {
+    for (const { src } of HAND_REFUSED) {
+      expect(src, JSON.stringify(src)).toMatch(/\n {2}(<|is )/);
+      expect
+        .soft(
+          findings(src).map((f) => f.split(" ")[0]),
+          JSON.stringify(src),
+        )
+        .toEqual(["syntax"]);
+    }
+  });
 
   it("finds the library's own TypeScript", () => {
     expect(SOURCES.length).toBeGreaterThan(300);
@@ -691,19 +774,25 @@ describe("lex against the TypeScript scanner", () => {
     expect(SOURCES.some((path) => path.startsWith("gallery"))).toBe(true);
   });
 
-  it.each(SOURCES)("reads %s, formatted by prettier, as the scanner does", async (path) => {
-    const file = join(ROOT, path);
-    const config = await prettier.resolveConfig(file);
-    const text = readFileSync(file, "utf8");
-    for (const printWidth of WIDTHS) {
-      const src = await prettier.format(text, {
-        ...config,
-        ...(printWidth === undefined ? {} : { printWidth }),
-        filepath: file,
-      });
-      expect
-        .soft(firstDifference(src), `${path} at width ${String(printWidth ?? config?.printWidth)}`)
-        .toBeUndefined();
-    }
-  });
+  it.each(SOURCES)(
+    "reads %s, formatted by prettier and stripped, as the scanner does",
+    async (path) => {
+      const file = join(ROOT, path);
+      const config = await prettier.resolveConfig(file);
+      const text = readFileSync(file, "utf8");
+      for (const printWidth of WIDTHS) {
+        const src = await prettier.format(text, {
+          ...config,
+          ...(printWidth === undefined ? {} : { printWidth }),
+          filepath: file,
+        });
+        expect
+          .soft(
+            firstDifference(strippedOf(src)),
+            `${path} at width ${String(printWidth ?? config?.printWidth)}`,
+          )
+          .toBeUndefined();
+      }
+    },
+  );
 });
