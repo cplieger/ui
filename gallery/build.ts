@@ -132,16 +132,16 @@ async function galleryClasses(): Promise<string> {
 }
 
 /** `body` with its `<main>` named by its first `<h1>`, given an id when it
- *  has none, or by `title` when a module writes the page's heading: a screen
- *  reader lists a frame's landmarks with the page's, so an unnamed main
- *  would read as the framed page's own. */
-export function nameMain(body: string, title: string): string {
+ *  has none: a screen reader lists a frame's landmarks with the page's, so
+ *  an unnamed main would read as the framed page's own. A main with no
+ *  `<h1>` is a screen a module heads, named by `wire/chrome.ts` once drawn. */
+export function nameMain(body: string): string {
   if (!/<main\b/.test(body)) {
     throw new TypeError("a gallery page needs a <main>");
   }
   const heading = /<h1\b([^>]*)>/.exec(body);
   if (heading === null) {
-    return body.replace(/<main\b/, `<main aria-label="${title}"`);
+    return body;
   }
   const own = /(?:^|\s)id="([^"]+)"/.exec(heading[1] ?? "")?.[1];
   const id = own ?? "g-title";
@@ -170,7 +170,7 @@ function frame(title: string, page: string, body: string, classes: string): stri
 ${nav(page)}
   </nav>
 </header>
-${nameMain(body, title)}
+${nameMain(body)}
 <aside class="controls" aria-label="Gallery controls">
   <label>Theme <span class="cp-select"><select class="cp-input" name="theme"><option value="light">Light</option><option value="dark">Dark</option></select></span></label>
   <label>Hue <input class="cp-range" name="hue" type="range" min="0" max="359" value="255"></label>

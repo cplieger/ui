@@ -1,7 +1,7 @@
 /**
  * chrome.ts — the gallery's own page chrome, which is no library element:
  * the page controls, the colour ladders, the phone, tablet and desktop
- * frames, and the full-screen preview.
+ * frames, the full-screen preview, and the name of a screen page's main.
  */
 
 import { emulateMotion } from "../motion.js";
@@ -180,4 +180,27 @@ for (const button of all<HTMLButtonElement>("[data-full]")) {
   dialog.addEventListener("click", () => {
     dialog.close();
   });
+}
+
+// A screen page's heading is the mounted module's, so its main takes that
+// heading's name once the module draws it (build.ts names every other main).
+const screenMain = document.querySelector<HTMLElement>("main:not([aria-labelledby], [aria-label])");
+if (screenMain !== null) {
+  const named = (): boolean => {
+    const heading = screenMain.querySelector("h1");
+    if (heading === null) {
+      return false;
+    }
+    heading.id ||= "g-title";
+    screenMain.setAttribute("aria-labelledby", heading.id);
+    return true;
+  };
+  if (!named()) {
+    const drawn = new MutationObserver(() => {
+      if (named()) {
+        drawn.disconnect();
+      }
+    });
+    drawn.observe(screenMain, { childList: true, subtree: true });
+  }
 }
