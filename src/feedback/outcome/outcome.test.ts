@@ -60,6 +60,10 @@ const said = (politeness: "polite" | "assertive"): string =>
 
 const PINNED: OutcomeResult = { href: "#arid", words: "Downloaded · Pinned" };
 
+/** The cell's Retry: the control the module adds beside the button. */
+const retryIn = (cell: HTMLTableCellElement): HTMLButtonElement =>
+  cell.querySelector(".cp-outcome > button:last-of-type") as HTMLButtonElement;
+
 /** A table row with its Download in the actions cell, and a button after
  *  the table to move focus to. */
 function row(): {
@@ -69,10 +73,10 @@ function row(): {
 } {
   document.body.insertAdjacentHTML(
     "beforeend",
-    '<table class="cp-table"><tbody><tr><td>[Arid] Frieren S01E04</td><td data-col="actions">' +
+    '<table class="cp-table"><tbody><tr><td>[Arid] Frieren S01E04</td><td data-col="actions"><span class="cp-outcome">' +
       '<button class="cp-button" data-size="sm" type="button"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>' +
       '<span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Download</span></button>' +
-      '</td></tr></tbody></table><button type="button" id="after">After</button>',
+      '</span></td></tr></tbody></table><button type="button" id="after">After</button>',
   );
   return {
     cell: document.querySelector("td[data-col]") as HTMLTableCellElement,
@@ -109,9 +113,10 @@ describe("enhanceOutcome", () => {
     expect(button.querySelector(".cp-roll")?.textContent).toContain("Downloading…");
     expect(document.activeElement).toBe(button);
     calls[0]?.resolve(PINNED);
-    await until(() => cell.querySelector(".cp-outcome") !== null);
+    await until(() => cell.querySelector(".cp-outcome > a") !== null);
     const link = cell.querySelector(":scope > .cp-outcome > a") as HTMLAnchorElement;
-    expect(button.isConnected).toBe(false);
+    expect([button.inert, retryIn(cell).inert]).toEqual([true, true]);
+    expect(getComputedStyle(button).visibility).toBe("hidden");
     expect(link.getAttribute("href")).toBe("#arid");
     expect(link.textContent).toBe("Downloaded · Pinned");
     expect(link.querySelector('.cp-icon[aria-hidden="true"]')?.getAttribute("data-cp-icon")).toBe(
@@ -132,7 +137,7 @@ describe("enhanceOutcome", () => {
     expect(said("polite")).toBe("Downloaded and pinned.");
   });
 
-  it("settles a failure into its failed state beside Retry, which takes focus", async () => {
+  it("settles a failure into its failed state above Retry, which takes focus", async () => {
     const { cell, button } = row();
     const calls = wire(button, {
       words: {
@@ -144,9 +149,11 @@ describe("enhanceOutcome", () => {
     button.focus();
     button.click();
     calls[0]?.reject(new Error("The provider timed out."));
-    await until(() => cell.querySelector(".cp-outcome") !== null);
+    await until(() => cell.querySelector(".cp-outcome > .cp-state") !== null);
     const state = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
-    const retry = cell.querySelector(".cp-outcome > button") as HTMLButtonElement;
+    const retry = retryIn(cell);
+    expect([button.inert, retry.inert]).toEqual([true, false]);
+    expect(getComputedStyle(retry).visibility).toBe("visible");
     expect([state.dataset["cpState"], state.textContent]).toEqual([
       "failed",
       "The provider timed out.",
@@ -172,7 +179,7 @@ describe("enhanceOutcome", () => {
     calls[0]?.reject(new Error("The provider timed out."));
     await until(() => cell.querySelector(".cp-state") !== null);
     expect(cell.querySelector(".cp-state")?.textContent).toBe("The provider timed out.");
-    expect(cell.querySelector(".cp-outcome > button")).not.toBeNull();
+    expect(retryIn(cell).inert).toBe(false);
     await until(() => said("assertive") === "The provider timed out.");
     expect(errors).toHaveLength(2);
   });
@@ -210,8 +217,9 @@ describe("enhanceOutcome", () => {
     const calls = wire(button, { words: { busy: "Downloading…", retry: "Try again" } });
     button.click();
     calls[0]?.reject(new Error("The provider timed out."));
-    await until(() => cell.querySelector(".cp-outcome > button") !== null);
-    const retry = cell.querySelector(".cp-outcome > button") as HTMLButtonElement;
+    const retry = retryIn(cell);
+    expect(retry.inert).toBe(true);
+    await until(() => !retry.inert);
     expect(retry.textContent).toBe("Try again");
     retry.click();
     await until(() => retry.getAttribute("aria-busy") === "true");
@@ -220,6 +228,8 @@ describe("enhanceOutcome", () => {
     await until(() => cell.querySelector(".cp-outcome > a") !== null);
     expect(cell.querySelectorAll(".cp-outcome")).toHaveLength(1);
     expect(cell.querySelector(".cp-state")).toBeNull();
+    expect(retry.inert).toBe(true);
+    expect(retry.hasAttribute("aria-describedby")).toBe(false);
     expect(document.activeElement).toBe(cell.querySelector(".cp-outcome > a"));
   });
 
@@ -230,7 +240,7 @@ describe("enhanceOutcome", () => {
     button.click();
     after.focus();
     calls[0]?.resolve(PINNED);
-    await until(() => cell.querySelector(".cp-outcome") !== null);
+    await until(() => cell.querySelector(".cp-outcome > a") !== null);
     expect(document.activeElement).toBe(after);
   });
 
@@ -241,8 +251,8 @@ describe("enhanceOutcome", () => {
     life.abort();
     calls[0]?.resolve(PINNED);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(button.isConnected).toBe(true);
-    expect(cell.querySelector(".cp-outcome")).toBeNull();
+    expect(button.inert).toBe(false);
+    expect(cell.querySelector(".cp-outcome > :is(a, .cp-state)")).toBeNull();
     expect(button.hasAttribute("aria-busy")).toBe(false);
   });
 
@@ -263,8 +273,168 @@ describe("enhanceOutcome", () => {
     expect(given?.aborted).toBe(true);
   });
 
+  describe("in a ranked row", () => {
+    const DOWNLOAD =
+      '<button class="cp-button" data-size="sm" type="button"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>' +
+      '<span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Download</span></button>';
+
+    /** A release table whose Rank column sits just before the actions cell. */
+    async function ranked(
+      content: string,
+    ): Promise<{ table: HTMLTableElement; cell: HTMLTableCellElement }> {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<table class="cp-table"><tbody><tr><td>[Okay-Subs] Frieren S01E04</td><td data-col="num">2nd</td>' +
+          `<td data-col="actions">${content}</td></tr></tbody></table>`,
+      );
+      const table = document.querySelector("table") as HTMLTableElement;
+      table.style.inlineSize = "36rem";
+      // A web font loads on its first use, and the first frame must not
+      // be laid out in the fallback.
+      table.getBoundingClientRect();
+      await document.fonts.ready;
+      return { table, cell: table.querySelector('td[data-col="actions"]') as HTMLTableCellElement };
+    }
+
+    interface Frame {
+      readonly rank: number;
+      readonly width: number;
+      readonly end: number;
+    }
+
+    /** Where Rank starts, how wide the actions cell is, and where the
+     *  visible state ends: a button's box, or a link's or sentence's text. */
+    function frame(cell: HTMLTableCellElement, shown: Element): Frame {
+      const rank = (cell.previousElementSibling as HTMLElement).getBoundingClientRect().left;
+      let end = shown.getBoundingClientRect().right;
+      if (!(shown instanceof HTMLButtonElement)) {
+        const text = document.createRange();
+        text.selectNodeContents(shown);
+        end = text.getBoundingClientRect().right;
+      }
+      return { rank, width: cell.getBoundingClientRect().width, end };
+    }
+
+    function same(frames: readonly Frame[]): void {
+      const [first] = frames;
+      const all = JSON.stringify(frames);
+      for (const f of frames) {
+        expect(f.rank, all).toBe(first?.rank);
+        expect(f.width, all).toBe(first?.width);
+        expect(f.end, all).toBeCloseTo(first?.end ?? Number.NaN, 0);
+      }
+    }
+
+    it("holds Rank and the cell's width from rest through busy to the link", async () => {
+      const { cell } = await ranked(`<span class="cp-outcome">${DOWNLOAD}</span>`);
+      const button = cell.querySelector("button") as HTMLButtonElement;
+      const calls = wire(button);
+      const frames = [frame(cell, button)];
+      button.click();
+      await until(() => button.getAttribute("aria-busy") === "true");
+      frames.push(frame(cell, button));
+      calls[0]?.resolve(PINNED);
+      await until(() => cell.querySelector(".cp-outcome > a") !== null);
+      frames.push(frame(cell, cell.querySelector(".cp-outcome > a") as Element));
+      same(frames);
+    });
+
+    for (const retry of ["Retry", "Try the download again"]) {
+      it(`holds Rank and the cell's width through a failure and ${retry}'s busy state to the link`, async () => {
+        const { cell } = await ranked(`<span class="cp-outcome">${DOWNLOAD}</span>`);
+        const button = cell.querySelector("button") as HTMLButtonElement;
+        const calls = wire(button, { words: { busy: "Downloading…", retry } });
+        const frames = [frame(cell, button)];
+        button.click();
+        await until(() => button.getAttribute("aria-busy") === "true");
+        frames.push(frame(cell, button));
+        calls[0]?.reject(new Error("The provider timed out."));
+        await until(() => cell.querySelector(".cp-outcome > .cp-state") !== null);
+        const again = document.activeElement === document.body ? null : document.activeElement;
+        const shownRetry = [...cell.querySelectorAll<HTMLButtonElement>(".cp-outcome button")].find(
+          (b) => b.querySelector(".cp-roll")?.textContent === retry && !b.inert,
+        ) as HTMLButtonElement;
+        expect(again).toBe(shownRetry);
+        frames.push(frame(cell, shownRetry));
+        const sentence = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+        const box = cell.querySelector(":scope > .cp-outcome") as HTMLElement;
+        const { left, right } = box.getBoundingClientRect();
+        const lines = document.createRange();
+        lines.selectNodeContents(sentence);
+        for (const line of lines.getClientRects()) {
+          expect(line.left).toBeGreaterThanOrEqual(left - 0.5);
+          expect(line.right).toBeLessThanOrEqual(right + 0.5);
+        }
+        expect(sentence.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          shownRetry.getBoundingClientRect().top,
+        );
+        shownRetry.click();
+        await until(() => shownRetry.getAttribute("aria-busy") === "true");
+        frames.push(frame(cell, shownRetry));
+        calls[1]?.resolve(PINNED);
+        await until(() => cell.querySelector(".cp-outcome > a") !== null);
+        frames.push(frame(cell, cell.querySelector(".cp-outcome > a") as Element));
+        same(frames);
+      });
+    }
+
+    it("holds its width when the button is enhanced before it is in its cell", async () => {
+      const outcome = document.createElement("span");
+      outcome.className = "cp-outcome";
+      outcome.innerHTML = DOWNLOAD;
+      const button = outcome.querySelector("button") as HTMLButtonElement;
+      const calls = wire(button);
+      const { cell } = await ranked("");
+      cell.append(outcome);
+      const frames = [frame(cell, button)];
+      button.click();
+      await until(() => button.getAttribute("aria-busy") === "true");
+      frames.push(frame(cell, button));
+      calls[0]?.reject(new Error("The provider timed out."));
+      await until(() => cell.querySelector(".cp-outcome > .cp-state") !== null);
+      frames.push(frame(cell, document.activeElement as Element));
+      same(frames);
+    });
+  });
+
+  it("puts a second failure's sentence in place of the first, still describing Retry", async () => {
+    const { cell, button } = row();
+    const calls = wire(button);
+    button.click();
+    calls[0]?.reject(new Error("The provider timed out."));
+    const retry = retryIn(cell);
+    await until(() => !retry.inert);
+    retry.click();
+    calls[1]?.reject(new Error("The file is gone."));
+    await until(() => cell.querySelector(".cp-state")?.textContent === "The file is gone.");
+    expect(cell.querySelectorAll(".cp-state")).toHaveLength(1);
+    expect(retry.getAttribute("aria-describedby")).toBe(cell.querySelector(".cp-state")?.id);
+    expect(retry.inert).toBe(false);
+    await until(() => said("assertive") === "The file is gone.");
+  });
+
+  it("runs nothing from a control that is no longer on show", async () => {
+    const { cell, button } = row();
+    const calls = wire(button);
+    button.click();
+    calls[0]?.resolve(PINNED);
+    await until(() => cell.querySelector(".cp-outcome > a") !== null);
+    button.click();
+    retryIn(cell).click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls).toHaveLength(1);
+  });
+
   it("throws a TypeError for a button with no .cp-roll", () => {
     const button = document.createElement("button");
+    expect(() => {
+      enhanceOutcome(button, { run: () => Promise.resolve(PINNED), words: { busy: "…" } });
+    }).toThrow(TypeError);
+  });
+
+  it("throws a TypeError for a button outside a .cp-outcome", () => {
+    const { button } = row();
+    document.querySelector("td[data-col]")?.replaceChildren(button);
     expect(() => {
       enhanceOutcome(button, { run: () => Promise.resolve(PINNED), words: { busy: "…" } });
     }).toThrow(TypeError);

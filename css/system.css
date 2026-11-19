@@ -5720,17 +5720,41 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* A row action that turned into its result (@cplieger/ui/outcome): a link
- * to it in the success tone, or its failed state beside Retry. */
+/* A row action and what it turned into (@cplieger/ui/outcome), stacked in
+ * one cell: the button, Retry and the link to the result. A control that is
+ * not on show stays laid out, hidden, so the cell holds the widest button
+ * state's width throughout. The link and the failure's sentence add no
+ * width: they wrap inside it, at the cell's end, the sentence above Retry. */
 .cp-outcome {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cp-space-2);
+  display: inline-grid;
+  place-items: center end;
   font-size: var(--cp-text-sm);
+  vertical-align: middle;
+}
+
+.cp-outcome > * {
+  grid-area: 2 / 1;
+}
+
+.cp-outcome > [inert] {
+  visibility: hidden;
+}
+
+.cp-outcome > .cp-state {
+  grid-area: 1 / 1;
+  margin-block-end: var(--cp-space-1);
+}
+
+.cp-outcome > :is(a, .cp-state) {
+  contain: inline-size;
+  justify-self: stretch;
+  justify-content: end;
+  text-align: end;
+  white-space: normal;
 }
 
 .cp-outcome > a {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--cp-space-1);
   color: var(--cp-success-11);
