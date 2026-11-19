@@ -294,22 +294,32 @@ for (const list of document.querySelectorAll<HTMLElement>("[data-jobs]")) {
 }
 
 // A row's Download settles into its result; the one marked
-// data-outcome="fail" fails once, and its Retry then succeeds.
+// data-outcome="fail" fails once, and its Retry then succeeds; the one
+// marked "final" fails with no Retry.
+const removed = new Error("The provider removed this release.");
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-outcome]")) {
-  let fails = button.dataset["outcome"] === "fail";
+  const kind = button.dataset["outcome"];
+  let fails = kind === "fail";
   enhanceOutcome(button, {
     run: async (signal) => {
       await after(1400, signal);
+      if (kind === "final") {
+        throw removed;
+      }
       if (fails) {
         fails = false;
         throw new Error("The provider timed out.");
       }
       return { href: "#table", words: "Downloaded · Pinned" };
     },
+    retryable: (reason) => reason !== removed,
     words: {
       busy: "Downloading…",
       said: () => "Downloaded and pinned.",
-      failedSaid: () => "Download failed: the provider timed out.",
+      failedSaid: (reason) =>
+        reason === removed
+          ? "Download failed: the provider removed this release."
+          : "Download failed: the provider timed out.",
     },
   });
 }

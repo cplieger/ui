@@ -378,6 +378,34 @@ describe("enhanceOutcome", () => {
       });
     }
 
+    it("holds Rank and the cell's width through a final failure, its sentence where the button was", async () => {
+      const { cell } = await ranked(`<span class="cp-outcome">${DOWNLOAD}</span>`);
+      const button = cell.querySelector("button") as HTMLButtonElement;
+      const calls = wire(button, { retryable: () => false });
+      const frames = [frame(cell, button)];
+      button.click();
+      await until(() => button.getAttribute("aria-busy") === "true");
+      frames.push(frame(cell, button));
+      calls[0]?.reject(new Error("The job ended: Interrupted."));
+      await until(() => cell.querySelector(".cp-outcome > .cp-state") !== null);
+      const sentence = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+      frames.push(frame(cell, sentence));
+      same(frames);
+      const box = (
+        cell.querySelector(":scope > .cp-outcome") as HTMLElement
+      ).getBoundingClientRect();
+      const lines = document.createRange();
+      lines.selectNodeContents(sentence);
+      for (const line of lines.getClientRects()) {
+        expect(line.left).toBeGreaterThanOrEqual(box.left - 0.5);
+        expect(line.right).toBeLessThanOrEqual(box.right + 0.5);
+      }
+      // No empty row is left where Retry would sit: the sentence is centred
+      // in the cell's content, as the button was.
+      const { top, bottom } = sentence.getBoundingClientRect();
+      expect((top + bottom) / 2).toBeCloseTo((box.top + box.bottom) / 2, 0);
+    });
+
     it("holds its width when the button is enhanced before it is in its cell", async () => {
       const outcome = document.createElement("span");
       outcome.className = "cp-outcome";
@@ -395,6 +423,90 @@ describe("enhanceOutcome", () => {
       frames.push(frame(cell, document.activeElement as Element));
       same(frames);
     });
+  });
+
+  it("settles a failure the app calls final into its sentence with no Retry, the sentence taking focus", async () => {
+    const asked: unknown[] = [];
+    const spent = new Error("The job ended: Interrupted.");
+    const { cell, button } = row();
+    const calls = wire(button, {
+      retryable: (reason) => {
+        asked.push(reason);
+        return reason !== spent;
+      },
+    });
+    button.focus();
+    button.click();
+    calls[0]?.reject(spent);
+    await until(() => cell.querySelector(".cp-outcome > .cp-state") !== null);
+    const state = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+    const retry = retryIn(cell);
+    expect(asked).toEqual([spent]);
+    expect([button.inert, retry.inert]).toEqual([true, true]);
+    expect(getComputedStyle(retry).visibility).toBe("hidden");
+    expect(retry.hasAttribute("aria-describedby")).toBe(false);
+    expect(state.textContent).toBe("The job ended: Interrupted.");
+    expect(state.tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(state);
+    // Focus on the sentence says it once; the live regions stay quiet.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect([said("polite"), said("assertive")]).toEqual(["", ""]);
+    button.click();
+    retry.click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls).toHaveLength(1);
+  });
+
+  it("says a final failure assertively, once, and leaves focus where the reader moved it", async () => {
+    const { cell, button, after } = row();
+    const calls = wire(button, {
+      retryable: () => false,
+      words: { busy: "Downloading…", failedSaid: () => "Download failed: the job ended." },
+    });
+    button.focus();
+    button.click();
+    after.focus();
+    calls[0]?.reject(new Error("The job ended: Interrupted."));
+    await until(() => cell.querySelector(".cp-outcome > .cp-state") !== null);
+    expect(document.activeElement).toBe(after);
+    expect(retryIn(cell).inert).toBe(true);
+    await until(() => said("assertive") === "Download failed: the job ended.");
+  });
+
+  it("ends on a final failure after a Retry, its sentence in place of the first", async () => {
+    const spent = new Error("The job ended: Failed.");
+    const { cell, button } = row();
+    const calls = wire(button, { retryable: (reason) => reason !== spent });
+    button.focus();
+    button.click();
+    calls[0]?.reject(new Error("Couldn't reach the server."));
+    const retry = retryIn(cell);
+    await until(() => !retry.inert);
+    expect(document.activeElement).toBe(retry);
+    retry.click();
+    calls[1]?.reject(spent);
+    await until(() => retry.inert);
+    const state = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+    expect(cell.querySelectorAll(".cp-state")).toHaveLength(1);
+    expect(state.textContent).toBe("The job ended: Failed.");
+    expect(retry.hasAttribute("aria-describedby")).toBe(false);
+    expect(document.activeElement).toBe(state);
+  });
+
+  it("offers Retry when the app's retryable throws", async () => {
+    const errors = reported();
+    const { cell, button } = row();
+    const calls = wire(button, {
+      retryable: () => {
+        throw new Error("no answer");
+      },
+    });
+    button.click();
+    calls[0]?.reject(new Error("The provider timed out."));
+    const retry = retryIn(cell);
+    await until(() => !retry.inert);
+    expect(cell.querySelector(".cp-state")?.textContent).toBe("The provider timed out.");
+    expect(errors).toHaveLength(1);
   });
 
   it("puts a second failure's sentence in place of the first, still describing Retry", async () => {

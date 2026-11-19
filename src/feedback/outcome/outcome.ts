@@ -37,6 +37,9 @@ export interface OutcomeOptions {
   /** Runs the action. Its signal aborts with the module's. */
   readonly run: (signal: AbortSignal) => Promise<OutcomeResult>;
   readonly words: OutcomeWords;
+  /** Whether Retry may follow what `run` rejected with. A failure it answers
+   *  false for is final: its sentence stays with no Retry. Default true. */
+  readonly retryable?: (reason: unknown) => boolean;
   /** Ends the wiring and any action under way, which then writes nothing. */
   readonly signal?: AbortSignal;
 }
@@ -50,7 +53,8 @@ let failures = 0;
  * Wires `button`, a row's action holding a `.cp-roll` with its words and
  * its `spinner-arc` busy span, inside the `.cp-outcome` that is its cell's
  * content. A press runs `run` through the button's busy cycle, then shows
- * the result in that `.cp-outcome`. Throws a TypeError without the
+ * the result in that `.cp-outcome`: the link, the failure above Retry, or a
+ * final failure alone. Throws a TypeError without the
  * `.cp-roll` or the `.cp-outcome`.
  */
 export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOptions): void {
@@ -89,7 +93,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
 
   // Focus follows only when it was in the cell, or had dropped to the page;
   // a reader who moved on keeps their place.
-  const settle = (to: HTMLElement): void => {
+  const settle = (to: HTMLElement): boolean => {
     const follow =
       outcome.contains(document.activeElement) || document.activeElement === document.body;
     for (const control of [button, retry]) {
@@ -98,6 +102,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     if (follow) {
       to.focus();
     }
+    return follow;
   };
 
   const succeed = (result: OutcomeResult): void => {
@@ -123,8 +128,22 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     );
     state.textContent = sentence;
     outcome.prepend(state);
-    retry.setAttribute("aria-describedby", state.id);
-    settle(retry);
+    const final = !safely(
+      () => options.retryable?.(reason) ?? true,
+      () => true,
+    );
+    if (final) {
+      // With no control left on show, the sentence holds focus in the cell,
+      // and moving focus to it says it, so it is not announced as well.
+      state.tabIndex = -1;
+      retry.removeAttribute("aria-describedby");
+      if (settle(state)) {
+        return;
+      }
+    } else {
+      retry.setAttribute("aria-describedby", state.id);
+      settle(retry);
+    }
     announce(
       safely(
         () => words.failedSaid?.(reason) ?? sentence,
