@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
 import { build, useSystemSheet } from "../../system/test-helpers/css.js";
@@ -514,16 +515,17 @@ describe("enhanceBatchBar", () => {
   });
 });
 
+const HEAD =
+  '<thead><tr><th data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select all"></label></th>' +
+  '<th>Title</th><th data-priority="mid">Verdict</th><th data-col="num" data-priority="low">Size</th>' +
+  '<th data-col="actions"><span class="cp-visually-hidden">Actions</span></th></tr></thead>';
+
 describe("skeletonRow", () => {
   // useSystemSheet resets the pointer tier after each test.
   afterEach(async () => {
     await page.viewport(1280, 720);
   });
 
-  const HEAD =
-    '<thead><tr><th data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select all"></label></th>' +
-    '<th>Title</th><th data-priority="mid">Verdict</th><th data-col="num" data-priority="low">Size</th>' +
-    '<th data-col="actions"><span class="cp-visually-hidden">Actions</span></th></tr></thead>';
   const row = (title: string, meta: string) =>
     `<tr><td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select ${title}"></label></td>` +
     `<td><div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span><div class="cp-cell-stack"><a href="#t">${title}</a><span class="cp-meta">${meta}</span></div></div></td>` +
@@ -687,4 +689,124 @@ describe("skeletonRow", () => {
       expect(heights(t)[0]).toBeCloseTo(height ?? 0, 1);
     }
   });
+});
+
+describe("a row's Grab in the actions cell", () => {
+  afterEach(async () => {
+    await page.viewport(1280, 720);
+  });
+
+  // The gallery's row: a worded Grab that confirms in place, then a ⋯.
+  const row = (title: string) =>
+    `<tr><td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select ${title}"></label></td>` +
+    `<td><div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span><div class="cp-cell-stack"><a href="#t">${title}</a><span class="cp-meta">TV, 2024, 24 episodes</span></div></div></td>` +
+    '<td data-priority="mid"><span class="cp-chip">Not the best</span></td><td data-col="num" data-priority="low">33.0 GB</td>' +
+    `<td data-col="actions"><div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button" aria-label="Grab ${title}" data-cp-tip="Grab ${title}">` +
+    '<span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span>' +
+    '<span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Grab</span></button>' +
+    `<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="More for ${title}"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></td></tr>`;
+
+  /** A table in its panel whose rows' Grab buttons are enhanced now; each
+   *  press runs until its returned release is called. */
+  const enhanced = () => {
+    const t = build(
+      `<div class="cp-panel" data-flush><table class="cp-table">${HEAD}<tbody>${row("Delicious in Dungeon")}${row("Mushishi")}</tbody></table></div>`,
+    ).querySelector("table") as HTMLTableElement;
+    const grab = t.querySelector<HTMLButtonElement>("[data-cp-tip]") as HTMLButtonElement;
+    let release: (() => void) | undefined;
+    const c = enhanceConfirm(grab, {
+      busy: "Grabbing…",
+      done: "Grabbed",
+      busyDelay: 0,
+      busyMin: 0,
+      hold: 50,
+    });
+    grab.addEventListener("click", () => {
+      void c.run(() => new Promise<void>((done) => (release = done)));
+    });
+    return { t, grab, release: () => release?.() };
+  };
+
+  const width = async (b: HTMLElement) => {
+    // A transition a state change cancels rejects its finished promise.
+    await Promise.all(b.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    return b.getBoundingClientRect().width;
+  };
+  const iconOnly = (b: HTMLElement) => {
+    const cs = getComputedStyle(b);
+    return (
+      Number.parseFloat(getComputedStyle(b.querySelector(".cp-icon") as Element).inlineSize) +
+      ["paddingInlineStart", "paddingInlineEnd", "borderInlineStartWidth", "borderInlineEndWidth"]
+        .map((k) => Number.parseFloat(cs[k as "paddingInlineStart"]))
+        .reduce((a, v) => a + v, 0)
+    );
+  };
+  /** Where every other column, and the ⋯ beside Grab, sits in each row. */
+  const others = (t: HTMLTableElement) =>
+    [...t.querySelectorAll("tbody td:not([data-col='actions']), [aria-label^='More for']")].flatMap(
+      (e) => {
+        const r = e.getBoundingClientRect();
+        return [r.left, r.width];
+      },
+    );
+  /** The largest move of any edge from `still`. Gecko's auto table layout
+   *  can settle a column one app unit (1/60px) off between states. */
+  const moved = (t: HTMLTableElement, still: number[]) => {
+    const now = others(t);
+    expect(now).toHaveLength(still.length);
+    return Math.max(...now.map((v, i) => Math.abs(v - (still[i] ?? Number.NaN))));
+  };
+
+  /** Presses `grab` and checks its width and the other columns while busy,
+   *  done and back at rest. */
+  const press = async ({ t, grab, release }: ReturnType<typeof enhanced>, rest: number) => {
+    const still = others(t);
+    await userEvent.click(grab);
+    await vi.waitFor(() => {
+      expect(grab.dataset["cpState"]).toBe("busy");
+    });
+    expect(await width(grab), "busy").toBeCloseTo(rest, 1);
+    expect(moved(t, still), "busy").toBeLessThan(0.05);
+    release();
+    await vi.waitFor(() => {
+      expect(grab.dataset["cpState"]).toBe("done");
+    });
+    expect(await width(grab), "done").toBeCloseTo(rest, 1);
+    expect(moved(t, still), "done").toBeLessThan(0.05);
+    await vi.waitFor(() => {
+      expect(grab.hasAttribute("data-cp-state")).toBe(false);
+    });
+    expect(await width(grab), "rest").toBeCloseTo(rest, 1);
+    expect(moved(t, still), "rest").toBeLessThan(0.05);
+  };
+
+  it.each([
+    ["narrow, then widened", 390, 1280],
+    ["wide, then narrowed", 1280, 390],
+  ] as const)(
+    "keeps Grab's width at rest and through a press, the other columns still, enhanced %s across 44rem",
+    async (_, from, to) => {
+      await page.viewport(from, 900);
+      build('<span class="cp-button">Grab Grabbing… Grabbed Not the best 33.0 GB</span>');
+      await vi.waitFor(() => {
+        expect(document.fonts.status).toBe("loaded");
+      });
+      const early = enhanced();
+      await page.viewport(to, 900);
+      const late = enhanced();
+      const rests: Record<number, number> = {};
+      for (const at of [to, from, to]) {
+        await page.viewport(at, 900);
+        // A Grab enhanced on the other side of 44rem is as wide as one enhanced here.
+        const rest = await width(late.grab);
+        expect(await width(early.grab)).toBeCloseTo(rest, 1);
+        rests[at] ??= rest;
+        expect(rest, "back across 44rem").toBeCloseTo(rests[at] ?? 0, 1);
+        await press(early, rest);
+        await press(late, rest);
+      }
+      expect(rests[390]).toBeCloseTo(iconOnly(early.grab), 1);
+      expect(rests[1280]).toBeGreaterThan((rests[390] ?? 0) + 40);
+    },
+  );
 });
