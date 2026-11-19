@@ -1,7 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { checkSource } from "./testing.js";
 
@@ -348,6 +350,160 @@ describe("checkSource, classes", () => {
     ].join("\n");
     expect(rules(text)).toEqual([`class ${PATH}:3`, `class ${PATH}:4`]);
   });
+});
+
+// A source is read after Node's type stripper blanks its types, so a write's
+// line is tsc's whatever the type holds:
+// https://nodejs.org/api/module.html#modulestriptypescripttypescode-options
+describe("checkSource, TypeScript read through Node's type stripper", () => {
+  const D = 'x = a / 2; m.className = "app-a"; // x/y';
+  const R = "/'/.test(s); m.className = \"app-a\"; // '";
+  it.each([
+    ["a return type naming Foo.import", `function f(): Foo.import\n("x")\n${R}`, []],
+    ["a return type naming Foo.keyof", `function f(): Foo.keyof\n("x")\n${R}`, []],
+    ["type parameters closing with >=", `function f<T extends A<B>=C>() {}\n${D}`, [2]],
+    ["type parameters closing with >>=", `function f<T extends A<B<C>>=D>() {}\n${D}`, [2]],
+    [
+      "type parameters closing with >= before a body",
+      `function f<T extends A<B>=C>(x: T) {\n  return x;\n}\n${D}`,
+      [4],
+    ],
+    ["a class's type parameters closing with >=", `class K<T extends A<B>=C> {}\n${D}`, [2]],
+    [
+      "a function expression's type parameters closing with >=",
+      'x = function <T extends A<B>=C>() {}\n/ 2; m.className = "app-a"; // x/y',
+      [2],
+    ],
+    [
+      "type parameters closing with >= before a regex",
+      `function f<T extends A<B>=C>() {}\n${R}`,
+      [2],
+    ],
+    [
+      "an overload's type parameters closing with >=",
+      `function f<T extends A<B>=C>(): T\nfunction f() {}\n${D}`,
+      [3],
+    ],
+    [
+      "a signature's type parameters closing with >= in a return type",
+      `function f(): <T extends A<B>=C>() => T {\n  return a;\n}\n${D}`,
+      [4],
+    ],
+    [
+      "a type named is with type arguments",
+      'function f(): is<T>\n(x) / 2; m.className = "app-a"; // x/y',
+      [2],
+    ],
+    [
+      "a declared function returning is with type arguments",
+      'declare function f(): is<T>\n(x) / 2; m.className = "app-a"; // x/y',
+      [2],
+    ],
+    [
+      "a predicate whose type is a signature over lines",
+      'function f(x): x is <T>\n  (v: T) => T\nconst b = a / 2; m.className = "app-a"; // x/y',
+      [3],
+    ],
+    ["a type named is", 'function f(): is\n(x) / 2; m.className = "app-a"; // x/y', [2]],
+    [
+      "a leading byte order mark",
+      '\ufeffconst a: number = 1;\nconst t = `<p\nclass="app-a">`;',
+      [3],
+    ],
+  ])("reads the writes after %s", (_, text, lines) => {
+    expect(rules(text)).toEqual(lines.map((l) => `class ${PATH}:${String(l)}`));
+  });
+
+  const refuses = (line: number, reason: string) => [
+    ["syntax", `${PATH}:${String(line)}`, `TypeScript's type stripper refuses it: ${reason}`],
+  ];
+  it.each([
+    [
+      "an arrow whose return type closes with >= before a regex statement",
+      "const f = (x): A<B>=> {\n  return x;\n}\n/''/.test(s); m.className = \"app-a\"; // '",
+      refuses(4, "Expression expected"),
+    ],
+    [
+      "an enum",
+      'const a = 1;\nenum E {\n  A,\n}\nm.className = "app-a";',
+      refuses(2, "TypeScript enum is not supported in strip-only mode"),
+    ],
+    [
+      "a namespace",
+      'const a = 1;\nnamespace N {\n  export const b = 1;\n}\nm.className = "app-a";',
+      refuses(2, "TypeScript namespace declaration is not supported in strip-only mode"),
+    ],
+    [
+      "a parameter property",
+      'class K {\n  constructor(private a: string) {}\n}\nm.className = "app-a";',
+      refuses(2, "TypeScript parameter property is not supported in strip-only mode"),
+    ],
+    [
+      "an angle-bracket assertion",
+      'const a = 1;\nconst b = <T>c;\nm.className = "app-a";',
+      refuses(
+        2,
+        "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",
+      ),
+    ],
+    [
+      "a syntax error",
+      'const a = 1;\nconst = ;\nm.className = "app-a";',
+      refuses(2, "Unexpected token `=`. Expected yield, an identifier, [ or {"),
+    ],
+  ])("reports %s as the one finding of its source", (_, text, want) => {
+    expect(found(text)).toEqual(want);
+  });
+
+  it.each([
+    ["no process", undefined],
+    ["a node:module with no stripTypeScriptTypes", { getBuiltinModule: () => ({}) }],
+  ])("throws on a TypeScript source in a runtime with %s, and still reads a page", (_, proc) => {
+    vi.stubGlobal("process", proc);
+    let thrown: unknown;
+    try {
+      checkSource(PATH, "const a = 1;");
+    } catch (e) {
+      thrown = e;
+    }
+    const page = spelled(HTML, '<p class="app-a">');
+    vi.unstubAllGlobals();
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect(String(thrown)).toContain("Node 22.13");
+    expect(page).toEqual([`class ${HTML}:1`]);
+  });
+
+  // A fresh process, since Node warns once per process whoever calls first.
+  it("raises no ExperimentalWarning for the stripper and lets other warnings through", () => {
+    const hook = [
+      'import { registerHooks } from "node:module";',
+      "registerHooks({ resolve(s, c, next) { try { return next(s, c); } catch (e) {",
+      '  if (s.startsWith(".") && s.endsWith(".js")) return next(`${s.slice(0, -3)}.ts`, c);',
+      "  throw e; } } });",
+    ].join("\n");
+    const script = [
+      "const seen = [];",
+      'process.on("warning", (w) => seen.push(`${w.name}: ${w.message}`));',
+      `const { checkSource } = await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, "testing.ts")).href)});`,
+      'checkSource("a.ts", "const a: number = 1;");',
+      'process.emitWarning("after", "ExperimentalWarning");',
+      "setImmediate(() => console.log(JSON.stringify(seen)));",
+    ].join("\n");
+    const out = execFileSync(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(hook)}`,
+        "--input-type=module",
+        "-e",
+        script,
+      ],
+      { encoding: "utf8" },
+    );
+    const seen = JSON.parse(out) as string[];
+    expect(seen.filter((w) => w.includes("stripTypeScriptTypes"))).toEqual([]);
+    expect(seen).toContain("ExperimentalWarning: after");
+  }, 30_000);
 });
 
 describe("checkSource, styles", () => {
@@ -1062,6 +1218,30 @@ describe("checkSource, style declarations through names", () => {
       A,
       'function a() {\n  const s = el.style;\n  s.left = "0";\n}\nfunction b() {\n  const s = box;\n  s.left = 1;\n}',
       ["style src/a.ts:3"],
+    ],
+    [
+      "a property through an alias whose type opens with <<",
+      A,
+      'const s: Map<<T>() => T, X> = el.style;\ns.left = "0px";',
+      ["style src/a.ts:2"],
+    ],
+    [
+      "a property through an alias whose type closes with >=",
+      A,
+      'const s: Record<string, string>= el.style;\ns.left = "0px";',
+      ["style src/a.ts:2"],
+    ],
+    [
+      "a window alias whose type closes with >=",
+      A,
+      'const w: Array<number>= window;\nw.open("x");',
+      ["window src/a.ts:2"],
+    ],
+    [
+      "a classList alias whose type closes with >=",
+      A,
+      'const c: Array<string>= el.classList;\nc.add("app-x");',
+      ["class src/a.ts:2"],
     ],
   ];
   it.each(rows)("%s", (_, file, text, want) => {
