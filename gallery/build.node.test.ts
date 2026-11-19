@@ -39,16 +39,21 @@ describe("drawnClasses", () => {
 
 describe("nameMain", () => {
   it("names the main by its heading's own id, never a data-id", () => {
-    expect(nameMain('<main><h1 id="top" class="t">Top</h1></main>')).toBe(
+    expect(nameMain('<main><h1 id="top" class="t">Top</h1></main>', "Top")).toBe(
       '<main aria-labelledby="top"><h1 id="top" class="t">Top</h1></main>',
     );
-    expect(nameMain('<main><h1 data-id="x">Top</h1></main>')).toBe(
+    expect(nameMain('<main><h1 data-id="x">Top</h1></main>', "Top")).toBe(
       '<main aria-labelledby="g-title"><h1 id="g-title" data-id="x">Top</h1></main>',
     );
   });
 
-  it("refuses a page with no main or no h1", () => {
-    expect(() => nameMain("<h1>Top</h1>")).toThrow(TypeError);
-    expect(() => nameMain("<main></main>")).toThrow(TypeError);
+  it("names a main whose heading a module writes by the page's title", () => {
+    expect(nameMain('<main class="cp-gate"><section></section></main>', "Screen: sign-in")).toBe(
+      '<main aria-label="Screen: sign-in" class="cp-gate"><section></section></main>',
+    );
+  });
+
+  it("refuses a page with no main", () => {
+    expect(() => nameMain("<h1>Top</h1>", "Top")).toThrow(TypeError);
   });
 });
