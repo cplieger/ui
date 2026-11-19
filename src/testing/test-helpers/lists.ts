@@ -2,8 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { pieces, read } from "../css.js";
-import { scan } from "../source.js";
-import { sources } from "./gate.js";
+import { hits, sources } from "./gate.js";
 
 export interface Source {
   /** The path from the package root, as a finding names it. */
@@ -48,7 +47,7 @@ export function systemClasses(css: string): string[] {
 export function styleProperties(sources: readonly Source[], css: string): string[] {
   const names: string[] = [];
   for (const { path, text } of sources) {
-    for (const hit of scan(text)) {
+    for (const hit of hits(path, text)) {
       if (hit.form !== "property") {
         continue;
       }
@@ -93,8 +92,10 @@ export function icons(files: readonly string[]): string[] {
 /** Every custom element `sources` define, sorted. */
 export function elements(sources: readonly Source[]): string[] {
   return sorted(
-    sources.flatMap(({ text }) =>
-      scan(text).flatMap((hit) => (hit.form === "element" && hit.value !== "" ? [hit.value] : [])),
+    sources.flatMap(({ path, text }) =>
+      hits(path, text).flatMap((hit) =>
+        hit.form === "element" && hit.value !== "" ? [hit.value] : [],
+      ),
     ),
   );
 }

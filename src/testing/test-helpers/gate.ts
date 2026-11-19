@@ -2,7 +2,19 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 
 import { scan } from "../source.js";
+import type { Hit } from "../source.js";
 import type { Source } from "./lists.js";
+
+/** What `scan` reads in `text`; throws naming `path` for a source Node's
+ *  type stripper refuses, which no list or gate can read. */
+export function hits(path: string, text: string): readonly Hit[] {
+  const out = scan(text);
+  const [first] = out;
+  if (first?.form === "syntax") {
+    throw new Error(`${path}:${String(first.line ?? 1)}: ${first.reason}`);
+  }
+  return out as readonly Hit[];
+}
 
 /** Each `path:line` where a source writes a style the strict content policy
  *  is not the control for: a `cssText` assignment, `setAttribute("style")`
@@ -10,7 +22,7 @@ import type { Source } from "./lists.js";
 export function styleWrites(sources: readonly Source[]): string[] {
   return sources.flatMap(({ path, text }) => [
     ...new Set(
-      scan(text)
+      hits(path, text)
         .filter(
           (h) =>
             h.form === "css-text" || h.form === "attribute-style" || h.form === "template-style",
@@ -29,7 +41,7 @@ export function secureContextUses(
   allow: ReadonlyMap<string, string>,
 ): string[] {
   return sources.flatMap(({ path, text }) =>
-    scan(text)
+    hits(path, text)
       .filter((h) => h.form === "secure" && (h.value === "randomUUID" || !allow.has(path)))
       .map((h) => `${path}:${String(h.line)}`),
   );

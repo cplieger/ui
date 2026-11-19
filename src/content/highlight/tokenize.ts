@@ -92,8 +92,11 @@ export function runs(code: string, lang: string): Runs | null {
 class Out {
   readonly tokens: Token[] = [];
   private at = 0;
+  private readonly code: string;
 
-  constructor(private readonly code: string) {}
+  constructor(code: string) {
+    this.code = code;
+  }
 
   /** Ends the current token at `end`, uncoloured text merging into an uncoloured predecessor. */
   emit(kind: TokenKind | null, end: number): void {

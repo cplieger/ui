@@ -17,7 +17,7 @@ export { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES };
 
 /** One way a screen, source or sheet steps outside the design language. */
 export interface Finding {
-  readonly rule: "class" | "style" | "element" | "css" | "icon" | "window";
+  readonly rule: "class" | "style" | "element" | "css" | "icon" | "window" | "syntax";
   /** The node, `path:line` or rule the finding is about. A node is a
    *  selector from its document, and from each open shadow root down,
    *  joined by ` >>> `. */
@@ -482,19 +482,23 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
 /** Reports the classes and glyphs outside `SYSTEM_CLASSES` and `ICONS`, the
  *  style writes, element definitions, sheet imports other than the system
  *  stylesheet and `o.stylesheet`, and reads of another window in a
- *  TypeScript source, or an HTML page when `path` ends in `.html`. Values are
- *  followed through the file's own names; one that crosses files is
- *  `checkDOM`'s. A style write passes only when it sets a custom property in
- *  `STYLE_PROPERTIES` other than `--cp-icon-image`, which is an `icon`
- *  finding. A bare `top`, `parent` or `open` is not read. */
+ *  TypeScript source, or an HTML page when `path` ends in `.html`; values
+ *  are followed through the file's own names. A style write passes only for
+ *  a custom property in `STYLE_PROPERTIES` but `--cp-icon-image`. A source
+ *  needs Node 22.13 or later (a TypeError elsewhere), and one Node's type
+ *  stripper refuses is one `syntax` finding. */
 export function checkSource(
   path: string,
   text: string,
   o: CheckSourceOptions = {},
 ): readonly Finding[] {
   return scan(text, path.endsWith(".html")).flatMap((hit): Finding[] => {
-    const where = `${path}:${String(hit.line)}`;
+    const where = hit.line === undefined ? path : `${path}:${String(hit.line)}`;
     switch (hit.form) {
+      case "syntax":
+        return [
+          { rule: "syntax", where, detail: `TypeScript's type stripper refuses it: ${hit.reason}` },
+        ];
       case "import":
         return !isSheet(hit.value) ||
           isUiFile(hit.value, SYSTEM_FILE) ||

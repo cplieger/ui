@@ -26,6 +26,14 @@ export interface Hit {
   readonly tag?: string;
 }
 
+/** A TypeScript source Node's type stripper refuses: `reason` is its
+ *  message, `line` the line it names, when it names one. */
+export interface Refusal {
+  readonly form: "syntax";
+  readonly line?: number;
+  readonly reason: string;
+}
+
 /** The tokens from `from` up to `to`, `to` left out. */
 interface Range {
   readonly from: number;
@@ -96,20 +104,8 @@ interface Head {
   readonly kind: "function" | "class";
   readonly depth: number;
   readonly expr: boolean;
-  /** A class read `extends` or `implements`; a function closed its
-   *  parameters. */
-  done: boolean;
-  /** Its type parameters' or type arguments' `<`s still open. */
-  angle: number;
-  /** Its open angle-0 `<` began a signature's type parameters. */
-  params: boolean;
-  /** The last token closed a signature's type parameters, so a `(` on the
-   *  next line opens that signature's parameters. */
-  sig: boolean;
-  /** Its return type's conditionals awaiting their `?`. */
-  ext: number;
-  /** Its return type's conditionals awaiting their `:`. */
-  q: number;
+  /** A class read `extends`. */
+  heritage: boolean;
 }
 
 const PUNCTUATORS = [
@@ -169,10 +165,7 @@ const STATEMENT_WORDS = new Set(["else", "do", "try", "finally"]);
 const OPERATOR_WORDS = new Set([
   ...BEFORE_EXPRESSION,
   ...CONTROL,
-  "as",
-  "satisfies",
   "extends",
-  "keyof",
   "const",
   "let",
   "var",
@@ -201,30 +194,6 @@ const IDENT_ESCAPES = new RegExp(IDENT_ESCAPE.source, "g");
 const NUMBER =
   /0[xX][\da-fA-F_]*n?|0[bBoO][\d_]*n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?[\d_]*)?n?/y;
 const OPENS = new Set(["(", "[", "{"]);
-// Punctuators a type continues after, over a line break or into a `{`.
-const TYPE_GLUE = new Set([":", "|", "&", ",", ".", "<", "=>", "?", "=", "-"]);
-// Type operators a return type continues after, as tsc 6.0.3's parser
-// reads one: https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/parser.ts
-const TYPE_WORDS = new Set([
-  "keyof",
-  "typeof",
-  "readonly",
-  "unique",
-  "abstract",
-  "infer",
-  "new",
-  "extends",
-  "is",
-  "import",
-]);
-// What a return type continues with at the next line's start; tsc ends it
-// before anything else, `<`, `[` and `>` among them, and before `?` unless
-// a conditional awaits it.
-const TYPE_NEXT = new Set(["|", "&", ".", "=>", ":"]);
-// The tokens after which a return type's `<` begins a signature's type
-// parameters. After any other, as after a name, it begins type arguments,
-// and tsc ends the type before a `(` on the next line.
-const SIG_AFTER = new Set([":", "=>", "|", "&", "?", "=", "new", "extends", "is"]);
 // tsc's whitespace, which adds U+0085 and U+200B to ECMAScript's, and `;`.
 const REGEX_TRIM = /[\s\u0085\u200b;]/;
 const CLOSES: ReadonlyMap<string, string> = new Map([
@@ -279,7 +248,7 @@ function unterminated(text: string, from: number, to: number): number {
   return k;
 }
 
-/** The tokens of TypeScript `text`; `classic` reads a classic script's
+/** The tokens of JavaScript `text`; `classic` reads a classic script's
  *  HTML-like comments. */
 export function lex(text: string, classic: boolean): Lexed {
   const tokens: Token[] = [];
@@ -294,9 +263,6 @@ export function lex(text: string, classic: boolean): Lexed {
   const bodies: Head[] = [];
   // Whether the last `:` closed a `?`.
   let ternary = false;
-  // The last token of an overload's head that a line break ended: a
-  // statement starts after it, whatever token it is.
-  let headEnd: Token | undefined;
   let nl = false;
   let regex = true;
   const push = (token: Omit<Token, "nl">): void => {
@@ -362,28 +328,9 @@ export function lex(text: string, classic: boolean): Lexed {
       prev.kind === "name" && (STATEMENT_WORDS.has(prev.text) || (prev.text === "return" && br))
     );
   };
-  // Whether the last token leaves `h`'s type unfinished, so a line break or
-  // a `{` continues it. Only a function's return type reads type operators;
-  // `is` is one only after the parameter it narrows.
-  const glued = (h: Head): boolean => {
-    const t = tokens.at(-1);
-    if (t?.kind === "punct") {
-      return TYPE_GLUE.has(t.text);
-    }
-    return (
-      h.kind === "function" &&
-      h.done &&
-      t?.kind === "name" &&
-      TYPE_WORDS.has(t.text) &&
-      (t.text !== "is" || tokens.at(-2)?.kind === "name")
-    );
-  };
   // Whether a `function` or `class` after `prev` is an expression, whose
   // body's `}` a `/` divides after.
   const expressionAfter = (prev: Token | undefined, br: boolean): boolean => {
-    if (prev !== undefined && prev === headEnd) {
-      return false;
-    }
     switch (prev?.kind) {
       case undefined:
       case "number":
@@ -494,31 +441,6 @@ export function lex(text: string, classic: boolean): Lexed {
       i = lineEnd(i);
       continue;
     }
-    const head = bodies.at(-1);
-    if (head?.depth === ctx.length) {
-      // A function declaration with no body, an overload, ends at a line
-      // break before anything but its body or the rest of its return type.
-      const p = PUNCTUATORS.find((q) => text.startsWith(q, i)) ?? c;
-      const sig = head.sig;
-      head.sig = false;
-      const goesOn =
-        c === "{" ||
-        glued(head) ||
-        (TYPE_NEXT.has(p) && !(p === "." && /\d/.test(next))) ||
-        (c === "(" && sig) ||
-        // tsc's parseAssertsTypePredicate reads `is` across a line break.
-        (isWord(tokens.at(-2), "asserts") &&
-          tokens.at(-1)?.kind === "name" &&
-          nameAt(i)?.word === "is") ||
-        head.angle > 0 ||
-        head.ext > 0 ||
-        head.q > 0;
-      if (nl && head.kind === "function" && !head.expr && head.done && !goesOn) {
-        bodies.pop();
-        headEnd = tokens.at(-1);
-        regex = true;
-      }
-    }
     // https://tc39.es/ecma262/#sec-literals-string-literals: only a raw LF
     // or CR ends a string early; LS and PS are its text.
     if (c === '"' || c === "'") {
@@ -550,11 +472,8 @@ export function lex(text: string, classic: boolean): Lexed {
       continue;
     }
     const pending = bodies.at(-1);
-    // A `/` after a declaration's head, or a class's heritage list, starts
-    // a statement or a heritage item, never a division, as tsc parses it.
-    const afterHead =
-      pending?.depth === ctx.length &&
-      (!pending.expr || (pending.kind === "class" && pending.done));
+    // A `/` after a class's `extends` starts its heritage, never a division.
+    const afterHead = pending?.depth === ctx.length && pending.heritage;
     if (c === "/" && (regex || afterHead)) {
       let k = i + 1;
       let inClass = false;
@@ -594,25 +513,12 @@ export function lex(text: string, classic: boolean): Lexed {
           kind: word,
           depth: ctx.length,
           expr: expressionAfter(prev, nl),
-          done: false,
-          angle: 0,
-          params: false,
-          sig: false,
-          ext: 0,
-          q: 0,
+          heritage: false,
         });
-      } else if (word === "extends" || word === "implements") {
+      } else if (word === "extends") {
         const h = bodies.at(-1);
         if (h?.kind === "class" && h.depth === ctx.length) {
-          h.done = true;
-        } else if (
-          word === "extends" &&
-          h?.depth === ctx.length &&
-          h.done &&
-          h.angle === 0 &&
-          !isWord(tokens.at(-2), "infer")
-        ) {
-          h.ext++;
+          h.heritage = true;
         }
       }
       // `of` is an operator only after a for head's binding; after `++` or
@@ -645,29 +551,6 @@ export function lex(text: string, classic: boolean): Lexed {
     const prev = tokens.at(-1);
     const top = ctx.at(-1);
     const h = bodies.at(-1)?.depth === ctx.length ? bodies.at(-1) : undefined;
-    if (h !== undefined) {
-      // A head's `<` outside its parentheses opens a type's angle brackets,
-      // where tsc reads `<<` as two:
-      // https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/scanner.ts (reScanLessThanToken)
-      if (p === "<" || p === "<<") {
-        h.params ||=
-          h.angle === 0 &&
-          h.kind === "function" &&
-          h.done &&
-          (prev?.kind === "punct" || (prev?.kind === "name" && !isDot(tokens.at(-2)))) &&
-          SIG_AFTER.has(prev.text);
-        h.angle += p.length;
-      } else if (/^>+$/.test(p)) {
-        h.angle = Math.max(0, h.angle - p.length);
-        h.sig = h.params && h.angle === 0;
-        h.params &&= h.angle > 0;
-      } else if (p === "?" && h.angle === 0 && h.ext > 0) {
-        h.ext--;
-        h.q++;
-      } else if (p === ":" && h.angle === 0 && h.q > 0) {
-        h.q--;
-      }
-    }
     if (p === "(" || p === "[") {
       const control =
         p === "(" &&
@@ -676,18 +559,13 @@ export function lex(text: string, classic: boolean): Lexed {
           (prev.text === "await" && isWord(tokens.at(-2), "for")));
       ctx.push({ kind: p, flag: control, q: 0 });
     } else if (p === "{") {
-      // A `{` inside type arguments or after a type's glue opens an object
-      // type, not the body.
-      const body = h?.angle === 0 && !glued(h) ? bodies.pop() : undefined;
+      const body = h === undefined ? undefined : bodies.pop();
       ctx.push(
         body !== undefined
           ? { kind: "body", flag: body.expr, q: 0 }
           : { kind: blockAfter(prev, nl) ? "block" : "object", flag: false, q: 0 },
       );
-    } else if (
-      h !== undefined &&
-      (p === ";" || (p === "," && h.angle === 0 && !(h.kind === "class" && h.done)))
-    ) {
+    } else if (h !== undefined && (p === ";" || p === ",")) {
       bodies.pop();
     } else if (p === "?" && top !== undefined) {
       top.q++;
@@ -702,21 +580,12 @@ export function lex(text: string, classic: boolean): Lexed {
     }
     if (p === ")") {
       regex = close(["("])?.flag === true;
-      const h = bodies.at(-1);
-      if (h?.kind === "function" && h.depth === ctx.length) {
-        h.done = true;
-      }
     } else if (p === "]") {
       close(["["]);
       regex = false;
     } else if (p === "}") {
       const b = close(["block", "object", "body"]);
       regex = b === undefined || b.kind === "block" || (b.kind === "body" && !b.flag);
-    } else if (p === "!") {
-      // A `!` after an operand on its line is TypeScript's non-null
-      // assertion, after which a `/` divides:
-      // https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-0.html#non-null-assertion-operator
-      regex = regex || nl;
     } else {
       regex = p !== "++" && p !== "--";
     }
@@ -769,9 +638,7 @@ function endsOperand(t: Token): boolean {
 function continues(t: Token): boolean {
   switch (t.kind) {
     case "name":
-      return (
-        t.text === "in" || t.text === "instanceof" || t.text === "as" || t.text === "satisfies"
-      );
+      return t.text === "in" || t.text === "instanceof";
     case "punct":
       return !["{", "!", "~", "++", "--"].includes(t.text);
     case "template":
@@ -1146,23 +1013,6 @@ interface Unit extends Lexed {
   readonly cache: Map<Binding, readonly Value[]>;
 }
 
-const MODIFIERS = new Set(["public", "private", "protected", "readonly", "override"]);
-// A `{` after one of these, in a return type, opens an object type.
-const TYPE_BEFORE = new Set([
-  ":",
-  "|",
-  "&",
-  "<",
-  ",",
-  "(",
-  "=>",
-  "?",
-  "keyof",
-  "typeof",
-  "extends",
-  "is",
-  "infer",
-]);
 const REBIND = new Set(["=", "||=", "??=", "&&="]);
 
 /** The property key a name, number or string token names. */
@@ -1279,36 +1129,8 @@ function analyse(lexed: Lexed): Unit {
       }
     }
   };
-  const typeEnd = (from: number): number => {
-    let angle = 0;
-    let last: Token | undefined;
-    for (let k = from; k < t.length; k = skip(u, k)) {
-      const tk = t[k];
-      if (tk === undefined) {
-        break;
-      }
-      if (tk.kind === "punct") {
-        const depth = /^>+$/.test(tk.text) ? tk.text.length : 0;
-        angle += tk.text === "<" ? 1 : -depth;
-        if (angle <= 0 && depth === 0 && ["=", ",", ";", ")", "]", "}"].includes(tk.text)) {
-          return k;
-        }
-      }
-      if (angle <= 0 && (isWord(tk, "of") || isWord(tk, "in"))) {
-        return k;
-      }
-      if (angle <= 0 && tk.nl && last !== undefined && endsOperand(last) && !continues(tk)) {
-        return k;
-      }
-      last = t[end(u, k)];
-    }
-    return t.length;
-  };
   const statementEnd = (k: number): number => (isPunct(t[k], "{") ? skip(u, k) : exprEnd(u, k) + 1);
   const variables = (k: number, block: Range): void => {
-    if (isWord(t[k - 1], "as")) {
-      return;
-    }
     const head =
       isPunct(t[k - 1], "(") &&
       (isWord(t[k - 2], "for") || (isWord(t[k - 2], "await") && isWord(t[k - 3], "for")));
@@ -1325,12 +1147,6 @@ function analyse(lexed: Lexed): Unit {
       }
       const name = named ? d + 1 : skip(u, d);
       let j = name;
-      if (isPunct(t[j], "!")) {
-        j++;
-      }
-      if (isPunct(t[j], ":")) {
-        j = typeEnd(j + 1);
-      }
       const op = t[j];
       const sources: Source[] = [];
       if (isPunct(op, "=") || isWord(op, "of")) {
@@ -1350,39 +1166,16 @@ function analyse(lexed: Lexed): Unit {
   const arrowEnd = (arrow: number): number =>
     isPunct(t[arrow + 1], "{") ? skip(u, arrow + 1) : exprEnd(u, arrow + 1);
   const bodyOf = (close: number): { block: number } | { arrow: number } | undefined => {
-    let j = close + 1;
-    if (isPunct(t[j], ":")) {
-      for (j += 1; j < t.length; j = skip(u, j)) {
-        const tk = t[j];
-        if (isPunct(tk, "=>")) {
-          return { arrow: j };
-        }
-        if (isPunct(tk, "{") && !TYPE_BEFORE.has(t[j - 1]?.text ?? "")) {
-          return { block: j };
-        }
-        if (tk?.kind === "punct" && [";", ",", ")", "=", "}"].includes(tk.text)) {
-          return undefined;
-        }
-      }
-      return undefined;
+    const next = t[close + 1];
+    if (isPunct(next, "=>")) {
+      return { arrow: close + 1 };
     }
-    if (isPunct(t[j], "=>")) {
-      return { arrow: j };
-    }
-    return isPunct(t[j], "{") ? { block: j } : undefined;
+    return isPunct(next, "{") ? { block: close + 1 } : undefined;
   };
   const params = (open: number, scope: Range): void => {
     for (const item of list(u, open)) {
-      let k = item.from;
-      while (MODIFIERS.has(t[k]?.text ?? "") && k + 1 < item.to) {
-        k++;
-      }
-      if (isPunct(t[k], "...")) {
-        k++;
-      }
-      if (!isWord(t[k], "this")) {
-        target(k, item.to, [], declare(scope));
-      }
+      const k = isPunct(t[item.from], "...") ? item.from + 1 : item.from;
+      target(k, item.to, [], declare(scope));
     }
   };
   // A `(` that opens a function's, method's, arrow's or catch's parameters.
@@ -1401,7 +1194,7 @@ function analyse(lexed: Lexed): Unit {
     }
     const prev = t[open - 1];
     const named = prev?.kind === "name" && !CONTROL.has(prev.text) && prev.text !== "await";
-    if (named || isPunct(prev, ">") || isPunct(prev, "*")) {
+    if (named || isPunct(prev, "*")) {
       const scope = { from: open, to: skip(u, body.block) };
       if (!isWord(prev, "catch")) {
         functions.push(scope);
@@ -1418,7 +1211,7 @@ function analyse(lexed: Lexed): Unit {
       if (tk === undefined || tk.kind === "string" || isWord(tk, "from") || isPunct(tk, ";")) {
         return;
       }
-      if (tk.kind === "name" && tk.text !== "type" && tk.text !== "as" && !isWord(t[j + 1], "as")) {
+      if (tk.kind === "name" && tk.text !== "as" && !isWord(t[j + 1], "as")) {
         declare(root)(j, []);
       }
     }
@@ -1440,7 +1233,7 @@ function analyse(lexed: Lexed): Unit {
       variables(k, block);
     } else if (tk.text === "function" || tk.text === "class") {
       const n = isPunct(t[k + 1], "*") ? k + 2 : k + 1;
-      if (t[n]?.kind === "name" && !isWord(t[n], "extends") && !isWord(t[n], "implements")) {
+      if (t[n]?.kind === "name" && !isWord(t[n], "extends")) {
         declare(block)(n, []);
       }
     } else if (tk.text === "import") {
@@ -1571,8 +1364,8 @@ const ASSIGN = new Set([
 ]);
 
 /** What the expression in `range` can hold: each branch of `?:`, `||` and
- *  `??`, the last operand of `&&`, through parentheses, `as`, `satisfies`,
- *  `!`, `await` and assignments. Any other operator holds nothing known. */
+ *  `??`, the last operand of `&&`, through parentheses, `await` and
+ *  assignments. Any other operator holds nothing known. */
 function evaluate(u: Unit, { from, to }: Range): Value[] {
   const t = u.tokens;
   if (from >= to) {
@@ -1620,12 +1413,6 @@ function evaluate(u: Unit, { from, to }: Range): Value[] {
   const and = top.findLast((k) => isPunct(t[k], "&&"));
   if (and !== undefined) {
     return evaluate(u, { from: and + 1, to });
-  }
-  const cast = top.find(
-    (k) => k > from && (isWord(t[k], "as") || isWord(t[k], "satisfies")) && !isDot(t[k - 1]),
-  );
-  if (cast !== undefined) {
-    return evaluate(u, { from, to: cast });
   }
   if (isWord(t[from], "await")) {
     return evaluate(u, { from: from + 1, to });
@@ -1850,8 +1637,6 @@ function chain(u: Unit, start: number): Chain | undefined {
       k++;
     } else if (tk === undefined || tk.nl) {
       break;
-    } else if (isPunct(tk, "!")) {
-      k++;
     } else if (isPunct(tk, "[")) {
       const names = keysOf(u, { from: k + 1, to: end(u, k) });
       steps.push({ at: k, receiver, names: names ?? [] });
@@ -2286,12 +2071,68 @@ function page(text: string, from: number, to: number): Found[] {
  *  source or, when `markup` is set, an HTML page, comments left out. Values
  *  are followed through the file's own names; a page's scripts and `on*`
  *  attributes are read as script on the page's lines, a data block holding
- *  markup as markup. */
-export function scan(text: string, markup = false): readonly Hit[] {
-  return lines(text, markup ? page(text, 0, text.length) : source(text, false), markup);
+ *  markup as markup. A TypeScript source is read through Node's type
+ *  stripper, so it needs Node 22.13 or later (a TypeError elsewhere), and
+ *  one the stripper refuses is that one `Refusal`. */
+export function scan(text: string, markup = false): readonly Hit[] | readonly [Refusal] {
+  if (markup) {
+    return lines(text, page(text, 0, text.length), true);
+  }
+  const js = stripped(text);
+  return typeof js === "string" ? lines(js, source(js, false), false) : [js];
 }
 
-/** The findings of TypeScript `text`; `classic` for a classic script. */
+interface NodeProcess {
+  readonly getBuiltinModule?: (id: string) => unknown;
+  emitWarning: (warning: string | Error, ...rest: unknown[]) => void;
+}
+
+type Strip = (code: string, options: { readonly mode: "strip" }) => string;
+
+const REFUSED = new Set(["ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX", "ERR_INVALID_TYPESCRIPT_SYNTAX"]);
+
+/** `text` with its types blanked, each line kept, or why the stripper
+ *  refuses it. https://nodejs.org/api/module.html#modulestriptypescripttypescode-options */
+function stripped(text: string): string | Refusal {
+  const proc = (globalThis as { readonly process?: NodeProcess }).process;
+  const node = proc?.getBuiltinModule?.("node:module") as
+    { readonly stripTypeScriptTypes?: unknown } | undefined;
+  const strip = node?.stripTypeScriptTypes;
+  if (proc === undefined || typeof strip !== "function") {
+    throw new TypeError(
+      "a TypeScript source is read through node:module's stripTypeScriptTypes: run it in Node 22.13 or later",
+    );
+  }
+  // Node warns once per process that the stripper is experimental, which
+  // only the library could act on; every other warning goes through.
+  const emit = proc.emitWarning;
+  proc.emitWarning = (warning, ...rest) => {
+    const type =
+      typeof rest[0] === "string" ? rest[0] : (rest[0] as { type?: unknown } | undefined)?.type;
+    if (type !== "ExperimentalWarning" || !String(warning).startsWith("stripTypeScriptTypes")) {
+      Reflect.apply(emit, proc, [warning, ...rest]);
+    }
+  };
+  try {
+    return (strip as Strip)(text, { mode: "strip" });
+  } catch (e) {
+    const { code, message, stack } = e as { code?: unknown; message?: unknown; stack?: unknown };
+    if (typeof code !== "string" || !REFUSED.has(code)) {
+      throw e;
+    }
+    // Node heads the stack with `<file>:<line>` and the line, the file
+    // empty here: https://github.com/nodejs/node/blob/main/lib/internal/modules/typescript.js
+    const line = /^:(\d+)\n/.exec(String(stack))?.[1];
+    const reason = String(message);
+    return line === undefined
+      ? { form: "syntax", reason }
+      : { form: "syntax", line: Number(line), reason };
+  } finally {
+    proc.emitWarning = emit;
+  }
+}
+
+/** The findings of JavaScript `text`; `classic` for a classic script. */
 function source(text: string, classic: boolean): Found[] {
   return find(analyse(lex(text, classic)));
 }
@@ -2590,12 +2431,9 @@ function find(u: Unit): Found[] {
             : spreadOf(second.values);
     call(receiver, m.name, { list: [...m.bound, ...own.list], exact: own.exact }, k);
   };
-  // A property or member name: `{ k: v }`, `{ a; k?: T }`.
-  const isKey = (k: number): boolean => {
-    const prev = t[k - 1];
-    const typed = isPunct(t[k + 1], ":") || (isPunct(t[k + 1], "?") && isPunct(t[k + 2], ":"));
-    return typed && (["{", ",", ";"].some((p) => isPunct(prev, p)) || isWord(prev, "readonly"));
-  };
+  // A property name: `{ k: v }`.
+  const isKey = (k: number): boolean =>
+    isPunct(t[k + 1], ":") && (isPunct(t[k - 1], "{") || isPunct(t[k - 1], ","));
 
   for (const lit of u.literals.values()) {
     const first = lit.body.search(TEXT_START);
@@ -2648,17 +2486,12 @@ function find(u: Unit): Found[] {
 }
 
 /** The specifier token of each runtime import, re-export and `import()`
- *  with a literal or constant specifier. The compiler erases `import type`,
- *  `export type`, an `import()` type and a clause binding no value, such as
- *  `{ type X }` or `{}`, as tsc and esbuild emit them. */
+ *  with a literal or constant specifier. A clause binding no value, `{}`
+ *  once its types are stripped, is erased as tsc and esbuild emit it. */
 function specifiers(u: Unit): number[] {
   const t = u.tokens;
   const out: number[] = [];
-  // `type as X` renames a value named `type`; `type as` and `type as as X`
-  // import the type `as`.
-  const typeOnly = ({ from, to }: Range): boolean =>
-    isWord(t[from], "type") && to - from > 1 && !(isWord(t[from + 1], "as") && to - from === 3);
-  // `X`, `* as X`, `{…}` and `type`, then `from` and the specifier.
+  // `X`, `* as X` and `{…}`, then `from` and the specifier.
   const clause = (k: number): void => {
     let value = false;
     for (let j = k; j < t.length; j = skip(u, j)) {
@@ -2670,7 +2503,7 @@ function specifiers(u: Unit): number[] {
         return;
       }
       if (isPunct(tk, "{")) {
-        value ||= list(u, j).some((r) => !typeOnly(r));
+        value ||= list(u, j).length > 0;
       } else if (tk?.kind === "name" || isPunct(tk, "*")) {
         value = true;
       } else if (!isPunct(tk, ",")) {
@@ -2688,19 +2521,14 @@ function specifiers(u: Unit): number[] {
         clause(k + 1);
       }
     } else if (isPunct(next, "(")) {
-      const close = end(u, k + 1);
-      const member = isDot(t[close + 1]) && !isPunct(t[close + 3], "(");
       const [arg] = slots(u, k + 1);
       const first = arg?.from;
-      if (!isWord(t[k - 1], "typeof") && !member && first !== undefined && arg?.to === first + 1) {
+      if (first !== undefined && arg?.to === first + 1) {
         out.push(first);
       }
     } else if (next?.kind === "string") {
       out.push(k + 1);
-    } else if (
-      !isDot(next) &&
-      !(isWord(next, "type") && !isWord(t[k + 2], "from") && !isPunct(t[k + 2], ","))
-    ) {
+    } else if (!isDot(next)) {
       clause(k + 1);
     }
   }

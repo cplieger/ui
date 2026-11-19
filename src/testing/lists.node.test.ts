@@ -13,6 +13,7 @@ import {
   styleProperties,
   systemClasses,
 } from "./test-helpers/lists.js";
+import { secureContextUses, styleWrites } from "./test-helpers/gate.js";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const GEN = join(ROOT, "src", "testing", "lists.gen.ts");
@@ -205,5 +206,17 @@ describe("elements", () => {
         { path: "src/b.ts", text: '// customElements.define("cp-c", C);' },
       ]),
     ).toEqual(["cp-a", "cp-b"]);
+  });
+});
+
+describe("a source Node's type stripper refuses", () => {
+  const sources = [{ path: "src/a.ts", text: "const a = 1;\nenum E {\n  A,\n}" }];
+  it.each([
+    ["elements", () => elements(sources)],
+    ["styleProperties", () => styleProperties(sources, "")],
+    ["styleWrites", () => styleWrites(sources)],
+    ["secureContextUses", () => secureContextUses(sources, new Map())],
+  ])("stops %s, naming its line and the stripper's reason", (_, read) => {
+    expect(read).toThrow("src/a.ts:2: TypeScript enum is not supported in strip-only mode");
   });
 });

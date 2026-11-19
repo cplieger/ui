@@ -100,11 +100,11 @@ describe("checkSource, classes", () => {
   // A regex's backslash never takes a line terminator, so a line end stops
   // the regex: https://tc39.es/ecma262/#prod-RegularExpressionBackslashSequence
   it.each([
-    ["a regex a backslash and LF stop", 'x = /a\\\nm.className = "app-a";'],
-    ["a regex a backslash and LS stop", 'x = /a\\\u2028m.className = "app-a";'],
-    ["a regex class a backslash and LF stop", 'x = /[a\\\n]m.className = "app-a";'],
-  ])("reads the write after %s", (_, text) => {
-    expect(rules(text)).toEqual([`class ${PATH}:2`]);
+    ["a regex a backslash and LF stop", 'x = /a\\\nm.className = "app-a";', 2],
+    ["a regex a backslash and LS stop", 'x = /a\\\u2028m.className = "app-a";', 1],
+    ["a regex class a backslash and LF stop", 'x = /[a\\\n]m.className = "app-a";', 2],
+  ])("reads the write in a page script after %s", (_, text, line) => {
+    expect(spelled(HTML, `<script>${text}</script>`)).toEqual([`class ${HTML}:${String(line)}`]);
   });
 
   // A `!` after an operand on its line is TypeScript's non-null assertion,
@@ -121,8 +121,7 @@ describe("checkSource, classes", () => {
     expect(rules(text)).toEqual([`class ${PATH}:1`]);
   });
 
-  // tsc ends a function declaration with no body at a line break, and reads
-  // a `/` after a declaration's head or a class's heritage list as a regex:
+  // tsc ends a function declaration with no body at a line break:
   // https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/parser.ts
   it.each([
     [
@@ -265,20 +264,13 @@ describe("checkSource, classes", () => {
       'function f(): A\n[0] / 2; m.className = "app-a"; // x/y',
       2,
     ],
-    [
-      "an overload whose next line starts with a type assertion",
-      'function f(): A\n<B>x / 2; m.className = "app-a"; // x/y',
-      2,
-    ],
-    ["a function declaration's head", "function f() /'/; m.className = \"app-a\"; // '", 1],
-    ["a class's heritage list", "x = class extends B /'/; m.className = \"app-a\"; // '", 1],
   ])("reads the write after %s", (_, text, line) => {
     expect(rules(text)).toEqual([`class ${PATH}:${String(line)}`]);
   });
 
-  // tsc reads a signature's `(` after its type parameters, `is` after
-  // `asserts x`, `import`'s `(` and a negative literal's digits over a line
-  // break: https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/parser.ts
+  // tsc reads a signature's `(` after its type parameters, `import`'s `(`
+  // and a negative literal's digits over a line break:
+  // https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/parser.ts
   const AFTER =
     '/\'/.test(s); m.className = "app-a"; // \'\nconst b = a / 2; m.className = "app-b"; // x/y';
   it.each([
@@ -288,7 +280,6 @@ describe("checkSource, classes", () => {
       "an abstract constructor type's type parameters",
       "function f(): abstract new <T>\n  (x: T) => R",
     ],
-    ["an assertion's name", "function f(x: unknown): asserts x\n  is T"],
     ["an import type's import", 'function f(): typeof import\n  ("x").y'],
     ["a negative literal type's minus", "function f(): -\n  1"],
   ])("reads both writes after a return type broken after %s", (_, head) => {
@@ -451,6 +442,34 @@ describe("checkSource, TypeScript read through Node's type stripper", () => {
       'const a = 1;\nconst = ;\nm.className = "app-a";',
       refuses(2, "Unexpected token `=`. Expected yield, an identifier, [ or {"),
     ],
+    [
+      "an assertion's is on the line after its name",
+      `function f(x: unknown): asserts x\n  is T {\n  return a;\n}\n/'/.test(s); m.className = "app-a"; // '`,
+      refuses(2, "Expected ';', '}' or <eof>"),
+    ],
+    [
+      "an overload whose next line starts with a type assertion",
+      'function f(): A\n<B>x / 2; m.className = "app-a"; // x/y',
+      refuses(
+        2,
+        "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",
+      ),
+    ],
+    [
+      "a regex after a function declaration's head",
+      "function f() /'/; m.className = \"app-a\"; // '",
+      refuses(1, "Expected '{', got '/'"),
+    ],
+    [
+      "a regex after a class's heritage list",
+      "x = class extends B /'/; m.className = \"app-a\"; // '",
+      refuses(1, "Expression expected"),
+    ],
+    [
+      "a regex a line break ends",
+      'x = /a\\\nm.className = "app-a";',
+      refuses(1, "Unterminated regexp literal"),
+    ],
   ])("reports %s as the one finding of its source", (_, text, want) => {
     expect(found(text)).toEqual(want);
   });
@@ -471,6 +490,49 @@ describe("checkSource, TypeScript read through Node's type stripper", () => {
     expect(thrown).toBeInstanceOf(TypeError);
     expect(String(thrown)).toContain("Node 22.13");
     expect(page).toEqual([`class ${HTML}:1`]);
+  });
+
+  const stripper = (thrown: unknown) => ({
+    getBuiltinModule: () => ({
+      stripTypeScriptTypes: () => {
+        throw thrown;
+      },
+    }),
+    emitWarning: () => undefined,
+  });
+  it("names only the path when the stripper's refusal names no line", () => {
+    const e = Object.assign(new SyntaxError("Unexpected eof"), {
+      code: "ERR_INVALID_TYPESCRIPT_SYNTAX",
+      stack: "SyntaxError [ERR_INVALID_TYPESCRIPT_SYNTAX]: Unexpected eof",
+    });
+    vi.stubGlobal("process", stripper(e));
+    const out = found("const a = 1;");
+    vi.unstubAllGlobals();
+    expect(out).toEqual([
+      ["syntax", PATH, "TypeScript's type stripper refuses it: Unexpected eof"],
+    ]);
+  });
+
+  it("throws what the stripper throws for anything but a refusal", () => {
+    const e = new RangeError("out of memory");
+    vi.stubGlobal("process", stripper(e));
+    let thrown: unknown;
+    try {
+      checkSource(PATH, "const a = 1;");
+    } catch (x) {
+      thrown = x;
+    }
+    vi.unstubAllGlobals();
+    expect(thrown).toBe(e);
+  });
+
+  it.each([
+    ["a source it strips", "const a: number = 1;"],
+    ["a source it refuses", "enum E {\n  A,\n}"],
+  ])("gives back process.emitWarning after %s", (_, text) => {
+    const emit = process.emitWarning;
+    checkSource(PATH, text);
+    expect(process.emitWarning).toBe(emit);
   });
 
   // A fresh process, since Node warns once per process whoever calls first.
@@ -2085,6 +2147,8 @@ describe("checkSource, stylesheet imports", () => {
     ["a default import beside an inline type", 'import d, { type Card } from "./card.module.css";'],
     ["a value named type", 'import { type } from "./card.module.css";'],
     ["a value named type, renamed", 'import { type as t } from "./card.module.css";'],
+    ["a typeof of a dynamic import", 'const p = typeof import("./lazy.css");'],
+    ["a member read off a dynamic import", 'const p = import("./lazy.css").finally;'],
   ];
   it.each(imported)("reports %s", (_, text) => {
     expect(
