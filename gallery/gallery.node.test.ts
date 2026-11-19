@@ -1095,6 +1095,90 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("runs no flip and throws no stars from the header card's mark under the system's reduced motion", async () => {
+    const tab = await (browser as Browser).newPage({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    await tab.goto(`${origin}/navigation.html`);
+    const wordmark = tab
+      .locator(".card", { hasText: "Skip to the releases" })
+      .first()
+      .locator(".cp-wordmark");
+    const seen = await wordmark.evaluate(async (w) => {
+      let stars = 0;
+      new MutationObserver((records) => {
+        for (const r of records) {
+          stars += [...r.addedNodes].filter(
+            (n) => n instanceof HTMLElement && n.classList.contains("cp-sparkle"),
+          ).length;
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+      let turns = 0;
+      w.addEventListener("click", () => {
+        turns = Math.max(turns, w.querySelector(".cp-mark")?.getAnimations().length ?? 0);
+      });
+      for (let i = 0; i < 5; i++) {
+        (w as HTMLElement).click();
+      }
+      await new Promise((settled) => setTimeout(settled, 100));
+      return { stars, turns, motion: document.documentElement.dataset["motion"] ?? "" };
+    });
+    await tab.close();
+    expect(seen).toEqual({ stars: 0, turns: 0, motion: "" });
+  }, 60_000);
+
+  it("says only what the header status module says as the header card steps through its states", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/navigation.html`);
+    const card = tab.locator(".card", { hasText: "Skip to the releases" }).first();
+    const pill = card.locator(".cp-header-status");
+    // Every message the page's announcer regions take, in turn.
+    await tab.evaluate(() => {
+      const said: string[] = [];
+      Object.assign(window, { said });
+      new MutationObserver((records) => {
+        for (const r of records) {
+          const region = r.target;
+          if (
+            region instanceof HTMLElement &&
+            region.parentElement?.hasAttribute("data-cp-live-regions") === true &&
+            region.textContent !== ""
+          ) {
+            said.push(region.textContent);
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    const pills: string[] = [];
+    for (const words of ["Working: 3", "1 warning", "2 problems", "Offline", "All good"]) {
+      await card.getByRole("button", { name: "Next status" }).click();
+      await expect
+        .poll(() => pill.locator(":scope > span:not([data-part])").textContent())
+        .toBe(words);
+      // The announcer says a message after its 100ms pause.
+      await tab.waitForTimeout(300);
+      pills.push(`${(await pill.getAttribute("data-state")) ?? ""} ${words}`);
+    }
+    const said = await tab.evaluate(() => (window as unknown as { said: string[] }).said);
+    await tab.close();
+    expect({ pills, said }).toEqual({
+      pills: [
+        "working Working: 3",
+        "warning 1 warning",
+        "problem 2 problems",
+        "offline Offline",
+        "ok All good",
+      ],
+      said: [
+        "1 warning: The Nyaa indexer is slow",
+        "2 problems: Sonarr rejected the API key",
+        "Offline",
+        "All good",
+      ],
+    });
+  }, 60_000);
+
   it("rolls the buttons page's zoom up, down and back to 100% on a press", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/buttons.html`);
