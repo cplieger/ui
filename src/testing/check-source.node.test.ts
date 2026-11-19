@@ -2246,7 +2246,7 @@ describe("checkSource, stylesheet imports", () => {
     ["a dynamic import of a template", "const m = await import(`./themes/${n}.css`);"],
     [
       "a dynamic import of a template holding a constant",
-      'const n = "dark";\nawait import(`./themes/${n}.css`);',
+      'const n = "dark"; await import(`./themes/${n}.css`);',
     ],
     ["a template with a query after the extension", "await import(`./themes/${n}.css?inline`);"],
     ["a template with a hole in a parent path", "await import(`../${dir}/x.css`);"],
@@ -2258,8 +2258,14 @@ describe("checkSource, stylesheet imports", () => {
     ["an eager glob of sheets", 'import.meta.glob("./styles/*.css", { eager: true });'],
     ["a glob with braces", 'import.meta.glob("./styles/*.{css,ts}");'],
     ["a glob with nested braces", 'import.meta.glob("./{a,b/{c,d}.scss}");'],
-    ["a glob of a constant", 'const p = "./*.css";\nimport.meta.glob(p);'],
+    ["a glob of a constant", 'const p = "./*.css"; import.meta.glob(p);'],
     ["a glob with a ? wildcard", 'import.meta.glob("./?.css");'],
+    ["a dynamic import of a concatenation", 'await import("./themes/" + n + ".css");'],
+    ["a concatenation of two strings", 'await import("./a" + ".css");'],
+    ["a concatenation around a conditional", 'await import("./" + (dark ? "d" : "l") + ".css");'],
+    ["a concatenation of a template", 'await import(`./${dir}/` + n + ".css");'],
+    ["a sheet whose URL has an invalid host", 'import "//a b.css";'],
+    ["a glob whose URL has an invalid host", 'import.meta.glob("//a b/*.css");'],
   ];
   it.each(imported)("reports %s", (_, text) => {
     expect(
@@ -2298,6 +2304,8 @@ describe("checkSource, stylesheet imports", () => {
     ["a glob of the system stylesheet", A, 'import.meta.glob("@cplieger/ui/css/system.css");'],
     ["a glob read but not called", A, "const g = import.meta.glob;"],
     ["a glob excluding a sheet", A, 'import.meta.glob(["./*.ts", "!./a.css"]);'],
+    ["a concatenation whose tail is a script", A, 'await import("./pages/" + n + ".js");'],
+    ["a concatenation ending in a name", A, 'await import("./a/" + n);'],
   ];
   it.each(passed)("passes %s", (_, file, text) => {
     expect(checkSource(file, text, { stylesheet: "src/app.css" })).toEqual([]);
@@ -2308,6 +2316,11 @@ describe("checkSource, stylesheet imports", () => {
       "a template, its holes elided",
       "await import(`./themes/${theme.name}-${mode}.css?inline`);",
       ["src/a.ts:1 imports the sheet ./themes/${…}-${…}.css?inline"],
+    ],
+    [
+      "a concatenation, its operands elided",
+      'await import("./themes/" + theme.name + "-" + mode + ".css");',
+      ["src/a.ts:1 imports the sheet ./themes/${…}-${…}.css"],
     ],
     [
       "a glob's sheet pattern beside a script's",

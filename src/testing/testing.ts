@@ -447,7 +447,7 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
       if (!(rule instanceof CSSImportRule)) {
         continue;
       }
-      const href = rule.styleSheet?.href ?? new URL(rule.href, sheet.href ?? doc.baseURI).href;
+      const href = URL.parse(rule.href, sheet.href ?? doc.baseURI)?.href ?? rule.href;
       if (!entries.has(href)) {
         out.push({
           rule: "css",
@@ -505,6 +505,12 @@ export function checkSource(
           isEntry(path, hit.value, o.stylesheet)
           ? []
           : [{ rule: "css", where, detail: `imports the sheet ${hit.value}` }];
+      case "glob":
+        return braces(hit.value).some(
+          (p) => isSheetFile(p) && !isUiFile(p, SYSTEM_FILE) && !isEntry(path, p, o.stylesheet),
+        )
+          ? [{ rule: "css", where, detail: `imports the sheets matching ${hit.value}` }]
+          : [];
       case "class":
         return isSystemClass(hit.value, hit.tag)
           ? []
@@ -561,8 +567,37 @@ const SYSTEM_FILE = /^css\/system(?:\.css)?$/;
 
 /** Whether the module `spec` names is a sheet: a sheet's file or ui's css. */
 function isSheet(spec: string): boolean {
-  const file = spec.replace(/[?#][\s\S]*$/, "");
-  return SHEET_FILE.test(file) || isUiFile(file, /^css\//);
+  return isSheetFile(spec.replace(/[?#][\s\S]*$/, ""));
+}
+
+const isSheetFile = (file: string): boolean => SHEET_FILE.test(file) || isUiFile(file, /^css\//);
+
+/** Each pattern `glob`'s brace alternatives expand to, nested ones too; a
+ *  brace pair holding no top-level comma is literal text.
+ *  https://github.com/micromatch/picomatch#braces */
+function braces(glob: string): string[] {
+  for (let open = glob.indexOf("{"); open !== -1; open = glob.indexOf("{", open + 1)) {
+    const cuts = [open];
+    let depth = 0;
+    for (let k = open + 1; k < glob.length; k++) {
+      const c = glob[k];
+      if (c === "{") {
+        depth++;
+      } else if (c === "}" && depth-- === 0) {
+        if (cuts.length === 1) {
+          break;
+        }
+        const alternatives = [...cuts, k]
+          .slice(1)
+          .map((end, i) => glob.slice((cuts[i] ?? 0) + 1, end));
+        const rest = glob.slice(k + 1);
+        return alternatives.flatMap((a) => braces(glob.slice(0, open) + a + rest));
+      } else if (c === "," && depth === 0) {
+        cuts.push(k);
+      }
+    }
+  }
+  return [glob];
 }
 
 /** Whether `spec`, imported from `path`, is `entry` itself: a relative or
@@ -572,7 +607,7 @@ function isEntry(path: string, spec: string, entry: string | undefined): boolean
     return false;
   }
   const root = "file:///";
-  return new URL(spec, new URL(path, root)).href === new URL(entry, root).href;
+  return URL.parse(spec, new URL(path, root))?.href === new URL(entry, root).href;
 }
 
 const UI_TONES = new Set(["accent", "neutral", "danger", "warning", "success"]);

@@ -1,9 +1,10 @@
 /** How a source writes a class, a style, a glyph or an element, reaches
  *  another window, uses a secure-context member or imports a module;
- *  `value` is the class, property, glyph, element, member or specifier, `""`
- *  when there is none. */
+ *  `value` is the class, property, glyph, element, member, specifier or
+ *  glob pattern, `""` when there is none. */
 type Form =
   | "import"
+  | "glob"
   | "class"
   | "icon"
   | "window"
@@ -2619,21 +2620,114 @@ function find(u: Unit): Found[] {
       access(values, name, key.at);
     }
   }
-  for (const k of specifiers(u)) {
-    const values = strings(u, { from: k, to: k + 1 });
-    if (values.length > 0) {
-      add(at(k), "import", values);
+  for (const s of specifiers(u)) {
+    if (s.values.length > 0) {
+      add(at(s.at), s.form, s.values);
     }
   }
   return found;
 }
 
-/** The specifier token of each runtime import, re-export and `import()`
- *  with a literal or constant specifier. A clause binding no value, `{}`
- *  once its types are stripped, is erased as tsc and esbuild emit it. */
-function specifiers(u: Unit): number[] {
+/** A module a source imports, or an `import.meta.glob` pattern; `at` is the
+ *  token its line is read from. */
+interface Specifier {
+  readonly at: number;
+  readonly form: "import" | "glob";
+  readonly values: readonly string[];
+}
+
+/** Each specifier `values` can be, a template's holes written `${…}`: a
+ *  bundler reads each hole as a wildcard whatever it holds.
+ *  https://github.com/rollup/plugins/tree/master/packages/dynamic-import-vars#how-it-works */
+const specifiersOf = (values: readonly Value[]): string[] =>
+  literalsOf(values).map((l) => {
+    let text = "";
+    let from = 0;
+    for (const h of l.holes) {
+      text += `${unescape(l.body.slice(from, h.from - l.start - 1))}\${…}`;
+      from = h.to - l.start - 1;
+    }
+    return text + unescape(l.body.slice(from));
+  });
+
+/** The binary operators binding no tighter than `+`: a `+` chain holding
+ *  one at its top level is no concatenation. */
+const LOOSER = new Set([
+  "-",
+  "<<",
+  ">>",
+  ">>>",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "==",
+  "!=",
+  "===",
+  "!==",
+  "&",
+  "^",
+  "|",
+  "&&",
+  "||",
+  "??",
+  "?",
+  ":",
+  ",",
+  "=>",
+]);
+
+/** The specifier a top-level `+` chain in `range` spells, each operand but
+ *  a string or template written `${…}`: esbuild globs such a chain as it
+ *  does a template. `undefined` when `range` holds no such chain.
+ *  https://esbuild.github.io/api/#glob */
+function concatenation(u: Unit, { from, to }: Range): string[] | undefined {
   const t = u.tokens;
-  const out: number[] = [];
+  const cuts: number[] = [];
+  for (let k = from; k < to; k = skip(u, k)) {
+    const tk = t[k];
+    const prev = t[k - 1];
+    const binary = k > from && prev !== undefined && endsOperand(prev);
+    if (isWord(tk, "in") || isWord(tk, "instanceof")) {
+      return undefined;
+    }
+    if (tk?.kind !== "punct" || !binary) {
+      continue;
+    }
+    if (tk.text === "+") {
+      cuts.push(k);
+    } else if (LOOSER.has(tk.text) || ASSIGN.has(tk.text)) {
+      return undefined;
+    }
+  }
+  if (cuts.length === 0) {
+    return undefined;
+  }
+  let text = "";
+  for (const [i, end] of [...cuts, to].entries()) {
+    const start = i === 0 ? from : (cuts[i - 1] ?? from) + 1;
+    const l = u.literals.get(start);
+    text +=
+      l !== undefined && skip(u, start) === end
+        ? specifiersOf([{ kind: "literal", literal: l }]).join("")
+        : "${…}";
+  }
+  return [text];
+}
+
+/** Each runtime import, re-export and `import()` with a literal, constant,
+ *  template or concatenated specifier, and each include pattern of an
+ *  `import.meta.glob` call (one starting `!` only excludes). A clause
+ *  binding no value, `{}` once its types are stripped, is erased as tsc and
+ *  esbuild emit it. https://vite.dev/guide/features.html#glob-import */
+function specifiers(u: Unit): Specifier[] {
+  const t = u.tokens;
+  const out: Specifier[] = [];
+  const literal = (k: number): Specifier => ({
+    at: k,
+    form: "import",
+    values: strings(u, { from: k, to: k + 1 }),
+  });
   // `X`, `* as X` and `{…}`, then `from` and the specifier.
   const clause = (k: number): void => {
     let value = false;
@@ -2641,7 +2735,7 @@ function specifiers(u: Unit): number[] {
       const tk = t[j];
       if (isWord(tk, "from") && t[j + 1]?.kind === "string") {
         if (value) {
-          out.push(j + 1);
+          out.push(literal(j + 1));
         }
         return;
       }
@@ -2665,12 +2759,25 @@ function specifiers(u: Unit): number[] {
       }
     } else if (isPunct(next, "(")) {
       const [arg] = slots(u, k + 1);
-      const first = arg?.from;
-      if (first !== undefined && arg?.to === first + 1) {
-        out.push(first);
+      if (arg !== undefined && arg.from < arg.to) {
+        const values =
+          concatenation(u, arg) ??
+          (skip(u, arg.from) === arg.to ? specifiersOf(evaluate(u, arg)) : []);
+        out.push({ at: arg.from, form: "import", values });
       }
     } else if (next?.kind === "string") {
-      out.push(k + 1);
+      out.push(literal(k + 1));
+    } else if (
+      isPunct(next, ".") &&
+      isWord(t[k + 2], "meta") &&
+      isPunct(t[k + 3], ".") &&
+      isWord(t[k + 4], "glob") &&
+      isPunct(t[k + 5], "(")
+    ) {
+      const [arg] = slots(u, k + 5);
+      const values = arg === undefined ? [] : evaluate(u, arg);
+      const patterns = [...textOf(values), ...textOf(itemsOf(values))];
+      out.push({ at: k, form: "glob", values: patterns.filter((p) => !p.startsWith("!")) });
     } else if (!isDot(next)) {
       clause(k + 1);
     }

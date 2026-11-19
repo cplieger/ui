@@ -434,6 +434,14 @@ describe("checkDOM, the sheets", () => {
     expect(out.map((f) => [f.rule, f.where])).toEqual([["css", theirs]]);
   });
 
+  it("reports an import whose URL does not parse, as written", async () => {
+    const entry = sheetURL('@import url("//a b.css");');
+    await link(document.head, entry).catch(() => undefined);
+    await expect.poll(() => [...document.styleSheets].some((s) => s.href === entry)).toBe(true);
+    const out = check(document.body, [entry]);
+    expect(out.map((f) => [f.rule, f.where])).toEqual([["css", "//a b.css"]]);
+  });
+
   it("reports a sheet the app constructed and adopted, in the document and a shadow root", () => {
     const box = host("<div></div>");
     const shadow = (box.firstElementChild as HTMLElement).attachShadow({ mode: "open" });
