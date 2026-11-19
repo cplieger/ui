@@ -9603,6 +9603,11 @@ div.cp-list-foot {
   }
 
   &:where(:not(:is(.cp-accordion, .cp-accordion-section) > details, .cp-context-panel)) {
+    /* Its own formatting context, so an ancestor's text-box trim (the
+     * timeline entry's) stops at it: WebKit trims the reopened body's first
+     * line otherwise, and the section ends shorter than it opened. */
+    display: flow-root;
+
     /* Block level, so no line box adds space under it, and as wide as its
      * words, so only they and the chevron answer a press. */
     & > summary {
