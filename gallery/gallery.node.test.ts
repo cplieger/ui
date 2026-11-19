@@ -1793,6 +1793,60 @@ describe.each(browsers)("the gallery in %s", (name) => {
 
   // WAI-ARIA 1.2 prohibits aria-label on a label, which has no role, so only the label's own text
   // names its radio in every engine.
+  // A title cell cuts its title to one line, so a mouse reads the whole title in its tip.
+  it("gives each table title cell's title its full text as its tip", async () => {
+    const titles: { text: string; tip: string | null }[] = [];
+    for (const name of ["data", "media"]) {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/${name}.html`);
+      titles.push(
+        ...(await tab.evaluate(() =>
+          [...document.querySelectorAll(".cp-title-cell > .cp-cell-stack > a")].map((a) => ({
+            text: a.textContent.trim(),
+            tip: a.getAttribute("data-cp-tip"),
+          })),
+        )),
+      );
+      await tab.close();
+    }
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.filter(({ text, tip }) => tip !== text)).toEqual([]);
+  }, 60_000);
+
+  it("shows a cut title's full text and its cut line's under a mouse and on keyboard focus at 390 wide", async () => {
+    const title = "Mobile Suit Gundam SEED";
+    const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+    await tab.goto(`${origin}/data.html#table`);
+    const row = tab.locator("#g-table tbody tr", { hasText: title });
+    const link = row.locator(".cp-title-cell a");
+    const meta = row.locator(".cp-title-cell .cp-meta");
+    const shown = async () => {
+      await tab.waitForFunction(() => document.querySelector(".cp-tooltip:popover-open") !== null);
+      return tab.evaluate(() => document.querySelector(".cp-tooltip")?.textContent);
+    };
+    const cut = await link.evaluate((a) => a.scrollWidth > a.clientWidth);
+    await link.hover();
+    const hovered = await shown();
+    await tab.mouse.move(0, 0);
+    await row.locator("input.cp-checkbox").focus();
+    await tab.keyboard.press("Tab");
+    const titleFocused = await link.evaluate((a) => a === document.activeElement);
+    const focused = await shown();
+    await tab.keyboard.press("Tab");
+    const lineFocused = await meta.evaluate((m) => m === document.activeElement);
+    const line = await shown();
+    const lineText = await meta.evaluate((m) => m.textContent);
+    await tab.close();
+    expect({ cut, hovered, titleFocused, focused, lineFocused, line }).toEqual({
+      cut: true,
+      hovered: title,
+      titleFocused: true,
+      focused: title,
+      lineFocused: true,
+      line: lineText,
+    });
+  }, 60_000);
+
   it("names the settings page's accent swatches by their labels' own words", async () => {
     const tab = await (browser as Browser).newPage();
     await tab.goto(`${origin}/settings.html`);

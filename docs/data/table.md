@@ -33,7 +33,7 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
         <td>
           <div class="cp-title-cell">
             <span class="cp-cover" data-harmony="4" aria-hidden="true"><span class="cp-icon" data-cp-icon="tv"></span></span>
-            <div class="cp-cell-stack"><a href="/series/mushishi">Mushishi</a><span class="cp-meta">TV, 2005, 26 episodes</span></div>
+            <div class="cp-cell-stack"><a href="/series/mushishi" data-cp-tip="Mushishi">Mushishi</a><span class="cp-meta" tabindex="0" data-cp-tip="TV, 2005, 26 episodes" data-cp-tip-toggle>TV, 2005, 26 episodes</span></div>
           </div>
         </td>
         <td data-col="num" data-sort="44.8">44.8 GB</td>
@@ -53,7 +53,7 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
 - A sortable header is a `<th>` holding a `<button class="cp-sort">` with the column's name. The stylesheet draws its arrow, shown on the column whose `<th>` carries `aria-sort`.
 - Each cell sits in the middle of its row's height, so a one-line cell centres beside a title and its line. A `data-col="num"` column, and a [ranked-bars](ranked-bars.md) column, hugs its widest cell as the actions column does, ends its values and header together and never breaks a value from its unit, and the text columns take the table's leftover width. A `<time>` in a cell stays on one line.
 - `.cp-title-cell` puts a `.cp-cover` beside an element title and its line. The two lines sit tight as a list row's do: each is trimmed to its text, they are `--cp-space-1` apart, and they are centred beside the cover, which sets the row's height. A title link's underline stays clear of the line below, as in a list row. The cover is 2rem wide (`--cp-cover-row-w`) and 6px (`--cp-cover-inset`) from the row's top and bottom edges, its glyph at 16px. The two lengths are the shared cover tokens a list row's cover reads too. The cover's harmony colour, glyph and `<img>` are the cover's own, as [Components](../design-components.md) describes.
-- A title cell's title and its line keep one line each at every width, cut with an ellipsis as a list row's are, so every row is the cover's height, known before its data comes. The full title stays in the link's name and on the page it opens.
+- A title cell's title and its line keep one line each at every width, cut with an ellipsis as a list row's are, so every row is the cover's height, known before its data comes. The full title stays in the link's name and on the page it opens. A cut line follows a list row's rule for one, in [list-row](list-row.md)'s Body: the app writes the title's full text in the link's `data-cp-tip`, and the line, outside any whole-row link, takes `tabindex="0"`, `data-cp-tip` and `data-cp-tip-toggle`.
 - Under 44rem the title cell is the column that narrows, so the table fits its panel, and a row's worded action keeps only its icon, hiding its `.cp-roll` words. Its `aria-label` names it, such as "Grab Mushishi", so give it the same words in `data-cp-tip`, as every icon-only control has.
 - A row's actions sit in a `.cp-toolbar`. Its worded action confirms in place with [confirm](../buttons/confirm.md), and its ⋯ buttons all open one `.cp-menu` through [menu](../overlays/menu.md).
 
