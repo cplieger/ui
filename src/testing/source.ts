@@ -1371,10 +1371,10 @@ const ASSIGN = new Set([
   "??=",
 ]);
 
-/** What the expression in `range` can hold: each branch of `?:`, `||` and
- *  `??`, the last operand of `&&`, through parentheses, `await` and
- *  assignments. Any other operator holds nothing known. */
-function evaluate(u: Unit, { from, to }: Range): Value[] {
+/** The operands the expression in `range` takes its value from: each branch
+ *  of `?:`, `||` and `??`, the last operand of `&&`, through parentheses,
+ *  `await` and assignments; none for an arrow function. */
+function operands(u: Unit, { from, to }: Range): Range[] {
   const t = u.tokens;
   if (from >= to) {
     return [];
@@ -1386,12 +1386,15 @@ function evaluate(u: Unit, { from, to }: Range): Value[] {
   if (top.some((k) => isPunct(t[k], "=>"))) {
     return [];
   }
+  if (top.length === 1 && isPunct(t[from], "(")) {
+    return operands(u, { from: from + 1, to: end(u, from) });
+  }
   const assign = top.find((k) => {
     const tk = t[k];
     return tk?.kind === "punct" && ASSIGN.has(tk.text);
   });
   if (assign !== undefined) {
-    return evaluate(u, { from: assign + 1, to });
+    return operands(u, { from: assign + 1, to });
   }
   const q = top.find((k) => isPunct(t[k], "?"));
   if (q !== undefined) {
@@ -1403,7 +1406,7 @@ function evaluate(u: Unit, { from, to }: Range): Value[] {
       if (isPunct(t[k], "?")) {
         nest++;
       } else if (isPunct(t[k], ":") && nest-- === 0) {
-        return [...evaluate(u, { from: q + 1, to: k }), ...evaluate(u, { from: k + 1, to })];
+        return [...operands(u, { from: q + 1, to: k }), ...operands(u, { from: k + 1, to })];
       }
     }
     return [];
@@ -1411,22 +1414,30 @@ function evaluate(u: Unit, { from, to }: Range): Value[] {
   const ors = top.filter((k) => isPunct(t[k], "||") || isPunct(t[k], "??"));
   if (ors.length > 0) {
     let start = from;
-    const out: Value[] = [];
+    const out: Range[] = [];
     for (const cut of [...ors, to]) {
-      out.push(...evaluate(u, { from: start, to: cut }));
+      out.push(...operands(u, { from: start, to: cut }));
       start = cut + 1;
     }
     return out;
   }
   const and = top.findLast((k) => isPunct(t[k], "&&"));
   if (and !== undefined) {
-    return evaluate(u, { from: and + 1, to });
+    return operands(u, { from: and + 1, to });
   }
   if (isWord(t[from], "await")) {
-    return evaluate(u, { from: from + 1, to });
+    return operands(u, { from: from + 1, to });
   }
-  const c = chain(u, from);
-  return c?.end === to ? [...c.values] : [];
+  return [{ from, to }];
+}
+
+/** What the expression in `range` can hold, read through `operands`; an
+ *  operand with any other operator holds nothing known. */
+function evaluate(u: Unit, range: Range): Value[] {
+  return operands(u, range).flatMap(({ from, to }) => {
+    const c = chain(u, from);
+    return c?.end === to ? [...c.values] : [];
+  });
 }
 
 /** Each string `values` can be. */
@@ -2677,11 +2688,47 @@ const LOOSER = new Set([
   "=>",
 ]);
 
-/** The specifier a top-level `+` chain in `range` spells, each operand but
- *  a string or template written `${…}`: esbuild globs such a chain as it
- *  does a template. `undefined` when `range` holds no such chain.
+/** The specifier `range` spells as a string, a template, a top-level `+`
+ *  chain or a `.concat` call on one, else `undefined`; each other operand or
+ *  argument is written `${…}`, as Rollup globs each form, esbuild each but
+ *  `.concat`.
+ *  https://github.com/rollup/plugins/tree/master/packages/dynamic-import-vars#how-it-works
  *  https://esbuild.github.io/api/#glob */
-function concatenation(u: Unit, { from, to }: Range): string[] | undefined {
+function spelling(u: Unit, range: Range): string | undefined {
+  const t = u.tokens;
+  const { from, to } = range;
+  const l = u.literals.get(from);
+  if (l !== undefined && skip(u, from) === to) {
+    return specifiersOf([{ kind: "literal", literal: l }]).join("");
+  }
+  const sum = concatenation(u, range);
+  if (sum !== undefined) {
+    return sum;
+  }
+  let last = from;
+  for (let k = from; k < to; k = skip(u, k)) {
+    last = k;
+  }
+  if (
+    last - 2 > from &&
+    isPunct(t[last], "(") &&
+    isWord(t[last - 1], "concat") &&
+    isDot(t[last - 2])
+  ) {
+    const receiver = spelling(u, { from, to: last - 2 }) ?? "${…}";
+    return (
+      receiver +
+      list(u, last)
+        .map((a) => spelling(u, a) ?? "${…}")
+        .join("")
+    );
+  }
+  return undefined;
+}
+
+/** The specifier a top-level `+` chain in `range` spells, or `undefined`
+ *  when `range` holds no such chain. */
+function concatenation(u: Unit, { from, to }: Range): string | undefined {
   const t = u.tokens;
   const cuts: number[] = [];
   for (let k = from; k < to; k = skip(u, k)) {
@@ -2706,13 +2753,9 @@ function concatenation(u: Unit, { from, to }: Range): string[] | undefined {
   let text = "";
   for (const [i, end] of [...cuts, to].entries()) {
     const start = i === 0 ? from : (cuts[i - 1] ?? from) + 1;
-    const l = u.literals.get(start);
-    text +=
-      l !== undefined && skip(u, start) === end
-        ? specifiersOf([{ kind: "literal", literal: l }]).join("")
-        : "${…}";
+    text += spelling(u, { from: start, to: end }) ?? "${…}";
   }
-  return [text];
+  return text;
 }
 
 /** Each runtime import, re-export and `import()` with a literal, constant,
@@ -2760,9 +2803,10 @@ function specifiers(u: Unit): Specifier[] {
     } else if (isPunct(next, "(")) {
       const [arg] = slots(u, k + 1);
       if (arg !== undefined && arg.from < arg.to) {
-        const values =
-          concatenation(u, arg) ??
-          (skip(u, arg.from) === arg.to ? specifiersOf(evaluate(u, arg)) : []);
+        const values = operands(u, arg).flatMap((o) => {
+          const s = spelling(u, o);
+          return s === undefined ? specifiersOf(evaluate(u, o)) : [s];
+        });
         out.push({ at: arg.from, form: "import", values });
       }
     } else if (next?.kind === "string") {
