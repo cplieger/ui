@@ -26,6 +26,8 @@ describe("checkCSS", () => {
     expect(where("@import url(@cplieger/ui/css/system);")).toEqual([]);
     expect(where("")).toEqual([]);
     expect(where('@charset "utf-8";\n:root { --cp-accent-h: 200; }')).toEqual([]);
+    // esbuild's minifier writes a seed's 0.13 as .13.
+    expect(where(":root { --cp-accent-c: .13; }")).toEqual([]);
   });
 
   const refused: [string, string, string][] = [
@@ -88,6 +90,7 @@ describe("checkCSS", () => {
       "a file with a query",
       '[data-cp-icon="star"] { --cp-icon-image: url("@cplieger/ui/icons/svg/star.svg?v=2"); }',
     ],
+    ["a data URL", '[data-cp-icon="star"] { --cp-icon-image: url("data:image/svg+xml,x"); }'],
     ["another property", '[data-cp-icon="star"] { color: red; }'],
     [
       "a foreign file under ui's path",
