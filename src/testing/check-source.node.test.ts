@@ -517,7 +517,7 @@ describe("checkSource, TypeScript read through Node's type stripper", () => {
     const page = spelled(HTML, '<p class="app-a">');
     vi.unstubAllGlobals();
     expect(thrown).toBeInstanceOf(TypeError);
-    expect(String(thrown)).toContain("Node 22.13");
+    expect(String(thrown)).toContain("Node 22.13 or later on the 22 line, or 23.2 or later");
     expect(page).toEqual([`class ${HTML}:1`]);
   });
 
