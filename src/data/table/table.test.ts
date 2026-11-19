@@ -104,7 +104,7 @@ describe("enhanceSort", () => {
     };
     const want = ["1.10", "1.5", "2", "10", "1.7 beta", "alpha"];
     expect(await sorted(keys)).toEqual(want);
-    expect(await sorted([...keys].reverse())).toEqual(want);
+    expect(await sorted(keys.toReversed())).toEqual(want);
   });
 
   it("leaves the rows to an app that sorts them itself, and takes its words", async () => {
@@ -722,7 +722,11 @@ describe("a row's Grab in the actions cell", () => {
       hold: 50,
     });
     grab.addEventListener("click", () => {
-      void c.run(() => new Promise<void>((done) => (release = done)));
+      const gate = Promise.withResolvers<undefined>();
+      release = () => {
+        gate.resolve(undefined);
+      };
+      void c.run(() => gate.promise);
     });
     return { t, grab, release: () => release?.() };
   };

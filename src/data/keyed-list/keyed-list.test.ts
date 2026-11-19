@@ -270,7 +270,7 @@ describe("enhanceKeyedList", () => {
       touched.add(node?.closest("tbody > tr") ?? body);
     }
     expect([...touched].map((el) => (el as HTMLElement).dataset["key"]).sort()).toEqual(
-      [...changed].sort(),
+      changed.toSorted(),
     );
     expect(document.activeElement).toBe(link);
     expect(panel.scrollTop).toBe(600);
