@@ -538,8 +538,9 @@ const SCRIPT_PROBES = [
 
 const TABLES = literals(join(import.meta.dirname, "check-source.node.test.ts"));
 
-// The library's own TypeScript, as prettier lays it out at the repo's width
-// and at a narrow one, holds the multi-line types and chains real code has.
+// The library's own TypeScript, as written (`prettier --check` holds it to the
+// repo's width) and as prettier lays it out at a narrow width, holds the
+// multi-line types and chains real code has.
 const ROOT = join(import.meta.dirname, "..", "..");
 const SOURCES = ["src", "gallery"]
   .flatMap((dir) =>
@@ -547,7 +548,6 @@ const SOURCES = ["src", "gallery"]
   )
   .filter((path) => path.endsWith(".ts"))
   .sort();
-const WIDTHS = [undefined, 40] as const;
 
 // Return types whose head ends where only TypeScript's type grammar says:
 // conditionals and type arguments inside each other, infer constraints,
@@ -774,25 +774,18 @@ describe("lex against the TypeScript scanner", () => {
     expect(SOURCES.some((path) => path.startsWith("gallery"))).toBe(true);
   });
 
-  it.each(SOURCES)(
-    "reads %s, formatted by prettier and stripped, as the scanner does",
-    async (path) => {
-      const file = join(ROOT, path);
-      const config = await prettier.resolveConfig(file);
-      const text = readFileSync(file, "utf8");
-      for (const printWidth of WIDTHS) {
-        const src = await prettier.format(text, {
-          ...config,
-          ...(printWidth === undefined ? {} : { printWidth }),
-          filepath: file,
-        });
-        expect
-          .soft(
-            firstDifference(strippedOf(src)),
-            `${path} at width ${String(printWidth ?? config?.printWidth)}`,
-          )
-          .toBeUndefined();
-      }
-    },
-  );
+  it.each(SOURCES)("reads %s as written and stripped, as the scanner does", (path) => {
+    expect(firstDifference(strippedOf(readFileSync(join(ROOT, path), "utf8")))).toBeUndefined();
+  });
+
+  it.each(SOURCES)("reads %s at 40 columns and stripped, as the scanner does", async (path) => {
+    const file = join(ROOT, path);
+    const config = await prettier.resolveConfig(file);
+    const src = await prettier.format(readFileSync(file, "utf8"), {
+      ...config,
+      printWidth: 40,
+      filepath: file,
+    });
+    expect(firstDifference(strippedOf(src))).toBeUndefined();
+  });
 });
