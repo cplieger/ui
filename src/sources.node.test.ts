@@ -173,6 +173,14 @@ describe("secureContextUses, aliases", () => {
       ["src/a.ts:3"],
     ],
     ["a cast alias's other member", "const n = navigator as Navigator;\nconst on = n.onLine;", []],
+    ["a class field named randomUUID", 'class K {\n  randomUUID = "";\n}', []],
+    [
+      "a class method named randomUUID",
+      'class K {\n  randomUUID(): string {\n    return "";\n  }\n}',
+      [],
+    ],
+    ["an object method named randomUUID", "const o = { randomUUID() {} };", []],
+    ["a field whose value calls randomUUID", "class K {\n  id = randomUUID();\n}", ["src/a.ts:2"]],
   ];
   it.each(rows)("%s", (_, text, want) => {
     expect(secureContextUses([{ path: "src/a.ts", text }], new Map())).toEqual(want);

@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { iconNames, ownIconNames } from "../foundations/icons/icons.js";
 import { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./testing.js";
@@ -218,5 +218,28 @@ describe("a source Node's type stripper refuses", () => {
     ["secureContextUses", () => secureContextUses(sources, new Map())],
   ])("stops %s, naming its line and the stripper's reason", (_, read) => {
     expect(read).toThrow("src/a.ts:2: TypeScript enum is not supported in strip-only mode");
+  });
+
+  it("names the path alone when the refusal names no line", () => {
+    const e = Object.assign(new SyntaxError("Unexpected eof"), {
+      code: "ERR_INVALID_TYPESCRIPT_SYNTAX",
+      stack: "SyntaxError [ERR_INVALID_TYPESCRIPT_SYNTAX]: Unexpected eof",
+    });
+    vi.stubGlobal("process", {
+      getBuiltinModule: () => ({
+        stripTypeScriptTypes: () => {
+          throw e;
+        },
+      }),
+      emitWarning: () => undefined,
+    });
+    let thrown: unknown;
+    try {
+      styleWrites(sources);
+    } catch (x) {
+      thrown = x;
+    }
+    vi.unstubAllGlobals();
+    expect(thrown).toEqual(new Error("src/a.ts: Unexpected eof"));
   });
 });

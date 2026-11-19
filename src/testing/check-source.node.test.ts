@@ -470,8 +470,37 @@ describe("checkSource, TypeScript read through Node's type stripper", () => {
       'x = /a\\\nm.className = "app-a";',
       refuses(1, "Unterminated regexp literal"),
     ],
+    [
+      "a JavaScript arrow function followed by a regex statement on the next line",
+      "const f = (x) => {\n  return x;\n}\n/'/.test(s);",
+      refuses(4, "Expected a semicolon"),
+    ],
   ])("reports %s as the one finding of its source", (_, text, want) => {
     expect(found(text)).toEqual(want);
+  });
+
+  const ENUM = "TypeScript enum is not supported in strip-only mode";
+  it.each([
+    ["an LS", "const a = 1;\u2028enum E { A }", 2],
+    ["a PS", "const a = 1;\u2029enum E { A }", 2],
+    ["an LS in a string on an earlier line", 'const a = "x\u2028y";\nenum E { A }', 3],
+    ["an LS in a string on its line", 'const a = "x\u2028y"; enum E { A }', 2],
+    ["an LS in a template on its line", "const t = `x\u2028y`; enum E { A }", 2],
+    ["an LS ending a line comment", "// a\u2028enum E { A }", 2],
+    ["an LS in a block comment", "/* a\u2028b */ enum E { A }", 2],
+    ["an LS and a PS", "a;\u2028b;\u2029enum E { A }", 3],
+    ["a CR, then an LS", "const a = 1;\rconst b = 2;\u2028enum E { A }", 3],
+    ["an LS before a refusal over several lines", "const a = 1;\u2028enum E {\n  A,\n}", 2],
+    ["an LS after the refusal on its line", "enum E { A }\u2028const a = 1;", 1],
+    ["tabs before the refusal and an LS after it", `${"\t".repeat(8)}enum E { A }\u2028x;`, 1],
+    ["combining marks before an LS", 'const s = "e\u0301\u0301\u0301\u0301";\u2028enum E { A }', 2],
+  ])("puts a refusal after %s on the line the source's own line ends give", (_, text, line) => {
+    expect(found(text)).toEqual(refuses(line, ENUM));
+  });
+
+  // ECMAScript ends a regex at an LS; the stripper reads one inside it.
+  it("counts no LS the stripper reads inside a regex", () => {
+    expect(found("x = /a\u2028/; enum E { A }")).toEqual(refuses(1, ENUM));
   });
 
   it.each([
@@ -1162,6 +1191,71 @@ describe("checkSource, aliases of the window", () => {
     ["a type member named frameElement", A, "type T = { a: 1; frameElement?: Element };", []],
     ["an object key named frameElement", A, "const o = { frameElement: 1 };", []],
     ["a shorthand frameElement", A, "const o = { frameElement };", ["window src/a.ts:1"]],
+    [
+      "a typed field named frameElement",
+      A,
+      "class K {\n  frameElement: Element | null = null;\n}",
+      [],
+    ],
+    ["an untyped field named frameElement", A, "class K {\n  frameElement = null;\n}", []],
+    ["a private optional field", A, "class K {\n  private frameElement?: Element;\n}", []],
+    ["a method named frameElement", A, "class K {\n  frameElement(): void {}\n}", []],
+    [
+      "a getter named frameElement",
+      A,
+      "class K {\n  get frameElement() {\n    return 1;\n  }\n}",
+      [],
+    ],
+    ["an object method named frameElement", A, "const o = {\n  frameElement() {},\n};", []],
+    ["fields ended by line breaks", A, "class K {\n  x = 1\n  frameElement = null\n  y\n}", []],
+    ["a field with no value before another", A, "class K {\n  x\n  frameElement\n}", []],
+    ["a field after a method", A, "class K {\n  f() {}\n  frameElement = 1;\n}", []],
+    ["a static field", A, "class K {\n  static frameElement = 1;\n}", []],
+    ["an async method", A, "class K {\n  async frameElement() {}\n}", []],
+    ["a generator method", A, "class K {\n  *frameElement() {}\n}", []],
+    ["a setter", A, "class K {\n  set frameElement(v) {}\n}", []],
+    ["an accessor field", A, "class K {\n  accessor frameElement = 1;\n}", []],
+    ["a class expression's field", A, "const K = class {\n  frameElement = 1;\n};", []],
+    [
+      "a field of a class whose heritage calls with an object",
+      A,
+      "class K extends mix({ a: 1 }) {\n  frameElement = 1;\n}",
+      [],
+    ],
+    [
+      "a field after a method named static",
+      A,
+      "class K {\n  static() {}\n  frameElement = 1;\n}",
+      [],
+    ],
+    ["an object getter", A, "const o = {\n  get frameElement() {\n    return 1;\n  },\n};", []],
+    ["an async object method", A, "const o = {\n  async frameElement() {},\n};", []],
+    ["a generator object method", A, "const o = {\n  *frameElement() {},\n};", []],
+    ["an object method after a key", A, "const o = {\n  a: 1,\n  frameElement() {},\n};", []],
+    ["a field's value", A, "class K {\n  x = frameElement;\n}", ["window src/a.ts:2"]],
+    [
+      "a field's value after a line break",
+      A,
+      "class K {\n  x =\n    frameElement;\n}",
+      ["window src/a.ts:3"],
+    ],
+    [
+      "a static block",
+      A,
+      "class K {\n  static {\n    frameElement;\n  }\n}",
+      ["window src/a.ts:3"],
+    ],
+    [
+      "a method's body",
+      A,
+      "class K {\n  f() {\n    return frameElement;\n  }\n}",
+      ["window src/a.ts:3"],
+    ],
+    ["a computed member name", A, "class K {\n  [frameElement] = 1;\n}", ["window src/a.ts:2"]],
+    ["a field named get", A, "class K {\n  get = frameElement;\n}", ["window src/a.ts:2"]],
+    ["a call's argument", A, "f(a, frameElement());", ["window src/a.ts:1"]],
+    ["a call in a block", A, "{\n  frameElement();\n}", ["window src/a.ts:2"]],
+    ["an object value", A, "const o = {\n  a: frameElement,\n};", ["window src/a.ts:2"]],
     [
       "an inner name that shadows an alias",
       A,
