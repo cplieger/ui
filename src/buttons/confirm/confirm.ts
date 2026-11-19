@@ -68,7 +68,9 @@ function face(button: HTMLElement, icon: string, text: string): HTMLElement {
   if (shown !== null) {
     const copy = document.createElement("span");
     copy.className = shown.className;
-    copy.style.cssText = shown.style.cssText;
+    for (const name of shown.style) {
+      copy.style.setProperty(name, shown.style.getPropertyValue(name));
+    }
     f.append(copy);
   }
   f.dataset["words"] = text;
