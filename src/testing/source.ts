@@ -101,6 +101,11 @@ interface Head {
   done: boolean;
   /** Its type parameters' or type arguments' `<`s still open. */
   angle: number;
+  /** Its open angle-0 `<` began a signature's type parameters. */
+  params: boolean;
+  /** The last token closed a signature's type parameters, so a `(` on the
+   *  next line opens that signature's parameters. */
+  sig: boolean;
   /** Its return type's conditionals awaiting their `?`. */
   ext: number;
   /** Its return type's conditionals awaiting their `:`. */
@@ -197,7 +202,7 @@ const NUMBER =
   /0[xX][\da-fA-F_]*n?|0[bBoO][\d_]*n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?[\d_]*)?n?/y;
 const OPENS = new Set(["(", "[", "{"]);
 // Punctuators a type continues after, over a line break or into a `{`.
-const TYPE_GLUE = new Set([":", "|", "&", ",", ".", "<", "=>", "?", "="]);
+const TYPE_GLUE = new Set([":", "|", "&", ",", ".", "<", "=>", "?", "=", "-"]);
 // Type operators a return type continues after, as tsc 6.0.3's parser
 // reads one: https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/parser.ts
 const TYPE_WORDS = new Set([
@@ -210,10 +215,16 @@ const TYPE_WORDS = new Set([
   "new",
   "extends",
   "is",
+  "import",
 ]);
 // What a return type continues with at the next line's start; tsc ends it
-// before anything else, `<`, `[`, `?` and `>` among them.
+// before anything else, `<`, `[` and `>` among them, and before `?` unless
+// a conditional awaits it.
 const TYPE_NEXT = new Set(["|", "&", ".", "=>", ":"]);
+// The tokens after which a return type's `<` begins a signature's type
+// parameters. After any other, as after a name, it begins type arguments,
+// and tsc ends the type before a `(` on the next line.
+const SIG_AFTER = new Set([":", "=>", "|", "&", "?", "=", "new", "extends", "is"]);
 // tsc's whitespace, which adds U+0085 and U+200B to ECMAScript's, and `;`.
 const REGEX_TRIM = /[\s\u0085\u200b;]/;
 const CLOSES: ReadonlyMap<string, string> = new Map([
@@ -310,6 +321,25 @@ export function lex(text: string, classic: boolean): Lexed {
       : 0;
   };
   const unit = (k: number): string => String.fromCodePoint(text.codePointAt(k) ?? 0);
+  // The name starting at `at`, its escapes decoded, and where it ends.
+  const nameAt = (at: number): { word: string; end: number } | undefined => {
+    if (!IDENT_START.test(unit(at)) && escapeAt(at, ESCAPED_START) === 0) {
+      return undefined;
+    }
+    let k = at + (escapeAt(at, ESCAPED_START) || unit(at).length);
+    for (;;) {
+      const step = IDENT_PART.test(unit(k)) ? unit(k).length : escapeAt(k, IDENT_PART);
+      if (k >= text.length || step === 0) {
+        break;
+      }
+      k += step;
+    }
+    const word = text.slice(at, k).replace(IDENT_ESCAPES, (_, braced?: string, u4?: string) => {
+      const code = parseInt(braced ?? u4 ?? "", 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    });
+    return { word, end: k };
+  };
   const inBlock = (): boolean => {
     const top = ctx.at(-1)?.kind;
     return top === "block" || top === "body";
@@ -368,7 +398,9 @@ export function lex(text: string, classic: boolean): Lexed {
           !((prev.text === "{" || (prev.text === ":" && !ternary)) && inBlock())
         );
       case "name":
-        if (prev.text === "async") {
+        // https://tc39.es/ecma262/#prod-AsyncFunctionExpression: no line
+        // terminator between `async` and `function`.
+        if (prev.text === "async" && !br) {
           return expressionAfter(tokens.at(-2), prev.nl);
         }
         return prev.text === "return"
@@ -467,10 +499,17 @@ export function lex(text: string, classic: boolean): Lexed {
       // A function declaration with no body, an overload, ends at a line
       // break before anything but its body or the rest of its return type.
       const p = PUNCTUATORS.find((q) => text.startsWith(q, i)) ?? c;
+      const sig = head.sig;
+      head.sig = false;
       const goesOn =
         c === "{" ||
         glued(head) ||
         (TYPE_NEXT.has(p) && !(p === "." && /\d/.test(next))) ||
+        (c === "(" && sig) ||
+        // tsc's parseAssertsTypePredicate reads `is` across a line break.
+        (isWord(tokens.at(-2), "asserts") &&
+          tokens.at(-1)?.kind === "name" &&
+          nameAt(i)?.word === "is") ||
         head.angle > 0 ||
         head.ext > 0 ||
         head.q > 0;
@@ -545,19 +584,9 @@ export function lex(text: string, classic: boolean): Lexed {
       i = k;
       continue;
     }
-    if (IDENT_START.test(unit(i)) || escapeAt(i, ESCAPED_START) > 0) {
-      let k = i + (escapeAt(i, ESCAPED_START) || unit(i).length);
-      for (;;) {
-        const step = IDENT_PART.test(unit(k)) ? unit(k).length : escapeAt(k, IDENT_PART);
-        if (k >= text.length || step === 0) {
-          break;
-        }
-        k += step;
-      }
-      const word = text.slice(i, k).replace(IDENT_ESCAPES, (_, braced?: string, u4?: string) => {
-        const code = parseInt(braced ?? u4 ?? "", 16);
-        return code <= 0x10ffff ? String.fromCodePoint(code) : "";
-      });
+    const named = nameAt(i);
+    if (named !== undefined) {
+      const { word } = named;
       const prev = tokens.at(-1);
       const top = ctx.at(-1);
       if (!isDot(prev) && (word === "function" || word === "class")) {
@@ -567,6 +596,8 @@ export function lex(text: string, classic: boolean): Lexed {
           expr: expressionAfter(prev, nl),
           done: false,
           angle: 0,
+          params: false,
+          sig: false,
           ext: 0,
           q: 0,
         });
@@ -595,7 +626,7 @@ export function lex(text: string, classic: boolean): Lexed {
         !isPunct(prev, "--");
       regex = !isDot(prev) && (word === "of" ? forOf : BEFORE_EXPRESSION.has(word));
       push({ kind: "name", text: word, at: i });
-      i = k;
+      i = named.end;
       continue;
     }
     if (/\d/.test(c) || (c === "." && /\d/.test(next))) {
@@ -615,10 +646,21 @@ export function lex(text: string, classic: boolean): Lexed {
     const top = ctx.at(-1);
     const h = bodies.at(-1)?.depth === ctx.length ? bodies.at(-1) : undefined;
     if (h !== undefined) {
-      if (p === "<") {
-        h.angle++;
+      // A head's `<` outside its parentheses opens a type's angle brackets,
+      // where tsc reads `<<` as two:
+      // https://github.com/microsoft/TypeScript/blob/v6.0.3/src/compiler/scanner.ts (reScanLessThanToken)
+      if (p === "<" || p === "<<") {
+        h.params ||=
+          h.angle === 0 &&
+          h.kind === "function" &&
+          h.done &&
+          (prev?.kind === "punct" || (prev?.kind === "name" && !isDot(tokens.at(-2)))) &&
+          SIG_AFTER.has(prev.text);
+        h.angle += p.length;
       } else if (/^>+$/.test(p)) {
         h.angle = Math.max(0, h.angle - p.length);
+        h.sig = h.params && h.angle === 0;
+        h.params &&= h.angle > 0;
       } else if (p === "?" && h.angle === 0 && h.ext > 0) {
         h.ext--;
         h.q++;

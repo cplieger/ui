@@ -346,7 +346,8 @@ const { expr } = fc.letrec<{ expr: string }>((tie) => ({
     atom,
     fc
       .tuple(tie("expr"), gap, fc.constantFrom(...OPERATORS), gap, tie("expr"))
-      .map(([l, g1, op, g2, r]) => `${l}${g1}${op} ${g2}${r}`),
+      // A non-null `!` glued to `===` scans as `!==` then `=`, no program.
+      .map(([l, g1, op, g2, r]) => `${l}${g1 === "" && l.endsWith("!") ? " " : g1}${op} ${g2}${r}`),
     fc.tuple(gap, tie("expr"), gap).map(([g1, e, g2]) => `(${g1}${e}${g2})`),
     fc.tuple(tie("expr"), gap, tie("expr")).map(([a, g, b]) => `f(${a},${g}${b})`),
     fc.tuple(gap, tie("expr")).map(([g, e]) => `{${g}k: ${e}}`),
@@ -389,6 +390,7 @@ const statement = fc.oneof(
         "function f(): T extends Map<\n  K extends V ? A : B\n>\n  ? X\n  : Y {}",
         "function f(): abstract\n  new (x: string) => R {}",
         "function f(): Map<<T>() => T, A> {}",
+        "x = async\nfunction f() {}",
         "class A implements B, C {}",
         "class A<T, U> extends B<T, U> {}",
       ),
@@ -404,7 +406,6 @@ const statement = fc.oneof(
         "x = class {}",
         "x = function <A, B>() {}",
         "x = function (): { a: 1 } {}",
-        "x = async\nfunction f() {}",
       ),
       gap,
       expr,
