@@ -287,19 +287,25 @@ describe("enhanceVideo", () => {
   it("seeks by keys, by its step, to either end, and mirrored right to left", async () => {
     const { root, video, seek } = await pane({ step: 2 });
     seek.focus();
-    await userEvent.keyboard("{ArrowRight}");
-    expect(video.currentTime).toBeCloseTo(2, 1);
-    await userEvent.keyboard("{ArrowUp}");
-    expect(video.currentTime).toBeCloseTo(4, 1);
-    await userEvent.keyboard("{ArrowDown}");
-    expect(video.currentTime).toBeCloseTo(2, 1);
-    await userEvent.keyboard("{End}");
-    expect(video.currentTime).toBeCloseTo(video.duration, 1);
-    await userEvent.keyboard("{Home}");
-    expect(video.currentTime).toBe(0);
+    // Each key's seek lands before the next key reads the time it steps from.
+    const press = async (key: string): Promise<number> => {
+      const done = new Promise((resolve) => {
+        video.addEventListener("seeked", resolve, { once: true });
+      });
+      await userEvent.keyboard(`{${key}}`);
+      const at = video.currentTime;
+      if (video.seeking) {
+        await done;
+      }
+      return at;
+    };
+    expect(await press("ArrowRight")).toBeCloseTo(2, 1);
+    expect(await press("ArrowUp")).toBeCloseTo(4, 1);
+    expect(await press("ArrowDown")).toBeCloseTo(2, 1);
+    expect(await press("End")).toBeCloseTo(video.duration, 1);
+    expect(await press("Home")).toBe(0);
     root.dir = "rtl";
-    await userEvent.keyboard("{ArrowLeft}");
-    expect(video.currentTime).toBeCloseTo(2, 1);
+    expect(await press("ArrowLeft")).toBeCloseTo(2, 1);
     await expect.poll(() => seek.getAttribute("aria-valuetext")).toBe("0:02 of 0:12");
   });
 
@@ -881,12 +887,21 @@ describe("enhanceVideo captions", () => {
     return ctx.getImageData(0, 0, img.width, img.height);
   }
 
-  // The cue boxes are redrawn on the engine's next rendering update, which no
-  // event announces.
-  const drawn = (): Promise<void> =>
-    new Promise((resolve) => {
-      setTimeout(resolve, 300);
+  // A change reaches the cue boxes through queued tasks (the track list's
+  // change, cuechange) and resize observers, which run in the next rendering
+  // update; the screenshot then waits two more animation frames for the
+  // element to hold still (https://playwright.dev/docs/actionability#stable).
+  const drawn = async (): Promise<void> => {
+    await new Promise((resolve) => {
+      const tick = new MessageChannel();
+      tick.port1.onmessage = () => {
+        tick.port1.close();
+        resolve(undefined);
+      };
+      tick.port2.postMessage(0);
     });
+    await new Promise(requestAnimationFrame);
+  };
 
   /** The CSS pixels between the video's top and bottom edges and the box the
    *  showing caption paints, and the height of the topmost painted box, found
@@ -983,31 +998,58 @@ describe("enhanceVideo captions", () => {
     await entered;
   }
 
+  async function leaveFullScreen(): Promise<void> {
+    const left = new Promise((resolve) => {
+      document.addEventListener("fullscreenchange", resolve, { once: true });
+    });
+    await document.exitFullscreen();
+    await left;
+  }
+
+  afterEach(async () => {
+    if (document.fullscreenElement !== null) {
+      await leaveFullScreen();
+    }
+  });
+
+  // One test per situation: each caption read takes two screenshots, and on a
+  // loaded host eight of them outlast one test's time limit.
+  const situations: readonly (readonly [
+    string,
+    (root: HTMLElement, video: HTMLVideoElement) => Promise<void>,
+  ])[] = [
+    ["at rest", () => Promise.resolve()],
+    [
+      "resized",
+      async (root) => {
+        // Seated at the first size, so only a re-seat keeps the margin.
+        await drawn();
+        root.style.maxInlineSize = "24rem";
+      },
+    ],
+    ["in full screen", (_, video) => fullScreen(video)],
+    [
+      "back from full screen",
+      async (_, video) => {
+        await fullScreen(video);
+        await leaveFullScreen();
+      },
+    ],
+  ];
+
   for (const [lines, text] of [
     ["one-line", "A caption line"],
     ["two-line", "A caption line\nand the line under it"],
   ] as const) {
-    it(`keeps a ${lines} caption the space-3 margin off the bottom edge, at rest, resized and full screen`, async () => {
-      const { root, video, track } = await captioned([cue(text)]);
-      const m = margin();
-      expect(m).toBeGreaterThan(0);
-      expect((await caption(video, track)).below).toBeGreaterThanOrEqual(m);
-
-      root.style.maxInlineSize = "24rem";
-      expect((await caption(video, track)).below).toBeGreaterThanOrEqual(m);
-
-      await fullScreen(video);
-      try {
+    for (const [situation, arrange] of situations) {
+      it(`keeps a ${lines} caption the space-3 margin off the bottom edge ${situation}`, async () => {
+        const { root, video, track } = await captioned([cue(text)]);
+        await arrange(root, video);
+        const m = margin();
+        expect(m).toBeGreaterThan(0);
         expect((await caption(video, track)).below).toBeGreaterThanOrEqual(m);
-      } finally {
-        const left = new Promise((resolve) => {
-          document.addEventListener("fullscreenchange", resolve, { once: true });
-        });
-        await document.exitFullscreen();
-        await left;
-      }
-      expect((await caption(video, track)).below).toBeGreaterThanOrEqual(m);
-    });
+      });
+    }
   }
 
   it("leaves a caption the app placed on the top line where it is, uncut", async () => {
