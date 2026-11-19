@@ -415,19 +415,35 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     const release = fake.hold("oidcLinkByAdmin");
     const { panel, went } = linkScreen(fake);
     await drawn(panel);
-    await send(panel);
-    // Past the 150 ms after which the button shows busy, which then holds.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    release();
-    await vi.waitFor(() => {
-      expect(fake.named("oidcLinkByAdmin")).toHaveLength(1);
+    const link = button(panel, "Link account");
+    const create = input(panel, "new_username").form!;
+    // The shown busy state's minimum hold runs from the moment it shows, and
+    // the click's round trip can outlast it on a loaded host, so the answer
+    // comes in the task the button turns busy, and Create is sent one task on.
+    const during = new Promise<{ state: string | null; went: string[] }>((resolve) => {
+      const turned = new MutationObserver(() => {
+        if (link.getAttribute("data-cp-state") !== "busy") {
+          return;
+        }
+        turned.disconnect();
+        release();
+        const tick = new MessageChannel();
+        tick.port1.onmessage = () => {
+          tick.port1.close();
+          const at = { state: link.getAttribute("data-cp-state"), went: [...went] };
+          create.requestSubmit();
+          resolve(at);
+        };
+        tick.port2.postMessage(0);
+      });
+      turned.observe(link, { attributeFilter: ["data-cp-state"] });
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(went).toEqual([]);
-    input(panel, "new_username").form?.requestSubmit();
+    await send(panel);
+    expect(await during).toEqual({ state: "busy", went: [] });
     await vi.waitFor(() => {
       expect(went).toEqual(["/"]);
     });
+    expect(fake.named("oidcLinkByAdmin")).toHaveLength(1);
     expect(fake.named("oidcCreatePending")).toHaveLength(0);
   });
 
