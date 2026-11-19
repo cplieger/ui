@@ -538,6 +538,21 @@ const SCRIPT_PROBES = [
 
 const TABLES = literals(join(import.meta.dirname, "check-source.node.test.ts"));
 
+/** Whether V8 compiles `src` as a function body; nothing runs. */
+function compiles(src: string): boolean {
+  try {
+    new Function(src);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const TABLE_STRIPPED = TABLES.flatMap((src) => stripped(src) ?? []);
+const TABLE_REFUSED = TABLES.filter((src) => stripped(src) === undefined);
+const TABLE_SCRIPTS = TABLE_REFUSED.filter((src) => compiles(src));
+const TABLE_TYPESCRIPT = TABLE_REFUSED.filter((src) => !compiles(src));
+
 // The library's own TypeScript, as written (`prettier --check` holds it to the
 // repo's width) and as prettier lays it out at a narrow width, holds the
 // multi-line types and chains real code has.
@@ -680,16 +695,38 @@ describe("lex against the TypeScript scanner", () => {
     compare(src, true);
   });
 
-  it("reads every literal of the hand tables the stripper takes as the scanner does, in both goals", () => {
+  it("reads every literal of the hand tables the stripper takes, stripped, as the scanner does, in both goals", () => {
     expect(TABLES.length).toBeGreaterThan(1000);
-    const sources = TABLES.flatMap((src) => stripped(src) ?? []);
-    expect(sources.length).toBeGreaterThan(500);
-    for (const src of sources) {
+    expect(TABLE_STRIPPED.length).toBeGreaterThan(500);
+    for (const src of TABLE_STRIPPED) {
       for (const classic of [false, true]) {
         expect
           .soft(ours(src, classic), JSON.stringify([src, classic]))
           .toEqual(theirs(src, classic));
       }
+    }
+  });
+
+  it("reads every literal of the hand tables the stripper refuses and V8 compiles, as written, as the scanner does, in both goals", () => {
+    expect(TABLE_SCRIPTS).toContain("const f = (x) => {\n  return x;\n}\n/'/.test(s);");
+    for (const src of TABLE_SCRIPTS) {
+      for (const classic of [false, true]) {
+        expect
+          .soft(ours(src, classic), JSON.stringify([src, classic]))
+          .toEqual(theirs(src, classic));
+      }
+    }
+  });
+
+  it("reports every other literal of the hand tables as one syntax finding", () => {
+    expect(TABLE_TYPESCRIPT).toContain("const a = 1;\u2028enum E { A }");
+    for (const src of TABLE_TYPESCRIPT) {
+      expect
+        .soft(
+          findings(src).map((f) => f.split(" ")[0]),
+          JSON.stringify(src),
+        )
+        .toEqual(["syntax"]);
     }
   });
 
@@ -701,15 +738,22 @@ describe("lex against the TypeScript scanner", () => {
     );
   });
 
-  it("reads generated TypeScript, stripped, as the scanner does", () => {
+  it("reads generated TypeScript, stripped, as the scanner does, and reports each program the stripper refuses as one syntax finding", () => {
     fc.assert(
-      fc.property(
-        typed.map(stripped).filter((js) => js !== undefined),
-        (js) => {
+      fc.property(typed, (src) => {
+        const js = stripped(src);
+        if (js === undefined) {
+          expect(findings(src).map((f) => f.split(" ")[0])).toEqual(["syntax"]);
+        } else {
           compare(js, false);
-        },
-      ),
+        }
+      }),
     );
+  });
+
+  it("generates TypeScript the stripper takes 920 times in 1000 at seed 1", () => {
+    const programs = fc.sample(typed, { seed: 1, numRuns: 1000 });
+    expect(programs.filter((src) => stripped(src) !== undefined)).toHaveLength(920);
   });
 
   it.each(RETURN_TYPES)(
