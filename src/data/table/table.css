@@ -100,26 +100,16 @@ th[aria-sort="descending"] > .cp-sort::after {
   padding-block: var(--cp-cover-inset);
 }
 
-/* The title and its line keep a fixed budget, one line each, two for the
- * title once the table is narrow, so every row is one height known before
- * its data and a loading row (skeletonRow) can match it. The full title
- * stays in the link's name and on the page it opens. */
+/* The title and its line keep one line each, cut with an ellipsis, as a
+ * list row's do, so every row is the cover's height, known before its
+ * data, and a loading row (skeletonRow) matches it. The full title stays
+ * in the link's name and on the page it opens. */
 .cp-title-cell > .cp-cell-stack {
-  grid-template-rows: 1lh 1lh;
   grid-template-columns: minmax(0, 1fr);
   padding-block: 0;
 }
 
-.cp-title-cell > .cp-cell-stack > :first-child {
-  display: -webkit-box;
-  max-inline-size: 100%;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-}
-
-.cp-title-cell > .cp-cell-stack > :nth-child(2) {
+.cp-title-cell > .cp-cell-stack > * {
   max-inline-size: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -145,12 +135,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   justify-items: stretch;
 }
 
-tr[data-skeleton] .cp-title-cell > .cp-cell-stack > :first-child {
-  display: grid;
-  align-content: start;
-}
-
-.cp-table tr[data-skeleton] .cp-cell-stack .cp-skeleton {
+.cp-table tr[data-skeleton] > td > .cp-cell-stack > .cp-skeleton {
   margin-block: calc((1lh - 0.75em) / 2);
 }
 
@@ -193,7 +178,8 @@ tr[data-skeleton] .cp-title-cell > .cp-cell-stack > :first-child {
 }
 
 /* Row selection: a native checkbox in a label that fills its cell, so the
- * hit area reaches the tier's minimum. */
+ * hit area reaches the tier's minimum. A cell's row height holds its line,
+ * so the label is the row less the line, or the row grows by it. */
 .cp-table [data-col="select"] {
   inline-size: 1%;
   padding: 0;
@@ -203,7 +189,7 @@ tr[data-skeleton] .cp-title-cell > .cp-cell-stack > :first-child {
   display: flex;
   align-items: center;
   min-inline-size: var(--cp-hit-min);
-  min-block-size: max(var(--cp-hit-min), var(--cp-row-h));
+  min-block-size: max(var(--cp-hit-min), var(--cp-row-h) - var(--cp-line-w));
   padding-inline: var(--cp-space-3) var(--cp-space-2);
   cursor: pointer;
 }
@@ -356,11 +342,6 @@ tr[data-skeleton] .cp-title-cell > .cp-cell-stack > :first-child {
   .cp-title-cell > .cp-cell-stack {
     flex: 1;
     contain: inline-size;
-    grid-template-rows: 2lh 1lh;
-  }
-
-  .cp-title-cell > .cp-cell-stack > :first-child {
-    -webkit-line-clamp: 2;
   }
 
   /* A row's worded action keeps only its icon; its aria-label names it,

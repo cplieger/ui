@@ -5304,7 +5304,13 @@ describe("css/system.css lists, feeds and counts", () => {
       root.dataset["pointer"] = tier;
       for (const density of ["compact", "", "tall"]) {
         const el = build(`<ul class="cp-list" data-density="${density}">${rows}</ul>`);
-        for (const [i, r] of [...el.querySelectorAll<HTMLElement>(".cp-list-row")].entries()) {
+        const all = [...el.querySelectorAll<HTMLElement>(".cp-list-row")];
+        // A mono title, a meta line or a badge: every two-line row one height.
+        const tall = all.map((r) => r.getBoundingClientRect().height);
+        expect(Math.max(...tall) - Math.min(...tall), `${tier} ${density} heights`).toBeLessThan(
+          0.01,
+        );
+        for (const [i, r] of all.entries()) {
           const [title, sub] = [...r.querySelectorAll(".cp-cell-stack > :not([hidden])")] as [
             Element,
             Element,
@@ -5320,17 +5326,18 @@ describe("css/system.css lists, feeds and counts", () => {
             Math.abs(above - below),
             `${at} above ${String(above)} below ${String(below)}`,
           ).toBeLessThanOrEqual(0.5);
-          // The height two untrimmed line boxes 2px apart gave the row.
+          // Two of the row's lines 2px apart, whatever each line's font.
           const cs = getComputedStyle(r);
           const end = (r.querySelector('[data-part="end"]') as Element).getBoundingClientRect()
             .height;
-          const was = Math.max(
-            parseFloat(cs.minBlockSize),
-            parseFloat(cs.paddingTop) +
-              parseFloat(cs.paddingBottom) +
-              Math.max(t.lh + 2 + s.lh, end),
+          const lh = parseFloat(
+            getComputedStyle(r.querySelector(".cp-cell-stack") as Element).lineHeight,
           );
-          expect(box.height, `${at} height`).toBeCloseTo(was, 1);
+          const budget = Math.max(
+            parseFloat(cs.minBlockSize),
+            parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + Math.max(2 * lh + 2, end),
+          );
+          expect(box.height, `${at} height`).toBeCloseTo(budget, 1);
         }
       }
     }
@@ -6089,6 +6096,30 @@ describe("css/system.css data tables", () => {
     );
   });
 
+  it("holds a row with a selection box at the tier's row height, as a row of text", () => {
+    theme("light");
+    for (const [tier, rowH, hit] of [
+      ["fine", 36, 24],
+      ["coarse", 48, 44],
+    ] as const) {
+      root.dataset["pointer"] = tier;
+      const row = (select: string) => `<tr>${select}<td>Frieren</td><td data-col="num">1</td></tr>`;
+      const box =
+        '<td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select"></label></td>';
+      const el = build(
+        `<table class="cp-table"><tbody>${row(box)}${row(box)}</tbody></table>` +
+          `<table class="cp-table"><tbody>${row("")}${row("")}</tbody></table>`,
+      );
+      const [picked, plain] = [...el.querySelectorAll("table")].map((t) =>
+        [...t.rows].map((r) => r.getBoundingClientRect().height),
+      ) as [number[], number[]];
+      expect(picked, tier).toEqual(plain);
+      expect(plain[0], tier).toBe(rowH);
+      const label = (el.querySelector("label") as Element).getBoundingClientRect();
+      expect(Math.min(label.width, label.height), tier).toBeGreaterThanOrEqual(hit);
+    }
+  });
+
   it("draws no title inside a table: a caption keeps the table's own type", () => {
     theme("light");
     const el = build(
@@ -6205,6 +6236,60 @@ describe("css/system.css data tables", () => {
     }
   });
 
+  it.each([
+    [1440, "fine"],
+    [1440, "coarse"],
+    [390, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "cuts a title cell's long title and its line to one line each with an ellipsis at %ipx under a %s pointer, a space apart, the row its cover's height",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      onTestFinished(async () => {
+        await page.viewport(1280, 720);
+      });
+      theme("light");
+      root.dataset["pointer"] = tier;
+      const long = "Frieren: Beyond Journey's End, the long road after the hero's party ".repeat(4);
+      const cell = (title: string, line: string) =>
+        `<tr><td><div class="cp-title-cell"><span class="cp-cover" data-harmony="4"><span class="cp-icon" data-cp-icon="tv"></span></span>` +
+        `<div class="cp-cell-stack"><a href="#t">${title}</a><span class="cp-meta">${line}</span></div></div></td><td data-col="num">1</td></tr>`;
+      const el = build(
+        `<div class="cp-panel" data-flush><table class="cp-table"><tbody>${cell("Mushishi", "TV")}${cell(long, long)}</tbody></table></div>`,
+      );
+      const space = (
+        build('<div style="block-size: var(--cp-space-1)"></div>').firstElementChild as Element
+      ).getBoundingClientRect().height;
+      const [short, cut] = [...el.querySelectorAll("tbody tr")] as [HTMLElement, HTMLElement];
+      const lines = (r: HTMLElement) =>
+        [...r.querySelectorAll(".cp-cell-stack > *")] as [HTMLElement, HTMLElement];
+      const at = `${String(width)} ${tier}`;
+      const shortLines = lines(short);
+      for (const [i, line] of lines(cut).entries()) {
+        const cs = getComputedStyle(line);
+        expect(
+          [cs.textOverflow, line.scrollWidth > line.clientWidth],
+          `${at} line ${String(i)}`,
+        ).toEqual(["ellipsis", true]);
+        expect(line.getBoundingClientRect().height, `${at} line ${String(i)} height`).toBeCloseTo(
+          (shortLines[i] as Element).getBoundingClientRect().height,
+          1,
+        );
+      }
+      const cover = (cut.querySelector(".cp-cover") as Element).getBoundingClientRect().height;
+      for (const r of [short, cut]) {
+        const [title, sub] = lines(r);
+        const t = lineMetrics(title);
+        const s = lineMetrics(sub);
+        expect(s.baseline - s.cap - t.baseline, `${at} gap`).toBeCloseTo(space, 0);
+        expect(
+          (r.querySelector(".cp-title-cell") as Element).getBoundingClientRect().height,
+          `${at} row`,
+        ).toBeCloseTo(cover, 1);
+      }
+    },
+  );
+
   it("keeps a two-line title link's underline 1.5px clear of the line under it, hovered or focused", async () => {
     theme("light");
     const titleCell = (title: string, line: string) =>
@@ -6253,6 +6338,9 @@ describe("css/system.css data tables", () => {
         }
         link.blur();
       }
+      // WebKit snaps an underline to the pixel grid, so each tier is read
+      // at one place on the page, not below the last tier's rows.
+      el.remove();
     }
   });
 

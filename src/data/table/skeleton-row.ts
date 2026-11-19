@@ -36,11 +36,7 @@ function boneCell(row: HTMLTableRowElement, head: HTMLTableCellElement, shape: S
     cell.append(stack);
     return;
   }
-  // The title's lines sit in one box, as the title's own text does, so the
-  // title cell's line budget clips the second bar where it allows one line.
-  const lines = document.createElement("span");
-  lines.append(bone(), bone("last"));
-  stack.append(lines, bone());
+  stack.append(bone(), bone());
   const title = document.createElement("div");
   title.className = "cp-title-cell";
   if (shape === "cover") {

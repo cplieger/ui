@@ -586,6 +586,18 @@ describe("skeletonRow", () => {
     },
   );
 
+  it.each(["fine", "coarse"] as const)(
+    "keeps a title cell with no cover one height loading and loaded under a %s pointer",
+    (tier) => {
+      document.documentElement.dataset["pointer"] = tier;
+      const bare = ROWS.replaceAll('<span class="cp-cover" aria-hidden="true"></span>', "");
+      const t = table("", bare + bare);
+      const before = heights(t);
+      loading(t);
+      expect(heights(t)).toEqual(before);
+    },
+  );
+
   it("keeps a narrow row's actions to their icons, named as before", async () => {
     await page.viewport(390, 900);
     const t = table("", ROWS);
