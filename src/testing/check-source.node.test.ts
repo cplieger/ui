@@ -2243,6 +2243,23 @@ describe("checkSource, stylesheet imports", () => {
     ["a value named type, renamed", 'import { type as t } from "./card.module.css";'],
     ["a typeof of a dynamic import", 'const p = typeof import("./lazy.css");'],
     ["a member read off a dynamic import", 'const p = import("./lazy.css").finally;'],
+    ["a dynamic import of a template", "const m = await import(`./themes/${n}.css`);"],
+    [
+      "a dynamic import of a template holding a constant",
+      'const n = "dark";\nawait import(`./themes/${n}.css`);',
+    ],
+    ["a template with a query after the extension", "await import(`./themes/${n}.css?inline`);"],
+    ["a template with a hole in a parent path", "await import(`../${dir}/x.css`);"],
+    ["a template with a query before a hole", "await import(`./a.css?v=${n}`);"],
+    ["a template with a ? in its hole", 'await import(`./${dark ? "d" : "l"}.css`);'],
+    ["a template with an escaped extension", "await import(`./${n}.\\u0063ss`);"],
+    ["a template of ui's css", "await import(`@cplieger/ui/css/${n}`);"],
+    ["a glob of sheets", 'const s = import.meta.glob("./styles/*.css");'],
+    ["an eager glob of sheets", 'import.meta.glob("./styles/*.css", { eager: true });'],
+    ["a glob with braces", 'import.meta.glob("./styles/*.{css,ts}");'],
+    ["a glob with nested braces", 'import.meta.glob("./{a,b/{c,d}.scss}");'],
+    ["a glob of a constant", 'const p = "./*.css";\nimport.meta.glob(p);'],
+    ["a glob with a ? wildcard", 'import.meta.glob("./?.css");'],
   ];
   it.each(imported)("reports %s", (_, text) => {
     expect(
@@ -2274,9 +2291,44 @@ describe("checkSource, stylesheet imports", () => {
     ["an import type", A, 'type M = typeof import("./own.css");\nlet c: import("./a.css").C;'],
     ["a dynamic import of an unknown name", A, "await import(name);"],
     ["import.meta", A, 'const u = new URL("./own.css", import.meta.url);'],
+    ["a template whose tail is a script", A, "await import(`./pages/${n}.js`);"],
+    ["a template with a hole in the extension", A, "await import(`./a.${ext}`);"],
+    ["a template that ends in its hole", A, "await import(`./locales/${lang}`);"],
+    ["a glob of scripts", A, 'import.meta.glob("./*.ts");'],
+    ["a glob of the system stylesheet", A, 'import.meta.glob("@cplieger/ui/css/system.css");'],
+    ["a glob read but not called", A, "const g = import.meta.glob;"],
+    ["a glob excluding a sheet", A, 'import.meta.glob(["./*.ts", "!./a.css"]);'],
   ];
   it.each(passed)("passes %s", (_, file, text) => {
     expect(checkSource(file, text, { stylesheet: "src/app.css" })).toEqual([]);
+  });
+
+  const quoted: [string, string, string[]][] = [
+    [
+      "a template, its holes elided",
+      "await import(`./themes/${theme.name}-${mode}.css?inline`);",
+      ["src/a.ts:1 imports the sheet ./themes/${…}-${…}.css?inline"],
+    ],
+    [
+      "a glob's sheet pattern beside a script's",
+      'import.meta.glob(["./styles/*.css", "./a.ts"]);',
+      ["src/a.ts:1 imports the sheets matching ./styles/*.css"],
+    ],
+    [
+      "a glob's include, not its exclusion",
+      'import.meta.glob(["./*.css", "!./skip.css"]);',
+      ["src/a.ts:1 imports the sheets matching ./*.css"],
+    ],
+    [
+      "a glob on a later line",
+      'const a = 1;\nconst s = import.meta.glob(\n  "./*.less",\n);',
+      ["src/a.ts:2 imports the sheets matching ./*.less"],
+    ],
+  ];
+  it.each(quoted)("quotes %s", (_, text, want) => {
+    expect(
+      checkSource(A, text, { stylesheet: "src/app.css" }).map((f) => `${f.where} ${f.detail}`),
+    ).toEqual(want);
   });
 
   it("reports the entry's import when no entry is named", () => {
