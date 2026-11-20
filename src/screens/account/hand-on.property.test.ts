@@ -321,8 +321,17 @@ class Run {
   drawnAtHandOn = new Set<Element>();
   invalidAtHandOn = 0;
   codesOwed = 0;
-  /** Each recovery-code dialog seen open. */
+  /** Each recovery-code dialog that opened. */
   readonly codesSeen = new Set<HTMLDialogElement>();
+  // Records each opening as it happens: a showing a busy hold delays past
+  // a check can be closed by the next command before another check runs.
+  readonly opened = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.oldValue === null && this.isCode(r.target)) {
+        this.codesSeen.add(r.target);
+      }
+    }
+  });
   /** The buttons that showed busy as a call was answered: each may hold
    *  its answer. */
   readonly busyAtAnswer = new Set<Element>();
@@ -340,6 +349,11 @@ class Run {
         this.hold(o?.mediation === "conditional" ? "autofill" : "passkey"),
       );
     }
+    this.opened.observe(document.body, {
+      subtree: true,
+      attributeFilter: ["open"],
+      attributeOldValue: true,
+    });
     document.body.append(this.region);
     // After every listener of the screen's own.
     window.addEventListener(
@@ -423,10 +437,16 @@ class Run {
     return this.region.querySelectorAll("[aria-invalid='true']").length;
   }
 
-  codeDialogs(): HTMLDialogElement[] {
-    return [...document.querySelectorAll<HTMLDialogElement>("dialog.cp-dialog")].filter(
-      (d) => d.open && (d.textContent ?? "").includes("M9XR-TB4H-NW6P-7KQ2"),
+  isCode(n: Node): n is HTMLDialogElement {
+    return (
+      n instanceof HTMLDialogElement &&
+      n.matches(".cp-dialog") &&
+      (n.textContent ?? "").includes("M9XR-TB4H-NW6P-7KQ2")
     );
+  }
+
+  codeDialogs(): HTMLDialogElement[] {
+    return [...document.querySelectorAll("dialog")].filter((d) => d.open && this.isCode(d));
   }
 
   /** Saves the recovery code each open dialog shows, as the person does. */
@@ -441,9 +461,6 @@ class Run {
 
   async check(step: string): Promise<void> {
     await settle();
-    for (const d of this.codeDialogs()) {
-      this.codesSeen.add(d);
-    }
     const where = `${this.s.name}, after ${step}`;
     expect(this.native, `${where}: no form left to the browser`).toEqual([]);
     expect(this.handed, `${where}: handed on at most once`).toBeLessThanOrEqual(1);
@@ -491,6 +508,7 @@ class Run {
   }
 
   end(): void {
+    this.opened.disconnect();
     this.screen.abort();
     this.life.abort();
     for (const h of this.held.splice(0)) {
