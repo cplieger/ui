@@ -11,6 +11,7 @@ import {
 import { page, userEvent } from "vitest/browser";
 
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { drawMarks, LINE_MARKS } from "../../system/test-helpers/marks.js";
 import { installRowActions, markKept, skeletonListRow } from "./list-row.js";
 
 let sheet: HTMLLinkElement;
@@ -163,51 +164,46 @@ describe("markKept", () => {
     expect(hostHidden.hidden).toBe(true);
   });
 
-  it("mutes a table row and writes its line in the first cell", () => {
-    const row = document.createElement("tr");
-    const first = document.createElement("td");
-    first.textContent = "Frieren";
-    const second = document.createElement("td");
-    second.textContent = "1080p";
-    row.append(first, second);
-    const body = document.createElement("tbody");
-    body.append(row);
-    const table = document.createElement("table");
-    table.className = "cp-table";
-    table.append(body);
-    document.body.append(table);
-    markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
-    expect(first.querySelector(".cp-kept")?.textContent).toBe(
-      "Kept from 03:00: Sonarr walk partial",
-    );
-    expect(getComputedStyle(second).color).toBe(muted());
-  });
-
-  it("sets a table row's first cell with no stack over its kept line, and back with null", () => {
+  it("mutes a table row with no stack, adding no line, and gives it back with null", () => {
     const row = document.createElement("tr");
     const first = document.createElement("td");
     const name = document.createElement("a");
     name.href = "#t";
     name.textContent = "Frieren";
     first.append(name, " 2023");
-    row.append(first);
+    const second = document.createElement("td");
+    second.textContent = "1080p";
+    row.append(first, second);
     const table = document.createElement("table");
     table.className = "cp-table";
     table.createTBody().append(row);
     document.body.append(table);
     const before = [...first.childNodes];
     markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
-    const stack = first.querySelector(":scope > .cp-cell-stack");
-    expect(first.children).toHaveLength(1);
-    expect(stack?.children).toHaveLength(2);
-    expect(stack?.firstElementChild?.childNodes).toHaveLength(before.length);
-    expect(before.every((n, i) => stack?.firstElementChild?.childNodes[i] === n)).toBe(true);
-    expect(stack?.lastElementChild?.matches("small.cp-kept")).toBe(true);
-    markKept(row, { from: today(4, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
-    expect(first.querySelectorAll(".cp-kept")).toHaveLength(1);
-    markKept(row, null);
-    expect(first.childNodes).toHaveLength(before.length);
+    expect(row.hasAttribute("data-kept")).toBe(true);
+    expect(getComputedStyle(second).color).toBe(muted());
+    expect(row.querySelector(".cp-kept")).toBeNull();
+    expect([...first.childNodes]).toHaveLength(before.length);
     expect(before.every((n, i) => first.childNodes[i] === n)).toBe(true);
+    markKept(row, null);
+    expect(row.hasAttribute("data-kept")).toBe(false);
+    expect(getComputedStyle(second).color).not.toBe(muted());
+  });
+
+  it("mutes a list row with no stack, adding no line", () => {
+    const row = document.createElement("div");
+    row.className = "cp-list-row";
+    row.textContent = "Frieren";
+    const li = document.createElement("li");
+    li.append(row);
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.append(li);
+    document.body.append(ul);
+    markKept(li, { from: today(3, 0), reason: "Sonarr walk partial" });
+    expect(row.hasAttribute("data-kept")).toBe(true);
+    expect(getComputedStyle(row).color).toBe(muted());
+    expect(row.childNodes).toHaveLength(1);
   });
 
   it("puts a table title's meta line aside for the kept line, and back with null", () => {
@@ -371,26 +367,52 @@ describe("skeletonListRow", () => {
     },
   );
 
-  // A line's chip is taller than the line's text, and three lines take no
-  // trim.
-  const chipped =
-    '<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi</a>' +
-    '<span class="cp-meta">Sonarr <span class="cp-chip">Best</span></span><small>Checked 4 minutes ago</small></span>' +
-    '<span data-part="end"><time>3h</time></span></div></li>';
+  // A stack's line holding any inline element keeps a line's height, two
+  // trimmed lines or three untrimmed.
+  const STACKS = [
+    [
+      "two lines",
+      (a: string, b: string) =>
+        `<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi ${a}</a><small>Sonarr ${b}</small></span><span data-part="end"><time>3h</time></span></div></li>`,
+    ],
+    [
+      "three lines",
+      (a: string, b: string) =>
+        `<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi ${a}</a><span class="cp-meta">Sonarr ${b}</span><small>Checked 4 minutes ago</small></span><span data-part="end"><time>3h</time></span></div></li>`,
+    ],
+  ] as const;
   it.each(
-    [1440, 390].flatMap((width) =>
-      (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+    STACKS.flatMap(([name, item]) =>
+      [1440, 390].flatMap((width) =>
+        (["fine", "coarse"] as const).map((tier) => [name, width, tier, item] as const),
+      ),
     ),
   )(
-    "keeps a row of three lines, one holding a chip, one height loading at %ipx under a %s pointer",
-    async (width, tier) => {
+    "keeps a row of %s one height loading whatever mark a line holds, at %ipx under a %s pointer",
+    async (_name, width, tier, item) => {
       await page.viewport(width, 900);
       document.documentElement.dataset["pointer"] = tier;
-      const ul = listOf("", chipped.repeat(2));
-      const before = heights(ul);
-      const bones = skeletonListRow(ul);
-      ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
-      expect(heights(ul)).toEqual(before);
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS) {
+        for (const [line, markup] of [
+          ["first", item(html, "")],
+          ["second", item("", html)],
+        ] as const) {
+          const ul = listOf("", markup.repeat(2));
+          drawMarks(ul);
+          const before = heights(ul);
+          const bones = skeletonListRow(ul);
+          ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
+          const after = heights(ul);
+          if (after.some((h, i) => h !== before[i])) {
+            off.push(
+              `${mark} in the ${line} line: ${String(before)} loaded, ${String(after)} loading`,
+            );
+          }
+          ul.remove();
+        }
+      }
+      expect(off).toEqual([]);
     },
   );
 

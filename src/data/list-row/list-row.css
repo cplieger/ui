@@ -197,7 +197,7 @@
 }
 
 /* Registered, so 1lh resolves in a stack line's font rather than in the
- * font of the chip or glyph inside it that reads it. */
+ * font of the mark inside it that reads it. */
 @property --cp-stack-line {
   syntax: "<length>";
   inherits: true;
@@ -211,31 +211,32 @@
 :where(.cp-list-row, .cp-title-cell, .cp-table :is(td, th)) > .cp-cell-stack {
   grid-auto-rows: minmax(1lh, auto);
 
-  /* A line's chip, badge or glyph is taller than its text, so its margin
-   * box fits its line, its own height from its own rule: a line holding one
-   * stays a line tall, in text or in a flex line that wraps. Engines round
-   * a margin to their layout unit, so a box exactly a line tall can come
-   * out a fraction taller; a quarter pixel short each side cannot. */
+  /* A line shorter than its track sits in its middle, as its loading bar
+   * does, so a flex line is its own line tall and its marks centre in it. */
   & > * {
     --cp-stack-line: 1lh;
+
+    align-self: center;
   }
 
-  & > * > :is(.cp-chip, .cp-badge, .cp-icon) {
-    vertical-align: top;
-  }
+  /* A mark in a line, at any depth, is drawn inside the line's box, so no
+   * mark raises a line: at most a line tall (--cp-mark-max is the cap a
+   * chip's or a badge's own size reads), top-aligned, which never grows a
+   * line box, then moved to its middle. A middle alignment would grow it:
+   * an x-height's middle is not the line's. A cluster that wraps onto a
+   * second flex line still grows the row by that line. */
+  /* stylelint-disable-next-line selector-max-universal -- a mark at any depth of a line, not one inside another mark or a control */
+  &
+    > *
+    :is(.cp-chip, .cp-badge, .cp-state, .cp-icon, .cp-dot, .cp-loader, .cp-sparkline):not(
+      :is(.cp-chip, .cp-badge, .cp-state, .cp-loader, .cp-sparkline, button, .cp-button) *
+    ) {
+    --cp-mark-max: var(--cp-stack-line);
 
-  & > * > .cp-chip {
-    margin-block: calc((var(--cp-stack-line) - 1.375rem) / 2 - 0.25px);
-  }
-
-  & > * > .cp-badge {
-    margin-block: calc((var(--cp-stack-line) - 1.25rem) / 2 - 0.25px);
-  }
-
-  & > * > .cp-icon {
-    margin-block: calc(
-      (var(--cp-stack-line) - var(--cp-icon-size, var(--cp-icon-ui))) / 2 - 0.25px
-    );
+    max-block-size: var(--cp-stack-line);
+    vertical-align: var(--cp-mark-align, top);
+    align-self: start;
+    translate: 0 var(--cp-mark-shift, calc((var(--cp-stack-line) - 100%) / 2));
   }
 }
 
@@ -275,8 +276,9 @@
  * `> *` makes Chromium restyle the whole page on every insertion. The
  * parent test leads, because WebKit checks a compound in order and each
  * count of shown siblings walks them. Each line's padding, taken back by
- * its margin, keeps a cut line's ascenders, descenders and underline
- * inside its clip. A loading bar holds no text to trim. */
+ * its margin, keeps a cut line's ascenders, descenders, underline and
+ * middle-aligned marks, a line tall at most, inside its clip. A loading
+ * bar holds no text to trim. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the lines of the stack above */
 :is(
     :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]),
@@ -289,8 +291,16 @@
         :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
       )
   ) {
-  margin-block: -0.3em;
-  padding-block: 0.3em;
+  /* A trimmed line is its trim's height whatever its marks hold, so a mark
+   * keeps a middle alignment; WebKit would align a top one to the trimmed
+   * edge. */
+  --cp-mark-align: middle;
+  --cp-mark-shift: 0;
+  --cp-trim-over: max(0.3em, 0.5lh + 0.5ex - 1cap);
+  --cp-trim-under: max(0.3em, 0.5lh - 0.5ex);
+
+  margin-block: calc(-1 * var(--cp-trim-over)) calc(-1 * var(--cp-trim-under));
+  padding-block: var(--cp-trim-over) var(--cp-trim-under);
   text-box: trim-both cap alphabetic;
 
   /* A flex container is not trimmed, so a line led by a glyph flows as
@@ -304,15 +314,6 @@
     display: inline-block;
     margin-inline-end: var(--cp-space-1);
     vertical-align: middle;
-  }
-
-  /* The trim, not a margin, keeps a trimmed line's marks inside it. */
-  & > :where(.cp-chip, .cp-badge, .cp-icon) {
-    margin-block: 0;
-  }
-
-  & > :where(.cp-chip, .cp-badge) {
-    vertical-align: baseline;
   }
 
   /* The line under a title link is one space down, so a base link's

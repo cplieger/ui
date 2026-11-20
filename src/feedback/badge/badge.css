@@ -3,13 +3,15 @@
  * for one that only informs. A count is not a state, so it takes the
  * accent rather than a tone. */
 .cp-badge {
+  --cp-badge-size: min(1.25rem, var(--cp-mark-max, 1.25rem));
+
   display: inline-block;
-  min-inline-size: 1.25rem;
-  block-size: 1.25rem;
+  min-inline-size: var(--cp-badge-size);
+  block-size: var(--cp-badge-size);
   /* The line is trimmed to the figures' cap height and centred by its top
    * padding, rounded to a whole pixel, because a font's ascent and descent
    * are not even and each engine centres a line box in its own way. */
-  padding-block: calc(round(nearest, (1.25rem + 1cap) / 2, 1px) - 1cap) 0;
+  padding-block: calc(round(nearest, (var(--cp-badge-size) + 1cap) / 2, 1px) - 1cap) 0;
   padding-inline: 0.375rem;
   border-radius: var(--cp-radius-round);
   background: var(--cp-accent);

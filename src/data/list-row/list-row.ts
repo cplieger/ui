@@ -111,8 +111,6 @@ const defaultKept = (time: string, reason: string): string => `Kept from ${time}
 interface Marked {
   readonly line: HTMLElement;
   readonly hid: readonly HTMLElement[];
-  /** The stack markKept made a table cell with none, its text first. */
-  readonly made: HTMLElement | null;
 }
 
 const marked = new WeakMap<Element, Marked>();
@@ -129,10 +127,10 @@ function clock(at: number, locale: string | undefined): string {
  * Marks `row`, an item, a `.cp-list-row` or a `tr`, kept since `kept.from`
  * beside `kept.reason`, in muted ink: the `small` and `.cp-meta` lines of
  * its first `.cp-cell-stack` give way to a `small.cp-kept` line, whose clock
- * the stylesheet draws; a table row with no stack takes the line under its
- * first cell's content, the two in a new `.cp-cell-stack`. The time is the
- * time of day when it is today's, else the date and time. Null marks it
- * fresh again. Throws a TypeError for an invalid date.
+ * the stylesheet draws. A row with no stack is only muted, its cells as
+ * they were. The time is the time of day when it is today's, else the date
+ * and time. Null marks it fresh again. Throws a TypeError for an invalid
+ * date.
  */
 export function markKept(row: Element, kept: Kept | null, options: KeptOptions = {}): void {
   const target = rowOf(row);
@@ -144,7 +142,6 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
       for (const el of prior.hid) {
         el.hidden = false;
       }
-      prior.made?.replaceWith(...(prior.made.firstElementChild?.childNodes ?? []));
       marked.delete(target);
     }
     return;
@@ -159,34 +156,22 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
     prior.line.textContent = text;
     return;
   }
+  const stack = target.querySelector(".cp-cell-stack");
+  if (stack === null) {
+    return;
+  }
   const line = document.createElement("small");
   line.className = "cp-kept";
   line.textContent = text;
-  const stack = target.querySelector(".cp-cell-stack");
   const hid: HTMLElement[] = [];
-  const cell =
-    target instanceof HTMLTableRowElement ? target.querySelector(":scope > :is(td, th)") : null;
-  let made: HTMLElement | null = null;
-  if (stack !== null) {
-    for (const el of stack.querySelectorAll<HTMLElement>(
-      ":scope > :is(small, .cp-meta):not([hidden])",
-    )) {
-      el.hidden = true;
-      hid.push(el);
-    }
-    stack.append(line);
-  } else if (cell !== null) {
-    // A cell's text over a line is a stack, which sets the row's height.
-    const title = document.createElement("span");
-    title.append(...cell.childNodes);
-    made = document.createElement("div");
-    made.className = "cp-cell-stack";
-    made.append(title, line);
-    cell.append(made);
-  } else {
-    target.append(line);
+  for (const el of stack.querySelectorAll<HTMLElement>(
+    ":scope > :is(small, .cp-meta):not([hidden])",
+  )) {
+    el.hidden = true;
+    hid.push(el);
   }
-  marked.set(target, { line, hid, made });
+  stack.append(line);
+  marked.set(target, { line, hid });
 }
 
 /** The lead's attributes that set its size or shape. */

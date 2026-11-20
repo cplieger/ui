@@ -5,6 +5,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
 import { build, useSystemSheet } from "../../system/test-helpers/css.js";
+import { drawMarks, LINE_MARKS } from "../../system/test-helpers/marks.js";
 import { markKept } from "../list-row/list-row.js";
 import {
   enhanceBatchBar,
@@ -608,16 +609,6 @@ describe("skeletonRow", () => {
     '<strong>[Arid] Frieren S01E04</strong><span class="cp-meta">1080p, 1.4 GB</span>',
     '<a href="#t">Mushishi</a><span class="cp-meta">Sonarr, TV, 2005</span><small>Checked 4 minutes ago</small>',
   ];
-  // A line's chip, badge or glyph is taller than the line's text.
-  const MARKED = {
-    chip: '<strong>[Arid] Frieren S01E04</strong><span class="cp-meta">Nyaa, 1.4 GB <span class="cp-chip" data-tone="success">Best</span></span>',
-    badge:
-      '<strong>[Arid] Frieren S01E04</strong><span class="cp-meta">Nyaa, 1.4 GB <span class="cp-badge">3</span></span>',
-    glyph:
-      '<strong>[Arid] Frieren S01E04</strong><span class="cp-meta"><span class="cp-icon" data-cp-icon="clock" aria-hidden="true"></span> Nyaa, 1.4 GB</span>',
-    three:
-      '<a href="#t">Mushishi</a><span class="cp-meta">Sonarr <span class="cp-chip">Best</span></span><small>Checked 4 minutes ago</small>',
-  };
   const SHAPES = [
     ["a stack of one line", 1, `<div class="cp-cell-stack">${LINES[0]}</div>`],
     ["a stack of two lines", 2, `<div class="cp-cell-stack">${LINES[1]}</div>`],
@@ -631,19 +622,6 @@ describe("skeletonRow", () => {
       "a title cell of three lines",
       3,
       `<div class="cp-title-cell"><div class="cp-cell-stack">${LINES[2]}</div></div>`,
-    ],
-    ["a stack whose line holds a chip", 2, `<div class="cp-cell-stack">${MARKED.chip}</div>`],
-    ["a stack whose line holds a badge", 2, `<div class="cp-cell-stack">${MARKED.badge}</div>`],
-    ["a stack whose line a glyph leads", 2, `<div class="cp-cell-stack">${MARKED.glyph}</div>`],
-    [
-      "a stack of three lines, one holding a chip",
-      3,
-      `<div class="cp-cell-stack">${MARKED.three}</div>`,
-    ],
-    [
-      "a title cell of three lines, one holding a chip",
-      3,
-      `<div class="cp-title-cell"><div class="cp-cell-stack">${MARKED.three}</div></div>`,
     ],
     ["a cell holding a chip", 1, '<span class="cp-chip" data-tone="success">Best</span>'],
   ] as const;
@@ -667,6 +645,116 @@ describe("skeletonRow", () => {
       loading(t);
       expect(t.tBodies[0]?.rows[0]?.cells[0]?.querySelectorAll(".cp-skeleton")).toHaveLength(lines);
       expect(heights(t)).toEqual(before);
+    },
+  );
+
+  // A stack's line holding any inline element keeps a line's height, in a
+  // plain stack and a title cell, trimmed to two lines or not.
+  const STACKS = [
+    [
+      "a stack of two lines",
+      (a: string, b: string) =>
+        `<div class="cp-cell-stack"><strong>Frieren ${a}</strong><span class="cp-meta">Nyaa, 1.4 GB ${b}</span></div>`,
+    ],
+    [
+      "a stack of three lines",
+      (a: string, b: string) =>
+        `<div class="cp-cell-stack"><strong>Frieren ${a}</strong><span class="cp-meta">Nyaa ${b}</span><small>Checked 4 minutes ago</small></div>`,
+    ],
+    [
+      "a title cell of two lines",
+      (a: string, b: string) =>
+        `<div class="cp-title-cell"><div class="cp-cell-stack"><a href="#t">Frieren ${a}</a><span class="cp-meta">TV ${b}</span></div></div>`,
+    ],
+    [
+      "a title cell of three lines",
+      (a: string, b: string) =>
+        `<div class="cp-title-cell"><div class="cp-cell-stack"><a href="#t">Frieren ${a}</a><span class="cp-meta">TV ${b}</span><small>Checked</small></div></div>`,
+    ],
+  ] as const;
+  const marked = (cell: string): HTMLTableElement => {
+    const tr = `<tr><td>${cell}</td><td data-col="num">33.0 GB</td></tr>`;
+    const t = build(
+      '<div class="cp-panel" data-flush><table class="cp-table"><thead><tr><th>Title</th>' +
+        `<th data-col="num">Size</th></tr></thead><tbody>${tr.repeat(2)}</tbody></table></div>`,
+    ).querySelector("table") as HTMLTableElement;
+    drawMarks(t);
+    return t;
+  };
+  it.each(
+    STACKS.flatMap(([name, stack]) =>
+      [1440, 390].flatMap((width) =>
+        (["fine", "coarse"] as const).map((tier) => [name, width, tier, stack] as const),
+      ),
+    ),
+  )(
+    "keeps a row of %s one height loading and loaded whatever mark a line holds, at %ipx under a %s pointer",
+    async (_name, width, tier, stack) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS) {
+        for (const [line, cell] of [
+          ["first", stack(html, "")],
+          ["second", stack("", html)],
+        ] as const) {
+          const t = marked(cell);
+          const before = heights(t);
+          loading(t);
+          const after = heights(t);
+          if (after.some((h, i) => h !== before[i])) {
+            off.push(
+              `${mark} in the ${line} line: ${String(before)} loaded, ${String(after)} loading`,
+            );
+          }
+          t.closest(".cp-panel")?.remove();
+        }
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  // A cluster's items are flex items, which a line's text alignment does
+  // not reach; a key cap is text and never a cluster's item.
+  it.each([
+    [1440, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "keeps a row whose line holds a cluster of marks one height loading and loaded at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS.filter(([name]) => name !== "a key")) {
+        const t = marked(
+          `<div class="cp-cell-stack"><strong>Frieren</strong><span class="cp-meta"><span class="cp-cluster" data-gap="tight">${html}${html}</span></span></div>`,
+        );
+        const before = heights(t);
+        loading(t);
+        if (heights(t).some((h, i) => h !== before[i])) {
+          off.push(`${mark}: ${String(before)} loaded, ${String(heights(t))} loading`);
+        }
+        t.closest(".cp-panel")?.remove();
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  // A title cell cuts its lines on the inline axis only, so a mark hangs
+  // past a trimmed line whole: a press at its edge lands on it.
+  it.each(["fine", "coarse"] as const)(
+    "shows a chip in a title cell's line whole, its edges under a press, under a %s pointer",
+    (tier) => {
+      document.documentElement.dataset["pointer"] = tier;
+      for (const [, stack] of STACKS.slice(2)) {
+        const t = marked(stack("", '<span class="cp-chip" data-tone="success">Best</span>'));
+        const chip = t.querySelector(".cp-chip") as HTMLElement;
+        const box = chip.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        expect(document.elementFromPoint(x, box.top + 0.5)).toBe(chip);
+        expect(document.elementFromPoint(x, box.bottom - 0.5)).toBe(chip);
+        t.closest(".cp-panel")?.remove();
+      }
     },
   );
 
@@ -697,28 +785,85 @@ describe("skeletonRow", () => {
     },
   );
 
-  // A kept row whose first cell has no stack takes its kept line under the
-  // cell's text, as a stack's title and line.
-  it.each([
-    [1440, "fine"],
-    [1440, "coarse"],
-    [390, "fine"],
-    [390, "coarse"],
-  ] as const)(
-    "keeps a kept row with no stack one height loading and loaded at %ipx under a %s pointer",
-    async (width, tier) => {
+  // A kept row with no stack has no line to give the kept line, so it is
+  // only muted: a select or expand first cell keeps its label's box and
+  // the row its height, as its loading row does.
+  const STACKLESS = [
+    ["text", "<th>Title</th>", "<td>Mushishi</td>"],
+    [
+      "a selection box",
+      '<th data-col="select"></th><th>Title</th>',
+      '<td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select Mushishi"></label></td><td>Mushishi</td>',
+    ],
+    [
+      "an expand button",
+      '<th data-col="expand"></th><th>Title</th>',
+      '<td data-col="expand"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-expanded="false" aria-label="Why Mushishi ranks first"><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></button></td><td>Mushishi</td>',
+    ],
+    [
+      "a link led by a glyph",
+      "<th>Title</th>",
+      '<td><a href="#t"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span>Mushishi</a></td>',
+    ],
+  ] as const;
+  it.each(
+    STACKLESS.flatMap(([name, head, cells]) =>
+      [1440, 390].flatMap((width) =>
+        (["fine", "coarse"] as const).map((tier) => [name, width, tier, head, cells] as const),
+      ),
+    ),
+  )(
+    "keeps a kept row whose first cells hold %s and no stack one height, its parts in place, loading and loaded at %ipx under a %s pointer",
+    async (_name, width, tier, head, cells) => {
       await page.viewport(width, 900);
       document.documentElement.dataset["pointer"] = tier;
       const t = build(
-        '<div class="cp-panel" data-flush><table class="cp-table"><thead><tr><th>Title</th>' +
-          '<th data-col="num">Size</th></tr></thead><tbody><tr><td>Mushishi</td><td data-col="num">33.0 GB</td></tr></tbody></table></div>',
+        `<div class="cp-panel" data-flush><table class="cp-table"><thead><tr>${head}` +
+          `<th data-col="num">Size</th></tr></thead><tbody><tr>${cells}<td data-col="num">33.0 GB</td></tr></tbody></table></div>`,
       ).querySelector("table") as HTMLTableElement;
       const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
+      const first = kept.cells[0] as HTMLTableCellElement;
+      const part = first.firstElementChild ?? first;
+      const rest = { row: heights(t), part: part.getBoundingClientRect().toJSON() as unknown };
+      const markup = kept.innerHTML;
       markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
+      expect(kept.hasAttribute("data-kept")).toBe(true);
+      expect(kept.querySelector(".cp-kept")).toBeNull();
+      expect(kept.innerHTML).toBe(markup);
+      const ink = document.createElement("span");
+      ink.style.color = "var(--cp-ink-muted)";
+      t.after(ink);
+      expect(getComputedStyle(kept.cells[kept.cells.length - 1] as Element).color).toBe(
+        getComputedStyle(ink).color,
+      );
+      expect([heights(t), part.getBoundingClientRect().toJSON()]).toEqual([rest.row, rest.part]);
+      const bones = skeletonRow(t, kept.cloneNode(true) as HTMLTableRowElement);
+      t.tBodies[0]?.replaceChildren(bones);
+      expect(heights(t)).toEqual(rest.row);
+    },
+  );
+
+  // A kept row with a stack in a cell after a selection box takes the
+  // kept line in that stack, its first.
+  it.each([
+    [1440, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "puts a kept row's line in its first stack, past a selection box, one height with its loading row, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const t = table("", ROWS);
+      const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
+      const label = kept.querySelector('[data-col="select"] > label') as HTMLElement;
+      const box = label.getBoundingClientRect().toJSON() as unknown;
+      markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
+      expect(kept.querySelector(".cp-title-cell > .cp-cell-stack > small.cp-kept")).not.toBeNull();
+      expect(kept.cells[0]?.querySelector(".cp-kept")).toBeNull();
+      expect(label.getBoundingClientRect().toJSON()).toEqual(box);
       const before = heights(t);
       const bones = skeletonRow(t, kept.cloneNode(true) as HTMLTableRowElement);
-      expect(bones.cells[0]?.querySelectorAll(".cp-cell-stack > .cp-skeleton")).toHaveLength(2);
-      t.tBodies[0]?.replaceChildren(bones);
+      t.tBodies[0]?.replaceChildren(bones, ...[...(t.tBodies[0]?.rows ?? [])].slice(1));
       expect(heights(t)).toEqual(before);
     },
   );
@@ -829,11 +974,12 @@ describe("a row's Grab in the actions cell", () => {
     '<span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Grab</span></button>' +
     `<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="More for ${title}"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></td></tr>`;
 
-  /** A table in its panel whose rows' Grab buttons are enhanced now; each
-   *  press runs until its returned release is called. */
-  const enhanced = () => {
+  /** A table in its panel, its first row titled `first`, whose first Grab
+   *  is enhanced now; each press runs until its returned release is called.
+   *  Two tables take two titles, so a press finds its own button. */
+  const enhanced = (first: string) => {
     const t = build(
-      `<div class="cp-panel" data-flush><table class="cp-table">${HEAD}<tbody>${row("Delicious in Dungeon")}${row("Mushishi")}</tbody></table></div>`,
+      `<div class="cp-panel" data-flush><table class="cp-table">${HEAD}<tbody>${row(first)}${row("Mushishi")}</tbody></table></div>`,
     ).querySelector("table") as HTMLTableElement;
     const grab = t.querySelector<HTMLButtonElement>("[data-cp-tip]") as HTMLButtonElement;
     let release: (() => void) | undefined;
@@ -918,9 +1064,9 @@ describe("a row's Grab in the actions cell", () => {
       await vi.waitFor(() => {
         expect(document.fonts.status).toBe("loaded");
       });
-      const early = enhanced();
+      const early = enhanced("Delicious in Dungeon");
       await page.viewport(to, 900);
-      const late = enhanced();
+      const late = enhanced("Frieren");
       const rests: Record<number, number> = {};
       for (const at of [to, from, to]) {
         await page.viewport(at, 900);
