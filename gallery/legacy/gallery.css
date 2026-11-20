@@ -880,6 +880,8 @@ html:has(.g-header) {
   gap: var(--cp-space-2);
 }
 
+/* The review badges are the owner's marks, not the card's words: an empty
+ * alternative keeps them out of every name taken from the heading. */
 :root:not([data-capture]) .card > h2::before,
 :root:not([data-capture]) .card > h2::after {
   order: 2;
@@ -892,19 +894,19 @@ html:has(.g-header) {
 }
 
 :root:not([data-capture]) .card[data-build="built"] > h2::after {
-  content: "Built";
+  content: "Built" / "";
   background: var(--cp-success-3);
   color: var(--cp-success-11);
 }
 
 :root:not([data-capture]) .card[data-build="mockup"] > h2::after {
-  content: "Mockup";
+  content: "Mockup" / "";
   background: var(--cp-fill);
   color: var(--cp-ink-muted);
 }
 
 :root:not([data-capture]) .card[data-new] > h2::before {
-  content: "To review";
+  content: "To review" / "";
   background: var(--cp-accent-3);
   color: var(--cp-accent-11);
 }
@@ -917,19 +919,19 @@ html:has(.g-header) {
 }
 
 :root:not([data-capture]) body[data-build="built"] .controls::before {
-  content: "Built screen";
+  content: "Built screen" / "";
   background: var(--cp-success-3);
   color: var(--cp-success-11);
 }
 
 :root:not([data-capture]) body[data-build="mockup"] .controls::before {
-  content: "Mockup screen";
+  content: "Mockup screen" / "";
   background: var(--cp-fill);
   color: var(--cp-ink-muted);
 }
 
 :root:not([data-capture]) body:has(> main[data-new]) .controls::after {
-  content: "To review";
+  content: "To review" / "";
   padding: 0.0625rem var(--cp-space-2);
   border-radius: var(--cp-radius-chip);
   background: var(--cp-accent-3);

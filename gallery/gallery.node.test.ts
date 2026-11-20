@@ -3202,6 +3202,27 @@ describe.each(browsers)("the gallery in %s", (name) => {
     60_000,
   );
 
+  // WCAG 2.4.6 and 4.1.2: a card's review badges are drawn content, and an
+  // accessible name takes a pseudo-element's content, so each says nothing.
+  it("names each data card's heading, and what it labels, by its words alone", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/data.html`);
+    const headings = tab.locator(".card[data-build] > h2");
+    const named: string[] = [];
+    for (const h of await headings.all()) {
+      const words = ((await h.textContent()) ?? "").replace(/\s+/g, " ").trim();
+      const id = await h.getAttribute("id");
+      const labelled = id === null ? [] : await tab.locator(`[aria-labelledby="${id}"]`).all();
+      for (const el of [h, ...labelled]) {
+        const name = /"(.*)"/.exec((await el.ariaSnapshot()).split("\n")[0] ?? "")?.[1] ?? "";
+        named.push(`${words} -> ${name}`);
+      }
+    }
+    await tab.close();
+    expect(named.length).toBeGreaterThan(10);
+    expect(named.filter((n) => n.split(" -> ")[0] !== n.split(" -> ")[1])).toEqual([]);
+  }, 60_000);
+
   it.each(pageNames)(
     "names no link on %s or in its frames as another leading elsewhere",
     async (page) => {
@@ -3563,7 +3584,10 @@ describe.each(browsers)("the gallery in %s", (name) => {
       }),
     );
     await tab.close();
-    expect({ low, ladders }).toEqual({ low: [], ladders: ["region", "0", "Colour ladders"] });
+    expect({ low, ladders }).toEqual({
+      low: [],
+      ladders: ["region", "0", "Ladders: Colour ladders"],
+    });
   }, 60_000);
 
   it("draws the series card with ranked bars in its slots and badges the scope page built", async () => {
