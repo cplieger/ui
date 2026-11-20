@@ -18,6 +18,7 @@ enhanceSearch(search, { signal: page.signal });
 ```
 
 - The field needs a placeholder, which is how the stylesheet tells that it is empty. While it is empty, the clear button is hidden, so it is neither reached by Tab nor heard. Name the clear button and give it the same tip, such as "Clear search".
+- The field keeps 10em of room for typed text beside its glass and clear button, or the whole row when the row is narrower, so in a row that wraps what is typed stays in view and what follows the field wraps under it.
 - The clear button rings at no offset, inside the field's border, so no part of its ring lies over the border. Under a finger its target reaches 44px.
 - A press of the clear button empties the field, fires `input` on it as typing would, and gives focus back to it.
 - A `.cp-loader` or `.cp-inline-load` placed in the `.cp-search` stands in for the glass while results load.

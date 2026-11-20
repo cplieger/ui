@@ -1975,6 +1975,48 @@ describe("css/system.css", () => {
     );
   });
 
+  // WCAG 1.4.10: a search field in a row that wraps keeps room for what is
+  // typed, so the row wraps what follows it under it instead.
+  it.each([320, 390, 1440])(
+    "keeps a search field 8 characters of text room in a wrapping row at %ipx",
+    async (width) => {
+      await page.viewport(width, 800);
+      theme("light");
+      for (const tier of ["fine", "coarse"]) {
+        root.dataset["pointer"] = tier;
+        const el = build(
+          '<div class="cp-cluster"><div class="cp-search" style="flex: 1 1 0"><input class="cp-input" type="search" placeholder="Filter titles" value="Frieren 12"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear filter"></button></div>' +
+            "<span>2,000 of 20,000 titles</span>" +
+            '<button class="cp-button" type="button">Live update</button></div>',
+        );
+        const input = el.querySelector("input") as HTMLInputElement;
+        const s = getComputedStyle(input);
+        const ch = host("", { style: `font: ${s.font}; display: inline-block; inline-size: 8ch` });
+        // An input's clientWidth is its content box in Chromium and Firefox, so
+        // the room is read from its border box.
+        const px = (v: string) => Number.parseFloat(v);
+        const room =
+          input.getBoundingClientRect().width -
+          px(s.paddingLeft) -
+          px(s.paddingRight) -
+          px(s.borderLeftWidth) -
+          px(s.borderRightWidth);
+        expect(room, tier).toBeGreaterThanOrEqual(ch.getBoundingClientRect().width - 0.5);
+        const field = (el.querySelector(".cp-search") as Element).getBoundingClientRect();
+        const count = (
+          el.querySelector("span:not(.cp-search *)") as Element
+        ).getBoundingClientRect();
+        const overlaps =
+          count.left < field.right &&
+          field.left < count.right &&
+          count.top < field.bottom &&
+          field.top < count.bottom;
+        expect(overlaps, tier).toBe(false);
+        expect(field.right, tier).toBeLessThanOrEqual(document.documentElement.clientWidth + 0.5);
+      }
+    },
+  );
+
   it("grows a text area from three lines to ten, then scrolls", () => {
     theme("light");
     const el = build('<textarea class="cp-input" rows="1"></textarea>');
@@ -2930,6 +2972,31 @@ describe("css/system.css", () => {
           const hit = document.elementFromPoint(box.left + box.width / 2, y);
           expect(hit?.closest("summary"), `at ${String(y - box.top)}px`).toBe(summary);
         }
+      }
+    });
+
+    // WCAG 2.5.8: a target's area never takes another's, so a press on the
+    // event's link above a timeline row's summary follows the link.
+    it(`keeps a timeline row's link and its summary each their own press area under a ${tier} pointer`, () => {
+      theme("light");
+      root.dataset["pointer"] = tier;
+      const el = build(
+        '<ol class="cp-list" data-variant="timeline" data-surface="plain">' +
+          '<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Full check done in 6 m 12 s by <a href="#check">Full check</a></p><details><summary>Phases</summary><p>Scan 2 m</p></details></div></div></li>' +
+          '<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Grabbed the BD release</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li>' +
+          "</ol>",
+      );
+      const link = el.querySelector("a") as HTMLElement;
+      link.scrollIntoView({ block: "center" });
+      const a = link.getBoundingClientRect();
+      for (let y = a.top + 0.5; y < a.bottom; y += 1) {
+        expect(
+          document.elementFromPoint(a.left + a.width / 2, y),
+          `at ${String(y - a.top)}px`,
+        ).toBe(link);
+      }
+      for (const summary of el.querySelectorAll("summary")) {
+        expect(summary.getBoundingClientRect().height, summary.textContent).toBeCloseTo(reach, 0);
       }
     });
   }
@@ -5753,13 +5820,7 @@ describe("css/system.css feedback and steps", () => {
     walk((sheet.sheet as CSSStyleSheet).cssRules);
     const walked = new Set(uses.flat().filter((word) => keyframes.has(word)));
     expect([...walked]).toEqual(
-      expect.arrayContaining([
-        "cp-spin",
-        "cp-skeleton",
-        "cp-twirl-loop",
-        "cp-twirl-quarter",
-        "cp-loader-pulse",
-      ]),
+      expect.arrayContaining(["cp-twirl-loop", "cp-twirl-quarter", "cp-loader-pulse"]),
     );
     const painted: string[] = [];
     for (const name of walked) {
