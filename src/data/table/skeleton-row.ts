@@ -4,16 +4,26 @@
  * @module
  */
 
-import { bone } from "../../feedback/skeleton/bone.js";
+import { bone, shownLines } from "../../feedback/skeleton/bone.js";
 
-type Shape = "cover" | "title" | "stack" | "bar";
+interface Shape {
+  readonly kind: "cover" | "title" | "stack" | "bar";
+  /** The stack's shown lines, so its bars keep the loaded cell's height. */
+  readonly lines: number;
+}
+
+const BAR: Shape = { kind: "bar", lines: 0 };
 
 function shapeOf(cell: Element | undefined): Shape {
   const title = cell?.querySelector(":scope > .cp-title-cell");
   if (title != null) {
-    return title.querySelector(":scope > .cp-cover") === null ? "title" : "cover";
+    return {
+      kind: title.querySelector(":scope > .cp-cover") === null ? "title" : "cover",
+      lines: shownLines(title.querySelector(":scope > .cp-cell-stack"), 2),
+    };
   }
-  return cell?.querySelector(":scope > .cp-cell-stack") == null ? "bar" : "stack";
+  const stack = cell?.querySelector(":scope > .cp-cell-stack");
+  return stack == null ? BAR : { kind: "stack", lines: shownLines(stack, 2) };
 }
 
 function boneCell(row: HTMLTableRowElement, head: HTMLTableCellElement, shape: Shape): void {
@@ -25,21 +35,23 @@ function boneCell(row: HTMLTableRowElement, head: HTMLTableCellElement, shape: S
       cell.dataset[name] = value;
     }
   }
-  if (shape === "bar") {
+  if (shape.kind === "bar") {
     cell.append(bone());
     return;
   }
   const stack = document.createElement("div");
   stack.className = "cp-cell-stack";
-  if (shape === "stack") {
-    stack.append(bone(), bone("last"));
+  stack.append(...Array.from({ length: shape.lines }, () => bone()));
+  if (shape.kind === "stack") {
+    if (shape.lines > 1) {
+      stack.lastElementChild?.setAttribute("data-variant", "last");
+    }
     cell.append(stack);
     return;
   }
-  stack.append(bone(), bone());
   const title = document.createElement("div");
   title.className = "cp-title-cell";
-  if (shape === "cover") {
+  if (shape.kind === "cover") {
     title.append(bone());
   }
   title.append(stack);
@@ -87,10 +99,10 @@ function headCells(head: HTMLTableSectionElement): HTMLTableCellElement[] {
 
 /**
  * A row in the shape of `table`'s loaded rows, so it keeps their height:
- * per head column, a cover and lines, two lines or a bar, with the head's
- * `data-col` and `data-priority`. `from`, else the first loaded body row,
- * gives the shapes; with neither, the table's `data-row` does (`media`, or
- * a length). Clone it once per row.
+ * per head column, a cover and a bar per line, a bar per line or one bar,
+ * with the head's `data-col` and `data-priority`. `from`, else the first
+ * loaded body row, gives the shapes; with neither, the table's `data-row`
+ * does (`media`, or a length). Clone it once per row.
  */
 export function skeletonRow(
   table: HTMLTableElement,
@@ -110,11 +122,11 @@ export function skeletonRow(
   const row = document.createElement("tr");
   let column = 0;
   heads.forEach((head, i) => {
-    const shape =
+    const shape: Shape =
       loaded === undefined
         ? declared === "media" && i === lead
-          ? "cover"
-          : "bar"
+          ? { kind: "cover", lines: 2 }
+          : BAR
         : shapeOf(cellAt(loaded, column));
     column += head.colSpan;
     boneCell(row, head, shape);

@@ -302,6 +302,38 @@ describe("skeletonListRow", () => {
     },
   );
 
+  // The gallery's Media cards: a cover with a chip over a strong title and
+  // a small of its facts, each on one line.
+  const tile = (harmony: number, title: string, facts: string): string =>
+    `<li><a class="cp-list-row" href="#cards"><span class="cp-cover" data-harmony="${harmony}">` +
+    '<span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span>' +
+    '<span class="cp-chip" data-tone="success">Best</span></span>' +
+    `<span class="cp-cell-stack"><strong>${title}</strong><small>${facts}</small></span></a></li>`;
+  const TILES =
+    tile(2, "Frieren", "2023, 28 episodes") +
+    tile(3, "Dungeon Meshi", "2024, 24 episodes") +
+    tile(1, "Mushishi", "2005, 26 episodes") +
+    tile(4, "Ping Pong", "2014, 11 episodes");
+
+  it.each([
+    [1440, "fine"],
+    [1440, "coarse"],
+    [390, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "keeps a grid's tiles and the grid one height while loading at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = listOf("data-layout=grid", TILES);
+      const before = { rows: heights(ul), block: ul.getBoundingClientRect().height };
+      const bones = skeletonListRow(ul);
+      ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
+      expect(heights(ul)).toEqual(before.rows);
+      expect(ul.getBoundingClientRect().height).toBe(before.block);
+    },
+  );
+
   it("takes the loaded lead's class and one bar per line", () => {
     const li = skeletonListRow(listOf("", ROWS));
     const row = li.firstElementChild as HTMLElement;

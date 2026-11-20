@@ -100,10 +100,9 @@ th[aria-sort="descending"] > .cp-sort::after {
   padding-block: var(--cp-cover-inset);
 }
 
-/* The title and its line keep one line each, cut with an ellipsis, as a
- * list row's do, so every row is the cover's height, known before its
- * data, and a loading row (skeletonRow) matches it. The full title stays
- * in the link's name and on the page it opens. */
+/* One line each, cut with an ellipsis as a list row's are, so a row's
+ * height is known before its data and a loading row (skeletonRow) matches
+ * it. */
 .cp-title-cell > .cp-cell-stack {
   grid-template-columns: minmax(0, 1fr);
   padding-block: 0;
@@ -135,11 +134,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   justify-items: stretch;
 }
 
-.cp-table tr[data-skeleton] > td > .cp-cell-stack > .cp-skeleton {
-  margin-block: calc((1lh - 0.75em) / 2);
-}
-
-.cp-title-cell > .cp-cell-stack > .cp-skeleton:last-child {
+.cp-title-cell > .cp-cell-stack > :where(.cp-skeleton + .cp-skeleton:last-child) {
   inline-size: 50%;
 }
 

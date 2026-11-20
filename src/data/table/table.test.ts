@@ -5,6 +5,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
 import { build, useSystemSheet } from "../../system/test-helpers/css.js";
+import { markKept } from "../list-row/list-row.js";
 import {
   enhanceBatchBar,
   enhanceRowDetail,
@@ -599,6 +600,64 @@ describe("skeletonRow", () => {
       expect(heights(t)).toEqual(before);
     },
   );
+
+  // A cell's lines in a plain stack and in a title cell with no cover, in
+  // the gallery's fonts: a title, then a .cp-meta and a small.
+  const LINES = [
+    '<a href="#t">Mushishi</a>',
+    '<strong>[Arid] Frieren S01E04</strong><span class="cp-meta">1080p, 1.4 GB</span>',
+    '<a href="#t">Mushishi</a><span class="cp-meta">Sonarr, TV, 2005</span><small>Checked 4 minutes ago</small>',
+  ];
+  const SHAPES = [
+    ["a stack of one line", 1, `<div class="cp-cell-stack">${LINES[0]}</div>`],
+    ["a stack of two lines", 2, `<div class="cp-cell-stack">${LINES[1]}</div>`],
+    ["a stack of three lines", 3, `<div class="cp-cell-stack">${LINES[2]}</div>`],
+    [
+      "a title cell of one line",
+      1,
+      `<div class="cp-title-cell"><div class="cp-cell-stack">${LINES[0]}</div></div>`,
+    ],
+    [
+      "a title cell of three lines",
+      3,
+      `<div class="cp-title-cell"><div class="cp-cell-stack">${LINES[2]}</div></div>`,
+    ],
+  ] as const;
+  it.each(
+    SHAPES.flatMap(([name, lines, cell]) =>
+      [1440, 390].flatMap((width) =>
+        (["fine", "coarse"] as const).map((tier) => [name, width, tier, lines, cell] as const),
+      ),
+    ),
+  )(
+    "keeps a row of %s one height loading and loaded at %ipx under a %s pointer",
+    async (_name, width, tier, lines, cell) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const tr = `<tr><td>${cell}</td><td data-col="num">33.0 GB</td></tr>`;
+      const t = build(
+        '<div class="cp-panel" data-flush><table class="cp-table"><thead><tr><th>Title</th>' +
+          `<th data-col="num">Size</th></tr></thead><tbody>${tr.repeat(3)}</tbody></table></div>`,
+      ).querySelector("table") as HTMLTableElement;
+      const before = heights(t);
+      loading(t);
+      expect(t.tBodies[0]?.rows[0]?.cells[0]?.querySelectorAll(".cp-skeleton")).toHaveLength(lines);
+      expect(heights(t)).toEqual(before);
+    },
+  );
+
+  it("draws a bar per shown line, so a kept row's line stands for the line it hid", () => {
+    const t = table("", ROWS);
+    const first = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
+    first
+      .querySelector(".cp-title-cell .cp-meta")
+      ?.after(
+        Object.assign(document.createElement("small"), { hidden: true, textContent: "1 new" }),
+      );
+    markKept(first, { from: Date.now(), reason: "Sonarr walk partial" });
+    const bones = skeletonRow(t);
+    expect(bones.cells[1]?.querySelectorAll(".cp-cell-stack > .cp-skeleton")).toHaveLength(2);
+  });
 
   it("keeps a narrow row's actions to their icons, named as before", async () => {
     await page.viewport(390, 900);

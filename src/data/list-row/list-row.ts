@@ -6,7 +6,7 @@
  * @module
  */
 
-import { bone } from "../../feedback/skeleton/bone.js";
+import { bone, shownLines } from "../../feedback/skeleton/bone.js";
 import { rowOf } from "./row.js";
 
 export interface KeptOptions {
@@ -97,17 +97,9 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
 /** The lead's attributes that set its size or shape. */
 const LEAD_ATTRS = ["data-part", "data-size", "data-cp-icon-size"] as const;
 
-/** A bar per shown child of `from`, or one for its bare text. */
+/** A bar per line `from` shows. */
 function bones(from: Element | null | undefined, fallback: number): HTMLElement[] {
-  const shown =
-    from == null
-      ? fallback
-      : [...from.children].filter((el) => !(el instanceof HTMLElement && el.hidden)).length;
-  const bare =
-    from != null &&
-    [...from.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue?.trim() !== "");
-  const lines = shown === 0 && bare ? 1 : shown;
-  return Array.from({ length: lines }, () => bone());
+  return Array.from({ length: shownLines(from, fallback) }, () => bone());
 }
 
 /**
