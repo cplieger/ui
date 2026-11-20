@@ -127,10 +127,9 @@ function clock(at: number, locale: string | undefined): string {
  * Marks `row`, an item, a `.cp-list-row` or a `tr`, kept since `kept.from`
  * beside `kept.reason`, in muted ink: the `small` and `.cp-meta` lines of
  * its first `.cp-cell-stack` give way to a `small.cp-kept` line, whose clock
- * the stylesheet draws. A row with no stack is only muted, its cells as
- * they were. The time is the time of day when it is today's, else the date
- * and time. Null marks it fresh again. Throws a TypeError for an invalid
- * date.
+ * the stylesheet draws. A row with no stack is only muted. The time is the
+ * time of day when it is today's, else the date and time. Null marks it
+ * fresh again. Throws a TypeError for an invalid date.
  */
 export function markKept(row: Element, kept: Kept | null, options: KeptOptions = {}): void {
   const target = rowOf(row);

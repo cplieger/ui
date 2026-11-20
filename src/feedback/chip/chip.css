@@ -26,7 +26,7 @@
 }
 
 .cp-chip .cp-icon {
-  --cp-icon-size: 0.875rem;
+  --cp-icon-size: min(0.875rem, var(--cp-mark-max, 0.875rem));
 }
 
 /* flashChip() sets data-cp-flash and removes it when the flash ends. The

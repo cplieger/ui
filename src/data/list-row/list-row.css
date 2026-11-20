@@ -196,9 +196,15 @@
   color: var(--cp-tone-11);
 }
 
-/* Registered, so 1lh resolves in a stack line's font rather than in the
- * font of the mark inside it that reads it. */
+/* Registered, so 1lh and 1cap resolve in a stack line's font rather than
+ * in the font of the mark inside it that reads them. */
 @property --cp-stack-line {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --cp-cap-lift {
   syntax: "<length>";
   inherits: true;
   initial-value: 0;
@@ -220,23 +226,45 @@
   }
 
   /* A mark in a line, at any depth, is drawn inside the line's box, so no
-   * mark raises a line: at most a line tall (--cp-mark-max is the cap a
-   * chip's or a badge's own size reads), top-aligned, which never grows a
-   * line box, then moved to its middle. A middle alignment would grow it:
-   * an x-height's middle is not the line's. A cluster that wraps onto a
-   * second flex line still grows the row by that line. */
-  /* stylelint-disable-next-line selector-max-universal -- a mark at any depth of a line, not one inside another mark or a control */
+   * mark raises a line: at most --cp-stack-line tall, the cap a mark's own
+   * parts read as --cp-mark-max, top-aligned, which never grows a line
+   * box, then moved to its middle. A middle alignment would grow it: an
+   * x-height's middle is not the line's. A control in a line draws its own
+   * marks. A cluster that wraps onto a second flex line grows the row. */
+  /* stylelint-disable-next-line selector-max-universal, selector-max-compound-selectors, selector-max-combinators, selector-max-pseudo-class -- a mark at any depth of a line, not one inside another mark or a control in the line */
   &
     > *
-    :is(.cp-chip, .cp-badge, .cp-state, .cp-icon, .cp-dot, .cp-loader, .cp-sparkline):not(
-      :is(.cp-chip, .cp-badge, .cp-state, .cp-loader, .cp-sparkline, button, .cp-button) *
+    :is(
+      .cp-chip,
+      .cp-badge,
+      .cp-state,
+      .cp-icon,
+      .cp-dot,
+      .cp-loader,
+      .cp-sparkline,
+      kbd,
+      .cp-info
+    ):not(
+      :is(.cp-chip, .cp-badge, .cp-state, .cp-loader, .cp-sparkline) *,
+      .cp-cell-stack > * :is(button, .cp-button) *
     ) {
     --cp-mark-max: var(--cp-stack-line);
 
     max-block-size: var(--cp-stack-line);
-    vertical-align: var(--cp-mark-align, top);
-    align-self: start;
-    translate: 0 var(--cp-mark-shift, calc((var(--cp-stack-line) - 100%) / 2));
+
+    /* A key cap is text, so it takes a box to be held to its line. */
+    &:where(kbd) {
+      display: inline-flex;
+      align-items: center;
+      box-sizing: border-box;
+    }
+
+    /* An info glyph sits on its words' cap band by its own rule. */
+    &:where(:not(.cp-info)) {
+      vertical-align: var(--cp-mark-align, top);
+      align-self: start;
+      translate: 0 var(--cp-mark-shift, calc((var(--cp-stack-line) - 100%) / 2));
+    }
   }
 }
 
@@ -276,9 +304,8 @@
  * `> *` makes Chromium restyle the whole page on every insertion. The
  * parent test leads, because WebKit checks a compound in order and each
  * count of shown siblings walks them. Each line's padding, taken back by
- * its margin, keeps a cut line's ascenders, descenders, underline and
- * middle-aligned marks, a line tall at most, inside its clip. A loading
- * bar holds no text to trim. */
+ * its margin, keeps a cut line's ascenders, descenders and underline
+ * inside its clip. A loading bar holds no text to trim. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the lines of the stack above */
 :is(
     :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]),
@@ -291,11 +318,14 @@
         :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
       )
   ) {
-  /* A trimmed line is its trim's height whatever its marks hold, so a mark
-   * keeps a middle alignment; WebKit would align a top one to the trimmed
-   * edge. */
+  /* A trimmed line's mark takes the line's cap band and half the gap on
+   * each side, so it never reaches the other line, centred on the band
+   * from the x-height's middle; WebKit aligns a top mark to the trimmed
+   * edge instead. */
+  --cp-stack-line: calc(1cap + var(--cp-space-1));
+  --cp-cap-lift: calc((1ex - 1cap) / 2);
   --cp-mark-align: middle;
-  --cp-mark-shift: 0;
+  --cp-mark-shift: var(--cp-cap-lift);
   --cp-trim-over: max(0.3em, 0.5lh + 0.5ex - 1cap);
   --cp-trim-under: max(0.3em, 0.5lh - 0.5ex);
 
@@ -314,6 +344,13 @@
     display: inline-block;
     margin-inline-end: var(--cp-space-1);
     vertical-align: middle;
+  }
+
+  /* The kept line's clock is drawn as its marks are. */
+  &:where(.cp-kept)::before {
+    inline-size: min(0.875rem, var(--cp-stack-line));
+    block-size: min(0.875rem, var(--cp-stack-line));
+    translate: 0 var(--cp-cap-lift);
   }
 
   /* The line under a title link is one space down, so a base link's

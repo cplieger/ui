@@ -33,6 +33,34 @@ export const LINE_MARKS: readonly (readonly [string, string])[] = [
   ],
 ];
 
+/** How far what each line of a two-line stack draws reaches into the other
+ *  line's trimmed box, first line then second, then into what the other
+ *  draws, in px: 0 when clear. A line's trimmed box is its content box, the
+ *  padding being its clip's. */
+export function reachIntoOtherLine(stack: Element): readonly [number, number, number] {
+  const [first, second] = [...stack.children] as [HTMLElement, HTMLElement];
+  const trimmed = (line: HTMLElement) => {
+    const box = line.getBoundingClientRect();
+    const style = getComputedStyle(line);
+    return {
+      top: box.top + parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth),
+      bottom: box.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth),
+    };
+  };
+  const drawn = (line: HTMLElement) => {
+    const boxes = [...line.querySelectorAll("*")].map((el) => el.getBoundingClientRect());
+    return {
+      top: Math.min(...boxes.map((box) => box.top)),
+      bottom: Math.max(...boxes.map((box) => box.bottom)),
+    };
+  };
+  return [
+    Math.max(0, drawn(first).bottom - trimmed(second).top),
+    Math.max(0, trimmed(first).bottom - drawn(second).top),
+    Math.max(0, drawn(first).bottom - drawn(second).top),
+  ];
+}
+
 /** Draws every empty sparkline under `root`, as an app's script would. */
 export function drawMarks(root: ParentNode): void {
   for (const host of root.querySelectorAll<HTMLElement>(".cp-sparkline:empty")) {

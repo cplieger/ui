@@ -11,7 +11,7 @@ import {
 import { page, userEvent } from "vitest/browser";
 
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
-import { drawMarks, LINE_MARKS } from "../../system/test-helpers/marks.js";
+import { drawMarks, LINE_MARKS, reachIntoOtherLine } from "../../system/test-helpers/marks.js";
 import { installRowActions, markKept, skeletonListRow } from "./list-row.js";
 
 let sheet: HTMLLinkElement;
@@ -118,7 +118,11 @@ describe("markKept", () => {
     expect(kept.textContent).toBe("Kept from 03:00: Sonarr walk partial");
     const clock = getComputedStyle(kept, "::before");
     expect(clock.maskImage).toMatch(/^url\(/);
-    expect(clock.width).toBe("14px");
+    // A two-line row's kept line is trimmed, so its clock is at most the
+    // line's band; the band's own test pins that bound.
+    expect(clock.width).toBe(clock.height);
+    expect(parseFloat(clock.width)).toBeGreaterThan(12);
+    expect(parseFloat(clock.width)).toBeLessThanOrEqual(14);
   });
 
   it("names the day too when the row is from another day", () => {
@@ -367,29 +371,66 @@ describe("skeletonListRow", () => {
     },
   );
 
+  // Each form a row takes: a div whose title is a link, or the link or the
+  // button that is the whole row, its title then plain text.
+  const END = '<span data-part="end"><time>3h</time></span>';
+  const FORMS = [
+    [
+      "div",
+      (title: string, lines: string) =>
+        `<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">${title}</a>${lines}</span>${END}</div></li>`,
+    ],
+    [
+      "link",
+      (title: string, lines: string) =>
+        `<li><a class="cp-list-row" href="#t"><span class="cp-cell-stack"><strong>${title}</strong>${lines}</span>${END}</a></li>`,
+    ],
+    [
+      "button",
+      (title: string, lines: string) =>
+        `<li><button class="cp-list-row" type="button"><span class="cp-cell-stack"><strong>${title}</strong>${lines}</span>${END}</button></li>`,
+    ],
+  ] as const;
   // A stack's line holding any inline element keeps a line's height, two
   // trimmed lines or three untrimmed.
   const STACKS = [
     [
       "two lines",
-      (a: string, b: string) =>
-        `<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi ${a}</a><small>Sonarr ${b}</small></span><span data-part="end"><time>3h</time></span></div></li>`,
+      (a: string, b: string) => [`Mushishi ${a}`, `<small>Sonarr ${b}</small>`] as const,
     ],
     [
       "three lines",
       (a: string, b: string) =>
-        `<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi ${a}</a><span class="cp-meta">Sonarr ${b}</span><small>Checked 4 minutes ago</small></span><span data-part="end"><time>3h</time></span></div></li>`,
+        [
+          `Mushishi ${a}`,
+          `<span class="cp-meta">Sonarr ${b}</span><small>Checked 4 minutes ago</small>`,
+        ] as const,
     ],
   ] as const;
+  const SIZES = [1440, 390].flatMap((width) =>
+    (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+  );
   it.each(
-    STACKS.flatMap(([name, item]) =>
-      [1440, 390].flatMap((width) =>
-        (["fine", "coarse"] as const).map((tier) => [name, width, tier, item] as const),
+    FORMS.flatMap(([form, row]) =>
+      STACKS.flatMap(([name, lines]) =>
+        SIZES.map(
+          ([width, tier]) =>
+            [
+              form,
+              name,
+              width,
+              tier,
+              (a: string, b: string) => {
+                const [title, rest] = lines(a, b);
+                return row(title, rest);
+              },
+            ] as const,
+        ),
       ),
     ),
   )(
-    "keeps a row of %s one height loading whatever mark a line holds, at %ipx under a %s pointer",
-    async (_name, width, tier, item) => {
+    "keeps a %s row of %s one height loading whatever mark a line holds, at %ipx under a %s pointer",
+    async (_form, _name, width, tier, item) => {
       await page.viewport(width, 900);
       document.documentElement.dataset["pointer"] = tier;
       const off: string[] = [];
@@ -413,6 +454,61 @@ describe("skeletonListRow", () => {
         }
       }
       expect(off).toEqual([]);
+    },
+  );
+
+  it.each(
+    FORMS.flatMap(([form, row]) => SIZES.map(([width, tier]) => [form, width, tier, row] as const)),
+  )(
+    "draws no mark of a two-line %s row over its other line, at %ipx under a %s pointer",
+    async (_form, width, tier, row) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS) {
+        for (const [line, markup] of [
+          ["first", row(`Mushishi ${html}`, "<small>Sonarr</small>")],
+          ["second", row("Mushishi", `<small>Sonarr ${html}</small>`)],
+          ["each", row(`Mushishi ${html}`, `<small>Sonarr ${html}</small>`)],
+        ] as const) {
+          const ul = listOf("", markup);
+          drawMarks(ul);
+          const reach = reachIntoOtherLine(ul.querySelector(".cp-cell-stack") as Element);
+          if (reach.some((px) => px > 0.01)) {
+            off.push(`${mark} in the ${line} line reaches ${String(reach)}px`);
+          }
+          ul.remove();
+        }
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  it.each(SIZES)(
+    "draws a kept two-line row's clock inside its line's band, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = listOf(
+        "",
+        '<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi</a><small>Sonarr</small></span></div></li>',
+      );
+      markKept(ul.querySelector(".cp-list-row") as Element, {
+        from: Date.now(),
+        reason: "Sonarr walk partial",
+      });
+      const line = ul.querySelector(".cp-kept") as HTMLElement;
+      const style = getComputedStyle(line);
+      const band =
+        line.getBoundingClientRect().height -
+        parseFloat(style.paddingTop) -
+        parseFloat(style.paddingBottom) +
+        parseFloat(getComputedStyle(line.parentElement as Element).rowGap);
+      // Layout rounds each edge of the line's box to a 64th of a pixel; the
+      // clock's size is exact.
+      expect(parseFloat(getComputedStyle(line, "::before").height)).toBeLessThanOrEqual(
+        band + 2 / 64,
+      );
     },
   );
 

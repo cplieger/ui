@@ -5,7 +5,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
 import { build, useSystemSheet } from "../../system/test-helpers/css.js";
-import { drawMarks, LINE_MARKS } from "../../system/test-helpers/marks.js";
+import { drawMarks, LINE_MARKS, reachIntoOtherLine } from "../../system/test-helpers/marks.js";
 import { markKept } from "../list-row/list-row.js";
 import {
   enhanceBatchBar,
@@ -715,7 +715,7 @@ describe("skeletonRow", () => {
   );
 
   // A cluster's items are flex items, which a line's text alignment does
-  // not reach; a key cap is text and never a cluster's item.
+  // not reach.
   it.each([
     [1440, "fine"],
     [390, "coarse"],
@@ -725,7 +725,7 @@ describe("skeletonRow", () => {
       await page.viewport(width, 900);
       document.documentElement.dataset["pointer"] = tier;
       const off: string[] = [];
-      for (const [mark, html] of LINE_MARKS.filter(([name]) => name !== "a key")) {
+      for (const [mark, html] of LINE_MARKS) {
         const t = marked(
           `<div class="cp-cell-stack"><strong>Frieren</strong><span class="cp-meta"><span class="cp-cluster" data-gap="tight">${html}${html}</span></span></div>`,
         );
@@ -740,8 +740,78 @@ describe("skeletonRow", () => {
     },
   );
 
-  // A title cell cuts its lines on the inline axis only, so a mark hangs
-  // past a trimmed line whole: a press at its edge lands on it.
+  it.each(
+    [1440, 390].flatMap((width) =>
+      (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+    ),
+  )(
+    "draws no mark of a two-line title cell over its other line, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const [, stack] = STACKS[2];
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS) {
+        for (const [line, cell] of [
+          ["first", stack(html, "")],
+          ["second", stack("", html)],
+          ["each", stack(html, html)],
+        ] as const) {
+          const t = marked(
+            cell.replace(
+              '<div class="cp-title-cell">',
+              '<div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span>',
+            ),
+          );
+          const reach = reachIntoOtherLine(t.querySelector(".cp-cell-stack") as Element);
+          if (reach.some((px) => px > 0.01)) {
+            off.push(`${mark} in the ${line} line reaches ${String(reach)}px`);
+          }
+          t.closest(".cp-panel")?.remove();
+        }
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  it.each(
+    [1440, 390].flatMap((width) =>
+      (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+    ),
+  )(
+    "draws every mark inside its line in a stack of three lines, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const off: string[] = [];
+      for (const [name, stack] of [STACKS[1], STACKS[3]]) {
+        for (const [mark, html] of LINE_MARKS) {
+          for (const [line, cell] of [
+            ["first", stack(html, "")],
+            ["second", stack("", html)],
+          ] as const) {
+            const t = marked(cell);
+            const lines = [...(t.querySelector(".cp-cell-stack")?.children ?? [])];
+            for (const el of lines.flatMap((l) => [...l.querySelectorAll("*")])) {
+              const own = el.closest(".cp-cell-stack > *")?.getBoundingClientRect();
+              const box = el.getBoundingClientRect();
+              // WebKit sets a line-tall mark up to a sixteenth of a pixel off its line.
+              if (own && (box.top < own.top - 1 / 16 || box.bottom > own.bottom + 1 / 16)) {
+                off.push(
+                  `${mark} in ${name}'s ${line} line: ${box.top}-${box.bottom} past ${own.top}-${own.bottom}`,
+                );
+              }
+            }
+            t.closest(".cp-panel")?.remove();
+          }
+        }
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  // A trimmed title-cell line's clip padding holds its marks, so a chip
+  // shows whole: a press at its edge lands on it.
   it.each(["fine", "coarse"] as const)(
     "shows a chip in a title cell's line whole, its edges under a press, under a %s pointer",
     (tier) => {

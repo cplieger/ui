@@ -3,6 +3,8 @@
  * beside a setting. With data-cp-state it is the state of the thing's own
  * work, and the stylesheet draws its glyph and tone. */
 .cp-state {
+  --cp-state-glyph-size: min(0.875rem, var(--cp-mark-max, 0.875rem));
+
   display: inline-flex;
   align-items: center;
   gap: var(--cp-space-1);
@@ -12,32 +14,25 @@
 }
 
 .cp-state > .cp-icon {
-  --cp-icon-size: 0.875rem;
+  --cp-icon-size: var(--cp-state-glyph-size);
 }
 
 /* A state that is its line's own content, such as a test's answer beside
  * its button, reads at the interface's size with a control's glyph. */
 .cp-state[data-size="ui"] {
-  font-size: var(--cp-text-ui);
-}
+  --cp-state-glyph-size: min(var(--cp-icon-ui), var(--cp-mark-max, var(--cp-icon-ui)));
 
-.cp-state[data-size="ui"] > .cp-icon {
-  --cp-icon-size: var(--cp-icon-ui);
+  font-size: var(--cp-text-ui);
 }
 
 /* Only a state that names a glyph below makes the box, so a state of any
  * other value never paints the unmasked square. */
 .cp-state[data-cp-state]::before {
   flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: var(--cp-state-glyph-size);
+  block-size: var(--cp-state-glyph-size);
   background: currentcolor;
   mask: var(--cp-state-glyph) center / contain no-repeat;
-}
-
-.cp-state[data-size="ui"]::before {
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
 }
 
 .cp-state:is([data-cp-state="idle"], [data-cp-state="busy"]) {
