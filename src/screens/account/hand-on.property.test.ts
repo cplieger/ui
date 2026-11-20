@@ -320,7 +320,9 @@ class Run {
   /** An answer came while its button showed busy, which holds it 400 ms. */
   slow = false;
 
-  constructor(readonly s: Screen) {
+  readonly s: Screen;
+  constructor(s: Screen) {
+    this.s = s;
     this.fake = s.fake();
     for (const name of [...s.held, "state"]) {
       if (name === "passkey" || name === "autofill" || name === "offerPasskey") {
@@ -461,7 +463,10 @@ type Command = fc.AsyncCommand<Run, Run>;
 
 /** Presses one of the screen's buttons, or sends one of its forms filled. */
 class Act implements Command {
-  constructor(readonly at: number) {}
+  readonly at: number;
+  constructor(at: number) {
+    this.at = at;
+  }
   check = (m: Run): boolean => !m.ended;
   async run(_m: Run, r: Run): Promise<void> {
     const forms = [...r.region.querySelectorAll("form")];
@@ -512,11 +517,14 @@ class End implements Command {
 
 /** Answers one held call. */
 class Release implements Command {
-  constructor(
-    readonly at: number,
-    readonly answer: number,
-    readonly name?: string,
-  ) {}
+  readonly at: number;
+  readonly answer: number;
+  readonly name: string | undefined;
+  constructor(at: number, answer: number, name?: string) {
+    this.at = at;
+    this.answer = answer;
+    this.name = name;
+  }
   check = (m: Run): boolean => m.held.some((h) => this.name === undefined || h.name === this.name);
   async run(_m: Run, r: Run): Promise<void> {
     const at =

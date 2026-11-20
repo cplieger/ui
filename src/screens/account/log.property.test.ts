@@ -40,7 +40,10 @@ class Model {
   evicted = 0;
   /** The log as the screen's last read saw it. */
   seen: readonly number[] = [];
-  constructor(readonly cap: number) {}
+  readonly cap: number;
+  constructor(cap: number) {
+    this.cap = cap;
+  }
 
   arrive(n: number): void {
     for (let i = 0; i < n; i += 1) {
@@ -230,7 +233,10 @@ async function step(
 const none = (): number => 0;
 
 class Arrive implements Command {
-  constructor(readonly n: number) {}
+  readonly n: number;
+  constructor(n: number) {
+    this.n = n;
+  }
   check = (): boolean => true;
   async run(_m: Run, r: Run): Promise<void> {
     const before = r.rows();
@@ -248,7 +254,10 @@ class Arrive implements Command {
 }
 
 class Page implements Command {
-  constructor(readonly side: "older" | "newer") {}
+  readonly side: "older" | "newer";
+  constructor(side: "older" | "newer") {
+    this.side = side;
+  }
   check = (m: Run): boolean => m.link(this.side) !== null;
   async run(_m: Run, r: Run): Promise<void> {
     await step(r, this.toString(), () => r.link(this.side)?.click(), none);
@@ -286,7 +295,10 @@ class Order implements Command {
 }
 
 class Limit implements Command {
-  constructor(readonly limit: number) {}
+  readonly limit: number;
+  constructor(limit: number) {
+    this.limit = limit;
+  }
   check = (): boolean => true;
   async run(_m: Run, r: Run): Promise<void> {
     await step(
@@ -305,12 +317,21 @@ class Limit implements Command {
 /** An address the pager never writes: a host's `show()`, or a page mounted
  *  from a search, with a bound anywhere in or past the log. */
 class Open implements Command {
+  readonly how: "show" | "mount";
+  readonly order: "newest" | "oldest";
+  readonly side: "before" | "after" | undefined;
+  readonly at: number;
   constructor(
-    readonly how: "show" | "mount",
-    readonly order: "newest" | "oldest",
-    readonly side: "before" | "after" | undefined,
-    readonly at: number,
-  ) {}
+    how: "show" | "mount",
+    order: "newest" | "oldest",
+    side: "before" | "after" | undefined,
+    at: number,
+  ) {
+    this.how = how;
+    this.order = order;
+    this.side = side;
+    this.at = at;
+  }
   check = (): boolean => true;
   async run(_m: Run, r: Run): Promise<void> {
     const p = new URLSearchParams();

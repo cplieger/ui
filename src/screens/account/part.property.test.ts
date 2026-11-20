@@ -429,10 +429,9 @@ class Run {
   saves = 0;
   readonly life = new AbortController();
 
-  constructor(
-    readonly s: Screen,
-    first: Outcome,
-  ) {
+  readonly s: Screen;
+  constructor(s: Screen, first: Outcome) {
+    this.s = s;
     this.plans.push({ outcome: first, slow: false });
     this.server = {
       names: new Map(s.rows?.ids.map((id) => [id, s.rows!.first(id)])),
@@ -566,10 +565,12 @@ class Run {
 type Command = fc.AsyncCommand<Run, Run>;
 
 class Refresh implements Command {
-  constructor(
-    readonly outcome: Outcome,
-    readonly slow: boolean,
-  ) {}
+  readonly outcome: Outcome;
+  readonly slow: boolean;
+  constructor(outcome: Outcome, slow: boolean) {
+    this.outcome = outcome;
+    this.slow = slow;
+  }
   check = (): boolean => true;
   async run(_m: Run, r: Run): Promise<void> {
     r.plans.push({ outcome: this.outcome, slow: this.slow });
@@ -581,7 +582,10 @@ class Refresh implements Command {
 }
 
 class Release implements Command {
-  constructor(readonly at: number) {}
+  readonly at: number;
+  constructor(at: number) {
+    this.at = at;
+  }
   check = (m: Run): boolean => m.slow.length > 0;
   async run(_m: Run, r: Run): Promise<void> {
     r.slow.splice(this.at % r.slow.length, 1)[0]?.();
@@ -592,7 +596,10 @@ class Release implements Command {
 }
 
 class Focus implements Command {
-  constructor(readonly at: number) {}
+  readonly at: number;
+  constructor(at: number) {
+    this.at = at;
+  }
   check = (): boolean => true;
   async run(_m: Run, r: Run): Promise<void> {
     const all = [
@@ -612,7 +619,10 @@ class Focus implements Command {
 }
 
 class Open implements Command {
-  constructor(readonly at: number) {}
+  readonly at: number;
+  constructor(at: number) {
+    this.at = at;
+  }
   #id = (m: Run): string | undefined => {
     const ids = m.s.rows?.ids ?? [];
     return ids[this.at % Math.max(1, ids.length)];
@@ -646,10 +656,12 @@ const keydown = (input: HTMLInputElement, name: string): void => {
 };
 
 class Save implements Command {
-  constructor(
-    readonly at: number,
-    readonly refused: boolean,
-  ) {}
+  readonly at: number;
+  readonly refused: boolean;
+  constructor(at: number, refused: boolean) {
+    this.at = at;
+    this.refused = refused;
+  }
   check = (m: Run): boolean => m.editors.length > 0;
   async run(_m: Run, r: Run): Promise<void> {
     const i = this.at % r.editors.length;
@@ -681,7 +693,10 @@ class Save implements Command {
 }
 
 class Escape implements Command {
-  constructor(readonly at: number) {}
+  readonly at: number;
+  constructor(at: number) {
+    this.at = at;
+  }
   check = (m: Run): boolean => m.editors.length > 0;
   async run(_m: Run, r: Run): Promise<void> {
     const i = this.at % r.editors.length;
@@ -722,10 +737,12 @@ function handedBack(r: Run, outcome: Outcome, slow: boolean): void {
 /** The form's send answers a sign-in step, whose code the server then
  *  refuses as timed out: the screen starts again with a read of `outcome`. */
 class Restart implements Command {
-  constructor(
-    readonly outcome: Outcome,
-    readonly slow: boolean,
-  ) {}
+  readonly outcome: Outcome;
+  readonly slow: boolean;
+  constructor(outcome: Outcome, slow: boolean) {
+    this.outcome = outcome;
+    this.slow = slow;
+  }
   check = (m: Run): boolean => m.s.step !== undefined && formShown(m.region) !== "";
   async run(_m: Run, r: Run): Promise<void> {
     const code = await enter(r);
@@ -743,11 +760,14 @@ class Restart implements Command {
  *  the code's answer is released later, in any order with the reads: the
  *  next step of another kind, or a rate limit's wait. */
 class StartAgain implements Command {
-  constructor(
-    readonly late: "step" | "wait",
-    readonly outcome: Outcome,
-    readonly slow: boolean,
-  ) {}
+  readonly late: "step" | "wait";
+  readonly outcome: Outcome;
+  readonly slow: boolean;
+  constructor(late: "step" | "wait", outcome: Outcome, slow: boolean) {
+    this.late = late;
+    this.outcome = outcome;
+    this.slow = slow;
+  }
   check = (m: Run): boolean => m.s.step !== undefined && formShown(m.region) !== "";
   async run(_m: Run, r: Run): Promise<void> {
     const code = await enter(r);
@@ -774,7 +794,10 @@ class StartAgain implements Command {
 
 /** The server drops a row, as another device removing it does. */
 class Remove implements Command {
-  constructor(readonly at: number) {}
+  readonly at: number;
+  constructor(at: number) {
+    this.at = at;
+  }
   check = (m: Run): boolean => m.server.present.size > 0;
   async run(_m: Run, r: Run): Promise<void> {
     const ids = [...r.server.present];
