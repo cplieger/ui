@@ -1146,6 +1146,18 @@ describe("checkSource, values through names", () => {
       'const C = "app-a";\nfunction f() {\n  const C = "cp-stack";\n  n.className = C;\n}',
       [],
     ],
+    [
+      "a const passed to a class's heritage call, written in its body",
+      A,
+      'const c = "app-a";\nclass K extends f(c) {\n  m(el) {\n    el.className = c;\n  }\n}',
+      ["class src/a.ts:4"],
+    ],
+    [
+      "an arrow's parameter in a class's heritage call",
+      A,
+      'const c = "app-a";\nclass K extends f((c) => {\n  n.className = c;\n  return B;\n}) {}',
+      [],
+    ],
   ];
   it.each(rows)("%s", (_, file, text, want) => {
     expect(spelled(file, text)).toEqual(want);
@@ -1256,6 +1268,18 @@ describe("checkSource, aliases of the window", () => {
     ["a call's argument", A, "f(a, frameElement());", ["window src/a.ts:1"]],
     ["a call in a block", A, "{\n  frameElement();\n}", ["window src/a.ts:2"]],
     ["an object value", A, "const o = {\n  a: frameElement,\n};", ["window src/a.ts:2"]],
+    [
+      "a heritage call's argument",
+      A,
+      "class K extends f(frameElement) {\n  m() {}\n}",
+      ["window src/a.ts:1"],
+    ],
+    [
+      "a parenthesized heritage",
+      A,
+      "class K extends (frameElement) {\n  m() {}\n}",
+      ["window src/a.ts:1"],
+    ],
     [
       "an inner name that shadows an alias",
       A,
@@ -2280,6 +2304,7 @@ describe("checkSource, stylesheet imports", () => {
     ["chained concat calls", 'await import("./".concat(dir, "/").concat(n, ".scss"));'],
     ["a concat call in a concatenation", 'await import("./a/" + "b".concat(n) + ".css");'],
     ["a concat call on a name", 'await import(base.concat(".css"));'],
+    ["an optional concat call", 'await import("./a".concat?.(".css"));'],
   ];
   it.each(imported)("reports %s", (_, text) => {
     expect(
@@ -2318,6 +2343,9 @@ describe("checkSource, stylesheet imports", () => {
     ["a glob of the system stylesheet", A, 'import.meta.glob("@cplieger/ui/css/system.css");'],
     ["a glob read but not called", A, "const g = import.meta.glob;"],
     ["a glob excluding a sheet", A, 'import.meta.glob(["./*.ts", "!./a.css"]);'],
+    ["a glob of scripts under a folder", A, 'import.meta.glob("./s/*.ts");'],
+    ["a glob of data at any depth", A, 'import.meta.glob("./s/**/*.json");'],
+    ["a glob of scripts in braces", A, 'import.meta.glob("./s/*.{ts,js}");'],
     ["a concatenation whose tail is a script", A, 'await import("./pages/" + n + ".js");'],
     ["a concatenation ending in a name", A, 'await import("./a/" + n);'],
     ["a conditional of scripts", A, 'await import(dark ? "./d.js" : "./l.js");'],
@@ -2359,6 +2387,26 @@ describe("checkSource, stylesheet imports", () => {
       "a glob's include, not its exclusion",
       'import.meta.glob(["./*.css", "!./skip.css"]);',
       ["src/a.ts:1 imports the sheets matching ./*.css"],
+    ],
+    [
+      "a glob of any file in a folder",
+      'import.meta.glob("./s/*");',
+      ["src/a.ts:1 imports the sheets matching ./s/*"],
+    ],
+    [
+      "a glob of any file at any depth",
+      'import.meta.glob("./s/**");',
+      ["src/a.ts:1 imports the sheets matching ./s/**"],
+    ],
+    [
+      "a glob whose extension starts c",
+      'import.meta.glob("./s/*.c*");',
+      ["src/a.ts:1 imports the sheets matching ./s/*.c*"],
+    ],
+    [
+      "a glob whose extension has a ? wildcard",
+      'import.meta.glob("./s/*.?ss");',
+      ["src/a.ts:1 imports the sheets matching ./s/*.?ss"],
     ],
     [
       "a glob on a later line",

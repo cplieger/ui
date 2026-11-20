@@ -234,13 +234,15 @@ describe("enhanceConfirm", () => {
     const b = button("Grab");
     const busy = b.querySelector('[data-part="busy"]') as HTMLElement;
     busy.style.setProperty("--cp-icon-image", 'url("/icons/spin.svg")');
-    busy.style.setProperty("inline-size", "20px");
+    busy.style.setProperty("inline-size", "20px", "important");
     confirm(b, { width: "fixed", busy: "Grabbing…", done: "Grabbed" });
     const faces = b.querySelector(':scope > [data-part="faces"]') as HTMLElement;
     const copy = faces.children[1]?.querySelector(".cp-icon") as HTMLElement;
     expect(copy).not.toBe(busy);
     expect(copy.style.getPropertyValue("--cp-icon-image")).toBe('url("/icons/spin.svg")');
+    expect(copy.style.getPropertyPriority("--cp-icon-image")).toBe("");
     expect(copy.style.getPropertyValue("inline-size")).toBe("20px");
+    expect(copy.style.getPropertyPriority("inline-size")).toBe("important");
     expect(copy.style.length).toBe(2);
   });
 
