@@ -806,6 +806,19 @@ describe("installTooltips with the system sheet", () => {
     new Promise((ok) => {
       el.addEventListener(type, ok, { once: true });
     });
+  /** Whether the tip shows as the fade of `el` starts. The start event is
+   *  sent before the end event even when a late frame finds the fade
+   *  already over, which a read after one frame cannot promise. */
+  const shownAtStart = (el: HTMLElement, type: "transitionrun" | "animationstart") =>
+    new Promise<boolean>((ok) => {
+      el.addEventListener(
+        type,
+        () => {
+          ok(showing());
+        },
+        { once: true },
+      );
+    });
 
   it.each([
     ["its control", () => placed({}), (b: HTMLElement) => b],
@@ -826,10 +839,10 @@ describe("installTooltips with the system sheet", () => {
       expect(getComputedStyle(el).opacity).toBe("1");
       b.focus({ focusVisible: true });
       expect(showing()).toBe(true);
+      const started = shownAtStart(el, "transitionrun");
       const ended = ends(el, "transitionend");
       el.style.opacity = "0";
-      await frame();
-      expect(showing()).toBe(true);
+      expect(await started).toBe(true);
       await ended;
       await expect.poll(showing).toBe(false);
     },
@@ -844,10 +857,10 @@ describe("installTooltips with the system sheet", () => {
     const parent = b.parentElement as HTMLElement;
     b.focus({ focusVisible: true });
     expect(showing()).toBe(true);
+    const started = shownAtStart(parent, "animationstart");
     const ended = ends(parent, "animationend");
     parent.style.animation = "test-out 300ms linear forwards";
-    await frame();
-    expect(showing()).toBe(true);
+    expect(await started).toBe(true);
     await ended;
     await expect.poll(showing).toBe(false);
   });
@@ -995,10 +1008,10 @@ describe("installTooltips with the system sheet", () => {
       expect(getComputedStyle(wrap).opacity).toBe("1");
       b.focus({ focusVisible: true });
       expect(showing()).toBe(true);
+      const started = shownAtStart(wrap, "transitionrun");
       const ended = ends(wrap, "transitionend");
       wrap.style.opacity = "0";
-      await frame();
-      expect(showing()).toBe(true);
+      expect(await started).toBe(true);
       await ended;
       await expect.poll(showing).toBe(false);
     },
