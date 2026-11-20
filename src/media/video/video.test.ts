@@ -983,18 +983,34 @@ describe("enhanceVideo captions", () => {
     return { root, video, track };
   }
 
+  /** Puts `video` in full screen from a press, as a person does. Firefox
+   *  refuses a request from a page that is not the browser's focused tab
+   *  (FullscreenDeniedNotFocusedTab, https://searchfox.org/firefox-main/source/dom/locales/en-US/chrome/dom/dom.properties),
+   *  and another test file's page in the same browser can hold that focus for
+   *  a moment, so a refused press is pressed again. */
   async function fullScreen(video: HTMLVideoElement): Promise<void> {
     const full = document.createElement("button");
     full.type = "button";
     full.textContent = "Full screen";
+    let asked = Promise.resolve();
     full.addEventListener("click", () => {
-      void video.requestFullscreen();
+      asked = video.requestFullscreen();
     });
     document.body.append(full);
     const entered = new Promise((resolve) => {
       document.addEventListener("fullscreenchange", resolve, { once: true });
     });
-    await userEvent.click(full);
+    for (let presses = 1; ; presses++) {
+      await userEvent.click(full);
+      try {
+        await asked;
+        break;
+      } catch (refused) {
+        if (presses === 3) {
+          throw refused;
+        }
+      }
+    }
     await entered;
   }
 
@@ -1013,12 +1029,14 @@ describe("enhanceVideo captions", () => {
   });
 
   // One test per situation: each caption read takes two screenshots, and on a
-  // loaded host eight of them outlast one test's time limit.
+  // loaded host eight of them outlast one test's time limit. The last field
+  // says whether the video is the full-screen element through the read.
   const situations: readonly (readonly [
     string,
     (root: HTMLElement, video: HTMLVideoElement) => Promise<void>,
+    boolean,
   ])[] = [
-    ["at rest", () => Promise.resolve()],
+    ["at rest", () => Promise.resolve(), false],
     [
       "resized",
       async (root) => {
@@ -1026,14 +1044,16 @@ describe("enhanceVideo captions", () => {
         await drawn();
         root.style.maxInlineSize = "24rem";
       },
+      false,
     ],
-    ["in full screen", (_, video) => fullScreen(video)],
+    ["in full screen", (_, video) => fullScreen(video), true],
     [
       "back from full screen",
       async (_, video) => {
         await fullScreen(video);
         await leaveFullScreen();
       },
+      false,
     ],
   ];
 
@@ -1041,13 +1061,14 @@ describe("enhanceVideo captions", () => {
     ["one-line", "A caption line"],
     ["two-line", "A caption line\nand the line under it"],
   ] as const) {
-    for (const [situation, arrange] of situations) {
+    for (const [situation, arrange, full] of situations) {
       it(`keeps a ${lines} caption the space-3 margin off the bottom edge ${situation}`, async () => {
         const { root, video, track } = await captioned([cue(text)]);
         await arrange(root, video);
         const m = margin();
         expect(m).toBeGreaterThan(0);
         expect((await caption(video, track)).below).toBeGreaterThanOrEqual(m);
+        expect(document.fullscreenElement).toBe(full ? video : null);
       });
     }
   }
