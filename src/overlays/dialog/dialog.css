@@ -189,11 +189,13 @@
 }
 
 /* A dialog opened without showModal() is drawn in the page's flow, so the
- * variants' modal widths and the sheet's slide are restated or undone. */
+ * variants' modal widths, the phone's square corners and the sheet's slide
+ * are restated or undone. */
 .cp-dialog[open]:not(:modal) {
   position: static;
   inline-size: min(32rem, 100%);
   margin: 0;
+  border-radius: var(--cp-radius-overlay);
   transition: none;
 }
 
@@ -206,7 +208,6 @@
   block-size: auto;
   max-block-size: none;
   border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-overlay);
   translate: none;
 }
 

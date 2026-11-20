@@ -25,6 +25,10 @@ export interface Hit {
   readonly value: string;
   /** The element a class is written on, when the source names it. */
   readonly tag?: string;
+  /** An import's other specifiers, each part holding strings read as them. */
+  readonly known?: readonly string[];
+  /** A glob matched in any case. */
+  readonly anyCase?: true;
 }
 
 /** A TypeScript source Node's type stripper refuses: `reason` is its
@@ -813,7 +817,15 @@ function kebab(key: string): string {
 
 type Global = "window" | "document" | "navigator" | "crypto";
 type Plain =
-  "style" | "style-map" | "class-list" | "dataset" | "sheet" | "registry" | "Object" | "Reflect";
+  | "style"
+  | "style-map"
+  | "class-list"
+  | "dataset"
+  | "sheet"
+  | "registry"
+  | "Object"
+  | "Reflect"
+  | "true";
 
 /** What an expression can hold, as far as the checks read it; anything else
  *  is unknown and holds no value. An array's items are by position unless
@@ -842,6 +854,7 @@ type Value =
       readonly via?: "call" | "apply" | "bind";
       readonly bound: readonly Arg[];
     }
+  | { readonly kind: "spelled"; readonly range: Range }
   | { readonly kind: Plain };
 type Of<K extends Value["kind"]> = Extract<Value, { readonly kind: K }>;
 
@@ -1435,9 +1448,12 @@ function operands(u: Unit, { from, to }: Range): Range[] {
 /** What the expression in `range` can hold, read through `operands`; an
  *  operand with any other operator holds nothing known. */
 function evaluate(u: Unit, range: Range): Value[] {
-  return operands(u, range).flatMap(({ from, to }) => {
-    const c = chain(u, from);
-    return c?.end === to ? [...c.values] : [];
+  return operands(u, range).flatMap((op): Value[] => {
+    if (plusCuts(u, op) !== undefined || concatCall(u, op) !== undefined) {
+      return [{ kind: "spelled", range: op }];
+    }
+    const c = chain(u, op.from);
+    return c?.end === op.to ? [...c.values] : [];
   });
 }
 
@@ -1505,7 +1521,7 @@ function named(u: Unit, k: number): readonly Value[] {
   if (name === "customElements") {
     return [{ kind: "registry" }];
   }
-  return name === "Object" || name === "Reflect" ? [{ kind: name }] : [];
+  return name === "Object" || name === "Reflect" || name === "true" ? [{ kind: name }] : [];
 }
 
 function construct(u: Unit, k: number): { values: readonly Value[]; end: number } {
@@ -1969,12 +1985,7 @@ export function tags(body: string, from: number, to: number, markup: Markup): Ta
   return out;
 }
 
-interface Found {
-  readonly at: number;
-  readonly form: Form;
-  readonly value: string;
-  readonly tag?: string;
-}
+type Found = Omit<Hit, "line"> & { readonly at: number };
 
 type Add = (at: number, form: Form, values?: readonly string[], tag?: string) => void;
 
@@ -2630,8 +2641,22 @@ function find(u: Unit): Found[] {
     }
   }
   for (const s of specifiers(u)) {
-    if (s.values.length > 0) {
-      add(at(s.at), s.form, s.values);
+    if (s.form === "glob") {
+      found.push(
+        ...s.patterns.map((value) =>
+          s.anyCase
+            ? { at: at(s.at), form: s.form, value, anyCase: true as const }
+            : { at: at(s.at), form: s.form, value },
+        ),
+      );
+    } else {
+      found.push(
+        ...s.spellings.map(({ text, known }) =>
+          known.length === 1 && known[0] === text
+            ? { at: at(s.at), form: s.form, value: text }
+            : { at: at(s.at), form: s.form, value: text, known },
+        ),
+      );
     }
   }
   return found;
@@ -2639,25 +2664,75 @@ function find(u: Unit): Found[] {
 
 /** A module a source imports, or an `import.meta.glob` pattern; `at` is the
  *  token its line is read from. */
-interface Specifier {
-  readonly at: number;
-  readonly form: "import" | "glob";
-  readonly values: readonly string[];
+type Specifier =
+  | { readonly at: number; readonly form: "import"; readonly spellings: readonly Spelling[] }
+  | {
+      readonly at: number;
+      readonly form: "glob";
+      readonly patterns: readonly string[];
+      readonly anyCase: boolean;
+    };
+
+/** A specifier as written, each template hole and each operand that spells
+ *  no string written `${…}`, and `known`, each specifier it is once every
+ *  such part holding strings is read as them. */
+interface Spelling {
+  readonly text: string;
+  readonly known: readonly string[];
 }
 
-/** Each specifier `values` can be, a template's holes written `${…}`: a
- *  bundler reads each hole as a wildcard whatever it holds.
+const HOLE = "${…}";
+/** Past this many known specifiers, a part is read as any text, so a chain
+ *  of parts holding several strings each cannot grow without bound. */
+const KNOWN_LIMIT = 256;
+
+function joined(parts: readonly Spelling[]): Spelling {
+  let known = [""];
+  for (const p of parts) {
+    known =
+      known.length * p.known.length > KNOWN_LIMIT
+        ? known.map((k) => k + HOLE)
+        : known.flatMap((k) => p.known.map((x) => k + x));
+  }
+  return { text: parts.map((p) => p.text).join(""), known: [...new Set(known)] };
+}
+
+const plain = (text: string): Spelling => ({ text, known: [text] });
+
+/** The specifiers `values` spell: a bundler reads each hole of a template as
+ *  a wildcard whatever it holds.
  *  https://github.com/rollup/plugins/tree/master/packages/dynamic-import-vars#how-it-works */
-const specifiersOf = (values: readonly Value[]): string[] =>
-  literalsOf(values).map((l) => {
-    let text = "";
+function specifiersOf(u: Unit, values: readonly Value[]): Spelling[] {
+  return values.flatMap((v): Spelling[] => {
+    if (v.kind === "spelled") {
+      return [spelling(u, v.range) ?? plain(HOLE)];
+    }
+    if (v.kind !== "literal") {
+      return [];
+    }
+    const l = v.literal;
+    const parts: Spelling[] = [];
     let from = 0;
     for (const h of l.holes) {
-      text += `${unescape(l.body.slice(from, h.from - l.start - 1))}\${…}`;
+      parts.push(plain(unescape(l.body.slice(from, h.from - l.start - 1))));
+      parts.push({ text: HOLE, known: held(u, h.tokens) });
       from = h.to - l.start - 1;
     }
-    return text + unescape(l.body.slice(from));
+    parts.push(plain(unescape(l.body.slice(from))));
+    return [joined(parts)];
   });
+}
+
+/** Each specifier the expression in `range` can be, `${…}` when none. */
+function held(u: Unit, range: Range): readonly string[] {
+  const known = specifiersOf(u, evaluate(u, range)).flatMap((s) => s.known);
+  return known.length === 0 ? [HOLE] : known;
+}
+
+/** An operand or argument of a concatenation: itself when it spells a
+ *  specifier, else `${…}` known as each specifier it holds. */
+const part = (u: Unit, range: Range): Spelling =>
+  spelling(u, range) ?? { text: HOLE, known: held(u, range) };
 
 /** The binary operators binding no tighter than `+`: a `+` chain holding
  *  one at its top level is no concatenation. */
@@ -2687,47 +2762,48 @@ const LOOSER = new Set([
 ]);
 
 /** The specifier `range` spells as a string, a template, a top-level `+`
- *  chain or a `.concat` call on one, else `undefined`; each other operand or
- *  argument is written `${…}`, as Rollup globs each form, esbuild each but
- *  `.concat`.
+ *  chain or a `.concat` call on one, else `undefined`, as Rollup globs each
+ *  form, esbuild each but `.concat`.
  *  https://github.com/rollup/plugins/tree/master/packages/dynamic-import-vars#how-it-works
  *  https://esbuild.github.io/api/#glob */
-function spelling(u: Unit, range: Range): string | undefined {
-  const t = u.tokens;
+function spelling(u: Unit, range: Range): Spelling | undefined {
   const { from, to } = range;
   const l = u.literals.get(from);
   if (l !== undefined && skip(u, from) === to) {
-    return specifiersOf([{ kind: "literal", literal: l }]).join("");
+    return specifiersOf(u, [{ kind: "literal", literal: l }])[0];
   }
-  const sum = concatenation(u, range);
-  if (sum !== undefined) {
-    return sum;
-  }
-  let last = from;
-  for (let k = from; k < to; k = skip(u, k)) {
-    last = k;
-  }
-  const callee = isPunct(t[last - 1], "?.") ? last - 2 : last - 1;
-  if (
-    callee - 1 > from &&
-    isPunct(t[last], "(") &&
-    isWord(t[callee], "concat") &&
-    isDot(t[callee - 1])
-  ) {
-    const receiver = spelling(u, { from, to: callee - 1 }) ?? "${…}";
-    return (
-      receiver +
-      list(u, last)
-        .map((a) => spelling(u, a) ?? "${…}")
-        .join("")
+  const cuts = plusCuts(u, range);
+  if (cuts !== undefined) {
+    return joined(
+      [...cuts, to].map((end, i) =>
+        part(u, { from: i === 0 ? from : (cuts[i - 1] ?? from) + 1, to: end }),
+      ),
     );
   }
-  return undefined;
+  const call = concatCall(u, range);
+  if (call === undefined) {
+    return undefined;
+  }
+  return joined([part(u, call.receiver), ...list(u, call.open).map((a) => part(u, a))]);
 }
 
-/** The specifier a top-level `+` chain in `range` spells, or `undefined`
- *  when `range` holds no such chain. */
-function concatenation(u: Unit, { from, to }: Range): string | undefined {
+/** Whether a glob's options can only leave `caseSensitive` at its default,
+ *  `true`: each value an object that holds no other `caseSensitive`.
+ *  https://vite.dev/guide/features.html#glob-import */
+const caseSensitive = (options: readonly Value[]): boolean =>
+  options.length > 0 &&
+  options.every((o) => {
+    const set = o.kind === "object" ? o.members.get("caseSensitive") : undefined;
+    return (
+      o.kind === "object" &&
+      !o.partial &&
+      (set === undefined || (set.length > 0 && set.every((v) => v.kind === "true")))
+    );
+  });
+
+/** The `+` of a top-level `+` chain in `range`, or `undefined` when it holds
+ *  no such chain. */
+function plusCuts(u: Unit, { from, to }: Range): number[] | undefined {
   const t = u.tokens;
   const cuts: number[] = [];
   for (let k = from; k < to; k = skip(u, k)) {
@@ -2746,15 +2822,24 @@ function concatenation(u: Unit, { from, to }: Range): string | undefined {
       return undefined;
     }
   }
-  if (cuts.length === 0) {
-    return undefined;
+  return cuts.length === 0 ? undefined : cuts;
+}
+
+/** The receiver and the `(` of a `.concat(…)` or `.concat?.(…)` call that
+ *  ends `range`, else `undefined`. */
+function concatCall(u: Unit, { from, to }: Range): { receiver: Range; open: number } | undefined {
+  const t = u.tokens;
+  let last = from;
+  for (let k = from; k < to; k = skip(u, k)) {
+    last = k;
   }
-  let text = "";
-  for (const [i, end] of [...cuts, to].entries()) {
-    const start = i === 0 ? from : (cuts[i - 1] ?? from) + 1;
-    text += spelling(u, { from: start, to: end }) ?? "${…}";
-  }
-  return text;
+  const callee = isPunct(t[last - 1], "?.") ? last - 2 : last - 1;
+  return callee - 1 > from &&
+    isPunct(t[last], "(") &&
+    isWord(t[callee], "concat") &&
+    isDot(t[callee - 1])
+    ? { receiver: { from, to: callee - 1 }, open: last }
+    : undefined;
 }
 
 /** Each runtime import, re-export and `import()` with a literal, constant,
@@ -2768,7 +2853,7 @@ function specifiers(u: Unit): Specifier[] {
   const literal = (k: number): Specifier => ({
     at: k,
     form: "import",
-    values: strings(u, { from: k, to: k + 1 }),
+    spellings: strings(u, { from: k, to: k + 1 }).map(plain),
   });
   // `X`, `* as X` and `{…}`, then `from` and the specifier.
   const clause = (k: number): void => {
@@ -2802,11 +2887,7 @@ function specifiers(u: Unit): Specifier[] {
     } else if (isPunct(next, "(")) {
       const [arg] = slots(u, k + 1);
       if (arg !== undefined && arg.from < arg.to) {
-        const values = operands(u, arg).flatMap((o) => {
-          const s = spelling(u, o);
-          return s === undefined ? specifiersOf(evaluate(u, o)) : [s];
-        });
-        out.push({ at: arg.from, form: "import", values });
+        out.push({ at: arg.from, form: "import", spellings: specifiersOf(u, evaluate(u, arg)) });
       }
     } else if (next?.kind === "string") {
       out.push(literal(k + 1));
@@ -2817,10 +2898,15 @@ function specifiers(u: Unit): Specifier[] {
       isWord(t[k + 4], "glob") &&
       isPunct(t[k + 5], "(")
     ) {
-      const [arg] = slots(u, k + 5);
+      const [arg, options] = slots(u, k + 5);
       const values = arg === undefined ? [] : evaluate(u, arg);
       const patterns = [...textOf(values), ...textOf(itemsOf(values))];
-      out.push({ at: k, form: "glob", values: patterns.filter((p) => !p.startsWith("!")) });
+      out.push({
+        at: k,
+        form: "glob",
+        patterns: patterns.filter((p) => !p.startsWith("!")),
+        anyCase: options !== undefined && !caseSensitive(evaluate(u, options)),
+      });
     } else if (!isDot(next)) {
       clause(k + 1);
     }
@@ -2853,7 +2939,5 @@ function lines(src: string, found: readonly Found[], markup: boolean): readonly 
   const line = lineOf(src, markup);
   return [...found]
     .sort((a, b) => a.at - b.at)
-    .map(({ at, form, value, tag }) =>
-      tag === undefined ? { form, line: line(at), value } : { form, line: line(at), value, tag },
-    );
+    .map(({ at, ...hit }) => ({ ...hit, line: line(at) }));
 }

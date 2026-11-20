@@ -358,7 +358,6 @@ function h<K extends keyof HTMLElementTagNameMap>(
 const icon = (name: string, tone?: string): HTMLElement =>
   h("span", { class: "cp-icon", "data-cp-icon": name, "data-tone": tone, "aria-hidden": "true" });
 
-/** A copy of an app's icon. */
 const copyIcon = (from: Element): HTMLElement => {
   const span = h("span", {
     class: "cp-icon",

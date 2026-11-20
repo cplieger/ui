@@ -10,6 +10,7 @@
 import { pieces, read } from "./css.js";
 import { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
 import { isOwnDrawing } from "./drawings.js";
+import { alternatives, endsIn, spell, type Piece } from "./glob.js";
 import { isOwnSheet } from "./sheets.js";
 import { isSpace, scan, trimHTML } from "./source.js";
 
@@ -499,16 +500,16 @@ export function checkSource(
         return [
           { rule: "syntax", where, detail: `TypeScript's type stripper refuses it: ${hit.reason}` },
         ];
-      case "import":
-        return !isSheet(hit.value) ||
-          isUiFile(hit.value, SYSTEM_FILE) ||
-          isEntry(path, hit.value, o.stylesheet)
+      case "import": {
+        const sheet = [hit.value, ...(hit.known ?? [])].find(
+          (s) => isSheet(s) && !isUiFile(s, SYSTEM_FILE) && !isEntry(path, s, o.stylesheet),
+        );
+        return sheet === undefined
           ? []
-          : [{ rule: "css", where, detail: `imports the sheet ${hit.value}` }];
+          : [{ rule: "css", where, detail: `imports the sheet ${sheet}` }];
+      }
       case "glob":
-        return braces(hit.value).some(
-          (p) => mayBeSheets(p) && !isUiFile(p, SYSTEM_FILE) && !isEntry(path, p, o.stylesheet),
-        )
+        return importsSheets(path, hit.value, hit.anyCase === true, o.stylesheet)
           ? [{ rule: "css", where, detail: `imports the sheets matching ${hit.value}` }]
           : [];
       case "class":
@@ -562,7 +563,18 @@ const STYLE_DETAIL = {
 
 // Vite's CSS_LANGS_RE, the files it bundles as a sheet:
 // https://github.com/vitejs/vite/blob/main/packages/vite/src/node/constants.ts
-const SHEET_FILE = /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/;
+const SHEET_EXTENSIONS = [
+  "css",
+  "less",
+  "sass",
+  "scss",
+  "styl",
+  "stylus",
+  "pcss",
+  "postcss",
+  "sss",
+];
+const SHEET_FILE = new RegExp(`\\.(?:${SHEET_EXTENSIONS.join("|")})$`);
 const SYSTEM_FILE = /^css\/system(?:\.css)?$/;
 
 /** Whether the module `spec` names is a sheet: a sheet's file or ui's css. */
@@ -572,42 +584,25 @@ function isSheet(spec: string): boolean {
 
 const isSheetFile = (file: string): boolean => SHEET_FILE.test(file) || isUiFile(file, /^css\//);
 
-/** Whether a brace-free `glob` can match a sheet's file: it names one, or
- *  its last segment's extension (the text after its last `.`, the whole
- *  segment with no `.`) holds a wildcard, a class, an extglob or an escape.
- *  https://github.com/micromatch/picomatch#globbing-features */
-function mayBeSheets(glob: string): boolean {
-  const name = glob.slice(glob.lastIndexOf("/") + 1);
-  return isSheetFile(glob) || /[*?[(\\]/.test(name.slice(name.lastIndexOf(".") + 1));
+/** Whether `glob`, read in any case when `anyCase`, can match a sheet other
+ *  than the system stylesheet and `entry`; one too large to expand can. */
+function importsSheets(path: string, glob: string, anyCase: boolean, entry?: string): boolean {
+  const all = alternatives(glob);
+  return (
+    all === undefined ||
+    all.some((pieces) => {
+      const text = spell(pieces);
+      return (
+        mayBeSheets(pieces, text, anyCase) &&
+        !isUiFile(text, SYSTEM_FILE) &&
+        !isEntry(path, text, entry)
+      );
+    })
+  );
 }
 
-/** Each pattern `glob`'s brace alternatives expand to, nested ones too; a
- *  brace pair holding no top-level comma is literal text.
- *  https://github.com/micromatch/picomatch#braces */
-function braces(glob: string): string[] {
-  for (let open = glob.indexOf("{"); open !== -1; open = glob.indexOf("{", open + 1)) {
-    const cuts = [open];
-    let depth = 0;
-    for (let k = open + 1; k < glob.length; k++) {
-      const c = glob[k];
-      if (c === "{") {
-        depth++;
-      } else if (c === "}" && depth-- === 0) {
-        if (cuts.length === 1) {
-          break;
-        }
-        const alternatives = [...cuts, k]
-          .slice(1)
-          .map((end, i) => glob.slice((cuts[i] ?? 0) + 1, end));
-        const rest = glob.slice(k + 1);
-        return alternatives.flatMap((a) => braces(glob.slice(0, open) + a + rest));
-      } else if (c === "," && depth === 0) {
-        cuts.push(k);
-      }
-    }
-  }
-  return [glob];
-}
+const mayBeSheets = (pieces: readonly Piece[], text: string, anyCase: boolean): boolean =>
+  isUiFile(text, /^css\//) || SHEET_EXTENSIONS.some((e) => endsIn(pieces, `.${e}`, anyCase));
 
 /** Whether `spec`, imported from `path`, is `entry` itself: a relative or
  *  rooted specifier with no query, both paths from one root. */
