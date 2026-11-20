@@ -7,7 +7,7 @@ import { installTooltips } from "./tooltip.js";
 declare module "vitest/browser" {
   interface BrowserCommands {
     /** vitest.config.ts owns it. */
-    glide: (points: readonly { x: number; y: number }[], interval: number) => Promise<void>;
+    move: (at: { x: number; y: number }) => Promise<void>;
   }
 }
 
@@ -1191,7 +1191,7 @@ describe("installTooltips with the system sheet", () => {
     },
   );
 
-  it("keeps the tip for a mouse crossing the gap onto it in real 1px steps 16ms apart", async () => {
+  it("keeps the tip for a mouse crossing the gap onto it in 1px moves a frame apart", async () => {
     installTooltips({ signal: life.signal, delay: 100 });
     const b = placed({});
     await userEvent.hover(b);
@@ -1206,10 +1206,21 @@ describe("installTooltips with the system sheet", () => {
       x,
       y: Math.floor(c.top) + 1 - i,
     }));
-    await server.commands.glide(steps, 16);
-    expect(showing()).toBe(true);
-    await pause();
-    expect(showing()).toBe(true);
+    // Each move is the engine's own hit test, while the grace wait runs on a
+    // clock moved one 16ms frame a move, as a real mouse crosses: a loaded
+    // driver takes longer than a frame to deliver each move.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      for (const step of steps) {
+        await server.commands.move(step);
+        vi.advanceTimersByTime(16);
+      }
+      expect(showing()).toBe(true);
+      vi.advanceTimersByTime(500);
+      expect(showing()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the lower of two stacked controls' tip while the mouse crosses the upper one onto it, and gives the upper its own tip after its rest", async () => {
