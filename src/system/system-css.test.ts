@@ -4919,7 +4919,11 @@ describe("css/system.css overlays", () => {
     expect([cs.borderBottomLeftRadius, cs.borderBottomRightRadius]).toEqual(["0px", "0px"]);
     await userEvent.keyboard("{Escape}");
     expect(document.activeElement).toBe(opener);
-    expect(getComputedStyle(row).outlineStyle).toBe("none");
+    // WebKit under load has been seen to match :focus-within for a moment
+    // after the modal closed; the closed dialog draws nothing meanwhile.
+    await vi.waitFor(() => {
+      expect(getComputedStyle(row).outlineStyle).toBe("none");
+    });
   });
 
   it("draws the palette field's ring at 3:1 on the dialog, in both themes", () => {

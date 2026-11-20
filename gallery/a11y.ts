@@ -306,6 +306,26 @@ async function settle(tab: Page): Promise<void> {
   });
 }
 
+/** Waits, up to 3 s, until the page's element count holds for 400 ms: a
+ *  screen draws its parts as its reads answer, and a half-drawn page can
+ *  name two regions alike for a moment. A loading demo stays busy, so
+ *  `aria-busy` cannot say when a page is drawn. */
+async function drawn(tab: Page): Promise<void> {
+  await tab.evaluate(async () => {
+    const count = (): number => document.getElementsByTagName("*").length;
+    const end = performance.now() + 3_000;
+    let last = count();
+    while (performance.now() < end) {
+      await new Promise((ok) => setTimeout(ok, 400));
+      const now = count();
+      if (now === last) {
+        return;
+      }
+      last = now;
+    }
+  });
+}
+
 async function open(browser: Browser, url: string, state: State): Promise<Page> {
   const tab = await browser.newPage({
     viewport: { width: state.width, height: state.height },
@@ -316,6 +336,7 @@ async function open(browser: Browser, url: string, state: State): Promise<Page> 
     document.documentElement.dataset["theme"] = theme;
     await document.fonts.ready;
   }, state.theme);
+  await drawn(tab);
   await settle(tab);
   return tab;
 }
@@ -337,6 +358,9 @@ async function check(
       // A frame axe cannot reach would otherwise pass as needs review.
       axe.configure({ checks: [{ id: "frame-tested", options: { isViolation: true } }] });
       const result = await axe.run(within ?? document, {
+        // axe counts a frame that does not answer its ping in 500 ms as
+        // untested; a loaded WebKit has taken longer on an off-screen frame.
+        pingWaitTime: 5_000,
         runOnly: { type: "rule", values: [...values] },
         resultTypes: ["violations", "incomplete"],
       });
