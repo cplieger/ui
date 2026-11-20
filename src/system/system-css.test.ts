@@ -798,6 +798,19 @@ describe("css/system.css figure", () => {
     expect(getComputedStyle(neutral, "::before").content).toBe("none");
   });
 
+  it("draws a state tone's glyph and the chevron in CanvasText in forced colours", async () => {
+    await forceColours();
+    const probe = host("");
+    probe.style.color = "CanvasText";
+    const text = getComputedStyle(probe).color;
+    for (const tone of ["success", "warning", "danger"]) {
+      const fig = figure(`data-tone="${tone}"`, "button");
+      const value = fig.querySelector('[data-part="value"]') as Element;
+      expect(getComputedStyle(value, "::before").backgroundColor, tone).toBe(text);
+      expect(getComputedStyle(fig, "::after").backgroundColor, tone).toBe(text);
+    }
+  });
+
   it("puts a sparkline beside the number at the figure's end, in the figure's slot", () => {
     const fig = figure('data-series="4"', "div", '<span class="cp-sparkline"></span>');
     const spark = fig.querySelector(".cp-sparkline") as HTMLElement;
@@ -1128,6 +1141,28 @@ describe("css/system.css meter", () => {
     expect(glyph(meter(store))).toBe("none");
     expect(glyph(meter(store.replace("300", "420")))).toContain("M12 9v4");
     expect(glyph(meter(store.replace("300", "470")))).toContain("m15 9-6 6");
+  });
+
+  it("fills every meter and draws each level's glyph in CanvasText in forced colours", async () => {
+    await forceColours();
+    const probe = host("");
+    probe.style.color = "CanvasText";
+    const text = getComputedStyle(probe).color;
+    const store = '<meter max="500" low="400" high="450" optimum="0" value="300"></meter>';
+    for (const [value, attrs] of [
+      ["300", ""],
+      ["300", 'data-series="2"'],
+      ["420", 'data-tone="success"'],
+      ["470", ""],
+    ] as const) {
+      const el = meter(store.replace("300", value), attrs);
+      const at = `${value} ${attrs}`;
+      expect(getComputedStyle(el.querySelector("meter") as Element).color, at).toBe(text);
+      if (value !== "300") {
+        const words = el.querySelector('[data-part="words"]') as Element;
+        expect(getComputedStyle(words, "::before").backgroundColor, at).toBe(text);
+      }
+    }
   });
 
   it("puts each mark's tick over the bar at its point and its words under it", () => {

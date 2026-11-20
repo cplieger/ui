@@ -160,7 +160,9 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 @media (forced-colors: active) {
-  .cp-figure > [data-part="value"]::before,
+  /* As specific as the tone rules, so it outranks their currentcolor, which
+   * Chromium's forced palette paints as Canvas. */
+  .cp-figure[data-tone] > [data-part="value"]::before,
   :is(button, a).cp-figure::after {
     background: CanvasText;
   }

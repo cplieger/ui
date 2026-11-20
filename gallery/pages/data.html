@@ -311,7 +311,7 @@
         <div class="g-row-inline g-gap-top"><button class="cp-button" type="button" data-spark-tick>Next minute</button></div>
         <footer>Six hours of a sample a minute as one line in a series colour, with no axis: the dot marks the last value, written beside it. Live and active members share one scale from 0 to 12, so they compare; the others run from their own low to their own high. Memory starts at the last restart, with no line before it. A reader hears the range, the last value, the low and the high. Next minute adds a sample to each.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Figures</h2>
         <div class="cp-grid">
           <div class="cp-figure" data-series="1"><span data-part="label">Live members</span> <span data-part="value"><data value="0">0</data></span> <span class="cp-sparkline" data-spark="live"></span></div>
@@ -343,7 +343,7 @@
         <div class="g-row-inline g-gap-top"><button class="cp-button" type="button" data-spark-tick>Next minute</button><button class="cp-button" type="button" data-figure-refuse="refused">Refuse a post</button></div>
         <footer>A number now under its label, with its unit on its baseline. Live members carries its last six hours as a sparkline in its slot. Oldest unread is past its hour, so it takes the warning tone with the tone's glyph, and a reader hears "over an hour". Refused posts and Failed pushes are buttons that open the events behind their count: neutral at 0, in the warning tone with a count. Refuse a post turns the first from 0 to 1 and back.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Meter</h2>
         <div class="cp-meter" data-meter-unit="GB">
           <label data-part="label" for="store-meter">Store used</label>
@@ -396,7 +396,7 @@
         </ul>
         <footer>Where the covers carry the meaning, a list laid out as a grid of tiles, <code>data-layout="grid"</code>. A cover is the work's own image; without one, the stand-in is a harmony colour and the kind's glyph. The cover grows a little under a mouse, and the focus ring goes round it.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Segmented meter</h2>
         <div class="cp-meter"><div data-part="bar"><meter data-series="1" max="12" value="12" aria-label="English" aria-describedby="lang-words">12 of 12</meter><meter data-series="2" max="12" value="3" aria-label="French" aria-describedby="lang-words">3 of 12</meter></div><small data-part="words" id="lang-words">English 12 of 12 · French 3 of 12 · 2 pinned</small></div>
         <footer>One segment per target, filled in its share. The sentence is the meter's meaning and its text alternative; the colour is a second channel.</footer>

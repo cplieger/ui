@@ -144,7 +144,8 @@
     border-color: LinkText;
   }
 
-  :where(a).cp-filter-chip::after {
+  :where(a).cp-filter-chip::after,
+  :where(a).cp-filter-chip[data-tone]::after {
     background: LinkText;
   }
 }
