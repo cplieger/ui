@@ -7,6 +7,7 @@
  * @module
  */
 
+import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
 import { roll, rollText } from "../../core/roll/roll.js";
 
 /** How the button's width follows its words. */
@@ -68,13 +69,7 @@ function face(button: HTMLElement, icon: string, text: string): HTMLElement {
   if (shown !== null) {
     const copy = document.createElement("span");
     copy.className = shown.className;
-    for (const name of shown.style) {
-      copy.style.setProperty(
-        name,
-        shown.style.getPropertyValue(name),
-        shown.style.getPropertyPriority(name),
-      );
-    }
+    copyInlineStyle(shown, copy);
     f.append(copy);
   }
   f.dataset["words"] = text;

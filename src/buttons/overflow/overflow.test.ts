@@ -91,6 +91,18 @@ describe("enhanceOverflow", () => {
     );
   });
 
+  it("keeps an icon property's priority in its copy", () => {
+    const t = bar(200);
+    t.buttons[1]
+      ?.querySelector<HTMLElement>(".cp-icon")
+      ?.style.setProperty("--cp-icon-image", 'url("b.svg")', "important");
+    enhanceOverflow(t.bar, { signal: life.signal });
+    t.more.click();
+    const icon = t.menu.querySelector<HTMLElement>('[role="menuitem"] > .cp-icon');
+    expect(icon?.style.getPropertyValue("--cp-icon-image")).toBe('url("b.svg")');
+    expect(icon?.style.getPropertyPriority("--cp-icon-image")).toBe("important");
+  });
+
   it("presses the hidden button when its item is chosen, after the menu closed", async () => {
     const t = bar(200);
     const pressed = vi.fn(() => t.menu.matches(":popover-open"));

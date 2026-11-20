@@ -7,6 +7,7 @@
  * @module
  */
 
+import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
 import { afterFontLoads, reducedMotion, until } from "../../core/lifetime/lifetime.js";
 import { rollText } from "../../core/roll/roll.js";
 import { enhanceMenu } from "../../overlays/menu/menu.js";
@@ -63,11 +64,7 @@ function itemFor(button: HTMLButtonElement): HTMLButtonElement {
     const icon = button.querySelector<HTMLElement>(":scope > .cp-icon:not([data-part])");
     if (icon !== null) {
       const copy = icon.cloneNode(true) as HTMLElement;
-      // A strict style-src refuses a copied style attribute, never the CSSOM.
-      copy.removeAttribute("style");
-      for (const name of icon.style) {
-        copy.style.setProperty(name, icon.style.getPropertyValue(name));
-      }
+      copyInlineStyle(icon, copy);
       item.append(copy);
     }
   } else {
