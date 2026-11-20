@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { assertToLastRun } from "../../core/test-helpers/runs.js";
 import type { StateResponse } from "./client.js";
 import { mountInvite } from "./invite.js";
 import { mountSetup } from "./setup.js";
@@ -610,49 +611,37 @@ describe("every way into an account, answered in any order", () => {
     "$name hands on once, then sends and draws nothing, and still shows a recovery code",
     async (s) => {
       let runs = 0;
-      let last: { readonly going: Promise<void>; readonly what: () => string } | undefined;
       const started = performance.now();
       while (runs < RUNS) {
-        await fc.assert(
-          fc.asyncProperty(fc.constantFrom([], ...s.starts), commands, async (start, cmds) => {
+        await assertToLastRun(
+          [fc.constantFrom([], ...s.starts), commands],
+          async (start, cmds) => {
             runs += 1;
             const run = new Run(s);
-            const going = (async () => {
-              try {
-                await run.check("the first read");
-                for (const c of start.map(commandOf)) {
-                  if (c.check(run)) {
-                    await c.run(run, run);
-                  }
+            try {
+              await run.check("the first read");
+              for (const c of start.map(commandOf)) {
+                if (c.check(run)) {
+                  await c.run(run, run);
                 }
-                await fc.asyncModelRun(() => ({ model: run, real: run }), cmds);
-                await run.settleUp();
-                await run.check("the last answers");
-                // Once the host ended the screen, it owes no showing.
-                if (!run.ended) {
-                  expect(run.codesSeen.size, `${s.name}: every recovery code shown`).toBe(
-                    run.codesOwed,
-                  );
-                }
-              } finally {
-                run.end();
               }
-            })();
-            last = { going, what: () => `${fc.stringify(start)} ${String(cmds)}` };
-            await going;
-          }),
+              await fc.asyncModelRun(() => ({ model: run, real: run }), cmds);
+              await run.settleUp();
+              await run.check("the last answers");
+              // Once the host ended the screen, it owes no showing.
+              if (!run.ended) {
+                expect(run.codesSeen.size, `${s.name}: every recovery code shown`).toBe(
+                  run.codesOwed,
+                );
+              }
+            } finally {
+              run.end();
+            }
+          },
           // A loaded host runs fewer cases rather than failing for time.
-          { numRuns: 250, plugins: [fc.interruptAfterTimeLimit(8_000)] },
+          8_000,
+          { numRuns: 250 },
         );
-        // fast-check stops awaiting a run its time limit cut off, but the run
-        // goes on: it ends, and any failure of it shows, before the next
-        // batch or screen starts.
-        const cut = last;
-        await cut?.going.catch((err: unknown) => {
-          throw new Error(`${s.name}: a run past the time limit failed: ${cut.what()}`, {
-            cause: err,
-          });
-        });
       }
       console.info(
         `hand-on model, ${s.name}: ${String(runs)} runs in ${String(Math.round(performance.now() - started))} ms`,

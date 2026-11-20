@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
+import { assertToLastRun } from "../../core/test-helpers/runs.js";
 import type {
   KeyView,
   PasskeyView,
@@ -835,8 +836,9 @@ describe("every account screen, any sequence of reads, renames and focus", () =>
   it.each(screens)(
     "$name draws only a current successful read, keeps its fields and focus",
     async (s) => {
-      await fc.assert(
-        fc.asyncProperty(outcome, commands(s), async (first, cmds) => {
+      await assertToLastRun(
+        [outcome, commands(s)],
+        async (first, cmds) => {
           const run = new Run(s, first);
           try {
             await settle();
@@ -845,9 +847,10 @@ describe("every account screen, any sequence of reads, renames and focus", () =>
           } finally {
             run.end();
           }
-        }),
+        },
         // A loaded host runs fewer cases rather than failing for time.
-        { numRuns: 60, plugins: [fc.interruptAfterTimeLimit(5_000)] },
+        5_000,
+        { numRuns: 60 },
       );
     },
   );
