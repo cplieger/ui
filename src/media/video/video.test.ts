@@ -992,9 +992,14 @@ describe("enhanceVideo captions", () => {
     const full = document.createElement("button");
     full.type = "button";
     full.textContent = "Full screen";
-    let asked = Promise.resolve();
+    let refusal: Promise<unknown> = Promise.resolve(undefined);
     full.addEventListener("click", () => {
-      asked = video.requestFullscreen();
+      // Handled here, since the press's round trip outlasts the refusal and
+      // a rejection unhandled until then fails the run.
+      refusal = video.requestFullscreen().then(
+        () => undefined,
+        (refused: unknown) => refused,
+      );
     });
     document.body.append(full);
     const entered = new Promise((resolve) => {
@@ -1002,13 +1007,12 @@ describe("enhanceVideo captions", () => {
     });
     for (let presses = 1; ; presses++) {
       await userEvent.click(full);
-      try {
-        await asked;
+      const refused = await refusal;
+      if (refused === undefined) {
         break;
-      } catch (refused) {
-        if (presses === 3) {
-          throw refused;
-        }
+      }
+      if (presses === 3) {
+        throw refused;
       }
     }
     await entered;
