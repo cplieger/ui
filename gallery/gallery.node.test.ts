@@ -307,6 +307,34 @@ async function outline(tab: Page): Promise<Outline[]> {
   return docs;
 }
 
+/** Resolves once the page's loading regions have drawn: the count of
+ *  `aria-busy` regions has held still for 1.5 s, or at once when none is
+ *  busy. A demo that never answers stays busy, so the count, not zero, is
+ *  the signal. */
+async function drawn(tab: Page): Promise<void> {
+  await tab.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const busy = (): number => document.querySelectorAll('[aria-busy="true"]').length;
+        let last = busy();
+        if (last === 0) {
+          resolve();
+          return;
+        }
+        let still = 0;
+        const tick = setInterval(() => {
+          const now = busy();
+          still = now === last ? still + 100 : 0;
+          last = now;
+          if (still >= 1500) {
+            clearInterval(tick);
+            resolve();
+          }
+        }, 100);
+      }),
+  );
+}
+
 describe.each(browsers)("the gallery in %s", (name) => {
   let browser: Browser | undefined;
 
@@ -2307,6 +2335,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/${page}.html`);
+      await drawn(tab);
       const docs = await outline(tab);
       await tab.close();
       // WCAG 2.4.9 reads a link's purpose from its words, so one name leads to
