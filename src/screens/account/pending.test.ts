@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 
 import type { Pending } from "./client.js";
 import type { AccountAction } from "./run.js";
+import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import {
   button,
@@ -826,13 +827,14 @@ describe("continueSignIn: once the step signed in", () => {
     const { panel, went } = await stepped(fake, pending({ methods: ["totp", "passkey"] }));
     const release = fake.hold("loginCode");
     await userEvent.fill(input(panel, "code"), "111111");
+    const during = whileBusy(
+      submit(panel),
+      release,
+      () => [...went],
+      () => button(panel, "Use a passkey").click(),
+    );
     await userEvent.click(submit(panel));
-    // Past the 150 ms after which the button shows busy, which then holds.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(went).toEqual([]);
-    button(panel, "Use a passkey").click();
+    expect(await during).toEqual({ state: "busy", seen: [] });
     await vi.waitFor(() => {
       expect(went).toEqual(["/feed"]);
     });

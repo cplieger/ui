@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import type { Refusal, StateResponse } from "./client.js";
 import type { AccountAction } from "./run.js";
 import { mountSetup, type SetupOptions } from "./setup.js";
+import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noAnswer, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
 import { dialogOf } from "./test-helpers/security.js";
 import { pageHost, type PageHost } from "./words.js";
@@ -1189,13 +1190,15 @@ describe("mountSetup: once one way made the account", () => {
     const { region } = mount(fake, options);
     await drawn(region);
     await fillIn(region);
-    await userEvent.click(button(region, "Create with a passkey"));
-    // Past the 150 ms after which the button shows busy, which then holds.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(done).toEqual([0, 0]);
-    region.querySelector("form")?.requestSubmit();
+    const passkey = button(region, "Create with a passkey");
+    const during = whileBusy(
+      passkey,
+      release,
+      () => [...done],
+      () => region.querySelector("form")?.requestSubmit(),
+    );
+    await userEvent.click(passkey);
+    expect(await during).toEqual({ state: "busy", seen: [0, 0] });
     await vi.waitFor(() => {
       expect(done).toEqual([1, 0]);
     });

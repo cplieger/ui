@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
+import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noAnswer, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import {
   button,
@@ -1515,15 +1516,19 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
       },
     });
     await drawn(panel);
-    await userEvent.click(button(panel, "Sign in with a passkey"));
-    // Past the 150 ms after which the button shows busy, which then holds.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(went).toEqual([]);
-    input(panel, "username").value = "mika";
-    input(panel, "password").value = "lantern harbour";
-    input(panel, "password").form?.requestSubmit();
+    const passkey = button(panel, "Sign in with a passkey");
+    const during = whileBusy(
+      passkey,
+      release,
+      () => [...went],
+      () => {
+        input(panel, "username").value = "mika";
+        input(panel, "password").value = "lantern harbour";
+        input(panel, "password").form?.requestSubmit();
+      },
+    );
+    await userEvent.click(passkey);
+    expect(await during).toEqual({ state: "busy", seen: [] });
     await vi.waitFor(() => {
       expect(went).toEqual(["/"]);
     });
