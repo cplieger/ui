@@ -153,6 +153,9 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   bar.setAttribute("aria-hidden", "true");
   const legend = document.createElement("ul");
   legend.className = "cp-share-legend";
+  // WebKit reads a list that draws no marker as a group unless its role says
+  // list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+  legend.setAttribute("role", "list");
   view.before(bar, legend);
   installTooltips(signal === undefined ? {} : { signal });
   // What each chip took from the last draw, the only names a redraw removes:

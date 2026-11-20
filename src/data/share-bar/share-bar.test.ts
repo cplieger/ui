@@ -104,6 +104,14 @@ describe("enhanceShareBar", () => {
     expect(table.querySelectorAll("data")).toHaveLength(4);
   });
 
+  it("writes the legend as a list, one item per chip", () => {
+    const { box } = share();
+    enhanceShareBar(box, { signal: life.signal });
+    const legend = box.querySelector(".cp-share-legend") as HTMLElement;
+    expect([legend.localName, legend.getAttribute("role")]).toEqual(["ul", "list"]);
+    expect([...legend.children].map((li) => li.localName)).toEqual(["li", "li", "li", "li"]);
+  });
+
   it("leaves out a row whose count is missing, empty, negative or not a number", () => {
     const { box } = share(
       '<tr><th>Kept</th><td><data value="3">3</data></td></tr>' +
