@@ -430,7 +430,13 @@ describe("mountSignIn: a step's answer that lands after Start again", () => {
     });
     const { panel } = await stepped(fake);
     const release = fake.hold("loginSecondPasskey");
-    await userEvent.click(button(panel, "Use a passkey"));
+    const passkey = button(panel, "Use a passkey");
+    await userEvent.click(passkey);
+    // Its busy words widen it and push Start again along their row, and a
+    // press sent as that happens can land beside the button.
+    await vi.waitFor(() => {
+      expect(passkey.getAttribute("data-cp-state")).toBe("busy");
+    });
     const password = await startAgain(panel);
     release();
     await handedOn();
