@@ -1,9 +1,9 @@
 /**
  * tooltip.ts — a control's short name or hint from its `data-cp-tip`, in one
  * anchor-placed `popover="manual"`. A mouse waits half a second, focus shows
- * it at once, and a finger toggles it on `data-cp-tip-toggle` or
- * `aria-disabled="true"`. An icon-only control keeps its `aria-label`, and a
- * tip that says more than that label describes the control.
+ * it at once, and any press toggles a `data-cp-tip-toggle` button's, as a
+ * tap does an `aria-disabled="true"` control's. A tip that says more than
+ * the control's name describes it.
  * @module
  */
 
@@ -21,6 +21,7 @@ export interface TooltipOptions {
 
 const TIP = "[data-cp-tip]";
 const STRETCH = "[data-cp-stretch]";
+const TOGGLE = "[data-cp-tip-toggle]";
 const NAME = "--cp-tip-anchor";
 
 /** What a screen reader focuses for `el`: a tipped label's control. */
@@ -101,8 +102,8 @@ function trees(el: HTMLElement): Set<Node> {
 
 /** How a tip opened, which decides what closes it besides Escape: the
  *  mouse leaving the control and the tip, the focus leaving the control,
- *  or a second tap on the control or a tap elsewhere. */
-type Opened = "mouse" | "keys" | "tap";
+ *  or a second press on the control or a press elsewhere. */
+type Opened = "mouse" | "keys" | "press";
 
 function listen(signal: AbortSignal, delay: number): void {
   const tip = document.createElement("div");
@@ -124,6 +125,8 @@ function listen(signal: AbortSignal, delay: number): void {
   let resting: HTMLElement | null = null;
   let restTimer: ReturnType<typeof setTimeout> | undefined;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  // What the last pointer press landed on: its click toggles nothing more.
+  let pressed: HTMLElement | null = null;
 
   /** Writes `el`'s words into the tip, and describes the control by them
    *  only while they say more than its name: the control's `aria-label`,
@@ -405,6 +408,7 @@ function listen(signal: AbortSignal, delay: number): void {
     "keydown",
     (e) => {
       gone();
+      pressed = null;
       // Escape also cancels a tip still waiting on the mouse's rest.
       if (e.key === "Escape") {
         hide();
@@ -421,20 +425,37 @@ function listen(signal: AbortSignal, delay: number): void {
         return;
       }
       const el = target(e);
-      if (e.pointerType === "mouse") {
-        if (opened !== "keys" || shownFor === null) {
+      pressed = el;
+      const mouse = e.pointerType === "mouse";
+      if (el?.matches(mouse ? TOGGLE : `${TOGGLE}, [aria-disabled="true"]`) === true) {
+        // A mouse press keeps a tip its rest showed and leaves one focus showed.
+        if (el !== shownFor || (mouse && opened === "mouse")) {
+          show(el, "press");
+        } else if (!mouse || opened === "press") {
           hide();
         }
+      } else if (!mouse || opened !== "keys" || shownFor === null) {
+        hide();
+      }
+    },
+    on,
+  );
+  // Enter and Space click a toggle with no press before it, as does a
+  // screen reader that clicks without pointer events, so that click
+  // toggles its tip.
+  document.addEventListener(
+    "click",
+    (e) => {
+      const el = target(e);
+      const after = pressed;
+      pressed = null;
+      if (el === null || el === after || !el.matches(TOGGLE)) {
         return;
       }
-      if (el?.matches('[data-cp-tip-toggle], [aria-disabled="true"]') === true) {
-        if (el === shownFor) {
-          hide();
-        } else {
-          show(el, "tap");
-        }
-      } else {
+      if (el === shownFor) {
         hide();
+      } else {
+        show(el, "keys");
       }
     },
     on,

@@ -197,7 +197,7 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
         place(
           item,
           [s],
-          () => (s.link === null ? "span" : "a"),
+          () => (s.link !== null ? "a" : total > 0 ? "button" : "span"),
           (chip) => {
             const attrs = new Map<string, string>();
             for (const name of s.link?.getAttributeNames() ?? []) {
@@ -207,11 +207,11 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
             attrs.delete("style");
             attrs.set("class", "cp-chip");
             // A link chip shows its tip as a link does and a tap follows it,
-            // so only a plain chip takes the focus and the tap toggle.
+            // so only a plain chip is a button whose press toggles its tip.
             if (total > 0) {
               attrs.set("data-cp-tip", tip(s));
               if (s.link === null) {
-                attrs.set("tabindex", "0");
+                attrs.set("type", "button");
                 attrs.set("data-cp-tip-toggle", "");
               }
             }

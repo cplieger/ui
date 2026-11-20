@@ -97,7 +97,7 @@ describe("enhanceShareBar", () => {
     expect(best?.querySelector(":scope > .cp-icon")).not.toBeNull();
     expect(best?.querySelector("data")?.value).toBe("402");
     expect(unlisted?.localName).toBe("a");
-    expect([withheld?.localName, withheld?.dataset["tone"]]).toEqual(["span", "warning"]);
+    expect([withheld?.localName, withheld?.dataset["tone"]]).toEqual(["button", "warning"]);
     expect(none?.textContent).toBe("No file 0, 0%");
     // The legend holds copies; the table keeps its own nodes.
     expect(table.querySelector("#best")).not.toBeNull();
@@ -133,6 +133,9 @@ describe("enhanceShareBar", () => {
     const [chip] = chips(box);
     expect(chip?.textContent).toBe("None 0");
     expect(chip?.hasAttribute("data-cp-tip")).toBe(false);
+    // With no tip to toggle it is no control.
+    expect(chip?.localName).toBe("span");
+    expect(chip?.hasAttribute("tabindex")).toBe(false);
   });
 
   it("says each part's share in its chip, in the page's language, and shows its tip on focus", () => {
@@ -146,9 +149,11 @@ describe("enhanceShareBar", () => {
     // A tap on a link follows it; a plain chip's tap shows its tip.
     expect(best.hasAttribute("data-cp-tip-toggle")).toBe(false);
     expect(withheld.hasAttribute("data-cp-tip-toggle")).toBe(true);
-    // A plain chip is text the keyboard still reaches for its tip.
+    // A plain chip toggles its tip, so it is a button the keyboard reaches.
     expect(best.hasAttribute("tabindex")).toBe(false);
-    expect(withheld.tabIndex).toBe(0);
+    expect([withheld.localName, withheld.getAttribute("type")]).toEqual(["button", "button"]);
+    expect(withheld.hasAttribute("tabindex")).toBe(false);
+    expect(withheld.hasAttribute("role")).toBe(false);
     best.focus({ focusVisible: true });
     const tip = document.querySelector(".cp-tooltip") as HTMLElement;
     expect(tip.matches(":popover-open")).toBe(true);
@@ -271,7 +276,7 @@ describe("enhanceShareBar", () => {
     link.setAttribute("aria-current", "page");
     await expect.poll(() => chips(box)[0]?.getAttribute("aria-current")).toBe("page");
     link.replaceWith(...link.childNodes);
-    await expect.poll(() => chips(box)[0]?.localName).toBe("span");
+    await expect.poll(() => chips(box)[0]?.localName).toBe("button");
     (table.tBodies[0]?.rows[1] as HTMLTableRowElement).dataset["series"] = "7";
     await expect.poll(() => segments(box)[1]?.dataset["series"]).toBe("7");
     table.tBodies[0]?.rows[0]?.remove();

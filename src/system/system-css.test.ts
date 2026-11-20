@@ -618,8 +618,22 @@ describe("css/system.css share bar", () => {
         '<tr data-series="2"><th>plain</th><td><data value="1">1</data></td></tr>',
     );
     const chip = el.querySelector(".cp-share-legend a.cp-chip") as HTMLElement;
-    const plain = el.querySelector(".cp-share-legend span.cp-chip") as HTMLElement;
+    const plain = el.querySelector(".cp-share-legend button.cp-chip") as HTMLElement;
     expect(getComputedStyle(chip).textDecorationLine).toBe("none");
+    // A plain chip is a button drawn as the link chip is, with no button's box.
+    for (const p of [
+      "fontFamily",
+      "fontSize",
+      "fontWeight",
+      "lineHeight",
+      "letterSpacing",
+      "paddingBlockStart",
+      "paddingBlockEnd",
+      "borderTopStyle",
+      "borderBottomStyle",
+    ] as const) {
+      expect(getComputedStyle(plain)[p], p).toBe(getComputedStyle(chip)[p]);
+    }
     expect(chip.getBoundingClientRect().height).toBe(24);
     expect(plain.getBoundingClientRect().height).toBe(24);
     root.setAttribute("data-pointer", "coarse");
@@ -3809,9 +3823,16 @@ describe("css/system.css", () => {
   it.skipIf(!emulates)("borders chips in forced colours", async () => {
     theme("light");
     const chip = host("cp-chip");
-    expect(getComputedStyle(chip).borderTopWidth).toBe("0px");
+    const button = build(
+      '<button type="button" class="cp-chip">Withheld</button>',
+    ).firstElementChild;
+    for (const c of [chip, button] as Element[]) {
+      expect(getComputedStyle(c).borderTopWidth).toBe("0px");
+    }
     await media("forced-colors", "active");
-    expect(getComputedStyle(chip).borderTopWidth).toBe("1px");
+    for (const c of [chip, button] as Element[]) {
+      expect(getComputedStyle(c).borderTopWidth).toBe("1px");
+    }
   });
 
   it("fills a selected row and leaves the others", () => {

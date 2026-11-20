@@ -913,7 +913,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
   );
 
   it.each([...pageNames, ...frameNames, ...templateNames])(
-    "draws %s's tip toggles as focusable text, and each info glyph bare on its text's cap band",
+    "keeps %s's tip toggles in the keyboard's reach, each info glyph and compact track a button, the glyph bare on its text's cap band",
     async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/${page}.html`);
@@ -930,14 +930,24 @@ describe.each(browsers)("the gallery in %s", (name) => {
             kids.every((k) => glyphs.has(k.getAttribute("data-cp-icon") ?? "")) &&
             b.textContent.trim() === ""
           ) {
-            found.push(`an info glyph drawn as a button: ${name(b)}`);
+            found.push(`an icon button in place of an info glyph: ${name(b)}`);
           }
         }
         for (const t of document.querySelectorAll<HTMLElement>("[data-cp-tip-toggle]")) {
-          if (t.matches('button, [role="button"]')) {
-            found.push(`a tip toggle that is a button: ${name(t)}`);
-          } else if (t.closest('[aria-hidden="true"]') === null && t.tabIndex !== 0) {
+          if (t.closest('[aria-hidden="true"]') === null && t.tabIndex !== 0) {
             found.push(`a tip toggle the keyboard cannot reach: ${name(t)}`);
+          }
+        }
+        // A press toggles their tips, and HTML-AAM names a button by its
+        // content, so either is a plain button holding its own words.
+        for (const b of document.querySelectorAll<HTMLElement>(".cp-info, .cp-track-compact")) {
+          if (
+            !b.matches('button[type="button"]') ||
+            b.hasAttribute("role") ||
+            b.hasAttribute("aria-label") ||
+            b.textContent.trim() === ""
+          ) {
+            found.push(`a tip toggle that is not a button named by its words: ${name(b)}`);
           }
         }
         for (const g of document.querySelectorAll<HTMLElement>(".cp-info")) {
@@ -958,9 +968,6 @@ describe.each(browsers)("the gallery in %s", (name) => {
           const off = box.top + box.height / 2 - (band.top + band.height / 2);
           if (text.textContent.trim() === "" || Math.abs(off) > 0.5) {
             found.push(`an info glyph ${off.toFixed(2)}px off its text's cap band: ${name(g)}`);
-          }
-          if (g.matches("button, [role='button']") || g.tabIndex !== 0) {
-            found.push(`an info glyph that is not a focusable span: ${name(g)}`);
           }
           for (const state of ["rest", "focus"]) {
             if (state === "focus") {

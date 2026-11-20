@@ -183,6 +183,77 @@ describe("installTooltips", () => {
     expect(showing()).toBe(false);
   });
 
+  it("toggles a tip toggle's tip with Enter and Space, and leaves a plain control's at those keys", async () => {
+    installTooltips({ signal: life.signal });
+    const before = document.createElement("button");
+    document.body.append(before);
+    const b = control("People sharing the release right now", "About seeders");
+    b.dataset["cpTipToggle"] = "";
+    const plain = control("Refresh the list", "Refresh");
+    before.focus();
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(b);
+    expect(showing()).toBe(true);
+    // A mouse press leaves a tip focus showed, as on any control.
+    b.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "mouse" }),
+    );
+    expect(showing()).toBe(true);
+    await userEvent.keyboard("{Enter}");
+    expect(showing()).toBe(false);
+    expect(b.hasAttribute("aria-describedby")).toBe(false);
+    await userEvent.keyboard("{Enter}");
+    expect(showing()).toBe(true);
+    expect(b.getAttribute("aria-describedby")).toBe(tip().id);
+    await userEvent.keyboard(" ");
+    expect(showing()).toBe(false);
+    await userEvent.keyboard(" ");
+    expect(showing()).toBe(true);
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(plain);
+    expect(tip().textContent).toBe("Refresh the list");
+    await userEvent.keyboard("{Enter}");
+    expect(showing()).toBe(true);
+  });
+
+  it("shows a tip toggle's tip at a mouse press and keeps it as the mouse leaves, until a second press or a press elsewhere", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      installTooltips({ signal: life.signal, delay: 300 });
+      const b = control("People sharing the release right now", "About seeders");
+      b.dataset["cpTipToggle"] = "";
+      const mouse = (type: string, el: Element = b) => {
+        el.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, composed: true, pointerType: "mouse" }),
+        );
+      };
+      // A press before the rest's delay shows it at once.
+      mouse("pointerover");
+      mouse("pointerdown");
+      expect(showing()).toBe(true);
+      mouse("pointerleave");
+      vi.advanceTimersByTime(5000);
+      expect(showing()).toBe(true);
+      mouse("pointerover");
+      mouse("pointerdown");
+      expect(showing()).toBe(false);
+      // A press on a tip the rest showed keeps it past the mouse's leaving.
+      mouse("pointerleave");
+      mouse("pointerover");
+      vi.advanceTimersByTime(300);
+      expect(showing()).toBe(true);
+      mouse("pointerdown");
+      expect(showing()).toBe(true);
+      mouse("pointerleave");
+      vi.advanceTimersByTime(5000);
+      expect(showing()).toBe(true);
+      mouse("pointerdown", document.body);
+      expect(showing()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("toggles the tip of an aria-disabled control with a tap, since the tap runs nothing", () => {
     installTooltips({ signal: life.signal });
     const b = control("Refreshed 10 seconds ago", "Refresh now");
@@ -235,8 +306,8 @@ describe("installTooltips", () => {
 
   it("keeps a tapped tip through a tap on the tip itself, and hides it at a second tap on its control or a tap elsewhere", () => {
     installTooltips({ signal: life.signal });
-    const b = document.createElement("span");
-    b.tabIndex = 0;
+    const b = document.createElement("button");
+    b.type = "button";
     b.textContent = "Seeders";
     b.dataset["cpTip"] = "People sharing the release right now";
     b.dataset["cpTipToggle"] = "";

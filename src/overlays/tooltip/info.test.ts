@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 const WORDS = "People sharing the release right now";
-const GLYPH = `<span class="cp-info" tabindex="0" role="img" aria-label="About seeders" data-cp-tip="${WORDS}" data-cp-tip-toggle></span>`;
+const GLYPH = `<button type="button" class="cp-info" data-cp-tip="${WORDS}" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button>`;
 
 /** The centre of the cap band of `text`'s line: a probe one cap tall,
  *  standing on the baseline, spans it. */
@@ -106,6 +106,28 @@ describe("info glyph", () => {
     expect(chrome(glyph)).toEqual(BARE);
     touch(glyph);
     expect(tip.matches(":popover-open")).toBe(false);
+  });
+
+  it("is a button named by its own hidden words, which Tab reaches and whose tip describes it once", async () => {
+    installTooltips({ signal: life.signal });
+    const el = build(`<p><button type="button">Before</button> Seeders${GLYPH}</p>`);
+    const glyph = q(el, ".cp-info");
+    // HTML-AAM: a button's role is button and its name comes from its
+    // content, so it needs neither attribute.
+    expect([glyph.localName, glyph.getAttribute("type")]).toEqual(["button", "button"]);
+    expect(glyph.hasAttribute("role")).toBe(false);
+    expect(glyph.hasAttribute("aria-label")).toBe(false);
+    expect(glyph.textContent).toBe("About seeders");
+    q(el, "button").focus();
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(glyph);
+    const tip = q(document, ".cp-tooltip");
+    expect(tip.matches(":popover-open")).toBe(true);
+    expect(glyph.getAttribute("aria-describedby")).toBe(tip.id);
+    expect(tip.textContent).not.toContain("About seeders");
+    await userEvent.keyboard("{Enter}");
+    expect(tip.matches(":popover-open")).toBe(false);
+    expect(glyph.hasAttribute("aria-describedby")).toBe(false);
   });
 
   it("draws no ring when a mouse press focuses it", async () => {
