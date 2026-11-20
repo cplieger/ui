@@ -2369,6 +2369,19 @@ describe("checkSource, stylesheet imports", () => {
     ["a glob of a brace pair with no comma", A, 'import.meta.glob("./s/*.{css}");'],
     ["a glob of a range of other letters", A, 'import.meta.glob("./s/*.{x..z}ss");'],
     ["a glob of a range of digits", A, 'import.meta.glob("./s/*.{1..3}");'],
+    ["a glob of a one-character extension", A, 'import.meta.glob("./s/*.?");'],
+    [
+      "a glob in upper case matched by case",
+      A,
+      'import.meta.glob("./s/*.CSS", { caseSensitive: true });',
+    ],
+    [
+      "a glob in upper case with other options",
+      A,
+      'import.meta.glob("./s/*.CSS", { eager: true });',
+    ],
+    ["a glob with an unclosed brace", A, 'import.meta.glob("./s/*.{css");'],
+    ["a glob of 1024 scripts", A, `import.meta.glob("./s/${"{a,b}".repeat(10)}.ts");`],
   ];
   it.each(passed)("passes %s", (_, file, text) => {
     expect(checkSource(file, text, { stylesheet: "src/app.css" })).toEqual([]);
@@ -2464,6 +2477,21 @@ describe("checkSource, stylesheet imports", () => {
       "a glob matched in any case",
       'import.meta.glob("./s/*.CSS", { caseSensitive: false });',
       ["src/a.ts:1 imports the sheets matching ./s/*.CSS"],
+    ],
+    [
+      "a glob whose case option is unknown",
+      'import.meta.glob("./s/*.CSS", { caseSensitive: flag });',
+      ["src/a.ts:1 imports the sheets matching ./s/*.CSS"],
+    ],
+    [
+      "a template whose hole holds a constant extension",
+      'const e = "css"; await import(`./a.${e}`);',
+      ["src/a.ts:1 imports the sheet ./a.css"],
+    ],
+    [
+      "a glob of more than 1024 alternatives, unread",
+      `import.meta.glob("./s/${"{a,b}".repeat(11)}.ts");`,
+      [`src/a.ts:1 imports the sheets matching ./s/${"{a,b}".repeat(11)}.ts`],
     ],
     [
       "a glob of a range",
