@@ -756,6 +756,14 @@ const statePass = (state: State): Pass => ({
     if (unnamed.length > 0) {
       report.fail(`an unavailable control with no role, ${label(state)}`, unnamed);
     }
+    const grouped = await markerless(tab);
+    if (grouped.length > 0) {
+      report.fail(`a list WebKit reads as a group, ${label(state)}`, grouped);
+    }
+    const spelled = await readInitials(tab);
+    if (spelled.length > 0) {
+      report.fail(`initials read out beside the name they stand for, ${label(state)}`, spelled);
+    }
     await tab.close();
   },
 });
@@ -820,6 +828,51 @@ async function roleless(tab: Page): Promise<string[]> {
           !el.matches(
             "a[href], area[href], button, input, select, textarea, fieldset, option, optgroup, summary",
           ),
+      )
+      .map((el) => (el.id === "" ? el.outerHTML.slice(0, 80) : `#${el.id}`)),
+  );
+}
+
+/** Each `ul` or `ol` with no role, outside a `nav`, none of whose shown
+ *  items draws a marker or `::before` text. WebKit then exposes the list as
+ *  a group, so VoiceOver says no list and no count
+ *  (https://scottohara.me/blog/2019/01/12/lists-and-safari.html). */
+async function markerless(tab: Page): Promise<string[]> {
+  return tab.evaluate(() =>
+    [...document.querySelectorAll("ul:not([role]), ol:not([role])")]
+      .filter((list) => {
+        const shown = [...list.children].filter(
+          (item) => item instanceof HTMLLIElement && item.getClientRects().length > 0,
+        );
+        return (
+          list.closest("nav") === null &&
+          shown.length > 0 &&
+          shown.every((item) => {
+            const look = getComputedStyle(item);
+            const before = getComputedStyle(item, "::before").content;
+            return (
+              (look.listStyleType === "none" || look.display !== "list-item") &&
+              ["none", "normal", '""'].includes(before)
+            );
+          })
+        );
+      })
+      .map((list) => (list.id === "" ? list.outerHTML.slice(0, 80) : `#${list.id}`)),
+  );
+}
+
+/** Each `.cp-avatar` a screen reader reads as its letters: one neither
+ *  hidden nor an image named by the person, outside any control whose
+ *  `aria-label` replaces its text (a list's label does not). Beside the
+ *  name, "C P Christophe" says the name twice. */
+async function readInitials(tab: Page): Promise<string[]> {
+  return tab.evaluate(() =>
+    [...document.querySelectorAll(".cp-avatar")]
+      .filter(
+        (el) =>
+          el.closest(
+            '[aria-hidden="true"], :is(a[href], button, [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="tab"]):is([aria-label], [aria-labelledby])',
+          ) === null && !(el.getAttribute("role") === "img" && el.hasAttribute("aria-label")),
       )
       .map((el) => (el.id === "" ? el.outerHTML.slice(0, 80) : `#${el.id}`)),
   );
@@ -1280,6 +1333,38 @@ export function selfTest(browser: () => Browser): void {
         '<span id="e" aria-disabled="true">Off</span></main></html>',
     );
     expect(await roleless(tab)).toEqual(["#a", "#e"]);
+    await tab.close();
+  });
+
+  it("finds a list WebKit reads as a group, and no other", { timeout: 60_000 }, async () => {
+    const tab = await browser().newPage();
+    await tab.setContent(
+      `${PAGE}<ul id="a" style="list-style: none"><li>A</li></ul>` +
+        '<ul id="b"><li>B</li></ul>' +
+        '<ul id="c" role="list" style="list-style: none"><li>C</li></ul>' +
+        '<nav aria-label="N"><ul id="d" style="list-style: none"><li>D</li></ul></nav>' +
+        '<ol id="e"><li style="display: flex">E</li></ol>' +
+        '<ul id="f" role="listbox"><li role="option" style="list-style: none">F</li></ul>' +
+        '<ul id="g" style="list-style: none"></ul>' +
+        '<style>#h > li::before { content: "\\200B"; position: absolute; }</style>' +
+        '<ul id="h" style="list-style: none"><li>H</li></ul>' +
+        '<ul id="i" style="list-style: none"><li>I</li><li style="display: list-item; list-style: disc">I</li></ul></main></html>',
+    );
+    expect(await markerless(tab)).toEqual(["#a", "#e"]);
+    await tab.close();
+  });
+
+  it("finds initials read beside their name, and no others", { timeout: 60_000 }, async () => {
+    const tab = await browser().newPage();
+    await tab.setContent(
+      `${PAGE}<a href="#p"><span class="cp-avatar" id="a">CP</span>Christophe</a>` +
+        '<a href="#p"><span class="cp-avatar" id="b" aria-hidden="true">CP</span>Christophe</a>' +
+        '<span class="cp-avatar" id="c" role="img" aria-label="Christophe">CP</span>' +
+        '<span class="cp-avatar" id="d" role="img">CP</span>' +
+        '<button type="button" aria-label="Account"><span class="cp-avatar" id="e">CP</span></button>' +
+        '<ul aria-label="People"><li><a href="#p"><span class="cp-avatar" id="f">AM</span>Amélie</a></li></ul></main></html>',
+    );
+    expect(await readInitials(tab)).toEqual(["#a", "#d", "#f"]);
     await tab.close();
   });
 

@@ -89,9 +89,9 @@
       <div class="card" data-new>
         <h2>People</h2>
         <ul class="cp-list">
-          <li><a class="cp-list-row" href="#lists" aria-current="true"><span class="cp-avatar" data-harmony="1">CP</span><span class="cp-cell-stack"><span>Christophe</span><small>Owner, signed in now</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
-          <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" data-harmony="2">AM</span><span class="cp-cell-stack"><span>Amélie</span><small>Member, last seen <time data-ago="7200"></time></small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
-          <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" data-harmony="3">JN</span><span class="cp-cell-stack"><span>Jonas</span><small>Invited, not joined yet</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
+          <li><a class="cp-list-row" href="#lists" aria-current="true"><span class="cp-avatar" aria-hidden="true" data-harmony="1">CP</span><span class="cp-cell-stack"><span>Christophe</span><small>Owner, signed in now</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
+          <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" aria-hidden="true" data-harmony="2">AM</span><span class="cp-cell-stack"><span>Amélie</span><small>Member, last seen <time data-ago="7200"></time></small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
+          <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" aria-hidden="true" data-harmony="3">JN</span><span class="cp-cell-stack"><span>Jonas</span><small>Invited, not joined yet</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
         </ul>
         <footer>Initials on a harmony colour, chosen by the name so each person keeps theirs. The whole row is the link.</footer>
       </div>
@@ -113,7 +113,7 @@
       </div>
       <div class="card" data-new>
         <h2>Language order</h2>
-        <ol class="cp-list cp-reorder" data-reorder aria-label="Audio languages, first is preferred">
+        <ol class="cp-list cp-reorder" data-reorder role="list" aria-label="Audio languages, first is preferred">
           <li data-name="Japanese"><div class="cp-list-row"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">1</span><span class="cp-cell-stack"><span>Japanese</span><small>Original audio</small></span><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move Japanese up" data-cp-tip="Move Japanese up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move Japanese down" data-cp-tip="Move Japanese down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div></li>
           <li data-name="English"><div class="cp-list-row"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">2</span><span class="cp-cell-stack"><span>English</span><small>Dub</small></span><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move English up" data-cp-tip="Move English up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move English down" data-cp-tip="Move English down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div></li>
           <li data-name="French"><div class="cp-list-row"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">3</span><span class="cp-cell-stack"><span>French</span><small>Dub</small></span><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move French up" data-cp-tip="Move French up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move French down" data-cp-tip="Move French down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div></li>
@@ -122,7 +122,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>Ordered cards</h2>
-        <ol class="cp-stack cp-reorder" data-reorder aria-label="Subtitle providers, first is asked first">
+        <ol class="cp-stack cp-reorder" data-reorder role="list" aria-label="Subtitle providers, first is asked first">
           <li data-name="OpenSubtitles">
             <section class="cp-panel cp-stack" aria-labelledby="pv-opensubtitles-h">
               <div class="cp-toolbar"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">1</span><h3 id="pv-opensubtitles-h">OpenSubtitles</h3><input class="cp-switch" type="checkbox" role="switch" aria-label="Use OpenSubtitles" checked><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move OpenSubtitles up" data-cp-tip="Move OpenSubtitles up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move OpenSubtitles down" data-cp-tip="Move OpenSubtitles down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div>
