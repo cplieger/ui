@@ -420,18 +420,18 @@ export function drawMethods<C extends SecurityClient>(
 
   /** Closes `d` and shows `answer` in the section, unless `kept` holds it
    *  in the dialog; true when the write succeeded. */
-  function ended(
+  async function ended(
     d: FormDialog,
     answer: StepUpAnswer<unknown>,
     kept: (r: Refusal) => boolean,
-  ): boolean | undefined {
+  ): Promise<boolean | undefined> {
     if (answer.kind === "cancelled") {
       return undefined;
     }
     if (answer.kind === "done" && !answer.result.ok && kept(answer.result)) {
       return undefined;
     }
-    d.close();
+    await d.close();
     return ctx.settle(answer, notices);
   }
 
@@ -548,11 +548,11 @@ export function drawMethods<C extends SecurityClient>(
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
-        .then((got) => {
+        .then(async (got) => {
           if (got === undefined) {
             return;
           }
-          const ok = ended(d, got.answer, (r) => {
+          const ok = await ended(d, got.answer, (r) => {
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
                 if (current !== undefined) {
@@ -636,11 +636,11 @@ export function drawMethods<C extends SecurityClient>(
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
-        .then((got) => {
+        .then(async (got) => {
           if (got === undefined) {
             return;
           }
-          const ok = ended(d, got.answer, (r) => {
+          const ok = await ended(d, got.answer, (r) => {
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
                 showError(current.input, w["password.wrong"]);
