@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 
 import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
 
 useSystemSheet();
+
+afterEach(async () => {
+  await page.viewport(1280, 720);
+});
 
 const FORM =
   '<form method="dialog"><header><h3 id="t">Filters</h3></header><div class="cp-dialog-body"><p>Verdict</p></div></form>';
@@ -19,6 +24,30 @@ function inPlace(
     `<div style="inline-size: ${String(width)}px"><h2>Dialog</h2><dialog class="cp-dialog"${attr} aria-labelledby="t" open>${FORM}</dialog><p id="after">After</p></div>`,
   );
   return { host, dialog: q(host, "dialog") as HTMLDialogElement, before: q(host, "h2") };
+}
+
+function corners(dialog: HTMLDialogElement): string[] {
+  const cs = getComputedStyle(dialog);
+  return [
+    cs.borderTopLeftRadius,
+    cs.borderTopRightRadius,
+    cs.borderBottomRightRadius,
+    cs.borderBottomLeftRadius,
+  ];
+}
+
+/** The overlay radius token as a computed length, read off a probe beside `dialog`. */
+function overlayRadius(dialog: HTMLDialogElement): string {
+  const probe = document.createElement("div");
+  probe.style.setProperty("border-top-left-radius", "var(--cp-radius-overlay)");
+  dialog.after(probe);
+  try {
+    const radius = getComputedStyle(probe).borderTopLeftRadius;
+    expect(parseFloat(radius)).toBeGreaterThan(0);
+    return radius;
+  } finally {
+    probe.remove();
+  }
 }
 
 const WIDTHS: [Variant, number][] = [
@@ -61,9 +90,16 @@ describe.each(WIDTHS)("a %s drawn in place", (variant, width) => {
       cs.borderLeftStyle,
     ];
     expect(sides).toEqual(["solid", "solid", "solid", "solid"]);
-    expect(parseFloat(cs.borderTopLeftRadius)).toBeGreaterThan(0);
+    expect(corners(dialog)).toEqual(Array(4).fill(overlayRadius(dialog)));
     expect(cs.boxShadow).not.toBe("none");
     expect(cs.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("keeps every corner rounded on a phone", async () => {
+    await page.viewport(390, 800);
+    const { dialog } = inPlace(variant, 360);
+    expect(dialog.getBoundingClientRect().width).toBe(360);
+    expect(corners(dialog)).toEqual(Array(4).fill(overlayRadius(dialog)));
   });
 
   it("takes its content's height, its body under its header", () => {

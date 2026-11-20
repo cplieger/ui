@@ -2311,6 +2311,10 @@ describe("checkSource, stylesheet imports", () => {
     ["a concat call in a concatenation", 'await import("./a/" + "b".concat(n) + ".css");'],
     ["a concat call on a name", 'await import(base.concat(".css"));'],
     ["an optional concat call", 'await import("./a".concat?.(".css"));'],
+    ["a name holding a concatenation", 'const x = "./a" + ".css"; await import(x);'],
+    ["a name holding a concat call", 'const x = "./a".concat(".css"); await import(x);'],
+    ["a member holding a concatenation", 'const o = { s: "./a" + ".css" }; await import(o.s);'],
+    ["a concatenation with a constant extension", 'const e = ".css"; await import("./a" + e);'],
   ];
   it.each(imported)("reports %s", (_, text) => {
     expect(
@@ -2358,6 +2362,13 @@ describe("checkSource, stylesheet imports", () => {
     ["a sheet passed to a call in the argument", A, 'await import(f("./a.css"));'],
     ["a concat call whose tail is a script", A, 'await import("./pages/".concat(n, ".js"));'],
     ["a concat call ending in a name", A, 'await import("./a/".concat(n));'],
+    ["a name holding a concatenation of a script", A, 'const x = "./a" + ".js"; await import(x);'],
+    ["a glob of an extglob, read as text", A, 'import.meta.glob("./s/*.@(css|ts)");'],
+    ["a glob of a group of scripts", A, 'import.meta.glob("./s/*.(ts|js)");'],
+    ["a glob with an unclosed group", A, 'import.meta.glob("./s/*.(css");'],
+    ["a glob of a brace pair with no comma", A, 'import.meta.glob("./s/*.{css}");'],
+    ["a glob of a range of other letters", A, 'import.meta.glob("./s/*.{x..z}ss");'],
+    ["a glob of a range of digits", A, 'import.meta.glob("./s/*.{1..3}");'],
   ];
   it.each(passed)("passes %s", (_, file, text) => {
     expect(checkSource(file, text, { stylesheet: "src/app.css" })).toEqual([]);
@@ -2413,6 +2424,56 @@ describe("checkSource, stylesheet imports", () => {
       "a glob whose extension has a ? wildcard",
       'import.meta.glob("./s/*.?ss");',
       ["src/a.ts:1 imports the sheets matching ./s/*.?ss"],
+    ],
+    [
+      "a glob whose extension has a class",
+      'import.meta.glob("./s/a.c[s]s");',
+      ["src/a.ts:1 imports the sheets matching ./s/a.c[s]s"],
+    ],
+    [
+      "a glob whose extension has a class escape",
+      'import.meta.glob("./s/a.c\\\\Ss");',
+      ["src/a.ts:1 imports the sheets matching ./s/a.c\\Ss"],
+    ],
+    [
+      "a glob whose extension has a hex escape",
+      'import.meta.glob("./s/a.\\\\x63ss");',
+      ["src/a.ts:1 imports the sheets matching ./s/a.\\x63ss"],
+    ],
+    [
+      "a glob whose dot is in a class",
+      'import.meta.glob("./s/a[.]css");',
+      ["src/a.ts:1 imports the sheets matching ./s/a[.]css"],
+    ],
+    [
+      "a glob with a group",
+      'import.meta.glob("./s/*.(sc|c)ss");',
+      ["src/a.ts:1 imports the sheets matching ./s/*.(sc|c)ss"],
+    ],
+    [
+      "a glob with an alternative after a pipe",
+      'import.meta.glob("./s/*.ts|s/*.css");',
+      ["src/a.ts:1 imports the sheets matching ./s/*.ts|s/*.css"],
+    ],
+    [
+      "a glob with a quoted extension",
+      "import.meta.glob('./s/*.\"css\"');",
+      ['src/a.ts:1 imports the sheets matching ./s/*."css"'],
+    ],
+    [
+      "a glob matched in any case",
+      'import.meta.glob("./s/*.CSS", { caseSensitive: false });',
+      ["src/a.ts:1 imports the sheets matching ./s/*.CSS"],
+    ],
+    [
+      "a glob of a range",
+      'import.meta.glob("./s/*.{c..s}ss");',
+      ["src/a.ts:1 imports the sheets matching ./s/*.{c..s}ss"],
+    ],
+    [
+      "a glob of a range written high to low",
+      'import.meta.glob("./s/*.{s..c}ss");',
+      ["src/a.ts:1 imports the sheets matching ./s/*.{s..c}ss"],
     ],
     [
       "a glob on a later line",
