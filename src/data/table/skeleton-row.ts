@@ -6,13 +6,15 @@
 
 import { bone, shownLines } from "../../feedback/skeleton/bone.js";
 
-interface Shape {
-  readonly kind: "cover" | "title" | "stack" | "bar";
-  /** The stack's shown lines, so its bars keep the loaded cell's height. */
-  readonly lines: number;
-}
+type Shape =
+  | { readonly kind: "bar" }
+  | {
+      readonly kind: "cover" | "title" | "stack";
+      /** The stack's shown lines, so its bars keep the loaded cell's height. */
+      readonly lines: number;
+    };
 
-const BAR: Shape = { kind: "bar", lines: 0 };
+const BAR: Shape = { kind: "bar" };
 
 function shapeOf(cell: Element | undefined): Shape {
   const title = cell?.querySelector(":scope > .cp-title-cell");

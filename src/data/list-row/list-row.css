@@ -196,12 +196,47 @@
   color: var(--cp-tone-11);
 }
 
+/* Registered, so 1lh resolves in a stack line's font rather than in the
+ * font of the chip or glyph inside it that reads it. */
+@property --cp-stack-line {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
 /* Each line of a stack a loading row stands for is at least the stack's
  * line tall, whatever its font, so a row's height follows its line count
  * and a loading row knows it before the data. Two lines and a tile set
  * their own lines below. */
 :where(.cp-list-row, .cp-title-cell, .cp-table :is(td, th)) > .cp-cell-stack {
   grid-auto-rows: minmax(1lh, auto);
+
+  /* A line's chip, badge or glyph is taller than its text, so its margin
+   * box fits its line, its own height from its own rule: a line holding one
+   * stays a line tall, in text or in a flex line that wraps. Engines round
+   * a margin to their layout unit, so a box exactly a line tall can come
+   * out a fraction taller; a quarter pixel short each side cannot. */
+  & > * {
+    --cp-stack-line: 1lh;
+  }
+
+  & > * > :is(.cp-chip, .cp-badge, .cp-icon) {
+    vertical-align: top;
+  }
+
+  & > * > .cp-chip {
+    margin-block: calc((var(--cp-stack-line) - 1.375rem) / 2 - 0.25px);
+  }
+
+  & > * > .cp-badge {
+    margin-block: calc((var(--cp-stack-line) - 1.25rem) / 2 - 0.25px);
+  }
+
+  & > * > .cp-icon {
+    margin-block: calc(
+      (var(--cp-stack-line) - var(--cp-icon-size, var(--cp-icon-ui))) / 2 - 0.25px
+    );
+  }
 }
 
 .cp-cell-stack > .cp-skeleton {
@@ -269,6 +304,15 @@
     display: inline-block;
     margin-inline-end: var(--cp-space-1);
     vertical-align: middle;
+  }
+
+  /* The trim, not a margin, keeps a trimmed line's marks inside it. */
+  & > :where(.cp-chip, .cp-badge, .cp-icon) {
+    margin-block: 0;
+  }
+
+  & > :where(.cp-chip, .cp-badge) {
+    vertical-align: baseline;
   }
 
   /* The line under a title link is one space down, so a base link's

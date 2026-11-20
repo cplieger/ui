@@ -173,6 +173,33 @@ describe("markKept", () => {
     expect(getComputedStyle(second).color).toBe(muted());
   });
 
+  it("sets a table row's first cell with no stack over its kept line, and back with null", () => {
+    const row = document.createElement("tr");
+    const first = document.createElement("td");
+    const name = document.createElement("a");
+    name.href = "#t";
+    name.textContent = "Frieren";
+    first.append(name, " 2023");
+    row.append(first);
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    table.createTBody().append(row);
+    document.body.append(table);
+    const before = [...first.childNodes];
+    markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
+    const stack = first.querySelector(":scope > .cp-cell-stack");
+    expect(first.children).toHaveLength(1);
+    expect(stack?.children).toHaveLength(2);
+    expect(stack?.firstElementChild?.childNodes).toHaveLength(before.length);
+    expect(before.every((n, i) => stack?.firstElementChild?.childNodes[i] === n)).toBe(true);
+    expect(stack?.lastElementChild?.matches("small.cp-kept")).toBe(true);
+    markKept(row, { from: today(4, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
+    expect(first.querySelectorAll(".cp-kept")).toHaveLength(1);
+    markKept(row, null);
+    expect(first.childNodes).toHaveLength(before.length);
+    expect(before.every((n, i) => first.childNodes[i] === n)).toBe(true);
+  });
+
   it("puts a table title's meta line aside for the kept line, and back with null", () => {
     const { row } = libraryRow();
     const meta = row.querySelector(".cp-meta") as HTMLElement;
@@ -331,6 +358,29 @@ describe("skeletonListRow", () => {
       ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
       expect(heights(ul)).toEqual(before.rows);
       expect(ul.getBoundingClientRect().height).toBe(before.block);
+    },
+  );
+
+  // A line's chip is taller than the line's text, and three lines take no
+  // trim.
+  const chipped =
+    '<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi</a>' +
+    '<span class="cp-meta">Sonarr <span class="cp-chip">Best</span></span><small>Checked 4 minutes ago</small></span>' +
+    '<span data-part="end"><time>3h</time></span></div></li>';
+  it.each(
+    [1440, 390].flatMap((width) =>
+      (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+    ),
+  )(
+    "keeps a row of three lines, one holding a chip, one height loading at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = listOf("", chipped.repeat(2));
+      const before = heights(ul);
+      const bones = skeletonListRow(ul);
+      ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
+      expect(heights(ul)).toEqual(before);
     },
   );
 
