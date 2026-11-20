@@ -9,6 +9,7 @@ import { enhanceRankedBars } from "../data/ranked-bars/ranked-bars.js";
 import { renderSparkline } from "../data/sparkline/sparkline.js";
 import { enhanceRange } from "../forms/range/range.js";
 import { toast } from "../feedback/toast/toast.js";
+import { ask } from "../overlays/ask/ask.js";
 
 const root = document.documentElement;
 let sheet: HTMLLinkElement;
@@ -4574,6 +4575,82 @@ describe("css/system.css overlays", () => {
     expect(getComputedStyle(root).overflow).toBe("hidden");
     d.close();
     expect(getComputedStyle(root).overflow).not.toBe("hidden");
+  });
+
+  // 320x256 is a 1280x1024 window at 400% zoom (WCAG 1.4.10 Reflow).
+  it("keeps a question's footer whole in the dialog and the window at 400% zoom, its body scrolling", async () => {
+    theme("light");
+    await page.viewport(320, 256);
+    const life = new AbortController();
+    onTestFinished(() => {
+      life.abort();
+    });
+    void ask("Revoking it signs out every machine that deploys with it. ".repeat(6), {
+      title: "Revoke the deploy key?",
+      confirmLabel: "Revoke",
+      cancelLabel: "Keep it",
+      tone: "danger",
+      signal: life.signal,
+    });
+    const d = document.querySelector<HTMLDialogElement>("dialog.cp-dialog[open]");
+    expect(d).not.toBeNull();
+    await Promise.allSettled((d as HTMLDialogElement).getAnimations().map((a) => a.finished));
+    const box = (d as HTMLDialogElement).getBoundingClientRect();
+    const body = (d as HTMLDialogElement).querySelector(".cp-dialog-body") as HTMLElement;
+    const buttons = [...(d as HTMLDialogElement).querySelectorAll("footer button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Keep it", "Revoke"]);
+    for (const b of buttons) {
+      const r = b.getBoundingClientRect();
+      expect(r.height).toBeGreaterThanOrEqual(24);
+      expect(r.top).toBeGreaterThanOrEqual(box.top);
+      expect(r.bottom).toBeLessThanOrEqual(Math.min(box.bottom, innerHeight) + 0.5);
+    }
+    // Focus on a button below the box would scroll the box itself, cutting the body's top.
+    const foot = (
+      (d as HTMLDialogElement).querySelector("footer") as Element
+    ).getBoundingClientRect();
+    const inner = body.getBoundingClientRect();
+    expect(inner.top).toBeGreaterThanOrEqual(box.top);
+    expect(foot.top).toBeGreaterThanOrEqual(inner.bottom - 0.5);
+    expect(foot.bottom).toBeLessThanOrEqual(Math.min(box.bottom, innerHeight) + 0.5);
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  });
+
+  it("brings the field Tab reaches at a dialog body's fold into view with its ring", async () => {
+    theme("light");
+    await page.viewport(320, 256);
+    const d = document.createElement("dialog");
+    d.className = "cp-dialog";
+    d.style.transition = "none";
+    const fields = ["Subject", "Project", "Label", "Owner", "Due", "Notes"]
+      .map(
+        (name, i) =>
+          `<div class="cp-field"><label class="cp-label" for="t-f${String(i)}">${name}</label><input class="cp-input" id="t-f${String(i)}"></div>`,
+      )
+      .join("");
+    d.innerHTML =
+      `<form method="dialog"><header><h2>New message</h2></header><div class="cp-dialog-body">${fields}</div>` +
+      '<footer><button class="cp-button" type="submit">Send</button></footer></form>';
+    hosts.push(d as unknown as HTMLElement);
+    document.body.append(d);
+    d.showModal();
+    const body = d.querySelector(".cp-dialog-body") as HTMLElement;
+    const next = d.querySelector("#t-f3") as HTMLInputElement;
+    (d.querySelector("#t-f2") as HTMLInputElement).focus({ preventScroll: true });
+    // Its box 1px inside the fold and its ring past it: an engine scrolls only to
+    // bring a box into the scrollport, less its scroll padding.
+    body.scrollTop += next.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 1;
+    await userEvent.tab();
+    expect(document.activeElement).toBe(next);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    expect(body.scrollTop).toBeGreaterThan(0);
+    const s = getComputedStyle(next);
+    const ring = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+    expect(ring).toBe(4);
+    const view = body.getBoundingClientRect();
+    const r = next.getBoundingClientRect();
+    expect(r.top - ring).toBeGreaterThanOrEqual(view.top - 0.5);
+    expect(r.bottom + ring).toBeLessThanOrEqual(view.bottom + 0.5);
   });
 });
 

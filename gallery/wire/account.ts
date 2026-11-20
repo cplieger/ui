@@ -1481,7 +1481,7 @@ function logPage(
       (q.after === undefined || e.seq > q.after) &&
       (q.before === undefined || e.seq < q.before),
   );
-  const ordered = q.oldestFirst === true ? match : [...match].reverse();
+  const ordered = q.oldestFirst === true ? match : match.toReversed();
   const count = (c: string): number => log.filter((e) => e.class === c).length;
   return {
     ok: true,
