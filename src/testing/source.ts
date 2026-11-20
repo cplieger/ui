@@ -1191,7 +1191,8 @@ function analyse(lexed: Lexed): Unit {
   const fn = (open: number): void => {
     const close = end(u, open);
     const body = close === open ? undefined : bodyOf(close);
-    if (body === undefined) {
+    // `class K extends f(c) {`: the group is a heritage call, its `{` the class body.
+    if (body === undefined || ("block" in body && u.classes.has(body.block))) {
       return;
     }
     if ("arrow" in body) {
@@ -2193,9 +2194,6 @@ function placed(
   refusedAt: (variant: string) => number | undefined,
 ): number {
   const breaks = [...text.matchAll(SWC_LINE_END)];
-  if (line > breaks.length + 1) {
-    return line;
-  }
   const prior = breaks[line - 2];
   const start = prior === undefined ? 0 : prior.index + prior[0].length;
   const stop = breaks[line - 1]?.index ?? text.length;
@@ -2709,13 +2707,14 @@ function spelling(u: Unit, range: Range): string | undefined {
   for (let k = from; k < to; k = skip(u, k)) {
     last = k;
   }
+  const callee = isPunct(t[last - 1], "?.") ? last - 2 : last - 1;
   if (
-    last - 2 > from &&
+    callee - 1 > from &&
     isPunct(t[last], "(") &&
-    isWord(t[last - 1], "concat") &&
-    isDot(t[last - 2])
+    isWord(t[callee], "concat") &&
+    isDot(t[callee - 1])
   ) {
-    const receiver = spelling(u, { from, to: last - 2 }) ?? "${…}";
+    const receiver = spelling(u, { from, to: callee - 1 }) ?? "${…}";
     return (
       receiver +
       list(u, last)

@@ -69,7 +69,11 @@ function face(button: HTMLElement, icon: string, text: string): HTMLElement {
     const copy = document.createElement("span");
     copy.className = shown.className;
     for (const name of shown.style) {
-      copy.style.setProperty(name, shown.style.getPropertyValue(name));
+      copy.style.setProperty(
+        name,
+        shown.style.getPropertyValue(name),
+        shown.style.getPropertyPriority(name),
+      );
     }
     f.append(copy);
   }

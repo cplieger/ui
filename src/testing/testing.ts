@@ -507,7 +507,7 @@ export function checkSource(
           : [{ rule: "css", where, detail: `imports the sheet ${hit.value}` }];
       case "glob":
         return braces(hit.value).some(
-          (p) => isSheetFile(p) && !isUiFile(p, SYSTEM_FILE) && !isEntry(path, p, o.stylesheet),
+          (p) => mayBeSheets(p) && !isUiFile(p, SYSTEM_FILE) && !isEntry(path, p, o.stylesheet),
         )
           ? [{ rule: "css", where, detail: `imports the sheets matching ${hit.value}` }]
           : [];
@@ -571,6 +571,15 @@ function isSheet(spec: string): boolean {
 }
 
 const isSheetFile = (file: string): boolean => SHEET_FILE.test(file) || isUiFile(file, /^css\//);
+
+/** Whether a brace-free `glob` can match a sheet's file: it names one, or
+ *  its last segment's extension (the text after its last `.`, the whole
+ *  segment with no `.`) holds a wildcard, a class, an extglob or an escape.
+ *  https://github.com/micromatch/picomatch#globbing-features */
+function mayBeSheets(glob: string): boolean {
+  const name = glob.slice(glob.lastIndexOf("/") + 1);
+  return isSheetFile(glob) || /[*?[(\\]/.test(name.slice(name.lastIndexOf(".") + 1));
+}
 
 /** Each pattern `glob`'s brace alternatives expand to, nested ones too; a
  *  brace pair holding no top-level comma is literal text.
