@@ -16,6 +16,7 @@
       </div>
       <div class="card" data-new>
         <h2>The same, headings from h4</h2>
+        <h3>An answer under its own heading</h3>
         <div class="cp-prose" data-markdown="prose" data-level="4"></div>
         <footer>With <code>headingLevel: 4</code> the same text fits under a page's <code>h3</code>; its <code>###</code> reaches <code>h6</code>, which keeps a size and weight of its own.</footer>
       </div>
@@ -77,7 +78,7 @@
   <section class="g-section" id="live">
     <h2>Live</h2>
     <div class="g-grid">
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Paste agent text</h2>
         <div class="cp-stack">
           <div class="cp-field"><label class="cp-label" for="md-live">Markdown</label><textarea class="cp-input" id="md-live" rows="8" data-markdown-live="md-live-out"></textarea></div>
@@ -91,12 +92,12 @@
   <section class="g-section" id="safety">
     <h2>Safety</h2>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>A refused link</h2>
         <div class="cp-prose" data-markdown="safety-refused"></div>
         <footer>A <code>javascript:</code> destination gets no <code>href</code>, so its words read as body text and do nothing.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>A withheld link</h2>
         <div class="cp-prose" data-markdown="safety-withheld"></div>
         <footer>An address that could carry data out, here a long encoded query, renders without <code>href</code> and shows where it leads, so a person can read it and copy it on purpose.</footer>

@@ -1,6 +1,6 @@
 # Design language
 
-This page covers the foundations of the design language that `@cplieger/ui/css/system` implements, for type, layout, touch, shape and motion. [Colour](design-colour.md) covers its colours and [Components](design-components.md) its classes. [Design patterns](design-patterns.md) covers loading, forms, tables, lists, tabs, dialogs, notifications, messages, first run, navigation and language, [Settings](design-settings.md) the settings page, and [Account and sign-in](design-account.md) the screens around accounts. Read this page and the patterns before you build a screen with the stylesheet. [Principles](principles.md) covers how the parts are built.
+This page covers the foundations of the design language that `@cplieger/ui/css/system` implements, for type, layout, touch, shape and motion. [Colour](design-colour.md) covers its colours and [Components](design-components.md) its classes. [Design patterns](design-patterns.md) covers loading, forms, tables, lists, tabs, dialogs, notifications, messages, first run, navigation and language, [Settings](design-settings.md) the settings page, and [Account and sign-in](design-account.md) the screens around accounts. Read this page and the patterns before you build a screen with the stylesheet. [Principles](principles.md) covers how the parts are built, and [Accessibility](accessibility.md) the bar every part is built and reviewed against.
 
 The language is for screens someone works in, such as libraries, queues, settings and logs, so the layout, the navigation and the controls stay the ones people already know.
 
@@ -123,6 +123,7 @@ Motion shows what changed.
 | `--cp-dur-medium` | 240ms | a toast entering |
 | `--cp-dur-long` | 360ms | a view transition between screens |
 | `--cp-dur-exit` | 120ms | anything leaving |
+| `--cp-dur-grace` | 300ms | the wait before something the pointer left closes, such as a tip, kept under reduced motion |
 | `--cp-dur-spring` | 520ms | a spring, such as a switch's thumb, a checkbox's turn or a radio's dot |
 
 - Entrances ease out (`--cp-ease-out`), exits ease in (`--cp-ease-in`) and are shorter, and moves between two places use `--cp-ease-move`.
@@ -132,6 +133,7 @@ Motion shows what changed.
 - A `.cp-dialog` fades in and settles from 96% on `--cp-ease-spring` over `--cp-dur-medium`, rising from the bottom edge in the compact tier, and fades out over `--cp-dur-short`. A docked detail slides in from the inline end over `--cp-dur-medium`. A sheet slides in from the inline end over 300ms and out over 280ms. A popover grows out of its button in 180ms and shrinks back in 140ms. A row the person adds to a list, such as a rule or a pair of fields, fades in and settles 4px over 200ms. The items of a list the person reorders slide aside over `--cp-dur-medium` on `--cp-ease-move`, and the one a drag lifted follows the pointer.
 - A route change cross-fades through `@cplieger/ui/view-transition`. Inside `.cp`, the stylesheet gives it `--cp-dur-long`. A theme change from a theme toggle grows the new look in a circle from the button over 480ms instead, through `viewTransition(fn, { from })`, and cross-fades under reduced motion.
 - Under `prefers-reduced-motion: reduce`, presses do not scale, a flashing chip keeps its colour and does not grow, the skeleton, `spinner-arc` and an empty state's floating glyph stand still, a `.cp-loader` pulses twice instead of turning, then rests, a `.cp-progress` fill jumps to each step and its check only fades in, medium, long and spring durations drop to `--cp-dur-short`, both springs ease out, a dialog, a docked detail or an added row only fades, and reordered items move at once. A loop that runs longer than 5 seconds has a pause control.
+- A busy indicator stops moving within 5 seconds and rests on the frame it started from, while `aria-busy` and its words keep saying the work runs: `spinner-arc` turns six times in 4.8 seconds (`--cp-spin`), and a skeleton fades out and back once, in 3.2 seconds.
 - A pulsing or beating mark is for something that is live right now, such as a running check. A static state stays still.
 
 ## Components

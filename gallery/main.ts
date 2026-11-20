@@ -15,6 +15,7 @@ import { createIcons } from "@cplieger/ui/icons";
 import { enhanceRange } from "@cplieger/ui/range";
 import { enhanceSearch } from "@cplieger/ui/search";
 import { enhancePairs } from "@cplieger/ui/pairs";
+import { installRowActions } from "@cplieger/ui/list-row";
 import { enhanceRules } from "@cplieger/ui/rules";
 import { enhanceReveal, enhanceSecret } from "@cplieger/ui/secret";
 import { enhancePanel } from "@cplieger/ui/panel";
@@ -62,6 +63,7 @@ installPress();
 installAnnouncer();
 installRadioFocus();
 installTooltips();
+installRowActions();
 
 // The pages write glyphs outside the stylesheet's list, and the cards swap a
 // span's name as they run, so each span takes createIcons' drawing in place:

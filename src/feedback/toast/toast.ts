@@ -9,7 +9,7 @@
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
 import { announce, installAnnouncer, type Politeness } from "../announce/announce.js";
-import { GAP_MS } from "../announce/gap.js";
+import { GAP_MS } from "../announce/region.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 

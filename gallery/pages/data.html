@@ -29,7 +29,7 @@
               <tr><td data-col="select"><label><input class="cp-checkbox" type="checkbox" data-group="rows" aria-label="Select Ping Pong the Animation"></label></td><td><div class="cp-title-cell"><span class="cp-cover" data-harmony="1" aria-hidden="true"><span class="cp-icon" data-cp-icon="tv"></span></span><div class="cp-cell-stack"><a href="#table">Ping Pong the Animation</a><span class="cp-meta">TV, 2014, 11 episodes</span></div></div></td><td data-sort="3" data-priority="mid"><span class="cp-chip" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Missing</span></td><td data-col="num" data-sort="0" data-priority="low">None</td><td data-col="actions"><div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button" aria-label="Grab Ping Pong the Animation" data-grab><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Grab</span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="m-row" aria-label="More for Ping Pong the Animation"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></td></tr>
             </tbody>
           </table>
-          <nav class="cp-pager" aria-label="Pages of the library"><span>1 to 4 of 412</span><a class="cp-button" data-variant="quiet" data-size="sm" aria-disabled="true"><span class="cp-icon" data-cp-icon="chevron-left" aria-hidden="true"></span>Previous</a><a class="cp-button" data-variant="quiet" data-size="sm" href="#table">Next<span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></nav>
+          <nav class="cp-pager" aria-label="Pages of the library"><span>1 to 4 of 412</span><a class="cp-button" data-variant="quiet" data-size="sm" role="link" aria-disabled="true"><span class="cp-icon" data-cp-icon="chevron-left" aria-hidden="true"></span>Previous</a><a class="cp-button" data-variant="quiet" data-size="sm" href="#table">Next<span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></nav>
         </div>
         <div class="cp-popover cp-menu" id="m-row" popover role="menu" aria-label="Row actions">
           <button role="menuitem" type="button" data-say="Search started"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span>Search</button>
@@ -122,14 +122,14 @@
         </ol>
         <footer>Move up and Move down move an item with a single press, and focus stays on the button pressed; a handle drags it, and Alt with an arrow moves it from the keyboard. The others slide aside and the new place is announced. A dragged row lifts with the overlay shadow, and its handle takes the full hit area under a finger.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Ordered cards</h2>
         <ol class="cp-stack cp-reorder" data-reorder aria-label="Subtitle providers, first is asked first">
           <li data-name="OpenSubtitles">
             <section class="cp-panel cp-stack" aria-labelledby="pv-opensubtitles-h">
               <div class="cp-toolbar"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">1</span><h3 id="pv-opensubtitles-h">OpenSubtitles</h3><input class="cp-switch" type="checkbox" role="switch" aria-label="Use OpenSubtitles" checked><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move OpenSubtitles up" data-cp-tip="Move OpenSubtitles up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move OpenSubtitles down" data-cp-tip="Move OpenSubtitles down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div>
               <p class="cp-meta">Asked first. 182 subtitles found in the last 30 days.</p>
-              <div class="cp-field"><label class="cp-label" for="pv-opensubtitles-key">API key</label><input class="cp-input cp-mono" type="text" id="pv-opensubtitles-key" autocomplete="off" spellcheck="false" aria-describedby="pv-opensubtitles-key-error" value="os-4f9a"><span class="cp-field-error" id="pv-opensubtitles-key-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Enter the key from your OpenSubtitles account.</span></div>
+              <div class="cp-field"><label class="cp-label" for="pv-opensubtitles-key">API key</label><input class="cp-input cp-mono" type="text" id="pv-opensubtitles-key" autocomplete="off" spellcheck="false" value="os-4f9a"><span class="cp-field-error" id="pv-opensubtitles-key-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Enter the key from your OpenSubtitles account.</span></div>
               <div class="cp-cluster"><button class="cp-button" type="button" data-provider-test="pv-opensubtitles-status" data-key="pv-opensubtitles-key"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Test connection</button><span class="cp-state" data-size="ui" id="pv-opensubtitles-status"></span></div>
             </section>
           </li>
@@ -137,7 +137,7 @@
             <section class="cp-panel cp-stack" aria-labelledby="pv-jimaku-h">
               <div class="cp-toolbar"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">1</span><h3 id="pv-jimaku-h">Jimaku</h3><input class="cp-switch" type="checkbox" role="switch" aria-label="Use Jimaku" checked><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move Jimaku up" data-cp-tip="Move Jimaku up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move Jimaku down" data-cp-tip="Move Jimaku down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div>
               <p class="cp-meta">Japanese subtitles for anime. 64 found in the last 30 days.</p>
-              <div class="cp-field"><label class="cp-label" for="pv-jimaku-key">API key</label><input class="cp-input cp-mono" type="text" id="pv-jimaku-key" autocomplete="off" spellcheck="false" aria-describedby="pv-jimaku-key-error" value="jm-0b3e"><span class="cp-field-error" id="pv-jimaku-key-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Enter the key from your Jimaku account.</span></div>
+              <div class="cp-field"><label class="cp-label" for="pv-jimaku-key">API key</label><input class="cp-input cp-mono" type="text" id="pv-jimaku-key" autocomplete="off" spellcheck="false" value="jm-0b3e"><span class="cp-field-error" id="pv-jimaku-key-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Enter the key from your Jimaku account.</span></div>
               <div class="cp-cluster"><button class="cp-button" type="button" data-provider-test="pv-jimaku-status" data-key="pv-jimaku-key"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Test connection</button><span class="cp-state" data-size="ui" id="pv-jimaku-status"></span></div>
             </section>
           </li>
@@ -145,7 +145,7 @@
             <section class="cp-panel cp-stack" aria-labelledby="pv-subdl-h">
               <div class="cp-toolbar"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">1</span><h3 id="pv-subdl-h">SubDL</h3><input class="cp-switch" type="checkbox" role="switch" aria-label="Use SubDL"><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move SubDL up" data-cp-tip="Move SubDL up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move SubDL down" data-cp-tip="Move SubDL down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div>
               <p class="cp-meta">Off, so never asked.</p>
-              <div class="cp-field"><label class="cp-label" for="pv-subdl-key">API key</label><input class="cp-input cp-mono" type="text" id="pv-subdl-key" autocomplete="off" spellcheck="false" aria-describedby="pv-subdl-key-error" value="sd-71c2"><span class="cp-field-error" id="pv-subdl-key-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Enter the key from your SubDL account.</span></div>
+              <div class="cp-field"><label class="cp-label" for="pv-subdl-key">API key</label><input class="cp-input cp-mono" type="text" id="pv-subdl-key" autocomplete="off" spellcheck="false" value="sd-71c2"><span class="cp-field-error" id="pv-subdl-key-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Enter the key from your SubDL account.</span></div>
               <div class="cp-cluster"><button class="cp-button" type="button" data-provider-test="pv-subdl-status" data-key="pv-subdl-key"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Test connection</button><span class="cp-state" data-size="ui" id="pv-subdl-status"></span></div>
             </section>
           </li>
@@ -172,9 +172,9 @@
             <thead><tr><th>Copy</th><th>Verdict</th><th>Grab</th></tr></thead>
             <tbody id="hold-library">
               <tr data-copy="ping-pong" data-verdict="missing"><td><div class="cp-cell-stack"><a href="#lists">Ping Pong the Animation</a><span class="cp-meta">Sonarr, TV, 2014</span></div></td><td><span class="cp-chip" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Missing</span></td><td><span class="cp-meta">None</span></td></tr>
-              <tr data-copy="dungeon" data-verdict="worse"><td><div class="cp-cell-stack"><a href="#lists">Delicious in Dungeon</a><span class="cp-meta">Sonarr, TV, 2024</span></div></td><td><span class="cp-chip" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Not the best</span></td><td><button class="cp-track-compact" type="button" data-cp-tip="Step 2 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle aria-label="Sent, 60 %"><span class="cp-icon" data-cp-icon="send-horizontal" aria-hidden="true"></span>Sent</button></td></tr>
-              <tr data-copy="mushishi" data-verdict="alt"><td><div class="cp-cell-stack"><a href="#lists">Mushishi</a><span class="cp-meta">Sonarr, TV, 2005</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>On an alt</span></td><td><button class="cp-track-compact" type="button" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle aria-label="Downloading, 42 %"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading</button></td></tr>
-              <tr data-copy="frieren" data-verdict="best"><td><div class="cp-cell-stack"><a href="#lists">Frieren: Beyond Journey's End</a><span class="cp-meta">Sonarr, TV, 2023</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>On the best</span></td><td><button class="cp-track-compact" type="button" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle aria-label="Downloading, 87 %"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading</button></td></tr>
+              <tr data-copy="dungeon" data-verdict="worse"><td><div class="cp-cell-stack"><a href="#lists">Delicious in Dungeon</a><span class="cp-meta">Sonarr, TV, 2024</span></div></td><td><span class="cp-chip" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Not the best</span></td><td><span class="cp-track-compact" tabindex="0" data-cp-tip="Step 2 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="send-horizontal" aria-hidden="true"></span>Sent<span class="cp-visually-hidden">, 60 %</span></span></td></tr>
+              <tr data-copy="mushishi" data-verdict="alt"><td><div class="cp-cell-stack"><a href="#lists">Mushishi</a><span class="cp-meta">Sonarr, TV, 2005</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>On an alt</span></td><td><span class="cp-track-compact" tabindex="0" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 42 %</span></span></td></tr>
+              <tr data-copy="frieren" data-verdict="best"><td><div class="cp-cell-stack"><a href="#lists">Frieren: Beyond Journey's End</a><span class="cp-meta">Sonarr, TV, 2023</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>On the best</span></td><td><span class="cp-track-compact" tabindex="0" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 87 %</span></span></td></tr>
               <tr data-copy="heron" data-verdict="best"><td><div class="cp-cell-stack"><a href="#lists">The Boy and the Heron</a><span class="cp-meta">Radarr, film, 2023</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>On the best</span></td><td><span class="cp-meta">None</span></td></tr>
             </tbody>
           </table>
@@ -198,7 +198,7 @@
         <div class="cp-cluster"><button class="cp-button" data-size="sm" type="button" data-hold-live="hold-steps"><span class="cp-icon" data-cp-icon="play" aria-hidden="true"></span>Start live changes</button></div>
         <footer>A log oldest first lets each new row in at once, since it goes in below the reader and moves nothing they see. A row that goes in out of view is counted on a line pinned to the window's end, “2 newer rows · Show”: Show goes to the newest row and moves focus to it, and the count goes once the reader scrolls there. Start the live changes, which run one full check, then scroll the page up until the log's end is below the window.</footer>
       </div>
-        <div class="card g-wide">
+        <div class="card g-wide" data-new>
           <h2>A long list</h2>
         <div class="g-row-inline"><div class="cp-search g-grow"><input class="cp-input" id="v-filter" type="search" placeholder="Filter titles" aria-label="Filter titles"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear"></button></div><span id="v-count"></span><button class="cp-button" type="button" data-live-update="v-list">Live update</button></div>
         <ul class="cp-list g-gap-top" id="v-list" data-virtual aria-label="Titles"></ul>
@@ -269,7 +269,7 @@
         </div>
         <footer>Nine slots for categories in data, turned from the accent as the harmony colours are: data-series puts a chip, a swatch or any element that reads a tone on one. Odd slots are bright and even ones deep, so neighbours differ in lightness under every colour-vision deficiency, and each holds 3:1 on the page, a panel, a sunken surface and a popover, measured here in the current theme. Change the hue in the bar below and every slot follows. The verdicts are a release tracker's, most common first.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Share bar</h2>
         <section class="cp-panel" aria-labelledby="share-h">
           <div class="cp-heading-row">
@@ -296,7 +296,7 @@
         <div class="g-row-inline g-gap-top"><button class="cp-button" type="button" data-share-grab="verdict-share">Grab 20 upgrades</button></div>
         <footer>One segment per verdict, sized by its share, with the surface showing through a 2px gap; a mouse or a tap on a segment shows its words, count and share. The legend chips are the links, each with its swatch, glyph, words and count; a reader also hears its share, and focus or a mouse shows the segment's tip on it. Table view shows the same numbers as a table, which is also what a page without the script shows. Grab 20 upgrades moves twenty copies from Not listed to On the best, and the bar follows the table.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2 id="spark-title">Sparkline</h2>
         <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="spark-title">
           <table class="cp-table" aria-labelledby="spark-title">
@@ -355,7 +355,7 @@
         <div class="g-row-inline g-gap-top"><button class="cp-button" type="button" data-meter-step="store-meter" data-by="30">Add 30 GB</button><button class="cp-button" type="button" data-meter-step="store-meter" data-by="-150">Free 150 GB</button></div>
         <footer>A native meter against its ceiling, marked at 80% and 90%. Past the first mark the fill turns to the warning tone and past the second to danger, each with its glyph before the words, which say the value and the mark it passed. Add 30 GB and Free 150 GB move it.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2 id="ranked-title">Ranked table</h2>
         <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="ranked-title">
           <table class="cp-table" data-ranked aria-labelledby="ranked-title">
@@ -409,7 +409,7 @@
   <section class="g-section" id="steps">
     <h2>Progress and work</h2>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>Step track</h2>
         <ol class="cp-track" aria-label="Grab progress, Frieren Season 1">
           <li data-state="done">Found<span class="cp-visually-hidden">, done</span></li>
@@ -426,7 +426,7 @@
           </ol>
           <p class="cp-kept">Last known at 14:02: the download client is not answering</p>
         </div>
-        <p class="g-gap-top">In a table row: <button class="cp-track-compact" type="button" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle aria-label="Downloading, 42 %"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading</button></p>
+        <p class="g-gap-top">In a table row: <span class="cp-track-compact" tabindex="0" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 42 %</span></span></p>
         <footer>Four named steps, each done, current or to come, in words for a screen reader as well as by fill; the current step's bar fills as it goes, and its percentage is read out, not shown. The kept form goes grey and says when it was true. The compact form shows the current step and puts the rest in a tooltip.</footer>
       </div>
       <div class="card" data-new>
@@ -444,7 +444,7 @@
         </ul>
         <footer>What, where as a link, how far, the phase, and Stop. An ended job drops its bar and Stop, and keeps its outcome at its end and its cause under its scope. Show all 5 running adds the other jobs before the foot, moves focus to the first one's link, and goes.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Problems</h2>
         <ul class="cp-list">
           <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>OpenSubtitles refused the API key, so 18 episodes are waiting.</p><time data-ago="5400"></time></div><a href="#steps">Fix the key</a></div></li>
