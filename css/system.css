@@ -11725,18 +11725,26 @@ button.cp-figure[aria-expanded="true"]::after {
   max-block-size: none;
 }
 
-/* A sheet opened without showModal() is drawn in the page's flow, so the
- * modal sheet's slide is undone too. */
-.cp-dialog[data-variant="sheet"][open]:not(:modal) {
+/* A dialog opened without showModal() is drawn in the page's flow, so the
+ * variants' modal widths and the sheet's slide are restated or undone. */
+.cp-dialog[open]:not(:modal) {
   position: static;
+  inline-size: min(32rem, 100%);
+  margin: 0;
+  transition: none;
+}
+
+.cp-dialog[data-variant="confirm"][open]:not(:modal) {
+  inline-size: min(26rem, 100%);
+}
+
+.cp-dialog[data-variant="sheet"][open]:not(:modal) {
   inline-size: min(26rem, 100%);
   block-size: auto;
   max-block-size: none;
-  margin: 0;
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-overlay);
   translate: none;
-  transition: none;
 }
 
 /* A dialog that keeps typed changes says no to a press outside, and

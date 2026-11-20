@@ -28,13 +28,3 @@
   --cp-tone-h: 235;
   --cp-tone-c: 0.1;
 }
-
-/* A dialog drawn in place, without opening it, for the reference only. */
-.dialog-frame > .cp-dialog {
-  inline-size: min(32rem, 100%);
-  max-inline-size: 100%;
-  margin: 0;
-  opacity: 1;
-  scale: none;
-  translate: none;
-}

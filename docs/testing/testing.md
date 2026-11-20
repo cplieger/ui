@@ -139,7 +139,7 @@ With no `system`, `css` is the app's stylesheet source, as its bundler reads it:
 ## The lists
 
 - `SYSTEM_CLASSES`: every class a selector of `css/system.css` names.
-- `STYLE_PROPERTIES`: every property the library's modules write inline except `all`, which covers every property, and the custom properties the stylesheet reads and never declares, for an app to set: `--cp-track-at`, `--cp-sticky-top` and `--cp-list-h`. A property the stylesheet declares in any rule, such as `--cp-truncate-w`, is the library's own.
+- `STYLE_PROPERTIES`: every property the library's modules write inline except `all`, which covers every property, and the custom properties the stylesheet reads and never declares, for an app to set: `--cp-track-at`, `--cp-sticky-top`, `--cp-list-h` and `--cp-qr-size`. A property the stylesheet declares in any rule, such as `--cp-truncate-w`, is the library's own.
 - `SEED_PROPERTIES`: the twelve seeds, `-h` and `-c` of accent, neutral, brand, danger, warning and success.
 - `ELEMENTS`: the custom elements the library defines, none today.
 - `ICONS`: every glyph the package ships in `icons/svg/`.
