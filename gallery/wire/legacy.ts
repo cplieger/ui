@@ -201,6 +201,7 @@ if (keysList instanceof HTMLDialogElement && keyRows !== null) {
   const rows = enhanceRovingFocus(keyRows, { items: "a", orientation: "vertical" });
   const map: Shortcut[] = [
     {
+      id: "palette-section",
       keys: "g p",
       label: "Go to the command palette",
       group: "Anywhere",
@@ -208,9 +209,16 @@ if (keysList instanceof HTMLDialogElement && keyRows !== null) {
         location.hash = "#palette-sec";
       },
     },
-    { keys: "j", label: "Next row", group: "Library", run: () => rows.move(1) },
-    { keys: "k", label: "Previous row", group: "Library", run: () => rows.move(-1) },
+    { id: "next", keys: "j", label: "Next row", group: "Library", run: () => rows.move(1) },
     {
+      id: "previous",
+      keys: "k",
+      label: "Previous row",
+      group: "Library",
+      run: () => rows.move(-1),
+    },
+    {
+      id: "select",
       keys: "x",
       label: "Select the row",
       group: "Library",
@@ -221,6 +229,7 @@ if (keysList instanceof HTMLDialogElement && keyRows !== null) {
   ];
   if (palette !== null) {
     map.unshift({
+      id: "palette",
       keys: "Mod+K",
       label: "Command palette",
       group: "Anywhere",

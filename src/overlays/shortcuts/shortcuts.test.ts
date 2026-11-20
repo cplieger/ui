@@ -36,11 +36,29 @@ function page(options: Partial<ShortcutsOptions> = {}): {
   const ran: string[] = [];
   const list = listDialog();
   const map: Shortcut[] = [
-    { keys: "/", label: "Search", group: "Anywhere", run: () => ran.push("search") },
-    { keys: "Mod+K", label: "Command palette", group: "Anywhere", run: () => ran.push("palette") },
-    { keys: "g o", label: "Go to the overview", group: "Go to", run: () => ran.push("overview") },
-    { keys: "g l", label: "Go to the library", group: "Go to", run: () => ran.push("library") },
-    { keys: "j", label: "Next row", group: "Library", run: () => ran.push("next") },
+    { id: "search", keys: "/", label: "Search", group: "Anywhere", run: () => ran.push("search") },
+    {
+      id: "palette",
+      keys: "Mod+K",
+      label: "Command palette",
+      group: "Anywhere",
+      run: () => ran.push("palette"),
+    },
+    {
+      id: "overview",
+      keys: "g o",
+      label: "Go to the overview",
+      group: "Go to",
+      run: () => ran.push("overview"),
+    },
+    {
+      id: "library",
+      keys: "g l",
+      label: "Go to the library",
+      group: "Go to",
+      run: () => ran.push("library"),
+    },
+    { id: "next", keys: "j", label: "Next row", group: "Library", run: () => ran.push("next") },
   ];
   const keys = enhanceShortcuts(map, { list, signal: life.signal, ...options });
   return { ran, list, keys };
@@ -146,6 +164,7 @@ describe("enhanceShortcuts", () => {
   it("runs a letter named with Shift only on Shift, and the same letter beside it only without", async () => {
     const ran: string[] = [];
     const entry = (keys: string): Shortcut => ({
+      id: keys,
       keys,
       label: keys,
       group: "Anywhere",
@@ -168,6 +187,7 @@ describe("enhanceShortcuts", () => {
   it("runs a sequence's second letter named with Shift only on Shift, and the same letter beside it only without", async () => {
     const ran: string[] = [];
     const entry = (keys: string): Shortcut => ({
+      id: keys,
       keys,
       label: keys,
       group: "Go to",
@@ -187,7 +207,7 @@ describe("enhanceShortcuts", () => {
   function mapOf(keys: readonly string[]): string[] {
     const ran: string[] = [];
     enhanceShortcuts(
-      keys.map((k) => ({ keys: k, label: k, group: "Go to", run: () => ran.push(k) })),
+      keys.map((k) => ({ id: k, keys: k, label: k, group: "Go to", run: () => ran.push(k) })),
       { list: listDialog(), signal: life.signal },
     );
     return ran;
@@ -292,6 +312,7 @@ describe("enhanceShortcuts", () => {
   it("binds the named keys and F1 to F24", async () => {
     const ran: string[] = [];
     const entry = (keys: string): Shortcut => ({
+      id: keys,
       keys,
       label: keys,
       group: "Anywhere",
@@ -310,7 +331,15 @@ describe("enhanceShortcuts", () => {
     const ran: string[] = [];
     const list = listDialog();
     enhanceShortcuts(
-      [{ keys: "Space", label: "Play or pause", group: "Player", run: () => ran.push("play") }],
+      [
+        {
+          id: "play",
+          keys: "Space",
+          label: "Play or pause",
+          group: "Player",
+          run: () => ran.push("play"),
+        },
+      ],
       { list, signal: life.signal },
     );
     expect(drawn(list)[0]).toBe("Player | Play or pause: Space | This list: ?");
@@ -448,9 +477,16 @@ describe("enhanceShortcuts", () => {
     });
     enhanceShortcuts(
       [
-        { keys: "j", label: "Next row", group: "Library", run: () => roving.move(1) },
-        { keys: "k", label: "Previous row", group: "Library", run: () => roving.move(-1) },
+        { id: "next", keys: "j", label: "Next row", group: "Library", run: () => roving.move(1) },
         {
+          id: "previous",
+          keys: "k",
+          label: "Previous row",
+          group: "Library",
+          run: () => roving.move(-1),
+        },
+        {
+          id: "select",
           keys: "x",
           label: "Select the row",
           group: "Library",
@@ -522,8 +558,26 @@ describe("enhanceShortcuts", () => {
     [[{ keys: "?" }], "given twice"],
     [[{ keys: "g" }, { keys: "g o" }], "also starts a sequence"],
   ])("throws for %j", (given, says) => {
-    const map = given.map((g) => ({
+    const map = given.map((g, i) => ({
+      id: String(i),
       ...g,
+      label: "Thing",
+      group: "Anywhere",
+      run: () => undefined,
+    }));
+    expect(() => enhanceShortcuts(map, { list: listDialog(), signal: life.signal })).toThrow(
+      new RegExp(says),
+    );
+  });
+
+  it.each([
+    [["a", "b", "a"], 'id "a" is given twice'],
+    [["a", "shortcuts-list"], 'id "shortcuts-list" is given twice'],
+    [["a", ""], "an entry has no id"],
+  ])("throws for the ids %j, since the person's own keys are kept by id", (ids, says) => {
+    const map = ids.map((id, i) => ({
+      id,
+      keys: ["j", "k", "l"][i] ?? "m",
       label: "Thing",
       group: "Anywhere",
       run: () => undefined,

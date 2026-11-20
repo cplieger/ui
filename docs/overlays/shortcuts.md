@@ -20,12 +20,12 @@ import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
 const rows = enhanceRovingFocus(library, { items: "a", orientation: "vertical", signal: page.signal });
 const shortcuts = enhanceShortcuts(
   [
-    { keys: "/", label: "Jump to an entry", group: "Anywhere", run: () => jump.open() },
-    { keys: "Mod+K", label: "Command palette", group: "Anywhere", run: () => palette.open() },
-    { keys: "g o", label: "Go to the overview", group: "Go to", run: () => go("/") },
-    { keys: "j", label: "Next row", group: "Library", run: () => rows.move(1) },
-    { keys: "k", label: "Previous row", group: "Library", run: () => rows.move(-1) },
-    { keys: "x", label: "Select the row", group: "Library", run: () => select(rows.current()) },
+    { id: "jump", keys: "/", label: "Jump to an entry", group: "Anywhere", run: () => jump.open() },
+    { id: "palette", keys: "Mod+K", label: "Command palette", group: "Anywhere", run: () => palette.open() },
+    { id: "overview", keys: "g o", label: "Go to the overview", group: "Go to", run: () => go("/") },
+    { id: "next", keys: "j", label: "Next row", group: "Library", run: () => rows.move(1) },
+    { id: "previous", keys: "k", label: "Previous row", group: "Library", run: () => rows.move(-1) },
+    { id: "select", keys: "x", label: "Select the row", group: "Library", run: () => select(rows.current()) },
   ],
   { list: dialog, enabled: settings.shortcuts, signal: page.signal },
 );
@@ -34,7 +34,9 @@ shortcuts.setEnabled(false); // the person turned single keys off
 
 ## The map
 
-Each entry is `{ keys, label, group, run }`.
+Each entry is `{ id, keys, label, group, run }`.
+
+- `id` is the entry's stable name, such as `"palette"`, unique in the map. The person's own keys for an entry are kept under its id, so it stays the same when the keys or the words change. The list's own row, `?`, is `"shortcuts-list"`. An empty id, or one given twice, throws a `TypeError`.
 
 - `keys` is one key: a character (`"/"`, `"j"`), a named key as `KeyboardEvent.key` names it (Escape, Enter, Tab, Backspace, Delete, Insert, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, F1 to F24), or `"Space"` for the space bar; two plain keys pressed in turn (`"g o"`); or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod` joined by `+` (`"Mod+K"`). `Mod` is Ctrl, or Command on a Mac, so it collides with the same key under Ctrl or Meta. On a Mac, outside a field that takes text, an `Alt` letter or digit is matched by its key's place, since Option types another character there (Option+K types "˚"). The place is that letter's place on a US keyboard, so on another layout the key can carry another label: on a French keyboard, `Alt+Q` runs on the key labelled A. A name that is not one of these, such as `"space"`, `"Esc"` or `"ab"`, throws.
 - Shift joins only a letter or a named key. A typed character such as `?` carries its own Shift, so `"Shift+/"` throws: write `"?"`. A letter answers in either case unless the map also names it with Shift: beside `"Shift+N"`, `"n"` answers only without Shift, and `"Shift+N"` answers only with it, in either key of a sequence too. A single letter beside a sequence that starts with its Shift form follows the same rule: beside `"Shift+G l"`, `"g"` runs on g without Shift, and Shift+G starts the sequence.
