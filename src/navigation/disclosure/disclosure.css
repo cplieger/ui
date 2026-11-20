@@ -43,25 +43,15 @@
     display: flow-root;
 
     /* Block level, so no line box adds space under it, and as wide as its
-     * words, so only they and the chevron answer a press. */
+     * words, so only they and the chevron answer a press. Its own box is
+     * the press area, so stacked sections never share one. */
     & > summary {
-      position: relative;
       display: flex;
       align-items: center;
       inline-size: fit-content;
+      min-block-size: var(--cp-hit-min);
       gap: var(--cp-disclosure-gap);
       color: var(--cp-accent-11);
-    }
-
-    /* The summary keeps its line, so its hit area reaches past it, sized
-     * rather than inset so it never snaps under the minimum. */
-    & > summary::after {
-      content: "";
-      position: absolute;
-      inset-block-start: 50%;
-      inset-inline: 0;
-      block-size: var(--cp-hit-min);
-      translate: 0 -50%;
     }
 
     /* Shut, the chevron points where the words run, so it turns the other

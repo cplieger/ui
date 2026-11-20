@@ -70,7 +70,7 @@ Settled, the cell reads as below. The controls that are not on show stay in plac
 
 - A press runs the action through [confirm](../buttons/confirm.md)'s cycle with `done: false` and its `"fixed"` width: the button turns busy, carries `aria-busy` and stays focusable. A second press while it runs does nothing.
 - Enhancing adds Retry to the `.cp-outcome`, `inert` and hidden. The cell is as wide as the widest of the button and Retry, at rest and busy, from the start.
-- A success shows the link at the cell's end, and the button and Retry go `inert` and hidden. The link's words wrap inside the cell's width.
+- A success shows the link at the cell's end, and the button and Retry go `inert` and hidden. The link's words wrap inside the cell's width, centred in a press area at least as tall as the button's.
 - A failure shows a `.cp-state[data-cp-state="failed"]` with the sentence above Retry, both at the cell's end, and the button goes `inert` and hidden. The sentence wraps inside the cell's width, so the row may grow taller while it shows, and no column moves. Retry runs the same action through the same cycle: a success replaces the failure with the link, and a second failure puts its sentence in place of the first.
 - A final failure shows its sentence alone, in the button's place at the cell's end, and the button and Retry go `inert` and hidden, so the cell keeps its width. Nothing in the cell runs the action again.
 - Focus moves to the link, to Retry, or to a final failure's sentence (`tabindex="-1"`, out of the tab order) when it was on the button, or had dropped to the page. A reader who moved on keeps their place.

@@ -1,4 +1,13 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 
 import { installAnnouncer } from "../announce/announce.js";
 import { reported } from "../test-helpers/reported.js";
@@ -125,6 +134,31 @@ describe("enhanceOutcome", () => {
     expect(document.activeElement).toBe(link);
     await until(() => said("polite") === "Downloaded · Pinned");
   });
+
+  it.each([
+    ["fine", 24],
+    ["coarse", 44],
+  ] as const)(
+    "gives the result's link a %s pointer's minimum press height, its words centred in it",
+    async (tier, min) => {
+      document.documentElement.dataset["pointer"] = tier;
+      onTestFinished(() => {
+        delete document.documentElement.dataset["pointer"];
+      });
+      const { cell, button } = row();
+      const calls = wire(button);
+      button.click();
+      // One line of words, shorter than the tier's minimum.
+      calls[0]?.resolve({ href: "#arid", words: "Pinned" });
+      await until(() => cell.querySelector(".cp-outcome > a") !== null);
+      const link = (cell.querySelector(".cp-outcome > a") as HTMLElement).getBoundingClientRect();
+      expect(link.height).toBeCloseTo(min, 0);
+      const words = document.createRange();
+      words.selectNodeContents(cell.querySelector(".cp-outcome > a") as HTMLElement);
+      const text = words.getBoundingClientRect();
+      expect(text.top + text.height / 2).toBeCloseTo(link.top + link.height / 2, 0);
+    },
+  );
 
   it("says the app's words for a success", async () => {
     const { button } = row();

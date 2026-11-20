@@ -2664,12 +2664,22 @@ describe("css/system.css", () => {
     ["fine", 24],
     ["coarse", 44],
   ] as const) {
-    it(`reaches a lone details' summary to ${String(reach)}px under a ${tier} pointer`, () => {
+    it(`gives each of three stacked inline summaries its own ${String(reach)}px press area under a ${tier} pointer`, () => {
       theme("light");
       root.dataset["pointer"] = tier;
-      const el = build(lone());
-      const hit = getComputedStyle(el.querySelector("summary") as Element, "::after");
-      expect([hit.position, hit.height]).toEqual(["absolute", `${String(reach)}px`]);
+      const el = build(`<div class="cp-stack">${lone()}${lone()}${lone()}</div>`);
+      const summaries = [...el.querySelectorAll("summary")];
+      summaries[0]?.scrollIntoView({ block: "center" });
+      for (const summary of summaries) {
+        const box = summary.getBoundingClientRect();
+        expect(box.height).toBeCloseTo(reach, 0);
+        const words = wordsOf(summary).getBoundingClientRect();
+        expect(words.top + words.height / 2).toBeCloseTo(box.top + box.height / 2, 0);
+        for (let y = box.top + 0.5; y < box.bottom; y += 1) {
+          const hit = document.elementFromPoint(box.left + box.width / 2, y);
+          expect(hit?.closest("summary"), `at ${String(y - box.top)}px`).toBe(summary);
+        }
+      }
     });
   }
 
@@ -7045,8 +7055,7 @@ describe("css/system.css data tables", () => {
     expect(turns).toEqual(["-90deg", "none", "-90deg", "none"]);
     const summary = el.querySelector("summary") as Element;
     expect(getComputedStyle(summary).color).toBe(resolve("var(--cp-accent-11)"));
-    const reach = getComputedStyle(summary, "::after");
-    expect([reach.position, reach.height]).toEqual(["absolute", "24px"]);
+    expect(summary.getBoundingClientRect().height).toBeCloseTo(24, 0);
   });
 
   const stateHistory = (open = "", dir = "ltr") =>
@@ -7110,7 +7119,7 @@ describe("css/system.css data tables", () => {
     const summary = el.querySelector("summary") as Element;
     const style = getComputedStyle(summary);
     expect([style.color, style.fontSize]).toEqual([resolve("var(--cp-accent-11)"), "14px"]);
-    expect(getComputedStyle(summary, "::after").height).toBe("24px");
+    expect(summary.getBoundingClientRect().height).toBeCloseTo(24, 0);
     const panel = el.querySelectorAll(".cp-panel")[1] as Element;
     expect(getComputedStyle(panel).marginTop).toBe("12px");
   });

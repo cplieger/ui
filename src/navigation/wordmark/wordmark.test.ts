@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { cdp, server } from "vitest/browser";
+import { cdp, page, server } from "vitest/browser";
 
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceWordmark } from "./wordmark.js";
@@ -109,6 +109,24 @@ const size = (el: Element) => {
   const r = el.getBoundingClientRect();
   return [Math.round(r.width), Math.round(r.height)];
 };
+
+it.each([
+  ["fine", 24],
+  ["coarse", 44],
+] as const)(
+  "keeps a %s pointer's minimum press width when a narrow screen drops the name",
+  async (tier, min) => {
+    await page.viewport(308, 560);
+    onTestFinished(() => page.viewport(1280, 720));
+    root.dataset["pointer"] = tier;
+    const host = build(header('<span class="cp-mark" aria-hidden="true">R</span>'));
+    const link = q(host, "a");
+    const mark = q(host, ".cp-mark").getBoundingClientRect();
+    const box = link.getBoundingClientRect();
+    expect([box.width, box.height]).toEqual([min, min]);
+    expect(mark.left).toBeCloseTo(box.left, 0);
+  },
+);
 
 it("keeps the letter's fill when the mark holds a letter", () => {
   const mark = q(build(header('<span class="cp-mark" aria-hidden="true">R</span>')), ".cp-mark");
