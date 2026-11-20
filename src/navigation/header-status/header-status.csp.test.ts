@@ -68,4 +68,19 @@ describe("header status under a strict style policy", () => {
     expect(drawn(panel)).toBe(icon("refresh-cw").style.getPropertyValue("--cp-icon-image"));
     expect(checkDOM(panel, { styles })).toEqual([]);
   });
+
+  it("keeps an important icon property's priority in the copy and in a later icon over it", () => {
+    const { panel, update } = mount();
+    const sized = (glyph: "play" | "refresh-cw"): StatusStart => {
+      const own = icon(glyph);
+      own.style.setProperty("inline-size", "20px", "important");
+      return { ...start(glyph), icon: own };
+    };
+    const copied = () => panel.querySelector('[data-cp-start="q"] .cp-icon') as HTMLElement;
+    update({ starts: [sized("play")] });
+    expect(copied().style.getPropertyPriority("inline-size")).toBe("important");
+    update({ starts: [sized("refresh-cw")] });
+    expect(drawn(panel)).toBe(icon("refresh-cw").style.getPropertyValue("--cp-icon-image"));
+    expect(copied().style.getPropertyPriority("inline-size")).toBe("important");
+  });
 });

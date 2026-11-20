@@ -368,7 +368,11 @@ const copyIcon = (from: Element): HTMLElement => {
   });
   if (from instanceof HTMLElement) {
     for (const name of from.style) {
-      span.style.setProperty(name, from.style.getPropertyValue(name));
+      span.style.setProperty(
+        name,
+        from.style.getPropertyValue(name),
+        from.style.getPropertyPriority(name),
+      );
     }
   }
   return span;
@@ -457,7 +461,11 @@ function patch(old: Element, fresh: Element): Element {
     if (name === "style" && old instanceof HTMLElement && fresh instanceof HTMLElement) {
       old.removeAttribute("style");
       for (const prop of fresh.style) {
-        old.style.setProperty(prop, fresh.style.getPropertyValue(prop));
+        old.style.setProperty(
+          prop,
+          fresh.style.getPropertyValue(prop),
+          fresh.style.getPropertyPriority(prop),
+        );
       }
     } else {
       old.setAttribute(name, value);
