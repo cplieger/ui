@@ -34,6 +34,7 @@ describe("lists.gen.ts", () => {
       "--cp-track-at",
       "--cp-sticky-top",
       "--cp-list-h",
+      "--cp-qr-size",
       "--cp-icon-image",
       "inset",
     ]) {
