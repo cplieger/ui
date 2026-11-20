@@ -238,12 +238,22 @@ describe("mountSecurity: the profile", () => {
     const fake = new Fake().answer("passkeySupport", { webauthn: false, conditional: false });
     const { region } = mount(fake);
     await ready(region);
-    await userEvent.fill(field(region, "display_name"), "Mika");
-    await userEvent.click(button(region, "Save profile"));
-    await vi.waitFor(() => {
-      expect(fake.named("updateProfile")).toHaveLength(1);
+    const input = field(region, "display_name");
+    // The saved answer sets the field's default in the callback that sends
+    // the signal, so once it reads the saved name the signal was decided.
+    const saved = new Promise<void>((resolve) => {
+      const seen = new MutationObserver(() => {
+        if (input.defaultValue === "Mika") {
+          seen.disconnect();
+          resolve();
+        }
+      });
+      seen.observe(input, { attributeFilter: ["value"] });
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await userEvent.fill(input, "Mika");
+    await userEvent.click(button(region, "Save profile"));
+    await saved;
+    expect(fake.named("updateProfile")).toHaveLength(1);
     expect(fake.named("sendSignals")).toHaveLength(0);
   });
 
