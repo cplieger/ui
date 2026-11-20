@@ -827,6 +827,26 @@ describe("css/system.css figure", () => {
     }
   });
 
+  it("ends each part and badge of a figure that is a control in a spoken space that takes no room", () => {
+    const badges =
+      '<span class="cp-cluster" data-gap="tight"><span class="cp-chip">3 new</span><span class="cp-chip">Kept from 03:00</span></span>';
+    for (const tag of ["a", "button"]) {
+      const fig = figure("", tag, badges);
+      const [label, value, cluster] = [...fig.children] as Element[];
+      const [chip] = [...(cluster as Element).children] as Element[];
+      for (const part of [label, value, chip] as Element[]) {
+        const space = getComputedStyle(part, "::after");
+        expect([space.content, space.position], tag).toEqual(['"" / " "', "absolute"]);
+      }
+      expect(getComputedStyle(cluster as Element, "::after").content, tag).toBe("none");
+      expect(getComputedStyle(cluster?.lastElementChild as Element, "::after").content, tag).toBe(
+        "none",
+      );
+    }
+    const still = figure("", "div", badges).querySelector('[data-part="label"]') as Element;
+    expect(getComputedStyle(still, "::after").content).toBe("none");
+  });
+
   it("puts a sparkline beside the number at the figure's end, in the figure's slot", () => {
     const fig = figure('data-series="4"', "div", '<span class="cp-sparkline"></span>');
     const spark = fig.querySelector(".cp-sparkline") as HTMLElement;
@@ -883,7 +903,9 @@ describe("css/system.css figure", () => {
 
   it("presses a figure that is a button, borders it under a mouse, and rings it on focus", async () => {
     root.setAttribute("data-pointer", "fine");
-    const fig = figure("data-cp-pressed", "button");
+    // vitest 5.1.0's locator reads the spoken space's `"" / " "` as words of
+    // the name, so it cannot find the button by role; it finds the test id.
+    const fig = figure('data-cp-pressed data-testid="fig"', "button");
     fig.style.transition = "none";
     // Firefox keeps the scale as a float32, 0.9700000286.
     expect(new DOMMatrix(getComputedStyle(fig).transform).a).toBeCloseTo(0.97, 6);
@@ -7342,6 +7364,41 @@ describe("css/system.css data tables", () => {
     const clock = getComputedStyle(kept, "::before");
     expect([clock.width, clock.height]).toEqual(["14px", "14px"]);
     expect(decodeURIComponent(clock.maskImage)).toContain("M12 6v6l4 2");
+  });
+
+  it("keeps each step's name inside its own column at a phone's width and with wider text spacing", () => {
+    theme("light");
+    const el = build(
+      '<ol class="cp-track" role="list"><li data-state="done">Found</li><li data-state="done">Sent</li>' +
+        '<li data-state="current">Downloading</li><li data-state="todo">Imported</li></ol>',
+    );
+    const list = el.querySelector(".cp-track") as HTMLElement;
+    list.style.inlineSize = "14rem";
+    const fits = () =>
+      [...list.children].map((li) => [li.textContent, li.scrollWidth <= li.clientWidth]);
+    const all = [...list.children].map((li) => [li.textContent, true]);
+    expect(fits()).toEqual(all);
+    list.style.cssText += "; line-height: 1.5; letter-spacing: 0.12em; word-spacing: 0.16em";
+    list.style.inlineSize = "24rem";
+    expect(fits()).toEqual(all);
+  });
+
+  it("edges a compact track's button in ButtonBorder in forced colours, at the tier's height", async () => {
+    theme("light");
+    await forceColours();
+    const el = build(
+      '<button class="cp-track-compact" type="button"><span class="cp-icon" data-cp-icon="download"></span>Downloading</button>',
+    );
+    const button = el.querySelector("button") as Element;
+    const probe = host("");
+    probe.style.cssText = "forced-color-adjust: none; color: ButtonBorder";
+    const style = getComputedStyle(button);
+    expect([style.borderTopStyle, style.borderTopWidth, style.borderTopColor]).toEqual([
+      "solid",
+      "1px",
+      getComputedStyle(probe).color,
+    ]);
+    expect(button.getBoundingClientRect().height).toBe(24);
   });
 
   it("sizes a compact track's button to the tier's minimum, in the accent", () => {

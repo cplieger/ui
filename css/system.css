@@ -10355,6 +10355,7 @@ div.cp-list-foot {
   display: grid;
   gap: var(--cp-space-1);
   color: var(--cp-ink-muted);
+  overflow-wrap: anywhere;
 }
 
 /* The current step fills from the line's start. */
@@ -10459,6 +10460,11 @@ div.cp-list-foot {
 
   .cp-kept::before {
     background: CanvasText;
+  }
+
+  /* Forced colours drop the accent ink that marks it a control. */
+  .cp-track-compact {
+    border: var(--cp-line-w) solid ButtonBorder;
   }
 
   .cp-track-compact:is([data-kept], :where(.cp-list-row, .cp-table tr)[data-kept] *) {
@@ -10737,6 +10743,16 @@ div.cp-list-foot {
 :is(button, a).cp-figure:active,
 :is(button, a).cp-figure[data-cp-pressed] {
   transform: scale(var(--cp-press-scale));
+}
+
+/* Firefox joins the words of two flex or grid boxes side by side in a name
+ * built from content ("upgrades33", "newKept"), so each part and badge of
+ * a control ends in a space only the name hears. Out of flow, it adds no
+ * gap and no room. */
+:is(button, a).cp-figure > :not(:last-child)::after,
+:is(button, a).cp-figure > .cp-cluster > :not(:last-child)::after {
+  content: "" / " ";
+  position: absolute;
 }
 
 /* A figure that opens something ends in a chevron, so it reads as a control
