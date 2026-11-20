@@ -21,6 +21,8 @@ interface FormDialogSpec {
   /** Takes focus as the dialog closes. Default: what had focus as it
    *  opened. */
   readonly opener?: HTMLElement;
+  /** Closes the dialog as it aborts; one already aborted opens none, and
+   *  `closed` settles at once. */
   readonly signal?: AbortSignal;
 }
 
@@ -89,7 +91,12 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
       closeDialog(dialog, "cancel");
     }
   });
-  const closed = new Promise<void>((resolve) => {
+  const { promise: closed, resolve: hasClosed } = Promise.withResolvers<undefined>();
+  // An abort listener added to an aborted signal never runs, so a dialog
+  // opened then would stay open with nothing left to close it.
+  if (signal?.aborted === true) {
+    hasClosed(undefined);
+  } else {
     dialog.addEventListener(
       "close",
       () => {
@@ -97,20 +104,20 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
         if (opener?.isConnected === true) {
           opener.focus();
         }
-        resolve();
+        hasClosed(undefined);
       },
       { once: true },
     );
-  });
-  signal?.addEventListener(
-    "abort",
-    () => {
-      closeDialog(dialog, "cancel");
-    },
-    { once: true },
-  );
-  document.body.append(dialog);
-  dialog.showModal();
+    signal?.addEventListener(
+      "abort",
+      () => {
+        closeDialog(dialog, "cancel");
+      },
+      { once: true },
+    );
+    document.body.append(dialog);
+    dialog.showModal();
+  }
 
   return {
     form,

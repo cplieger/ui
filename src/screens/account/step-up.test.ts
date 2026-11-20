@@ -563,6 +563,14 @@ describe("stepUp: cancelling", () => {
     life.abort();
     expect(await answer).toEqual({ kind: "cancelled" });
   });
+
+  it("opens nothing and answers cancelled when the host ended it while the action ran", async () => {
+    const { fake, answer } = start();
+    life.abort();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("me")).toHaveLength(1);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
 });
 
 describe("stepUp: a plain session signs in again", () => {
