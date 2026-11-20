@@ -1382,6 +1382,12 @@ describe("checkSource, style declarations through names", () => {
       [],
     ],
     [
+      "the copy idiom with each property's priority",
+      A,
+      "for (const name of from.style) {\n  to.style.setProperty(name, from.style.getPropertyValue(name), from.style.getPropertyPriority(name));\n}",
+      [],
+    ],
+    [
       "a parameter that shadows an alias",
       A,
       "const s = el.style;\nfunction f(s: Box) {\n  s.left = 1;\n}",
