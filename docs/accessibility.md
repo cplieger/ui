@@ -44,28 +44,24 @@ These adopted criteria are not fully met yet, and one item is a default the bar 
 
 - [1.4.6 Contrast (enhanced)](#146-contrast-enhanced): Secondary text and ink on a solid hold 7:1 only when the operating system asks for more contrast, and not every platform offers that setting. The bar requires a contrast choice in the page, beside the theme choice, with three values: follow the system, more and standard. More applies what `prefers-contrast: more` applies, and standard overrides a system that asks for more. Owed by `foundations/colour` and `core/theme`.
 - [1.4.8 Visual presentation](#148-visual-presentation): The criterion is met through its Note 1, since the person's own paragraph spacing applies. The bar asks more of ui's default: prose paragraphs are 33.7px top to top at the 14px body size, 2.41 times the font size, and the bar requires at least 2.5 times, a paragraph gap of at least 0.95em. Owed by `content/prose`.
-- [2.5.5 Target size (enhanced)](#255-target-size-enhanced): A mouse user gets 32px controls and 24px targets and cannot ask for 44px. The bar requires a stored choice of larger targets, with the values follow the device and larger, that gives every control the touch sizes while hover keeps working. On the touch sizes each icon segment stays 36px wide, a Copy button attached to its machine text is 42px tall, a chosen value's remove button is 40px, a toast's buttons are 26px and 28px tall, inline disclosure summaries stacked one under another overlap their press areas to 35px each, the wordmark at a phone's width is 24px wide, a table's title link is 18px tall, and the link a row's action turns into is 19px tall, and the bar requires 44px. Owed by `core/theme`, `core/pointer`, `forms/segmented`, `forms/copy`, `forms/tokens`, `feedback/toast`, `navigation/disclosure`, `navigation/wordmark`, `data/table`, `data/list-row` and `feedback/outcome`.
-- [2.3.3 Animation from interactions](#233-animation-from-interactions): Under reduced motion a filter chip's check still grows for 220ms and the drop zone's icon still moves for 300ms. A chosen value typed again only shakes, so under reduced motion nothing shows it was refused. Under reduced motion a dialog still scales as it opens and rises from the bottom on a phone, and a sheet still slides in. The bar requires every glide to take the short duration, every cue to have a still form, and every dialog and sheet to fade in place. Owed by `buttons/filter-chip`, `forms/file`, `forms/tokens` and `overlays/dialog`.
-- [2.4.6 Headings and labels](#246-headings-and-labels): A stepper whose value is a button that resets it, such as a zoom, names that button only by its value, so pressing 90% gives 100% with nothing saying so. The bar requires the button to say what it does, in a tip the description carries, such as Reset to 100%. Owed by `forms/stepper`.
-- [4.1.3 Status messages](#413-status-messages): A toast is put in the page as a live region that already holds its words, which some browser and screen-reader pairings do not speak. A field of chosen values drops a value typed again with nothing said. WebKit announces a live region again each time a relative time inside it rewrites its words, since it ignores the time's `aria-live="off"`, so a banner reading "Last seen 40 minutes ago" is said every minute. The bar requires a toast's words to reach a live region that was already in the page, once, the refusal to be said, and a region to be said only when its own message changes, never at a relative time's rewrite. Owed by `data/relative-time`, `feedback/toast` and `forms/tokens`.
+- [2.5.5 Target size (enhanced)](#255-target-size-enhanced): A mouse user gets 32px controls and 24px targets and cannot ask for 44px. The bar requires a stored choice of larger targets, with the values follow the device and larger, that gives every control the touch sizes while hover keeps working. On the touch sizes each icon segment stays 36px wide, and a table's title link is 18px tall, and the bar requires 44px. Owed by `core/theme`, `core/pointer`, `forms/segmented`, `data/table` and `data/list-row`.
+- [2.3.3 Animation from interactions](#233-animation-from-interactions): Under reduced motion a filter chip's check still grows for 220ms and the drop zone's icon still moves for 300ms. The bar requires every glide to take the short duration. Owed by `buttons/filter-chip` and `forms/file`.
+- [4.1.3 Status messages](#413-status-messages): WebKit announces a live region again each time a relative time inside it rewrites its words, since it ignores the time's `aria-live="off"`, so a banner reading "Last seen 40 minutes ago" is said every minute. The bar requires a region to be said only when its own message changes, never at a relative time's rewrite. Owed by `data/relative-time`.
 - [2.5.8 Target size (minimum)](#258-target-size-minimum): When a feed row wraps its lines, its summary is one line tall and under 24px from the row's other targets. In a context panel's list, links one word long sit on consecutive lines under 24px apart. The bar requires each target to be 24px, or to keep 24px of spacing from the next. Owed by `data/feed` and `layout/context-panel`.
 - [2.5.3 Label in name](#253-label-in-name): The account button is named Account while it shows the person's initials, so a voice user who says the initials reaches nothing. WCAG 3 2.3.5.5 asks the same. The bar requires the name to contain the visible words, or the initials to be hidden from the name as a picture of the person. Owed by `navigation/account`.
-- [4.1.2 Name, role, value](#412-name-role-value): A list row's cut line takes focus so a keyboard and a tap reach its full text, but it is a `span` with no role, which a screen reader announces as nothing. WCAG 3 2.3.5.6 and 2.12.1.1 ask the same. An info glyph and a step track's compact form also take focus as a `span` to toggle their tip, the glyph with the role of a picture and the compact track with no role, so neither says a press shows or hides its words. A key shown for copying takes focus as a scroll region with no role and no name, even when it fits. A finished upload's row takes focus with no role and no name when its Retry leaves. The bar requires each focus stop to have a role and a name: the cut line becomes a button named by the whole line, an info glyph and a compact track become buttons named by their words, the key takes focus only while it overflows, as a region named by its field's label, and the upload's row is a group named by its file and its state. Owed by `data/list-row`, `feedback/track`, `forms/copy`, `forms/file` and `overlays/tooltip`.
-- [2.4.3 Focus order](#243-focus-order): A toast that leaves while it holds focus, after its Undo or its Dismiss is pressed by key, drops focus to the page. So does the header status panel's Stop once its question is answered, because the question's dialog closes the panel. A tab panel that holds no control is not a Tab stop, so Tab from its tab passes the words just chosen. The bar requires focus to move to the next toast's button, else back to the control that was focused before, the panel to open again with focus on the row's button, and such a tab panel to be a Tab stop. Owed by `feedback/toast`, `navigation/header-status` and `navigation/tabs`.
+- [4.1.2 Name, role, value](#412-name-role-value): A list row's cut line takes focus so a keyboard and a tap reach its full text, but it is a `span` with no role, which a screen reader announces as nothing. WCAG 3 2.3.5.6 and 2.12.1.1 ask the same. An info glyph and a step track's compact form also take focus as a `span` to toggle their tip, the glyph with the role of a picture and the compact track with no role, so neither says a press shows or hides its words. The bar requires each focus stop to have a role and a name: the cut line becomes a button named by the whole line, and an info glyph and a compact track become buttons named by their words. Owed by `data/list-row`, `feedback/track` and `overlays/tooltip`.
+- [2.4.3 Focus order](#243-focus-order): The header status panel's Stop drops focus to the page once its question is answered, because the question's dialog closes the panel. A tab panel that holds no control is not a Tab stop, so Tab from its tab passes the words just chosen. The bar requires the panel to open again with focus on the row's button, and such a tab panel to be a Tab stop. Owed by `navigation/header-status` and `navigation/tabs`.
 - [WCAG 3 2.2.2.3](#2223-numerical-metadata-available): A relative time shows its exact date and time under a mouse only: a time takes no focus and no tap, so a keyboard or touch user who sees "8 minutes ago" cannot see when that was. The bar requires the exact time to be reachable by keyboard and by touch too. Owed by `data/relative-time`.
-- [2.4.12 Focus not obscured (enhanced)](#2412-focus-not-obscured-enhanced): A dialog's scrolling body sets no `scroll-padding`, so Tab at 400% zoom reveals a field low in the body only to its top edge. The bar requires that no part of a focused control sits past the body's edge. Owed by `overlays/dialog`, `data/list-row` and `data/table`.
+- [2.4.12 Focus not obscured (enhanced)](#2412-focus-not-obscured-enhanced): A table's title link and its sticky batch bar can leave part of a focused control covered, as 2.4.11 and 2.4.13 below say. The bar requires that no part of a focused control is hidden. Owed by `data/list-row` and `data/table`.
 - [2.4.11 Focus not obscured (minimum)](#2411-focus-not-obscured-minimum): A table's batch bar sticks above the rows while some are selected, but the page's scroll padding does not count it, so Shift+Tab up through the rows can put a row's select box, title, Grab and menu wholly under the bar. The bar requires a control that takes focus to scroll clear of every sticky part above it. Owed by `data/table`.
 - [2.4.13 Focus appearance](#2413-focus-appearance): A table's title link sits tight over its second line, and that line paints over the lower edge of the link's focus ring. WCAG 3 2.3.1.2 and 2.3.1.3 ask the same. The bar requires no part of a focus ring to be covered. Owed by `data/list-row` and `data/table`.
 - [1.3.1 Info and relationships](#131-info-and-relationships): A table's sort button is named by the order its press applies, such as Sort by Verdict, ascending, and a column header takes its button's name, so every cell of the column is read with those words, which contradict the order the column is in. The bar requires a sortable header to be named by its column's words, its order given by `aria-sort`. Owed by `data/table`.
-- [1.4.10 Reflow](#1410-reflow): A dialog with no header, such as every question `ask()` puts, lays its footer in the row meant to scroll, so at 400% zoom its answer buttons sit below the window. The bar requires the footer to keep its own row whatever parts the dialog has. Owed by `overlays/dialog`.
-- [2.1.4 Character key shortcuts](#214-character-key-shortcuts): The overlays page's shortcut list opens on the `?` key alone, and nothing turns it off. The bar requires a switch for every shortcut of one character key. Owed by `overlays/keys`.
 - [3.2.5 Change on request](#325-change-on-request): Markdown output opens web links in a new tab and the link does not say so, which WCAG 3 2.12.5.3 also asks. The bar requires the link's name to say it opens a new tab. Owed by `content/markdown`.
-- [WCAG 3 2.6.1.4](#2614-no-visual-motion-no-exceptions): The loader moves for as long as its work runs, and under reduced motion the loader and the refresh line pulse for as long. The bar requires each to stop within 5 seconds on a whole cycle, at a still frame, as the spinners and the skeleton do, while its words keep saying the work runs. Until then their motion past 5 seconds is a trigger under WCAG 3 2.6.1.5, which the bar meets by removing it, never by a warning. Owed by `feedback/loader` and `feedback/loading-region`.
 - [WCAG 3 2.1.5.5, 2.1.5.6, 2.1.6.7, 2.1.6.8, 2.12.4.3 and 2.12.4.4](#2155-caption-language-adjustable): The video bar has play, seek and time only. The bar requires a captions button that turns the track on and off, a choice of captions track and a chapter list from a `chapters` track. Where the engine exposes `audioTracks`, it also requires a choice of audio track. Owed by `media/video`.
 - [WCAG 3 2.1.5.1](#2151-captions-adjustable): The video's `::cue` rule sets the caption colour, background and font, which can override the person's caption settings. The bar requires the person's caption settings to win. Owed by `media/video`.
 - [3.3.2 Labels or instructions](#332-labels-or-instructions): A pair of fields, such as a path mapping, names each field by a hidden label and shows that name only as a placeholder, which goes once the field holds a value. WCAG 3 2.3.5.2 asks the same. The bar requires each field's name to stay on screen as its label. Owed by `forms/pairs`.
-- [WCAG 3 2.12.5.1](#21251-change-of-content-notified): Removing a rule from a sentence editor says nothing, and the save bar's count is not said when it appears or changes. The bar requires a list that loses a member and a count that changes to be said politely. Owed by `forms/rules` and `layout/settings`.
-- [WCAG 3 2.4.1.5](#2415-no-keyboard-conflicts): The palette's Ctrl+K takes the browser's own Ctrl+K on Windows and Linux, and the person cannot change it. The bar requires a stored shortcut map in which the person can change or turn off each shortcut, with a row for each on the settings page. The palette's default stays Ctrl+K, or Command+K on a Mac. Owed by `overlays/palette` and `overlays/keys`.
+- [WCAG 3 2.12.5.1](#21251-change-of-content-notified): The save bar's count is not said when it appears or changes. The bar requires a count that changes to be said politely. Owed by `layout/settings`.
+- [WCAG 3 2.4.1.5](#2415-no-keyboard-conflicts): The palette's Ctrl+K, one entry of the page's shortcut map, takes the browser's own Ctrl+K on Windows and Linux, and the person cannot change it. The bar requires the map to keep the person's own keys or off for each entry by its id, with a row for each on the settings page. The palette's default stays Ctrl+K, or Command+K on a Mac. Owed by `overlays/shortcuts`.
 
 ## WCAG 2.2 criteria
 
@@ -288,9 +284,9 @@ As 1.4.5. ui ships no image of text except the wordmark's logotype.
 
 ### 1.4.10 Reflow
 
-Level AA. Adopted, partly met, owed by `overlays/dialog`. Met by ui. [Understanding 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+Level AA. Adopted. Met by ui. [Understanding 1.4.10](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
 
-Nothing is wider than a 320px window and nothing is clipped. A list row's state and its own action wrap under its words when the three do not fit. A popover too tall for either side of its button, a combobox's list among them, shrinks into the room under or over it, across the row's whole width, and scrolls. The palette's list shrinks to the room under its field and scrolls. A data table wider than its panel scrolls inside its own focusable region (two-dimensional content, the criterion's exception). A dialog with no header, such as every question `ask()` puts, sits its answer buttons below the window at 400% zoom, as [Where ui falls short](#where-ui-falls-short) records.
+Nothing is wider than a 320px window and nothing is clipped. A list row's state and its own action wrap under its words when the three do not fit. A popover too tall for either side of its button, a combobox's list among them, shrinks into the room under or over it, across the row's whole width, and scrolls. The palette's list shrinks to the room under its field and scrolls. A data table wider than its panel scrolls inside its own focusable region (two-dimensional content, the criterion's exception). A dialog's footer keeps its own row whatever parts the dialog has, so at 400% zoom its buttons stay in the window under a body that scrolls. A search field in a row that wraps keeps room for what is typed, and what follows it wraps under it.
 
 - Unit: the 320px tests in src/system/system-css.test.ts.
 - Manual: 320x256 and 640x360 per page.
@@ -350,9 +346,9 @@ Every action has a keyboard path with no timing. Reorder works by Move up and Mo
 
 ### 2.1.4 Character key shortcuts
 
-Level A. Adopted, partly met, owed by `overlays/keys`. Met by ui. [Understanding 2.1.4](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)
+Level A. Adopted. Met by ui. [Understanding 2.1.4](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)
 
-No ui module binds a shortcut of a character key alone. The palette opens with Ctrl or Command and a letter, and the composer sends with Ctrl or Command and Enter. Type-ahead runs only while its menu or list has focus (the criterion's exception). The overlays page's shortcut list opens on `?` alone with nothing to turn it off, as [Where ui falls short](#where-ui-falls-short) records.
+No ui module binds a shortcut of a character key alone. The palette opens with Ctrl or Command and a letter, and the composer sends with Ctrl or Command and Enter. Type-ahead runs only while its menu or list has focus (the criterion's exception). A page's own single-key shortcuts, `?` among them, come from one map in [shortcuts](overlays/shortcuts.md), whose switch turns them all off, and they stay silent while focus is where a letter types.
 
 - Manual: a search of every `keydown` handler, and the keyboard check.
 
@@ -370,7 +366,7 @@ A passing toast lasts 7 seconds only when its result stays visible elsewhere, an
 
 Level A. Adopted. Met by ui. [Understanding 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
 
-No loop over 5 seconds runs beside other content. A spinner turns six times in 4.8 seconds and a skeleton fades out and back once, in 3.2 seconds, then each rests. The loader and the refresh line still loop while their work runs, which is the essential case of the preload note in Understanding 2.2.2, and under reduced motion they pulse. A live dot's ring plays twice, 3.6 seconds. WCAG 3 asks more, as [Where ui falls short](#where-ui-falls-short) shows.
+No loop over 5 seconds runs beside other content. A spinner turns six times in 4.8 seconds and a skeleton fades out and back once, in 3.2 seconds, then each rests. The loader turns twice round, 4.8 seconds, the refresh line crosses four times, 4.8 seconds, and under reduced motion each pulses twice, 4 seconds, then each rests. A live dot's ring plays twice, 3.6 seconds.
 
 - axe: `blink`, `marquee`.
 - Manual: reduced motion and a 5-second sample of `getAnimations()` per gallery card.
@@ -426,9 +422,9 @@ As 2.3.1, with no threshold allowance.
 
 ### 2.3.3 Animation from interactions
 
-Level AAA. Adopted, partly met, owed by `buttons/filter-chip`, `forms/file`, `forms/tokens` and `overlays/dialog`. Met by ui. [Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)
+Level AAA. Adopted, partly met, owed by `buttons/filter-chip` and `forms/file`. Met by ui. [Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)
 
-Under `prefers-reduced-motion: reduce` presses do not scale, springs ease out at the short duration, added rows only fade and reordered items move at once ([Motion](design.md#motion)). Fades are not motion animation under this criterion. A choice's pill lands at once, and a confirming button held at one width keeps its width and its neighbours still in both settings. A filter chip's check and the drop zone's icon keep their full length under reduced motion, a chosen value typed again only shakes, and a dialog still scales or rises as it opens and a sheet still slides, as [Where ui falls short](#where-ui-falls-short) records.
+Under `prefers-reduced-motion: reduce` presses do not scale, springs ease out at the short duration, added rows only fade and reordered items move at once ([Motion](design.md#motion)). Fades are not motion animation under this criterion. A choice's pill lands at once, and a confirming button held at one width keeps its width and its neighbours still in both settings. A dialog and a sheet only fade, and a chosen value typed again rings in place of its shake. A filter chip's check and the drop zone's icon keep their full length under reduced motion, as [Where ui falls short](#where-ui-falls-short) records.
 
 - Unit: reduced-motion tests in src/system.
 - Manual: reduced motion per gallery card.
@@ -453,9 +449,9 @@ A route change sets `<title>` to the screen's name ([Navigation and the URL](des
 
 ### 2.4.3 Focus order
 
-Level A. Adopted, partly met, owed by `feedback/toast`, `navigation/header-status` and `navigation/tabs`. Met by ui. [Understanding 2.4.3](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+Level A. Adopted, partly met, owed by `navigation/header-status` and `navigation/tabs`. Met by ui. [Understanding 2.4.3](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
 
-Focus follows the DOM. A modal dialog returns focus to its opener. A route change focuses the new screen's `h1`. A repaint that hides the focused control, such as a save bar's Discard once nothing waits, moves focus to the first field that held a change, never to the page. An item whose Retry leaves takes focus itself, so focus never falls to the page. A finished upload's row still owes its role and its name when it takes that focus, as [Where ui falls short](#where-ui-falls-short) records under 4.1.2. A toast that leaves while it holds focus drops focus to the page, and so does the header status panel's Stop once its question is answered, because the question's dialog closed the panel. A tab panel that holds no control is not a Tab stop, so Tab from its tab passes its words.
+Focus follows the DOM. A modal dialog returns focus to its opener. A route change focuses the new screen's `h1`. A repaint that hides the focused control, such as a save bar's Discard once nothing waits, moves focus to the first field that held a change, never to the page. An item whose Retry leaves takes focus itself, so focus never falls to the page. A toast that leaves while it holds focus hands focus to the next toast's button, else back to the control focused before. The header status panel's Stop drops focus to the page once its question is answered, because the question's dialog closed the panel. A tab panel that holds no control is not a Tab stop, so Tab from its tab passes its words.
 
 - axe: `tabindex`.
 - Manual: keyboard order and focus after a route change.
@@ -479,9 +475,9 @@ An app reaches each screen from its header destinations and from the palette's J
 
 ### 2.4.6 Headings and labels
 
-Level AA. Adopted, partly met, owed by `forms/stepper`. Met by ui and the app. [Understanding 2.4.6](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html)
+Level AA. Adopted. Met by ui and the app. [Understanding 2.4.6](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html)
 
-Each section has a heading and each control a label that names what it does. A stepper's value button that resets the value is named only by the value.
+Each section has a heading and each control a label that names what it does. A stepper's value button that resets the value is named by its value, and its tip, which is its description, says what a press does, such as Reset to 100%.
 
 - axe: `empty-heading`, `label`, `page-has-heading-one`.
 - Manual: each gallery card.
@@ -531,9 +527,9 @@ A focused control is never wholly under the bottom bar, a toast or an open popov
 
 ### 2.4.12 Focus not obscured (enhanced)
 
-Level AAA. Adopted, partly met, owed by `overlays/dialog`, `data/list-row` and `data/table`. Met by ui. [Understanding 2.4.12](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-enhanced.html)
+Level AAA. Adopted, partly met, owed by `data/list-row` and `data/table`. Met by ui. [Understanding 2.4.12](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-enhanced.html)
 
-As 2.4.11 with no part hidden: under 40rem the root's `scroll-padding-block-end` is the bottom bar's height, so Tab scrolls a control wholly clear of it in Chromium and WebKit. Firefox scrolls a focused control only when no part of it is in view ([bug 1326943](https://bugzilla.mozilla.org/show_bug.cgi?id=1326943)), so there a control already partly above the bar keeps the rest under it. A dialog's scrolling body sets no `scroll-padding`, so Tab at 400% zoom shows a field low in the body only to its top edge. A table's title link and its sticky batch bar fall short too, as [Where ui falls short](#where-ui-falls-short) records.
+As 2.4.11 with no part hidden: under 40rem the root's `scroll-padding-block-end` is the bottom bar's height, so Tab scrolls a control wholly clear of it in Chromium and WebKit. Firefox scrolls a focused control only when no part of it is in view ([bug 1326943](https://bugzilla.mozilla.org/show_bug.cgi?id=1326943)), so there a control already partly above the bar keeps the rest under it. A dialog's scrolling body keeps a scroll padding, so Tab brings a field low in the body into view with its ring. A table's title link and its sticky batch bar fall short too, as [Where ui falls short](#where-ui-falls-short) records.
 
 - Manual: the 2.4.11 probe, where any covered corner fails.
 
@@ -581,9 +577,9 @@ No ui element responds to device or body motion.
 
 ### 2.5.5 Target size (enhanced)
 
-Level AAA. Adopted, partly met, owed by `core/theme`, `core/pointer`, `forms/segmented`, `forms/copy`, `forms/tokens`, `feedback/toast`, `navigation/disclosure`, `navigation/wordmark`, `data/table`, `data/list-row` and `feedback/outcome`. Met by ui. [Understanding 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
+Level AAA. Adopted, partly met, owed by `core/theme`, `core/pointer`, `forms/segmented`, `data/table` and `data/list-row`. Met by ui. [Understanding 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
 
-On the coarse tier targets are 44px at least, except an icon segment, which stays 36px wide, and a Copy button attached to its machine text, 42px tall. A table's title link and the link a row's action turns into fall short, as [Where ui falls short](#where-ui-falls-short) records. On the fine tier controls are 32px and targets 24px at least. The tier follows the last real pointer, so a mouse user with a tremor gets 32px. The person's own choice of large targets is in [Where ui falls short](#where-ui-falls-short).
+On the coarse tier targets are 44px at least, except an icon segment, which stays 36px wide. A table's title link falls short, as [Where ui falls short](#where-ui-falls-short) records. On the fine tier controls are 32px and targets 24px at least. The tier follows the last real pointer, so a mouse user with a tremor gets 32px. The person's own choice of large targets is in [Where ui falls short](#where-ui-falls-short).
 
 - Unit: hit-area tests in src/system/system-css.test.ts.
 - Manual: every target on both tiers.
@@ -790,7 +786,7 @@ As 3.3.8. No step asks to recognise an object or the person's own content.
 
 ### 4.1.2 Name, role, value
 
-Level A. Adopted, not met yet, owed by `data/list-row`, `feedback/track`, `forms/copy`, `forms/file` and `overlays/tooltip`. Met by ui. [Understanding 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)
+Level A. Adopted, not met yet, owed by `data/list-row`, `feedback/track` and `overlays/tooltip`. Met by ui. [Understanding 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)
 
 Native elements first. A custom widget has its APG role, its name, and each state and value in ARIA 1.2, kept current by its module. A list row's cut line and a compact step track take focus as a `span` with no role, and an info glyph as one with the role of a picture, though a press toggles its tip, as [Where ui falls short](#where-ui-falls-short) records.
 
@@ -800,9 +796,9 @@ Native elements first. A custom widget has its APG role, its name, and each stat
 
 ### 4.1.3 Status messages
 
-Level AA. Adopted, partly met, owed by `data/relative-time`, `feedback/toast` and `forms/tokens`. Met by ui. [Understanding 4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+Level AA. Adopted, partly met, owed by `data/relative-time`. Met by ui. [Understanding 4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
 
-`@cplieger/ui/announce`, Copy and the header status speak through live regions that exist before their text arrives. A relative time is `aria-live="off"`, so its minute rewrites inside a banner's region are not said again, except in WebKit, which still announces the region at each rewrite, as [Where ui falls short](#where-ui-falls-short) records. Only a blocking problem uses `role="alert"`. A range's output repeats the slider's value, so it is silenced (`aria-live="off"`) and the slider says its value once, in the output's words. A staged filter sheet says its result count politely as each choice changes it. A toast is inserted as a live region already holding its words, and a value typed again into a field of chosen values is dropped with nothing said.
+`@cplieger/ui/announce`, Copy and the header status speak through live regions that exist before their text arrives. A relative time is `aria-live="off"`, so its minute rewrites inside a banner's region are not said again, except in WebKit, which still announces the region at each rewrite, as [Where ui falls short](#where-ui-falls-short) records. Only a blocking problem uses `role="alert"`. A range's output repeats the slider's value, so it is silenced (`aria-live="off"`) and the slider says its value once, in the output's words. A staged filter sheet says its result count politely as each choice changes it. A toast's words go to the announcer's regions, which were in the page before them, and a value typed again into a field of chosen values is refused aloud.
 
 - axe: `aria-allowed-role` and `aria-required-attr` on the regions.
 - Manual: a live-region observer and the AT-SPI events.
@@ -1191,9 +1187,9 @@ Every custom shortcut is listed in the shortcut list (`@cplieger/ui/keys`), open
 
 ### 2.4.1.5 No keyboard conflicts
 
-A core requirement. Adopted, partly met, owed by `overlays/palette` and `overlays/keys`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-keyboard-conflicts)
+A core requirement. Adopted, partly met, owed by `overlays/shortcuts`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-keyboard-conflicts)
 
-Stricter than 2.1.4, which covers single keys only. No custom shortcut takes a key the browser or the operating system uses, unless the person can change it. The palette's Ctrl+K takes Chrome's and Firefox's own Ctrl+K, a web search, on Windows and Linux, and the person cannot change it. [Where ui falls short](#where-ui-falls-short) has the shape.
+Stricter than 2.1.4, which covers single keys only. No custom shortcut takes a key the browser or the operating system uses, unless the person can change it. The palette's Ctrl+K, an entry of the page's shortcut map, takes Chrome's and Firefox's own Ctrl+K, a web search, on Windows and Linux, and the person cannot change it yet. [Where ui falls short](#where-ui-falls-short) has the shape.
 
 - Manual: the dialog cards (each shortcut against the engines' and platforms' published shortcut lists).
 
@@ -1379,24 +1375,24 @@ An error first appears when the person leaves the field or submits, never mid-ty
 
 A core requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-visual-motion)
 
-No ui motion runs past 5 seconds except a busy indicator while its work runs, which the draft and Understanding 2.2.2 count as essential. Under reduced motion the skeleton and the spinners stand still, and the loader and the refresh line only pulse.
+No ui motion runs past 5 seconds, a busy indicator's included. Under reduced motion the skeleton and the spinners stand still, and the loader and the refresh line only pulse, twice, then rest.
 
 - Manual: reduced motion and a 5-second sample of `getAnimations()` per gallery card.
 
 ### 2.6.1.4 No visual motion (no exceptions)
 
-A supplemental requirement. Adopted, partly met, owed by `feedback/loader` and `feedback/loading-region`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-visual-motion-no-exceptions)
+A supplemental requirement. Adopted. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-visual-motion-no-exceptions)
 
-With no exceptions, a busy indicator also settles within 5 seconds. Every spinner turns six times in 4.8 seconds (`--cp-spin`) and a skeleton fades out and back once, in 3.2 seconds, then each rests on the frame it started from, while `aria-busy` and its words keep saying the work runs. The loader loops for as long as its work runs, and under reduced motion the loader and the refresh line pulse for as long, as [Where ui falls short](#where-ui-falls-short) records. Until they rest, that motion is a trigger under 2.6.1.5.
+With no exceptions, a busy indicator also settles within 5 seconds. Every spinner turns six times in 4.8 seconds (`--cp-spin`) and a skeleton fades out and back once, in 3.2 seconds, then each rests on the frame it started from, while `aria-busy` and its words keep saying the work runs. The loader turns twice round in 4.8 seconds and the refresh line crosses four times in 4.8 seconds, and under reduced motion each pulses twice in 4 seconds, then each rests at full opacity.
 
 - Unit: src/system/system-css.test.ts busy indicators.
 - Manual: a 6-second sample of `getAnimations()` per busy card, with and without reduced motion.
 
 ### 2.6.1.5 Trigger warning available
 
-A core requirement. Adopted, partly met, owed by `feedback/loader` and `feedback/loading-region`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#trigger-warning-available)
+A core requirement. Adopted. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#trigger-warning-available)
 
-The loader's motion past 5 seconds, and its pulse and the refresh line's under reduced motion, are a trigger today, as 2.6.1.4 records. The bar meets this requirement by removing the trigger, never by a warning, which would add noise before every spinner. Once each indicator stops within 5 seconds, no trigger remains and the requirement stops applying. The spinners and the skeleton already rest within 5 seconds. ui has no flashing and no pseudo-motion.
+The bar meets this requirement by removing the trigger, never by a warning, which would add noise before every spinner: every busy indicator stops within 5 seconds, as 2.6.1.4 says, so no trigger remains. ui has no flashing and no pseudo-motion.
 
 - Unit: src/system/system-css.test.ts busy indicators.
 - Manual: a 6-second sample of `getAnimations()` per busy card, with and without reduced motion.
@@ -1685,7 +1681,7 @@ The video element lists a file's `chapters` track, when it carries one, as a lis
 
 ### 2.12.5.1 Change of content notified
 
-A core requirement. Adopted, partly met, owed by `forms/rules` and `layout/settings`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#change-of-content-notified)
+A core requirement. Adopted, partly met, owed by `layout/settings`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#change-of-content-notified)
 
 Stricter than 4.1.3: a meaningful change above the person's place or in a list's size is announced, such as new rows arriving in a feed or a count changing, through `@cplieger/ui/announce`, politely.
 
@@ -1774,7 +1770,7 @@ Of the rest, 48 are met through a WCAG 2.2 criterion at the same strength, 6 ask
 | [2.3.4.3 Conventional pattern used](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#conventional-pattern-used) | assertion | Not adopted, because it is an assertion |
 | [2.3.5.1 Interactive element contrast sufficient](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#interactive-element-contrast-sufficient) | core | Met through WCAG 2.2 [1.4.11](#1411-non-text-contrast) |
 | [2.3.5.5 Label included in programmatic name](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#label-included-in-programmatic-name) | core | Same as WCAG 2.2 [2.5.3](#253-label-in-name), which ui does not meet yet, owed by `navigation/account`, as [Where ui falls short](#where-ui-falls-short) records |
-| [2.3.5.6 Roles, values, states, properties available](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#roles-values-states-properties-available) | core | Same as WCAG 2.2 [4.1.2](#412-name-role-value), which ui does not meet yet, owed by `data/list-row`, `feedback/track`, `forms/copy`, `forms/file` and `overlays/tooltip`, as [Where ui falls short](#where-ui-falls-short) records |
+| [2.3.5.6 Roles, values, states, properties available](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#roles-values-states-properties-available) | core | Same as WCAG 2.2 [4.1.2](#412-name-role-value), which ui does not meet yet, owed by `data/list-row`, `feedback/track` and `overlays/tooltip`, as [Where ui falls short](#where-ui-falls-short) records |
 | [2.4.1.1 Keyboard operable](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#keyboard-operable) | core | Met through WCAG 2.2 [2.1.1](#211-keyboard) |
 | [2.4.1.7 No keyboard traps](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-keyboard-traps) | core | Met through WCAG 2.2 [2.1.2](#212-no-keyboard-trap) |
 | [2.4.2.3 Keyboard effort comparable](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#keyboard-effort-comparable) | assertion | Not adopted, because it is an assertion |
@@ -1816,7 +1812,7 @@ Of the rest, 48 are met through a WCAG 2.2 criterion at the same strength, 6 ask
 | [2.11.1.4 Sensory characteristics not relied on](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#sensory-characteristics-not-relied-on) | core | Met through WCAG 2.2 [1.3.3](#133-sensory-characteristics) |
 | [2.11.1.5 Supported decision-making review](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#supported-decision-making-review) | assertion | Not adopted, because it is an assertion |
 | [2.11.1.6 Help usability testing](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#help-usability-testing) | assertion | Not adopted, because it is an assertion |
-| [2.12.1.1 Assistive technology supported](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#assistive-technology-supported) | core | Same as WCAG 2.2 [4.1.2](#412-name-role-value), which ui does not meet yet, owed by `data/list-row`, `feedback/track`, `forms/copy`, `forms/file` and `overlays/tooltip`, as [Where ui falls short](#where-ui-falls-short) records |
+| [2.12.1.1 Assistive technology supported](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#assistive-technology-supported) | core | Same as WCAG 2.2 [4.1.2](#412-name-role-value), which ui does not meet yet, owed by `data/list-row`, `feedback/track` and `overlays/tooltip`, as [Where ui falls short](#where-ui-falls-short) records |
 | [2.12.3.1 Orientation supported (minimum)](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#orientation-supported-minimum) | core | Met through WCAG 2.2 [1.3.4](#134-orientation) |
 | [2.12.3.2 Orientation supported (enhanced)](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#orientation-supported-enhanced) | supplemental | Met through WCAG 2.2 [1.3.4](#134-orientation) |
 | [2.12.3.3 Text reflow supported](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#text-reflow-supported) | supplemental | Met through WCAG 2.2 [1.4.10](#1410-reflow) |
