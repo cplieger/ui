@@ -5,11 +5,13 @@ import type { Result } from "./client.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import { Fake, meWith, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
+import { reduceMotion } from "./test-helpers/motion.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
 
 beforeEach(async () => {
+  reduceMotion();
   document.documentElement.classList.add("cp");
   sheet = document.createElement("link");
   sheet.rel = "stylesheet";

@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formDialog } from "./dialogs.js";
+import { reduceMotion } from "./test-helpers/motion.js";
 
 const SPEC = {
   title: "Rename this key",
@@ -9,6 +10,8 @@ const SPEC = {
   done: "Renamed",
   cancel: "Cancel",
 };
+
+beforeEach(reduceMotion);
 
 afterEach(() => {
   document.body.replaceChildren();

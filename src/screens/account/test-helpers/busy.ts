@@ -3,6 +3,8 @@
  * holds an answer, for the tests that check nothing else is sent then.
  */
 
+import { nextTask } from "./task.js";
+
 /** What the page read just before `act` ran. */
 export interface During<T> {
   readonly state: string | null;
@@ -29,14 +31,11 @@ export function whileBusy<T>(
       }
       turned.disconnect();
       release();
-      const tick = new MessageChannel();
-      tick.port1.onmessage = () => {
-        tick.port1.close();
+      void nextTask().then(() => {
         const at = { state: control.getAttribute("data-cp-state"), seen: read() };
         act();
         resolve(at);
-      };
-      tick.port2.postMessage(0);
+      });
     });
     turned.observe(control, { attributeFilter: ["data-cp-state"] });
   });

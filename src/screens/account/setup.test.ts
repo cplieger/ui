@@ -5,7 +5,9 @@ import type { Refusal, StateResponse } from "./client.js";
 import type { AccountAction } from "./run.js";
 import { mountSetup, type SetupOptions } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
+import { keepCode } from "./test-helpers/code.js";
 import { Fake, noAnswer, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
+import { reduceMotion } from "./test-helpers/motion.js";
 import { dialogOf } from "./test-helpers/security.js";
 import { pageHost, type PageHost } from "./words.js";
 
@@ -13,12 +15,7 @@ let life = new AbortController();
 let sheet: HTMLLinkElement;
 
 beforeEach(async () => {
-  // Dialogs close without their exit glide, so a test reading what follows
-  // a recovery code's dialog waits on no animation frames.
-  const real = matchMedia.bind(window);
-  vi.stubGlobal("matchMedia", (q: string) =>
-    real(q.includes("prefers-reduced-motion: reduce") ? "all" : q),
-  );
+  reduceMotion();
   document.documentElement.classList.add("cp");
   sheet = document.createElement("link");
   sheet.rel = "stylesheet";
@@ -703,8 +700,7 @@ describe("mountSetup: the passkey offer", () => {
 async function savedCode(): Promise<string | null | undefined> {
   const shown = await dialogOf("Your recovery code");
   const code = shown.querySelector(".cp-code code")?.textContent;
-  await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-  await userEvent.click(button(shown, "Continue"));
+  await keepCode(shown);
   return code;
 }
 

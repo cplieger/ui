@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { showSecret } from "./shown.js";
+import { reduceMotion } from "./test-helpers/motion.js";
 import { defaultAccountWords } from "./words.js";
 
 const SPEC = { title: "Your new key", label: "Key", secret: "cpk_live_example" };
+
+beforeEach(reduceMotion);
 
 afterEach(() => {
   document.body.replaceChildren();

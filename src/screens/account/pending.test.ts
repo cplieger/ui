@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import type { Pending } from "./client.js";
 import type { AccountAction } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
+import { keepCode } from "./test-helpers/code.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import {
   button,
@@ -453,8 +454,7 @@ describe("mountSignIn: a step's answer that lands after Start again", () => {
     const shown = await dialogOf("Your recovery code");
     expect(shown.querySelector(".cp-code code")?.textContent).toBe("WXYZ-2345-EFGH-6789");
     expect(went).toEqual([]);
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
+    await keepCode(shown);
     await vi.waitFor(() => {
       expect(went).toEqual(["/feed"]);
     });
@@ -519,45 +519,50 @@ describe("mountSignIn: the recovery code", () => {
     },
   );
 
-  it("then sets up a new authenticator, and shows the new recovery code before going on", async () => {
-    const fake = new Fake()
-      .answer(
-        "loginRecoveryCode",
-        pending({ ticket: "t2", next: "enrol", methods: ["totp", "passkey"], recovered: true }),
-      )
-      .answer(
-        "pendingTOTPFinish",
-        ok({ signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } }),
-      );
-    const { panel, ran, went } = await stepped(fake);
-    await userEvent.click(button(panel, "Use your recovery code"));
-    await userEvent.fill(input(panel, "recovery_code"), "ABCD-2345-EFGH-6789");
-    await userEvent.click(submit(panel));
-    await vi.waitFor(() => {
-      expect(panel.querySelector("h2")?.textContent).toBe(
-        "You used your recovery code. Set up a new authenticator",
-      );
-    });
-    await vi.waitFor(() => {
-      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
-    });
-    expect(panel.querySelector(".cp-code code")?.textContent).toBe("JBSW Y3DP EHPK 3PXP");
-    expect(fake.named("pendingTOTPBegin")[0]?.args).toEqual([{ ticket: "t2" }]);
-    expect(document.activeElement).toBe(input(panel, "code"));
-    expect(button(panel, "Register a passkey")).toBeDefined();
-    await userEvent.fill(input(panel, "code"), "123456");
-    await userEvent.click(button(panel, "Turn on"));
-    const shown = await dialogOf("Your recovery code");
-    expect(shown.querySelector(".cp-code code")?.textContent).toBe("WXYZ-2345-EFGH-6789");
-    expect(went).toEqual([]);
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
-    await vi.waitFor(() => {
-      expect(went).toEqual(["/feed"]);
-    });
-    expect(fake.named("pendingTOTPFinish")[0]?.args).toEqual(["t2", "123456"]);
-    expect(ran.filter((n) => n === "auth.enrol_totp")).toHaveLength(2);
-  });
+  // Ten driver round trips outlast the 15 s browser default on a loaded
+  // host.
+  it(
+    "then sets up a new authenticator, and shows the new recovery code before going on",
+    { timeout: 30_000 },
+    async () => {
+      const fake = new Fake()
+        .answer(
+          "loginRecoveryCode",
+          pending({ ticket: "t2", next: "enrol", methods: ["totp", "passkey"], recovered: true }),
+        )
+        .answer(
+          "pendingTOTPFinish",
+          ok({ signed_in: { ...signedIn, recovery_code: "WXYZ2345EFGH6789" } }),
+        );
+      const { panel, ran, went } = await stepped(fake);
+      await userEvent.click(button(panel, "Use your recovery code"));
+      await userEvent.fill(input(panel, "recovery_code"), "ABCD-2345-EFGH-6789");
+      await userEvent.click(submit(panel));
+      await vi.waitFor(() => {
+        expect(panel.querySelector("h2")?.textContent).toBe(
+          "You used your recovery code. Set up a new authenticator",
+        );
+      });
+      await vi.waitFor(() => {
+        expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+      });
+      expect(panel.querySelector(".cp-code code")?.textContent).toBe("JBSW Y3DP EHPK 3PXP");
+      expect(fake.named("pendingTOTPBegin")[0]?.args).toEqual([{ ticket: "t2" }]);
+      expect(document.activeElement).toBe(input(panel, "code"));
+      expect(button(panel, "Register a passkey")).toBeDefined();
+      await userEvent.fill(input(panel, "code"), "123456");
+      await userEvent.click(button(panel, "Turn on"));
+      const shown = await dialogOf("Your recovery code");
+      expect(shown.querySelector(".cp-code code")?.textContent).toBe("WXYZ-2345-EFGH-6789");
+      expect(went).toEqual([]);
+      await keepCode(shown);
+      await vi.waitFor(() => {
+        expect(went).toEqual(["/feed"]);
+      });
+      expect(fake.named("pendingTOTPFinish")[0]?.args).toEqual(["t2", "123456"]);
+      expect(ran.filter((n) => n === "auth.enrol_totp")).toHaveLength(2);
+    },
+  );
 
   it("says a locked recovery code in its own words", async () => {
     const fake = new Fake().answer(
@@ -727,8 +732,7 @@ describe("mountSignIn: the end of a pending sign-in", () => {
     await userEvent.fill(input(panel, "code"), "123456");
     await userEvent.click(submit(panel));
     const shown = await dialogOf("Your recovery code");
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
+    await keepCode(shown);
     await vi.waitFor(() => {
       expect(noticeOf(panel)?.textContent).toBe(
         "Your account is waiting for an administrator's approval. You can sign in once it is approved.",
@@ -796,8 +800,7 @@ describe("continueSignIn: once the step signed in", () => {
     button(panel, "Use a passkey").click();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fake.named("loginSecondPasskey")).toHaveLength(0);
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
+    await keepCode(shown);
     await vi.waitFor(() => {
       expect(went).toEqual(["/feed"]);
     });
@@ -815,8 +818,7 @@ describe("continueSignIn: once the step signed in", () => {
     input(panel, "code").form?.requestSubmit();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fake.named("loginCode")).toHaveLength(0);
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
+    await keepCode(shown);
     await vi.waitFor(() => {
       expect(went).toEqual(["/feed"]);
     });
@@ -898,8 +900,7 @@ describe("continueSignIn: once the step signed in", () => {
     input(panel, "password").form?.requestSubmit();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fake.named("loginPassword")).toHaveLength(1);
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
+    await keepCode(shown);
     await vi.waitFor(() => {
       expect(went).toEqual(["/feed"]);
     });

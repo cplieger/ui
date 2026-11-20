@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
 import {
   actions,
@@ -380,8 +381,7 @@ describe("mountSecurity: the password", () => {
     const shown = await dialogOf("Your recovery code");
     expect(shown.querySelector(".cp-code code")?.textContent).toBe("H4NW-6PTB-7KQ2-M9XR");
     expect(noticeOf(region)).toBe("");
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
+    await keepCode(shown);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("Password saved.");
     });
@@ -473,8 +473,7 @@ describe("mountSecurity: passkeys", () => {
     const shown = await dialogOf("Your recovery code");
     expect(shown.querySelector(".cp-code code")?.textContent).toBe("M9XR-TB4H-NW6P-7KQ2");
     expect(noticeOf(region)).toBe("");
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
+    await keepCode(shown);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("Passkey added.");
     });
@@ -640,7 +639,7 @@ describe("mountSecurity: the authenticator app", () => {
     expect(shownCode.open).toBe(true);
     await userEvent.click(shownCode.querySelector("input[type='checkbox']") as HTMLInputElement);
     expect(go.hasAttribute("aria-disabled")).toBe(false);
-    await userEvent.click(go);
+    await userEvent.click(continueIn(shownCode));
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("Authenticator app set up. Sign-in now asks for its code.");
     });
