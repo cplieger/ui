@@ -244,6 +244,12 @@ function listen(signal: AbortSignal, delay: number): void {
       // Shown again, so it stays above a modal that opened after it.
       tip.hidePopover();
     }
+    // The tips outlive a page replacing its body's children, which takes
+    // the tip and the grace probe with them; showPopover throws on a
+    // disconnected popover.
+    if (!tip.isConnected || !grace.isConnected) {
+      document.body.append(tip, grace);
+    }
     tip.showPopover();
   };
   // A rest of the pointer is a length of time, so a timer measures it. A

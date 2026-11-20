@@ -319,6 +319,21 @@ describe("installTooltips", () => {
     await expect.poll(showing).toBe(false);
   });
 
+  it("shows a tip after the page replaced its body's children while the tips stayed", () => {
+    installTooltips({ signal: life.signal });
+    control("Refresh the list", "Refresh").focus({ focusVisible: true });
+    document.body.replaceChildren();
+    const b = control("Opens the sources you connected", "Sources");
+    b.focus({ focusVisible: true });
+    expect(showing()).toBe(true);
+    expect(tip().textContent).toBe("Opens the sources you connected");
+    expect(b.getAttribute("aria-describedby")).toBe(tip().id);
+    b.blur();
+    b.focus({ focusVisible: true });
+    expect(showing()).toBe(true);
+    expect(document.querySelectorAll(".cp-tooltip")).toHaveLength(1);
+  });
+
   it("reads the words at each showing, and removes the tip when its signal aborts", () => {
     installTooltips({ signal: life.signal });
     const b = control("Switch to dark", "Theme");
@@ -1140,6 +1155,26 @@ describe("installTooltips with the system sheet", () => {
       }
     },
   );
+
+  it("keeps the grace token's wait for a mouse leaving a tip shown after the page replaced its body's children", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      installTooltips({ signal: life.signal, delay: 100 });
+      document.body.replaceChildren();
+      const b = control("Opens the sources you connected", "Sources");
+      const mouse = { pointerType: "mouse" };
+      b.dispatchEvent(new PointerEvent("pointerover", { ...mouse, bubbles: true, composed: true }));
+      vi.advanceTimersByTime(100);
+      expect(showing()).toBe(true);
+      b.dispatchEvent(new PointerEvent("pointerleave", mouse));
+      vi.advanceTimersByTime(250);
+      expect(showing()).toBe(true);
+      vi.advanceTimersByTime(100);
+      expect(showing()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   // Media emulation goes through the Chrome DevTools Protocol, which only
   // Chromium speaks.
