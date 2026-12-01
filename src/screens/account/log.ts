@@ -19,6 +19,7 @@ import type {
   Refusal,
   Result,
   SecurityLogView,
+  StateResponse,
 } from "./client.js";
 import { deviceName } from "./device.js";
 import { parseInstant } from "./instant.js";
@@ -63,8 +64,9 @@ export interface SecurityLogOptions<C extends LogClient>
   readonly client: C;
   /** The heading's level. Default 2. */
   readonly level?: number;
-  /** The single sign-on provider's name, for "Linked to Authelia". */
-  readonly provider?: string;
+  /** The app's `state()` answer, whose `oidc_provider` names "Signed in
+   *  with Authelia". Default: "single sign-on". */
+  readonly state?: StateResponse;
   /** Only the entries about this account, with no Account filter. */
   readonly user?: number;
   /** The signed-in person's id: their entries read "You". */
@@ -279,7 +281,7 @@ export function mountSecurityLog<C extends LogClient>(
     {
       client: options.client,
       w,
-      provider: options.provider ?? w.provider,
+      provider: options.state?.oidc_provider ?? w.provider,
       options,
       search: options.search ?? location.search,
       user: options.user,

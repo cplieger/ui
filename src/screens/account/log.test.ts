@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { LogEntryView, LogQuery, Result, SecurityLogView } from "./client.js";
+import type { LogEntryView, LogQuery, Result, SecurityLogView, StateResponse } from "./client.js";
 import { mountSecurityLog, type SecurityLogOptions } from "./log.js";
-import { Fake, meWith, ok, refuse, type FakeClient } from "./test-helpers/fake.js";
+import {
+  everyMethod,
+  Fake,
+  meWith,
+  noSSO,
+  ok,
+  refuse,
+  type FakeClient,
+} from "./test-helpers/fake.js";
 import { mount as mountScreen, useScreen } from "./test-helpers/security.js";
 
 useScreen();
@@ -115,6 +123,19 @@ const noticeText = (region: HTMLElement): string =>
   region.querySelector("[data-part='notice'] .cp-notice [data-part='body']")?.textContent ?? "";
 
 describe("mountSecurityLog: the table", () => {
+  it("names the provider from the state it is given, and says single sign-on with none", async () => {
+    const log = [entry(10, { class: "session", kind: "signed_in", method: "oidc", user_id: 1 })];
+    const what = async (state: StateResponse): Promise<string> => {
+      const { region } = mount(new Fake().always("adminSecurityLog", server(log)), { state });
+      const [row] = await rows(region);
+      const text = row?.cells[1]?.textContent ?? "";
+      region.remove();
+      return text;
+    };
+    expect(await what({ ...everyMethod, oidc_provider: "Okta" })).toBe("Signed in with Okta");
+    expect(await what(noSSO(everyMethod))).toBe("Signed in with single sign-on");
+  });
+
   it("lists entries newest first with what, about whom, who and from where", async () => {
     const log = [
       entry(10, {

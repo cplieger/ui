@@ -18,6 +18,7 @@ import type {
   PasskeyMiss,
   Refusal,
   Result,
+  StateResponse,
   StepUpAccess,
   StepUpChoice,
   StepUpClient,
@@ -46,8 +47,9 @@ export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOption
   /** The sentence naming the action, such as "Revoking a key needs a
    *  recent sign-in." */
   readonly reason: string;
-  /** The single sign-on provider's name, for "Use Authelia". */
-  readonly provider?: string;
+  /** The app's `state()` answer, whose `oidc_provider` names "Use
+   *  Authelia". Default: "Use single sign-on". */
+  readonly state?: StateResponse;
   /** Where a single sign-on step-up comes back: the app's own path, which
    *  says what to open again there. Default: this page. */
   readonly redirect?: string;
@@ -123,7 +125,7 @@ export async function stepUp<T, C extends StepUpClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
-  const provider = options.provider ?? w.provider;
+  const provider = options.state?.oidc_provider ?? w.provider;
   const life = signal === undefined ? {} : { signal };
   const opener =
     options.opener ??

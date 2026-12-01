@@ -108,6 +108,8 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   let provider = w.provider;
+  /** The last `state()` answer, for the step-up's provider. */
+  let stated: StateResponse | undefined;
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -148,7 +150,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         client,
         access,
         reason: w["settings.recent"],
-        provider,
+        ...(stated === undefined ? {} : { state: stated }),
         run,
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(signal === undefined ? {} : { signal }),
@@ -206,6 +208,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         region.replaceChildren();
         return;
       }
+      stated = state;
       provider = state.oidc_provider ?? w.provider;
       if (!root.isConnected) {
         region.replaceChildren(root);

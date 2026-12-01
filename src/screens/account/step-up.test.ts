@@ -4,7 +4,16 @@ import { userEvent } from "vitest/browser";
 import type { Result } from "./client.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
-import { Fake, meWith, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
+import {
+  everyMethod,
+  Fake,
+  meWith,
+  noSSO,
+  ok,
+  refuse,
+  signedIn,
+  type FakeClient,
+} from "./test-helpers/fake.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 
 let life = new AbortController();
@@ -65,7 +74,7 @@ function start(
       client: fake.client,
       access: fake.access(),
       reason: REASON,
-      provider: "Authelia",
+      state: everyMethod,
       navigate: (url) => {
         went.push(url);
       },
@@ -537,6 +546,17 @@ describe("stepUp: a passkey and single sign-on", () => {
     ]);
     expect(went).toEqual(["https://id.example/authorize?state=s1"]);
     expect(sent()).toBe(1);
+  });
+  it("names the provider from the state it is given, and says single sign-on with none", async () => {
+    const named = start(new Fake(), [recent], { state: { ...everyMethod, oidc_provider: "Okta" } });
+    expect(buttons(await dialogOf())).toContain("Use Okta");
+    await userEvent.click(button(await dialogOf(), "Cancel"));
+    expect(await named.answer).toEqual({ kind: "cancelled" });
+    await gone();
+    const unnamed = start(new Fake(), [recent], { state: noSSO(everyMethod) });
+    expect(buttons(await dialogOf())).toContain("Use single sign-on");
+    await userEvent.click(button(await dialogOf(), "Cancel"));
+    expect(await unnamed.answer).toEqual({ kind: "cancelled" });
   });
 });
 

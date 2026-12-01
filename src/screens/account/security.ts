@@ -173,6 +173,8 @@ export function mountSecurity<C extends SecurityClient>(
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
   let provider = w.provider;
+  /** The last `state()` answer, for the step-up's provider. */
+  let stated: StateResponse | undefined;
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -256,7 +258,7 @@ export function mountSecurity<C extends SecurityClient>(
       client,
       access,
       reason,
-      provider,
+      ...(stated === undefined ? {} : { state: stated }),
       run,
       ...(options.words === undefined ? {} : { words: options.words }),
       ...(options.parts === undefined ? {} : { parts: options.parts }),
@@ -447,6 +449,7 @@ export function mountSecurity<C extends SecurityClient>(
       return;
     }
     const me = got.data;
+    stated = state.data;
     provider = state.data.oidc_provider ?? w.provider;
     const passkeys = keys?.ok === true ? keys.data : [];
     if (has("passkeys") && support.webauthn) {

@@ -18,6 +18,7 @@ import type {
   Refusal,
   Result,
   SSOMode,
+  StateResponse,
   StepUpAccess,
   TemporaryPasswordOptions,
   TemporaryPasswordResponse,
@@ -106,6 +107,7 @@ interface People {
   readonly mode: SSOMode;
   readonly httpsOrigin: string | undefined;
   readonly provider: string;
+  readonly state: StateResponse;
   /** The key filter the people were read for. */
   readonly key: number | undefined;
 }
@@ -178,6 +180,8 @@ export function mountUsers<C extends UsersClient>(
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
   let provider = w.provider;
+  /** The last `state()` answer, for the step-up's provider. */
+  let stated: StateResponse | undefined;
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -258,7 +262,7 @@ export function mountUsers<C extends UsersClient>(
       client,
       access,
       reason,
-      provider,
+      ...(stated === undefined ? {} : { state: stated }),
       run,
       ...(options.words === undefined ? {} : { words: options.words }),
       ...(options.parts === undefined ? {} : { parts: options.parts }),
@@ -381,6 +385,7 @@ export function mountUsers<C extends UsersClient>(
         mode: state.data.sso ?? "alongside",
         httpsOrigin: httpsOriginOf(state.data.https_origin),
         provider: state.data.oidc_provider ?? w.provider,
+        state: state.data,
         key,
       },
     };
@@ -401,6 +406,7 @@ export function mountUsers<C extends UsersClient>(
       mode = got.mode;
       httpsOrigin = got.httpsOrigin;
       provider = got.provider;
+      stated = got.state;
       shownKey = got.key;
       drawPeople(got.viewer);
       drawEveryKey(!got.viewer.session.secure);

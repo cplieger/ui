@@ -55,7 +55,8 @@ interface Call {
   readonly args: readonly unknown[];
 }
 
-const everyMethod: StateResponse = {
+/** `state()`'s default answer: every method on, single sign-on by Authelia. */
+export const everyMethod: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,

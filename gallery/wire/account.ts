@@ -1064,7 +1064,7 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
         await wait(300);
         return sent === 1 ? script.first : { ok: true, data: "done" };
       },
-      { client, access, reason: script.reason, provider: "Authelia", opener },
+      { client, access, reason: script.reason, state: EVERY, opener },
     ).then((answer) => {
       if (answer.kind === "done" && answer.result.ok) {
         toast({ title: "Confirmed: the action ran again" });
@@ -1552,7 +1552,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-log-demo]")) 
   const screen = mountSecurityLog(region, {
     client,
     level: 3,
-    provider: "Authelia",
+    state: EVERY,
     viewer: 1,
     kinds: APP_KINDS,
     limit: name === "admin" ? 6 : 50,
