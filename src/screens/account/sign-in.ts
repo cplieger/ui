@@ -47,6 +47,7 @@ import {
   cleanAddress,
   cycle,
   holdFor,
+  holdForHttps,
   httpsLink,
   needsHttps,
   partsOf,
@@ -643,7 +644,17 @@ export function mountSignIn<C extends SignInClient>(
       });
     }
     form.append(submit);
-    holdable.push(submit);
+    // A JavaScript or cast adapter can lack the recogniser: Sign in is
+    // held and says why, where each press would otherwise throw. Off
+    // `holdable`, so a rate limit's end cannot release it.
+    const unguarded =
+      precheck &&
+      typeof (access as Partial<SignInAccess<C>>).looksLikeTemporaryPassword !== "function";
+    if (unguarded) {
+      form.append(holdForHttps([submit], transport, app, w));
+    } else {
+      holdable.push(submit);
+    }
     const parts: PasswordForm = {
       form,
       summary,
@@ -667,7 +678,7 @@ export function mountSignIn<C extends SignInClient>(
       "submit",
       (e) => {
         e.preventDefault();
-        if (!held()) {
+        if (!unguarded && !held()) {
           void signIn(parts);
         }
       },
@@ -753,7 +764,7 @@ export function mountSignIn<C extends SignInClient>(
     notices.clear();
     // Over plain HTTP a temporary password would cross in clear, and the
     // server cancelling it afterwards cannot stop a replay of it.
-    if (precheck && access.looksLikeTemporaryPassword?.(f.password.value) === true) {
+    if (precheck && access.looksLikeTemporaryPassword(f.password.value)) {
       notices.show("warning", w["signIn.looksTemporary"](transport.httpsOrigin));
       f.password.focus();
       return;

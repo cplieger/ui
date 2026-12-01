@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
+import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noAnswer, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { nextTask } from "./test-helpers/task.js";
@@ -1198,6 +1199,162 @@ describe("mountSignIn: a temporary password", () => {
       );
     });
     expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
+  });
+});
+
+/** Creates the first account, mika with "lantern harbour quietly", on a
+ *  setup screen over `fake`, then ends that screen; `went` takes where it
+ *  sends the person. */
+async function firstSetup(fake: Fake, went: string[]): Promise<void> {
+  const region = document.createElement("section");
+  region.className = "cp-panel";
+  document.body.append(region);
+  const life = new AbortController();
+  onTestFinished(() => {
+    life.abort();
+    region.remove();
+  });
+  mountSetup(region, {
+    client: fake.client,
+    access: fake.access(),
+    app: "Release tracker",
+    navigate: (url) => {
+      went.push(url);
+    },
+    signal: life.signal,
+  });
+  await drawn(region);
+  await userEvent.fill(input(region, "username"), "mika");
+  await userEvent.fill(input(region, "password"), "lantern harbour quietly");
+  await userEvent.click(button(region, "Create account"));
+  await vi.waitFor(() => {
+    expect(went).toEqual(["/"]);
+  });
+  life.abort();
+  region.remove();
+}
+
+describe("mountSignIn: from first setup over plain HTTP", () => {
+  it("sets up the first account, takes a temporary password to a new one, then signs in with it", async () => {
+    const fake = new Fake()
+      .answer("state", ok({ ...plain, setup_required: true }))
+      .always("state", ok(plain))
+      .answer(
+        "loginPassword",
+        ok({ pending: { ticket: "t1", next: "set_credential", methods: ["password"] } }),
+      );
+    const went: string[] = [];
+    const navigate = (url: string): void => {
+      went.push(url);
+    };
+    await firstSetup(fake, went);
+    expect(fake.named("setupPassword")[0]?.args[0]).toEqual({
+      username: "mika",
+      password: "lantern harbour quietly",
+    });
+
+    const first = mount(fake, { app: "Release tracker", navigate });
+    await drawn(first.panel);
+    await userEvent.click(button(first.panel, "Use a temporary password"));
+    await signIn(first.panel, "mika", "ABCD-2345-EFGH-6789");
+    await vi.waitFor(() => {
+      expect(input(first.panel, "new_password")).not.toBeNull();
+    });
+    await userEvent.fill(input(first.panel, "new_password"), "copper lantern harbour");
+    await userEvent.click(submit(first.panel));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/", "/"]);
+    });
+    expect(fake.named("loginSetPassword")[0]?.args).toEqual(["t1", "copper lantern harbour"]);
+    endScreen();
+    first.panel.remove();
+
+    const again = mount(fake, { app: "Release tracker", navigate });
+    await drawn(again.panel);
+    await signIn(again.panel, "mika", "copper lantern harbour");
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/", "/", "/"]);
+    });
+    expect(fake.named("loginPassword").map((c) => c.args[0])).toEqual([
+      { username: "mika", password: "ABCD-2345-EFGH-6789" }, // gitleaks:allow
+      { username: "mika", password: "copper lantern harbour" },
+    ]);
+    expect(fake.named("storePasswordCredential").map((c) => c.args)).toEqual([
+      ["mika", "lantern harbour quietly"],
+      ["mika", "copper lantern harbour"],
+      ["mika", "copper lantern harbour"],
+    ]);
+  });
+
+  it("keeps a temporary password off the wire where the app flags it HTTPS-only, and sends the person's own", async () => {
+    const flagged = { ...plain, sso: "only", temporary_password_https_only: true } as const;
+    const fake = new Fake()
+      .answer("state", ok({ ...flagged, setup_required: true }))
+      .always("state", ok(flagged));
+    const went: string[] = [];
+    const navigate = (url: string): void => {
+      went.push(url);
+    };
+    await firstSetup(fake, went);
+    expect(fake.named("setupPassword")).toHaveLength(1);
+
+    const { panel } = mount(fake, { app: "Release tracker", navigate });
+    await drawn(panel);
+    await signIn(panel, "mika", "ABCD-2345-EFGH-6789");
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "This looks like a temporary password, which works only on https://tracker.example. If this is your password, sign in there.",
+      );
+    });
+    await userEvent.fill(input(panel, "password"), "lantern harbour quietly");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/", "/"]);
+    });
+    expect(fake.named("loginPassword").map((c) => c.args[0])).toEqual([
+      { username: "mika", password: "lantern harbour quietly" },
+    ]);
+  });
+
+  it("holds the password form for HTTPS where the app flags it and the access module has no recogniser, sending nothing", async () => {
+    const fake = new Fake()
+      .without("looksLikeTemporaryPassword")
+      .always("state", ok({ ...plain, temporary_password_https_only: true }));
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    const send = submit(panel);
+    expect(send.getAttribute("aria-disabled")).toBe("true");
+    const why = document.getElementById(send.getAttribute("aria-describedby") ?? "");
+    expect(why?.textContent).toBe("Needs HTTPS. Open Release tracker over HTTPS.");
+    expect(new URL(why?.querySelector("a")?.href ?? "").origin).toBe("https://tracker.example");
+    await userEvent.fill(input(panel, "username"), "mika");
+    await userEvent.fill(input(panel, "password"), "ABCD-2345-EFGH-6789");
+    // Playwright's click waits for Enabled, which aria-disabled fails
+    // (https://playwright.dev/docs/actionability); a DOM click still reaches the form.
+    send.click();
+    await userEvent.fill(input(panel, "password"), "lantern harbour quietly");
+    await userEvent.keyboard("{Enter}");
+    send.form?.requestSubmit();
+    await nextTask();
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(send.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it.each([
+    ["a plain request the app flags nothing on", plain],
+    [
+      "an HTTPS request",
+      { ...plain, secure: true, https_required: [], temporary_password_https_only: true },
+    ],
+  ])("needs no recogniser on %s", async (_, state) => {
+    const fake = new Fake().without("looksLikeTemporaryPassword").always("state", ok(state));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(submit(panel).hasAttribute("aria-disabled")).toBe(false);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(fake.named("loginPassword")).toHaveLength(1);
+    });
   });
 });
 
