@@ -1,6 +1,6 @@
 # Upgrading
 
-The first part lists the changes an app makes when it moves to a newer dev tag, one section per change, newest first. The release note of the dev tag that shipped each change links its section, so an app moving its pin reads every section linked from the release notes after its pin, and runs each row's check. Each change gives its old and new spelling, why it changed, what to search for and where, what code left alone does, the apps it affects and one check to see on screen. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
+The first part lists the changes an app makes when it moves to a newer dev tag, one section per change, newest first. The release note of the dev tag that shipped each change links its section, so an app moving its pin reads every section linked from the release notes after its pin, and runs each row's check. Each change gives its old and new spelling, why it changed, what to search for and where, what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
 ## The sign-in screen's temporary-password check
 
@@ -12,6 +12,7 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 - **Left alone.** An adapter typed as `SignInAccess` fails to compile with the property missing. One written in JavaScript, or cast past the type, compiles; over plain HTTP with `temporary_password_https_only`, its Sign in is held (`aria-disabled="true"`, described by "Needs HTTPS." under it, with "Open {app} over HTTPS" linking the app's HTTPS address when it has one) and the form sends nothing. Every other sign-in draws as before.
 - **Apps affected.** None known: no app mounts the sign-in screen yet, and the access module itself has the function.
 - **Check.** Open the sign-in page over plain HTTP on an app that allows a password sign-in there and requires a second factor. Sign in is enabled with no "Needs HTTPS." under it, and pressing it with an admin's temporary password shows "This looks like a temporary password, which works only…" and sends nothing.
+- **Page templates.** None changed.
 
 ## Moving from the earlier subpaths
 
