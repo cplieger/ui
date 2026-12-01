@@ -397,7 +397,6 @@
   /* text.css gives a .cp-meta link no reach, so its press ends at its box. */
   &:where(.cp-meta) > a:not([data-cp-stretch]) {
     position: relative;
-    display: inline-block;
 
     &::after {
       content: "";

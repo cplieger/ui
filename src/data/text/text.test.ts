@@ -221,3 +221,72 @@ it.each([
   const lefts = Array.from(text.data, (_c, at) => left(at));
   expect(lefts).toEqual(lefts.toSorted((a, b) => a - b));
 });
+
+/** The colour of each CSS pixel of `el`'s paint, from one screenshot. */
+async function paint(el: Element): Promise<(x: number, y: number) => string> {
+  const shot = await page.screenshot({ element: el, base64: true, save: false });
+  const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
+  const ctx = new OffscreenCanvas(img.width, img.height).getContext("2d");
+  if (ctx === null) {
+    throw new Error("no 2d context");
+  }
+  ctx.drawImage(img, 0, 0);
+  const scale = img.width / box(el).width;
+  const px = ctx.getImageData(0, 0, img.width, img.height).data;
+  return (x, y) => {
+    const at = (Math.floor(y * scale) * img.width + Math.floor(x * scale)) * 4;
+    return px.slice(at, at + 3).join(",");
+  };
+}
+
+const firstGlyph = (a: Element): DOMRect => {
+  const range = document.createRange();
+  range.setStart(a.firstChild as Text, 0);
+  range.setEnd(a.firstChild as Text, 1);
+  return range.getBoundingClientRect();
+};
+
+describe.each([
+  ["a <small> line", "small", ""],
+  ["a .cp-meta line", "span", ' class="cp-meta"'],
+] as const)("a link inside %s of a two-line row", (_name, tag, attrs) => {
+  const row = (line: string) =>
+    `<ul class="cp-list" style="inline-size: 16rem"><li><div class="cp-list-row"><span class="cp-cell-stack"><span>Mushishi</span>${line}</span></div></li></ul>`;
+  const cut = attrs === "" ? ' class="cp-truncate"' : ' class="cp-meta cp-truncate"';
+
+  it("keeps its words up to a cut line's ellipsis", async () => {
+    const host = build(
+      row(`<${tag}${cut}>From <a href="#m">a-very-long-release-group-name-here</a> today</${tag}>`),
+    );
+    const rowEl = q(host, ".cp-list-row");
+    const line = q(host, ".cp-truncate");
+    const r = box(rowEl);
+    const l = box(line);
+    const ink = await paint(rowEl);
+    // The row's own fill, in its start padding beside the line.
+    const ground = ink((l.left - r.left) / 2, (l.top + l.bottom) / 2 - r.top);
+    // Halfway from the link's first glyph to the line's end, a cut line
+    // still draws the link's words.
+    const mid = (firstGlyph(q(line, "a")).left + l.right) / 2 - r.left;
+    let drawn = false;
+    for (let x = mid - 8; x <= mid + 8; x += 0.5) {
+      for (let y = l.top - r.top + 1; y < l.bottom - r.top - 1; y += 0.5) {
+        drawn ||= ink(x, y) !== ground;
+      }
+    }
+    expect(drawn).toBe(true);
+  });
+
+  it("starts a wrapping line's link on the line of the words before it", () => {
+    const host = build(
+      row(
+        `<${tag}${attrs}>By <a href="#m">the long named release group that encoded the whole season</a></${tag}>`,
+      ),
+    );
+    const line = q(host, ".cp-cell-stack > :last-child");
+    const by = document.createRange();
+    by.setStart(line.firstChild as Text, 0);
+    by.setEnd(line.firstChild as Text, 2);
+    expect(firstGlyph(q(line, "a")).top).toBeCloseTo(by.getBoundingClientRect().top, 0);
+  });
+});

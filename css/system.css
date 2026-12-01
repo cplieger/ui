@@ -7449,17 +7449,18 @@ th[aria-sort="descending"] > .cp-sort::after {
   margin-block: max(0px, var(--cp-cell-reach) - 0.0625rem);
 }
 
+/* The link stays inline, so a cut line keeps its words up to the ellipsis
+ * and a wrapping line breaks inside it; its press box gives it the tier's
+ * minimum width, centred on it. */
 .cp-cell-stack > small > a {
   position: relative;
-  display: inline-block;
-  min-inline-size: var(--cp-hit-min);
 
   /* A row's one action covers the row with its own ::after. */
   &:not([data-cp-stretch])::after {
     content: "";
     position: absolute;
     inset-block-start: 50%;
-    inset-inline: 0;
+    inset-inline: min(0px, (100% - var(--cp-hit-min)) / 2);
     block-size: var(--cp-hit-min);
     translate: 0 -50%;
   }
@@ -8106,7 +8107,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   /* text.css gives a .cp-meta link no reach, so its press ends at its box. */
   &:where(.cp-meta) > a:not([data-cp-stretch]) {
     position: relative;
-    display: inline-block;
 
     &::after {
       content: "";
