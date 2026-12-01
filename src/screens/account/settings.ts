@@ -337,8 +337,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
     });
 
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    form.addEventListener("submit", () => {
       const change = client.adminApplySSO?.bind(client);
       const mode = chosen;
       if (apply.hidden || mode === current || change === undefined) {

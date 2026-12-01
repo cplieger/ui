@@ -527,8 +527,7 @@ export function drawMethods<C extends SecurityClient>(
     d.stack.append(fresh.root);
     (current ?? fresh).input.focus();
 
-    d.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    d.form.addEventListener("submit", () => {
       if (d.busy() || isHeld(d.submit)) {
         return;
       }
@@ -627,8 +626,7 @@ export function drawMethods<C extends SecurityClient>(
     });
     d.stack.append(current.root);
     current.input.focus();
-    d.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    d.form.addEventListener("submit", () => {
       if (d.busy() || isHeld(d.submit)) {
         return;
       }

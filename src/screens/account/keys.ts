@@ -580,8 +580,7 @@ export function drawKeys(
     });
     label.input.focus();
 
-    d.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    d.form.addEventListener("submit", () => {
       if (d.busy() || isHeld(d.submit)) {
         return;
       }

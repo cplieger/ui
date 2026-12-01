@@ -6,7 +6,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## The account screens on @cplieger/access 1.0.0-dev.20
 
-The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20, the release this package pins. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.20".
+The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.20".
 
 ### The `provider` option is removed
 

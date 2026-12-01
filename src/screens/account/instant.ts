@@ -1,6 +1,8 @@
 /**
  * instant.ts — reads the wire's instants, with `@cplieger/httpwire`'s
  * `parseInstant` contract; instant.test.ts runs the two on one corpus.
+ * This copy goes when `@cplieger/access` exports `parseInstant`, and the
+ * screens then call `access.parseInstant`.
  * @module
  */
 

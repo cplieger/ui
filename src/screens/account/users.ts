@@ -990,8 +990,7 @@ export function mountUsers<C extends UsersClient>(
       clearError(select);
     });
 
-    d.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    d.form.addEventListener("submit", () => {
       if (d.busy()) {
         return;
       }
@@ -1064,8 +1063,7 @@ export function mountUsers<C extends UsersClient>(
     d.stack.append(lastsField, ...((u.methods?.passkey_count ?? 0) > 0 ? [passkeys] : []), keys);
     lasts.focus();
 
-    d.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    d.form.addEventListener("submit", () => {
       if (d.busy()) {
         return;
       }
@@ -1152,8 +1150,7 @@ export function mountUsers<C extends UsersClient>(
     });
     name.input.focus();
 
-    d.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    d.form.addEventListener("submit", () => {
       if (d.busy()) {
         return;
       }
@@ -1240,8 +1237,7 @@ export function mountUsers<C extends UsersClient>(
     d.stack.append(roleField, lastsField);
     role.focus();
 
-    d.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    d.form.addEventListener("submit", () => {
       if (d.busy()) {
         return;
       }

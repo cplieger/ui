@@ -44,8 +44,7 @@ export function drawProfile<C extends SecurityClient>(
   name.input.addEventListener("input", () => {
     clearError(name.input);
   });
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
+  form.addEventListener("submit", () => {
     const value = name.input.value.trim();
     if (runes(value) > NAME_MAX) {
       showError(name.input, w["auth_bad_request.display_name_too_long"]);

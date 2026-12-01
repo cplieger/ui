@@ -175,8 +175,7 @@ export async function withProof<C, T>(
   code.input.addEventListener("input", () => {
     clearError(code.input);
   });
-  d.form.addEventListener("submit", (e) => {
-    e.preventDefault();
+  d.form.addEventListener("submit", () => {
     if (busyOrHeld() || isHeld(d.submit)) {
       return;
     }

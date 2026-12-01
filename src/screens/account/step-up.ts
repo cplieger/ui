@@ -605,8 +605,7 @@ export async function stepUp<T, C extends StepUpClient>(
         clearError(input);
       });
     }
-    f.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    f.form.addEventListener("submit", () => {
       if (mode === "password") {
         if (password.input.value === "") {
           showError(password.input, w["stepUp.passwordEmpty"]);
@@ -672,8 +671,7 @@ export async function stepUp<T, C extends StepUpClient>(
     password.input.addEventListener("input", () => {
       clearError(password.input);
     });
-    f.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    f.form.addEventListener("submit", () => {
       if (password.input.value === "") {
         showError(password.input, w["signIn.passwordEmpty"]);
         password.input.focus();

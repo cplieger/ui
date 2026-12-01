@@ -4,10 +4,11 @@ import { userEvent } from "vitest/browser";
 const FIELD =
   "input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=button]):not([type=submit])";
 
-/** Presses Enter in `form`'s first field, or calls `requestSubmit` when it
- *  has none, and answers whether the browser would have submitted it
- *  natively, putting the fields in the address. The navigation itself is
- *  held, so the test page stays. */
+/** Presses Enter in `form`'s password field, else its first field, or calls
+ *  `requestSubmit` when it has none, and answers whether the browser would
+ *  have submitted it natively, putting the fields in the address. Fails when
+ *  no submit event fired. The navigation itself is held, so the test page
+ *  stays. */
 export async function submitsNatively(form: HTMLFormElement): Promise<boolean> {
   const before = location.href;
   let native: boolean | undefined;
@@ -19,7 +20,9 @@ export async function submitsNatively(form: HTMLFormElement): Promise<boolean> {
   };
   window.addEventListener("submit", hold);
   try {
-    const field = form.querySelector<HTMLInputElement>(FIELD);
+    const field =
+      form.querySelector<HTMLInputElement>("input[type=password]") ??
+      form.querySelector<HTMLInputElement>(FIELD);
     if (field === null) {
       form.requestSubmit();
     } else {
@@ -31,6 +34,7 @@ export async function submitsNatively(form: HTMLFormElement): Promise<boolean> {
     window.removeEventListener("submit", hold);
   }
   expect(location.href).toBe(before);
+  expect(native, "no submit event fired").toBeDefined();
   return native === true;
 }
 

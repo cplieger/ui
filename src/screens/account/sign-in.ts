@@ -685,8 +685,7 @@ export function mountSignIn<C extends SignInClient>(
     }
     form.addEventListener(
       "submit",
-      (e) => {
-        e.preventDefault();
+      () => {
         if (!unguarded && !held()) {
           void signIn(parts);
         }
