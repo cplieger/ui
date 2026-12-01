@@ -453,24 +453,30 @@ export async function stepUp<T, C extends StepUpClient>(
       }
     });
     holdDialog(f.dialog, busy, life);
-    f.dialog.addEventListener("close", () => {
-      f.dialog.remove();
-      if (opener?.isConnected === true) {
-        opener.focus();
-      }
-      if (!closing) {
-        deliver("cancel");
-      }
-    });
-    signal?.addEventListener(
-      "abort",
-      () => {
-        closeDialog(f.dialog, "cancel");
-      },
-      { once: true },
-    );
-    document.body.append(f.dialog);
-    f.dialog.showModal();
+    // An abort listener added to an aborted signal never runs: answer as
+    // the abort would, with no dialog left open for good.
+    if (signal?.aborted === true) {
+      deliver("cancel");
+    } else {
+      f.dialog.addEventListener("close", () => {
+        f.dialog.remove();
+        if (opener?.isConnected === true) {
+          opener.focus();
+        }
+        if (!closing) {
+          deliver("cancel");
+        }
+      });
+      signal?.addEventListener(
+        "abort",
+        () => {
+          closeDialog(f.dialog, "cancel");
+        },
+        { once: true },
+      );
+      document.body.append(f.dialog);
+      f.dialog.showModal();
+    }
     return {
       press,
       next: (): Promise<StepUpChoice> =>

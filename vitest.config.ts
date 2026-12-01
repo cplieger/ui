@@ -8,28 +8,17 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
 
-/** Moves the mouse through `points`, in the test frame's coordinates, one
- *  every `interval` ms from the first. Each move is sent on its own clock
- *  and not after the last one's answer, because each answer takes a loaded
- *  driver longer than a real mouse's frame. */
-const glide: BrowserCommand<
-  [points: readonly { x: number; y: number }[], interval: number]
-> = async (ctx, points, interval) => {
+/** Moves the mouse to `at`, in the test frame's coordinates. A command of
+ *  its own, because vitest ticks a test's fake clock 50ms every 50ms while
+ *  a `userEvent` pointer action runs (advanceFakeTimersWhilePending,
+ *  https://github.com/vitest-dev/vitest/blob/main/packages/browser/src/client/tester/action.ts),
+ *  and a test on that clock decides how much time each move takes. */
+const move: BrowserCommand<[at: { x: number; y: number }]> = async (ctx, at) => {
   const box = await (await (await ctx.frame()).frameElement()).boundingBox();
   if (box === null) {
-    throw new Error("glide: the test frame has no box");
+    throw new Error("move: the test frame has no box");
   }
-  const { mouse } = ctx.page;
-  await Promise.all(
-    points.map(
-      (p, i) =>
-        new Promise<void>((ok, fail) => {
-          setTimeout(() => {
-            mouse.move(box.x + p.x, box.y + p.y).then(ok, fail);
-          }, i * interval);
-        }),
-    ),
-  );
+  await ctx.page.mouse.move(box.x + at.x, box.y + at.y);
 };
 
 function chromium() {
@@ -46,7 +35,7 @@ function chromium() {
     instances: [{ browser: "chromium" as const }],
     viewport: { width: 1280, height: 720 },
     screenshotFailures: false,
-    commands: { glide },
+    commands: { move },
   };
 }
 

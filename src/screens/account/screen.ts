@@ -6,6 +6,7 @@
  */
 
 import type { Confirm } from "../../buttons/confirm/confirm.js";
+import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
@@ -156,17 +157,15 @@ export function cleanAddress(): void {
   }
 }
 
+/** Resolves after `ms`, or as soon as `signal` aborts, at once if it
+ *  already has. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
+    whenAborted(signal, () => {
+      clearTimeout(timer);
+      resolve();
+    });
   });
 }
 

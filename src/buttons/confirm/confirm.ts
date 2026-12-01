@@ -46,7 +46,8 @@ export interface Confirm {
    * Runs `work` through the cycle. Resolves true once the button shows its
    * done state, or is back at rest when `done` is false. Resolves false,
    * without calling `work`, while busy (work running or busyMin holding) or
-   * after `signal` aborts, and when `signal` aborts before `work` ends. A run
+   * after `signal` aborts, and as soon as `work` ends or at once during the
+   * busyMin hold when `signal` aborts before the hold is over. A run
    * in the done state ends it and starts at once; a rejection passes through.
    */
   run(work: () => Promise<unknown>): Promise<boolean>;
@@ -56,8 +57,6 @@ export interface Confirm {
 }
 
 const STATE = "data-cp-state";
-
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** One state's icon and words, as css/system lays them in a fixed
  *  button's hidden cell. The words are generated content, so the button's
@@ -98,6 +97,16 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
   let rest = rollText(words);
   let cycle = 0;
   let back: ReturnType<typeof setTimeout> | undefined;
+  let endHold: (() => void) | undefined;
+  /** The busy state's minimum hold, which `signal` ends early. */
+  const holdFor = (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+      const t = setTimeout(resolve, ms);
+      endHold = () => {
+        clearTimeout(t);
+        resolve();
+      };
+    });
 
   // A fixed button's width is its widest face's, laid out by the browser
   // in the button's own font and spacing, so no width is measured here and
@@ -140,6 +149,7 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
     () => {
       clearTimeout(back);
       cycle += 1;
+      endHold?.();
       if (button.hasAttribute(STATE)) {
         toRest();
       }
@@ -180,11 +190,16 @@ export function enhanceConfirm(button: HTMLButtonElement, options: ConfirmOption
       }
       clearTimeout(delay);
       // A timer may fire a little early in some engines, so the hold waits
-      // again for what is left.
-      for (let left = busyMin - (performance.now() - shownAt); shownAt >= 0 && left > 0;) {
-        await wait(left);
+      // again for what is left. A cycle `signal` ended shows rest, so it
+      // holds nothing.
+      for (
+        let left = busyMin - (performance.now() - shownAt);
+        mine === cycle && shownAt >= 0 && left > 0;
+      ) {
+        await holdFor(left);
         left = busyMin - (performance.now() - shownAt);
       }
+      endHold = undefined;
       if (mine !== cycle) {
         return false;
       }

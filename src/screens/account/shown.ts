@@ -34,8 +34,12 @@ interface ShownSpec {
   readonly done?: string;
 }
 
-/** Shows `spec.secret` once; resolves when the dialog has closed. */
+/** Shows `spec.secret` once; resolves when the dialog has closed. An
+ *  aborted `signal` closes it, and one already aborted shows nothing. */
 export function showSecret(spec: ShownSpec, w: AccountWords, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted === true) {
+    return Promise.resolve();
+  }
   const life = signal === undefined ? {} : { signal };
   installDialogs(life);
   const dialog = el("dialog", "cp-dialog");

@@ -3,7 +3,9 @@ import { page, userEvent } from "vitest/browser";
 
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { mountSetup } from "./setup.js";
+import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noAnswer, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import { nextTask } from "./test-helpers/task.js";
 import {
   button,
   drawn,
@@ -1614,31 +1616,46 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     expect(fake.named("state")).toHaveLength(1);
   });
 
+  /** A fake whose first password answer is busy, and the moment it was
+   *  answered. The retry waits a second after it, and a press's round trip
+   *  can outlast that on a loaded host, so a test acts from this moment,
+   *  not from the press's return. */
+  const busyOnce = (): { fake: Fake; answered: Promise<void> } => {
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    const fake = new Fake().answer(
+      "loginPassword",
+      () => {
+        resolve(undefined);
+        return refuse(503, "auth_busy");
+      },
+      ok(signedIn),
+    );
+    return { fake, answered: promise.then(nextTask) };
+  };
+
   it("does not send the password again after a busy answer", async () => {
-    const fake = new Fake().answer("loginPassword", refuse(503, "auth_busy"));
+    const { fake, answered } = busyOnce();
     const { panel, pick } = picking(fake);
     await drawn(panel);
+    const picked = answered.then(pick);
     await signIn(panel);
-    await vi.waitFor(() => {
-      expect(fake.named("loginPassword")).toHaveLength(1);
-    });
-    await pick();
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await picked;
+    await nextTask();
     expect(fake.named("loginPassword")).toHaveLength(1);
     expect(noticeOf(panel)).toBeNull();
   });
 
   it("does not send the password again after a busy answer once the screen ended", async () => {
-    const fake = new Fake().answer("loginPassword", refuse(503, "auth_busy"), ok(signedIn));
+    const { fake, answered } = busyOnce();
     const screen = new AbortController();
     const { panel } = mount(fake, { signal: screen.signal });
     await drawn(panel);
-    await signIn(panel);
-    await vi.waitFor(() => {
-      expect(fake.named("loginPassword")).toHaveLength(1);
+    const ended = answered.then(() => {
+      screen.abort();
     });
-    screen.abort();
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await signIn(panel);
+    await ended;
+    await nextTask();
     expect(fake.named("loginPassword")).toHaveLength(1);
   });
 
@@ -1675,15 +1692,19 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
       },
     });
     await drawn(panel);
-    await userEvent.click(button(panel, "Sign in with a passkey"));
-    // Past the 150 ms after which the button shows busy, which then holds.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(went).toEqual([]);
-    input(panel, "username").value = "mika";
-    input(panel, "password").value = "lantern harbour";
-    input(panel, "password").form?.requestSubmit();
+    const passkey = button(panel, "Sign in with a passkey");
+    const during = whileBusy(
+      passkey,
+      release,
+      () => [...went],
+      () => {
+        input(panel, "username").value = "mika";
+        input(panel, "password").value = "lantern harbour";
+        input(panel, "password").form?.requestSubmit();
+      },
+    );
+    await userEvent.click(passkey);
+    expect(await during).toEqual({ state: "busy", seen: [] });
     await vi.waitFor(() => {
       expect(went).toEqual(["/"]);
     });

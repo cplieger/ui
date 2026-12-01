@@ -633,7 +633,7 @@ export function drawLog(
       return;
     }
     const t = table(
-      title.id,
+      title,
       [
         { text: w["log.when"] },
         { text: w["log.what"] },

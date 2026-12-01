@@ -55,8 +55,11 @@ function* values(depth: number): Generator<string> {
 }
 
 describe("nextPath", () => {
+  // The corpus of 168,420 values runs past node's 5 s default on a loaded
+  // host.
   it.each(ORIGINS)(
     "on %s, answers a path a navigation from any page keeps on the origin",
+    { timeout: 30_000 },
     (origin) => {
       let leaks = 0;
       let unstable = 0;

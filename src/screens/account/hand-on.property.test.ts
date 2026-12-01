@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { assertToLastRun } from "../../core/test-helpers/runs.js";
 import type { StateResponse } from "./client.js";
 import { mountInvite } from "./invite.js";
 import { mountSetup } from "./setup.js";
@@ -109,6 +110,11 @@ interface Held {
   readonly name: string;
   readonly resolve: (v: unknown) => void;
 }
+
+const BUSY = "[data-cp-state='busy']";
+/** The longest a confirm holds an answer in its shown busy state: its
+ *  default `busyMin`. */
+const BUSY_MIN = 400;
 
 /** A first move: send the form at this index, or answer the first held
  *  call of this name with its answer at this index. */
@@ -315,10 +321,20 @@ class Run {
   drawnAtHandOn = new Set<Element>();
   invalidAtHandOn = 0;
   codesOwed = 0;
-  /** Each recovery-code dialog seen open. */
+  /** Each recovery-code dialog that opened. */
   readonly codesSeen = new Set<HTMLDialogElement>();
-  /** An answer came while its button showed busy, which holds it 400 ms. */
-  slow = false;
+  // Records each opening as it happens: a showing a busy hold delays past
+  // a check can be closed by the next command before another check runs.
+  readonly opened = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.oldValue === null && this.isCode(r.target)) {
+        this.codesSeen.add(r.target);
+      }
+    }
+  });
+  /** The buttons that showed busy as a call was answered: each may hold
+   *  its answer. */
+  readonly busyAtAnswer = new Set<Element>();
 
   constructor(readonly s: Screen) {
     this.fake = s.fake();
@@ -333,6 +349,11 @@ class Run {
         this.hold(o?.mediation === "conditional" ? "autofill" : "passkey"),
       );
     }
+    this.opened.observe(document.body, {
+      subtree: true,
+      attributeFilter: ["open"],
+      attributeOldValue: true,
+    });
     document.body.append(this.region);
     // After every listener of the screen's own.
     window.addEventListener(
@@ -362,6 +383,43 @@ class Run {
     return promise;
   }
 
+  answer(h: Held, value: unknown): void {
+    for (const b of this.region.querySelectorAll(BUSY)) {
+      this.busyAtAnswer.add(b);
+    }
+    h.resolve(value);
+  }
+
+  /** Waits out the busy hold of every answer so far. Each hold is a timer
+   *  of at most BUSY_MIN queued at its answer, and a later timer of no
+   *  shorter timeout runs after it (HTML "run steps after a timeout",
+   *  https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html).
+   *  It ends sooner once none of those buttons reads busy. */
+  async holds(): Promise<void> {
+    const busy = [...this.busyAtAnswer];
+    this.busyAtAnswer.clear();
+    const holding = (): boolean => busy.some((b) => b.matches(BUSY));
+    if (!holding()) {
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(done, BUSY_MIN);
+      const states = new MutationObserver(() => {
+        if (!holding()) {
+          done();
+        }
+      });
+      for (const b of busy) {
+        states.observe(b, { attributeFilter: ["data-cp-state"] });
+      }
+      function done(): void {
+        clearTimeout(timer);
+        states.disconnect();
+        resolve();
+      }
+    });
+  }
+
   handOn(): void {
     this.handed += 1;
     if (this.handed === 1) {
@@ -379,10 +437,16 @@ class Run {
     return this.region.querySelectorAll("[aria-invalid='true']").length;
   }
 
-  codeDialogs(): HTMLDialogElement[] {
-    return [...document.querySelectorAll<HTMLDialogElement>("dialog.cp-dialog")].filter(
-      (d) => d.open && (d.textContent ?? "").includes("M9XR-TB4H-NW6P-7KQ2"),
+  isCode(n: Node): n is HTMLDialogElement {
+    return (
+      n instanceof HTMLDialogElement &&
+      n.matches(".cp-dialog") &&
+      (n.textContent ?? "").includes("M9XR-TB4H-NW6P-7KQ2")
     );
+  }
+
+  codeDialogs(): HTMLDialogElement[] {
+    return [...document.querySelectorAll("dialog")].filter((d) => d.open && this.isCode(d));
   }
 
   /** Saves the recovery code each open dialog shows, as the person does. */
@@ -397,9 +461,6 @@ class Run {
 
   async check(step: string): Promise<void> {
     await settle();
-    for (const d of this.codeDialogs()) {
-      this.codesSeen.add(d);
-    }
     const where = `${this.s.name}, after ${step}`;
     expect(this.native, `${where}: no form left to the browser`).toEqual([]);
     expect(this.handed, `${where}: handed on at most once`).toBeLessThanOrEqual(1);
@@ -436,15 +497,18 @@ class Run {
     for (let i = 0; i < 3; i += 1) {
       for (const h of this.held.filter((x) => x.name === "storePasswordCredential")) {
         this.held.splice(this.held.indexOf(h), 1);
-        h.resolve(undefined);
+        this.answer(h, undefined);
       }
       await this.check("the browser kept the passwords");
+      await this.holds();
+      await this.check("the busy states ended");
       this.saveCodes();
       await this.check("the codes saved");
     }
   }
 
   end(): void {
+    this.opened.disconnect();
     this.screen.abort();
     this.life.abort();
     for (const h of this.held.splice(0)) {
@@ -532,8 +596,7 @@ class Release implements Command {
     if (signed) {
       r.callsAtSignIn ??= r.serverCalls(OFFER);
     }
-    r.slow ||= r.region.querySelector("[data-cp-state='busy']") !== null;
-    h.resolve(value === "ok" ? ok(r.s.state) : value);
+    r.answer(h, value === "ok" ? ok(r.s.state) : value);
     await r.check(`${this.toString()} of ${h.name}`);
   }
   toString = (): string => `release(${this.name ?? String(this.at)}, ${String(this.answer)})`;
@@ -566,45 +629,36 @@ describe("every way into an account, answered in any order", () => {
     "$name hands on once, then sends and draws nothing, and still shows a recovery code",
     async (s) => {
       let runs = 0;
-      let inflight: Promise<unknown> = Promise.resolve();
       const started = performance.now();
       while (runs < RUNS) {
-        await fc.assert(
-          fc.asyncProperty(fc.constantFrom([], ...s.starts), commands, async (start, cmds) => {
-            // A run the time limit cut off still runs: the next waits for it.
-            await inflight.catch(() => undefined);
+        await assertToLastRun(
+          [fc.constantFrom([], ...s.starts), commands],
+          async (start, cmds) => {
             runs += 1;
             const run = new Run(s);
-            const going = (async () => {
-              try {
-                await run.check("the first read");
-                for (const c of start.map(commandOf)) {
-                  if (c.check(run)) {
-                    await c.run(run, run);
-                  }
+            try {
+              await run.check("the first read");
+              for (const c of start.map(commandOf)) {
+                if (c.check(run)) {
+                  await c.run(run, run);
                 }
-                await fc.asyncModelRun(() => ({ model: run, real: run }), cmds);
-                if (run.slow) {
-                  // Past the 400 ms a confirm cycle's shown busy state holds an answer.
-                  await new Promise((resolve) => setTimeout(resolve, 450));
-                }
-                await run.settleUp();
-                await run.check("the last answers");
-                // Once the host ended the screen, it owes no showing.
-                if (!run.ended) {
-                  expect(run.codesSeen.size, `${s.name}: every recovery code shown`).toBe(
-                    run.codesOwed,
-                  );
-                }
-              } finally {
-                run.end();
               }
-            })();
-            inflight = going;
-            await going;
-          }),
+              await fc.asyncModelRun(() => ({ model: run, real: run }), cmds);
+              await run.settleUp();
+              await run.check("the last answers");
+              // Once the host ended the screen, it owes no showing.
+              if (!run.ended) {
+                expect(run.codesSeen.size, `${s.name}: every recovery code shown`).toBe(
+                  run.codesOwed,
+                );
+              }
+            } finally {
+              run.end();
+            }
+          },
           // A loaded host runs fewer cases rather than failing for time.
-          { numRuns: 250, plugins: [fc.interruptAfterTimeLimit(8_000)] },
+          8_000,
+          { numRuns: 250 },
         );
       }
       console.info(
