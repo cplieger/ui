@@ -112,16 +112,23 @@ it.each([
 });
 
 const TITLE = '<a href="#t">Mushishi, the travelling doctor</a>';
+const TEXT = "<span data-title>Mushishi, the travelling doctor</span>";
 const MUTED = '<small><a href="#m">Sonarr</a></small>';
+const META = '<span class="cp-meta"><a href="#m">Sonarr</a></span>';
 const listRow = (lines: string) =>
   `<ul class="cp-list" style="inline-size: 20rem"><li><div class="cp-list-row"><span class="cp-cell-stack">${lines}</span></div></li></ul>`;
 const titleCell = (cover: string) =>
   `<table class="cp-table"><tbody><tr><td><div class="cp-title-cell">${cover}<div class="cp-cell-stack">${TITLE}${MUTED}</div></div></td><td>1</td></tr></tbody></table>`;
-// Each two-line stack of the title link and another link, and whether the
-// other link's press reaches past its far side (a title cell's line clips it).
+// Each two-line stack of a title and a link, and whether the link's press
+// reaches past its far side (a title cell's line clips it, and a .cp-meta
+// link has no reach of its own).
 const TWO_LINES = [
   ["a list row over its muted link", listRow(TITLE + MUTED), true],
   ["a list row under its muted link", listRow(MUTED + TITLE), true],
+  ["a plain title over its muted link", listRow(TEXT + MUTED), true],
+  ["a plain title over its .cp-meta link", listRow(TEXT + META), false],
+  ["a plain title under its .cp-meta link", listRow(META + TEXT), false],
+  ["a list row over its .cp-meta link", listRow(TITLE + META), false],
   [
     "a title cell with a cover",
     titleCell('<span class="cp-cover" aria-hidden="true"></span>'),
@@ -146,7 +153,7 @@ describe.each([
       });
       root.setAttribute("data-pointer", tier);
       const host = build(`<div style="padding: 4rem 1rem">${markup}</div>`);
-      const keep = q(host, 'a[href="#t"]');
+      const keep = q(host, 'a[href="#t"], [data-title]');
       const link = q(host, 'a[href="#m"]');
       const line = keep.closest(".cp-cell-stack > *") as HTMLElement;
       const style = getComputedStyle(line);
@@ -165,7 +172,8 @@ describe.each([
           ["middle", (top + bottom) / 2],
           ["edge", below ? bottom - 0.5 : top + 0.5],
         ] as const) {
-          if (!keep.contains(at(x, y))) {
+          // What a press activates: the line's own link, or none for text.
+          if (at(x, y)?.closest("a") !== keep.closest("a")) {
             off.push(`the ${where} at ${x.toFixed(2)} is ${at(x, y)?.outerHTML ?? "nothing"}`);
           }
         }
@@ -194,4 +202,22 @@ describe.each([
       }
     },
   );
+});
+
+it.each([
+  ["the title", (link: string) => listRow(`${link}<small>kept</small>`)],
+  ["the second line", (link: string) => listRow(`<span>Mushishi</span>${link}`)],
+])("draws a start-cut link that is %s of a two-line row in its own order", (_name, row) => {
+  const host = build(
+    row('<a class="cp-truncate" data-cut="start" href="#t">/srv/media/anime/</a>'),
+  );
+  const text = q(host, 'a[href="#t"]').firstChild as Text;
+  const left = (at: number) => {
+    const range = document.createRange();
+    range.setStart(text, at);
+    range.setEnd(text, at + 1);
+    return range.getBoundingClientRect().left;
+  };
+  const lefts = Array.from(text.data, (_c, at) => left(at));
+  expect(lefts).toEqual(lefts.toSorted((a, b) => a - b));
 });

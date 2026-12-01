@@ -358,7 +358,7 @@
    * an ascent and a descent, reach across the gap into the other line. A
    * row's one action covers the row instead. */
   &:where(a:not([data-cp-stretch])),
-  &:where(small) > a:not([data-cp-stretch]) {
+  &:where(small, .cp-meta) > a:not([data-cp-stretch]) {
     pointer-events: none;
 
     &::after {
@@ -383,7 +383,7 @@
   /* A muted link's box is trimmed to its cap band and a space each side,
    * near its untrimmed box, so its press can be placed: from the gap's
    * middle to the tier's reach past its far side. */
-  &:where(small) > a:not([data-cp-stretch]) {
+  &:where(small, .cp-meta) > a:not([data-cp-stretch]) {
     text-box: trim-both cap alphabetic;
     padding-block: var(--cp-space-1);
 
@@ -394,8 +394,21 @@
     }
   }
 
+  /* text.css gives a .cp-meta link no reach, so its press ends at its box. */
+  &:where(.cp-meta) > a:not([data-cp-stretch]) {
+    position: relative;
+    display: inline-block;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      block-size: calc(100% - var(--cp-space-1) / 2);
+    }
+  }
+
   /* stylelint-disable-next-line selector-max-pseudo-class -- the first shown line's link, not a row's one action */
-  &:where(small:nth-child(1 of :not([hidden]))) > a:not([data-cp-stretch])::after {
+  &:where(:is(small, .cp-meta):nth-child(1 of :not([hidden]))) > a:not([data-cp-stretch])::after {
     inset-block: auto calc(var(--cp-space-1) / 2);
   }
 
