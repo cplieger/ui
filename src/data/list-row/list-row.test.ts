@@ -998,3 +998,112 @@ describe("installRowActions", () => {
     expect(fill(two.cells[0] as Element)).toBe(rest);
   });
 });
+
+// Under a finger a press box stops at the gap's middle and the row's edge,
+// half the row's height.
+describe.each([
+  ["fine", 24],
+  ["coarse", 27],
+] as const)("two-line rows side by side under a %s pointer", (tier, min) => {
+  const glyph =
+    '<span class="cp-info" tabindex="0" role="img" aria-label="About" data-cp-tip="Kept"></span>';
+  const title = `<span>Frieren${glyph}</span>`;
+  const muted = '<small>By <a href="#m">Sonarr</a></small>';
+  const item = (lines: string) =>
+    `<li><div class="cp-list-row"><span class="cp-cell-stack">${lines}</span></div></li>`;
+  // Each order of a muted link and a glyph, beside a one-line row and each
+  // other.
+  const ROWS =
+    item("<span>Dandadan</span>") +
+    item(title + muted) +
+    item(muted + title) +
+    item(title + muted) +
+    item("<span>Mushishi</span>");
+  const band = (line: Element): [number, number] => {
+    const style = getComputedStyle(line);
+    const b = line.getBoundingClientRect();
+    return [b.top + parseFloat(style.paddingTop), b.bottom - parseFloat(style.paddingBottom)];
+  };
+
+  it.each([1440, 390])(
+    "keeps each press in its own row and each control's at %ipx",
+    async (width) => {
+      await page.viewport(width, 900);
+      onTestFinished(async () => {
+        await page.viewport(1280, 720);
+        document.documentElement.removeAttribute("data-pointer");
+      });
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = document.createElement("ul");
+      ul.className = "cp-list";
+      ul.style.inlineSize = "20rem";
+      // Static test markup, never caller text.
+      ul.setHTMLUnsafe(ROWS);
+      const host = document.createElement("div");
+      host.style.padding = "4rem 2rem";
+      host.append(ul);
+      document.body.append(host);
+      const at = (x: number, y: number) => document.elementFromPoint(x, y);
+      const wrong: string[] = [];
+      for (const row of ul.querySelectorAll(".cp-list-row")) {
+        const r = row.getBoundingClientRect();
+        for (let y = r.top + 0.25; y < r.bottom; y += 0.5) {
+          for (let x = r.left + 0.5; x < r.right; x += 1) {
+            const control = at(x, y)?.closest("a, .cp-info");
+            if (control != null && !row.contains(control)) {
+              wrong.push(`${x.toFixed(1)},${(y - r.top).toFixed(2)} in a row is another's`);
+            }
+          }
+        }
+      }
+      const sizes: string[] = [];
+      for (const control of ul.querySelectorAll<HTMLElement>("a, .cp-info")) {
+        const c = control.getBoundingClientRect();
+        if (control.matches("a")) {
+          const [top, bottom] = band(control.parentElement as Element);
+          const words = document.createRange();
+          words.selectNodeContents(control);
+          for (const g of words.getClientRects()) {
+            for (let x = g.left + 1; x < g.right - 1; x += 1) {
+              for (let y = Math.max(g.top, top) + 0.5; y < Math.min(g.bottom, bottom); y += 0.5) {
+                if (at(x, y)?.closest("a") !== control) {
+                  wrong.push(
+                    `the link's ${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 40) ?? "nothing"}`,
+                  );
+                }
+              }
+            }
+          }
+        } else {
+          // The glyph's box takes half the gap each side of its line.
+          const [top, bottom] = band(control.closest(".cp-cell-stack > *") as Element);
+          for (let x = c.left + 0.5; x < c.right; x += 1) {
+            for (let y = Math.max(c.top, top) + 0.5; y < Math.min(c.bottom, bottom); y += 0.5) {
+              if (!control.contains(at(x, y))) {
+                wrong.push(
+                  `the glyph's ${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 40) ?? "nothing"}`,
+                );
+              }
+            }
+          }
+        }
+        const x = c.left + c.width / 2;
+        const y = c.top + c.height / 2;
+        const reach = (dx: number, dy: number): number => {
+          let d = 0;
+          while (d < 80 && control.contains(at(x + dx * (d + 0.25), y + dy * (d + 0.25)))) {
+            d += 0.25;
+          }
+          return d;
+        };
+        const high = reach(0, -1) + reach(0, 1) + 0.25;
+        const wide = reach(-1, 0) + reach(1, 0) + 0.25;
+        if (high < min || wide < min) {
+          sizes.push(`${control.outerHTML.slice(0, 20)} ${String(wide)} by ${String(high)}`);
+        }
+      }
+      expect(wrong.slice(0, 5), `${String(wrong.length)} points`).toEqual([]);
+      expect(sizes).toEqual([]);
+    },
+  );
+});

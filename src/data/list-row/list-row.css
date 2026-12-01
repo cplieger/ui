@@ -363,12 +363,12 @@
    * past the gap into the first line's text; the first line's descent
    * stays in the gap. Its padding on the gap side is at most the gap, so
    * its box ends where the second line's text starts and the second keeps
-   * every word's press. */
+   * every word's press. A grid item takes a z-index unpositioned, so the
+   * line is no containing block for the press boxes a list row holds. */
   /* stylelint-disable-next-line selector-max-pseudo-class -- the first shown line, outside a whole-row action */
   &:where(:nth-child(1 of :not([hidden]))):not([data-cp-row-action] *) {
     --cp-trim-under: min(max(0.3em, 0.5lh - 0.5ex), var(--cp-space-1));
 
-    position: relative;
     z-index: 1;
   }
 
@@ -401,7 +401,8 @@
   }
 
   /* A muted line's link's press box reaches from its line's middle away
-   * from the other line, so it never covers that line's words. */
+   * from the other line, so it never covers that line's words. A list row
+   * holds it inside the row (below). */
   /* stylelint-disable-next-line selector-max-pseudo-class -- a first-line muted link's press box, not a row action's */
   &:where(small:nth-child(1 of :not([hidden]))) > a:not([data-cp-stretch])::after {
     translate: 0 calc(-0.5lh);
@@ -415,7 +416,8 @@
   /* An info glyph ends at the gap's middle (its box is the line's cap band
    * and half the gap each side), so its target reaches away from it. In
    * the second line the first line's box covers the gap's second half, so
-   * the target reaches that much further. */
+   * the target reaches that much further. A list row holds it inside the
+   * row (below). */
   & :where(.cp-info)::after {
     inset-block: calc(min(0px, var(--cp-info-size) - var(--cp-hit-min))) 0;
   }
@@ -451,6 +453,116 @@
   &:where(a:nth-child(1 of :not([hidden]))) {
     text-decoration-thickness: 0.0625rem;
     text-underline-offset: 0.0625rem;
+  }
+}
+
+/* In a list row the press boxes above stop at the row's edge, so a tap on
+ * a neighbouring row is never theirs. The row is their containing block:
+ * nothing between is positioned, and each box reads where its control sits
+ * from its implicit anchor, the control (css-anchor-position-1 section 2).
+ * A row is the height of its loaded content, so a finger's target is cut
+ * to the room between the gap and the row's edge. A cut line's clip holds
+ * its own inside it, as the row would not. */
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a list row holding a press box of the stack below */
+:where(.cp-list:not([data-layout="grid"]) > li)
+  > .cp-list-row:not([data-skeleton]):where(
+    :has(
+      > .cp-cell-stack > * .cp-info:not(.cp-truncate *),
+      > .cp-cell-stack > small:not(.cp-truncate) > a:not([data-cp-stretch])
+    )
+  ) {
+  position: relative;
+  anchor-scope: --cp-first-line;
+}
+
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the lines of a two-line list row's stack */
+:where(.cp-list:not([data-layout="grid"]) > li)
+  > .cp-list-row:not([data-skeleton])
+  > .cp-cell-stack
+  > :where(
+    :is(.cp-cell-stack > *):not(:only-child, .cp-skeleton):is(
+        :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+        :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+      )
+  ) {
+  /* The first line's box ends where the second line's text starts, so the
+   * gap's middle is half a gap above its end. */
+  &:where(:nth-child(1 of :not([hidden]))) {
+    anchor-name: --cp-first-line;
+  }
+
+  /* A link's box reaches from the gap's middle away from the other line,
+   * over the second line's strip in the second line. */
+  &:where(small:not(.cp-truncate)) > a:not([data-cp-stretch]) {
+    position: static;
+
+    &::after {
+      position-anchor: auto;
+      inset-inline: max(0px, min(anchor(start), anchor(center) - var(--cp-hit-min) / 2))
+        max(0px, min(anchor(end), anchor(center) - var(--cp-hit-min) / 2));
+      inline-size: auto;
+      block-size: auto;
+      translate: none;
+    }
+  }
+
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a first-line muted link's press box */
+  &:where(small:nth-child(1 of :not([hidden])):not(.cp-truncate))
+    > a:not([data-cp-stretch])::after {
+    inset-block: max(0px, anchor(--cp-first-line end) - var(--cp-space-1) / 2 - var(--cp-hit-min))
+      calc(anchor(--cp-first-line end) + var(--cp-space-1) / 2);
+  }
+
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a second-line muted link's press box */
+  &:where(small:nth-child(2 of :not([hidden])):not(.cp-truncate))
+    > a:not([data-cp-stretch])::after {
+    inset-block: calc(anchor(--cp-first-line end) - var(--cp-space-1) / 2)
+      max(0px, anchor(--cp-first-line end) + var(--cp-space-1) / 2 - var(--cp-hit-min));
+    z-index: 2;
+  }
+
+  /* The glyph is drawn in its own box rather than placed in it. Its target
+   * stays over a whole-row action's box, as the glyph does elsewhere, and
+   * over a second line's strip, since the glyph is that line's. */
+  & .cp-info:where(:not(.cp-truncate *)) {
+    position: static;
+
+    &::before {
+      position: static;
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+    }
+
+    &::after {
+      position-anchor: auto;
+      inset-inline: max(0px, anchor(center) - var(--cp-hit-min) / 2);
+      inset-block: max(0px, anchor(start) + var(--cp-info-size) - var(--cp-hit-min)) anchor(end);
+      z-index: 3;
+    }
+  }
+
+  /* Chromium and WebKit hit-test the second line's target from about a
+   * pixel above its box, so it starts a pixel past the gap's middle. */
+  /* stylelint-disable-next-line selector-max-pseudo-class -- an info glyph's target in the second shown line, outside a cut line */
+  &:where(:nth-child(2 of :not([hidden]))) .cp-info:where(:not(.cp-truncate *))::after {
+    inset-block: max(anchor(start), anchor(--cp-first-line end) - var(--cp-space-1) / 2 + 1px)
+      max(0px, anchor(end) + var(--cp-info-size) - var(--cp-hit-min) - var(--cp-space-1) / 2);
+  }
+
+  /* A second line holding a glyph is unpositioned too, so its strip over
+   * the first line is placed from the line itself. */
+  /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-universal -- a plain second line holding an info glyph, outside a whole-row action */
+  &:where(:nth-child(2 of :not([hidden]))):not(small, .cp-meta, a, [data-cp-row-action] *):where(
+      :has(.cp-info:not(.cp-truncate *))
+    ) {
+    position: static;
+
+    &::after {
+      position-anchor: auto;
+      inset-block-start: calc(anchor(start) + var(--cp-ink-over) - var(--cp-space-1) / 2);
+      inset-inline: anchor(start) anchor(end);
+    }
   }
 }
 

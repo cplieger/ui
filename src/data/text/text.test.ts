@@ -436,8 +436,10 @@ describe.each([
     ]),
   )("draws all the ink of %s", async (_name, lines) => {
     // At twice the size, as on a dense screen, an underline's row shows.
+    // WebKit's runner can restart a link's underline fade mid-shot, so two
+    // shots of one row differ there; the test compares ink, not the fade.
     const host = build(
-      `<div style="padding: 2rem; inline-size: 24rem; zoom: 2">${stack(lines)}</div>`,
+      `${STILL.replace(".cp-meta a", ".cp-cell-stack a")}<div style="padding: 2rem; inline-size: 24rem; zoom: 2">${stack(lines)}</div>`,
     );
     const row = q(host, ".cp-cell-stack");
     const drawn = await pixels(row);
