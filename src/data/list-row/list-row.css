@@ -298,6 +298,12 @@
   gap: var(--cp-space-1);
   grid-auto-rows: auto;
   min-block-size: var(--cp-two-lines, auto);
+
+  /* Its lines' lift below stays inside it. A whole-row action's parts rise
+   * over the action's box in the row's own stacking context instead. */
+  &:not([data-cp-row-action] *) {
+    isolation: isolate;
+  }
 }
 
 /* The same stack's lines, matched from their own side: a `:has()` left of
@@ -353,26 +359,31 @@
     translate: 0 var(--cp-cap-lift);
   }
 
-  /* A link that is a line, or a muted line's link, takes a press only
-   * through a box on its side of the gap's middle: its words' own boxes,
-   * an ascent and a descent, reach across the gap into the other line. A
+  /* A muted line's links' words and press boxes reach across the gap, so
+   * the other line paints over them and a press on its words is its own. A
    * row's one action covers the row instead. */
   &:where(a:not([data-cp-stretch])),
-  &:where(small, .cp-meta) > a:not([data-cp-stretch]) {
-    pointer-events: none;
-
-    &::after {
-      pointer-events: auto;
-    }
+  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class, selector-max-universal -- a line beside a shown muted line, outside a whole-row action */
+  &:where(:has(~ :is(small, .cp-meta):not([hidden])), :is(small, .cp-meta):not([hidden]) ~ *):not(
+      small,
+      .cp-meta,
+      [data-cp-row-action] *
+    ) {
+    position: relative;
+    z-index: 1;
   }
 
+  /* A link that is a line takes a press only through a box on its side of
+   * the gap's middle: its words' own boxes, an ascent and a descent, reach
+   * across the gap into the other line. */
   &:where(a:not([data-cp-stretch])) {
-    position: relative;
+    pointer-events: none;
 
     &::after {
       content: "";
       position: absolute;
       inset: 0 0 calc(var(--cp-trim-under) - var(--cp-space-1) / 2);
+      pointer-events: auto;
     }
 
     &:where(:nth-child(2 of :not([hidden])))::after {
@@ -380,35 +391,23 @@
     }
   }
 
-  /* A muted link's box is trimmed to its cap band and a space each side,
-   * near its untrimmed box, so its press can be placed: from the gap's
-   * middle to the tier's reach past its far side. */
-  &:where(small, .cp-meta) > a:not([data-cp-stretch]) {
-    text-box: trim-both cap alphabetic;
-    padding-block: var(--cp-space-1);
+  /* Any other lifted line keeps its words pressable and selectable, and is
+   * clipped half a pixel past its glyphs on the gap side, so it takes no
+   * press on the other line's words. A focus ring in it shows whole. */
+  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class, selector-max-universal -- the lines of the rule above that are not links */
+  &:where(:has(~ :is(small, .cp-meta):not([hidden])), :is(small, .cp-meta):not([hidden]) ~ *):not(
+      small,
+      .cp-meta,
+      a,
+      [data-cp-row-action] *,
+      :focus-visible,
+      :has(:focus-visible)
+    ) {
+    clip-path: inset(-100vmax -100vmax max(0px, var(--cp-trim-under) - var(--cp-space-1) + 0.5px));
 
-    &::after {
-      inset-block: calc(var(--cp-space-1) / 2) auto;
-      block-size: calc((var(--cp-space-1) + 1cap + var(--cp-hit-min)) / 2);
-      translate: none;
+    &:where(:nth-child(2 of :not([hidden]))) {
+      clip-path: inset(max(0px, var(--cp-trim-over) - var(--cp-space-1) + 0.5px) -100vmax -100vmax);
     }
-  }
-
-  /* text.css gives a .cp-meta link no reach, so its press ends at its box. */
-  &:where(.cp-meta) > a:not([data-cp-stretch]) {
-    position: relative;
-
-    &::after {
-      content: "";
-      position: absolute;
-      inset-inline: 0;
-      block-size: calc(100% - var(--cp-space-1) / 2);
-    }
-  }
-
-  /* stylelint-disable-next-line selector-max-pseudo-class -- the first shown line's link, not a row's one action */
-  &:where(:is(small, .cp-meta):nth-child(1 of :not([hidden]))) > a:not([data-cp-stretch])::after {
-    inset-block: auto calc(var(--cp-space-1) / 2);
   }
 
   /* The line under a title link is one space down, so a base link's

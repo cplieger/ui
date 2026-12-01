@@ -179,17 +179,11 @@ describe.each([
         }
       }
       expect(off).toEqual([]);
-      const linkStyle = getComputedStyle(link);
-      const centre =
-        (l.top +
-          parseFloat(linkStyle.paddingTop) +
-          l.bottom -
-          parseFloat(linkStyle.paddingBottom)) /
-        2;
+      // The link's words: its line's text band, up to the gap's middle.
+      const [linkTop, linkBottom] = band(link.closest(".cp-cell-stack > *") as Element);
+      const centre = (linkTop + linkBottom) / 2;
       const x = l.left + l.width / 2;
-      const edge = below
-        ? l.top + parseFloat(linkStyle.paddingTop) + 0.5
-        : l.bottom - parseFloat(linkStyle.paddingBottom) - 0.5;
+      const edge = below ? linkTop + 0.5 : linkBottom - 0.5;
       for (const y of [centre, edge]) {
         expect(link.contains(at(x, y)), `its own words at ${y.toFixed(2)}`).toBe(true);
       }
@@ -290,3 +284,120 @@ describe.each([
     expect(firstGlyph(q(line, "a")).top).toBeCloseTo(by.getBoundingClientRect().top, 0);
   });
 });
+
+const RELEASE = "the long named release group that encoded the whole season";
+// Each muted line beside a title: its links are the `#m` ones.
+const MUTED_LINES = [
+  ["one link", '<small><a href="#m">Sonarr</a></small>'],
+  ["a link inside words", '<small>Ep <a href="#m">3</a> of 12</small>'],
+  ["two adjacent short links", '<small>Ep <a href="#m">3</a>,<a href="#m">4</a></small>'],
+  ["a wrapping link", `<small>By <a href="#m">${RELEASE}</a></small>`],
+  ["a wrapping .cp-meta link", `<span class="cp-meta">By <a href="#m">${RELEASE}</a></span>`],
+  [
+    "a cut line's link",
+    '<small class="cp-truncate">From <a href="#m">a-very-long-release-group-name-here</a> today</small>',
+  ],
+] as const;
+const TITLES = [
+  ["plain title", "<span data-title>Mushishi Élan gyp</span>"],
+  ["title link", '<a data-title href="#t">Mushishi Élan gyp</a>'],
+] as const;
+const STACKS = [
+  [
+    "a list row",
+    (lines: string) =>
+      `<ul class="cp-list" style="inline-size: 16rem"><li><div class="cp-list-row"><span class="cp-cell-stack">${lines}</span></div></li></ul>`,
+  ],
+  [
+    "a right-to-left list row",
+    (lines: string) =>
+      `<ul class="cp-list" dir="rtl" style="inline-size: 16rem"><li><div class="cp-list-row"><span class="cp-cell-stack">${lines}</span></div></li></ul>`,
+  ],
+  [
+    "a title cell",
+    (lines: string) =>
+      `<table class="cp-table" style="inline-size: 18rem"><tbody><tr><td><div class="cp-title-cell"><div class="cp-cell-stack">${lines}</div></div></td><td>1</td></tr></tbody></table>`,
+  ],
+] as const;
+
+/** A line's text band: its box less the padding its trim takes back. */
+function band(line: Element): [number, number] {
+  const style = getComputedStyle(line);
+  return [
+    box(line).top + parseFloat(style.paddingTop),
+    box(line).bottom - parseFloat(style.paddingBottom),
+  ];
+}
+
+describe.each(["fine", "coarse"] as const)(
+  "a two-line stack's presses under a %s pointer",
+  (tier) => {
+    describe.each(STACKS)("in %s", (_stack, stack) => {
+      describe.each(TITLES)("with a %s", (_title, title) => {
+        it.each(
+          MUTED_LINES.flatMap(([n, l]) => [
+            [`${n} under it`, title + l],
+            [`${n} over it`, l + title],
+          ]),
+        )("gives %s each of its words and none of the title's", (_name, lines) => {
+          root.setAttribute("data-pointer", tier);
+          const host = build(`<div style="padding: 3rem 2rem">${stack(lines)}</div>`);
+          const title = q(host, "[data-title]");
+          const links = [...host.querySelectorAll('a[href="#m"]')];
+          const line = links[0]?.parentElement as Element;
+          const [lineTop, lineBottom] = band(line);
+          const [titleTop, titleBottom] = band(title);
+          // A cut line's clip and its ellipsis hide the words past them.
+          const shown = box(line);
+          const ink = new OffscreenCanvas(1, 1).getContext(
+            "2d",
+          ) as OffscreenCanvasRenderingContext2D;
+          ink.font = getComputedStyle(line).font;
+          const cut = getComputedStyle(line).textOverflow === "ellipsis";
+          const end = shown.right - (cut ? ink.measureText("\u2026").width + 1 : 0);
+          const start = shown.left + (cut ? ink.measureText("\u2026").width + 1 : 0);
+          const wrong: string[] = [];
+          const at = (x: number, y: number) => document.elementFromPoint(x, y);
+          for (const link of links) {
+            const words = document.createRange();
+            words.selectNodeContents(link);
+            for (const g of words.getClientRects()) {
+              for (let x = g.left + 1; x < g.right - 1; x += 1) {
+                for (
+                  let y = Math.max(g.top, lineTop) + 0.5;
+                  y < Math.min(g.bottom, lineBottom);
+                  y += 1
+                ) {
+                  if (x > start && x < end && at(x, y)?.closest("a") !== link) {
+                    wrong.push(
+                      `the link's ${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 60) ?? "nothing"}`,
+                    );
+                  }
+                }
+              }
+            }
+          }
+          const words = document.createRange();
+          words.selectNodeContents(title);
+          for (const g of words.getClientRects()) {
+            for (let x = g.left + 1; x < g.right - 1; x += 2) {
+              for (
+                let y = Math.max(g.top, titleTop) + 0.5;
+                y < Math.min(g.bottom, titleBottom);
+                y += 1
+              ) {
+                // What a press activates: the title's own link, or none.
+                if (at(x, y)?.closest("a") !== title.closest("a")) {
+                  wrong.push(
+                    `the title's ${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 60) ?? "nothing"}`,
+                  );
+                }
+              }
+            }
+          }
+          expect(wrong.slice(0, 5), `${String(wrong.length)} points`).toEqual([]);
+        });
+      });
+    });
+  },
+);

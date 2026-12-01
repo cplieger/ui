@@ -56,8 +56,13 @@
 }
 
 /* The link stays inline, so a cut line keeps its words up to the ellipsis
- * and a wrapping line breaks inside it; its press box gives it the tier's
- * minimum width, centred on it. */
+ * and a wrapping line breaks inside it. Its press box ends where the link
+ * ends and sits on its last line, so a wrapped link's other lines keep only
+ * their words: an inline's containing block ends at its last fragment's
+ * end (CSS 2 section 10.1). It is the tier's minimum, centred on a link of
+ * one line. Beside another link it has none, so neither covers the other
+ * (WCAG 2.5.8's inline exception): bidi can split a link round its
+ * neighbour, and its containing block then spans the neighbour. */
 .cp-cell-stack > small > a {
   position: relative;
 
@@ -65,10 +70,15 @@
   &:not([data-cp-stretch])::after {
     content: "";
     position: absolute;
-    inset-block-start: 50%;
-    inset-inline: min(0px, (100% - var(--cp-hit-min)) / 2);
+    inset-block-end: 0;
+    inset-inline-end: min(0px, (100% - var(--cp-hit-min)) / 2);
+    inline-size: max(100%, var(--cp-hit-min));
     block-size: var(--cp-hit-min);
-    translate: 0 -50%;
+    translate: 0 calc(var(--cp-hit-min) / 2 - 0.5lh);
+  }
+
+  &:not([data-cp-stretch], :only-of-type)::after {
+    content: none;
   }
 }
 
