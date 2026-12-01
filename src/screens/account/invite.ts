@@ -305,8 +305,7 @@ export function mountInvite<C extends InviteClient>(
     }
     form.addEventListener(
       "submit",
-      (e) => {
-        e.preventDefault();
+      () => {
         if (!held()) {
           void accept(parts);
         }

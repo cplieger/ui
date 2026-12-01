@@ -318,8 +318,7 @@ export function mountSetup<C extends SetupClient>(
     }
     form.addEventListener(
       "submit",
-      (e) => {
-        e.preventDefault();
+      () => {
         if (!held()) {
           void setUp(parts);
         }

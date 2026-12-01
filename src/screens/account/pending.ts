@@ -457,8 +457,7 @@ export function continueSignIn<C extends PendingClient>(
     // the browser's own submit, which puts the code in the address.
     form.addEventListener(
       "submit",
-      (e) => {
-        e.preventDefault();
+      () => {
         if (!ended() && !held()) {
           onSubmit(submit, confirm);
         }

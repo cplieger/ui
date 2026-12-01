@@ -180,8 +180,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
   };
   f.addEventListener(
     "submit",
-    (e) => {
-      e.preventDefault();
+    () => {
       if (!x.held()) {
         void send();
       }
@@ -280,8 +279,7 @@ export function createSection(x: LinkContext, pending: PendingLinkView): HTMLEle
   };
   f.addEventListener(
     "submit",
-    (e) => {
-      e.preventDefault();
+    () => {
       if (!x.held()) {
         void send();
       }
