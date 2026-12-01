@@ -56,7 +56,16 @@ function problems(raw: unknown): string[] {
   return out;
 }
 
-const cases = data.cases as readonly Case[];
+const entries: readonly unknown[] = ((raw: unknown) => (Array.isArray(raw) ? raw : []))(
+  (data as { readonly cases?: unknown }).cases,
+);
+/** Each entry's problems by its index, so one bad entry cannot stop the others running. */
+const invalid = entries.flatMap((e, i) => problems(e).map((p) => `cases[${String(i)}]: ${p}`));
+const cases = entries.filter((e) => problems(e).length === 0) as readonly Case[];
+
+/** A frozen copy of `keys`: the list may not change what it is given, and the
+ *  expectations keep the case's own arrays. */
+const given = (keys: readonly string[]): readonly string[] => Object.freeze([...keys]);
 
 const row = (key: string): HTMLElement => {
   const li = document.createElement("li");
@@ -81,7 +90,7 @@ const build = (c: Case): { list: HTMLUListElement; keyed: KeyedList; foot: Eleme
   const list = document.createElement("ul");
   list.className = "cp-list";
   document.body.append(list);
-  const keyed = enhanceKeyedList(list, { keys: c.from, row, window: false });
+  const keyed = enhanceKeyedList(list, { keys: given(c.from), row, window: false });
   expectRows(list, c.from, null);
   let foot: Element | null = null;
   if (c.foot === true) {
@@ -90,7 +99,7 @@ const build = (c: Case): { list: HTMLUListElement; keyed: KeyedList; foot: Eleme
     list.append(foot);
   }
   if (c.via !== undefined) {
-    keyed.update(c.via);
+    keyed.update(given(c.via));
     expectRows(list, c.via, foot);
   }
   return { list, keyed, foot };
@@ -107,7 +116,7 @@ describe("keyed list: the shared reorder cases", () => {
   });
 
   it("has cases whose every field this runner reads, in its type", () => {
-    expect(cases.flatMap((c) => problems(c).map((p) => `${c.name}: ${p}`))).toEqual([]);
+    expect(invalid).toEqual([]);
   });
 
   for (const c of cases.filter((c) => c.throws !== undefined)) {
@@ -120,7 +129,7 @@ describe("keyed list: the shared reorder cases", () => {
       seen.observe(list, { childList: true, attributes: true, characterData: true, subtree: true });
 
       expect(() => {
-        keyed.update(c.to);
+        keyed.update(given(c.to));
       }).toThrow(new TypeError(`enhanceKeyedList: the key "${c.throws ?? ""}" is given twice`));
       expect(seen.takeRecords()).toHaveLength(0);
       seen.disconnect();
@@ -130,6 +139,7 @@ describe("keyed list: the shared reorder cases", () => {
       expect(
         shown.filter((k, i) => list.children[i] !== rows[i] || keyed.rowOf(k) !== rows[i]),
       ).toEqual([]);
+      expect(shown.filter((k, i) => keyed.reveal(k, { scroll: false }) !== rows[i])).toEqual([]);
     });
   }
 
@@ -147,7 +157,7 @@ describe("keyed list: the shared reorder cases", () => {
       const seen = new MutationObserver(() => undefined);
       seen.observe(list, { childList: true });
 
-      keyed.update(c.to);
+      keyed.update(given(c.to));
       const removed = seen.takeRecords().flatMap((r) => [...r.removedNodes]);
       seen.disconnect();
 
