@@ -21,7 +21,7 @@ import type {
   StateResponse,
   StepUpAccess,
 } from "./client.js";
-import { actionButton, el, heading, line, uid } from "./dom.js";
+import { accountForm, actionButton, el, heading, line, uid } from "./dom.js";
 import { screenPart } from "./part.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
@@ -50,8 +50,6 @@ export interface AccessSettingsOptions<C extends AccessSettingsClient>
   readonly app: string;
   /** The heading's level. Default 2. */
   readonly level?: number;
-  /** The single sign-on provider's name. */
-  readonly provider?: string;
   /** Where a single sign-on step-up comes back. Default: this page. */
   readonly redirect?: string;
 }
@@ -109,7 +107,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const { client, access, signal } = options;
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
-  const provider = options.provider ?? w.provider;
+  let provider = w.provider;
+  /** The last `state()` answer, for the step-up's provider. */
+  let stated: StateResponse | undefined;
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -150,7 +150,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         client,
         access,
         reason: w["settings.recent"],
-        provider,
+        ...(stated === undefined ? {} : { state: stated }),
         run,
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(signal === undefined ? {} : { signal }),
@@ -208,6 +208,8 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         region.replaceChildren();
         return;
       }
+      stated = state;
+      provider = state.oidc_provider ?? w.provider;
       if (!root.isConnected) {
         region.replaceChildren(root);
       }
@@ -219,8 +221,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   function draw(me: AccountView, httpsOrigin: string | undefined): void {
     // One form's readiness reads: a newer choice drops an older one's answer.
     const checks = latest(signal);
-    const form = el("form", "cp-form");
-    form.noValidate = true;
+    const form = accountForm("cp-form");
     const set = el("fieldset", "cp-choices");
     set.append(el("legend", "cp-label", w["settings.mode"](provider)));
     const name = uid("sso");
@@ -336,8 +337,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
     });
 
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    form.addEventListener("submit", () => {
       const change = client.adminApplySSO?.bind(client);
       const mode = chosen;
       if (apply.hidden || mode === current || change === undefined) {

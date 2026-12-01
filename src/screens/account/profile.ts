@@ -9,7 +9,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { codeOf, reasonOf, runes } from "./answer.js";
 import type { AccountView, SecurityClient } from "./client.js";
-import { actionButton, el, field } from "./dom.js";
+import { accountForm, actionButton, el, field } from "./dom.js";
 import { NAME_MAX } from "./rename.js";
 import { cycle, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
@@ -22,8 +22,7 @@ export function drawProfile<C extends SecurityClient>(
   const { w, client } = ctx;
   const notices = slot(el("div"));
   notices.root.dataset["part"] = "notice";
-  const form = el("form", "cp-form");
-  form.noValidate = true;
+  const form = accountForm("cp-form");
   const facts = el("dl", "cp-facts");
   facts.append(el("dt", undefined, w["profile.username"]), el("dd", undefined, me.user.username));
   const name = field({
@@ -45,8 +44,7 @@ export function drawProfile<C extends SecurityClient>(
   name.input.addEventListener("input", () => {
     clearError(name.input);
   });
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
+  form.addEventListener("submit", () => {
     const value = name.input.value.trim();
     if (runes(value) > NAME_MAX) {
       showError(name.input, w["auth_bad_request.display_name_too_long"]);
@@ -67,7 +65,8 @@ export function drawProfile<C extends SecurityClient>(
       }
       const answer = got.answer;
       if (answer.kind === "done" && answer.result.ok) {
-        const saved = answer.result.data.user.display_name ?? value;
+        // The server stores the mapped name, and clears one that maps to empty.
+        const saved = answer.result.data.user.display_name ?? "";
         name.input.value = saved;
         name.input.defaultValue = saved;
         if (ctx.has("passkeys") && ctx.webauthn) {

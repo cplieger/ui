@@ -18,13 +18,14 @@ import type {
   PasskeyMiss,
   Refusal,
   Result,
+  StateResponse,
   StepUpAccess,
   StepUpChoice,
   StepUpClient,
   StepUpResult,
 } from "./client.js";
 import { codeField, sixDigits } from "./code.js";
-import { actionButton, el, field, heading, passwordField } from "./dom.js";
+import { accountForm, actionButton, el, field, heading, passwordField } from "./dom.js";
 import { runDirect, type AccountAction, type Runner } from "./run.js";
 import {
   cycle,
@@ -46,8 +47,9 @@ export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOption
   /** The sentence naming the action, such as "Revoking a key needs a
    *  recent sign-in." */
   readonly reason: string;
-  /** The single sign-on provider's name, for "Use Authelia". */
-  readonly provider?: string;
+  /** The app's `state()` answer, whose `oidc_provider` names "Use
+   *  Authelia". Default: "Use single sign-on". */
+  readonly state?: StateResponse;
   /** Where a single sign-on step-up comes back: the app's own path, which
    *  says what to open again there. Default: this page. */
   readonly redirect?: string;
@@ -123,7 +125,7 @@ export async function stepUp<T, C extends StepUpClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
-  const provider = options.provider ?? w.provider;
+  const provider = options.state?.oidc_provider ?? w.provider;
   const life = signal === undefined ? {} : { signal };
   const opener =
     options.opener ??
@@ -389,8 +391,7 @@ export async function stepUp<T, C extends StepUpClient>(
     readonly cancel: HTMLButtonElement;
   } {
     const dialog = el("dialog", "cp-dialog");
-    const form = el("form");
-    form.noValidate = true;
+    const form = accountForm();
     const head = el("header");
     const h = heading(2, title);
     head.append(h);
@@ -604,8 +605,7 @@ export async function stepUp<T, C extends StepUpClient>(
         clearError(input);
       });
     }
-    f.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    f.form.addEventListener("submit", () => {
       if (mode === "password") {
         if (password.input.value === "") {
           showError(password.input, w["stepUp.passwordEmpty"]);
@@ -671,8 +671,7 @@ export async function stepUp<T, C extends StepUpClient>(
     password.input.addEventListener("input", () => {
       clearError(password.input);
     });
-    f.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    f.form.addEventListener("submit", () => {
       if (password.input.value === "") {
         showError(password.input, w["signIn.passwordEmpty"]);
         password.input.focus();

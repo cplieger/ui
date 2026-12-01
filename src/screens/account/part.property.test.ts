@@ -22,6 +22,7 @@ import {
   HERE,
   meWith,
   noAnswer,
+  noSSO,
   ok,
   PHONE,
   refuse,
@@ -100,7 +101,7 @@ const EVERY: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,
-  oidc: true,
+  oidc_provider: "Authelia",
   secure: true,
   https_required: [],
 };
@@ -366,7 +367,7 @@ const screens: readonly Screen[] = [
       });
       return { region, refresh: () => send(region) };
     },
-    answer: () => ok({ ...EVERY, setup_required: true, oidc: false }),
+    answer: () => ok({ ...noSSO(EVERY), setup_required: true }),
     marker: () => "form",
     shows: formShown,
     step: enrolment("setupPassword"),

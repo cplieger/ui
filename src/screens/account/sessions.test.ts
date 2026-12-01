@@ -66,7 +66,7 @@ describe("mountSecurity: sessions", () => {
     expect(rows[0]?.cells[0]?.textContent).toContain("This device");
     expect(rows[0]?.cells[1]?.textContent).toBe("a passkey");
     expect(rows[0]?.cells[3]?.querySelector(".cp-mono")?.textContent).toBe("192.0.2.10");
-    expect(rows[0]?.cells[2]?.querySelector("time")?.dateTime).toBe(HERE.last_activity);
+    expect(rows[0]?.cells[2]?.querySelector("time")?.dateTime).toBe("2026-11-14T09:30:00.000Z");
     const plain = rows[2]?.cells[0]?.querySelector(".cp-state");
     expect(plain?.textContent).toBe("Plain HTTP");
     expect(rows[2]?.cells[0]?.textContent).toContain("or when the browser closes");
@@ -117,6 +117,20 @@ describe("mountSecurity: sessions", () => {
     await vi.waitFor(() => {
       const input = region.querySelector<HTMLInputElement>("[data-part='sessions'] input");
       expect(errorOf(input as HTMLInputElement)).toBe("Use at most 128 characters.");
+    });
+  });
+
+  it("says a refused label may hold characters a name cannot use", async () => {
+    const fake = three().answer(
+      "renameSession",
+      refuse(400, "auth_bad_request", "label_disallowed_character"),
+    );
+    const { region } = mount(fake, { parts: ["sessions", "session-rename"] });
+    await press((await sessionRows(region))[1] as HTMLElement, "Rename…");
+    await userEvent.keyboard("{Control>}a{/Control}Phone{Enter}");
+    await vi.waitFor(() => {
+      const input = region.querySelector<HTMLInputElement>("[data-part='sessions'] input");
+      expect(errorOf(input as HTMLInputElement)).toMatch(/emoji made of several symbols/);
     });
   });
 

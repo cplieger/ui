@@ -1,0 +1,54 @@
+import { parseInstant as wire } from "@cplieger/httpwire";
+import { describe, expect, it } from "vitest";
+
+import { time } from "./dom.js";
+import { parseInstant } from "./instant.js";
+
+const CORPUS = [
+  "2026-11-14T09:00:00Z",
+  "2026-11-14T09:00:00.1Z",
+  "2026-11-14T09:00:00.123456789Z",
+  "2026-11-14T09:00:00.999999999+02:00",
+  "2026-11-14T09:00:00-05:30",
+  "0001-01-01T00:00:00Z",
+  "0099-12-31T23:59:59Z",
+  "2024-02-29T00:00:00Z",
+  "2023-02-29T00:00:00Z",
+  "2026-13-01T00:00:00Z",
+  "2026-11-14T24:00:00Z",
+  "2026-11-14T09:00:60Z",
+  "2026-11-14T09:00:00+24:00",
+  "2026-11-14t09:00:00z",
+  "2026-11-14 09:00:00Z",
+  "2026-11-14T09:00:00.1234567890Z",
+  "2026-11-14T09:00:00",
+  "2026-11-14",
+  "",
+  "Sat, 14 Nov 2026 09:00:00 GMT",
+];
+
+const read = (f: (text: string) => number, text: string): number | string => {
+  try {
+    return f(text);
+  } catch (e) {
+    return e instanceof SyntaxError ? e.message : "not a SyntaxError";
+  }
+};
+
+describe("parseInstant", () => {
+  it.each(CORPUS)("reads %j as @cplieger/httpwire does", (text) => {
+    expect(read(parseInstant, text)).toEqual(read(wire, text));
+  });
+});
+
+describe("time", () => {
+  it("formats a nine-digit fraction as its instant, with a datetime HTML accepts", () => {
+    const t = time("2026-11-14T09:00:00.123456789+02:00", { dateStyle: "medium" });
+    expect(t.dateTime).toBe("2026-11-14T07:00:00.123Z");
+    expect(t.textContent).toBe(
+      new Date(Date.UTC(2026, 10, 14, 7, 0, 0, 123))
+        .toLocaleString(undefined, { dateStyle: "medium" })
+        .replace(/\s/g, "\u00a0"),
+    );
+  });
+});

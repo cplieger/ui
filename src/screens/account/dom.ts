@@ -7,6 +7,7 @@
 
 import type { IconName } from "../../foundations/icons/icons.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
+import { instantDate } from "./instant.js";
 
 let seq = 0;
 
@@ -329,18 +330,35 @@ export function cellStack(top: string | Node, ...lines: (string | Node)[]): HTML
   return box;
 }
 
+/** A form the browser never submits itself, for its whole life: every
+ *  submission is its screen's. */
+export function accountForm(className?: string): HTMLFormElement {
+  const form = el("form", className);
+  form.noValidate = true;
+  // Never bound to a signal: a form still shown after its screen ends would
+  // otherwise submit natively, a GET carrying its fields in the address.
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+  });
+  return form;
+}
+
 /** A date or a time is one unit, so a narrow column never splits it. */
 const unbroken = (text: string): string => text.replace(/\s/g, "\u00a0");
 
-/** A `<time>` of `iso`, worded by `format`. */
+/** A `<time>` of the wire instant `iso`, worded by `format`. Its
+ *  `datetime` is the UTC form, since HTML takes at most three fraction
+ *  digits. */
 export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeElement {
-  const t = el("time", undefined, unbroken(new Date(iso).toLocaleString(undefined, format)));
-  t.dateTime = iso;
+  const at = instantDate(iso);
+  const t = el("time", undefined, unbroken(at.toLocaleString(undefined, format)));
+  t.dateTime = at.toISOString();
   return t;
 }
 
-/** "18:40" today, else "14 Nov, 18:40". */
-export function clockAt(at: Date): string {
+/** The wire instant `iso` as "18:40" today, else "14 Nov, 18:40". */
+export function clockAt(iso: string): string {
+  const at = instantDate(iso);
   const now = new Date();
   const today =
     at.getFullYear() === now.getFullYear() &&

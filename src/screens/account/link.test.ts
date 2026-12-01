@@ -4,9 +4,11 @@ import { userEvent } from "vitest/browser";
 import type { StateResponse } from "./client.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import {
   button,
   drawn,
+  endScreen,
   input,
   mount,
   noticeOf,
@@ -22,7 +24,7 @@ const ONLY: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,
-  oidc: true,
+  oidc_provider: "Authelia",
   secure: true,
   https_required: [],
   totp: true,
@@ -42,7 +44,6 @@ function linkScreen(
   const went: string[] = [];
   const { panel } = mount(fake, {
     search: RETURN,
-    provider: "Authelia",
     onSignedIn: ({ next }) => {
       went.push(next);
     },
@@ -61,6 +62,15 @@ const headings = (panel: HTMLElement): string[] =>
   [...panel.querySelectorAll("h1, h2")].map((h) => h.textContent);
 
 describe("mountSignIn: link this identity", () => {
+  it("never submits a form natively once its signal aborts", async () => {
+    const { panel } = linkScreen();
+    await drawn(panel);
+    endScreen();
+    for (const form of formsOf(panel)) {
+      expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
   it("names the identity and offers the account's own ways in, never single sign-on", async () => {
     const { panel, fake } = linkScreen();
     await drawn(panel);

@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { LogEntryView, LogQuery, Result, SecurityLogView } from "./client.js";
+import type { LogEntryView, LogQuery, Result, SecurityLogView, StateResponse } from "./client.js";
 import { mountSecurityLog, type SecurityLogOptions } from "./log.js";
-import { Fake, meWith, ok, refuse, type FakeClient } from "./test-helpers/fake.js";
+import {
+  everyMethod,
+  Fake,
+  meWith,
+  noSSO,
+  ok,
+  refuse,
+  type FakeClient,
+} from "./test-helpers/fake.js";
 import { mount as mountScreen, useScreen } from "./test-helpers/security.js";
 
 useScreen();
@@ -115,6 +123,19 @@ const noticeText = (region: HTMLElement): string =>
   region.querySelector("[data-part='notice'] .cp-notice [data-part='body']")?.textContent ?? "";
 
 describe("mountSecurityLog: the table", () => {
+  it("names the provider from the state it is given, and says single sign-on with none", async () => {
+    const log = [entry(10, { class: "session", kind: "signed_in", method: "oidc", user_id: 1 })];
+    const what = async (state: StateResponse): Promise<string> => {
+      const { region } = mount(new Fake().always("adminSecurityLog", server(log)), { state });
+      const [row] = await rows(region);
+      const text = row?.cells[1]?.textContent ?? "";
+      region.remove();
+      return text;
+    };
+    expect(await what({ ...everyMethod, oidc_provider: "Okta" })).toBe("Signed in with Okta");
+    expect(await what(noSSO(everyMethod))).toBe("Signed in with single sign-on");
+  });
+
   it("lists entries newest first with what, about whom, who and from where", async () => {
     const log = [
       entry(10, {
@@ -153,7 +174,7 @@ describe("mountSecurityLog: the table", () => {
       "192.0.2.10",
       "Session",
     ]);
-    expect(r[3]!.cells[0]!.querySelector("time")?.dateTime).toBe(log[0]!.occurred_at);
+    expect(r[3]!.cells[0]!.querySelector("time")?.dateTime).toBe("2026-11-10T10:00:00.000Z");
     expect(r[3]!.cells[4]!.querySelector(".cp-mono")).not.toBeNull();
     expect(text(r[2]!).slice(1, 4)).toEqual(["API key revoked", "You", "Key ci…q2Z"]);
     expect(text(r[1]!).slice(1, 4)).toEqual([
@@ -275,6 +296,22 @@ describe("mountSecurityLog: the address and the pages", () => {
     });
     await rows(region);
     expect(asked(fake)[0]).toEqual({ limit: 51 });
+  });
+
+  it("spans the pager's range from the earliest instant to the latest, whatever their offsets", async () => {
+    const log = [
+      entry(1, { occurred_at: "2026-11-10T10:00:00+05:00" }),
+      entry(2, { occurred_at: "2026-11-10T08:00:00.123456789Z" }),
+    ];
+    const { region } = mount(new Fake().always("adminSecurityLog", server(log)));
+    await rows(region);
+    const when = (ms: number): string =>
+      new Date(ms)
+        .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+        .replace(/\s/g, "\u00a0");
+    expect(region.querySelector(".cp-pager > span")?.textContent).toBe(
+      `${when(Date.UTC(2026, 10, 10, 5))} to ${when(Date.UTC(2026, 10, 10, 8, 0, 0, 123))}`,
+    );
   });
 
   it("pages back by the smallest seq shown, then forward by the largest, oldest first", async () => {

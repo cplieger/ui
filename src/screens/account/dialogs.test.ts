@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formDialog } from "./dialogs.js";
 import { reduceMotion } from "./test-helpers/motion.js";
+import { submitsNatively } from "./test-helpers/native.js";
 
 const SPEC = {
   title: "Rename this key",
@@ -33,5 +34,18 @@ describe("formDialog and its signal", () => {
     await vi.waitFor(() => {
       expect(document.querySelector("dialog")).toBeNull();
     });
+  });
+});
+
+describe("formDialog's form", () => {
+  it("never submits natively, whatever its caller listens for", async () => {
+    const d = formDialog(SPEC);
+    const password = document.createElement("input");
+    password.type = "password";
+    password.name = "password";
+    password.value = "correct horse";
+    d.stack.append(password);
+    expect(await submitsNatively(d.form)).toBe(false);
+    d.close();
   });
 });

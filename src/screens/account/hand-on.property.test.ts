@@ -6,7 +6,7 @@ import type { StateResponse } from "./client.js";
 import { mountInvite } from "./invite.js";
 import { mountSetup } from "./setup.js";
 import { mountSignIn } from "./sign-in.js";
-import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import { Fake, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { useScreen } from "./test-helpers/security.js";
 
 useScreen();
@@ -144,7 +144,7 @@ const STATE: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,
-  oidc: true,
+  oidc_provider: "Authelia",
   secure: true,
   https_required: [],
 };
@@ -241,7 +241,7 @@ const screens: readonly Screen[] = [
       "pendingPasskey",
       "storePasswordCredential",
     ],
-    state: { ...STATE, setup_required: true, oidc: false },
+    state: { ...noSSO(STATE), setup_required: true },
     fake: () => new Fake(),
     mount: (region, fake, handOn, gate, signal) => {
       mountSetup(region, {

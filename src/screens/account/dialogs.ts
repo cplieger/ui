@@ -7,7 +7,7 @@
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
-import { actionButton, el, heading } from "./dom.js";
+import { accountForm, actionButton, el, heading } from "./dom.js";
 import { cycle, slot, type Slot } from "./screen.js";
 
 interface FormDialogSpec {
@@ -56,8 +56,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
     spec.opener ??
     (document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
   const dialog = el("dialog", "cp-dialog");
-  const form = el("form");
-  form.noValidate = true;
+  const form = accountForm();
   const head = el("header");
   const h = heading(2, spec.title);
   head.append(h);

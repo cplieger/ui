@@ -5,7 +5,8 @@ import type { StateResponse } from "./client.js";
 import { mountInvite, type InviteOptions } from "./invite.js";
 import type { AccountAction, Runner } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
-import { Fake, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
+import { Fake, noSSO, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
+import { formsOf, submitsNatively } from "./test-helpers/native.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -35,7 +36,7 @@ const EVERY: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,
-  oidc: true,
+  oidc_provider: "Authelia",
   secure: true,
   https_required: [],
 };
@@ -57,7 +58,6 @@ function mount(
     client: fake.client,
     access: fake.access(),
     app: "Release tracker",
-    provider: "Authelia",
     ...(token === null ? {} : { token }),
     navigate: (url) => {
       went.push(url);
@@ -102,6 +102,15 @@ async function accept(panel: HTMLElement, password = "lantern harbour quietly"):
 }
 
 describe("mountInvite: the panel", () => {
+  it("never submits a form natively once its signal aborts", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    life.abort();
+    for (const form of formsOf(panel)) {
+      expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
   it("joins the app by password, then by single sign-on under a rule", async () => {
     const { panel } = mount();
     await drawn(panel);
@@ -130,6 +139,26 @@ describe("mountInvite: the panel", () => {
     expect(button(panel, "Accept with Authelia").dataset["variant"]).toBe("primary");
   });
 
+  it("names the provider from the state's oidc_provider, and holds its button while single sign-on needs HTTPS", async () => {
+    const offered = {
+      setup_required: false,
+      password_login: true,
+      passkeys: true,
+      secure: true,
+      https_required: [],
+      oidc_provider: "Okta",
+    };
+    const named = mount(new Fake().answer("state", ok(offered)));
+    await drawn(named.panel);
+    expect(button(named.panel, "Accept with Okta")).toBeDefined();
+    named.panel.remove();
+    const plain = mount(
+      new Fake().answer("state", ok({ ...offered, secure: false, https_required: ["oidc"] })),
+    );
+    await drawn(plain.panel);
+    expect(button(plain.panel, "Accept with")).toBeUndefined();
+  });
+
   it("leaves the provider out for a client without inviteAcceptOIDC", async () => {
     const { panel } = mount(new Fake().without("inviteAcceptOIDC"));
     await drawn(panel);
@@ -138,7 +167,7 @@ describe("mountInvite: the panel", () => {
   });
 
   it("says the invite cannot be accepted when no way in is on", async () => {
-    const fake = new Fake().answer("state", ok({ ...EVERY, password_login: false, oidc: false }));
+    const fake = new Fake().answer("state", ok({ ...noSSO(EVERY), password_login: false }));
     const { panel } = mount(fake);
     await drawn(panel);
     expect(panel.querySelector("form")).toBeNull();

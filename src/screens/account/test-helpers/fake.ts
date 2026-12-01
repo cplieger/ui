@@ -55,14 +55,21 @@ interface Call {
   readonly args: readonly unknown[];
 }
 
-const everyMethod: StateResponse = {
+/** `state()`'s default answer: every method on, single sign-on by Authelia. */
+export const everyMethod: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,
-  oidc: true,
+  oidc_provider: "Authelia",
   secure: true,
   https_required: [],
 };
+
+/** `s` with single sign-on off: no provider named. */
+export function noSSO<S extends StateResponse>(s: S): Omit<S, "oidc_provider"> {
+  const { oidc_provider, ...rest } = s;
+  return rest;
+}
 
 export const signedIn: SignedIn = { user: { username: "mika" } };
 
@@ -189,11 +196,23 @@ export const noAnswer: Refusal = { ok: false, status: 0, error: "network", code:
 
 type Answer = unknown;
 
+interface RequestCeremony {
+  readonly ceremony: string;
+  readonly public_key: PublicKeyCredentialRequestOptionsJSON;
+}
+
+/** `stepUpPasskeyBegin`'s default answer: the bare request dictionary its
+ *  route answers. */
+export const STEP_UP_CEREMONY: RequestCeremony = {
+  ceremony: "cer-1",
+  public_key: { challenge: "c3RlcC11cA", rpId: "localhost", userVerification: "required" },
+};
+
 /** The step-up calls `withStepUp` makes on the client it is given. */
 interface StepUpCalls {
   stepUpPassword(r: { readonly password: string }): Promise<Result<void>>;
   stepUpCode(code: string): Promise<Result<void>>;
-  stepUpPasskeyBegin(): Promise<Result<{ readonly ceremony: string }>>;
+  stepUpPasskeyBegin(): Promise<Result<RequestCeremony>>;
   stepUpPasskeyFinish(ceremony: string, credential: unknown): Promise<Result<void>>;
   oidcStartStepUp(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
 }
@@ -225,7 +244,7 @@ export class Fake {
     ["me", ok(meWith())],
     ["stepUpPassword", ok(undefined)],
     ["stepUpCode", ok(undefined)],
-    ["stepUpPasskeyBegin", ok({ ceremony: "cer-1" })],
+    ["stepUpPasskeyBegin", ok(STEP_UP_CEREMONY)],
     ["passkeyAssertion", { kind: "credential" }],
     ["stepUpPasskeyFinish", ok(undefined)],
     ["oidcStartStepUp", ok({ url: "https://id.example/authorize?state=s1" })],
@@ -504,8 +523,7 @@ export class Fake {
         call<Result<{ readonly recovery_code: string }>>("regenerateRecoveryCode", [proof]),
       stepUpPassword: (r) => call<Result<void>>("stepUpPassword", [r]),
       stepUpCode: (code) => call<Result<void>>("stepUpCode", [code]),
-      stepUpPasskeyBegin: () =>
-        call<Result<{ readonly ceremony: string }>>("stepUpPasskeyBegin", []),
+      stepUpPasskeyBegin: () => call<Result<RequestCeremony>>("stepUpPasskeyBegin", []),
       stepUpPasskeyFinish: (ceremony, credential) =>
         call<Result<void>>("stepUpPasskeyFinish", [ceremony, credential]),
       oidcStartStepUp: (r) => call<Result<{ readonly url: string }>>("oidcStartStepUp", [r]),

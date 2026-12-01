@@ -265,6 +265,8 @@ export interface AccountWords {
   readonly "passkeys.device": string;
   readonly "passkeys.copied": string;
   readonly "passkeys.elsewhere": string;
+  /** A passkey whose name was cleared. */
+  readonly "passkeys.unnamed": string;
   readonly "passkeys.rename": string;
   readonly "passkeys.renameLabel": (name: string) => string;
   readonly "passkeys.remove": string;
@@ -1113,7 +1115,7 @@ export const defaultAccountWords: AccountWords = {
   "profile.busy": "Saving…",
   "profile.done": "Saved",
   "auth_bad_request.display_name_disallowed_character":
-    "Keep it on one line, with no control characters.",
+    "Some characters cannot be used in a name, such as emoji made of several symbols.",
   "auth_bad_request.display_name_too_long": "Use at most 128 characters.",
 
   "methods.title": "Sign-in methods",
@@ -1177,6 +1179,7 @@ export const defaultAccountWords: AccountWords = {
   "passkeys.device": "This device only",
   "passkeys.copied": "May be copied",
   "passkeys.elsewhere": "Not usable here",
+  "passkeys.unnamed": "Unnamed passkey",
   "passkeys.rename": "Rename…",
   "passkeys.renameLabel": (name) => `Rename ${name}`,
   "passkeys.remove": "Remove…",
@@ -1191,7 +1194,8 @@ export const defaultAccountWords: AccountWords = {
 
   "rename.empty": "Give it a name.",
   "rename.tooLong": (max) => `Use at most ${String(max)} characters.`,
-  "auth_bad_request.label_disallowed_character": "Keep it on one line, with no control characters.",
+  "auth_bad_request.label_disallowed_character":
+    "Some characters cannot be used in a name, such as emoji made of several symbols.",
 
   "totp.title": "Authenticator app",
   "totp.since": (date) => `Set up ${date}`,

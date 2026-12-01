@@ -1600,11 +1600,12 @@ describe("the starts", () => {
 
     const tap = (el: HTMLElement) =>
       el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
-    /** Opens `panel` and waits out its fade-in from opacity 0, before
-     *  whose first frame its controls are hidden and show no tip. */
+    /** Opens `panel` and waits out its fade-in from opacity 0, during
+     *  which its controls show no tip. WebKit can list no transition yet
+     *  right after showPopover, so the wait reads the opacity itself. */
     const open = async (panel: HTMLElement) => {
       panel.showPopover();
-      await Promise.all(panel.getAnimations().map(async (a) => a.finished));
+      await expect.poll(() => getComputedStyle(panel).opacity).toBe("1");
     };
 
     it("shows an unavailable start's reason as its tip to a mouse, the keys and a tap", async () => {

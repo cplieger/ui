@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import type { Readiness } from "./client.js";
 import { Fake, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
+import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
 import type { AccountAction } from "./run.js";
 import { mountAccessSettings } from "./settings.js";
@@ -25,7 +26,7 @@ const owned = (sso: "alongside" | "for_linked" | "only" = "alongside"): Fake =>
         setup_required: false,
         password_login: true,
         passkeys: true,
-        oidc: true,
+        oidc_provider: "Authelia",
         sso,
         secure: true,
         https_required: [],
@@ -33,7 +34,10 @@ const owned = (sso: "alongside" | "for_linked" | "only" = "alongside"): Fake =>
     )
     .always("me", ok(meWith({}, { owner: true, single_user: false })));
 
-function mount(fake: Fake): {
+function mount(
+  fake: Fake,
+  signal?: AbortSignal,
+): {
   readonly region: HTMLElement;
   readonly ran: AccountAction[];
   readonly refresh: () => Promise<void>;
@@ -45,12 +49,12 @@ function mount(fake: Fake): {
     client: fake.client,
     access: fake.access(),
     app: "Release tracker",
-    provider: "Authelia",
     run: (name, work) => {
       ran.push(name);
       return work();
     },
     navigate: () => undefined,
+    ...(signal === undefined ? {} : { signal }),
   });
   return { region, ran, refresh: () => screen.refresh() };
 }
@@ -94,6 +98,36 @@ describe("mountAccessSettings", () => {
     expect(region.querySelector("legend")?.textContent).toBe("How people sign in with Authelia");
     expect(applyOf(region).hidden).toBe(true);
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("never submits a form natively once its signal aborts", async () => {
+    const life = new AbortController();
+    const { region } = mount(owned(), life.signal);
+    await radios(region);
+    life.abort();
+    for (const form of formsOf(region)) {
+      expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
+  it("names the provider from the state's oidc_provider", async () => {
+    const fake = new Fake()
+      .always(
+        "state",
+        ok({
+          setup_required: false,
+          password_login: true,
+          passkeys: true,
+          oidc_provider: "Okta",
+          sso: "alongside",
+          secure: true,
+          https_required: [],
+        }),
+      )
+      .always("me", ok(meWith({}, { owner: true, single_user: false })));
+    const { region } = mount(fake);
+    await radios(region);
+    expect(region.querySelector("legend")?.textContent).toBe("How people sign in with Okta");
   });
 
   it.each([
@@ -351,7 +385,6 @@ describe("mountAccessSettings", () => {
           setup_required: false,
           password_login: true,
           passkeys: true,
-          oidc: false,
           secure: false,
           https_origin: "https://tracker.example",
           sso: "alongside" as const,
@@ -378,7 +411,7 @@ describe("mountAccessSettings", () => {
         setup_required: false,
         password_login: true,
         passkeys: true,
-        oidc: true,
+        oidc_provider: "Authelia",
         sso,
         secure: true,
         https_required: [],

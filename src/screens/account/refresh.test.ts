@@ -14,7 +14,17 @@ import { mountSecurityLog } from "./log.js";
 import { mountAccessSettings } from "./settings.js";
 import { mountSetup } from "./setup.js";
 import { mountSignIn } from "./sign-in.js";
-import { ALICE_USER, BACKUP, Fake, HERE, meWith, ok, PHONE, refuse } from "./test-helpers/fake.js";
+import {
+  ALICE_USER,
+  BACKUP,
+  Fake,
+  HERE,
+  meWith,
+  noSSO,
+  ok,
+  PHONE,
+  refuse,
+} from "./test-helpers/fake.js";
 import {
   mount as mountAccount,
   noticeOf,
@@ -38,19 +48,18 @@ const EVERY: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,
-  oidc: true,
+  oidc_provider: "Authelia",
   secure: true,
   https_required: [],
 };
 /** A plain request whose password form access refuses. */
 const STRICT: StateResponse = {
-  ...EVERY,
+  ...noSSO(EVERY),
   passkeys: false,
-  oidc: false,
   secure: false,
   https_required: ["password", "setup"],
 };
-const SETUP: StateResponse = { ...EVERY, setup_required: true, oidc: false };
+const SETUP: StateResponse = { ...noSSO(EVERY), setup_required: true };
 
 const owner = meWith({}, { owner: true, single_user: false });
 const PHONE_SESSION: SessionView = { ...HERE, id: "s2", label: "Phone", current: false };

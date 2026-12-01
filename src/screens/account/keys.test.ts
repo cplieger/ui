@@ -92,7 +92,7 @@ describe("mountSecurity: API keys", () => {
     expect(backup.cells[1]?.querySelector(".cp-mono")).not.toBeNull();
     expect(backup.cells[2]?.textContent).toBe("Read");
     expect(backup.cells[3]?.textContent).toBe("Never");
-    expect(backup.cells[4]?.querySelector("time")?.dateTime).toBe(BACKUP.last_used_at);
+    expect(backup.cells[4]?.querySelector("time")?.dateTime).toBe("2026-11-13T03:00:00.000Z");
     expect(stateOf(backup)).toBe("Active");
     expect(actions(backup)).toEqual(["Rename…", "Rotate…", "Revoke…"]);
 
@@ -735,7 +735,6 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
           setup_required: false,
           password_login: true,
           passkeys: false,
-          oidc: false,
           secure: false,
           https_origin: "https://tracker.example",
           https_required: [],
