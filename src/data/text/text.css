@@ -60,7 +60,8 @@
   display: inline-block;
   min-inline-size: var(--cp-hit-min);
 
-  &::after {
+  /* A row's one action covers the row with its own ::after. */
+  &:not([data-cp-stretch])::after {
     content: "";
     position: absolute;
     inset-block-start: 50%;

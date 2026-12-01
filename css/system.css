@@ -7454,7 +7454,8 @@ th[aria-sort="descending"] > .cp-sort::after {
   display: inline-block;
   min-inline-size: var(--cp-hit-min);
 
-  &::after {
+  /* A row's one action covers the row with its own ::after. */
+  &:not([data-cp-stretch])::after {
     content: "";
     position: absolute;
     inset-block-start: 50%;
@@ -8059,6 +8060,52 @@ th[aria-sort="descending"] > .cp-sort::after {
     inline-size: min(0.875rem, var(--cp-stack-line));
     block-size: min(0.875rem, var(--cp-stack-line));
     translate: 0 var(--cp-cap-lift);
+  }
+
+  /* A link that is a line, or a muted line's link, takes a press only
+   * through a box on its side of the gap's middle: its words' own boxes,
+   * an ascent and a descent, reach across the gap into the other line. A
+   * row's one action covers the row instead. */
+  &:where(a:not([data-cp-stretch])),
+  &:where(small) > a:not([data-cp-stretch]) {
+    pointer-events: none;
+
+    &::after {
+      pointer-events: auto;
+    }
+  }
+
+  &:where(a:not([data-cp-stretch])) {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0 0 calc(var(--cp-trim-under) - var(--cp-space-1) / 2);
+    }
+
+    &:where(:nth-child(2 of :not([hidden])))::after {
+      inset-block: calc(var(--cp-trim-over) - var(--cp-space-1) / 2) 0;
+    }
+  }
+
+  /* A muted link's box is trimmed to its cap band and a space each side,
+   * near its untrimmed box, so its press can be placed: from the gap's
+   * middle to the tier's reach past its far side. */
+  &:where(small) > a:not([data-cp-stretch]) {
+    text-box: trim-both cap alphabetic;
+    padding-block: var(--cp-space-1);
+
+    &::after {
+      inset-block: calc(var(--cp-space-1) / 2) auto;
+      block-size: calc((var(--cp-space-1) + 1cap + var(--cp-hit-min)) / 2);
+      translate: none;
+    }
+  }
+
+  /* stylelint-disable-next-line selector-max-pseudo-class -- the first shown line's link, not a row's one action */
+  &:where(small:nth-child(1 of :not([hidden]))) > a:not([data-cp-stretch])::after {
+    inset-block: auto calc(var(--cp-space-1) / 2);
   }
 
   /* The line under a title link is one space down, so a base link's

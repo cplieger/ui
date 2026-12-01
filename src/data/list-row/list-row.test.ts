@@ -756,6 +756,28 @@ describe("installRowActions", () => {
     expect(fill(r)).not.toBe(rest);
   });
 
+  it("makes a row whose one link is on its muted line that link, whole", async () => {
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.style.inlineSize = "40rem";
+    ul.innerHTML =
+      '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>deploy</span><small><a href="#ci">Minted by ci</a></small></span></div></li>';
+    document.body.append(ul);
+    await settle();
+    const r = ul.querySelector(".cp-list-row") as HTMLElement;
+    const link = r.querySelector("a") as HTMLAnchorElement;
+    const box = r.getBoundingClientRect();
+    const cover = getComputedStyle(link, "::after");
+    expect(parseFloat(cover.inlineSize)).toBeCloseTo(box.width, 0);
+    expect(parseFloat(cover.blockSize)).toBeCloseTo(box.height, 0);
+    for (const [x, y] of [
+      [box.left + 2, box.top + 2],
+      [box.right - 2, box.bottom - 2],
+    ] as const) {
+      expect(document.elementFromPoint(x, y), `${String(x)}, ${String(y)}`).toBe(link);
+    }
+  });
+
   it("makes a row of one button that button, whole", async () => {
     const r = row(
       "<span>Quick check</span>",

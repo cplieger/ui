@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { page, userEvent } from "vitest/browser";
 
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 
@@ -109,4 +109,89 @@ it.each([
     expect(w, a.textContent).toBeGreaterThanOrEqual(min - 0.5);
     expect(h, a.textContent).toBeGreaterThanOrEqual(min - 0.5);
   }
+});
+
+const TITLE = '<a href="#t">Mushishi, the travelling doctor</a>';
+const MUTED = '<small><a href="#m">Sonarr</a></small>';
+const listRow = (lines: string) =>
+  `<ul class="cp-list" style="inline-size: 20rem"><li><div class="cp-list-row"><span class="cp-cell-stack">${lines}</span></div></li></ul>`;
+const titleCell = (cover: string) =>
+  `<table class="cp-table"><tbody><tr><td><div class="cp-title-cell">${cover}<div class="cp-cell-stack">${TITLE}${MUTED}</div></div></td><td>1</td></tr></tbody></table>`;
+// Each two-line stack of the title link and another link, and whether the
+// other link's press reaches past its far side (a title cell's line clips it).
+const TWO_LINES = [
+  ["a list row over its muted link", listRow(TITLE + MUTED), true],
+  ["a list row under its muted link", listRow(MUTED + TITLE), true],
+  [
+    "a title cell with a cover",
+    titleCell('<span class="cp-cover" aria-hidden="true"></span>'),
+    false,
+  ],
+  ["a title cell", titleCell(""), false],
+  ["a list row over a link line", listRow(`${TITLE}<a href="#m">Sonarr</a>`), false],
+] as const;
+
+describe.each([
+  [1440, "fine", 24],
+  [1440, "coarse", 44],
+  [390, "fine", 24],
+  [390, "coarse", 44],
+] as const)("a two-line stack at %ipx under a %s pointer", (width, tier, min) => {
+  it.each(TWO_LINES)(
+    "keeps a press on the words of %s, and its link's own press",
+    async (_name, markup, reaches) => {
+      await page.viewport(width, 900);
+      onTestFinished(async () => {
+        await page.viewport(1280, 720);
+      });
+      root.setAttribute("data-pointer", tier);
+      const host = build(`<div style="padding: 4rem 1rem">${markup}</div>`);
+      const keep = q(host, 'a[href="#t"]');
+      const link = q(host, 'a[href="#m"]');
+      const line = keep.closest(".cp-cell-stack > *") as HTMLElement;
+      const style = getComputedStyle(line);
+      const top = box(line).top + parseFloat(style.paddingTop);
+      const bottom = box(line).bottom - parseFloat(style.paddingBottom);
+      const l = box(link);
+      const below = l.top + l.height / 2 > (top + bottom) / 2;
+      const at = (x: number, y: number) => document.elementFromPoint(x, y);
+      const words = document.createRange();
+      words.selectNodeContents(keep);
+      const w = words.getBoundingClientRect();
+      const [from, to] = [Math.max(l.left, w.left) + 1, Math.min(l.right, w.right) - 1];
+      const off: string[] = [];
+      for (const x of [from, (from + to) / 2, to]) {
+        for (const [where, y] of [
+          ["middle", (top + bottom) / 2],
+          ["edge", below ? bottom - 0.5 : top + 0.5],
+        ] as const) {
+          if (!keep.contains(at(x, y))) {
+            off.push(`the ${where} at ${x.toFixed(2)} is ${at(x, y)?.outerHTML ?? "nothing"}`);
+          }
+        }
+      }
+      expect(off).toEqual([]);
+      const linkStyle = getComputedStyle(link);
+      const centre =
+        (l.top +
+          parseFloat(linkStyle.paddingTop) +
+          l.bottom -
+          parseFloat(linkStyle.paddingBottom)) /
+        2;
+      const x = l.left + l.width / 2;
+      const edge = below
+        ? l.top + parseFloat(linkStyle.paddingTop) + 0.5
+        : l.bottom - parseFloat(linkStyle.paddingBottom) - 0.5;
+      for (const y of [centre, edge]) {
+        expect(link.contains(at(x, y)), `its own words at ${y.toFixed(2)}`).toBe(true);
+      }
+      if (reaches) {
+        // The list clips at the row's edge.
+        const row = box(host.querySelector(".cp-list-row") as Element);
+        const reach = Math.min(min / 2, below ? row.bottom - centre : centre - row.top) - 0.5;
+        const far = centre + (below ? 1 : -1) * reach;
+        expect(link.contains(at(x, far)), `a press ${reach.toFixed(2)}px out`).toBe(true);
+      }
+    },
+  );
 });
