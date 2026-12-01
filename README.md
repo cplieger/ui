@@ -103,7 +103,7 @@ The full reference, generated from the doc comments, is on [JSR](https://jsr.io/
 - [Components](docs/design-components.md) lists every class the stylesheet ships.
 - [Design patterns](docs/design-patterns.md) covers loading, forms, tables, lists, tabs, dialogs, notifications, the header status, messages, first run, navigation and words, with [settings](docs/design-settings.md) and [account screens](docs/design-account.md) on their own pages.
 - The [page templates](templates/README.md) are whole screens to copy: the app page, list and detail, settings, not found, and the gate pages, one of them for a message with no script.
-- [Upgrading](docs/migrating.md) lists what each dev tag asks of an app, and maps each subpath earlier releases carried to its replacement.
+- [Upgrading](docs/migrating.md) lists the changes a newer dev tag asks of an app, and maps each subpath earlier releases carried to its replacement.
 
 ## Credits
 

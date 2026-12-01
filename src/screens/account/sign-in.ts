@@ -644,9 +644,9 @@ export function mountSignIn<C extends SignInClient>(
       });
     }
     form.append(submit);
-    // An adapter in JavaScript, or cast past the type, can lack the
-    // recogniser, and without it a temporary password would cross in
-    // clear. Off `holdable`, so a rate limit's end cannot release it.
+    // A JavaScript or cast adapter can lack the recogniser: Sign in is
+    // held and says why, where each press would otherwise throw. Off
+    // `holdable`, so a rate limit's end cannot release it.
     const unguarded =
       precheck &&
       typeof (access as Partial<SignInAccess<C>>).looksLikeTemporaryPassword !== "function";
