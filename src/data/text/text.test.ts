@@ -382,7 +382,7 @@ describe.each(["fine", "coarse"] as const)(
           for (const g of words.getClientRects()) {
             for (let x = g.left + 1; x < g.right - 1; x += 2) {
               for (
-                let y = Math.max(g.top, titleTop) + 0.5;
+                let y = Math.max(g.top, titleTop) + 0.25;
                 y < Math.min(g.bottom, titleBottom);
                 y += 1
               ) {
@@ -401,3 +401,116 @@ describe.each(["fine", "coarse"] as const)(
     });
   },
 );
+
+/** Every device pixel of `el`'s paint, from one screenshot. */
+async function pixels(el: Element): Promise<Uint8ClampedArray> {
+  const shot = await page.screenshot({ element: el, base64: true, save: false });
+  const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
+  const ctx = new OffscreenCanvas(img.width, img.height).getContext("2d");
+  if (ctx === null) {
+    throw new Error("no 2d context");
+  }
+  ctx.drawImage(img, 0, 0);
+  return ctx.getImageData(0, 0, img.width, img.height).data;
+}
+
+// Lines whose ink passes a Latin cap or baseline: stacked marks, scripts
+// with no cap height, descenders, and a link's underline inside a line.
+const INKED = [
+  ["a Vietnamese title", "<span>Ấp Bắc Quỳnh Ỗ</span>"],
+  ["a Japanese title", "<span>葬送のフリーレン</span>"],
+  ["a Devanagari title", "<span>हिन्दी शीर्षक</span>"],
+  ["a Latin title with descenders", "<span>Mushishi gypsy jqy</span>"],
+  ["a title holding a link", '<span>Watch <a href="#t">Frieren gyp</a> now</span>'],
+  ["a cut title link", '<span class="cp-truncate"><a href="#t">Frieren gyp</a></span>'],
+] as const;
+
+describe.each([
+  ["a list row", STACKS[0][1]],
+  ["a title cell", STACKS[2][1]],
+] as const)("in %s", (_stack, stack) => {
+  it.each(
+    INKED.flatMap(([n, title]) => [
+      [`${n} over a muted line`, title + '<small>By <a href="#m">Sonarr</a> gyp</small>'],
+      [`${n} under a muted line`, '<small>By <a href="#m">Sonarr</a> gyp</small>' + title],
+    ]),
+  )("draws all the ink of %s", async (_name, lines) => {
+    // At twice the size, as on a dense screen, an underline's row shows.
+    const host = build(
+      `<div style="padding: 2rem; inline-size: 24rem; zoom: 2">${stack(lines)}</div>`,
+    );
+    const row = q(host, ".cp-cell-stack");
+    const drawn = await pixels(row);
+    // The same lines with nothing clipped, neither by a clip nor by a cut
+    // line's overflow, which its padding must keep its ink inside.
+    host.insertAdjacentHTML(
+      "beforeend",
+      "<style>.cp-cell-stack > * { clip-path: none !important; overflow: visible !important; }</style>",
+    );
+    const whole = await pixels(row);
+    let differ = 0;
+    for (let at = 0; at < whole.length; at += 4) {
+      for (let c = 0; c < 3; c += 1) {
+        if (Math.abs((drawn[at + c] ?? 0) - (whole[at + c] ?? 0)) > 24) {
+          differ += 1;
+          break;
+        }
+      }
+    }
+    expect(drawn.length).toBe(whole.length);
+    expect(differ).toBe(0);
+  });
+});
+
+describe.each([
+  ["fine", 24],
+  ["coarse", 44],
+] as const)("an info glyph in a two-line row's title under a %s pointer", (tier, min) => {
+  it.each([
+    ["over a muted line", true],
+    ["under a muted line", false],
+  ])("takes a press %s across the tier's minimum on its side of the gap", (_name, first) => {
+    root.setAttribute("data-pointer", tier);
+    const title =
+      '<span data-title>Frieren<span class="cp-info" tabindex="0" data-cp-tip="Kept"></span></span>';
+    const muted = '<small>By <a href="#m">Sonarr</a></small>';
+    const host = build(
+      `<div style="padding: 3rem 2rem">${STACKS[0][1](first ? title + muted : muted + title)}</div>`,
+    );
+    const glyph = q(host, ".cp-info");
+    const other = q(host, "small");
+    const [titleTop, titleBottom] = band(q(host, "[data-title]"));
+    const [lineTop, lineBottom] = band(other);
+    const middle = first ? (titleBottom + lineTop) / 2 : (lineBottom + titleTop) / 2;
+    const row = box(q(host, ".cp-list-row"));
+    const g = box(glyph);
+    const at = (x: number, y: number) => glyph.contains(document.elementFromPoint(x, y));
+    const x = g.left + g.width / 2;
+    const y = g.top + g.height / 2;
+    let up = 0;
+    let down = 0;
+    while (at(x, y - up - 0.25)) {
+      up += 0.25;
+    }
+    while (at(x, y + down + 0.25)) {
+      down += 0.25;
+    }
+    // Toward the gap it stops at the gap's middle; away, it reaches the
+    // tier's minimum or the row's edge.
+    if (first) {
+      expect(y + down, "past the gap's middle").toBeLessThanOrEqual(middle + 0.5);
+    } else {
+      expect(y - up, "past the gap's middle").toBeGreaterThanOrEqual(middle - 0.5);
+    }
+    // The first line paints over the gap's half on the second's side.
+    const room = first ? middle - row.top : row.bottom - box(other).bottom;
+    expect(up + down + 0.25).toBeGreaterThanOrEqual(Math.min(min, room) - 1);
+    let wide = 0;
+    for (let px = g.left - min; px < g.right + min; px += 0.25) {
+      if (at(px, y)) {
+        wide += 0.25;
+      }
+    }
+    expect(wide).toBeGreaterThanOrEqual(min - 0.5);
+  });
+});

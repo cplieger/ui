@@ -7453,10 +7453,11 @@ th[aria-sort="descending"] > .cp-sort::after {
  * and a wrapping line breaks inside it. Its press box ends where the link
  * ends and sits on its last line, so a wrapped link's other lines keep only
  * their words: an inline's containing block ends at its last fragment's
- * end (CSS 2 section 10.1). It is the tier's minimum, centred on a link of
- * one line. Beside another link it has none, so neither covers the other
- * (WCAG 2.5.8's inline exception): bidi can split a link round its
- * neighbour, and its containing block then spans the neighbour. */
+ * end (css-position-3 section 2.1, still open as csswg-drafts#8284). It is
+ * the tier's minimum, centred on a link of one line. Beside another link
+ * it has none, so neither covers the other (WCAG 2.5.8's inline exception):
+ * bidi can split a link round its neighbour, and its containing block then
+ * spans the neighbour. */
 .cp-cell-stack > small > a {
   position: relative;
 
@@ -8079,24 +8080,79 @@ th[aria-sort="descending"] > .cp-sort::after {
     translate: 0 var(--cp-cap-lift);
   }
 
-  /* A muted line's links' words and press boxes reach across the gap, so
-   * the other line paints over them and a press on its words is its own. A
-   * row's one action covers the row instead. */
-  &:where(a:not([data-cp-stretch])),
-  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class, selector-max-universal -- a line beside a shown muted line, outside a whole-row action */
-  &:where(:has(~ :is(small, .cp-meta):not([hidden])), :is(small, .cp-meta):not([hidden]) ~ *):not(
-      small,
-      .cp-meta,
-      [data-cp-row-action] *
-    ) {
+  /* The first line paints over the second, whose words' ascent reaches
+   * past the gap into the first line's text; the first line's descent
+   * stays in the gap. Its padding on the gap side is at most the gap, so
+   * its box ends where the second line's text starts and the second keeps
+   * every word's press. */
+  /* stylelint-disable-next-line selector-max-pseudo-class -- the first shown line, outside a whole-row action */
+  &:where(:nth-child(1 of :not([hidden]))):not([data-cp-row-action] *) {
+    --cp-trim-under: min(max(0.3em, 0.5lh - 0.5ex), var(--cp-space-1));
+
     position: relative;
     z-index: 1;
   }
 
+  /* The second line's padding reaches a space further over the gap, under
+   * the first line's box, so a cut line's overflow clip keeps the marks
+   * stacked over its capitals. */
+  &:where(:nth-child(2 of :not([hidden]))) {
+    --cp-ink-over: calc(var(--cp-trim-over) + var(--cp-space-1));
+
+    margin-block-start: calc(-1 * var(--cp-ink-over));
+    padding-block-start: var(--cp-ink-over);
+  }
+
+  /* Chromium hit-tests the first line's text on whole pixels, rounding its
+   * end up, which can reach under a pixel into the second line's text, so
+   * the second line takes the gap's half on its side and its text's first
+   * pixel above the first line. A link inside it loses that pixel to it. */
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a second line that is not a muted line or a link, outside a whole-row action */
+  &:where(:nth-child(2 of :not([hidden]))):not(small, .cp-meta, a, [data-cp-row-action] *) {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block-start: calc(var(--cp-ink-over) - var(--cp-space-1) / 2);
+      inset-inline: 0;
+      z-index: 2;
+      block-size: calc(var(--cp-space-1) / 2 + 1px);
+    }
+  }
+
+  /* A muted line's link's press box reaches from its line's middle away
+   * from the other line, so it never covers that line's words. */
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a first-line muted link's press box, not a row action's */
+  &:where(small:nth-child(1 of :not([hidden]))) > a:not([data-cp-stretch])::after {
+    translate: 0 calc(-0.5lh);
+  }
+
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a second-line muted link's press box, not a row action's */
+  &:where(small:nth-child(2 of :not([hidden]))) > a:not([data-cp-stretch])::after {
+    translate: 0 calc(var(--cp-hit-min) - 0.5lh);
+  }
+
+  /* An info glyph ends at the gap's middle (its box is the line's cap band
+   * and half the gap each side), so its target reaches away from it. In
+   * the second line the first line's box covers the gap's second half, so
+   * the target reaches that much further. */
+  & :where(.cp-info)::after {
+    inset-block: calc(min(0px, var(--cp-info-size) - var(--cp-hit-min))) 0;
+  }
+
+  /* stylelint-disable-next-line selector-max-pseudo-class -- an info glyph's target in the second shown line */
+  &:where(:nth-child(2 of :not([hidden]))) :where(.cp-info)::after {
+    inset-block: 0 calc(min(0px, var(--cp-info-size) - var(--cp-hit-min)) - var(--cp-space-1) / 2);
+  }
+
   /* A link that is a line takes a press only through a box on its side of
-   * the gap's middle: its words' own boxes, an ascent and a descent, reach
-   * across the gap into the other line. */
+   * the gap's middle, over the other line: its words' own boxes, an ascent
+   * and a descent, reach across the gap into the other line. The stack's
+   * isolation keeps the box under anything outside the stack. */
   &:where(a:not([data-cp-stretch])) {
+    position: relative;
+    z-index: 1;
     pointer-events: none;
 
     &::after {
@@ -8107,26 +8163,7 @@ th[aria-sort="descending"] > .cp-sort::after {
     }
 
     &:where(:nth-child(2 of :not([hidden])))::after {
-      inset-block: calc(var(--cp-trim-over) - var(--cp-space-1) / 2) 0;
-    }
-  }
-
-  /* Any other lifted line keeps its words pressable and selectable, and is
-   * clipped half a pixel past its glyphs on the gap side, so it takes no
-   * press on the other line's words. A focus ring in it shows whole. */
-  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class, selector-max-universal -- the lines of the rule above that are not links */
-  &:where(:has(~ :is(small, .cp-meta):not([hidden])), :is(small, .cp-meta):not([hidden]) ~ *):not(
-      small,
-      .cp-meta,
-      a,
-      [data-cp-row-action] *,
-      :focus-visible,
-      :has(:focus-visible)
-    ) {
-    clip-path: inset(-100vmax -100vmax max(0px, var(--cp-trim-under) - var(--cp-space-1) + 0.5px));
-
-    &:where(:nth-child(2 of :not([hidden]))) {
-      clip-path: inset(max(0px, var(--cp-trim-over) - var(--cp-space-1) + 0.5px) -100vmax -100vmax);
+      inset-block: calc(var(--cp-ink-over) - var(--cp-space-1) / 2) 0;
     }
   }
 
