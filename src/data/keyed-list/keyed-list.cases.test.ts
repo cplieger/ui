@@ -65,6 +65,16 @@ describe("keyed list: the shared reorder cases", () => {
     expect(new Set(cases.map((c) => c.name)).size).toBe(cases.length);
   });
 
+  it("has cases with only the fields this runner reads", () => {
+    const known = new Set(["name", "from", "via", "to", "focus", "foot", "moves", "throws"]);
+    for (const c of cases) {
+      expect(
+        Object.keys(c).filter((k) => !known.has(k)),
+        c.name,
+      ).toEqual([]);
+    }
+  });
+
   for (const c of cases.filter((c) => c.throws !== undefined)) {
     it(c.name, () => {
       const { list, keyed } = build(c);

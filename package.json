@@ -151,7 +151,8 @@
     "!src/**/*.txt",
     "!src/**/*-setup.ts",
     "!src/**/test-helpers/**",
-    "!src/data/frame/contract/**/*.json"
+    "!src/data/frame/contract/**/*.json",
+    "!src/data/keyed-list/reconcile-cases.json"
   ],
   "description": "A design language and the components built on it, for browser apps that draw their interface with plain HTML and DOM code",
   "license": "Apache-2.0",

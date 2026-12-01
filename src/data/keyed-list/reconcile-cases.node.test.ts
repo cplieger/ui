@@ -69,7 +69,7 @@ async function sync(path: string): Promise<void> {
 
 describe("the synced reconcile cases", () => {
   it(
-    "are reactive's file at the tag and blob the header names",
+    "are reactive's file at the blob their header names",
     async () => {
       if (SYNC) {
         await sync(CASES);
