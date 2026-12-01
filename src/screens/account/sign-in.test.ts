@@ -1233,10 +1233,6 @@ async function firstSetup(fake: Fake, went: string[]): Promise<void> {
   region.remove();
 }
 
-/** Lets every queued task run, so a write the screen was going to make
- *  has been made. */
-const tasks = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 100));
-
 describe("mountSignIn: from first setup over plain HTTP", () => {
   it("sets up the first account, takes a temporary password to a new one, then signs in with it", async () => {
     const fake = new Fake()
@@ -1338,7 +1334,7 @@ describe("mountSignIn: from first setup over plain HTTP", () => {
     await userEvent.fill(input(panel, "password"), "lantern harbour quietly");
     await userEvent.keyboard("{Enter}");
     send.form?.requestSubmit();
-    await tasks();
+    await nextTask();
     expect(fake.named("loginPassword")).toHaveLength(0);
     expect(send.getAttribute("aria-disabled")).toBe("true");
   });
