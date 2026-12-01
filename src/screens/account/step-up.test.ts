@@ -5,11 +5,13 @@ import type { Result } from "./client.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import { Fake, meWith, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
+import { reduceMotion } from "./test-helpers/motion.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
 
 beforeEach(async () => {
+  reduceMotion();
   document.documentElement.classList.add("cp");
   sheet = document.createElement("link");
   sheet.rel = "stylesheet";
@@ -562,6 +564,14 @@ describe("stepUp: cancelling", () => {
     await dialogOf();
     life.abort();
     expect(await answer).toEqual({ kind: "cancelled" });
+  });
+
+  it("opens nothing and answers cancelled when the host ended it while the action ran", async () => {
+    const { fake, answer } = start();
+    life.abort();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("me")).toHaveLength(1);
+    expect(document.querySelector("dialog")).toBeNull();
   });
 });
 

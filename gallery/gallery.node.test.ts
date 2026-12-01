@@ -1424,6 +1424,32 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.waitForTimeout(300);
       return read();
     };
+    /** Waits until two rendering updates in a row leave the feed's scroller,
+     *  its scroll and size, and the page's scroll as they were, up to 5 s.
+     *  The context panel docks a frame after its resize observer runs, which
+     *  moves the feed into another scroller, so a scroll set before then is
+     *  lost. */
+    const still = (tab: Page) =>
+      tab.evaluate(async () => {
+        const read = () => {
+          const s = (window as unknown as Helpers).cpScroller();
+          return [s, s.scrollTop, s.scrollHeight, s.clientHeight, scrollY] as const;
+        };
+        const rendered = () =>
+          new Promise((done) => {
+            requestAnimationFrame(() => {
+              setTimeout(done);
+            });
+          });
+        let last = read();
+        let same = 0;
+        for (const end = performance.now() + 5000; same < 2 && performance.now() < end;) {
+          await rendered();
+          const now = read();
+          same = now.every((v, i) => v === last[i]) ? same + 1 : 0;
+          last = now;
+        }
+      });
     const enter = async (tab: Page, selector: string) => {
       await tab.locator(selector).first().focus();
       await tab.keyboard.press("Enter");
@@ -1528,6 +1554,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
               // scrolls, and focuses its heading. The page leaves 10px of the
               // heading in view below the sticky bar's scroll padding, with the
               // reader's focus on what they press.
+              await still(tab);
               const y = await tab.evaluate(() => {
                 (window as unknown as Helpers).cpScroller().scrollTop = 120;
                 const bottom = document.getElementById("msg-title")?.getBoundingClientRect().bottom;
@@ -1567,6 +1594,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
                 ? `#msg-list a.cp-list-row[href="${arg}"]`
                 : `#agent-history a.cp-filter-chip[href="${arg}"]`;
             // The heading lies 200px above the viewport when the reader presses.
+            await still(tab);
             const out = await tab.evaluate(() => {
               const bottom = document.getElementById("msg-title")?.getBoundingClientRect().bottom;
               scrollTo(0, (bottom ?? 0) + scrollY + 200);

@@ -7,7 +7,7 @@ import { installTooltips } from "./tooltip.js";
 declare module "vitest/browser" {
   interface BrowserCommands {
     /** vitest.config.ts owns it. */
-    glide: (points: readonly { x: number; y: number }[], interval: number) => Promise<void>;
+    move: (at: { x: number; y: number }) => Promise<void>;
   }
 }
 
@@ -317,6 +317,21 @@ describe("installTooltips", () => {
     expect(showing()).toBe(true);
     delete b.dataset["cpTip"];
     await expect.poll(showing).toBe(false);
+  });
+
+  it("shows a tip after the page replaced its body's children while the tips stayed", () => {
+    installTooltips({ signal: life.signal });
+    control("Refresh the list", "Refresh").focus({ focusVisible: true });
+    document.body.replaceChildren();
+    const b = control("Opens the sources you connected", "Sources");
+    b.focus({ focusVisible: true });
+    expect(showing()).toBe(true);
+    expect(tip().textContent).toBe("Opens the sources you connected");
+    expect(b.getAttribute("aria-describedby")).toBe(tip().id);
+    b.blur();
+    b.focus({ focusVisible: true });
+    expect(showing()).toBe(true);
+    expect(document.querySelectorAll(".cp-tooltip")).toHaveLength(1);
   });
 
   it("reads the words at each showing, and removes the tip when its signal aborts", () => {
@@ -791,6 +806,19 @@ describe("installTooltips with the system sheet", () => {
     new Promise((ok) => {
       el.addEventListener(type, ok, { once: true });
     });
+  /** Whether the tip shows as the fade of `el` starts. The start event is
+   *  sent before the end event even when a late frame finds the fade
+   *  already over, which a read after one frame cannot promise. */
+  const shownAtStart = (el: HTMLElement, type: "transitionrun" | "animationstart") =>
+    new Promise<boolean>((ok) => {
+      el.addEventListener(
+        type,
+        () => {
+          ok(showing());
+        },
+        { once: true },
+      );
+    });
 
   it.each([
     ["its control", () => placed({}), (b: HTMLElement) => b],
@@ -811,10 +839,10 @@ describe("installTooltips with the system sheet", () => {
       expect(getComputedStyle(el).opacity).toBe("1");
       b.focus({ focusVisible: true });
       expect(showing()).toBe(true);
+      const started = shownAtStart(el, "transitionrun");
       const ended = ends(el, "transitionend");
       el.style.opacity = "0";
-      await frame();
-      expect(showing()).toBe(true);
+      expect(await started).toBe(true);
       await ended;
       await expect.poll(showing).toBe(false);
     },
@@ -829,10 +857,10 @@ describe("installTooltips with the system sheet", () => {
     const parent = b.parentElement as HTMLElement;
     b.focus({ focusVisible: true });
     expect(showing()).toBe(true);
+    const started = shownAtStart(parent, "animationstart");
     const ended = ends(parent, "animationend");
     parent.style.animation = "test-out 300ms linear forwards";
-    await frame();
-    expect(showing()).toBe(true);
+    expect(await started).toBe(true);
     await ended;
     await expect.poll(showing).toBe(false);
   });
@@ -980,10 +1008,10 @@ describe("installTooltips with the system sheet", () => {
       expect(getComputedStyle(wrap).opacity).toBe("1");
       b.focus({ focusVisible: true });
       expect(showing()).toBe(true);
+      const started = shownAtStart(wrap, "transitionrun");
       const ended = ends(wrap, "transitionend");
       wrap.style.opacity = "0";
-      await frame();
-      expect(showing()).toBe(true);
+      expect(await started).toBe(true);
       await ended;
       await expect.poll(showing).toBe(false);
     },
@@ -1141,6 +1169,26 @@ describe("installTooltips with the system sheet", () => {
     },
   );
 
+  it("keeps the grace token's wait for a mouse leaving a tip shown after the page replaced its body's children", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      installTooltips({ signal: life.signal, delay: 100 });
+      document.body.replaceChildren();
+      const b = control("Opens the sources you connected", "Sources");
+      const mouse = { pointerType: "mouse" };
+      b.dispatchEvent(new PointerEvent("pointerover", { ...mouse, bubbles: true, composed: true }));
+      vi.advanceTimersByTime(100);
+      expect(showing()).toBe(true);
+      b.dispatchEvent(new PointerEvent("pointerleave", mouse));
+      vi.advanceTimersByTime(250);
+      expect(showing()).toBe(true);
+      vi.advanceTimersByTime(100);
+      expect(showing()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Media emulation goes through the Chrome DevTools Protocol, which only
   // Chromium speaks.
   it.skipIf(server.browser !== "chromium")(
@@ -1156,7 +1204,7 @@ describe("installTooltips with the system sheet", () => {
     },
   );
 
-  it("keeps the tip for a mouse crossing the gap onto it in real 1px steps 16ms apart", async () => {
+  it("keeps the tip for a mouse crossing the gap onto it in 1px moves a frame apart", async () => {
     installTooltips({ signal: life.signal, delay: 100 });
     const b = placed({});
     await userEvent.hover(b);
@@ -1171,10 +1219,21 @@ describe("installTooltips with the system sheet", () => {
       x,
       y: Math.floor(c.top) + 1 - i,
     }));
-    await server.commands.glide(steps, 16);
-    expect(showing()).toBe(true);
-    await pause();
-    expect(showing()).toBe(true);
+    // Each move is the engine's own hit test, while the grace wait runs on a
+    // clock moved one 16ms frame a move, as a real mouse crosses: a loaded
+    // driver takes longer than a frame to deliver each move.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      for (const step of steps) {
+        await server.commands.move(step);
+        vi.advanceTimersByTime(16);
+      }
+      expect(showing()).toBe(true);
+      vi.advanceTimersByTime(500);
+      expect(showing()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the lower of two stacked controls' tip while the mouse crosses the upper one onto it, and gives the upper its own tip after its rest", async () => {

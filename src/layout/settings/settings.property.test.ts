@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { assertToLastRun } from "../../core/test-helpers/runs.js";
 import { enhanceSettings } from "./settings.js";
 
 const frame = (): Promise<unknown> => new Promise(requestAnimationFrame);
@@ -315,15 +316,16 @@ const flat: Setup = { box: "none", smooth: "none", padding: "auto", short: false
 
 describe("enhanceSettings' pressed-category hold, for any order of events", () => {
   it("ends with the section in view marked, or holds a link still in the list", async () => {
-    await fc.assert(
-      fc.asyncProperty(setup, fc.array(move, { minLength: 1, maxLength: 8 }), run),
+    await assertToLastRun(
+      [setup, fc.array(move, { minLength: 1, maxLength: 8 })],
+      run,
       // Each run scrolls a real page, and the setup's 10 s limit fails a
       // property it interrupts; stopping at 6 s keeps the runs a loaded host
       // affords and still reports a counter-example found before then. The
       // examples run first: short sections held after their jumps.
+      6000,
       {
         numRuns: 30,
-        interruptAfterTimeLimit: 6000,
         examples: [
           [{ ...flat, smooth: "none" }, [{ kind: "press", at: 2 }]],
           [{ ...flat, smooth: "root" }, [{ kind: "press", at: 2 }]],
