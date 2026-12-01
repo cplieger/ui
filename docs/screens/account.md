@@ -73,6 +73,8 @@ Besides the options above, `mountSignIn` takes `username` to fill in, `next` (de
 
 The screen reads `state()` and draws what it allows: the password form, a passkey, single sign-on in its mode, the plain-HTTP lines or "This app needs HTTPS." A return from single sign-on that no account uses shows "Link this identity" with the `pending-link` part. A password that needs a second step swaps the form for that step in the same panel. With the `temporary-password` part, "Use a temporary password" under the password field takes an admin's temporary password.
 
+Over plain HTTP, when `state()` answers `temporary_password_https_only`, a temporary password must not cross in clear. The screen checks each password with `access.looksLikeTemporaryPassword` before sending it, and one that reads as temporary stays unsent under "This looks like a temporary password, which works only…", ending with the app's HTTPS address when it has one. The access module must have that function: `@cplieger/access` exports it, and an adapter written in JavaScript, or cast past `SignInAccess`, that lacks it gets a Sign in held with "Needs HTTPS." and the HTTPS link under it, and the form sends nothing.
+
 `mountSetup` takes `token: { help, value }` to ask for the setup token, with `help` naming the command that prints it. The field starts with `value`, else the link's `#token=`. `onDone` runs once the account exists (default: navigate to "/"), and `onSetupComplete` when setup was already done (default: the sign-in page with "Setup is already done. Sign in."). `mountInvite` takes `token` (default: the link's `#token=`), `roleFromProvider` when the app takes each person's role from the identity provider, and `onSignedIn`.
 
 ## Account and security

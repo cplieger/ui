@@ -1,8 +1,23 @@
-# Moving from the earlier subpaths
+# Upgrading
 
-`@cplieger/ui` is the cplieger design language and the components built on it. Its earlier releases also carried a general foundation for signals, DOM rendering, requests and actions, and a set of widgets built on that foundation. The foundation now lives in `@cplieger/reactive`, and each widget has a replacement here, often the browser's own element. This page is for code that imports one of them.
+Each section below lists what a dev tag asks of an app, newest first. An app pins one exact dev tag and reads the sections between its pin and the new one before it moves. Each change gives its old and new spelling, why it changed, what to search for and where, what code left alone does, the apps it affects and one check to see on screen.
 
-## The foundation
+## The sign-in screen's temporary-password check
+
+### `looksLikeTemporaryPassword` is required on the access module
+
+- **Before and now.** `SignInAccess.looksLikeTemporaryPassword?(value)` was optional, and the sign-in screen skipped its check when the access module lacked it. It is now `looksLikeTemporaryPassword(value): boolean`, required.
+- **Why.** Over plain HTTP, when `state()` answers `temporary_password_https_only`, the screen checks each password with it before sending, so an admin's temporary password never crosses in clear. An access module without it let that password be sent.
+- **Search for.** `mountSignIn`, `SignInAccess` and `looksLikeTemporaryPassword` in TypeScript and JavaScript, test doubles included, wherever an app builds its own `access` object for `mountSignIn`. An app that passes `import * as access` from `@cplieger/access` has the function already (1.0.0-dev.18, the release this package pins, exports it). No CSS, `querySelector` string, gallery example or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** An adapter typed as `SignInAccess` fails to compile with the property missing. One written in JavaScript, or cast past the type, compiles; over plain HTTP with `temporary_password_https_only`, its Sign in is held (`aria-disabled="true"`, described by "Needs HTTPS." under it, with "Open {app} over HTTPS" linking the app's HTTPS address when it has one) and the form sends nothing. Every other sign-in draws as before.
+- **Apps affected.** None known: no app mounts the sign-in screen yet, and the access module itself has the function.
+- **Check.** Open the sign-in page over plain HTTP on an app that allows a password sign-in there and requires a second factor. Sign in is enabled with no "Needs HTTPS." under it, and pressing it with an admin's temporary password shows "This looks like a temporary password, which works only…" and sends nothing.
+
+## Moving from the earlier subpaths
+
+`@cplieger/ui` is the cplieger design language and the components built on it. Its earlier releases also carried a general foundation for signals, DOM rendering, requests and actions, and a set of widgets built on that foundation. The foundation now lives in `@cplieger/reactive`, and each widget has a replacement here, often the browser's own element. This part is for code that imports one of them.
+
+### The foundation
 
 | Earlier import | Import from |
 | --- | --- |
@@ -13,7 +28,7 @@
 
 The components here need no foundation. Each takes an `AbortSignal` for its lifetime, so an app on `@cplieger/reactive` passes its owner's `signal`.
 
-## The widgets
+### The widgets
 
 | Earlier subpath | Replacement |
 | --- | --- |

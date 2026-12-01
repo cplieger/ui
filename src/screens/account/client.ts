@@ -215,7 +215,7 @@ export interface SignInAccess<C> extends PendingAccess<C> {
   readOIDCReturn(search: string): OIDCReturn;
   oidcSignInURL(c: C, redirect?: string): string;
   /** True when `value` reads as a temporary password, in any spelling. */
-  looksLikeTemporaryPassword?(value: string): boolean;
+  looksLikeTemporaryPassword(value: string): boolean;
 }
 
 /** The client calls the setup screen makes. */
