@@ -282,6 +282,46 @@ describe("enhanceConfirm", () => {
     await expect(c.run(() => Promise.resolve())).resolves.toBe(false);
   });
 
+  it("holds no busy state its signal ended once the work ends", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const life = new AbortController();
+    const b = button();
+    const work = Promise.withResolvers<undefined>();
+    let ended = false;
+    const run = confirm(b, { signal: life.signal })
+      .run(() => work.promise)
+      .finally(() => {
+        ended = true;
+      });
+    await vi.advanceTimersByTimeAsync(QUICK.busyDelay);
+    expect(b.dataset["cpState"]).toBe("busy");
+    life.abort();
+    work.resolve(undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended).toBe(true);
+    await expect(run).resolves.toBe(false);
+  });
+
+  it("ends its busyMin hold when its signal aborts during it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const life = new AbortController();
+    const b = button();
+    let ended = false;
+    const run = confirm(b, { signal: life.signal })
+      .run(() => sleep(30))
+      .finally(() => {
+        ended = true;
+      });
+    await vi.advanceTimersByTimeAsync(40);
+    expect(b.dataset["cpState"]).toBe("busy");
+    expect(ended).toBe(false);
+    life.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended).toBe(true);
+    await expect(run).resolves.toBe(false);
+    expect(b.hasAttribute("data-cp-state")).toBe(false);
+  });
+
   it("throws a TypeError without its words", () => {
     const b = document.createElement("button");
     expect(() => enhanceConfirm(b, { busy: "Saving…", done: "Saved" })).toThrow(TypeError);

@@ -66,11 +66,12 @@ function busyRun<T>(
   return confirm === undefined ? work().then((answer) => ({ answer })) : cycle(confirm, work, ok);
 }
 
-/** Draws the sign-in methods into `body`, keeping its notice slot; a
- *  passkey's Rename… edits under `renames`, the part that draws them. */
+/** Draws the sign-in methods into `body`, the section `title` heads,
+ *  keeping its notice slot; a passkey's Rename… edits under `renames`,
+ *  the part that draws them. */
 export function drawMethods<C extends SecurityClient>(
   ctx: Ctx<C>,
-  body: HTMLElement,
+  { heading: title, body }: { readonly heading: HTMLElement; readonly body: HTMLElement },
   me: AccountView,
   passkeys: readonly PasskeyView[],
   renames: Pick<Part<unknown>, "edit">,
@@ -326,9 +327,8 @@ export function drawMethods<C extends SecurityClient>(
     });
   }
 
-  const titleId = body.closest("section")?.getAttribute("aria-labelledby") ?? "";
   const t = table(
-    titleId,
+    title,
     [
       { text: w["methods.method"] },
       { text: w["methods.state"] },
@@ -356,9 +356,9 @@ export function drawMethods<C extends SecurityClient>(
 
   function passkeyTable(): Node[] {
     const h = heading(ctx.level + 1, w["passkeys.title"]);
-    h.id = `${titleId}-passkeys`;
+    h.id = `${title.id}-passkeys`;
     const p = table(
-      h.id,
+      h,
       [
         { text: w["passkeys.name"] },
         { text: w["passkeys.created"], priority: "mid" },

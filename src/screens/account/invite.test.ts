@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import type { StateResponse } from "./client.js";
 import { mountInvite, type InviteOptions } from "./invite.js";
 import type { AccountAction, Runner } from "./run.js";
+import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
 
 let life = new AbortController();
@@ -633,15 +634,19 @@ describe("mountInvite: once one way signed the person in", () => {
     const release = fake.hold("inviteAcceptOIDC");
     const { panel, went } = mount(fake);
     await drawn(panel);
-    await userEvent.click(button(panel, "Accept with Authelia"));
-    // Past the 150 ms after which the button shows busy, which then holds.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(went).toEqual([]);
-    input(panel, "username").value = "noor";
-    input(panel, "password").value = "lantern harbour quietly";
-    input(panel, "password").form?.requestSubmit();
+    const provider = button(panel, "Accept with Authelia");
+    const during = whileBusy(
+      provider,
+      release,
+      () => [...went],
+      () => {
+        input(panel, "username").value = "noor";
+        input(panel, "password").value = "lantern harbour quietly";
+        input(panel, "password").form?.requestSubmit();
+      },
+    );
+    await userEvent.click(provider);
+    expect(await during).toEqual({ state: "busy", seen: [] });
     await vi.waitFor(() => {
       expect(went).toHaveLength(1);
     });

@@ -9,6 +9,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { mountSignIn, type SignInOptions } from "../sign-in.js";
 import { Fake, type FakeClient } from "./fake.js";
+import { reduceMotion } from "./motion.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -18,6 +19,7 @@ let sheet: HTMLLinkElement;
  *  of a test file. */
 export function useSignIn(): void {
   beforeEach(async () => {
+    reduceMotion();
     document.documentElement.classList.add("cp");
     sheet = document.createElement("link");
     sheet.rel = "stylesheet";

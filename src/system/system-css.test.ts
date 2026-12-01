@@ -6979,56 +6979,59 @@ describe("css/system.css data tables", () => {
     }
   });
 
-  it("keeps a two-line title link's underline 1.5px clear of the line under it, hovered or focused", async () => {
-    theme("light");
-    const titleCell = (title: string, line: string) =>
-      `<table class="cp-table"><tbody><tr><td><div class="cp-title-cell"><span class="cp-cover" data-harmony="4"><span class="cp-icon" data-cp-icon="film"></span></span>` +
-      `<div class="cp-cell-stack">${title}${line}</div></div></td></tr></tbody></table>`;
-    const listRow = (title: string, line: string) =>
-      `<ul class="cp-list" style="inline-size: 20rem"><li><div class="cp-list-row"><span class="cp-cell-stack">${title}${line}</span></div></li></ul>`;
-    const markup =
-      titleCell('<a href="#t">Perfect Blue</a>', '<span class="cp-meta">OVA, 1997</span>') +
-      titleCell('<a class="cp-truncate" href="#t">Mushishi</a>', "<small>TV, 2005</small>") +
-      listRow('<a href="#t">Frieren</a>', "<small>TV, 2023</small>") +
-      listRow(
-        '<a class="cp-mono" href="#t">Perfect Blue</a>',
-        '<span class="cp-meta">TV, 2005</span>',
-      );
-    for (const tier of ["fine", "coarse"]) {
-      root.dataset["pointer"] = tier;
-      const el = build(markup);
-      for (const [i, stack] of [...el.querySelectorAll(".cp-cell-stack")].entries()) {
-        const [link, sub] = [...stack.children] as [HTMLElement, HTMLElement];
-        const s = lineMetrics(sub);
-        const capTop = s.baseline - s.cap;
-        // The text is unpainted and the underline drawn solid, so the
-        // underline is the stack's only ink, in whichever state.
-        for (const line of [link, sub]) {
-          line.style.setProperty("-webkit-text-fill-color", "transparent");
-        }
-        link.style.textDecorationColor = "rgb(255, 0, 0)";
-        link.style.outlineStyle = "none";
-        const states: [string, () => Promise<void>][] = [
-          ["hover", () => userEvent.hover(link)],
-          [
-            "focus-visible",
-            async () => {
-              await userEvent.unhover(link);
-              link.focus({ focusVisible: true } as FocusOptions);
-            },
-          ],
-        ];
-        for (const [state, enter] of states) {
-          await enter();
+  const titleCell = (title: string, line: string) =>
+    `<table class="cp-table"><tbody><tr><td><div class="cp-title-cell"><span class="cp-cover" data-harmony="4"><span class="cp-icon" data-cp-icon="film"></span></span>` +
+    `<div class="cp-cell-stack">${title}${line}</div></div></td></tr></tbody></table>`;
+  const listRow = (title: string, line: string) =>
+    `<ul class="cp-list" style="inline-size: 20rem"><li><div class="cp-list-row"><span class="cp-cell-stack">${title}${line}</span></div></li></ul>`;
+  const underlined =
+    titleCell('<a href="#t">Perfect Blue</a>', '<span class="cp-meta">OVA, 1997</span>') +
+    titleCell('<a class="cp-truncate" href="#t">Mushishi</a>', "<small>TV, 2005</small>") +
+    listRow('<a href="#t">Frieren</a>', "<small>TV, 2023</small>") +
+    listRow(
+      '<a class="cp-mono" href="#t">Perfect Blue</a>',
+      '<span class="cp-meta">TV, 2005</span>',
+    );
+  const states: readonly (readonly [string, string, (link: HTMLElement) => Promise<void>])[] = [
+    ["hovered", ":hover", (link) => userEvent.hover(link)],
+    [
+      "focused",
+      ":focus-visible",
+      async (link) => {
+        await userEvent.unhover(link);
+        link.focus({ focusVisible: true } as FocusOptions);
+      },
+    ],
+  ];
+  // One test per tier and state: each stack takes a pointer move and a
+  // screenshot, and on a loaded host sixteen of them outlast one test's limit.
+  for (const tier of ["fine", "coarse"]) {
+    for (const [state, pseudo, enter] of states) {
+      it(`keeps a two-line title link's underline 1.5px clear of the line under it, ${state}, under a ${tier} pointer`, async () => {
+        theme("light");
+        root.dataset["pointer"] = tier;
+        const el = build(underlined);
+        for (const [i, stack] of [...el.querySelectorAll(".cp-cell-stack")].entries()) {
+          const [link, sub] = [...stack.children] as [HTMLElement, HTMLElement];
+          const s = lineMetrics(sub);
+          const capTop = s.baseline - s.cap;
+          // The text is unpainted and the underline drawn solid, so the
+          // underline is the stack's only ink, in whichever state.
+          for (const line of [link, sub]) {
+            line.style.setProperty("-webkit-text-fill-color", "transparent");
+          }
+          link.style.textDecorationColor = "rgb(255, 0, 0)";
+          link.style.outlineStyle = "none";
+          await enter(link);
+          expect(link.matches(pseudo), `stack ${String(i)} ${pseudo}`).toBe(true);
           const bottom = await inkBottom(stack);
-          const at = `${tier} ${state} stack ${String(i)} underline ${String(bottom)} caps ${String(capTop)}`;
+          const at = `stack ${String(i)} underline ${String(bottom)} caps ${String(capTop)}`;
           expect(bottom, at).not.toBeNull();
           expect(capTop - (bottom ?? Infinity), at).toBeGreaterThanOrEqual(1.5);
         }
-        link.blur();
-      }
+      });
     }
-  });
+  }
 
   it("lays the filters in force in a wrapping row whose chips arrive still and shrink away", () => {
     theme("light");

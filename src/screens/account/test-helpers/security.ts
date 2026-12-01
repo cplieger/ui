@@ -10,6 +10,7 @@ import { userEvent } from "vitest/browser";
 import type { AccountAction } from "../run.js";
 import { mountSecurity, type SecurityOptions, type SecurityScreen } from "../security.js";
 import { Fake, type FakeClient } from "./fake.js";
+import { reduceMotion } from "./motion.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -18,12 +19,7 @@ let sheet: HTMLLinkElement;
  *  screen and page after it. Call once at the top of a test file. */
 export function useScreen(): void {
   beforeEach(async () => {
-    // Dialogs close without their exit glide, so an assertion after a close
-    // never waits on animation frames a loaded host starves.
-    const real = matchMedia.bind(window);
-    vi.stubGlobal("matchMedia", (q: string) =>
-      real(q.includes("prefers-reduced-motion: reduce") ? "all" : q),
-    );
+    reduceMotion();
     document.documentElement.classList.add("cp");
     sheet = document.createElement("link");
     sheet.rel = "stylesheet";

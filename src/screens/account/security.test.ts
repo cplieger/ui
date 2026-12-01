@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
 import {
   actions,
@@ -238,16 +239,46 @@ describe("mountSecurity: the profile", () => {
     }
   });
 
+  it("names each table's region by its heading from its first draw, before any size report", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = (): undefined => undefined;
+        disconnect = (): undefined => undefined;
+      },
+    );
+    const { region } = mount();
+    await ready(region);
+    const panels = [...region.querySelectorAll<HTMLElement>(".cp-panel[data-flush]")];
+    expect(panels.length).toBeGreaterThanOrEqual(3);
+    for (const p of panels) {
+      const by = p.querySelector("table")?.getAttribute("aria-labelledby") ?? "";
+      const title = document.getElementById(by)?.textContent ?? "";
+      expect(title).not.toBe("");
+      expect(p.getAttribute("aria-label")).toBe(`${title}, table`);
+    }
+  });
+
   it("sends no signal from a browser without WebAuthn", async () => {
     const fake = new Fake().answer("passkeySupport", { webauthn: false, conditional: false });
     const { region } = mount(fake);
     await ready(region);
-    await userEvent.fill(field(region, "display_name"), "Mika");
-    await userEvent.click(button(region, "Save profile"));
-    await vi.waitFor(() => {
-      expect(fake.named("updateProfile")).toHaveLength(1);
+    const input = field(region, "display_name");
+    // The saved answer sets the field's default in the callback that sends
+    // the signal, so once it reads the saved name the signal was decided.
+    const saved = new Promise<void>((resolve) => {
+      const seen = new MutationObserver(() => {
+        if (input.defaultValue === "Mika") {
+          seen.disconnect();
+          resolve();
+        }
+      });
+      seen.observe(input, { attributeFilter: ["value"] });
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await userEvent.fill(input, "Mika");
+    await userEvent.click(button(region, "Save profile"));
+    await saved;
+    expect(fake.named("updateProfile")).toHaveLength(1);
     expect(fake.named("sendSignals")).toHaveLength(0);
   });
 
@@ -374,8 +405,7 @@ describe("mountSecurity: the password", () => {
     const shown = await dialogOf("Your recovery code");
     expect(shown.querySelector(".cp-code code")?.textContent).toBe("H4NW-6PTB-7KQ2-M9XR");
     expect(noticeOf(region)).toBe("");
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
+    await keepCode(shown);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("Password saved.");
     });
@@ -497,8 +527,7 @@ describe("mountSecurity: passkeys", () => {
     const shown = await dialogOf("Your recovery code");
     expect(shown.querySelector(".cp-code code")?.textContent).toBe("M9XR-TB4H-NW6P-7KQ2");
     expect(noticeOf(region)).toBe("");
-    await userEvent.click(shown.querySelector("input[type='checkbox']") as HTMLInputElement);
-    await userEvent.click(button(shown, "Continue"));
+    await keepCode(shown);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("Passkey added.");
     });
@@ -664,7 +693,7 @@ describe("mountSecurity: the authenticator app", () => {
     expect(shownCode.open).toBe(true);
     await userEvent.click(shownCode.querySelector("input[type='checkbox']") as HTMLInputElement);
     expect(go.hasAttribute("aria-disabled")).toBe(false);
-    await userEvent.click(go);
+    await userEvent.click(continueIn(shownCode));
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("Authenticator app set up. Sign-in now asks for its code.");
     });

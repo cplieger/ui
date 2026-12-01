@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
+import { assertToLastRun } from "../../core/test-helpers/runs.js";
 import type { LogEntryView, LogQuery, Result, SecurityLogView } from "./client.js";
 import { mountSecurityLog } from "./log.js";
 import { Fake, ok, refuse } from "./test-helpers/fake.js";
@@ -366,35 +367,23 @@ const RUNS = 1_000;
 describe("mountSecurityLog against a model log", () => {
   it("draws the page its address names, offers each side the log has, and says only new arrivals", async () => {
     let runs = 0;
-    // A run the time limit cut off still runs: the next waits for it, so
-    // no two share the page or the announcer.
-    let inflight: Promise<unknown> = Promise.resolve();
     const started = performance.now();
     while (runs < RUNS) {
-      await fc.assert(
-        fc.asyncProperty(
-          fc.integer({ min: 3, max: 24 }),
-          fc.integer({ min: 1, max: 5 }),
-          fc.nat(20),
-          commands,
-          async (cap, limit, start, cmds) => {
-            await inflight.catch(() => undefined);
-            runs += 1;
-            const run = new Run(cap, limit, start);
-            const going = (async () => {
-              try {
-                await settle();
-                run.check("the first read");
-                await fc.asyncModelRun(() => ({ model: run, real: run }), cmds);
-              } finally {
-                run.end();
-              }
-            })();
-            inflight = going;
-            await going;
-          },
-        ),
-        { numRuns: 200, plugins: [fc.interruptAfterTimeLimit(8_000)] },
+      await assertToLastRun(
+        [fc.integer({ min: 3, max: 24 }), fc.integer({ min: 1, max: 5 }), fc.nat(20), commands],
+        async (cap, limit, start, cmds) => {
+          runs += 1;
+          const run = new Run(cap, limit, start);
+          try {
+            await settle();
+            run.check("the first read");
+            await fc.asyncModelRun(() => ({ model: run, real: run }), cmds);
+          } finally {
+            run.end();
+          }
+        },
+        8_000,
+        { numRuns: 200 },
       );
     }
     console.info(

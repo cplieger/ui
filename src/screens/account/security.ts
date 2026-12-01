@@ -376,7 +376,7 @@ export function mountSecurity<C extends SecurityClient>(
     },
     draw: (got) => {
       if (ctx !== undefined && anyMethod) {
-        drawMethods(ctx, methods.body, got.me, got.passkeys, account);
+        drawMethods(ctx, methods, got.me, got.passkeys, account);
       }
     },
   });

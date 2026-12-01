@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { StateResponse } from "./client.js";
+import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import {
   button,
@@ -415,19 +416,18 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     const release = fake.hold("oidcLinkByAdmin");
     const { panel, went } = linkScreen(fake);
     await drawn(panel);
+    const during = whileBusy(
+      button(panel, "Link account"),
+      release,
+      () => [...went],
+      () => input(panel, "new_username").form?.requestSubmit(),
+    );
     await send(panel);
-    // Past the 150 ms after which the button shows busy, which then holds.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    release();
-    await vi.waitFor(() => {
-      expect(fake.named("oidcLinkByAdmin")).toHaveLength(1);
-    });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(went).toEqual([]);
-    input(panel, "new_username").form?.requestSubmit();
+    expect(await during).toEqual({ state: "busy", seen: [] });
     await vi.waitFor(() => {
       expect(went).toEqual(["/"]);
     });
+    expect(fake.named("oidcLinkByAdmin")).toHaveLength(1);
     expect(fake.named("oidcCreatePending")).toHaveLength(0);
   });
 
