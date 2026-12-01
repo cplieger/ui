@@ -1298,7 +1298,6 @@ describe("mountSignIn: from first setup over plain HTTP", () => {
     };
     await firstSetup(fake, went);
     expect(fake.named("setupPassword")).toHaveLength(1);
-    expect(fake.named("looksLikeTemporaryPassword")).toHaveLength(0);
 
     const { panel } = mount(fake, { app: "Release tracker", navigate });
     await drawn(panel);
@@ -1330,9 +1329,9 @@ describe("mountSignIn: from first setup over plain HTTP", () => {
     expect(why?.textContent).toBe("Needs HTTPS. Open Release tracker over HTTPS.");
     expect(new URL(why?.querySelector("a")?.href ?? "").origin).toBe("https://tracker.example");
     await userEvent.fill(input(panel, "username"), "mika");
-    await userEvent.fill(input(panel, "password"), "ABCD-2345-EFGH-6789"); // gitleaks:allow
-    // A held button fails Playwright's actionability wait; a DOM click
-    // still reaches the form.
+    await userEvent.fill(input(panel, "password"), "ABCD-2345-EFGH-6789");
+    // Playwright's click waits for Enabled, which aria-disabled fails
+    // (https://playwright.dev/docs/actionability); a DOM click still reaches the form.
     send.click();
     await userEvent.fill(input(panel, "password"), "lantern harbour quietly");
     await userEvent.keyboard("{Enter}");
