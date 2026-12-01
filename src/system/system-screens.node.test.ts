@@ -192,7 +192,7 @@ describe("the reference screens", () => {
   });
 
   it("shows every captured image in the design pages, and every image they show exists", async () => {
-    if (process.env["SYSTEM_SCREENS"] === "1") {
+    if (process.env["npm_lifecycle_event"] === "system:screens") {
       await capture();
       await writeFile(MANIFEST, `${JSON.stringify({ sources: await sourcesHash() }, null, 2)}\n`);
     }

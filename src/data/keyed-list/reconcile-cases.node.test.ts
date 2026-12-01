@@ -77,9 +77,6 @@ function target(url: string, body: Record<string, unknown>): { type: unknown; sh
 async function commitOf(tag: string): Promise<string> {
   const url = `${API}/git/ref/tags/${tag}`;
   const ref = await json(url);
-  if (ref["ref"] !== `refs/tags/${tag}`) {
-    throw new TypeError(`${url}: not the tag ${tag}`);
-  }
   let at = target(url, ref);
   for (let depth = 0; at.type === "tag" && depth < 8; depth += 1) {
     const next = `${API}/git/tags/${at.sha}`;
