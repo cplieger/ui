@@ -239,6 +239,26 @@ describe("mountSecurity: the profile", () => {
     }
   });
 
+  it("names each table's region by its heading from its first draw, before any size report", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = (): undefined => undefined;
+        disconnect = (): undefined => undefined;
+      },
+    );
+    const { region } = mount();
+    await ready(region);
+    const panels = [...region.querySelectorAll<HTMLElement>(".cp-panel[data-flush]")];
+    expect(panels.length).toBeGreaterThanOrEqual(3);
+    for (const p of panels) {
+      const by = p.querySelector("table")?.getAttribute("aria-labelledby") ?? "";
+      const title = document.getElementById(by)?.textContent ?? "";
+      expect(title).not.toBe("");
+      expect(p.getAttribute("aria-label")).toBe(`${title}, table`);
+    }
+  });
+
   it("sends no signal from a browser without WebAuthn", async () => {
     const fake = new Fake().answer("passkeySupport", { webauthn: false, conditional: false });
     const { region } = mount(fake);

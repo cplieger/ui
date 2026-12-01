@@ -293,7 +293,7 @@ export function drawKeys(
     const invites = new Map(list.map((k) => [k.id, invitesOf(k.id)]));
     const detailed = [...invites.values()].some((i) => i.length > 0);
     const t = table(
-      heading.id,
+      heading,
       [
         ...(detailed ? [{ text: w["keys.invites"], col: "expand" as const }] : []),
         { text: w["keys.label"] },

@@ -211,23 +211,23 @@ interface Column {
   readonly priority?: "low" | "mid";
 }
 
-/** A flush `.cp-panel` holding a `.cp-table` named by `labelledBy`, and
- *  its body. While the table is wider than the panel, the panel is a
- *  region named `scrolls(title)` that takes focus for the arrow keys; a
+/** A flush `.cp-panel` holding a `.cp-table` named by `title`, and its
+ *  body. While the table is wider than the panel, the panel is a region
+ *  named `scrolls(title's text)` that takes focus for the arrow keys; a
  *  table that fits adds no stop and no landmark beside its section, once
  *  focus is off the panel. The panel's `data-cp-action` is
- *  `table-<labelledBy>`, so a redraw puts focus back on it only when the
- *  caller passes the same ids on every draw. */
+ *  `table-<title's id>`, so a redraw puts focus back on it only when the
+ *  caller passes a title with the same id on every draw. */
 export function table(
-  labelledBy: string,
+  title: HTMLElement,
   columns: readonly Column[],
   scrolls: (title: string) => string,
 ): { readonly root: HTMLElement; readonly body: HTMLTableSectionElement } {
   const root = el("div", "cp-panel");
   root.dataset["flush"] = "";
-  root.dataset["cpAction"] = `table-${labelledBy}`;
+  root.dataset["cpAction"] = `table-${title.id}`;
   const t = el("table", "cp-table");
-  t.setAttribute("aria-labelledby", labelledBy);
+  t.setAttribute("aria-labelledby", title.id);
   const row = el("tr");
   for (const c of columns) {
     const th = el("th");
@@ -251,7 +251,7 @@ export function table(
   const body = el("tbody");
   t.append(head, body);
   root.append(t);
-  scrollRegion(root, t, labelledBy, scrolls);
+  scrollRegion(root, t, title, scrolls);
   return { root, body };
 }
 
@@ -259,22 +259,18 @@ export function table(
  *  overflows it, and while `root` holds focus, so a fitting table never
  *  drops focus to the page; they go once focus leaves. They start on, so
  *  a redraw can focus the new panel before the observer's first report.
- *  The observer reports a removed panel as a size change, so it ends with
- *  the panel. */
+ *  The name reads `title` itself, which a first draw has not yet put in
+ *  the document. The observer reports a removed panel as a size change,
+ *  so it ends with the panel. */
 function scrollRegion(
   root: HTMLElement,
   table: HTMLTableElement,
-  labelledBy: string,
+  title: HTMLElement,
   scrolls: (title: string) => string,
 ): void {
   const stop = (): void => {
-    const title = labelledBy
-      .split(" ")
-      .map((id) => root.ownerDocument.getElementById(id)?.textContent ?? "")
-      .join(" ")
-      .trim();
     root.setAttribute("role", "region");
-    root.setAttribute("aria-label", scrolls(title));
+    root.setAttribute("aria-label", scrolls(title.textContent.trim()));
     root.tabIndex = 0;
   };
   let held = false;

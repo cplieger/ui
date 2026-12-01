@@ -494,7 +494,7 @@ export function mountUsers<C extends UsersClient>(
     } else {
       const through = list.some((u) => (u.key_lineage?.length ?? 0) > 0);
       const t = table(
-        h.id,
+        h,
         [
           { text: w["users.person"] },
           { text: w["users.role"], priority: "mid" },
@@ -570,7 +570,7 @@ export function mountUsers<C extends UsersClient>(
       invitesPart.body.replaceChildren(el("p", "cp-meta", w["invites.empty"]));
     } else {
       const t = table(
-        invitesPart.heading.id,
+        invitesPart.heading,
         [
           { text: w["invites.kind"] },
           { text: w["users.role"], priority: "mid" },

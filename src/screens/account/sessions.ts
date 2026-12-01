@@ -65,7 +65,7 @@ export function drawSessions<C extends SecurityClient>(
 
   const draw = (): void => {
     const t = table(
-      heading.id,
+      heading,
       [
         { text: w["sessions.device"] },
         { text: w["sessions.method"], priority: "mid" },
