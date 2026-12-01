@@ -12,6 +12,7 @@ import { rowActions, rowHead, type Action } from "./actions.js";
 import { codeOf } from "./answer.js";
 import type { Refusal, SecurityClient, SessionView } from "./client.js";
 import { deviceName } from "./device.js";
+import { earliest, instantDate, parseInstant } from "./instant.js";
 import { actionButton, cell, cellStack, clockAt, el, stateMark, table } from "./dom.js";
 import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
@@ -83,15 +84,11 @@ export function drawSessions<C extends SecurityClient>(
         lines.push(w["sessions.this"]);
       }
       if (!s.secure) {
-        const ends = [s.idle_deadline, s.absolute_deadline]
-          .map((iso) => new Date(iso))
-          .filter((d) => !Number.isNaN(d.getTime()))
-          .sort((a, b) => a.getTime() - b.getTime())[0];
         const plain = el("span", "cp-cluster");
-        plain.append(stateMark("warning", "lock", w["security.plain"]));
-        if (ends !== undefined) {
-          plain.append(w["sessions.plainUntil"](clockAt(ends)));
-        }
+        plain.append(
+          stateMark("warning", "lock", w["security.plain"]),
+          w["sessions.plainUntil"](clockAt(earliest(s.idle_deadline, s.absolute_deadline))),
+        );
         lines.push(plain);
       }
       const actions: Action[] = [];
@@ -116,10 +113,8 @@ export function drawSessions<C extends SecurityClient>(
       });
       const [controls] = rowActions(ctx, name, actions);
       const last = el("time");
-      last.dateTime = s.last_activity;
-      if (!Number.isNaN(Date.parse(s.last_activity))) {
-        enhanceRelativeTime(last, ctx.life);
-      }
+      last.dateTime = instantDate(s.last_activity).toISOString();
+      enhanceRelativeTime(last, ctx.life);
       const address = cell();
       address.dataset["priority"] = "low";
       if (s.last_ip !== undefined) {
@@ -278,6 +273,6 @@ function order(sessions: readonly SessionView[]): SessionView[] {
   return sessions.toSorted(
     (a, b) =>
       Number(b.current) - Number(a.current) ||
-      Date.parse(b.last_activity) - Date.parse(a.last_activity),
+      parseInstant(b.last_activity) - parseInstant(a.last_activity),
   );
 }

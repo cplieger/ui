@@ -25,7 +25,9 @@ export interface StateResponse {
   readonly setup_required: boolean;
   readonly password_login: boolean;
   readonly passkeys: boolean;
-  readonly oidc: boolean;
+  /** The single sign-on provider's name, whenever single sign-on is on,
+   *  on any transport. */
+  readonly oidc_provider?: string;
   readonly secure: boolean;
   /** Only on a plain request to an app that allows one. */
   readonly plain_session?: {

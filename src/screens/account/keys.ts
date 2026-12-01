@@ -25,6 +25,7 @@ import {
   time,
   uid,
 } from "./dom.js";
+import { instantDate, parseInstant } from "./instant.js";
 import { screenPart } from "./part.js";
 import { NAME_MAX, nameRefused } from "./rename.js";
 import {
@@ -201,7 +202,7 @@ export function drawKeys(
   const schedule = (): void => {
     clearTimeout(timer);
     const ends = list
-      .map((k) => (k.previous_until === undefined ? Number.NaN : Date.parse(k.previous_until)))
+      .map((k) => (k.previous_until === undefined ? Number.NaN : parseInstant(k.previous_until)))
       .filter((t) => !Number.isNaN(t));
     if (ends.length === 0) {
       pastEnd = undefined;
@@ -386,7 +387,7 @@ export function drawKeys(
   ): HTMLTableRowElement[] => {
     const name = labelOf(k);
     const nameNode = el("span", undefined, name);
-    const expired = k.expires_at !== undefined && Date.parse(k.expires_at) <= now;
+    const expired = k.expires_at !== undefined && parseInstant(k.expires_at) <= now;
     const lines: (string | Node)[] = [];
     const parent =
       k.parent_key_id === undefined ? undefined : list.find((p) => p.id === k.parent_key_id);
@@ -439,10 +440,10 @@ export function drawKeys(
       state = stateMark(
         "neutral",
         "clock",
-        w["keys.expired"](new Date(k.expires_at).toLocaleDateString(undefined, DAY)),
+        w["keys.expired"](instantDate(k.expires_at).toLocaleDateString(undefined, DAY)),
       );
     } else if (k.previous_until !== undefined) {
-      const until = clockAt(new Date(k.previous_until));
+      const until = clockAt(k.previous_until);
       state = cellStack(
         stateMark("warning", "timer", w["keys.retiring"](until)),
         w["keys.retiringLine"](until),
@@ -544,8 +545,8 @@ export function drawKeys(
           w["keys.inviteLine"]({
             purpose: i.purpose,
             role: i.role,
-            made: clockAt(new Date(i.created_at)),
-            until: clockAt(new Date(i.expires_at)),
+            made: clockAt(i.created_at),
+            until: clockAt(i.expires_at),
           }),
         ),
       );
@@ -875,14 +876,14 @@ export function drawKeys(
     if (a.kind === "done" && a.result.ok) {
       const made = a.result.data;
       const until = made.details.previous_until;
-      const end = until === undefined ? Number.NaN : Date.parse(until);
-      if (!Number.isNaN(end)) {
-        overlap = duration(Math.max(1, Math.round((end - Date.now()) / MINUTE)) * 60, w);
+      if (until !== undefined) {
+        const left = parseInstant(until) - Date.now();
+        overlap = duration(Math.max(1, Math.round(left / MINUTE)) * 60, w);
       }
       await showSecret(
         {
           title: w["keys.rotatedTitle"](name),
-          ...(Number.isNaN(end) ? {} : { line: w["keys.rotatedLine"](clockAt(new Date(end))) }),
+          ...(until === undefined ? {} : { line: w["keys.rotatedLine"](clockAt(until)) }),
           label: w["keys.secret"],
           secret: made.key,
           ...noted("rotate", made.details),

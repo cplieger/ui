@@ -75,8 +75,6 @@ export interface UsersOptions<C extends UsersClient> extends ScreenOptions, Sign
   /** The heading's level; the invites and keys sections take the next.
    *  Default 2. */
   readonly level?: number;
-  /** The single sign-on provider's name, for "Unlink alice from Authelia?". */
-  readonly provider?: string;
   /** Where a single sign-on step-up comes back. Default: this page. */
   readonly redirect?: string;
   /** The app's invite page, which reads the link's `#token=`. Default
@@ -107,6 +105,7 @@ interface People {
   readonly tokens: readonly TokenView[];
   readonly mode: SSOMode;
   readonly httpsOrigin: string | undefined;
+  readonly provider: string;
   /** The key filter the people were read for. */
   readonly key: number | undefined;
 }
@@ -178,7 +177,7 @@ export function mountUsers<C extends UsersClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
-  const provider = options.provider ?? w.provider;
+  let provider = w.provider;
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -381,6 +380,7 @@ export function mountUsers<C extends UsersClient>(
         tokens: tokenList?.data ?? [],
         mode: state.data.sso ?? "alongside",
         httpsOrigin: httpsOriginOf(state.data.https_origin),
+        provider: state.data.oidc_provider ?? w.provider,
         key,
       },
     };
@@ -400,6 +400,7 @@ export function mountUsers<C extends UsersClient>(
       tokens = got.tokens;
       mode = got.mode;
       httpsOrigin = got.httpsOrigin;
+      provider = got.provider;
       shownKey = got.key;
       drawPeople(got.viewer);
       drawEveryKey(!got.viewer.session.secure);
@@ -694,7 +695,7 @@ export function mountUsers<C extends UsersClient>(
     const facts = [
       ...(m?.temporary_password === undefined
         ? []
-        : [w["users.temporaryUntil"](clockAt(new Date(m.temporary_password.expires_at)))]),
+        : [w["users.temporaryUntil"](clockAt(m.temporary_password.expires_at))]),
       ...(m?.local_methods_dormant === true ? [w["users.dormant"]] : []),
     ];
     const signIn = cell(facts.length === 0 ? ways : cellStack(ways, ...facts));
@@ -1093,7 +1094,7 @@ export function mountUsers<C extends UsersClient>(
   /** Shows `t` once with the words its answer chooses, then reads the
    *  list again. */
   async function passOn(u: UserView, t: TemporaryPasswordResponse): Promise<void> {
-    const until = clockAt(new Date(t.expires_at));
+    const until = clockAt(t.expires_at);
     const origin = httpsOriginOf(t.https_origin) ?? location.origin;
     const line = t.dormant
       ? w["users.temporaryDormant"](u.username, provider, origin, until)
@@ -1260,7 +1261,7 @@ export function mountUsers<C extends UsersClient>(
           await showSecret(
             {
               title: w["users.inviteShown"],
-              line: w["users.inviteLine"](clockAt(new Date(a.result.data.expires_at))),
+              line: w["users.inviteLine"](clockAt(a.result.data.expires_at)),
               label: w["users.inviteLabel"],
               secret: link.href,
             },

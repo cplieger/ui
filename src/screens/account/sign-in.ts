@@ -39,7 +39,17 @@ import type {
 import { glyph } from "../../foundations/icons/glyph.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
-import { actionButton, el, field, heading, line, notice, passwordField, uid } from "./dom.js";
+import {
+  accountForm,
+  actionButton,
+  el,
+  field,
+  heading,
+  line,
+  notice,
+  passwordField,
+  uid,
+} from "./dom.js";
 import { adminLinkForm, createSection, lapsed, linkRefused, type LinkContext } from "./link.js";
 import { continueSignIn, stepOf } from "./pending.js";
 import { runDirect, type AccountAction } from "./run.js";
@@ -57,6 +67,7 @@ import {
   retryButton,
   sleep,
   slot,
+  ssoOffered,
   transportOf,
   type Hold,
   type ScreenOptions,
@@ -84,8 +95,6 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
   readonly access: SignInAccess<C>;
   /** The app's name, for "Open Release tracker over HTTPS". */
   readonly app?: string;
-  /** The single sign-on provider's name, for "Continue with Authelia". */
-  readonly provider?: string;
   /** The line in the panel's foot that says how to get back in. False
    *  leaves it out. Default "Lost access? Ask an admin for a temporary
    *  password." */
@@ -153,7 +162,7 @@ export function mountSignIn<C extends SignInClient>(
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
   const app = options.app ?? w["signIn.app"];
-  const provider = options.provider ?? w.provider;
+  let provider = w.provider;
   const place = options.place ?? "Security";
   const navigate =
     options.navigate ??
@@ -300,6 +309,7 @@ export function mountSignIn<C extends SignInClient>(
     notices.clear();
     webauthn = support.webauthn;
     transport = transportOf(s);
+    provider = s.oidc_provider ?? w.provider;
     passwordLength = passwordLengthOf(s);
     precheck = transport.plain && s.temporary_password_https_only === true;
     let said = after ?? opening();
@@ -330,7 +340,7 @@ export function mountSignIn<C extends SignInClient>(
     const drawn = draw({
       password: (s.password_login && has("password")) || temporary === "only",
       passkey: s.passkeys && has("passkeys") && support.webauthn,
-      sso: s.oidc && has("single-sign-on"),
+      sso: ssoOffered(s) && has("single-sign-on"),
       conditional: support.conditional,
       temporary,
       mode: s.sso ?? "alongside",
@@ -620,8 +630,7 @@ export function mountSignIn<C extends SignInClient>(
   };
 
   const passwordForm = (temporary: Temporary, primary: boolean): PasswordForm => {
-    const form = el("form", "cp-stack");
-    form.noValidate = true;
+    const form = accountForm("cp-stack");
     const summary = notice("danger", "");
     summary.hidden = true;
     const username = field({

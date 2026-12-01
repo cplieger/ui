@@ -21,6 +21,7 @@ import type {
   SecurityLogView,
 } from "./client.js";
 import { deviceName } from "./device.js";
+import { parseInstant } from "./instant.js";
 import { cell, cellStack, el, heading, notice, table, time, uid } from "./dom.js";
 import { screenPart, type Part } from "./part.js";
 import {
@@ -695,7 +696,9 @@ export function drawLog(
   const pager = ({ view: v, entries, past, future }: Page): HTMLElement => {
     const nav = el("nav", "cp-pager");
     nav.setAttribute("aria-label", w["log.pages"]);
-    const times = entries.map((e) => e.occurred_at).sort();
+    const times = entries
+      .map((e) => e.occurred_at)
+      .toSorted((a, b) => parseInstant(a) - parseInstant(b));
     const from = times[0];
     const to = times[times.length - 1];
     nav.append(

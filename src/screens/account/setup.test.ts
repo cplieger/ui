@@ -7,6 +7,7 @@ import { mountSetup, type SetupOptions } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
 import { Fake, noAnswer, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
+import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { dialogOf } from "./test-helpers/security.js";
 import { pageHost, type PageHost } from "./words.js";
@@ -41,7 +42,6 @@ const SETUP: StateResponse = {
   setup_required: true,
   password_login: true,
   passkeys: true,
-  oidc: false,
   secure: true,
   https_required: [],
 };
@@ -105,6 +105,15 @@ async function create(region: HTMLElement): Promise<void> {
 const withToken = { token: { help: "Run release-tracker setup-token on the server." } };
 
 describe("mountSetup: the form", () => {
+  it("never submits a form natively once its signal aborts", async () => {
+    const { region } = mount(undefined, withToken);
+    await drawn(region);
+    life.abort();
+    for (const form of formsOf(region)) {
+      expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
   it("holds the heading, the token, username and password with their help, then the passkey under a rule", async () => {
     const { region } = mount(undefined, withToken);
     await drawn(region);

@@ -3,11 +3,13 @@ import { userEvent } from "vitest/browser";
 
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
+import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import {
   actions,
   answerQuestion,
   button,
   dialogOf,
+  endScreen,
   errorOf,
   field,
   mount,
@@ -164,7 +166,6 @@ describe("mountSecurity: a plain session", () => {
           setup_required: false,
           password_login: true,
           passkeys: false,
-          oidc: false,
           secure: false,
           https_origin: "https://tracker.example",
           https_required: [],
@@ -198,6 +199,15 @@ describe("mountSecurity: a plain session", () => {
 });
 
 describe("mountSecurity: the profile", () => {
+  it("never submits a form natively once its signal aborts", async () => {
+    const { region } = mount();
+    await ready(region);
+    endScreen();
+    for (const form of formsOf(region)) {
+      expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
   it("saves the display name through the runner, trimmed", async () => {
     const { fake, region, ran } = mount();
     await ready(region);
@@ -282,7 +292,7 @@ describe("mountSecurity: the profile", () => {
     expect(fake.named("sendSignals")).toHaveLength(0);
   });
 
-  it("puts a refused display name on its field", async () => {
+  it("puts a refused display name on its field, saying some characters cannot be in a name", async () => {
     const fake = new Fake().answer(
       "updateProfile",
       refuse(400, "auth_bad_request", "display_name_disallowed_character"),
@@ -292,10 +302,25 @@ describe("mountSecurity: the profile", () => {
     await userEvent.fill(field(region, "display_name"), "Mika");
     await userEvent.click(button(region, "Save profile"));
     await vi.waitFor(() => {
-      expect(errorOf(field(region, "display_name"))).toBe(
-        "Keep it on one line, with no control characters.",
-      );
+      expect(errorOf(field(region, "display_name"))).toMatch(/emoji made of several symbols/);
     });
+  });
+
+  it("clears the field when the server maps the display name to empty", async () => {
+    // U+200D survives trim(); RFC 8266 maps it away, so the server clears the name.
+    const fake = new Fake().answer("updateProfile", ok(meWith()));
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, "\u200d");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "\u200d" }]);
+    });
+    await vi.waitFor(() => {
+      expect(input.defaultValue).toBe("");
+    });
+    expect(input.value).toBe("");
   });
 
   it("refuses a name over 128 characters before sending it", async () => {
@@ -418,7 +443,7 @@ describe("mountSecurity: the password", () => {
         setup_required: false,
         password_login: true,
         passkeys: true,
-        oidc: true,
+        oidc_provider: "Authelia",
         password_length: { min: 30, max: 64 },
         secure: true,
         https_required: [],
@@ -468,7 +493,7 @@ describe("mountSecurity: passkeys", () => {
     const rows = passkeyRows(region);
     expect(rows[0]?.cells[3]?.textContent).toBe("Synced");
     expect(rows[1]?.cells[3]?.textContent).toBe("This device onlyMay be copiedNot usable here");
-    expect(rows[0]?.cells[1]?.querySelector("time")?.dateTime).toBe(PHONE.created_at);
+    expect(rows[0]?.cells[1]?.querySelector("time")?.dateTime).toBe("2026-09-14T10:00:00.000Z");
     expect(actions(rows[0] as HTMLElement)).toEqual(["Rename…", "Remove…"]);
     expect(rows[0]?.querySelector("[popovertarget]")?.getAttribute("aria-label")).toBe(
       "Actions for Phone",
@@ -581,11 +606,6 @@ describe("mountSecurity: passkeys", () => {
     expect(region.querySelector("tbody input.cp-input")).toBeNull();
     expect(document.activeElement).toBe(rename);
     await press(passkeyRows(region)[0] as HTMLElement, "Rename…");
-    await userEvent.fill(region.querySelector("tbody input.cp-input") as HTMLInputElement, "  ");
-    await userEvent.keyboard("{Enter}");
-    expect(errorOf(region.querySelector("tbody input.cp-input") as HTMLInputElement)).toBe(
-      "Give it a name.",
-    );
     await userEvent.fill(
       region.querySelector("tbody input.cp-input") as HTMLInputElement,
       "Laptop",
@@ -597,6 +617,27 @@ describe("mountSecurity: passkeys", () => {
     expect(ran).toContain("auth.passkey_rename");
     // A passkey's name lives only on the server: the load's signal is the one sent.
     expect(fake.named("sendSignals")).toHaveLength(1);
+  });
+
+  it("clears a passkey's name, as the server does for one that maps to empty", async () => {
+    const fake = new Fake().answer("passkeys", ok([PHONE]), ok([{ ...PHONE, name: "" }]));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(passkeyRows(region)[0] as HTMLElement, "Rename…");
+    const input = region.querySelector("tbody input.cp-input") as HTMLInputElement;
+    expect(input.placeholder).toBe("Unnamed passkey");
+    await userEvent.fill(input, "  ");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => {
+      expect(fake.named("renamePasskey")[0]?.args).toEqual([7, { name: "" }]);
+    });
+    await vi.waitFor(() => {
+      expect(passkeyRows(region)[0]?.querySelector("th")?.textContent).toBe("Unnamed passkey");
+    });
+    await press(passkeyRows(region)[0] as HTMLElement, "Rename…");
+    expect(region.querySelector("tbody input.cp-input")?.getAttribute("aria-label")).toBe(
+      "Rename Unnamed passkey",
+    );
   });
 
   it("keeps the edit while an input method composes, Enter and Escape alike", async () => {
@@ -664,7 +705,7 @@ describe("mountSecurity: the authenticator app", () => {
           setup_required: false,
           password_login: true,
           passkeys: true,
-          oidc: true,
+          oidc_provider: "Authelia",
           totp: true,
           secure: true,
           https_required: [],
@@ -879,6 +920,23 @@ describe("mountSecurity: locks and single sign-on", () => {
       );
     });
     expect(fake.named("reenableMethod")[0]?.args).toEqual(["password"]);
+  });
+
+  it("names the provider from the state's oidc_provider", async () => {
+    const fake = new Fake().answer("me", ok(meWith({}, { sso_only: true }))).always(
+      "state",
+      ok({
+        setup_required: false,
+        password_login: true,
+        passkeys: true,
+        oidc_provider: "Okta",
+        secure: true,
+        https_required: [],
+      }),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    expect(region.textContent).toContain("Okta manages how you sign in.");
   });
 
   it("hides every local-method form while the provider manages sign-in, except for an owner", async () => {

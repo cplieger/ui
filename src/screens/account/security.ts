@@ -33,6 +33,7 @@ import type {
 import { clockAt, el, heading, sketch, stateMark } from "./dom.js";
 import { redrawKeepingFocus } from "./focus.js";
 import { checkScopes, drawKeys, type KeyNote, type KeyScopes, type KeysSection } from "./keys.js";
+import { earliest } from "./instant.js";
 import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
 import { drawMethods } from "./methods.js";
 import { drawProfile } from "./profile.js";
@@ -68,8 +69,6 @@ export interface SecurityOptions<C extends SecurityClient> extends ScreenOptions
   /** The sections' heading level: 3 inside a host's settings part that
    *  heads the region with its `<h2>`. Default 2. */
   readonly level?: number;
-  /** The single sign-on provider's name, for "Linked to Authelia". */
-  readonly provider?: string;
   /** The app's passkey relying party ID. Default: a passkey is usable here
    *  when this page's host is its `rp_id` or under it. */
   readonly rpId?: string;
@@ -173,7 +172,7 @@ export function mountSecurity<C extends SecurityClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
-  const provider = options.provider ?? w.provider;
+  let provider = w.provider;
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -338,15 +337,11 @@ export function mountSecurity<C extends SecurityClient>(
     );
     session.replaceChildren(p);
     if (!m.session.secure) {
-      const ends = [m.session.idle_deadline, m.session.absolute_deadline]
-        .map((iso) => new Date(iso))
-        .sort((a, b) => a.getTime() - b.getTime())[0];
+      const ends = earliest(m.session.idle_deadline, m.session.absolute_deadline);
       const line = el("p", "cp-cluster");
       line.dataset["part"] = "plain-session";
       line.append(stateMark("warning", "lock", w["security.plain"]));
-      if (ends !== undefined && !Number.isNaN(ends.getTime())) {
-        line.append(el("span", undefined, w["security.plainUntil"](clockAt(ends))));
-      }
+      line.append(el("span", undefined, w["security.plainUntil"](clockAt(ends))));
       session.append(line);
     }
   };
@@ -452,6 +447,7 @@ export function mountSecurity<C extends SecurityClient>(
       return;
     }
     const me = got.data;
+    provider = state.data.oidc_provider ?? w.provider;
     const passkeys = keys?.ok === true ? keys.data : [];
     if (has("passkeys") && support.webauthn) {
       void access.sendSignals(client);

@@ -69,7 +69,7 @@ const STATE: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,
-  oidc: true,
+  oidc_provider: "Authelia",
   secure: true,
   https_required: [],
 };
@@ -101,7 +101,6 @@ function mount(
     client: fake.client,
     access: fake.access(),
     app: "Release tracker",
-    provider: "Authelia",
     run: (name, work) => {
       ran.push(name);
       return work();
@@ -132,6 +131,14 @@ const rowOf = async (region: HTMLElement, name: string): Promise<HTMLTableRowEle
 };
 
 describe("mountUsers", () => {
+  it("names the provider from the state's oidc_provider", async () => {
+    const { region } = mount(
+      people(ME, ALICE_USER, SAM).always("state", ok({ ...STATE, oidc_provider: "Okta" })),
+    );
+    const [, , sam] = await rowsOf(region);
+    expect(sam?.cells[2]?.textContent).toMatch(/^Okta/);
+  });
+
   it("lists each person's role, owner badge, state and ways in", async () => {
     const { region } = mount(people(ME, ALICE_USER, SAM, ROBIN));
     const [mika, alice, sam, robin] = await rowsOf(region);

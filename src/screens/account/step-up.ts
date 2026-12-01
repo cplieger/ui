@@ -24,7 +24,7 @@ import type {
   StepUpResult,
 } from "./client.js";
 import { codeField, sixDigits } from "./code.js";
-import { actionButton, el, field, heading, passwordField } from "./dom.js";
+import { accountForm, actionButton, el, field, heading, passwordField } from "./dom.js";
 import { runDirect, type AccountAction, type Runner } from "./run.js";
 import {
   cycle,
@@ -389,8 +389,7 @@ export async function stepUp<T, C extends StepUpClient>(
     readonly cancel: HTMLButtonElement;
   } {
     const dialog = el("dialog", "cp-dialog");
-    const form = el("form");
-    form.noValidate = true;
+    const form = accountForm();
     const head = el("header");
     const h = heading(2, title);
     head.append(h);

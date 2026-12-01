@@ -153,7 +153,7 @@ describe("mountSecurityLog: the table", () => {
       "192.0.2.10",
       "Session",
     ]);
-    expect(r[3]!.cells[0]!.querySelector("time")?.dateTime).toBe(log[0]!.occurred_at);
+    expect(r[3]!.cells[0]!.querySelector("time")?.dateTime).toBe("2026-11-10T10:00:00.000Z");
     expect(r[3]!.cells[4]!.querySelector(".cp-mono")).not.toBeNull();
     expect(text(r[2]!).slice(1, 4)).toEqual(["API key revoked", "You", "Key ci…q2Z"]);
     expect(text(r[1]!).slice(1, 4)).toEqual([
@@ -275,6 +275,22 @@ describe("mountSecurityLog: the address and the pages", () => {
     });
     await rows(region);
     expect(asked(fake)[0]).toEqual({ limit: 51 });
+  });
+
+  it("spans the pager's range from the earliest instant to the latest, whatever their offsets", async () => {
+    const log = [
+      entry(1, { occurred_at: "2026-11-10T10:00:00+05:00" }),
+      entry(2, { occurred_at: "2026-11-10T08:00:00.123456789Z" }),
+    ];
+    const { region } = mount(new Fake().always("adminSecurityLog", server(log)));
+    await rows(region);
+    const when = (ms: number): string =>
+      new Date(ms)
+        .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+        .replace(/\s/g, "\u00a0");
+    expect(region.querySelector(".cp-pager > span")?.textContent).toBe(
+      `${when(Date.UTC(2026, 10, 10, 5))} to ${when(Date.UTC(2026, 10, 10, 8, 0, 0, 123))}`,
+    );
   });
 
   it("pages back by the smallest seq shown, then forward by the largest, oldest first", async () => {

@@ -18,6 +18,7 @@ import type {
   StepUpClient,
   UsersClient,
 } from "./client.js";
+import { STEP_UP_CEREMONY } from "./test-helpers/fake.js";
 
 // typecheck:tests compiles these against the pinned @cplieger/access, so a
 // structural type that drifts from the release fails there.
@@ -39,6 +40,8 @@ export function hostPasses(client: access.AuthClient, answer: ApiResult<number>)
     fits<StepUpAccess<access.AuthClient>>(access),
     fits<SecurityAccess<access.AuthClient>>(access),
     fits<InviteAccess<access.AuthClient>>(access),
+    // The fake's step-up begin answers the dictionary its route answers.
+    fits<access.CeremonyResponse<PublicKeyCredentialRequestOptionsJSON>>(STEP_UP_CEREMONY),
   ];
 }
 

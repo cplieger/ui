@@ -34,12 +34,17 @@ export function useScreen(): void {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    life.abort();
-    life = new AbortController();
+    endScreen();
     sheet.remove();
     document.documentElement.classList.remove("cp");
     document.body.replaceChildren();
   });
+}
+
+/** Aborts the screen's signal, as a host ending the page does. */
+export function endScreen(): void {
+  life.abort();
+  life = new AbortController();
 }
 
 type Options = Partial<Omit<SecurityOptions<FakeClient>, "client" | "access">>;
@@ -63,7 +68,6 @@ export function mount(fake = new Fake(), options: Options = {}): Mounted {
     client: fake.client,
     access: fake.access(),
     app: "Release tracker",
-    provider: "Authelia",
     search: "",
     run: (name, work) => {
       ran.push(name);
