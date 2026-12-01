@@ -1202,8 +1202,9 @@ describe("mountSignIn: a temporary password", () => {
   });
 });
 
-/** Fills a new region with the setup screen over `fake`, ended with the
- *  test; `went` takes where it sends the person. */
+/** Creates the first account, mika with "lantern harbour quietly", on a
+ *  setup screen over `fake`, then ends that screen; `went` takes where it
+ *  sends the person. */
 async function firstSetup(fake: Fake, went: string[]): Promise<void> {
   const region = document.createElement("section");
   region.className = "cp-panel";
