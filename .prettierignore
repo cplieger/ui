@@ -11,3 +11,5 @@ gallery/pages/
 gallery/legacy/
 # chartdata's contract, vendored byte for byte by npm run frames:sync.
 src/data/frame/contract/
+# reactive's reorder cases, copied byte for byte by npm run cases:sync.
+src/data/keyed-list/reconcile-cases.json

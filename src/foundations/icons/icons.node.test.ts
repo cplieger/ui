@@ -37,8 +37,8 @@ function restyle(lucide: string): string {
 
 /**
  * What keeps `dir`, and the LICENSE-lucide beside it, from being the pinned
- * lucide-static release of exactly iconNames. With ICONS_SYNC=1
- * (`npm run icons:sync`) it rewrites them to match instead and reports only
+ * lucide-static release of exactly iconNames. Under
+ * `npm run icons:sync` it rewrites them to match instead and reports only
  * names the release lacks.
  */
 async function drift(dir: string, sync = false): Promise<string[]> {
@@ -112,7 +112,7 @@ describe("the shipped icon set", () => {
   });
 
   it("has exactly one file per name, the pinned lucide-static drawing restyled", async () => {
-    expect(await drift(SHIPPED, process.env["ICONS_SYNC"] === "1")).toEqual([]);
+    expect(await drift(SHIPPED, process.env["npm_lifecycle_event"] === "icons:sync")).toEqual([]);
   });
 
   it("keeps its own drawings through a sync", async () => {
