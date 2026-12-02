@@ -4170,9 +4170,13 @@ describe("css/system.css buttons and arrangements", () => {
         })
         .catch(() => undefined);
       await new Promise((r) => setTimeout(r, 900));
+      // The old words leave the roll when its slide's finished promise
+      // resolves, in a rendering update a loaded host can run after a timer.
+      const words = b.querySelector(".cp-roll") as Element;
+      await Promise.all(words.getAnimations({ subtree: true }).map((a) => a.finished));
       sampling = false;
       expect(b.hasAttribute("data-cp-state")).toBe(false);
-      expect((b.querySelector(".cp-roll") as Element).textContent).toBe(fails ? "Retry" : rest);
+      expect(words.textContent).toBe(fails ? "Retry" : rest);
       expect([...seen.entries()], JSON.stringify([...seen.entries()])).toHaveLength(1);
     });
   }
