@@ -2810,6 +2810,66 @@ describe.each(browsers)("the gallery in %s", (name) => {
     60_000,
   );
 
+  // A static example has no script to catch Enter before it attaches, or none at all, so a
+  // form of the GET or POST method sends what was typed to the page serving it. The account
+  // page's every form is held to it, and elsewhere a form with a credential field. A template
+  // is the app's own form to point at its server, so none is held to it.
+  it.each([
+    ...[...pageNames, ...frameNames].map((page) => `${page}.html`),
+    ...SYSTEM_SCREENS.map((file) => `docs/system/${file}`),
+  ])(
+    "keeps every credential form of %s off the network with no script",
+    async (page) => {
+      const context = await (browser as Browser).newContext({ javaScriptEnabled: false });
+      const tab = await context.newPage();
+      await tab.goto(
+        page.startsWith("docs/system/")
+          ? pathToFileURL(join(SYSTEM_DIR, page.slice("docs/system/".length))).href
+          : `${origin}/${page}`,
+      );
+      const held =
+        page === "account.html"
+          ? "[name]:not(button, [type='submit'], [type='image'])"
+          : "[type='password'], [autocomplete~='username'], [autocomplete~='one-time-code']";
+      const sending = await tab
+        .locator("form")
+        .evaluateAll(
+          (forms, field) =>
+            forms
+              .filter(
+                (f) =>
+                  f.getAttribute("method")?.toLowerCase() !== "dialog" &&
+                  f.querySelector(field) !== null,
+              )
+              .map((f) => f.outerHTML.slice(0, 80)),
+          held,
+        );
+      await context.close();
+      expect(sending).toEqual([]);
+    },
+    60_000,
+  );
+
+  it("names the provider on each access settings card whose state has one", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.goto(`${origin}/account.html`);
+    const legend = (card: string) =>
+      tab.locator(`[data-access-settings-demo='${card}'] legend`).first().textContent();
+    const said = {
+      owner: await legend("owner"),
+      blocked: await legend("blocked"),
+      plain: await legend("plain"),
+      admin: await legend("admin"),
+    };
+    await tab.close();
+    expect(said).toEqual({
+      owner: "How people sign in with Authelia",
+      blocked: "How people sign in with single sign-on",
+      plain: "How people sign in with Authelia",
+      admin: "How people sign in with Authelia",
+    });
+  }, 60_000);
+
   it.each(SYSTEM_SCREENS)(
     "shows Required on every required field of the reference screen %s",
     async (file) => {

@@ -2393,16 +2393,7 @@ function settingsFake(o: {
   const client: AccessSettingsClient = {
     async state() {
       await wait(150);
-      return {
-        ok: true,
-        data: {
-          ...EVERY,
-          oidc: !o.blocked && !o.plain,
-          secure: !o.plain,
-          https_origin: "https://tracker.example",
-          sso: mode,
-        },
-      };
+      return { ok: true, data: { ...(o.blocked ? LOCAL : o.plain ? PLAIN : EVERY), sso: mode } };
     },
     async me() {
       await wait(150);
