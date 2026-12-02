@@ -2876,9 +2876,10 @@ describe.each(browsers)("the gallery in %s", (name) => {
   );
 
   // A static example has no script to catch Enter before it attaches, or none at all, so a
-  // form of the GET or POST method sends what was typed to the page serving it. The account
-  // page's every form is held to it, and elsewhere a form with a credential field. A template
-  // is the app's own form to point at its server, so none is held to it.
+  // form or submit button of the GET or POST method sends what was typed to the page serving
+  // it. The account and setup pages' every form is held to it, since a setup step's API key is
+  // a plain text field, and elsewhere a form with a credential field. A template is the app's
+  // own form to point at its server, so none is held to it.
   it.each([
     ...[...pageNames, ...frameNames].map((page) => `${page}.html`),
     ...SYSTEM_SCREENS.map((file) => `docs/system/${file}`),
@@ -2893,24 +2894,34 @@ describe.each(browsers)("the gallery in %s", (name) => {
           : `${origin}/${page}`,
       );
       const held =
-        page === "account.html"
+        page === "account.html" || page === "setup.html"
           ? "[name]:not(button, [type='submit'], [type='image'])"
           : "[type='password'], [autocomplete~='username'], [autocomplete~='one-time-code']";
-      const sending = await tab
-        .locator("form")
-        .evaluateAll(
-          (forms, field) =>
-            forms
-              .filter(
-                (f) =>
-                  f.getAttribute("method")?.toLowerCase() !== "dialog" &&
-                  f.querySelector(field) !== null,
-              )
-              .map((f) => f.outerHTML.slice(0, 80)),
-          held,
-        );
+      const found = await tab.locator("form").evaluateAll((forms, field) => {
+        const kept = (forms as HTMLFormElement[]).filter((f) => f.querySelector(field) !== null);
+        const methods = (f: HTMLFormElement) => [
+          f.method,
+          ...[...f.elements]
+            .filter(
+              (e): e is HTMLButtonElement | HTMLInputElement =>
+                (e instanceof HTMLButtonElement || e instanceof HTMLInputElement) &&
+                (e.type === "submit" || e.type === "image") &&
+                e.hasAttribute("formmethod"),
+            )
+            .map((e) => e.formMethod),
+        ];
+        return {
+          sending: kept
+            .filter((f) => methods(f).some((m) => m !== "dialog"))
+            .map((f) => f.outerHTML.slice(0, 80)),
+          keyHeld: kept.some((f) => f.querySelector("#su-key") !== null),
+        };
+      }, held);
       await context.close();
-      expect(sending).toEqual([]);
+      expect(found.sending).toEqual([]);
+      if (page === "setup.html") {
+        expect(found.keyHeld).toBe(true);
+      }
     },
     60_000,
   );
