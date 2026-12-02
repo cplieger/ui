@@ -7,15 +7,17 @@ const FIELD =
 /** Presses Enter in `form`'s password field, else its first field, or calls
  *  `requestSubmit` when it has none, and answers whether the browser would
  *  have submitted it natively, putting the fields in the address. Fails when
- *  no submit event fired. The navigation itself is held, so the test page
- *  stays. */
+ *  no submit event fired on `form` itself. The navigation itself is held, so
+ *  the test page stays. */
 export async function submitsNatively(form: HTMLFormElement): Promise<boolean> {
   const before = location.href;
   let native: boolean | undefined;
   // A window listener runs after every listener on the form, so it reads
   // whether the screen prevented the submission.
   const hold = (e: Event): void => {
-    native = !e.defaultPrevented;
+    if (e.target === form) {
+      native = !e.defaultPrevented;
+    }
     e.preventDefault();
   };
   window.addEventListener("submit", hold);

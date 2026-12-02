@@ -63,12 +63,19 @@ const headings = (panel: HTMLElement): string[] =>
 
 describe("mountSignIn: link this identity", () => {
   it("never submits a form natively once its signal aborts", async () => {
-    const { panel } = linkScreen();
+    const fake = new Fake().always("state", ok(ONLY)).answer("oidcPending", CAN_CREATE);
+    const { panel } = linkScreen(fake);
     await drawn(panel);
+    const admin = input(panel, "temporary_password").form;
+    const create = input(panel, "new_username").form;
+    expect(admin).not.toBeNull();
+    expect(create).not.toBeNull();
+    expect(admin).not.toBe(create);
     endScreen();
     for (const form of formsOf(panel)) {
       expect(await submitsNatively(form)).toBe(false);
     }
+    expect(formsOf(panel)).toEqual(expect.arrayContaining([admin, create]));
   });
 
   it("names the identity and offers the account's own ways in, never single sign-on", async () => {
