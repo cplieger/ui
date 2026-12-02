@@ -112,6 +112,25 @@ describe("installDialogs", () => {
       await settled();
       expect(d.open).toBe(true);
     });
+
+    it("keeps the dialog open when a window submit listener cancels Enter", async () => {
+      withoutCssExit();
+      installDialogs({ signal: life.signal });
+      addEventListener(
+        "submit",
+        (e) => {
+          e.preventDefault();
+        },
+        { signal: life.signal },
+      );
+      const d = dialog({}, FORM);
+      d.showModal();
+      (d.querySelector("input") as HTMLInputElement).focus();
+      await userEvent.keyboard("{Enter}");
+      await settled();
+      expect(d.open).toBe(true);
+      expect(d.hasAttribute("data-cp-leaving")).toBe(false);
+    });
   });
 
   it("shakes a dialog holding typed changes instead of closing it, and closes it once they are gone", async () => {
