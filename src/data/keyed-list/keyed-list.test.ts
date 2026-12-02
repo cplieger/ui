@@ -639,11 +639,93 @@ describe("enhanceKeyedList", () => {
     }
   });
 
-  it("throws a TypeError for a skeleton in a table body outside a table", () => {
+  it("draws a skeleton in a table body outside a table, and its columns once the body is in one", () => {
     const body = document.createElement("tbody");
-    document.body.append(body);
-    expect(() => enhance(body, { keys: [undefined], window: false })).toThrow(TypeError);
+    const edited = document.createElement("input");
+    edited.value = "Edited";
+    body.insertRow().insertCell().append(edited);
+    const list = enhance(body, { keys: [undefined], window: false });
+    const [alone] = body.rows;
+    expect(alone?.hasAttribute("data-skeleton")).toBe(true);
+    expect(alone?.cells).toHaveLength(1);
+    expect(edited.isConnected).toBe(false);
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    const head = table.createTHead().insertRow();
+    for (const text of ["Title", "Verdict", "Size"]) {
+      head.insertCell().textContent = text;
+    }
+    table.append(body);
+    document.body.append(table);
+    list.update([undefined, undefined]);
+    expect([...body.rows].map((tr) => tr.cells.length)).toEqual([3, 3]);
   });
+
+  it("leaves the container's children when row() throws on the first draw", () => {
+    const ul = virtualList();
+    const held = document.createElement("li");
+    ul.append(held);
+    expect(() =>
+      enhance(ul, {
+        keys: ["a"],
+        row: () => {
+          throw new Error("no row");
+        },
+      }),
+    ).toThrow("no row");
+    expect([...ul.children]).toEqual([held]);
+  });
+
+  it("draws its skeletons again once a retained row's patch changes its shape", () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: ["a", undefined], window: false });
+    const meta = document.createElement("span");
+    meta.className = "cp-meta";
+    meta.textContent = "TV, 2024";
+    list.rowOf("a")?.querySelector(".cp-cell-stack")?.append(meta);
+    list.update(["a", undefined, undefined]);
+    // The first row has no line above it, so the rows' own boxes compare.
+    const height = list.rowOf("a")?.querySelector(".cp-list-row")?.getBoundingClientRect().height;
+    const skeletons = [...ul.querySelectorAll(":scope > li > .cp-list-row[data-skeleton]")];
+    expect(skeletons).toHaveLength(2);
+    for (const row of skeletons) {
+      expect(row.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(2);
+      // Firefox keeps a px length to a float's precision, 0.00002px off.
+      expect(row.getBoundingClientRect().height).toBeCloseTo(height ?? 0, 3);
+    }
+  });
+
+  it.each(["coarse", "fine"] as const)(
+    "takes a %s pointer's row height for skeletons whose model left the window",
+    async (tier) => {
+      document.documentElement.dataset["pointer"] = tier === "coarse" ? "fine" : "coarse";
+      try {
+        // A compact one-line row is 26px under a fine pointer and 44px
+        // under a coarse one, so the two tiers' rows differ.
+        const ul = virtualList();
+        ul.dataset["density"] = "compact";
+        enhance(ul, { keys: [...keysOf(40), ...Array<undefined>(960)] });
+        await frames();
+        const was = rows(ul)[1]?.getBoundingClientRect().height;
+        const pitch = pitchOf(ul);
+        await scrollTo(ul, 45 * pitch);
+        await scrollTo(ul, 600 * pitch);
+        expect(rows(ul)).toHaveLength(0);
+        document.documentElement.dataset["pointer"] = tier;
+        // The reader's next scroll draws the list under the new tier.
+        await scrollTo(ul, ul.scrollTop + 1);
+        const drawn = [...ul.querySelectorAll<HTMLElement>(":scope > li:has(> [data-skeleton])")];
+        expect(drawn.length).toBeGreaterThan(0);
+        const heights = drawn.map((li) => li.getBoundingClientRect().height);
+        await scrollTo(ul, 0);
+        const loaded = rows(ul)[1]?.getBoundingClientRect().height;
+        expect(loaded).not.toBe(was);
+        expect(heights).toEqual(heights.map(() => loaded));
+      } finally {
+        document.documentElement.removeAttribute("data-pointer");
+      }
+    },
+  );
 
   it("draws a table's skeleton in its rows' shape, under the head's columns", () => {
     const table = document.createElement("table");

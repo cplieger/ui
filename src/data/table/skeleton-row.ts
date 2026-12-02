@@ -155,13 +155,32 @@ export function skeletonRow(
   table: HTMLTableElement,
   from?: HTMLTableRowElement,
 ): HTMLTableRowElement {
-  const loaded =
+  return drawRow(
+    table,
     from ??
-    [...table.tBodies]
-      .flatMap((body) => [...body.rows])
-      .find((r) => r.matches(":not([data-skeleton], [data-part])"));
-  const slots = headSlots(table.tHead);
-  const declared = table.dataset["row"];
+      [...table.tBodies]
+        .flatMap((body) => [...body.rows])
+        .find((r) => r.matches(":not([data-skeleton], [data-part])")),
+  );
+}
+
+/** `skeletonRow()` for a table body, in a table or not: one outside a
+ *  table has no head or `data-row`, so `from` alone shapes it, or one bar
+ *  stands for the row. */
+export function bodySkeleton(
+  body: HTMLTableSectionElement,
+  from?: HTMLTableRowElement,
+): HTMLTableRowElement {
+  const table = body.closest("table");
+  return table === null ? drawRow(null, from) : skeletonRow(table, from);
+}
+
+function drawRow(
+  table: HTMLTableElement | null,
+  loaded: HTMLTableRowElement | undefined,
+): HTMLTableRowElement {
+  const slots = headSlots(table?.tHead ?? null);
+  const declared = table?.dataset["row"];
   const row = document.createElement("tr");
   for (const spot of loaded === undefined
     ? headSpots(slots, declared === "media")

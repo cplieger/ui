@@ -11,7 +11,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { skeletonListRow } from "../list-row/list-row.js";
 import { focusOn, landing } from "../list-row/row.js";
 import { scrollerOf, seenOf, viewOf } from "../list-row/scroller.js";
-import { skeletonRow } from "../table/skeleton-row.js";
+import { bodySkeleton } from "../table/skeleton-row.js";
 
 /** A row's key, or `undefined` for a row not loaded yet. */
 export type KeyedListKeys = readonly (string | undefined)[];
@@ -246,9 +246,12 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // The first row drawn, never a heading, shapes every skeleton even after
   // it leaves the window. Once its key leaves the list it is retired but
   // still shapes them, until a row of the new keys is drawn. A data-row
-  // shape is not kept: a loaded row replaces it.
+  // shape is not kept: a loaded row replaces it. `shape` is the skeleton
+  // every one not loaded clones, taken at `shapedAt`'s width, text size and
+  // pointer tier.
   let model: { readonly key: string; readonly el: HTMLElement; retired: boolean } | undefined;
   let shape: HTMLElement | undefined;
+  let shapedAt = "";
   const shapes = (el: HTMLElement): boolean =>
     table || el.querySelector(":scope > .cp-list-row") !== null;
   const adopt = (key: string, el: HTMLElement): void => {
@@ -339,26 +342,40 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     return el;
   };
 
-  /** A skeleton in `from`'s shape, or in the host's `data-row` shape
-   *  without one. A tbody laid out outside a table is a TypeError. */
-  const shaped = (from: HTMLElement | undefined): HTMLElement => {
-    if (!table) {
-      return skeletonListRow(container, from instanceof HTMLLIElement ? from : undefined);
+  /** A skeleton in the model's shape, or in the host's `data-row` shape
+   *  without one. */
+  const shaped = (): HTMLElement => {
+    const from = model?.el;
+    return container instanceof HTMLTableSectionElement
+      ? bodySkeleton(container, from instanceof HTMLTableRowElement ? from : undefined)
+      : skeletonListRow(container, from instanceof HTMLLIElement ? from : undefined);
+  };
+
+  /** Takes the skeletons' shape anew, and draws every one again, once the
+   *  model's lines, parts or drawn height or the table around a body has
+   *  changed. A model out of the window keeps the shape it last gave until
+   *  the width, text size or tier changes, which moves the drawn height it
+   *  cannot give again: its shape alone stands then. */
+  const reshape = (): void => {
+    const now = `${fitted} ${String(container.clientWidth)}`;
+    if (shape !== undefined && model?.el.isConnected === false && now === shapedAt) {
+      return;
     }
-    const t = container.closest("table");
-    if (t === null) {
-      throw new TypeError("enhanceKeyedList: the tbody is not in a table");
+    shapedAt = now;
+    const next = shaped();
+    if (shape?.outerHTML === next.outerHTML) {
+      return;
     }
-    return skeletonRow(t, from instanceof HTMLTableRowElement ? from : undefined);
+    shape = next;
+    blank = undefined;
+    loading.clear();
+    stale = true;
   };
 
   const skeleton = (i: number): HTMLElement => {
     let el = loading.get(i);
     if (el === undefined) {
-      if (shape === undefined && model !== undefined) {
-        shape = shaped(model.el);
-      }
-      el = shape === undefined ? shaped(undefined) : (shape.cloneNode(true) as HTMLElement);
+      el = (shape ?? shaped()).cloneNode(true) as HTMLElement;
       loading.set(i, el);
     }
     return el;
@@ -540,6 +557,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
     if (first !== undefined && (model === undefined || model.retired)) {
       adopt(first.key, first.el);
+    }
+    if (order.some((i) => keys[i] === undefined)) {
+      reshape();
     }
     const want: HTMLElement[] = [];
     const rows: { el: HTMLElement; i: number }[] = [];
@@ -813,12 +833,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     writeCount(fresh);
   };
 
+  // The container's own children go in the first draw's place(), after
+  // every row() has given its row, so a row() that throws leaves them.
   setKeys(options.keys, options.of);
-  for (const child of [...container.children]) {
-    if (!child.matches(".cp-list-foot")) {
-      child.remove();
-    }
-  }
   draw();
   writeCount(false);
   said = counter?.textContent ?? undefined;
