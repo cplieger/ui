@@ -552,9 +552,11 @@ describe("skeletonRow", () => {
     [...(t.tBodies[0]?.rows ?? [])].map((r) => r.getBoundingClientRect().height);
   const shown = (r: HTMLTableRowElement) =>
     [...r.cells].map((c) => getComputedStyle(c).display !== "none");
+  // A loaded row out of the document gives the shapes alone, never its
+  // drawn height.
   const loading = (t: HTMLTableElement) => {
-    const bones = skeletonRow(t);
     const body = t.tBodies[0] as HTMLTableSectionElement;
+    const bones = skeletonRow(t, body.rows[0]?.cloneNode(true) as HTMLTableRowElement);
     body.replaceChildren(...[...body.rows].map(() => bones.cloneNode(true)));
   };
 
@@ -984,15 +986,67 @@ describe("skeletonRow", () => {
       '<tbody><tr><td colspan="2"><div class="cp-cell-stack"><span>Frieren</span><span>TV</span></div></td><td data-col="num">33.0</td></tr></tbody>';
     build("").append(t);
     const bones = skeletonRow(t);
-    expect([...bones.cells].map((c) => [c.dataset["col"], c.dataset["priority"]])).toEqual([
-      ["select", undefined],
-      [undefined, undefined],
-      ["num", "low"],
+    expect(
+      [...bones.cells].map((c) => [c.colSpan, c.dataset["col"], c.dataset["priority"]]),
+    ).toEqual([
+      [2, undefined, undefined],
+      [1, "num", "low"],
     ]);
     expect(bones.cells[0]?.querySelector(":scope > .cp-cell-stack")).not.toBeNull();
-    expect(bones.cells[1]?.querySelector(":scope > .cp-cell-stack")).not.toBeNull();
-    expect(bones.cells[2]?.querySelector(":scope > .cp-skeleton")).not.toBeNull();
+    expect(bones.cells[1]?.querySelector(":scope > .cp-skeleton")).not.toBeNull();
   });
+
+  it("keeps each body cell's shape under a head cell spanning them", () => {
+    const t = build(
+      '<div class="cp-panel" data-flush><table class="cp-table"><thead><tr><th colspan="2">Release</th></tr></thead><tbody>' +
+        '<tr><td>Frieren</td><td><div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span>' +
+        '<div class="cp-cell-stack"><a href="#t">S01E04</a><span class="cp-meta">TV</span></div></div></td></tr></tbody></table></div>',
+    ).querySelector("table") as HTMLTableElement;
+    const body = t.tBodies[0] as HTMLTableSectionElement;
+    const before = heights(t);
+    const bones = skeletonRow(t, body.rows[0]?.cloneNode(true) as HTMLTableRowElement);
+    expect(bones.cells).toHaveLength(2);
+    expect(bones.cells[1]?.querySelectorAll(".cp-title-cell > .cp-skeleton")).toHaveLength(1);
+    body.replaceChildren(bones);
+    expect(heights(t)).toEqual(before);
+  });
+
+  it("gives a headless table's first cell the cover data-row=media names", () => {
+    const loaded = build(
+      '<div class="cp-panel" data-flush><table class="cp-table"><tbody><tr><td><div class="cp-title-cell">' +
+        '<span class="cp-cover" aria-hidden="true"></span><div class="cp-cell-stack"><a href="#t">Frieren</a>' +
+        '<span class="cp-meta">TV</span></div></div></td></tr></tbody></table></div>',
+    ).querySelector("table") as HTMLTableElement;
+    const t = build(
+      '<div class="cp-panel" data-flush><table class="cp-table" data-row="media"><tbody></tbody></table></div>',
+    ).querySelector("table") as HTMLTableElement;
+    const bones = skeletonRow(t);
+    expect(bones.cells[0]?.querySelectorAll(".cp-title-cell > .cp-skeleton")).toHaveLength(1);
+    t.tBodies[0]?.append(bones);
+    expect(heights(t)).toEqual(heights(loaded));
+  });
+
+  it.each(["fine", "coarse"] as const)(
+    "keeps the library page's table one height loading row by row at 390px under a %s pointer",
+    async (tier) => {
+      await page.viewport(390, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const html = await (
+        await fetch(new URL("../../../docs/system/library.html", import.meta.url))
+      ).text();
+      const shipped = new DOMParser()
+        .parseFromString(html, "text/html")
+        .querySelector("table.cp-table") as HTMLTableElement;
+      const t = build(`<div class="cp-panel" data-flush>${shipped.outerHTML}</div>`).querySelector(
+        "table",
+      ) as HTMLTableElement;
+      const body = t.tBodies[0] as HTMLTableSectionElement;
+      const before = { rows: heights(t), block: t.getBoundingClientRect().height };
+      body.replaceChildren(...[...body.rows].map((r) => skeletonRow(t, r)));
+      expect(heights(t)).toEqual(before.rows);
+      expect(t.getBoundingClientRect().height).toBe(before.block);
+    },
+  );
 
   it("places a head cell spanning down from a row above in its column", () => {
     const t = document.createElement("table");

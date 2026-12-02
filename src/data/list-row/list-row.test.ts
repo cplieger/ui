@@ -311,6 +311,10 @@ describe("skeletonListRow", () => {
   };
   const heights = (ul: HTMLUListElement) =>
     [...ul.children].map((li) => li.getBoundingClientRect().height);
+  /** `ul`'s first item out of the document, so a skeleton takes its shape
+   *  alone, never its drawn height. */
+  const detached = (ul: HTMLUListElement) =>
+    ul.querySelector(":scope > li")?.cloneNode(true) as HTMLLIElement;
 
   afterEach(async () => {
     document.documentElement.removeAttribute("data-pointer");
@@ -335,7 +339,7 @@ describe("skeletonListRow", () => {
       // A title in a mono face, a badge or none: every loaded row is one height.
       const lined = before.rows.slice(1);
       expect(Math.max(...lined) - Math.min(...lined)).toBeLessThan(0.01);
-      const bones = skeletonListRow(ul);
+      const bones = skeletonListRow(ul, detached(ul));
       ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
       expect(heights(ul)).toEqual(before.rows);
       expect(ul.getBoundingClientRect().height).toBe(before.block);
@@ -367,7 +371,7 @@ describe("skeletonListRow", () => {
       document.documentElement.dataset["pointer"] = tier;
       const ul = listOf("data-layout=grid", TILES);
       const before = { rows: heights(ul), block: ul.getBoundingClientRect().height };
-      const bones = skeletonListRow(ul);
+      const bones = skeletonListRow(ul, detached(ul));
       ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
       expect(heights(ul)).toEqual(before.rows);
       expect(ul.getBoundingClientRect().height).toBe(before.block);
@@ -442,7 +446,7 @@ describe("skeletonListRow", () => {
           const ul = listOf("", markup.repeat(2));
           drawMarks(ul);
           const before = heights(ul);
-          const bones = skeletonListRow(ul);
+          const bones = skeletonListRow(ul, detached(ul));
           ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
           const after = heights(ul);
           if (after.some((h, i) => h !== before[i])) {
@@ -547,7 +551,7 @@ describe("skeletonListRow", () => {
         '<li><div class="cp-list-row"><span class="cp-cell-stack">Mushishi<small>TV, 2005, 26 episodes</small></span></div></li>',
       );
       const loaded = heights(ul)[0] as number;
-      const li = skeletonListRow(ul);
+      const li = skeletonListRow(ul, detached(ul));
       expect(li.querySelectorAll(".cp-cell-stack > .cp-skeleton")).toHaveLength(2);
       ul.replaceChildren(li);
       expect(heights(ul)[0]).toBeCloseTo(loaded, 1);
@@ -566,6 +570,59 @@ describe("skeletonListRow", () => {
     expect(end("<span hidden>2 new</span>")).toBe(0);
     expect(end("<span hidden>2 new</span> 3 of 26 episodes")).toBe(1);
   });
+
+  // A running job, a row whose long title wraps, and a status row with its
+  // remedies: parts under the lines and wrapped words a shape alone misses.
+  const JOB =
+    '<li><div class="cp-list-row"><span class="cp-cell-stack"><strong>Finding subtitles</strong><a href="#j">Frieren, Season 1</a></span>' +
+    '<button class="cp-button" data-size="sm" type="button">Stop</button><progress max="40" value="12" aria-label="Finding subtitles"></progress>' +
+    "<small>12 of 40 · Searching providers</small></div></li>";
+  const WRAPPED =
+    '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>Frieren: Beyond Journey\'s End, the long road after the hero\'s party, and every season after it</span>' +
+    "<small>TV, 2023, 28 episodes, and a second season of 2026 announced at the end of the first</small></span></div></li>";
+  const STATUS =
+    '<li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><div class="cp-cell-stack"><h3>Sonarr</h3><small>Not answering since 03:00</small></div>' +
+    '<span data-part="end"><span class="cp-state" data-tone="danger">Down</span></span><div class="cp-cluster" data-part="actions">' +
+    '<button class="cp-button" data-size="sm" type="button">Retry</button><a class="cp-button" data-size="sm" href="#s">Open Sonarr</a></div></div></li>';
+
+  it.each(
+    ["", "data-density=compact", "data-density=tall"].flatMap((density) =>
+      SIZES.map(([width, tier]) => [width, tier, density] as const),
+    ),
+  )(
+    "keeps a job, a wrapped row and a status row one height through replacement at %ipx under a %s pointer (%s)",
+    async (width, tier, density) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = listOf(density, JOB + WRAPPED + STATUS);
+      const before = { rows: heights(ul), block: ul.getBoundingClientRect().height };
+      const bones = [...ul.children].map((li) => skeletonListRow(ul, li as HTMLLIElement));
+      const [job, , status] = bones;
+      expect(job?.querySelectorAll('[data-part="control"], [data-part="under"]')).toHaveLength(2);
+      expect(
+        status?.querySelectorAll('[data-part="actions"] > [data-part="control"]'),
+      ).toHaveLength(2);
+      ul.replaceChildren(...bones);
+      expect(heights(ul)).toEqual(before.rows);
+      expect(ul.getBoundingClientRect().height).toBe(before.block);
+    },
+  );
+
+  it.each(["fine", "coarse"] as const)(
+    "makes a compact row of a data-row length one line that tall under a %s pointer",
+    (tier) => {
+      document.documentElement.dataset["pointer"] = tier;
+      const loaded = listOf(
+        "data-density=compact",
+        '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>Mushishi</span></span></div></li>',
+      );
+      const want = heights(loaded)[0] ?? 0;
+      const ul = listOf("data-density=compact", "");
+      ul.dataset["row"] = "var(--cp-control-h-sm)";
+      ul.append(skeletonListRow(ul));
+      expect(heights(ul)[0]).toBeCloseTo(want, 1);
+    },
+  );
 
   it("reads the row's shape from data-row when the list has no rows yet", () => {
     const tall = listOf("data-density=tall", "");

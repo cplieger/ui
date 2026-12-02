@@ -691,7 +691,7 @@
  * row's remedies, takes a line of its own across the row, and what follows
  * it lines up under it. Its lead, end and action sit at the top at their
  * own height. */
-.cp-list-row:has(> :is(progress, .cp-track, details, [data-part="actions"])) {
+.cp-list-row:has(> :is(progress, .cp-track, details, [data-part="actions"], [data-part="under"])) {
   flex-wrap: wrap;
   align-content: start;
   align-items: start;
@@ -699,8 +699,8 @@
   padding-block: var(--cp-space-3);
 }
 
-.cp-list-row > :is(progress, .cp-track, details, [data-part="actions"]),
-.cp-list-row > :is(progress, .cp-track, details, [data-part="actions"]) ~ * {
+.cp-list-row > :is(progress, .cp-track, details, [data-part="actions"], [data-part="under"]),
+.cp-list-row > :is(progress, .cp-track, details, [data-part="actions"], [data-part="under"]) ~ * {
   flex-basis: 100%;
 }
 
@@ -1138,15 +1138,40 @@ div.cp-list-foot {
   content: none;
 }
 
+/* A loading row drawn at its loaded row's height keeps its bars inside it. */
+.cp-list-row[data-skeleton] {
+  overflow: clip;
+}
+
 .cp-list-row[data-skeleton] > .cp-skeleton {
   flex: none;
   inline-size: 2rem;
   block-size: 2rem;
 }
 
+/* A loading row's parts after its body: a control's bone a small button's
+ * size, a bar under its lines and a line of bars for a part of text. */
+.cp-list-row[data-skeleton] .cp-skeleton[data-part="control"] {
+  flex: none;
+  inline-size: 4rem;
+  block-size: var(--cp-control-h-sm);
+}
+
+.cp-list-row[data-skeleton] > .cp-skeleton[data-part="under"] {
+  flex: 0 0 100%;
+  block-size: 0.5rem;
+}
+
+.cp-list-row[data-skeleton] > [data-part="lines"] {
+  display: grid;
+  grid-auto-rows: minmax(1lh, auto);
+  align-items: center;
+  inline-size: 3rem;
+}
+
 /* A loading row's lead keeps the loaded lead's class for its size, drawn
  * in the skeleton's fill. */
-.cp-list-row[data-skeleton] > :not(.cp-skeleton, .cp-cell-stack, [data-part="end"]) {
+.cp-list-row[data-skeleton] > :first-child:not(.cp-skeleton, .cp-cell-stack) {
   border-radius: var(--cp-radius-control);
   background: var(--cp-fill-hover);
   color: transparent;
@@ -1175,7 +1200,7 @@ div.cp-list-foot {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-list-row[data-skeleton] > :not(.cp-skeleton, .cp-cell-stack, [data-part="end"]) {
+  .cp-list-row[data-skeleton] > :first-child:not(.cp-skeleton, .cp-cell-stack) {
     animation: none;
   }
 }

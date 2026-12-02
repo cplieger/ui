@@ -64,13 +64,18 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
 import { skeletonTiming } from "@cplieger/ui/skeleton";
 import { skeletonRow } from "@cplieger/ui/table";
 
-const bones = skeletonRow(table);
-const t = skeletonTiming(() => body.replaceChildren(...rows.map(() => bones.cloneNode(true))));
+// Rows on the page: each stands for itself, its height included.
+const bones = [...body.rows].map((row) => skeletonRow(table, row));
+const t = skeletonTiming(() => body.replaceChildren(...bones));
+
+// No rows yet: one row in the table's shape, cloned.
+const bone = skeletonRow(table);
+body.replaceChildren(...Array.from({ length: 20 }, () => bone.cloneNode(true)));
 ```
 
-- `skeletonRow(table, from?)` returns a `<tr data-skeleton aria-hidden="true">` in a loaded row's shape, to clone once per row. A title cell holds a cover-sized bone beside a bar per line of the loaded title cell, a `.cp-cell-stack` a bar per line of the loaded stack, and any other cell one. A hidden line, such as one a [kept](list-row.md) row hid, draws no bar. The row holds one cell per head cell over a body column in the head's last row, nearest the body, including a cell spanning down from a row above.
-- Each cell takes its head cell's `data-col` and `data-priority`, so the same columns step aside, and the shape of the loaded cell in its column, colspans counted. Each line of a plain `.cp-cell-stack` in a cell is at least the stack's line tall, whatever its font, as a list row's is, and a mark in a line, such as a chip, a badge, a state or a glyph, is drawn inside it rather than raising it. A title cell's two lines sit trimmed beside its cover, which sets the row's height, and a mark in one stays clear of the other, as in a list row. So loading and loaded rows are one height and the table keeps its size when the data comes. [skeleton](../feedback/skeleton.md) times it.
-- `from`, a loaded row that may be out of the document, gives the shapes, else the table's first loaded body row, whose cells also stand for a missing head. Before any row has loaded, `data-row` on the table names them. `data-row="media"` gives the first column without a `data-col` a title cell with a cover and two bars, and every other cell one bar. A length, such as `data-row="4rem"`, makes every cell that tall.
+- `skeletonRow(table, from?)` returns a `<tr data-skeleton aria-hidden="true">` in a loaded row's shape. A title cell holds a cover-sized bone beside a bar per line of the loaded title cell, a `.cp-cell-stack` a bar per line of the loaded stack, a run of bare text beside an element included, and any other cell one. A hidden line, such as one a [kept](list-row.md) row hid, draws no bar. While the loaded row is laid out, the skeleton also takes its height, so a title wrapped onto more lines under a phone's width keeps its row's height: give each row on the page its own skeleton, and clone one only for rows not drawn yet.
+- The skeleton holds one cell per cell of the loaded row, at its colspan, so a head cell spanning two columns keeps both cells' shapes. Each cell takes the loaded cell's `data-col` and `data-priority`, else those of the head cells over it in the head's last row, nearest the body, a cell spanning down from a row above included, so the same columns step aside. Each line of a plain `.cp-cell-stack` in a cell is at least the stack's line tall, whatever its font, as a list row's is, and a mark in a line, such as a chip, a badge, a state or a glyph, is drawn inside it rather than raising it. A title cell's two lines sit trimmed beside its cover, which sets the row's height, and a mark in one stays clear of the other, as in a list row. So loading and loaded rows are one height and the table keeps its size when the data comes. [skeleton](../feedback/skeleton.md) times it.
+- `from`, a loaded row that may be out of the document, gives the shapes, else the table's first loaded body row, whose cells also stand for a missing head. Before any row has loaded, the head's cells and `data-row` on the table name them. `data-row="media"` gives the first column without a `data-col` a title cell with a cover and two bars, a table with no head its one cell, and every other cell one bar. A length, such as `data-row="4rem"`, makes every cell that tall.
 
 ## Sort
 

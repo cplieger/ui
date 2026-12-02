@@ -40,6 +40,17 @@ export function shownLines(from: Element | null | undefined, fallback: number): 
   return shown + bare;
 }
 
+/** `el`'s border-box block size in px while it is laid out, else undefined:
+ *  a loaded row's wrapped lines and parts give it a height its shape alone
+ *  does not. */
+export function drawnSize(el: Element | null | undefined): number | undefined {
+  if (el?.isConnected !== true) {
+    return undefined;
+  }
+  const { height } = el.getBoundingClientRect();
+  return height > 0 ? height : undefined;
+}
+
 /** Fills `stack` with a bar per line `from` shows. A stack's two-line
  *  layout counts its element children, so a line of bare text leaves the
  *  loaded stack in the plain one: `stack` then takes `data-cp-untrimmed`,

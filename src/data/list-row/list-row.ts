@@ -8,7 +8,7 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
-import { bone, shownLines, stackBones } from "../../feedback/skeleton/bone.js";
+import { bone, drawnSize, shownLines, stackBones } from "../../feedback/skeleton/bone.js";
 import { rowOf } from "./row.js";
 
 export interface RowActionsOptions {
@@ -181,12 +181,43 @@ function bones(from: Element | null | undefined, fallback: number): HTMLElement[
   return Array.from({ length: shownLines(from, fallback) }, () => bone());
 }
 
+/** A loading stand for `part`, a row's child after its body and end: a
+ *  control's bone for a button, one per control in its actions line, a bar
+ *  across the row for a part under its lines, and a bar per line else. */
+function partBones(part: Element): HTMLElement {
+  if (part.matches(".cp-button")) {
+    const control = bone();
+    control.dataset["part"] = "control";
+    return control;
+  }
+  if (part.matches('[data-part="actions"]')) {
+    const actions = document.createElement("span");
+    actions.className = "cp-cluster";
+    actions.dataset["part"] = "actions";
+    for (const _ of part.querySelectorAll(":scope > :not([hidden])")) {
+      const control = bone();
+      control.dataset["part"] = "control";
+      actions.append(control);
+    }
+    return actions;
+  }
+  if (part.matches("progress, .cp-track, details")) {
+    const under = bone();
+    under.dataset["part"] = "under";
+    return under;
+  }
+  const lines = document.createElement("span");
+  lines.dataset["part"] = "lines";
+  lines.append(...bones(part, 1));
+  return lines;
+}
+
 /**
- * An item in the shape of `list`'s loaded rows, so it keeps their height:
- * the row's lead, empty, and a bar per line of its stack and its end.
- * `from`, else the list's first loaded item, gives the shape; with
- * neither, the list's `data-row` does (`media` for a cover beside two
- * lines, or a length). Clone it once per row.
+ * An item in the shape of `list`'s loaded rows: the lead, empty, a bar per
+ * line of its stack and end, and a stand for each part after them. `from`,
+ * else the list's first loaded item, gives the shape, and while laid out
+ * its height; with neither, the list's `data-row` does (`media` for a
+ * cover beside two lines, or a length for one line that tall).
  */
 export function skeletonListRow(
   list: HTMLUListElement | HTMLOListElement,
@@ -197,6 +228,7 @@ export function skeletonListRow(
       ? list.querySelector(":scope > li > .cp-list-row:not([data-skeleton])")
       : from.querySelector(":scope > .cp-list-row:not([data-skeleton])");
   const declared = list.dataset["row"];
+  const sized = loaded == null && declared !== undefined && declared !== "media";
   const row = document.createElement("div");
   row.className = "cp-list-row";
   row.dataset["skeleton"] = "";
@@ -216,9 +248,10 @@ export function skeletonListRow(
     cover.className = "cp-cover";
     row.append(cover);
   }
+  const body = loaded?.querySelector(":scope > .cp-cell-stack");
   const stack = document.createElement("span");
   stack.className = "cp-cell-stack";
-  stackBones(stack, loaded?.querySelector(":scope > .cp-cell-stack"), 2);
+  stackBones(stack, body, sized ? 1 : 2);
   row.append(stack);
   const end = loaded?.querySelector(':scope > [data-part="end"]');
   if (end != null) {
@@ -227,7 +260,16 @@ export function skeletonListRow(
     bars.append(...bones(end, 0));
     row.append(bars);
   }
-  if (loaded == null && declared !== undefined && declared !== "media") {
+  const after = body ?? lead ?? null;
+  for (let part = after?.nextElementSibling; part != null; part = part.nextElementSibling) {
+    if (part !== end && !(part instanceof HTMLElement && part.hidden)) {
+      row.append(partBones(part));
+    }
+  }
+  const height = drawnSize(loaded);
+  if (height !== undefined) {
+    row.style.blockSize = `${String(height)}px`;
+  } else if (sized) {
     row.style.minBlockSize = declared;
   }
   const li = document.createElement("li");

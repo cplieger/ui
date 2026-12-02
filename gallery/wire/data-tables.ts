@@ -124,10 +124,12 @@ for (const button of all<HTMLButtonElement>("button[data-load]")) {
       return;
     }
     const rows = [...body.rows];
-    const bones = skeletonRow(table);
+    // Each row stands for itself while it is laid out, so a wrapped title
+    // keeps its height.
+    const bones = rows.map((r) => skeletonRow(table, r));
     table.setAttribute("aria-busy", "true");
     const load = skeletonTiming(() => {
-      body.replaceChildren(...rows.map(() => bones.cloneNode(true)));
+      body.replaceChildren(...bones);
     });
     setTimeout(() => {
       load.commit(() => {

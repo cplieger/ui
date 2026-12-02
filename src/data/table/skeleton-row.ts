@@ -4,7 +4,7 @@
  * @module
  */
 
-import { bone, stackBones } from "../../feedback/skeleton/bone.js";
+import { bone, drawnSize, stackBones } from "../../feedback/skeleton/bone.js";
 
 type Shape =
   | { readonly kind: "bar" }
@@ -15,6 +15,8 @@ type Shape =
     };
 
 const BAR: Shape = { kind: "bar" };
+const COVER: Shape = { kind: "cover", from: null };
+const ATTRS = ["col", "priority"] as const;
 
 function shapeOf(cell: Element | undefined): Shape {
   const title = cell?.querySelector(":scope > .cp-title-cell");
@@ -28,15 +30,22 @@ function shapeOf(cell: Element | undefined): Shape {
   return stack == null ? BAR : { kind: "stack", from: stack };
 }
 
-function boneCell(row: HTMLTableRowElement, head: HTMLTableCellElement, shape: Shape): void {
+interface Spot {
+  readonly span: number;
+  readonly data: Partial<Record<(typeof ATTRS)[number], string>>;
+  readonly shape: Shape;
+}
+
+function boneCell(row: HTMLTableRowElement, spot: Spot): void {
   const cell = row.insertCell();
-  cell.colSpan = head.colSpan;
-  for (const name of ["col", "priority"]) {
-    const value = head.dataset[name];
+  cell.colSpan = spot.span;
+  for (const name of ATTRS) {
+    const value = spot.data[name];
     if (value !== undefined) {
       cell.dataset[name] = value;
     }
   }
+  const { shape } = spot;
   if (shape.kind === "bar") {
     cell.append(bone());
     return;
@@ -60,23 +69,11 @@ function boneCell(row: HTMLTableRowElement, head: HTMLTableCellElement, shape: S
   cell.append(title);
 }
 
-/** The cell of `row` that covers column `column`, counting spans. */
-function cellAt(row: HTMLTableRowElement, column: number): HTMLTableCellElement | undefined {
-  let end = 0;
-  for (const cell of row.cells) {
-    end += cell.colSpan;
-    if (column < end) {
-      return cell;
-    }
-  }
-  return undefined;
-}
-
-/** Per body column, the head cell over it in the last head row, a cell
- *  spanning columns taken once. A tr's `cells` lacks a cell spanning
- *  down from a row above, so the head is laid out as a grid. */
-function headCells(head: HTMLTableSectionElement): HTMLTableCellElement[] {
-  const rows = [...head.rows];
+/** Per body column, the head cell over it in the last head row, nearest
+ *  the body. A tr's `cells` lacks a cell spanning down from a row above,
+ *  so the head is laid out as a grid. */
+function headSlots(head: HTMLTableSectionElement | null): (HTMLTableCellElement | undefined)[] {
+  const rows = [...(head?.rows ?? [])];
   const grid: (HTMLTableCellElement | undefined)[][] = rows.map(() => []);
   rows.forEach((tr, r) => {
     let c = 0;
@@ -93,18 +90,66 @@ function headCells(head: HTMLTableSectionElement): HTMLTableCellElement[] {
       c += cell.colSpan;
     }
   });
-  const last = grid.at(-1) ?? [];
-  return last.filter(
-    (cell, i): cell is HTMLTableCellElement => cell !== undefined && cell !== last[i - 1],
+  return grid.at(-1) ?? [];
+}
+
+/** The head's `data-col` and `data-priority` over `slots`, each only when
+ *  every slot's head cell gives the same value. */
+function headData(slots: readonly (HTMLTableCellElement | undefined)[]): Spot["data"] {
+  const data: Partial<Record<(typeof ATTRS)[number], string>> = {};
+  for (const name of ATTRS) {
+    const values = new Set(slots.map((th) => th?.dataset[name]));
+    const [only] = values;
+    if (values.size === 1 && only !== undefined) {
+      data[name] = only;
+    }
+  }
+  return data;
+}
+
+/** One spot per cell of `loaded`, its own `data-col` and `data-priority`
+ *  first, then the head's over the columns it covers. */
+function loadedSpots(
+  loaded: HTMLTableRowElement,
+  slots: readonly (HTMLTableCellElement | undefined)[],
+): Spot[] {
+  let column = 0;
+  return [...loaded.cells].map((cell) => {
+    const head = headData(slots.slice(column, column + cell.colSpan));
+    column += cell.colSpan;
+    const data = { ...head };
+    for (const name of ATTRS) {
+      const own = cell.dataset[name];
+      if (own !== undefined) {
+        data[name] = own;
+      }
+    }
+    return { span: cell.colSpan, data, shape: shapeOf(cell) };
+  });
+}
+
+/** One spot per head cell, for a table with no loaded row: the first
+ *  column without a `data-col` holds a cover when `media`. */
+function headSpots(slots: readonly (HTMLTableCellElement | undefined)[], media: boolean): Spot[] {
+  const heads = slots.filter(
+    (cell, i): cell is HTMLTableCellElement => cell !== undefined && cell !== slots[i - 1],
   );
+  const lead = heads.findIndex((th) => th.dataset["col"] === undefined);
+  const spots = heads.map((head, i) => ({
+    span: head.colSpan,
+    data: headData([head]),
+    shape: media && i === lead ? COVER : BAR,
+  }));
+  return spots.length > 0 ? spots : [{ span: 1, data: {}, shape: media ? COVER : BAR }];
 }
 
 /**
  * A row in the shape of `table`'s loaded rows, so it keeps their height:
- * per head column, a cover and a bar per line, a bar per line or one bar,
- * with the head's `data-col` and `data-priority`. `from`, else the first
- * loaded body row, gives the shapes; with neither, the table's `data-row`
- * does (`media`, or a length). Clone it once per row.
+ * per loaded cell, a cover and a bar per line, a bar per line or one bar,
+ * with the cell's or its head's `data-col` and `data-priority`. `from`,
+ * else the first loaded body row, gives the shapes, and while it is laid
+ * out its cells' heights too; with neither, the head's cells and the
+ * table's `data-row` do (`media`, or a length). Clone it once per row.
  */
 export function skeletonRow(
   table: HTMLTableElement,
@@ -115,28 +160,20 @@ export function skeletonRow(
     [...table.tBodies]
       .flatMap((body) => [...body.rows])
       .find((r) => r.matches(":not([data-skeleton], [data-part])"));
-  const heads =
-    table.tHead !== null && table.tHead.rows.length > 0
-      ? headCells(table.tHead)
-      : [...(loaded?.cells ?? [])];
+  const slots = headSlots(table.tHead);
   const declared = table.dataset["row"];
-  const lead = heads.findIndex((th) => th.dataset["col"] === undefined);
   const row = document.createElement("tr");
-  let column = 0;
-  heads.forEach((head, i) => {
-    const shape: Shape =
-      loaded === undefined
-        ? declared === "media" && i === lead
-          ? { kind: "cover", from: null }
-          : BAR
-        : shapeOf(cellAt(loaded, column));
-    column += head.colSpan;
-    boneCell(row, head, shape);
-  });
-  if (row.cells.length === 0) {
-    row.insertCell().append(bone());
+  for (const spot of loaded === undefined
+    ? headSpots(slots, declared === "media")
+    : loadedSpots(loaded, slots)) {
+    boneCell(row, spot);
   }
-  if (loaded === undefined && declared !== undefined && declared !== "media") {
+  // A row's height is the least it takes, so the loaded row's drawn one
+  // holds wrapped lines the bars do not draw.
+  const height = drawnSize(loaded);
+  if (height !== undefined) {
+    row.style.blockSize = `${String(height)}px`;
+  } else if (loaded === undefined && declared !== undefined && declared !== "media") {
     for (const cell of row.cells) {
       cell.style.blockSize = declared;
     }
