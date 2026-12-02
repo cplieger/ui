@@ -7,10 +7,9 @@
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
-import { codeOf, reasonOf, runes } from "./answer.js";
+import { codeOf, reasonOf } from "./answer.js";
 import type { AccountView, SecurityClient } from "./client.js";
 import { accountForm, actionButton, el, field } from "./dom.js";
-import { NAME_MAX } from "./rename.js";
 import { cycle, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 
@@ -31,7 +30,6 @@ export function drawProfile<C extends SecurityClient>(
     autocomplete: "name",
     value: me.user.display_name ?? "",
   });
-  name.input.maxLength = NAME_MAX * 2;
   const save = actionButton(w["profile.save"], { type: "submit" });
   const confirm = enhanceConfirm(save, {
     busy: w["profile.busy"],
@@ -45,12 +43,8 @@ export function drawProfile<C extends SecurityClient>(
     clearError(name.input);
   });
   form.addEventListener("submit", () => {
-    const value = name.input.value.trim();
-    if (runes(value) > NAME_MAX) {
-      showError(name.input, w["auth_bad_request.display_name_too_long"]);
-      name.input.focus();
-      return;
-    }
+    // Sent as typed; rename.ts's submit says why.
+    const value = name.input.value;
     notices.clear();
     void cycle(
       confirm,

@@ -10,7 +10,7 @@ import { enhanceRowDetail } from "../../data/table/table.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { codeOf, reasonOf, retryAfter, runes } from "./answer.js";
+import { codeOf, reasonOf, retryAfter } from "./answer.js";
 import type { KeyCreated, KeyView, Refusal, Result, SecurityClient, TokenView } from "./client.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import {
@@ -27,7 +27,7 @@ import {
 } from "./dom.js";
 import { instantDate, parseInstant } from "./instant.js";
 import { screenPart } from "./part.js";
-import { NAME_MAX, nameRefused } from "./rename.js";
+import { nameRefused } from "./rename.js";
 import {
   duration,
   holdBy,
@@ -584,15 +584,10 @@ export function drawKeys(
       if (d.busy() || isHeld(d.submit)) {
         return;
       }
-      const text = label.input.value.trim();
-      const bad =
-        text === ""
-          ? w["keys.labelEmpty"]
-          : runes(text) > NAME_MAX
-            ? w["rename.tooLong"](NAME_MAX)
-            : undefined;
-      if (bad !== undefined) {
-        showError(label.input, bad);
+      // Sent as typed; rename.ts's submit says why.
+      const text = label.input.value;
+      if (text === "") {
+        showError(label.input, w["keys.labelEmpty"]);
         label.input.focus();
         return;
       }

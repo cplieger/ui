@@ -231,7 +231,7 @@ describe("mountSecurity: API keys", () => {
 });
 
 describe("mountSecurity: Create key", () => {
-  it("refuses an empty or over-long label, and no scope, before sending", async () => {
+  it("refuses an empty label, and no scope, before sending", async () => {
     const fake = new Fake();
     const { region } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
     const d = await openCreate(region);
@@ -239,9 +239,6 @@ describe("mountSecurity: Create key", () => {
     expect(document.activeElement).toBe(label);
     await userEvent.click(button(d, "Create key"));
     expect(errorOf(label)).toBe("Give the key a name.");
-    await userEvent.fill(label, "x".repeat(129));
-    await userEvent.click(button(d, "Create key"));
-    expect(errorOf(label)).toBe("Use at most 128 characters.");
     await userEvent.fill(label, "backup script");
     await userEvent.click(button(d, "Create key"));
     const first = d.querySelector<HTMLInputElement>(".cp-choices input") as HTMLInputElement;
@@ -250,6 +247,24 @@ describe("mountSecurity: Create key", () => {
     await userEvent.click(button(d, "Create key"));
     expect(errorOf(first)).toBe("Choose a level or a permission.");
     expect(fake.named("createKey")).toHaveLength(0);
+  });
+
+  it.each([
+    ["a label of spaces", "   ", "label_empty", "Give the key a name."],
+    ["an over-long label", "x".repeat(129), "label_too_long", "Use at most 128 characters."],
+  ])("sends %s as typed and puts the refusal on the field", async (_, typed, reason, said) => {
+    const fake = new Fake().answer("createKey", refuse(400, "auth_bad_request", reason));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const d = await openCreate(region);
+    const label = field(d, "label");
+    await userEvent.fill(label, typed);
+    await userEvent.click(button(d, "Create key"));
+    await vi.waitFor(() => {
+      expect(errorOf(label)).toBe(said);
+    });
+    expect(fake.named("createKey").map((c) => (c.args[0] as { label: string }).label)).toEqual([
+      typed,
+    ]);
   });
 
   it("marks the label (Required) with aria-required, so the empty field opens valid", async () => {
@@ -265,12 +280,11 @@ describe("mountSecurity: Create key", () => {
     expect(errorOf(label)).toBe("Give the key a name.");
   });
 
-  it("sends the label, the level and permissions and the lifetime, then shows the key once", async () => {
-    const fake = new Fake().answer(
-      "keys",
-      ok([]),
-      ok([{ ...BACKUP, id: 20, label: "ci", scopes: ["write", "users"] }]),
-    );
+  it("sends the label as typed, the level and permissions and the lifetime, then shows the key once", async () => {
+    const stored = { ...BACKUP, id: 20, label: "ci", scopes: ["write", "users"] };
+    const fake = new Fake()
+      .answer("keys", ok([]), ok([stored]))
+      .answer("createKey", ok({ key: "rt_example_new_secret", details: stored }));
     const { region, ran } = mount(fake, { parts: [...KEY_PARTS], scopes: SCOPES });
     const d = await openCreate(region);
     expect(d.querySelector("legend")?.textContent).toBe("Access level");
@@ -283,7 +297,7 @@ describe("mountSecurity: Create key", () => {
     expect(shown.querySelector("code")?.textContent).toBe("rt_example_new_secret");
     expect(shown.querySelector("code")?.tabIndex).toBe(0);
     expect(fake.named("createKey")[0]?.args).toEqual([
-      { label: "ci", scopes: ["write", "users"], expires_in_days: 90 },
+      { label: "  ci ", scopes: ["write", "users"], expires_in_days: 90 },
     ]);
     expect(ran).toEqual(["auth.api_key_create"]);
     await userEvent.click(button(shown, "Done"));
@@ -493,6 +507,19 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
       [12, { name: "nightly backup" }],
     ]);
     expect(ran).toEqual(["auth.api_key_rename", "auth.api_key_rename"]);
+  });
+
+  it("sends a renamed label longer than 128 characters that maps within them", async () => {
+    const fake = new Fake().answer("keys", ok([BACKUP]));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    await press(await keyRow(region, "backup script"), "Rename…");
+    const input = region.querySelector<HTMLInputElement>("[data-part='keys'] input");
+    const typed = `A${" ".repeat(127)}B`;
+    await userEvent.fill(input as HTMLInputElement, typed);
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => {
+      expect(fake.named("renameKey").map((c) => c.args)).toEqual([[12, { name: typed }]]);
+    });
   });
 
   it("says a key is gone and reads the list again", async () => {

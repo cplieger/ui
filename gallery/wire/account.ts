@@ -83,6 +83,20 @@ const LOCAL: StateResponse = {
 const EVERY: StateResponse = { ...LOCAL, oidc_provider: "Authelia" };
 const SIGNED_IN: SignedIn = { user: { username: "mika" } };
 
+/** A name as the demo server stores it: RFC 8266's Nickname mapping,
+ *  near enough (space runs collapsed and trimmed, then NFKC). */
+function nickname(name: string): string {
+  return name
+    .replace(/\p{Zs}+/gu, " ")
+    .trim()
+    .normalize("NFKC");
+}
+
+/** The demo server's refusal of a mapped name over 128 characters. */
+function tooLong(mapped: string, reason: string): Refusal | undefined {
+  return [...mapped].length > 128 ? refusal(400, "auth_bad_request", reason) : undefined;
+}
+
 function refusal(status: number, code: string, reason?: string, retryAfter?: number): Refusal {
   return {
     ok: false,
@@ -1631,7 +1645,13 @@ function securityFake(a: Account): {
     },
     async updateProfile(r) {
       await wait(600);
-      a.me = { ...a.me, user: { ...a.me.user, display_name: r.display_name } };
+      const name = nickname(r.display_name);
+      const no = tooLong(name, "display_name_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      const { display_name: _, ...user } = a.me.user;
+      a.me = { ...a.me, user: name === "" ? user : { ...user, display_name: name } };
       return { ok: true, data: a.me };
     },
     async setPassword(r) {
@@ -1661,7 +1681,12 @@ function securityFake(a: Account): {
     passkeys: () => after({ ok: true, data: a.passkeys }, 300),
     async renamePasskey(id, r) {
       await wait(500);
-      a.passkeys = a.passkeys.map((k) => (k.id === id ? { ...k, name: r.name } : k));
+      const name = nickname(r.name);
+      const no = tooLong(name, "label_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      a.passkeys = a.passkeys.map((k) => (k.id === id ? { ...k, name } : k));
       return done;
     },
     async removePasskey(id, proof) {
@@ -1729,7 +1754,12 @@ function securityFake(a: Account): {
     sessions: () => after({ ok: true, data: a.sessions }, 300),
     async renameSession(id, r) {
       await wait(500);
-      a.sessions = a.sessions.map((s) => (s.id === id ? { ...s, label: r.name } : s));
+      const label = nickname(r.name);
+      const no = tooLong(label, "label_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      a.sessions = a.sessions.map((s) => (s.id === id ? { ...s, label } : s));
       return done;
     },
     async revokeSession(id) {
@@ -1751,13 +1781,21 @@ function securityFake(a: Account): {
       if (no !== undefined) {
         return no;
       }
-      if (taken(r.label)) {
+      const label = nickname(r.label);
+      if (label === "") {
+        return refusal(400, "auth_bad_request", "label_empty");
+      }
+      const long = tooLong(label, "label_too_long");
+      if (long !== undefined) {
+        return long;
+      }
+      if (taken(label)) {
         return refusal(409, "auth_key_label_taken");
       }
       const key = secret();
       const details: KeyView = {
         id: Math.max(0, ...a.keys.map((k) => k.id)) + 1,
-        label: r.label,
+        label,
         prefix: key.slice(0, 6),
         suffix: key.slice(-3),
         scopes: r.scopes,
@@ -1771,10 +1809,15 @@ function securityFake(a: Account): {
     },
     async renameKey(id, r) {
       await wait(500);
-      if (taken(r.name, id)) {
+      const label = nickname(r.name);
+      const no = tooLong(label, "label_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      if (taken(label, id)) {
         return refusal(409, "auth_key_label_taken");
       }
-      a.keys = a.keys.map((k) => (k.id === id ? { ...k, label: r.name } : k));
+      a.keys = a.keys.map((k) => (k.id === id ? { ...k, label } : k));
       return done;
     },
     async rotateKey(

@@ -208,14 +208,23 @@ describe("mountSecurity: the profile", () => {
     }
   });
 
-  it("saves the display name through the runner, trimmed", async () => {
-    const { fake, region, ran } = mount();
+  it("saves the display name as typed through the runner, then shows the one stored", async () => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      ok(
+        meWith(
+          {},
+          { user: { id: 1, username: "mika", role: "admin", display_name: "Mika Laine" } },
+        ),
+      ),
+    );
+    const { region, ran } = mount(fake);
     await ready(region);
     const input = field(region, "display_name");
     await userEvent.fill(input, "  Mika Laine ");
     await userEvent.click(button(region, "Save profile"));
     await vi.waitFor(() => {
-      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "Mika Laine" }]);
+      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "  Mika Laine " }]);
     });
     expect(ran).toContain("auth.profile_save");
     await vi.waitFor(() => {
@@ -307,29 +316,68 @@ describe("mountSecurity: the profile", () => {
   });
 
   it("clears the field when the server maps the display name to empty", async () => {
-    // U+200D survives trim(); RFC 8266 maps it away, so the server clears the name.
-    const fake = new Fake().answer("updateProfile", ok(meWith()));
+    const named = { id: 1, username: "mika", role: "admin", display_name: "Mika" } as const;
+    const fake = new Fake()
+      .always("me", ok(meWith({}, { user: named })))
+      .answer("updateProfile", ok(meWith()));
     const { region } = mount(fake);
     await ready(region);
     const input = field(region, "display_name");
-    await userEvent.fill(input, "\u200d");
+    expect(input.value).toBe("Mika");
+    await userEvent.fill(input, "   ");
     await userEvent.click(button(region, "Save profile"));
     await vi.waitFor(() => {
-      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "\u200d" }]);
-    });
-    await vi.waitFor(() => {
+      expect(input.value).toBe("");
       expect(input.defaultValue).toBe("");
     });
-    expect(input.value).toBe("");
+    expect(fake.named("updateProfile").map((c) => c.args)).toEqual([[{ display_name: "   " }]]);
   });
 
-  it("refuses a name over 128 characters before sending it", async () => {
+  it.each([
+    ["a lone zero-width joiner", "\u200d"],
+    ["a lone byte order mark", "\ufeff"],
+  ])("sends %s as typed and puts the refusal on the field", async (_, typed) => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      refuse(400, "auth_bad_request", "display_name_disallowed_character"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, typed);
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(errorOf(input)).toMatch(/emoji made of several symbols/);
+    });
+    expect(fake.named("updateProfile").map((c) => c.args)).toEqual([[{ display_name: typed }]]);
+  });
+
+  it("sends a name longer than 128 characters that maps within them, setting no maxlength", async () => {
     const { fake, region } = mount();
+    await ready(region);
+    const input = field(region, "display_name");
+    expect(input.maxLength).toBe(-1);
+    const typed = `A${" ".repeat(127)}B`;
+    await userEvent.fill(input, typed);
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(fake.named("updateProfile").map((c) => c.args)).toEqual([[{ display_name: typed }]]);
+    });
+  });
+
+  it("puts the server's too-long refusal on the field", async () => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      refuse(400, "auth_bad_request", "display_name_too_long"),
+    );
+    const { region } = mount(fake);
     await ready(region);
     await userEvent.fill(field(region, "display_name"), "é".repeat(129));
     await userEvent.click(button(region, "Save profile"));
-    expect(errorOf(field(region, "display_name"))).toBe("Use at most 128 characters.");
-    expect(fake.named("updateProfile")).toHaveLength(0);
+    await vi.waitFor(() => {
+      expect(errorOf(field(region, "display_name"))).toBe("Use at most 128 characters.");
+    });
+    expect(fake.named("updateProfile")).toHaveLength(1);
   });
 });
 
@@ -629,7 +677,7 @@ describe("mountSecurity: passkeys", () => {
     await userEvent.fill(input, "  ");
     await userEvent.keyboard("{Enter}");
     await vi.waitFor(() => {
-      expect(fake.named("renamePasskey")[0]?.args).toEqual([7, { name: "" }]);
+      expect(fake.named("renamePasskey")[0]?.args).toEqual([7, { name: "  " }]);
     });
     await vi.waitFor(() => {
       expect(passkeyRows(region)[0]?.querySelector("th")?.textContent).toBe("Unnamed passkey");
@@ -638,6 +686,23 @@ describe("mountSecurity: passkeys", () => {
     expect(region.querySelector("tbody input.cp-input")?.getAttribute("aria-label")).toBe(
       "Rename Unnamed passkey",
     );
+  });
+
+  it("sends a lone byte order mark as typed, never as a cleared name", async () => {
+    const fake = new Fake().answer(
+      "renamePasskey",
+      refuse(400, "auth_bad_request", "label_disallowed_character"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(passkeyRows(region)[0] as HTMLElement, "Rename…");
+    const input = region.querySelector("tbody input.cp-input") as HTMLInputElement;
+    await userEvent.fill(input, "\ufeff");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => {
+      expect(errorOf(input)).toMatch(/emoji made of several symbols/);
+    });
+    expect(fake.named("renamePasskey").map((c) => c.args)).toEqual([[7, { name: "\ufeff" }]]);
   });
 
   it("keeps the edit while an input method composes, Enter and Escape alike", async () => {

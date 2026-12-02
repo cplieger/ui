@@ -86,7 +86,7 @@ Over plain HTTP, when `state()` answers `temporary_password_https_only`, a tempo
 
 Every write runs through `stepUp`, so a refusal asking for a recent sign-in opens "Confirm it is you" with the action's own sentence, such as "Revoking a key needs a recent sign-in.", and a write that needs none costs nothing. A new secret, recovery code or temporary password shows once in a dialog, held with [secret](../forms/secret.md)'s `shownOnce`.
 
-A display name, a session label or a passkey name is cleared by saving it empty, and so is one the server maps to empty. A passkey with no name reads "Unnamed passkey". A name the server refuses with `disallowed_character` says that some characters, such as emoji made of several symbols, cannot be used in a name.
+A display name, a key label, a session label or a passkey name is sent as typed: access maps it as an RFC 8266 nickname, and its refusal, such as one too long once mapped, shows on the field. The screen shows the name the server stored. A display name, a session label or a passkey name is cleared by saving it empty, and so is one the server maps to empty. A key label is required: an empty field is refused before sending. A passkey with no name reads "Unnamed passkey". A name the server refuses with `disallowed_character` says that some characters, such as emoji made of several symbols, cannot be used in a name.
 
 Rotate… calls `client.rotateKey(id)`: the key keeps its id, label, scopes and expiry, and only its secret changes.
 
