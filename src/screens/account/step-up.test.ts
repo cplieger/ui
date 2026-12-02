@@ -266,6 +266,17 @@ describe("stepUp: the password", () => {
     expect(fake.named("stepUpPassword")).toHaveLength(1);
   });
 
+  it("sends the password it accepted when the host resets the form in the same task", async () => {
+    const { fake, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    const form = d.querySelector("form") as HTMLFormElement;
+    form.requestSubmit();
+    form.reset();
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpPassword")[0]?.args).toEqual([{ password: "lantern harbour" }]);
+  });
+
   it("runs the step-up write through the host's runner under its action name", async () => {
     const names: AccountAction[] = [];
     const { answer } = start(new Fake(), [recent], {
@@ -327,6 +338,21 @@ describe("stepUp: a code from an authenticator app", () => {
     expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(fake.named("stepUpCode")[0]?.args).toEqual(["123456"]);
     expect(names).toEqual(["auth.step_up_code"]);
+  });
+
+  it("sends the code it accepted when the host resets the form in the same task", async () => {
+    const fake = new Fake().answer(
+      "me",
+      ok({ ...withApp, methods: { ...withApp.methods, password_step_up: false } }),
+    );
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "code"), "123 456");
+    const form = d.querySelector("form") as HTMLFormElement;
+    form.requestSubmit();
+    form.reset();
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpCode")[0]?.args).toEqual(["123456"]);
   });
 
   it("refuses anything but six digits before sending", async () => {
@@ -739,6 +765,58 @@ describe("stepUp: a plain session signs in again", () => {
     expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(fake.named("loginPassword")[0]?.args).toEqual([
       { username: "mika", password: "lantern harbour" },
+    ]);
+  });
+
+  it("says to use HTTPS, naming no address, when the HTTPS origin it is given is plain HTTP", async () => {
+    const { fake } = start(new Fake(), [again], {
+      state: { ...flagged, https_origin: "http://tracker.example" },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "abcd 2345 efgh 6789");
+    await userEvent.click(button(d, "Sign in"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "This looks like a temporary password, which works only over HTTPS. If this is your password, open the app over HTTPS and sign in there.",
+      );
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+  });
+
+  it("sends the password it accepted when the host resets the form in the same task", async () => {
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { answer } = start(fake, [again], { state: flagged });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    const form = d.querySelector("form") as HTMLFormElement;
+    form.requestSubmit();
+    form.reset();
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("loginPassword")[0]?.args).toEqual([
+      { username: "mika", password: "lantern harbour" },
+    ]);
+  });
+
+  it("sends the first password when a second press comes while the host's runner waits", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { answer } = start(fake, [again], {
+      state: flagged,
+      run: async (_name, work) => {
+        await started;
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    const password = field(d, "password");
+    await userEvent.fill(password, "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    password.value = "abcd 2345 efgh 6789";
+    d.querySelector("form")?.requestSubmit();
+    release(undefined);
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("loginPassword").map((c) => c.args)).toEqual([
+      [{ username: "mika", password: "lantern harbour" }],
     ]);
   });
 

@@ -30,6 +30,7 @@ import { runDirect, type AccountAction, type Runner } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsOriginOf,
   partsOf,
   passwordNeedsHttps,
   read,
@@ -278,13 +279,11 @@ export async function stepUp<T, C extends StepUpClient>(
         ended = { kind: "cancelled" };
         return false;
       }
-      // Read once: the field stays editable while the host's runner waits,
-      // so a second read could send a value never checked.
       const password = again.password();
       if (flagged && access.looksLikeTemporaryPassword(password)) {
         again.say({
           tone: "warning",
-          text: w["signIn.looksTemporary"](state.https_origin),
+          text: w["signIn.looksTemporary"](httpsOriginOf(state.https_origin)),
         });
         again.idle();
         again.focus();
@@ -494,9 +493,11 @@ export async function stepUp<T, C extends StepUpClient>(
         take(choice);
       }
     };
-    const press = (confirm: Confirm, choice: StepUpChoice): void => {
+    /** Starts `choice`'s press; false while another press or a hold
+     *  turns it away. */
+    const press = (confirm: Confirm, choice: StepUpChoice): boolean => {
       if (busy() || hold?.active() === true) {
-        return;
+        return false;
       }
       f.notices.clear();
       f.cancel.setAttribute("aria-disabled", "true");
@@ -509,6 +510,7 @@ export async function stepUp<T, C extends StepUpClient>(
           }),
         (ok) => ok,
       );
+      return true;
     };
     f.cancel.addEventListener("click", () => {
       if (!busy()) {
@@ -667,21 +669,30 @@ export async function stepUp<T, C extends StepUpClient>(
         clearError(input);
       });
     }
+    // What a press checked is what it sends: a host may reset the form in
+    // the submit's own task, before the write reads it.
+    let taken = { password: "", code: "" };
     f.form.addEventListener("submit", () => {
       if (mode === "password") {
-        if (password.input.value === "") {
+        const value = password.input.value;
+        if (value === "") {
           showError(password.input, w["stepUp.passwordEmpty"]);
           password.input.focus();
           return;
         }
-        c.press(confirmSubmit, "password");
+        if (c.press(confirmSubmit, "password")) {
+          taken = { ...taken, password: value };
+        }
       } else if (mode === "totp") {
-        if (sixDigits(code.input.value) === undefined) {
+        const value = code.input.value;
+        if (sixDigits(value) === undefined) {
           showError(code.input, w["stepUp.codeFormat"]);
           code.input.focus();
           return;
         }
-        c.press(confirmSubmit, "totp");
+        if (c.press(confirmSubmit, "totp")) {
+          taken = { ...taken, code: value };
+        }
       }
     });
     draw(true);
@@ -696,8 +707,8 @@ export async function stepUp<T, C extends StepUpClient>(
           draw(true);
         }
       },
-      password: () => password.input.value,
-      code: () => code.input.value,
+      password: () => taken.password,
+      code: () => taken.code,
       fieldError(which, text): void {
         const input = which === "password" ? password.input : code.input;
         if (input.closest(".cp-field")?.hasAttribute("hidden") === true) {
@@ -733,13 +744,18 @@ export async function stepUp<T, C extends StepUpClient>(
     password.input.addEventListener("input", () => {
       clearError(password.input);
     });
+    // What a press checked is what it sends, as in the step-up dialog.
+    let taken = "";
     f.form.addEventListener("submit", () => {
-      if (password.input.value === "") {
+      const value = password.input.value;
+      if (value === "") {
         showError(password.input, w["signIn.passwordEmpty"]);
         password.input.focus();
         return;
       }
-      c.press(confirm, "password");
+      if (c.press(confirm, "password")) {
+        taken = value;
+      }
     });
     password.input.focus();
     return {
@@ -748,7 +764,7 @@ export async function stepUp<T, C extends StepUpClient>(
       focus: () => {
         password.input.focus();
       },
-      password: () => password.input.value,
+      password: () => taken,
       code: () => "",
       fieldError(_which, text): void {
         showError(password.input, text);
