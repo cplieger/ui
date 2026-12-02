@@ -949,6 +949,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
   }, 60_000);
 
   // The plain step-up card's app lets no temporary password cross plain HTTP.
+  // The count reads the notice alone: the dialog's live region repeats it.
   it("holds a temporary-looking password in the plain step-up card's sign-in, keeping its dialog open", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/account.html`);
@@ -959,9 +960,14 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await password.fill("ABCD-EFGH-JKLM-NPQR");
     await password.press("Enter");
     await expect
-      .poll(() => dialog.getByText("This looks like a temporary password").count(), {
-        timeout: 10_000,
-      })
+      .poll(
+        () =>
+          dialog
+            .locator("[data-part='notice']")
+            .getByText("This looks like a temporary password")
+            .count(),
+        { timeout: 10_000 },
+      )
       .toBe(1);
     await tab.waitForTimeout(1_500);
     expect([
