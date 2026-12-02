@@ -93,9 +93,9 @@ function nickname(name: string): string {
     .normalize("NFKC");
 }
 
-/** The demo server's refusal of a name holding a control or format
- *  character, such as U+FEFF or a joiner outside the context RFC 8264
- *  allows it in; `field` is "label" or "display_name". */
+/** The demo server's refusal of a name holding any control or format
+ *  character, such as U+FEFF or U+200D, a joiner access allows after a
+ *  virama included; `field` is "label" or "display_name". */
 function badName(name: string, field: string): Refusal | undefined {
   return /[\p{Cc}\p{Cf}]/u.test(name)
     ? refusal(400, "auth_bad_request", `${field}_disallowed_character`)

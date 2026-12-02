@@ -52,6 +52,19 @@ function frameFor(): HTMLIFrameElement {
 const hits = async (id: string): Promise<number> =>
   (await (await fetch(`/__submit-log/${id}`)).json()) as number;
 
+const LATE_MS = 1000;
+
+async function sentWithin(id: string, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while ((await hits(id)) === 0) {
+    if (Date.now() >= deadline) {
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return true;
+}
+
 /** Calls `form.submit()` on `form`, swallowing only the exception Firefox
  *  throws for a dialog-method form outside a dialog, where the spec returns
  *  without submitting
@@ -71,9 +84,9 @@ function submitCall(form: HTMLFormElement): void {
 }
 
 /** Calls `form.submit()`, which fires no submit event, and answers whether
- *  the browser sent a request for it. A GET form with a dummy field,
- *  submitted next, is the control: `form`'s request, had there been one,
- *  was planned before the control's, which this waits for. */
+ *  the browser sent a request for it. A GET form submitted next is the
+ *  control. The spec does not order two frames' requests, so once the
+ *  control's lands this still waits `LATE_MS` for `form`'s. */
 export async function sendsOnSubmitCall(form: HTMLFormElement): Promise<boolean> {
   const before = location.href;
   const id = crypto.randomUUID();
@@ -93,7 +106,7 @@ export async function sendsOnSubmitCall(form: HTMLFormElement): Promise<boolean>
     control.submit();
     await expect.poll(() => hits(`${id}-control`), { timeout: 10_000 }).toBe(1);
     expect(location.href).toBe(before);
-    return (await hits(id)) > 0;
+    return await sentWithin(id, LATE_MS);
   } finally {
     for (const [name, value] of Object.entries(sent)) {
       if (value === null) {
