@@ -294,6 +294,24 @@ describe("installTooltips", () => {
     expect(b.style.getPropertyValue("anchor-name")).toBe("--cp-anchor-9");
   });
 
+  it("anchors the tip beside the anchors the control's stylesheets give it, and leaves them to them after", () => {
+    installTooltips({ signal: life.signal });
+    const b = control("More", "More");
+    b.id = "tip-named";
+    const css = document.createElement("style");
+    css.textContent = "#tip-named { anchor-name: --cp-sheet; }";
+    document.head.append(css);
+    try {
+      b.focus({ focusVisible: true });
+      expect(b.style.getPropertyValue("anchor-name")).toBe("--cp-sheet, --cp-tip-anchor");
+      b.blur();
+      expect(b.style.getPropertyValue("anchor-name")).toBe("");
+      expect(getComputedStyle(b).getPropertyValue("anchor-name")).toBe("--cp-sheet");
+    } finally {
+      css.remove();
+    }
+  });
+
   it("follows its control's words and name while it shows, as a button that changes face", async () => {
     installTooltips({ signal: life.signal });
     const b = control("Send", "Send");

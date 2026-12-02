@@ -40,25 +40,68 @@ function target(opener: Element): HTMLElement | null {
 const names = new WeakMap<HTMLElement, string>();
 const anchors = new WeakMap<HTMLElement, HTMLElement>();
 
-/** Adds `name` to `el`'s `anchor-name` list, beside the names it has. */
-export function addAnchorName(el: HTMLElement, name: string): void {
-  const list = el.style
-    .getPropertyValue("anchor-name")
+/** The names in an `anchor-name` value; `none` is none. */
+function parse(value: string): string[] {
+  return value
     .split(",")
     .map((n) => n.trim())
-    .filter((n) => n !== "");
-  if (!list.includes(name)) {
-    el.style.setProperty("anchor-name", [...list, name].join(", "));
-  }
+    .filter((n) => n !== "" && n !== "none");
 }
 
-/** Takes `name` out of `el`'s `anchor-name` list, leaving the others. */
+/** Per element given names here: its own `anchor-name` declaration before
+ *  the first, and the names added since. */
+const added = new WeakMap<HTMLElement, { prior: string; own: string[] }>();
+
+/** Declares the element's names: those of its prior declaration, else those
+ *  its stylesheets give it, then the added ones. An inline declaration
+ *  overrides the stylesheets' (a list row's first line is one of their
+ *  anchors), so their names are read without it and kept. */
+function declare(el: HTMLElement, at: { prior: string; own: string[] }): void {
+  el.style.removeProperty("anchor-name");
+  if (at.own.length === 0) {
+    added.delete(el);
+    if (at.prior !== "") {
+      el.style.setProperty("anchor-name", at.prior);
+    }
+    return;
+  }
+  const base = parse(
+    at.prior === "" ? getComputedStyle(el).getPropertyValue("anchor-name") : at.prior,
+  );
+  el.style.setProperty(
+    "anchor-name",
+    [...base.filter((n) => !at.own.includes(n)), ...at.own].join(", "),
+  );
+}
+
+/** Adds `name` to `el`'s `anchor-name` list, beside the names it has, those
+ *  its stylesheets give it among them, read as each name is added or
+ *  removed. */
+export function addAnchorName(el: HTMLElement, name: string): void {
+  let at = added.get(el);
+  if (at === undefined) {
+    at = { prior: el.style.getPropertyValue("anchor-name"), own: [] };
+    added.set(el, at);
+  }
+  if (!at.own.includes(name)) {
+    at.own.push(name);
+  }
+  declare(el, at);
+}
+
+/** Takes `name` out of `el`'s `anchor-name` list, leaving the others; once
+ *  the last name added here is out, `el` has its own declaration back. */
 export function removeAnchorName(el: HTMLElement, name: string): void {
-  const list = el.style
-    .getPropertyValue("anchor-name")
-    .split(",")
-    .map((n) => n.trim())
-    .filter((n) => n !== "" && n !== name);
+  const at = added.get(el);
+  if (at !== undefined) {
+    at.own = at.own.filter((n) => n !== name);
+    at.prior = parse(at.prior)
+      .filter((n) => n !== name)
+      .join(", ");
+    declare(el, at);
+    return;
+  }
+  const list = parse(el.style.getPropertyValue("anchor-name")).filter((n) => n !== name);
   if (list.length === 0) {
     el.style.removeProperty("anchor-name");
   } else {

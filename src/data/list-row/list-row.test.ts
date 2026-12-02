@@ -1264,3 +1264,70 @@ describe.each(["fine", "coarse"] as const)(
     });
   },
 );
+
+// A tip names its control as an anchor while it shows; the row's first line
+// is an anchor already, which the second line's press boxes are placed by.
+describe.each(["fine", "coarse"] as const)(
+  "a two-line row whose tipped first line shows its tip under a %s pointer",
+  (tier) => {
+    it("keeps every press in the row where it was, from the keyboard and the mouse", async () => {
+      document.documentElement.dataset["pointer"] = tier;
+      onTestFinished(() => {
+        document.documentElement.removeAttribute("data-pointer");
+      });
+      const tips = new AbortController();
+      installTooltips({ signal: tips.signal, delay: 50 });
+      onTestFinished(() => {
+        tips.abort();
+      });
+      const ul = document.createElement("ul");
+      ul.className = "cp-list";
+      ul.style.inlineSize = "22rem";
+      // Static test markup, never caller text.
+      ul.setHTMLUnsafe(
+        '<li><div class="cp-list-row"><span class="cp-cell-stack">' +
+          '<a href="#f" data-cp-tip="Frieren: Beyond Journey\'s End">Frieren</a>' +
+          '<small>By <a href="#m">Sonarr</a></small></span></div></li>',
+      );
+      const host = document.createElement("div");
+      host.style.padding = "6rem 2rem 2rem";
+      host.append(ul);
+      const off = document.createElement("div");
+      off.style.blockSize = "2rem";
+      document.body.append(host, off);
+      await userEvent.hover(off);
+      const row = ul.querySelector(".cp-list-row") as HTMLElement;
+      const [title, by] = ul.querySelectorAll("a");
+      const tip = () => document.querySelector(".cp-tooltip");
+      const open = () => tip()?.matches(":popover-open") === true;
+      // Which link each point of the row presses, under the tip if it shows.
+      const map = (): string => {
+        const r = row.getBoundingClientRect();
+        const hits: string[] = [];
+        for (let y = r.top + 0.25; y < r.bottom; y += 0.5) {
+          for (let x = r.left + 0.5; x < r.right; x += 2) {
+            const el = document.elementsFromPoint(x, y).find((e) => !(tip()?.contains(e) ?? false));
+            hits.push(el?.closest("a")?.textContent ?? "-");
+          }
+        }
+        return hits.join(" ");
+      };
+      const before = map();
+      expect(before).toContain("Sonarr");
+      (title as HTMLAnchorElement).focus({ focusVisible: true });
+      await expect.poll(open).toBe(true);
+      expect(map()).toBe(before);
+      (title as HTMLAnchorElement).blur();
+      await expect.poll(open).toBe(false);
+      expect(map()).toBe(before);
+      expect((title as HTMLAnchorElement).style.getPropertyValue("anchor-name")).toBe("");
+      await userEvent.hover(title as HTMLAnchorElement);
+      await expect.poll(open).toBe(true);
+      expect(map()).toBe(before);
+      await userEvent.hover(off);
+      await expect.poll(open).toBe(false);
+      expect(map()).toBe(before);
+      expect(by?.textContent).toBe("Sonarr");
+    });
+  },
+);
