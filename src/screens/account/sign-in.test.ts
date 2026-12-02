@@ -5,7 +5,7 @@ import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noAnswer, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
-import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { formsOf, sendsOnSubmitCall, submitsNatively } from "./test-helpers/native.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
   button,
@@ -31,6 +31,16 @@ describe("mountSignIn: the panel", () => {
     endScreen();
     for (const form of formsOf(panel)) {
       expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
+  it("sends no filled form over the network when a host calls its submit()", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    await userEvent.fill(input(panel, "username"), "ada");
+    await userEvent.fill(input(panel, "password"), "correct horse");
+    for (const form of formsOf(panel)) {
+      expect(await sendsOnSubmitCall(form)).toBe(false);
     }
   });
 

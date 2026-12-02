@@ -335,6 +335,9 @@ export function cellStack(top: string | Node, ...lines: (string | Node)[]): HTML
 export function accountForm(className?: string): HTMLFormElement {
   const form = el("form", className);
   form.noValidate = true;
+  // form.submit() fires no submit event; a dialog-method form has no
+  // network submission to make.
+  form.method = "dialog";
   // Never bound to a signal: a form still shown after its screen ends would
   // otherwise submit natively, a GET carrying its fields in the address.
   form.addEventListener("submit", (e) => {

@@ -309,12 +309,18 @@ function listen(signal: AbortSignal): void {
     return;
   }
   // A <form method="dialog"> ends the dialog at once in these engines; it
-  // goes through closeDialog instead.
+  // goes through closeDialog instead. Bubble phase, so a form's own listener
+  // that handled the submission has prevented it first.
   document.addEventListener(
     "submit",
     (e) => {
       const form = e.target;
-      if (!(form instanceof HTMLFormElement) || form.method !== "dialog" || reducedMotion()) {
+      if (
+        e.defaultPrevented ||
+        !(form instanceof HTMLFormElement) ||
+        form.method !== "dialog" ||
+        reducedMotion()
+      ) {
         return;
       }
       const d = form.closest("dialog");
@@ -324,7 +330,7 @@ function listen(signal: AbortSignal): void {
         closeDialog(d, submitter instanceof HTMLButtonElement ? submitter.value : "");
       }
     },
-    on,
+    { signal },
   );
 }
 

@@ -38,6 +38,43 @@ export async function submitsNatively(form: HTMLFormElement): Promise<boolean> {
   return native === true;
 }
 
+/** Calls `form.submit()`, which fires no submit event, and answers whether
+ *  the browser built a network submission of its fields. The submission
+ *  targets a frame removed as it starts, so the test page stays. */
+export async function sendsOnSubmitCall(form: HTMLFormElement): Promise<boolean> {
+  const before = location.href;
+  const frame = document.createElement("iframe");
+  frame.name = `cp-submit-${crypto.randomUUID()}`;
+  document.body.append(frame);
+  let sent = false;
+  // formdata fires only on a network submission: a dialog-method form
+  // returns before building its entry list.
+  const built = (): void => {
+    sent = true;
+    frame.remove();
+  };
+  const target = form.target;
+  form.target = frame.name;
+  form.addEventListener("formdata", built);
+  try {
+    // Firefox throws NS_ERROR_FAILURE for a dialog-method form outside a
+    // dialog, where the spec returns without submitting
+    // (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm).
+    try {
+      form.submit();
+    } catch {
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  } finally {
+    form.removeEventListener("formdata", built);
+    form.target = target;
+    frame.remove();
+  }
+  expect(location.href).toBe(before);
+  return sent;
+}
+
 /** Every form under `root`, for a test that ends the screen before
  *  submitting each. */
 export const formsOf = (root: ParentNode): HTMLFormElement[] => {

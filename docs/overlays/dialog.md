@@ -20,7 +20,7 @@ A dialog is a native `<dialog class="cp-dialog">`. A button opens it with `comma
 </dialog>
 ```
 
-The primary is the form's one submit button and every other button is `type="button"`, so Enter in a field runs the primary. A `<button>` with no `type` submits, and Enter submits through the form's first submit button, so a Cancel before the primary without a `type` would take Enter in place of the primary, and in a `<form method="dialog">` close the dialog and drop what was typed. The work runs in the form's `submit` listener, which calls `preventDefault()` and closes the dialog with `closeDialog()` once the work succeeds. A `<form method="dialog">` closes the dialog before any work can show an answer in it, so keep it for a dialog whose buttons only choose, such as a confirmation.
+The primary is the form's one submit button and every other button is `type="button"`, so Enter in a field runs the primary. A `<button>` with no `type` submits, and Enter submits through the form's first submit button, so a Cancel before the primary without a `type` would take Enter in place of the primary, and in a `<form method="dialog">` close the dialog and drop what was typed. The work runs in the form's `submit` listener, which calls `preventDefault()` and closes the dialog with `closeDialog()` once the work succeeds. A `<form method="dialog">` closes the dialog before any work can show an answer in it, so keep it for a dialog whose buttons only choose, such as a confirmation. A `submit` listener that calls `preventDefault()` keeps a `<form method="dialog">` open, in every engine.
 
 ```ts
 // save is enhanceConfirm(saveButton, …) from @cplieger/ui/confirm, with the markup its page shows.

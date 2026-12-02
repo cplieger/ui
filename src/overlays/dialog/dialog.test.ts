@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { closeDialog, holdDialog, installDialogs } from "./dialog.js";
@@ -77,6 +77,41 @@ describe("installDialogs", () => {
     await userEvent.click(d.querySelector("p") as HTMLElement);
     await settled();
     expect(d.open).toBe(true);
+  });
+
+  describe("a dialog-method form, where the engine has no CSS exit", () => {
+    const FORM =
+      '<form method="dialog"><input name="n"><button type="submit" value="ok">Go</button></form>';
+    const withoutCssExit = (): void => {
+      const real = CSS.supports.bind(CSS);
+      vi.spyOn(CSS, "supports").mockImplementation((...a: [string, string?]) =>
+        a[0] === "overlay" ? false : a.length === 1 ? real(a[0]) : real(a[0], a[1] ?? ""),
+      );
+    };
+
+    it("closes the dialog with the submitter's value", async () => {
+      withoutCssExit();
+      installDialogs({ signal: life.signal });
+      const d = dialog({}, FORM);
+      d.showModal();
+      const shut = closing(d);
+      await userEvent.click(d.querySelector("button") as HTMLElement);
+      expect(await shut).toBe(false);
+      expect(d.returnValue).toBe("ok");
+    });
+
+    it("keeps the dialog open when the form's own listener handled the submission", async () => {
+      withoutCssExit();
+      installDialogs({ signal: life.signal });
+      const d = dialog({}, FORM);
+      d.querySelector("form")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+      });
+      d.showModal();
+      await userEvent.click(d.querySelector("button") as HTMLElement);
+      await settled();
+      expect(d.open).toBe(true);
+    });
   });
 
   it("shakes a dialog holding typed changes instead of closing it, and closes it once they are gone", async () => {
