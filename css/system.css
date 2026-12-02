@@ -8376,7 +8376,9 @@ th[aria-sort="descending"] > .cp-sort::after {
  * from its implicit anchor, the control (css-anchor-position-1 section 2).
  * A row is the height of its loaded content, so a finger's target is cut
  * to the room between the gap and the row's edge. A cut line holds its
- * own inside it (text.css), as the row would not. */
+ * own inside it (text.css), as the row would not. Each two-line place is
+ * an argument of its own: an `:is()` list of them inside `:has()` makes
+ * WebKit re-test it on every element inserted anywhere in the page. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a list row holding a press box of the stack below */
 :where(.cp-list:not([data-layout="grid"]) > li)
   > .cp-list-row:not([data-skeleton]):where(
@@ -8384,9 +8386,12 @@ th[aria-sort="descending"] > .cp-sort::after {
       > .cp-cell-stack > * .cp-info:not(.cp-truncate *),
       > .cp-cell-stack > small:not(.cp-truncate) > a:not([data-cp-stretch]),
       > .cp-cell-stack
-        > a:not([data-cp-stretch]):is(
-          :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
-          :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+        > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])):nth-last-child(
+          2 of :not([hidden])
+        ),
+      > .cp-cell-stack
+        > a:not([data-cp-stretch]):nth-child(2 of :not([hidden])):nth-last-child(
+          1 of :not([hidden])
         )
     )
   ) {
@@ -8408,10 +8413,8 @@ th[aria-sort="descending"] > .cp-sort::after {
     :has(
       > * .cp-info:not(.cp-truncate *),
       > small:not(.cp-truncate) > a:not([data-cp-stretch]),
-      > a:not([data-cp-stretch]):is(
-          :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
-          :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
-        )
+      > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+      > a:not([data-cp-stretch]):nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
     )
   ) {
   z-index: -1;
@@ -8554,7 +8557,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   > .cp-list-row:not([data-skeleton])
   > .cp-cell-stack
   > :where(
-    :not(
+    :is(.cp-cell-stack > *):not(
       :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
       :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
     )
@@ -8570,7 +8573,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   > .cp-list-row:not([data-skeleton])
   > .cp-cell-stack
   > :where(
-    :not(
+    :is(.cp-cell-stack > *):not(
       :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
       :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
     )
@@ -8578,22 +8581,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-line-prev: --cp-line-0;
   --cp-line-self: --cp-line-9;
   --cp-line-next: --cp-line-0;
-
-  &:where(:nth-child(1 of :not([hidden]))) {
-    --cp-line-self: --cp-line-1;
-    --cp-line-next: --cp-line-2;
-  }
-
-  &:where(:nth-child(2 of :not([hidden]))) {
-    --cp-line-prev: --cp-line-1;
-    --cp-line-self: --cp-line-2;
-    --cp-line-next: --cp-line-3;
-  }
-
-  &:where(:nth-child(3 of :not([hidden]))) {
-    --cp-line-prev: --cp-line-2;
-    --cp-line-self: --cp-line-3;
-  }
 
   /* stylelint-disable-next-line selector-max-pseudo-class -- a muted line holding a link, or a line holding a glyph, outside a cut line */
   &:where(small:not(.cp-truncate)):has(> a:not([data-cp-stretch])),
@@ -8706,6 +8693,53 @@ th[aria-sort="descending"] > .cp-sort::after {
     inset-inline: var(--cp-press-x);
     inline-size: auto;
   }
+}
+
+/* Each of its first three lines takes its name. Each is a rule of its own:
+ * nested under the rule above, WebKit re-tests the place count on every
+ * element inserted anywhere in the page, 20,000 chart markers taking over
+ * 20 s against under 2 s. */
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the first line of the stack above */
+:where(.cp-list:not([data-layout="grid"]) > li)
+  > .cp-list-row:not([data-skeleton])
+  > .cp-cell-stack
+  > :where(
+    :is(.cp-cell-stack > *):nth-child(1 of :not([hidden])):not(
+        :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+        :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+      )
+  ) {
+  --cp-line-self: --cp-line-1;
+  --cp-line-next: --cp-line-2;
+}
+
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the second line of the stack above */
+:where(.cp-list:not([data-layout="grid"]) > li)
+  > .cp-list-row:not([data-skeleton])
+  > .cp-cell-stack
+  > :where(
+    :is(.cp-cell-stack > *):nth-child(2 of :not([hidden])):not(
+        :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+        :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+      )
+  ) {
+  --cp-line-prev: --cp-line-1;
+  --cp-line-self: --cp-line-2;
+  --cp-line-next: --cp-line-3;
+}
+
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the third line of the stack above */
+:where(.cp-list:not([data-layout="grid"]) > li)
+  > .cp-list-row:not([data-skeleton])
+  > .cp-cell-stack
+  > :where(
+    :is(.cp-cell-stack > *):nth-child(3 of :not([hidden])):not(
+        :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+        :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+      )
+  ) {
+  --cp-line-prev: --cp-line-2;
+  --cp-line-self: --cp-line-3;
 }
 
 /* A loading bar in the same stack stands for a trimmed line, so it is a
