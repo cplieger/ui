@@ -1635,6 +1635,15 @@ describe("enhanceListDetail", () => {
     };
   };
 
+  /** The end of the page's next scroll. A key's scroll runs smoothly
+   *  after its event returns, and under load it can stand still for more
+   *  frames than `scrollStill` waits before it moves again. Firefox 159
+   *  fires no scrollend for a wheel's scroll, so a wheel cannot use it. */
+  const scrollEnd = (): Promise<unknown> =>
+    new Promise((r) => {
+      addEventListener("scrollend", r, { once: true });
+    });
+
   /** Frames until the page's scroll stops moving. */
   const scrollStill = async (): Promise<void> => {
     let y = Number.NaN;
@@ -1699,9 +1708,12 @@ describe("enhanceListDetail", () => {
           await moved;
           break;
         }
-        case "PageDown":
-          await userEvent.keyboard("{PageDown}{PageDown}{PageDown}");
+        case "PageDown": {
+          const ended = scrollEnd();
+          await userEvent.keyboard("{PageDown}");
+          await ended;
           break;
+        }
         case "Control":
         case "Shift":
         case "NumLock":
