@@ -79,8 +79,9 @@ const WRITES = new Map<string, AccountAction>([
 ]);
 
 /** `client` with its step-up writes run through `run`, for `withStepUp`,
- *  which calls them on the client it is given. */
-function throughRun<C extends object>(client: C, run: Runner): C {
+ *  which calls them on the client it is given; a write `blocked` answers
+ *  true for, when its turn comes, rejects unsent. */
+function throughRun<C extends object>(client: C, run: Runner, blocked: () => boolean): C {
   return new Proxy(client, {
     get(target, prop) {
       const value: unknown = Reflect.get(target, prop);
@@ -91,7 +92,12 @@ function throughRun<C extends object>(client: C, run: Runner): C {
       const call = value as (...args: unknown[]) => unknown;
       return name === undefined
         ? call.bind(target)
-        : (...args: unknown[]) => run(name, () => Promise.resolve(call.apply(target, args)));
+        : (...args: unknown[]) =>
+            run(name, () =>
+              blocked()
+                ? Promise.reject(new Error("step-up ended"))
+                : Promise.resolve(call.apply(target, args)),
+            );
     },
   });
 }
@@ -147,6 +153,17 @@ export async function stepUp<T, C extends StepUpClient>(
   let refusal: Result<T> | undefined;
   let replay: Result<T> | undefined;
 
+  // The host's abort closes the dialog even mid-press, with a runner,
+  // request or passkey still pending: whatever that answers, no write,
+  // retry or navigation starts after it.
+  const blocked = (): boolean => {
+    if (signal?.aborted !== true) {
+      return false;
+    }
+    ended = { kind: "cancelled" };
+    return true;
+  };
+
   // A later round replays the first refusal, so withStepUp reads `me()` and
   // asks again without sending the action a second time.
   const act = async (): Promise<Result<T>> => {
@@ -154,6 +171,9 @@ export async function stepUp<T, C extends StepUpClient>(
       const answer = replay;
       replay = undefined;
       return answer;
+    }
+    if (refusal !== undefined && blocked()) {
+      return refusal;
     }
     const answer = await action();
     if (!answer.ok && codeOf(answer) === "auth_recent_auth_required") {
@@ -265,9 +285,16 @@ export async function stepUp<T, C extends StepUpClient>(
       }
       let answer: Result<unknown> | null;
       try {
-        answer = await run("auth.sign_in", () => client.loginPassword({ username, password }));
+        answer = await run("auth.sign_in", () =>
+          blocked()
+            ? Promise.reject(new Error("step-up ended"))
+            : client.loginPassword({ username, password }),
+        );
       } catch {
         answer = null;
+      }
+      if (blocked()) {
+        return false;
       }
       if (answer === null) {
         again.say({ tone: "danger", text: w["generic.server"] });
@@ -383,7 +410,12 @@ export async function stepUp<T, C extends StepUpClient>(
     }
   };
 
-  const through = throughRun(client, run);
+  const through = throughRun(client, run, blocked);
+  const navigate =
+    options.navigate ??
+    ((url: string): void => {
+      globalThis.location.assign(url);
+    });
   const round = async (): Promise<StepUpResult<T> | null> => {
     try {
       return await access.withStepUp(through, act, {
@@ -392,7 +424,11 @@ export async function stepUp<T, C extends StepUpClient>(
         code: () => Promise.resolve(ui === undefined ? null : (sixDigits(ui.code()) ?? null)),
         signInAgain,
         ...(options.redirect === undefined ? {} : { redirect: options.redirect }),
-        ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
+        navigate: (url) => {
+          if (!blocked()) {
+            navigate(url);
+          }
+        },
       });
     } catch {
       return null;
