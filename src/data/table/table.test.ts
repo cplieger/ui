@@ -1048,6 +1048,45 @@ describe("skeletonRow", () => {
     },
   );
 
+  // Each visible head cell's start and end edges, so a column that takes
+  // another's width shows though the table's outer box holds.
+  const edges = (t: HTMLTableElement) =>
+    [...(t.tHead?.rows[0]?.cells ?? [])]
+      .filter((th) => getComputedStyle(th).display !== "none")
+      .map((th) => {
+        const { left, right } = th.getBoundingClientRect();
+        return [left, right];
+      });
+  it.each(
+    [1440, 390].flatMap((width) =>
+      (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+    ),
+  )(
+    "keeps the gallery table's column edges loading and loaded at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const html = await (
+        await fetch(new URL("../../../gallery/pages/data.html", import.meta.url))
+      ).text();
+      const shipped = new DOMParser()
+        .parseFromString(html, "text/html")
+        .querySelector("table#g-table") as HTMLTableElement;
+      const t = build(`<div class="cp-panel" data-flush>${shipped.outerHTML}</div>`).querySelector(
+        "table",
+      ) as HTMLTableElement;
+      const body = t.tBodies[0] as HTMLTableSectionElement;
+      const rows = [...body.rows];
+      const before = edges(t);
+      expect(before.length).toBeGreaterThan(2);
+      const bones = rows.map((r) => skeletonRow(t, r));
+      body.replaceChildren(...bones);
+      expect(edges(t)).toEqual(before);
+      body.replaceChildren(...rows);
+      expect(edges(t)).toEqual(before);
+    },
+  );
+
   it("places a head cell spanning down from a row above in its column", () => {
     const t = document.createElement("table");
     t.className = "cp-table";

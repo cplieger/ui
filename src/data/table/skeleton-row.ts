@@ -148,7 +148,7 @@ function headSpots(slots: readonly (HTMLTableCellElement | undefined)[], media: 
  * per loaded cell, a cover and a bar per line, a bar per line or one bar,
  * with the cell's or its head's `data-col` and `data-priority`. `from`,
  * else the first loaded body row, gives the shapes, and while it is laid
- * out its cells' heights too; with neither, the head's cells and the
+ * out its height and its cells' widths too; with neither, the head's cells and the
  * table's `data-row` do (`media`, or a length). Clone it once per row.
  */
 export function skeletonRow(
@@ -188,10 +188,19 @@ function drawRow(
     boneCell(row, spot);
   }
   // A row's height is the least it takes, so the loaded row's drawn one
-  // holds wrapped lines the bars do not draw.
+  // holds wrapped lines the bars do not draw. A bar has no intrinsic
+  // width, so a column its content sized (actions, a number) would give
+  // its width to the others: each cell takes its loaded one as its least.
   const height = drawnSize(loaded);
   if (height !== undefined) {
     row.style.blockSize = `${String(height)}px`;
+    [...(loaded?.cells ?? [])].forEach((cell, i) => {
+      const { width } = cell.getBoundingClientRect();
+      const stand = row.cells[i];
+      if (stand !== undefined && width > 0) {
+        stand.style.minInlineSize = `${String(width)}px`;
+      }
+    });
   } else if (loaded === undefined && declared !== undefined && declared !== "media") {
     for (const cell of row.cells) {
       cell.style.blockSize = declared;
