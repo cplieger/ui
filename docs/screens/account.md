@@ -76,6 +76,8 @@ The screen reads `state()` and draws what it allows: the password form, a passke
 
 Over plain HTTP, when `state()` answers `temporary_password_https_only`, a temporary password must not cross in clear. The screen checks each password with `access.looksLikeTemporaryPassword` before sending it. One that reads as temporary stays unsent under "This looks like a temporary password, which works only…", naming the app's HTTPS address when it has one. The access module must have that function, and `@cplieger/access` exports it. An adapter written in JavaScript, or cast past `SignInAccess`, may lack it. Its Sign in is then held with "Needs HTTPS." under it, linked to the app's HTTPS address when it has one, and the form sends nothing.
 
+`stepUp` over a plain session signs in again with a password, so it makes the same check, with the `StepUpAccess` it takes. When its `state` answers `temporary_password_https_only`, a password that reads as temporary stays unsent under the same words. With no `state`, or with that answer and an access module that lacks `looksLikeTemporaryPassword`, it opens no sign-in form and answers `"failed"` with "Sign out, then sign in again on the sign-in page to do this."
+
 `mountSetup` takes `token: { help, value }` to ask for the setup token, with `help` naming the command that prints it. The field starts with `value`, else the link's `#token=`. `onDone` runs once the account exists (default: navigate to "/"), and `onSetupComplete` when setup was already done (default: the sign-in page with "Setup is already done. Sign in."). `mountInvite` takes `token` (default: the link's `#token=`), `roleFromProvider` when the app takes each person's role from the identity provider, and `onSignedIn`.
 
 ## Account and security

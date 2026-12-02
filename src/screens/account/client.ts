@@ -362,6 +362,8 @@ export interface StepUpAccess<C> {
     o: StepUpCallbacks,
   ): Promise<StepUpResult<T>>;
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
+  /** True when `value` reads as a temporary password, in any spelling. */
+  looksLikeTemporaryPassword(value: string): boolean;
 }
 
 /** The `@cplieger/access` functions the setup screen calls. */

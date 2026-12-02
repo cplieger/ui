@@ -228,6 +228,15 @@ export async function stepUp<T, C extends StepUpClient>(
   };
 
   const signInAgain = async (): Promise<boolean> => {
+    // Over plain HTTP a temporary password must not be sent: with no state
+    // to say so, or no recogniser to check, only the sign-in page can.
+    const flagged = options.state?.temporary_password_https_only === true;
+    const recognises =
+      typeof (access as Partial<StepUpAccess<C>>).looksLikeTemporaryPassword === "function";
+    if (options.state === undefined || (flagged && !recognises)) {
+      ended = { kind: "failed", words: w["stepUp.signInPage"] };
+      return false;
+    }
     const me = await read(() => client.me());
     if (!me.ok) {
       ended = { kind: "failed", words: generic(me, w).text, refusal: me };
@@ -241,6 +250,15 @@ export async function stepUp<T, C extends StepUpClient>(
       if ((await press(again)) === "cancel") {
         ended = { kind: "cancelled" };
         return false;
+      }
+      if (flagged && access.looksLikeTemporaryPassword(again.password())) {
+        again.say({
+          tone: "warning",
+          text: w["signIn.looksTemporary"](options.state.https_origin),
+        });
+        again.idle();
+        again.focus();
+        continue;
       }
       let answer: Result<unknown> | null;
       try {
@@ -649,7 +667,7 @@ export async function stepUp<T, C extends StepUpClient>(
     };
   }
 
-  function signInDialog(username: string): Dialog {
+  function signInDialog(username: string): Dialog & { focus(): void } {
     const f = frame(w["stepUp.signInTitle"]);
     const name = field({
       label: w["signIn.username"],
@@ -683,6 +701,9 @@ export async function stepUp<T, C extends StepUpClient>(
     return {
       ...c,
       offer: () => undefined,
+      focus: () => {
+        password.input.focus();
+      },
       password: () => password.input.value,
       code: () => "",
       fieldError(_which, text): void {

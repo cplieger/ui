@@ -166,6 +166,7 @@ export interface AccountWords {
   readonly "stepUp.signInBusy": string;
   /** The fresh sign-in needs a step this dialog does not hold. */
   readonly "stepUp.signInElsewhere": string;
+  readonly "stepUp.signInPage": string;
 
   readonly "auth_code_invalid.code_invalid": string;
   readonly "auth_code_invalid.code_reused": string;
@@ -1064,6 +1065,7 @@ export const defaultAccountWords: AccountWords = {
   "stepUp.signInBusy": "Signing in…",
   "stepUp.signInElsewhere":
     "This sign-in needs another step. Sign out, then sign in on the sign-in page.",
+  "stepUp.signInPage": "Sign out, then sign in again on the sign-in page to do this.",
 
   "auth_code_invalid.code_invalid": "That code is not right.",
   "auth_code_invalid.code_reused":

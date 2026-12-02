@@ -44,7 +44,7 @@ afterEach(() => {
 const REASON = "Revoking a key needs a recent sign-in.";
 const recent = refuse(403, "auth_recent_auth_required");
 
-type Options = Partial<Omit<StepUpOptions<FakeClient>, "client" | "access">>;
+type Options = Partial<Omit<StepUpOptions<FakeClient>, "client">>;
 
 /** Starts a step-up from a focused "Revoke…" button, for an action that
  *  answers `answers` in turn, then "revoked". */
@@ -644,6 +644,64 @@ describe("stepUp: a plain session signs in again", () => {
       kind: "failed",
       words: "This sign-in needs another step. Sign out, then sign in on the sign-in page.",
     });
+  });
+
+  const flagged = {
+    ...everyMethod,
+    secure: false,
+    https_required: ["passkeys", "oidc"],
+    https_origin: "https://tracker.example",
+    temporary_password_https_only: true,
+  } as const;
+
+  it("refuses to send what reads as a temporary password, sending nothing", async () => {
+    const { fake, answer } = start(new Fake(), [again], { state: flagged });
+    const d = await dialogOf();
+    const password = field(d, "password");
+    await userEvent.fill(password, "abcd 2345 efgh 6789");
+    await userEvent.click(button(d, "Sign in"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "This looks like a temporary password, which works only on https://tracker.example. If this is your password, sign in there.",
+      );
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.activeElement).toBe(password);
+    await userEvent.fill(password, "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("loginPassword")).toHaveLength(1);
+  });
+
+  it("sends the person to the sign-in page when no state says whether a temporary password may cross", async () => {
+    const fake = new Fake();
+    const answer = stepUp(() => Promise.resolve(again), {
+      client: fake.client,
+      access: fake.access(),
+      reason: REASON,
+      signal: life.signal,
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("sends the person to the sign-in page from an access module with no recogniser", async () => {
+    const fake = new Fake();
+    const { looksLikeTemporaryPassword: _gone, ...bare } = fake.access();
+    const { answer } = start(fake, [again], {
+      state: flagged,
+      access: bare as unknown as StepUpOptions<FakeClient>["access"],
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
   });
 
   it("signs in through the host's runner as a sign-in", async () => {

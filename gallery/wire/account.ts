@@ -190,6 +190,10 @@ const ENROL: Required<Pick<PendingClient, "pendingTOTPBegin" | "pendingTOTPFinis
   },
 };
 
+/** The gallery's stand-in for access's recogniser of a temporary password. */
+const looksLikeTemporaryPassword = (value: string): boolean =>
+  /^[0-9a-z]{4}(?:[-\s]?[0-9a-z]{4}){3}$/i.test(value.trim());
+
 const ceremony = async (): Promise<PendingPasskeyOutcome> => {
   await wait(900);
   return { kind: "answered", result: { signed_in: SIGNED_IN } };
@@ -262,8 +266,7 @@ function fake(script: Script): {
       return q.get("oidc") === "not_linked" ? { kind: "not_linked" } : { kind: "none" };
     },
     oidcSignInURL: () => "#sign-in",
-    looksLikeTemporaryPassword: (value) =>
-      /^[0-9a-z]{4}(?:[-\s]?[0-9a-z]{4}){3}$/i.test(value.trim()),
+    looksLikeTemporaryPassword,
     loginSecondPasskey: ceremony,
     loginSetPasskey: ceremony,
     pendingPasskey: ceremony,
@@ -996,6 +999,7 @@ function stepUpFake(script: StepUpScript): {
   };
   const access: StepUpAccess<StepUpClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    looksLikeTemporaryPassword,
     async withStepUp<T>(
       c: StepUpClient,
       action: () => Promise<Result<T>>,
@@ -2279,6 +2283,7 @@ function usersFake(o: {
   };
   const access: StepUpAccess<UsersClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    looksLikeTemporaryPassword,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },
@@ -2393,6 +2398,7 @@ function settingsFake(o: {
   };
   const access: StepUpAccess<AccessSettingsClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    looksLikeTemporaryPassword,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },

@@ -101,7 +101,7 @@ An app may answer over plain HTTP. Its state then says what needs HTTPS, and the
 - An app that refuses passwords over plain HTTP shows "This app needs HTTPS." with the link, and no form.
 - A temporary password works only over HTTPS. Over plain HTTP there is no switch, the line "A temporary password works only on `https://tracker.example`." sits beside the field, and a typed value that looks like one is never sent: "This looks like a temporary password, which works only on `https://tracker.example`. If this is your password, sign in there." An access module without the recogniser holds Sign in instead, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link when the app gives its HTTPS address, and sends nothing.
 - In Account and security, the session line and the session's row read "Plain HTTP" as a warning `.cp-state`, with its end. Each action that needs HTTPS stays in place, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link. Remove password is not offered at all.
-- A recent sign-in over plain HTTP is a fresh password sign-in: a dialog "Sign in again to continue" with the username fixed, after which the action runs once more.
+- A recent sign-in over plain HTTP is a fresh password sign-in: a dialog "Sign in again to continue" with the username fixed, after which the action runs once more. A typed value that looks like a temporary password is never sent, under the same words as sign-in's. When the screen cannot check, because it has no state or no recogniser, it sends nothing and says "Sign out, then sign in again on the sign-in page to do this."
 
 ## First run and invites
 
