@@ -17,6 +17,7 @@ import {
   cell,
   cellStack,
   clockAt,
+  clockIf,
   el,
   field,
   plainButton,
@@ -25,7 +26,7 @@ import {
   time,
   uid,
 } from "./dom.js";
-import { instantDate, parseInstant } from "./instant.js";
+import { instantDate, parseInstant, readInstant } from "./instant.js";
 import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
 import {
@@ -870,14 +871,15 @@ export function drawKeys(
     if (a.kind === "done" && a.result.ok) {
       const made = a.result.data;
       const until = made.details.previous_until;
-      if (until !== undefined) {
-        const left = parseInstant(until) - Date.now();
-        overlap = duration(Math.max(1, Math.round(left / MINUTE)) * 60, w);
+      const ends = until === undefined ? undefined : readInstant(until);
+      const clock = until === undefined ? undefined : clockIf(until);
+      if (ends !== undefined) {
+        overlap = duration(Math.max(1, Math.round((ends - Date.now()) / MINUTE)) * 60, w);
       }
       await showSecret(
         {
           title: w["keys.rotatedTitle"](name),
-          ...(until === undefined ? {} : { line: w["keys.rotatedLine"](clockAt(until)) }),
+          ...(clock === undefined ? {} : { line: w["keys.rotatedLine"](clock) }),
           label: w["keys.secret"],
           secret: made.key,
           ...noted("rotate", made.details),

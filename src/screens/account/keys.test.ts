@@ -566,6 +566,23 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     expect(again.textContent).toContain("The secret from the last rotation stops working at once.");
   });
 
+  it("shows a rotated secret once when its previous_until is no instant", async () => {
+    const fake = new Fake()
+      .answer("keys", ok([BACKUP]))
+      .answer(
+        "rotateKey",
+        ok({ key: "rt_new_secret", details: { ...BACKUP, previous_until: "2099-01-01T18:00:00" } }),
+      );
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    await press(await keyRow(region, "backup script"), "Rotate…");
+    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate key"));
+    const shown = await dialogOf("New secret for backup script");
+    expect(shown.querySelector("code")?.textContent).toBe("rt_new_secret");
+    expect(shown.textContent).not.toContain("The old secret stops working");
+    expect(fake.named("rotateKey")).toHaveLength(1);
+    await userEvent.click(button(shown, "Done"));
+  });
+
   it("words each refusal of a rotation, with Retry only when the app is unavailable", async () => {
     const fake = new Fake()
       .answer("keys", ok([BACKUP]))

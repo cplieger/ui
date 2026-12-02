@@ -32,6 +32,7 @@ import {
   cell,
   cellStack,
   clockAt,
+  clockIf,
   el,
   field,
   heading,
@@ -1098,7 +1099,7 @@ export function mountUsers<C extends UsersClient>(
   /** Shows `t` once with the words its answer chooses, then reads the
    *  list again. */
   async function passOn(u: UserView, t: TemporaryPasswordResponse): Promise<void> {
-    const until = clockAt(t.expires_at);
+    const until = clockIf(t.expires_at);
     const origin = httpsOriginOf(t.https_origin) ?? location.origin;
     const line = t.dormant
       ? w["users.temporaryDormant"](u.username, provider, origin, until)
@@ -1263,7 +1264,7 @@ export function mountUsers<C extends UsersClient>(
           await showSecret(
             {
               title: w["users.inviteShown"],
-              line: w["users.inviteLine"](clockAt(a.result.data.expires_at)),
+              line: w["users.inviteLine"](clockIf(a.result.data.expires_at)),
               label: w["users.inviteLabel"],
               secret: link.href,
             },

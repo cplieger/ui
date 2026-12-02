@@ -7,7 +7,7 @@
 
 import type { IconName } from "../../foundations/icons/icons.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
-import { instantDate } from "./instant.js";
+import { instantDate, readInstant } from "./instant.js";
 
 let seq = 0;
 
@@ -376,3 +376,8 @@ export function clockAt(iso: string): string {
     ),
   );
 }
+
+/** `clockAt(iso)`, or `undefined` when `iso` is no wire instant, for a
+ *  sentence that must still show beside an issued secret. */
+export const clockIf = (iso: string): string | undefined =>
+  readInstant(iso) === undefined ? undefined : clockAt(iso);

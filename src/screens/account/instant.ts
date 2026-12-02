@@ -81,6 +81,18 @@ export function parseInstant(text: string): number {
   );
 }
 
+/** `parseInstant(text)`, or `undefined` for text it refuses. */
+export function readInstant(text: string): number | undefined {
+  try {
+    return parseInstant(text);
+  } catch (e) {
+    if (e instanceof SyntaxError) {
+      return undefined;
+    }
+    throw e;
+  }
+}
+
 /** The `Date` of a wire instant; throws as `parseInstant` does. */
 export const instantDate = (text: string): Date => new Date(parseInstant(text));
 
