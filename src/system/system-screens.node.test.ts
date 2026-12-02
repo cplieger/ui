@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, normalize, posix, resolve, sep, win32 } from "node:path";
 
 import { chromium } from "playwright";
 import { describe, expect, it } from "vitest";
@@ -164,6 +164,11 @@ async function capture(): Promise<void> {
   }
 }
 
+/** `file`'s path under `root` with "/" between its parts, so every OS hashes the same name. */
+function sourceName(file: string, root = ROOT, separator = sep): string {
+  return file.slice(root.length).split(separator).join("/");
+}
+
 // What the screenshots are drawn from: the stylesheets, the pages, the fonts
 // and the icons.
 async function sourcesHash(): Promise<string> {
@@ -177,7 +182,7 @@ async function sourcesHash(): Promise<string> {
     ...(await under("icons", "svg")),
     ...(await under("icons", "marks")),
   ]) {
-    hash.update(file.slice(ROOT.length)).update(await readFile(file));
+    hash.update(sourceName(file)).update(await readFile(file));
   }
   return hash.digest("hex");
 }
@@ -192,7 +197,7 @@ describe("the reference screens", () => {
   });
 
   it("shows every captured image in the design pages, and every image they show exists", async () => {
-    if (process.env["SYSTEM_SCREENS"] === "1") {
+    if (process.env["npm_lifecycle_event"] === "system:screens") {
       await capture();
       await writeFile(MANIFEST, `${JSON.stringify({ sources: await sourcesHash() }, null, 2)}\n`);
     }
@@ -215,6 +220,13 @@ describe("the reference screens", () => {
       await expect(readFile(join(IMAGES, `${image ?? ""}.png`))).resolves.toBeInstanceOf(Buffer);
     }
   }, 120_000);
+
+  it("hashes a source by the same name on Windows and POSIX", () => {
+    const parts = ["docs", "system", "library.html"];
+    const windows = sourceName(win32.join("C:\\ui", ...parts), "C:\\ui", win32.sep);
+    expect(windows).toBe(sourceName(posix.join("/srv/ui", ...parts), "/srv/ui", posix.sep));
+    expect(windows).toBe("/docs/system/library.html");
+  });
 
   it("were captured from the current stylesheet and pages", async () => {
     const manifest = JSON.parse(await readFile(MANIFEST, "utf8")) as { sources?: unknown };

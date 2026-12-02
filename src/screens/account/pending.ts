@@ -36,7 +36,15 @@ import type {
   WaitingApproval,
 } from "./client.js";
 import { codeField, groupedField, recoveryCode, sixDigits } from "./code.js";
-import { actionButton, el, heading, passwordField, sketch, type Field } from "./dom.js";
+import {
+  accountForm,
+  actionButton,
+  el,
+  heading,
+  passwordField,
+  sketch,
+  type Field,
+} from "./dom.js";
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
 import type { AccountAction, Runner } from "./run.js";
 import { cycle, holdFor, read, type Hold, type Slot } from "./screen.js";
@@ -428,8 +436,7 @@ export function continueSignIn<C extends PendingClient>(
     submitWords: { readonly text: string; readonly busy: string },
     onSubmit: (submit: HTMLButtonElement, confirm: Confirm) => void,
   ): { readonly form: HTMLFormElement; readonly submit: HTMLButtonElement } => {
-    const form = el("form", "cp-stack");
-    form.noValidate = true;
+    const form = accountForm("cp-stack");
     f.input.enterKeyHint = "done";
     const submit = actionButton(submitWords.text, { primary: true, type: "submit" });
     const confirm = enhanceConfirm(submit, {
@@ -450,8 +457,7 @@ export function continueSignIn<C extends PendingClient>(
     // the browser's own submit, which puts the code in the address.
     form.addEventListener(
       "submit",
-      (e) => {
-        e.preventDefault();
+      () => {
         if (!ended() && !held()) {
           onSubmit(submit, confirm);
         }

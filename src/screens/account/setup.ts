@@ -34,7 +34,16 @@ import type {
   PasskeySignInOutcome,
   StateResponse,
 } from "./client.js";
-import { actionButton, el, field, heading, line, notice, passwordField } from "./dom.js";
+import {
+  accountForm,
+  actionButton,
+  el,
+  field,
+  heading,
+  line,
+  notice,
+  passwordField,
+} from "./dom.js";
 import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
@@ -247,8 +256,7 @@ export function mountSetup<C extends SetupClient>(
   };
 
   const setupForm = (): SetupForm => {
-    const form = el("form", "cp-stack");
-    form.noValidate = true;
+    const form = accountForm("cp-stack");
     const summary = notice("danger", "");
     summary.hidden = true;
     form.append(summary);
@@ -310,8 +318,7 @@ export function mountSetup<C extends SetupClient>(
     }
     form.addEventListener(
       "submit",
-      (e) => {
-        e.preventDefault();
+      () => {
         if (!held()) {
           void setUp(parts);
         }

@@ -13,7 +13,7 @@ const MODULE = "github.com/cplieger/go/chartdata";
 const REPO = "cplieger/go";
 const UPSTREAM = "chartdata/contract/";
 const SHA = /^[0-9a-f]{40}$/;
-const SYNC = process.env["FRAMES_SYNC"] === "1";
+const SYNC = process.env["npm_lifecycle_event"] === "frames:sync";
 
 /** The tag the contract is vendored at, and the git blob sha of each file. */
 interface Pin {

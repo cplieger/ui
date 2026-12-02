@@ -72,14 +72,15 @@ import { toast } from "@cplieger/ui/toast";
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const EVERY: StateResponse = {
+/** Every method on but single sign-on. */
+const LOCAL: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: true,
-  oidc: true,
   secure: true,
   https_required: [],
 };
+const EVERY: StateResponse = { ...LOCAL, oidc_provider: "Authelia" };
 const SIGNED_IN: SignedIn = { user: { username: "mika" } };
 
 function refusal(status: number, code: string, reason?: string, retryAfter?: number): Refusal {
@@ -143,7 +144,7 @@ const PLAIN: StateResponse = {
   setup_required: false,
   password_login: true,
   passkeys: false,
-  oidc: false,
+  oidc_provider: "Authelia",
   totp: true,
   secure: false,
   https_required: ["passkeys", "oidc"],
@@ -333,7 +334,6 @@ const ownerHint = (): Node => {
 
 const CARDS: Readonly<Record<string, Card>> = {
   page: {
-    provider: "Authelia",
     arrived: "session-ended",
     script: {
       passkeys: [
@@ -345,7 +345,6 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   screen: {
-    provider: "Authelia",
     script: {
       passkeys: [
         { kind: "timeout" },
@@ -356,7 +355,6 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   owner: {
-    provider: "Authelia",
     place: "Settings → Account",
     recoveryHint: ownerHint(),
     search: "?oidc=not_linked",
@@ -391,9 +389,9 @@ const CARDS: Readonly<Record<string, Card>> = {
         ?.click();
     },
   },
-  sso: { provider: "Authelia", search: "?auth_error=auth_oidc_failed" },
+  sso: { search: "?auth_error=auth_oidc_failed" },
   "passkey-only": {
-    script: { state: () => ({ ok: true, data: { ...EVERY, password_login: false, oidc: false } }) },
+    script: { state: () => ({ ok: true, data: { ...LOCAL, password_login: false } }) },
   },
   loading: { script: { state: () => undefined } },
   offline: {
@@ -413,7 +411,7 @@ const CARDS: Readonly<Record<string, Card>> = {
     script: {
       state: () => ({
         ok: true,
-        data: { ...EVERY, password_login: false, passkeys: false, oidc: false },
+        data: { ...LOCAL, password_login: false, passkeys: false },
       }),
     },
   },
@@ -445,11 +443,9 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   "for-linked": {
-    provider: "Authelia",
     script: { state: () => ({ ok: true, data: { ...PART4, sso: "for_linked" } }) },
   },
   "sso-only": {
-    provider: "Authelia",
     script: { state: () => ({ ok: true, data: { ...PART4, sso: "only" } }) },
   },
   code: {
@@ -502,7 +498,6 @@ const CARDS: Readonly<Record<string, Card>> = {
   link: (() => {
     let password = "";
     return {
-      provider: "Authelia",
       search: "?oidc=not_linked",
       script: {
         login: (r: { readonly password: string }): Result<PasswordAnswer> => {
@@ -515,7 +510,6 @@ const CARDS: Readonly<Record<string, Card>> = {
     };
   })(),
   "link-create": {
-    provider: "Authelia",
     search: "?oidc=not_linked",
     script: {
       pending: () => ({
@@ -535,7 +529,6 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   "link-admin": {
-    provider: "Authelia",
     search: "?oidc=not_linked",
     script: {
       state: () => ({ ok: true, data: { ...PART4, sso: "only" } }),
@@ -550,7 +543,6 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   "link-expired": {
-    provider: "Authelia",
     search: "?oidc=not_linked",
     script: { pending: () => refusal(404, "auth_not_found") },
   },
@@ -628,9 +620,8 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-account-demo]"
 }
 
 const SETUP: StateResponse = {
-  ...EVERY,
+  ...LOCAL,
   setup_required: true,
-  oidc: false,
   secure: true,
   https_required: [],
 };
@@ -895,7 +886,6 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-invite-demo]")
   const { client, access } = inviteFake(script, accept);
   mountInvite(panel, {
     app: "Release tracker",
-    provider: "Authelia",
     navigate: () => {
       toast({ title: "The app would open Authelia" });
     },
@@ -1074,7 +1064,7 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
         await wait(300);
         return sent === 1 ? script.first : { ok: true, data: "done" };
       },
-      { client, access, reason: script.reason, provider: "Authelia", opener },
+      { client, access, reason: script.reason, state: EVERY, opener },
     ).then((answer) => {
       if (answer.kind === "done" && answer.result.ok) {
         toast({ title: "Confirmed: the action ran again" });
@@ -1562,7 +1552,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-log-demo]")) 
   const screen = mountSecurityLog(region, {
     client,
     level: 3,
-    provider: "Authelia",
+    state: EVERY,
     viewer: 1,
     kinds: APP_KINDS,
     limit: name === "admin" ? 6 : 50,
@@ -1936,7 +1926,6 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
     client,
     access,
     app: "Release tracker",
-    provider: "Authelia",
     level: 3,
     search: "",
     navigate: () => {
@@ -2308,7 +2297,6 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-users-demo]")
     client,
     access,
     app: "Release tracker",
-    provider: "Authelia",
     level: 3,
     // The gallery's address stays the page's: a filter shows in place.
     search: name === "reached" ? "?key=12" : "",
@@ -2423,7 +2411,6 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-access-settin
     client,
     access,
     app: "Release tracker",
-    provider: "Authelia",
     level: 3,
     onSignedOut: () => {
       toast({ title: "Signed out: the app would open its sign-in page" });

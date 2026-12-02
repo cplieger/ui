@@ -34,7 +34,16 @@ import type {
   StateResponse,
 } from "./client.js";
 import { glyph } from "../../foundations/icons/glyph.js";
-import { actionButton, el, field, heading, line, notice, passwordField } from "./dom.js";
+import {
+  accountForm,
+  actionButton,
+  el,
+  field,
+  heading,
+  line,
+  notice,
+  passwordField,
+} from "./dom.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
 import { continueSignIn, stepOf } from "./pending.js";
@@ -47,6 +56,7 @@ import {
   read,
   retryButton,
   slot,
+  ssoOffered,
   transportOf,
   type Hold,
   type ScreenOptions,
@@ -60,8 +70,6 @@ export interface InviteOptions<C extends InviteClient> extends ScreenOptions {
   readonly access: InviteAccess<C>;
   /** The app's name, for "Join Release tracker". */
   readonly app: string;
-  /** The single sign-on provider's name, for "Accept with Authelia". */
-  readonly provider?: string;
   /** The invite's token. Default: the link's `#token=`. */
   readonly token?: string;
   /** The app takes each person's role from the identity provider, so the
@@ -94,7 +102,7 @@ export function mountInvite<C extends InviteClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
-  const provider = options.provider ?? w.provider;
+  let provider = w.provider;
   const navigate =
     options.navigate ??
     ((url: string) => {
@@ -212,7 +220,8 @@ export function mountInvite<C extends InviteClient>(
       passwordLength = passwordLengthOf(s);
       webauthn = can;
       const password = s.password_login && has("password") && (s.sso ?? "alongside") !== "only";
-      const sso = s.oidc && has("single-sign-on") && client.inviteAcceptOIDC !== undefined;
+      provider = s.oidc_provider ?? w.provider;
+      const sso = ssoOffered(s) && has("single-sign-on") && client.inviteAcceptOIDC !== undefined;
       draw(password, sso);
       if (words !== undefined) {
         notices.show(words.tone, words.text);
@@ -253,8 +262,7 @@ export function mountInvite<C extends InviteClient>(
   };
 
   const inviteForm = (): InviteForm => {
-    const form = el("form", "cp-stack");
-    form.noValidate = true;
+    const form = accountForm("cp-stack");
     const summary = notice("danger", "");
     summary.hidden = true;
     const username = field({
@@ -297,8 +305,7 @@ export function mountInvite<C extends InviteClient>(
     }
     form.addEventListener(
       "submit",
-      (e) => {
-        e.preventDefault();
+      () => {
         if (!held()) {
           void accept(parts);
         }

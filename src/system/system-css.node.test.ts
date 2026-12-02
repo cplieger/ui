@@ -27,6 +27,7 @@ const FAMILIES = [
   ],
 ] as const;
 const SUBSETS = ["latin", "latin-ext"] as const;
+const SYNC = process.env["npm_lifecycle_event"] === "system:sync";
 const START = "/* colour:start */";
 const END = "/* colour:end */";
 
@@ -839,8 +840,8 @@ function failures(shape: Shape, hue: number, chroma: number, lad: Ladder = LADDE
 
 /**
  * What keeps fonts/ from being the pinned Fontsource release of exactly the
- * two families and subsets, licences included. With SYSTEM_SYNC=1 it copies
- * them instead.
+ * two families and subsets, licences included. Under `npm run system:sync`
+ * it copies them instead.
  */
 async function fontDrift(sync: boolean): Promise<string[]> {
   const problems: string[] = [];
@@ -1220,7 +1221,7 @@ describe("css/system.css", () => {
 
   it("carries the colour block the ladder writes", async () => {
     const current = await readFile(COLOUR, "utf8");
-    if (process.env["SYSTEM_SYNC"] === "1") {
+    if (SYNC) {
       await writeFile(COLOUR, await synced(current));
     }
     const now = await readFile(COLOUR, "utf8");
@@ -1229,7 +1230,7 @@ describe("css/system.css", () => {
   });
 
   it("is built from the element files the manifest lists, in its order", async () => {
-    if (process.env["SYSTEM_SYNC"] === "1") {
+    if (SYNC) {
       await writeFile(CSS, await built());
     }
     expect(
@@ -1299,7 +1300,7 @@ describe("css/system.css", () => {
   it("documents the envelope the ladder gives", async () => {
     const table = envelope;
     const block = /<!-- envelope:start -->[\s\S]*<!-- envelope:end -->/;
-    if (process.env["SYSTEM_SYNC"] === "1") {
+    if (SYNC) {
       await writeFile(DESIGN, (await readFile(DESIGN, "utf8")).replace(block, table));
     }
     expect(block.exec(await readFile(DESIGN, "utf8"))?.[0], "run npm run system:sync").toBe(table);
@@ -1307,7 +1308,7 @@ describe("css/system.css", () => {
 
   it("draws the default seeds' scales for docs/design-colour.md", async () => {
     const svg = await scalesSvg();
-    if (process.env["SYSTEM_SYNC"] === "1") {
+    if (SYNC) {
       await writeFile(SWATCHES, svg);
     }
     expect(await readFile(SWATCHES, "utf8"), "run npm run system:sync").toBe(svg);
@@ -1543,7 +1544,7 @@ describe("css/system.css", () => {
   });
 
   it("ships fonts byte-identical to the pinned Fontsource release", async () => {
-    expect(await fontDrift(process.env["SYSTEM_SYNC"] === "1")).toEqual([]);
+    expect(await fontDrift(SYNC)).toEqual([]);
   });
 
   it("ships the stylesheet and its fonts on npm and JSR", async () => {

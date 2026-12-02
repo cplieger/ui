@@ -4,7 +4,8 @@ import { page, userEvent } from "vitest/browser";
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
-import { Fake, noAnswer, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import { Fake, noAnswer, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
   button,
@@ -24,8 +25,17 @@ import {
 useSignIn();
 
 describe("mountSignIn: the panel", () => {
+  it("never submits a form natively once its signal aborts", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    endScreen();
+    for (const form of formsOf(panel)) {
+      expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
   it("holds the heading, the password form, a rule, the passkey and single sign-on, and the hint, in order", async () => {
-    const { panel } = mount(new Fake(), { provider: "Authelia", search: "?next=/feed" });
+    const { panel } = mount(new Fake(), { search: "?next=/feed" });
     await drawn(panel);
     const title = panel.querySelector("h1");
     expect(title?.textContent).toBe("Sign in");
@@ -58,7 +68,7 @@ describe("mountSignIn: the panel", () => {
     expect(panel.querySelectorAll("[style]")).toHaveLength(0);
   });
 
-  it("draws single sign-on from the server's offer alone: none with no provider named, a plain name with one", async () => {
+  it("draws no single sign-on when the server names no provider", async () => {
     const passkeyOnly = {
       setup_required: false,
       password_login: true,
@@ -66,23 +76,38 @@ describe("mountSignIn: the panel", () => {
       secure: true,
       https_required: [],
     };
-    const off = mount(new Fake(), { state: { ...passkeyOnly, oidc: false } });
+    const off = mount(new Fake(), { state: passkeyOnly });
     await drawn(off.panel);
     expect(off.panel.querySelector("a[href*='/oidc/']")).toBeNull();
     expect(off.panel.textContent).not.toContain("Continue with");
     expect(off.panel.querySelectorAll("hr")).toHaveLength(1);
     off.panel.remove();
     const passwordOnly = mount(new Fake(), {
-      state: { ...passkeyOnly, passkeys: false, oidc: false },
+      state: { ...passkeyOnly, passkeys: false },
     });
     await drawn(passwordOnly.panel);
     expect(passwordOnly.panel.querySelector("hr")).toBeNull();
-    passwordOnly.panel.remove();
-    const unnamed = mount(new Fake(), { state: { ...passkeyOnly, oidc: true } });
-    await drawn(unnamed.panel);
-    expect(button(unnamed.panel, "Continue with").textContent.trim()).toBe(
-      "Continue with single sign-on",
-    );
+  });
+
+  it("names the provider from the state's oidc_provider, and holds its button while single sign-on needs HTTPS", async () => {
+    const offered = {
+      setup_required: false,
+      password_login: true,
+      passkeys: false,
+      secure: true,
+      https_required: [],
+      oidc_provider: "Authelia",
+    } as const;
+    const named = mount(new Fake(), { state: offered });
+    await drawn(named.panel);
+    expect(button(named.panel, "Continue with").textContent.trim()).toBe("Continue with Authelia");
+    named.panel.remove();
+    const plain = mount(new Fake(), {
+      state: { ...offered, secure: false, https_required: ["oidc"] },
+    });
+    await drawn(plain.panel);
+    expect(plain.panel.querySelector("a[href*='/oidc/']")).toBeNull();
+    expect(plain.panel.textContent).not.toContain("Continue with");
   });
 
   it("draws its glyphs from the system's icon list, with no rule of its own", async () => {
@@ -107,7 +132,7 @@ describe("mountSignIn: the panel", () => {
         setup_required: false,
         password_login: true,
         passkeys: true,
-        oidc: true,
+        oidc_provider: "Authelia",
         secure: true,
         https_required: [],
       }),
@@ -126,7 +151,6 @@ describe("mountSignIn: the panel", () => {
         setup_required: false,
         password_login: false,
         passkeys: true,
-        oidc: false,
         secure: true,
         https_required: [],
       }),
@@ -145,7 +169,7 @@ describe("mountSignIn: the panel", () => {
         setup_required: false,
         password_login: false,
         passkeys: true,
-        oidc: true,
+        oidc_provider: "Authelia",
         secure: true,
         https_required: [],
       }),
@@ -169,7 +193,6 @@ describe("mountSignIn: the panel", () => {
         setup_required: false,
         password_login: false,
         passkeys: false,
-        oidc: false,
         secure: true,
         https_required: [],
       }),
@@ -199,7 +222,6 @@ describe("mountSignIn: the panel", () => {
         setup_required: false,
         password_login: true,
         passkeys: false,
-        oidc: false,
         secure: true,
         https_required: [],
       },
@@ -259,7 +281,7 @@ describe("mountSignIn: the panel", () => {
 
   it("fits a 320px phone without a sideways scroll", async () => {
     await page.viewport(320, 640);
-    const { panel } = mount(new Fake(), { provider: "Authelia" });
+    const { panel } = mount(new Fake());
     await drawn(panel);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
   });
@@ -495,7 +517,6 @@ describe("mountSignIn: password", () => {
           setup_required: false,
           password_login: true,
           passkeys: true,
-          oidc: false,
           secure: true,
           https_required: [],
         }),
@@ -503,7 +524,6 @@ describe("mountSignIn: password", () => {
           setup_required: false,
           password_login: false,
           passkeys: true,
-          oidc: false,
           secure: true,
           https_required: [],
         }),
@@ -850,7 +870,6 @@ describe("mountSignIn: single sign-on return", () => {
   ] as const)("shows %s as its notice", async (search, tone, words) => {
     const { panel } = mount(new Fake().without("oidcPending"), {
       search,
-      provider: "Authelia",
       place: "Settings → Account",
       arrived: "session-ended",
     });
@@ -950,7 +969,7 @@ const plain = {
   totp: true,
   password_login: true,
   passkeys: false,
-  oidc: false,
+  oidc_provider: "Authelia",
   secure: false,
   https_required: ["passkeys", "oidc"],
   plain_session: { idle_seconds: 1800, absolute_seconds: 43200 },
@@ -1071,7 +1090,7 @@ const temporaryState = {
   setup_required: false,
   password_login: true,
   passkeys: true,
-  oidc: true,
+  oidc_provider: "Authelia",
   totp: true,
   secure: true,
   https_required: [],
@@ -1120,7 +1139,7 @@ describe("mountSignIn: a temporary password", () => {
   it("labels the form for a temporary password only when password sign-in is off", async () => {
     const fake = new Fake().answer(
       "state",
-      ok({ ...temporaryState, password_login: false, oidc: false }),
+      ok({ ...noSSO(temporaryState), password_login: false }),
     );
     const { panel } = mount(fake);
     await drawn(panel);
@@ -1133,7 +1152,7 @@ describe("mountSignIn: a temporary password", () => {
   it("is left out when the host does not mount it, or the server has none", async () => {
     const fake = new Fake().answer(
       "state",
-      ok({ ...temporaryState, password_login: false, oidc: false }),
+      ok({ ...noSSO(temporaryState), password_login: false }),
     );
     const { panel } = mount(fake, { parts: ["password", "passkeys"] });
     await drawn(panel);
@@ -1387,14 +1406,14 @@ describe("mountSignIn: answers at the first step", () => {
           setup_required: false,
           password_login: true,
           passkeys: true,
-          oidc: true,
+          oidc_provider: "Authelia",
           sso: "for_linked",
           secure: true,
           https_required: [],
         }),
       )
       .answer("loginPassword", refuse(403, "auth_sso_only"));
-    const { panel } = mount(fake, { provider: "Authelia" });
+    const { panel } = mount(fake);
     await drawn(panel);
     await signIn(panel);
     await vi.waitFor(() => {
@@ -1410,7 +1429,7 @@ describe("mountSignIn: the single sign-on mode", () => {
       setup_required: false,
       password_login: true,
       passkeys: true,
-      oidc: true,
+      oidc_provider: "Authelia",
       sso: mode,
       ...over,
       secure: true,
@@ -1418,9 +1437,7 @@ describe("mountSignIn: the single sign-on mode", () => {
     });
 
   it("says who signs in with the provider for linked accounts", async () => {
-    const { panel } = mount(new Fake().answer("state", sso("for_linked")), {
-      provider: "Authelia",
-    });
+    const { panel } = mount(new Fake().answer("state", sso("for_linked")));
     await drawn(panel);
     const link = button(panel, "Continue with Authelia");
     expect(link.nextElementSibling?.textContent).toBe(
@@ -1430,9 +1447,7 @@ describe("mountSignIn: the single sign-on mode", () => {
   });
 
   it("leads with the provider and keeps the owners' form behind Owner sign-in", async () => {
-    const { panel, fake } = mount(new Fake().answer("state", sso("only")), {
-      provider: "Authelia",
-    });
+    const { panel, fake } = mount(new Fake().answer("state", sso("only")));
     await drawn(panel);
     const first = panel.querySelector("[data-part='notice'] + .cp-stack > *");
     expect(first?.textContent).toBe("Sign in with Authelia");
@@ -1458,8 +1473,8 @@ describe("mountSignIn: the single sign-on mode", () => {
   });
 
   it("shows the owners' form alone over plain HTTP, where the provider cannot run", async () => {
-    const fake = new Fake().answer("state", sso("only", { ...plain, sso: "only" }));
-    const { panel } = mount(fake, { provider: "Authelia" });
+    const fake = new Fake().answer("state", ok({ ...plain, sso: "only" }));
+    const { panel } = mount(fake);
     await drawn(panel);
     expect(panel.querySelector("details")).toBeNull();
     expect(panel.querySelector("form")?.previousElementSibling?.textContent).toBe(
@@ -1475,7 +1490,6 @@ describe("mountSignIn: a re-read refused once the form is drawn", () => {
       setup_required: false,
       password_login: true,
       passkeys: true,
-      oidc: false,
       secure: true,
       https_required: [],
     };
@@ -1751,7 +1765,6 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
               setup_required: false,
               password_login: true,
               passkeys: true,
-              oidc: false,
               secure: true,
               https_required: [],
             })

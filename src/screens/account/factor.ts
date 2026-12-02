@@ -141,8 +141,7 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
     }
   };
 
-  d.form.addEventListener("submit", (e) => {
-    e.preventDefault();
+  d.form.addEventListener("submit", () => {
     if (d.busy() || hold?.active() === true) {
       return;
     }

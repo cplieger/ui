@@ -42,6 +42,7 @@ import {
   time,
 } from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
+import { instantDate } from "./instant.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
 import { nameRefused } from "./rename.js";
@@ -77,6 +78,7 @@ export function drawMethods<C extends SecurityClient>(
   renames: Pick<Part<unknown>, "edit">,
 ): void {
   const { w, client, access, has, provider } = ctx;
+  const nameOf = (k: PasskeyView): string => (k.name === "" ? w["passkeys.unnamed"] : k.name);
   const m = me.methods;
   let notes = body.querySelector<HTMLElement>(":scope > [data-part='notice']");
   if (notes === null) {
@@ -246,7 +248,7 @@ export function drawMethods<C extends SecurityClient>(
           ? set()
           : cellStack(
               set(),
-              w["totp.since"](new Date(totp.since).toLocaleDateString(undefined, DAY)),
+              w["totp.since"](instantDate(totp.since).toLocaleDateString(undefined, DAY)),
             );
     } else {
       state = notSet();
@@ -369,7 +371,7 @@ export function drawMethods<C extends SecurityClient>(
       w["table.scroll"],
     );
     for (const k of passkeys) {
-      const nameNode = el("span", undefined, k.name);
+      const nameNode = el("span", undefined, nameOf(k));
       const where = el("div", "cp-cluster");
       where.append(chip("neutral", k.backed_up ? w["passkeys.synced"] : w["passkeys.device"]));
       if (k.clone_warning === true) {
@@ -383,7 +385,7 @@ export function drawMethods<C extends SecurityClient>(
         actions.push({
           text: w["passkeys.rename"],
           key: `passkey-rename-${String(k.id)}`,
-          label: w["passkeys.renameLabel"](k.name),
+          label: w["passkeys.renameLabel"](nameOf(k)),
           run: (opener) => {
             renamePasskey(k, nameNode, opener);
           },
@@ -392,7 +394,7 @@ export function drawMethods<C extends SecurityClient>(
           actions.push({
             text: w["passkeys.remove"],
             key: `passkey-remove-${String(k.id)}`,
-            label: w["passkeys.removeLabel"](k.name),
+            label: w["passkeys.removeLabel"](nameOf(k)),
             danger: true,
             // Over plain HTTP only a code proves the second factor.
             https: plain && needsProof && !ways.code,
@@ -402,7 +404,7 @@ export function drawMethods<C extends SecurityClient>(
           });
         }
       }
-      const [controls, help] = rowActions(ctx, k.name, actions);
+      const [controls, help] = rowActions(ctx, nameOf(k), actions);
       const whereCell = help === undefined ? where : cellStack(where, help);
       const last = cell(
         k.last_used_at === undefined ? w["passkeys.never"] : time(k.last_used_at, DAY),
@@ -525,8 +527,7 @@ export function drawMethods<C extends SecurityClient>(
     d.stack.append(fresh.root);
     (current ?? fresh).input.focus();
 
-    d.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    d.form.addEventListener("submit", () => {
       if (d.busy() || isHeld(d.submit)) {
         return;
       }
@@ -625,8 +626,7 @@ export function drawMethods<C extends SecurityClient>(
     });
     d.stack.append(current.root);
     current.input.focus();
-    d.form.addEventListener("submit", (e) => {
-      e.preventDefault();
+    d.form.addEventListener("submit", () => {
       if (d.busy() || isHeld(d.submit)) {
         return;
       }
@@ -759,7 +759,8 @@ export function drawMethods<C extends SecurityClient>(
     renames.edit({
       name: node,
       value: k.name,
-      label: w["passkeys.renameLabel"](k.name),
+      label: w["passkeys.renameLabel"](nameOf(k)),
+      clearable: { placeholder: w["passkeys.unnamed"] },
       button: opener,
       words: w,
       save: async (name, edit) => {
@@ -808,7 +809,7 @@ export function drawMethods<C extends SecurityClient>(
   function removePasskey(k: PasskeyView, opener: HTMLElement): void {
     notices.clear();
     void question(w["passkeys.removeSentence"], {
-      title: w["passkeys.removeQuestion"](k.name),
+      title: w["passkeys.removeQuestion"](nameOf(k)),
       answer: w["passkeys.removeAnswer"],
       cancel: w["security.cancel"],
       danger: true,
@@ -823,7 +824,7 @@ export function drawMethods<C extends SecurityClient>(
       );
       if (ctx.settle(a, notices)) {
         void access.sendSignals(client);
-        done(w["passkeys.removed"](k.name));
+        done(w["passkeys.removed"](nameOf(k)));
       } else {
         opener.focus();
       }

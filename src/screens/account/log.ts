@@ -19,8 +19,10 @@ import type {
   Refusal,
   Result,
   SecurityLogView,
+  StateResponse,
 } from "./client.js";
 import { deviceName } from "./device.js";
+import { parseInstant } from "./instant.js";
 import { cell, cellStack, el, heading, notice, table, time, uid } from "./dom.js";
 import { screenPart, type Part } from "./part.js";
 import {
@@ -62,8 +64,9 @@ export interface SecurityLogOptions<C extends LogClient>
   readonly client: C;
   /** The heading's level. Default 2. */
   readonly level?: number;
-  /** The single sign-on provider's name, for "Linked to Authelia". */
-  readonly provider?: string;
+  /** The app's `state()` answer, whose `oidc_provider` names "Signed in
+   *  with Authelia". Default: "single sign-on". */
+  readonly state?: StateResponse;
   /** Only the entries about this account, with no Account filter. */
   readonly user?: number;
   /** The signed-in person's id: their entries read "You". */
@@ -278,7 +281,7 @@ export function mountSecurityLog<C extends LogClient>(
     {
       client: options.client,
       w,
-      provider: options.provider ?? w.provider,
+      provider: options.state?.oidc_provider ?? w.provider,
       options,
       search: options.search ?? location.search,
       user: options.user,
@@ -695,7 +698,9 @@ export function drawLog(
   const pager = ({ view: v, entries, past, future }: Page): HTMLElement => {
     const nav = el("nav", "cp-pager");
     nav.setAttribute("aria-label", w["log.pages"]);
-    const times = entries.map((e) => e.occurred_at).sort();
+    const times = entries
+      .map((e) => e.occurred_at)
+      .toSorted((a, b) => parseInstant(a) - parseInstant(b));
     const from = times[0];
     const to = times[times.length - 1];
     nav.append(

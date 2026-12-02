@@ -10,7 +10,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { codeOf, generic, reasonOf, usernameWords, type Said } from "./answer.js";
 import type { PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
-import { actionButton, el, field, heading, line, notice } from "./dom.js";
+import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
 import type { AccountAction } from "./run.js";
 import { cycle, read, type Slot } from "./screen.js";
 import type { AccountWords } from "./words.js";
@@ -95,8 +95,7 @@ interface Form {
 }
 
 function form(): Form {
-  const f = el("form", "cp-stack");
-  f.noValidate = true;
+  const f = accountForm("cp-stack");
   const summary = notice("danger", "");
   summary.hidden = true;
   f.append(summary);
@@ -181,8 +180,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
   };
   f.addEventListener(
     "submit",
-    (e) => {
-      e.preventDefault();
+    () => {
       if (!x.held()) {
         void send();
       }
@@ -281,8 +279,7 @@ export function createSection(x: LinkContext, pending: PendingLinkView): HTMLEle
   };
   f.addEventListener(
     "submit",
-    (e) => {
-      e.preventDefault();
+    () => {
       if (!x.held()) {
         void send();
       }

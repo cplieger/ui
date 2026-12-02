@@ -323,6 +323,10 @@ export interface Transport {
   readonly httpsOrigin?: string;
 }
 
+/** Single sign-on is on and this transport may use it. */
+export const ssoOffered = (s: StateResponse): boolean =>
+  s.oidc_provider !== undefined && !s.https_required.includes("oidc");
+
 export function transportOf(s: StateResponse): Transport {
   const plain = !s.secure;
   const origin = plain ? httpsOriginOf(s.https_origin) : undefined;

@@ -6,9 +6,11 @@ import type { AccountAction } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import {
   button,
   drawn,
+  endScreen,
   input,
   mount,
   noticeOf,
@@ -75,6 +77,14 @@ const dialogOf = (title: string): Promise<HTMLDialogElement> =>
   });
 
 describe("mountSignIn: the second factor", () => {
+  it("never submits a form natively once its signal aborts", async () => {
+    const { panel } = await stepped(new Fake());
+    endScreen();
+    for (const form of formsOf(panel)) {
+      expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
   it("asks for the code in place of the form, keeping the heading, and signs in with it", async () => {
     const fake = new Fake();
     const { panel, ran, went } = await stepped(fake);
@@ -623,7 +633,7 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
         setup_required: false,
         password_login: true,
         passkeys: true,
-        oidc: true,
+        oidc_provider: "Authelia",
         password_length: { min: 12, max: 64 },
         secure: true,
         https_required: [],
