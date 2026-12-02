@@ -1,8 +1,13 @@
-/* One line, cut with an ellipsis; give the full text a title or a tooltip. */
+/* One line, cut with an ellipsis; give the full text a title or a tooltip.
+ * It clips along the line only, so ink above and below the line box, such
+ * as stacked marks or a far underline, still shows. A clipped box is no
+ * scroll container, so as a flex or grid item it takes no room from its
+ * text unless its least width is set. */
 .cp-truncate {
   display: block;
+  min-inline-size: 0;
   max-inline-size: var(--cp-truncate-w, 14rem);
-  overflow: hidden;
+  overflow-inline: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -80,6 +85,51 @@
 
   &:not([data-cp-stretch], :only-of-type)::after {
     content: none;
+  }
+}
+
+/* A cut line, a .cp-truncate or a title cell's line (table.css), holds
+ * the press boxes of the links and info glyphs in it to its own box: they
+ * would reach past it above and below, where it does not clip. It is their
+ * containing block, each box its line's height and its control's width, at
+ * least the tier's minimum where the line has room, and the line's clip
+ * cuts it at the ellipsis. A line holding a row's one action stays
+ * unpositioned, as the action's box covers the row; a glyph's target there
+ * is the glyph's own height. */
+:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):has([data-cp-stretch]) .cp-info::after {
+  inset-block: 0;
+}
+
+:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):not(:has([data-cp-stretch])) {
+  position: relative;
+
+  & > a:not([data-cp-stretch]),
+  & .cp-info {
+    position: static;
+  }
+
+  & > a:not([data-cp-stretch])::after {
+    position-anchor: auto;
+    inset-block: 0;
+    inset-inline: max(0px, min(anchor(start), anchor(center) - var(--cp-hit-min) / 2))
+      max(0px, min(anchor(end), anchor(center) - var(--cp-hit-min) / 2));
+    inline-size: auto;
+    block-size: auto;
+    translate: none;
+  }
+
+  /* The glyph is drawn in its own box rather than placed in the line's. */
+  & .cp-info::before {
+    position: static;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  & .cp-info::after {
+    position-anchor: auto;
+    inset-block: 0;
+    inset-inline: max(0px, anchor(center) - var(--cp-hit-min) / 2);
   }
 }
 

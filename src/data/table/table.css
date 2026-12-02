@@ -103,15 +103,17 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* One line each, cut with an ellipsis as a list row's are, so a row's
  * height is known before its data and a loading row (skeletonRow) matches
- * it. */
+ * it. Each line takes the column's width, so marks past its last letter
+ * are drawn and the ellipsis comes only where the words run out of room. */
 .cp-title-cell > .cp-cell-stack {
   grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
   padding-block: 0;
 }
 
 .cp-title-cell > .cp-cell-stack > * {
   max-inline-size: 100%;
-  overflow: hidden;
+  overflow-inline: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

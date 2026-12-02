@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 
@@ -415,52 +415,104 @@ async function pixels(el: Element): Promise<Uint8ClampedArray> {
 }
 
 // Lines whose ink passes a Latin cap or baseline: stacked marks, scripts
-// with no cap height, descenders, and a link's underline inside a line.
+// with no cap height, emoji, descenders, and a link's underline inside a
+// line, each whole and cut.
 const INKED = [
   ["a Vietnamese title", "<span>Ấp Bắc Quỳnh Ỗ</span>"],
+  ["a cut Vietnamese title", '<span class="cp-truncate">Ấp Bắc Quỳnh Ỗ</span>'],
+  [
+    "a title of stacked marks",
+    "<span>Z\u0308\u0302\u0303a\u0323\u0324\u0325 l\u030b\u0300\u0301</span>",
+  ],
+  [
+    "a cut title of stacked marks",
+    '<span class="cp-truncate">Z\u0308\u0302\u0303a\u0323\u0324\u0325 l\u030b\u0300\u0301</span>',
+  ],
   ["a Japanese title", "<span>葬送のフリーレン</span>"],
+  ["a cut Japanese title", '<span class="cp-truncate">葬送のフリーレン</span>'],
   ["a Devanagari title", "<span>हिन्दी शीर्षक</span>"],
+  ["an emoji title", '<span class="cp-truncate">\u{1f3ac} Frieren \u2728</span>'],
   ["a Latin title with descenders", "<span>Mushishi gypsy jqy</span>"],
   ["a title holding a link", '<span>Watch <a href="#t">Frieren gyp</a> now</span>'],
   ["a cut title link", '<span class="cp-truncate"><a href="#t">Frieren gyp</a></span>'],
+  [
+    "a cut title holding a far-underlined link",
+    '<span class="cp-truncate">Watch <a href="#t" style="text-underline-offset: 0.7em">Frieren</a></span>',
+  ],
+] as const;
+const MUTED_INK = [
+  ["a muted line", '<small>By <a href="#m">Sonarr</a> gyp</small>'],
+  ["a cut muted line", '<small class="cp-truncate">By <a href="#m">Sonarr</a> gyp</small>'],
+] as const;
+
+// Forced colours are emulated through the Chrome DevTools Protocol, which
+// only Chromium speaks.
+const MODES = [
+  ["as set", () => Promise.resolve()],
+  [
+    "at twice the text size",
+    () => {
+      root.style.fontSize = "200%";
+      onTestFinished(() => {
+        root.style.removeProperty("font-size");
+      });
+    },
+  ],
+  [
+    "in forced colours",
+    async () => {
+      await cdp().send("Emulation.setEmulatedMedia", {
+        features: [{ name: "forced-colors", value: "active" }],
+      });
+      onTestFinished(async () => {
+        await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+      });
+    },
+  ],
 ] as const;
 
 describe.each([
   ["a list row", STACKS[0][1]],
   ["a title cell", STACKS[2][1]],
 ] as const)("in %s", (_stack, stack) => {
-  it.each(
-    INKED.flatMap(([n, title]) => [
-      [`${n} over a muted line`, title + '<small>By <a href="#m">Sonarr</a> gyp</small>'],
-      [`${n} under a muted line`, '<small>By <a href="#m">Sonarr</a> gyp</small>' + title],
-    ]),
-  )("draws all the ink of %s", async (_name, lines) => {
-    // At twice the size, as on a dense screen, an underline's row shows.
-    // WebKit's runner can restart a link's underline fade mid-shot, so two
-    // shots of one row differ there; the test compares ink, not the fade.
-    const host = build(
-      `${STILL.replace(".cp-meta a", ".cp-cell-stack a")}<div style="padding: 2rem; inline-size: 24rem; zoom: 2">${stack(lines)}</div>`,
-    );
-    const row = q(host, ".cp-cell-stack");
-    const drawn = await pixels(row);
-    // The same lines with nothing clipped, neither by a clip nor by a cut
-    // line's overflow, which its padding must keep its ink inside.
-    host.insertAdjacentHTML(
-      "beforeend",
-      "<style>.cp-cell-stack > * { clip-path: none !important; overflow: visible !important; }</style>",
-    );
-    const whole = await pixels(row);
-    let differ = 0;
-    for (let at = 0; at < whole.length; at += 4) {
-      for (let c = 0; c < 3; c += 1) {
-        if (Math.abs((drawn[at + c] ?? 0) - (whole[at + c] ?? 0)) > 24) {
-          differ += 1;
-          break;
+  describe.each(MODES)("%s", (mode, enter) => {
+    it.skipIf(mode === "in forced colours" && server.browser !== "chromium").each(
+      INKED.flatMap(([n, title]) =>
+        MUTED_INK.flatMap(([m, muted]) => [
+          [`${n} over ${m}`, title + muted],
+          [`${n} under ${m}`, muted + title],
+        ]),
+      ),
+    )("draws all the ink of %s", async (_name, lines) => {
+      await enter();
+      // At twice the size, as on a dense screen, an underline's row shows.
+      // WebKit's runner can restart a link's underline fade mid-shot, so two
+      // shots of one row differ there; the test compares ink, not the fade.
+      const host = build(
+        `${STILL.replace(".cp-meta a", ".cp-cell-stack a")}<div data-frame style="padding: 2rem; inline-size: 24rem; zoom: 2">${stack(lines)}</div>`,
+      );
+      // The padded frame round the lines, so ink past a line's box shows.
+      const frame = q(host, "[data-frame]");
+      const drawn = await pixels(frame);
+      // The same lines with nothing clipped, neither by a clip nor by a cut
+      // line's overflow.
+      host.insertAdjacentHTML(
+        "beforeend",
+        "<style>.cp-cell-stack > * { clip-path: none !important; overflow: visible !important; }</style>",
+      );
+      const whole = await pixels(frame);
+      let differ = 0;
+      for (let at = 0; at < whole.length; at += 4) {
+        for (let c = 0; c < 3; c += 1) {
+          if (Math.abs((drawn[at + c] ?? 0) - (whole[at + c] ?? 0)) > 24) {
+            differ += 1;
+            break;
+          }
         }
       }
-    }
-    expect(drawn.length).toBe(whole.length);
-    expect(differ).toBe(0);
+      expect(drawn.length).toBe(whole.length);
+      expect(differ).toBe(0);
+    });
   });
 });
 

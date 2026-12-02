@@ -321,8 +321,9 @@
  * `> *` makes Chromium restyle the whole page on every insertion. The
  * parent test leads, because WebKit checks a compound in order and each
  * count of shown siblings walks them. Each line's padding, taken back by
- * its margin, keeps a cut line's ascenders, descenders and underline
- * inside its clip. A loading bar holds no text to trim. */
+ * its margin, gives its box its line's height before the trim, the band a
+ * cut line holds its press boxes in (text.css). A loading bar holds no
+ * text to trim. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the lines of the stack above */
 :is(
     :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]),
@@ -383,16 +384,6 @@
     z-index: 1;
   }
 
-  /* The second line's padding reaches a space further over the gap, under
-   * the first line's box, so a cut line's overflow clip keeps the marks
-   * stacked over its capitals. */
-  &:where(:nth-child(2 of :not([hidden]))) {
-    --cp-ink-over: calc(var(--cp-trim-over) + var(--cp-space-1));
-
-    margin-block-start: calc(-1 * var(--cp-ink-over));
-    padding-block-start: var(--cp-ink-over);
-  }
-
   /* Chromium hit-tests the first line's text on whole pixels, rounding its
    * end up, which can reach under a pixel into the second line's text, so
    * the second line takes the gap's half on its side and its text's first
@@ -404,38 +395,11 @@
     &::after {
       content: "";
       position: absolute;
-      inset-block-start: calc(var(--cp-ink-over) - var(--cp-space-1) / 2);
+      inset-block-start: calc(var(--cp-trim-over) - var(--cp-space-1) / 2);
       inset-inline: 0;
       z-index: 2;
       block-size: calc(var(--cp-space-1) / 2 + 1px);
     }
-  }
-
-  /* A muted line's link's press box reaches from its line's middle away
-   * from the other line, so it never covers that line's words. A list row
-   * holds it inside the row (below). */
-  /* stylelint-disable-next-line selector-max-pseudo-class -- a first-line muted link's press box, not a row action's */
-  &:where(small:nth-child(1 of :not([hidden]))) > a:not([data-cp-stretch])::after {
-    translate: 0 calc(-0.5lh);
-  }
-
-  /* stylelint-disable-next-line selector-max-pseudo-class -- a second-line muted link's press box, not a row action's */
-  &:where(small:nth-child(2 of :not([hidden]))) > a:not([data-cp-stretch])::after {
-    translate: 0 calc(var(--cp-hit-min) - 0.5lh);
-  }
-
-  /* An info glyph ends at the gap's middle (its box is the line's cap band
-   * and half the gap each side), so its target reaches away from it. In
-   * the second line the first line's box covers the gap's second half, so
-   * the target reaches that much further. A list row holds it inside the
-   * row (below). */
-  & :where(.cp-info)::after {
-    inset-block: calc(min(0px, var(--cp-info-size) - var(--cp-hit-min))) 0;
-  }
-
-  /* stylelint-disable-next-line selector-max-pseudo-class -- an info glyph's target in the second shown line */
-  &:where(:nth-child(2 of :not([hidden]))) :where(.cp-info)::after {
-    inset-block: 0 calc(min(0px, var(--cp-info-size) - var(--cp-hit-min)) - var(--cp-space-1) / 2);
   }
 
   /* A link that is a line takes a press only through a box on its side of
@@ -455,7 +419,7 @@
     }
 
     &:where(:nth-child(2 of :not([hidden])))::after {
-      inset-block: calc(var(--cp-ink-over) - var(--cp-space-1) / 2) 0;
+      inset-block: calc(var(--cp-trim-over) - var(--cp-space-1) / 2) 0;
     }
   }
 
@@ -472,8 +436,8 @@
  * nothing between is positioned, and each box reads where its control sits
  * from its implicit anchor, the control (css-anchor-position-1 section 2).
  * A row is the height of its loaded content, so a finger's target is cut
- * to the room between the gap and the row's edge. A cut line's clip holds
- * its own inside it, as the row would not. */
+ * to the room between the gap and the row's edge. A cut line holds its
+ * own inside it (text.css), as the row would not. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a list row holding a press box of the stack below */
 :where(.cp-list:not([data-layout="grid"]) > li)
   > .cp-list-row:not([data-skeleton]):where(
@@ -585,7 +549,7 @@
 
     &::after {
       position-anchor: auto;
-      inset-block-start: calc(anchor(start) + var(--cp-ink-over) - var(--cp-space-1) / 2);
+      inset-block-start: calc(anchor(start) + var(--cp-trim-over) - var(--cp-space-1) / 2);
       inset-inline: anchor(start) anchor(end);
     }
   }
