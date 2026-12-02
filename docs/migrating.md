@@ -18,12 +18,12 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## A secret shows when its time does not read
 
-### Three words take an absent time
+### Three words for a secret with no time
 
-- **Before and now.** `users.temporaryGive(name, until)`, `users.temporaryDormant(name, provider, origin, until)` and `users.inviteLine(until)` took `until: string`. They now take `until: string | undefined`, and the default words say "It works once." with no time when it is `undefined`.
-- **Why.** When a temporary password, an invite link or a rotated key's answer carries a time that is no RFC 3339 date-time, the write has already issued the secret. The screen now shows the secret once and leaves the time out, where it used to throw and lose it.
-- **Search for.** `users.temporaryGive`, `users.temporaryDormant` and `users.inviteLine` in TypeScript and JavaScript, where an app keeps its own `AccountWords` or overrides these words. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
-- **Left alone.** An override typed with `until: string` fails to compile against `AccountWords`. In JavaScript, an override that prints `until` prints "undefined" in that one sentence when the time does not read. Every answer with a readable time words as before.
+- **Before and now.** `users.temporaryGive(name, until)`, `users.temporaryDormant(name, provider, origin, until)` and `users.inviteLine(until)` still take `until: string`. `defaultAccountWords` has three new words for an answer whose time does not read: `users.temporaryGiveUntimed(name)`, `users.temporaryDormantUntimed(name, provider, origin)` and `users.inviteLineUntimed`, which say "It works once." with no time.
+- **Why.** When a temporary password, an invite link or a rotated key's answer carries a time that is no RFC 3339 date-time, the write has already issued the secret. The screen now shows the secret once and leaves the time out, where it used to throw and lose it. The dated words keep their string, so an override that formats `until` still works.
+- **Search for.** `AccountWords` in TypeScript, where an app keeps a complete translation, which adds the three new words. Search for `users.temporaryGive`, `users.temporaryDormant` and `users.inviteLine` in TypeScript and JavaScript, where an app overrides them, to translate the matching new word too. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` without the three words fails to compile. An app that overrides a dated word and not its new word shows the English default when the time does not read. Every answer with a readable time words as before.
 - **Apps affected.** None known. No app mounts the account screens yet, and `@cplieger/access` checks each time before it answers.
 - **Check.** On Users, choose Issue a temporary password… on a row and press Issue. The dialog shows the password and "It works once, until" a time.
 - **Page templates.** None changed.

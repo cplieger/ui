@@ -366,6 +366,42 @@ describe("mountUsers", () => {
     expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
   });
 
+  it("keeps a dated override's string and words a secret with no time by default", async () => {
+    const legacy = {
+      "users.temporaryGive": (name: string, until: string) =>
+        `${name}: once, until ${until.replace(" ", "\u00a0")}.`,
+      "users.temporaryDormant": (name: string, provider: string, origin: string, until: string) =>
+        `${name}, ${provider}, ${origin}: once, until ${until.replace(" ", "\u00a0")}.`,
+    };
+    for (const dormant of [false, true]) {
+      const fake = people(ME, ALICE_USER).answer(
+        "adminTemporaryPassword",
+        ok({
+          ...TEMPORARY,
+          expires_at: "2099-01-01T18:00:00",
+          dormant,
+          https_origin: "https://tracker.example",
+        }),
+      );
+      const { region } = mount(fake, { words: legacy });
+      await press(await rowOf(region, "alice"), "Issue a temporary password…");
+      await userEvent.click(
+        button(await dialogOf("Issue a temporary password for alice"), "Issue"),
+      );
+      const shown = await dialogOf("Temporary password for alice");
+      expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
+      expect(shown.textContent).toContain(
+        dormant
+          ? "on https://tracker.example. It works once."
+          : "Give alice this temporary password. It works once.",
+      );
+      expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
+      expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+      await userEvent.click(button(shown, "Done"));
+      region.remove();
+    }
+  });
+
   it("adds the HTTPS sentence when the password works only there", async () => {
     const fake = people(ME, ALICE_USER).answer(
       "adminTemporaryPassword",
@@ -653,6 +689,25 @@ describe("mountUsers", () => {
   it("shows an invite link once when its answer has no expires_at", async () => {
     const fake = people(ME).answer("adminInvite", ok({ token: "inv-test-token" }));
     const { region } = mount(fake);
+    await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
+    await userEvent.click(button(await dialogOf("Invite someone"), "Make the link"));
+    const shown = await dialogOf("Invite link");
+    expect(shown.querySelector("code")?.textContent).toBe(
+      `${location.origin}/invite#token=inv-test-token`,
+    );
+    expect(shown.textContent).toContain("Send this link to the person you invite. It works once.");
+    expect(fake.named("adminInvite")).toHaveLength(1);
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+  });
+
+  it("keeps a dated invite override's string and words a link with no time by default", async () => {
+    const fake = people(ME).answer(
+      "adminInvite",
+      ok({ token: "inv-test-token", expires_at: "2099-01-01T18:00:00" }),
+    );
+    const { region } = mount(fake, {
+      words: { "users.inviteLine": (until: string) => `Until ${until.replace(" ", "\u00a0")}.` },
+    });
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
     await userEvent.click(button(await dialogOf("Invite someone"), "Make the link"));
     const shown = await dialogOf("Invite link");

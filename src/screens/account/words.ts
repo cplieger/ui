@@ -533,13 +533,21 @@ export interface AccountWords {
   readonly "users.temporaryBusy": string;
   readonly "users.temporaryShown": (name: string) => string;
   readonly "users.temporaryLabel": string;
-  readonly "users.temporaryGive": (name: string, until: string | undefined) => string;
+  readonly "users.temporaryGive": (name: string, until: string) => string;
+  /** `users.temporaryGive` when the answer's time does not read. */
+  readonly "users.temporaryGiveUntimed": (name: string) => string;
   readonly "users.temporaryHttps": (origin: string) => string;
   readonly "users.temporaryDormant": (
     name: string,
     provider: string,
     origin: string,
-    until: string | undefined,
+    until: string,
+  ) => string;
+  /** `users.temporaryDormant` when the answer's time does not read. */
+  readonly "users.temporaryDormantUntimed": (
+    name: string,
+    provider: string,
+    origin: string,
   ) => string;
   readonly "users.passwordKept": (name: string) => string;
   readonly "users.reset": string;
@@ -582,7 +590,9 @@ export interface AccountWords {
   readonly "users.inviteBusy": string;
   readonly "users.inviteShown": string;
   readonly "users.inviteLabel": string;
-  readonly "users.inviteLine": (until: string | undefined) => string;
+  readonly "users.inviteLine": (until: string) => string;
+  /** `users.inviteLine` when the answer's time does not read. */
+  readonly "users.inviteLineUntimed": string;
   readonly "users.invited": string;
   readonly "users.through": string;
   readonly "users.keyPath": (name: string) => string;
@@ -781,9 +791,6 @@ export interface AccountWords {
 }
 
 const outOfTime = "The passkey request ran out of time. Try again.";
-
-const worksOnce = (until: string | undefined): string =>
-  until === undefined ? "It works once." : `It works once, until ${until}.`;
 
 const ROLE: Readonly<Record<string, string>> = { admin: "an admin", user: "a user" };
 const roleOf = (role: string): string => (Object.hasOwn(ROLE, role) ? (ROLE[role] ?? role) : role);
@@ -1468,11 +1475,14 @@ export const defaultAccountWords: AccountWords = {
   "users.temporaryShown": (name) => `Temporary password for ${name}`,
   "users.temporaryLabel": "Temporary password",
   "users.temporaryGive": (name, until) =>
-    `Give ${name} this temporary password. ${worksOnce(until)}`,
+    `Give ${name} this temporary password. It works once, until ${until}.`,
+  "users.temporaryGiveUntimed": (name) => `Give ${name} this temporary password. It works once.`,
   "users.temporaryHttps": (origin) =>
     `Enter it on ${origin}. It does not work on the plain address.`,
   "users.temporaryDormant": (name, provider, origin, until) =>
-    `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. ${worksOnce(until)}`,
+    `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. It works once, until ${until}.`,
+  "users.temporaryDormantUntimed": (name, provider, origin) =>
+    `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. It works once.`,
   "users.passwordKept": (name) =>
     `${name}'s current password stays and comes back if single sign-on is relaxed; set a new one if it may be known.`,
   "users.reset": "Reset second factor…",
@@ -1523,7 +1533,9 @@ export const defaultAccountWords: AccountWords = {
   "users.inviteBusy": "Making…",
   "users.inviteShown": "Invite link",
   "users.inviteLabel": "Invite link",
-  "users.inviteLine": (until) => `Send this link to the person you invite. ${worksOnce(until)}`,
+  "users.inviteLine": (until) =>
+    `Send this link to the person you invite. It works once, until ${until}.`,
+  "users.inviteLineUntimed": "Send this link to the person you invite. It works once.",
   "users.invited": "The invite link is made.",
   "users.through": "Through key",
   "users.keyPath": (name) => `Keys that last acted on ${name}`,

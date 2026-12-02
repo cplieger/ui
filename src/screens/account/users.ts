@@ -1102,8 +1102,12 @@ export function mountUsers<C extends UsersClient>(
     const until = clockIf(t.expires_at);
     const origin = httpsOriginOf(t.https_origin) ?? location.origin;
     const line = t.dormant
-      ? w["users.temporaryDormant"](u.username, provider, origin, until)
-      : w["users.temporaryGive"](u.username, until);
+      ? until === undefined
+        ? w["users.temporaryDormantUntimed"](u.username, provider, origin)
+        : w["users.temporaryDormant"](u.username, provider, origin, until)
+      : until === undefined
+        ? w["users.temporaryGiveUntimed"](u.username)
+        : w["users.temporaryGive"](u.username, until);
     const more = [
       ...(!t.dormant && t.https_only ? [w["users.temporaryHttps"](origin)] : []),
       ...(t.dormant && t.password_kept ? [w["users.passwordKept"](u.username)] : []),
@@ -1261,10 +1265,12 @@ export function mountUsers<C extends UsersClient>(
           }
           const link = new URL(options.invitePath ?? "/invite", location.href);
           link.hash = `token=${encodeURIComponent(a.result.data.token)}`;
+          const until = clockIf(a.result.data.expires_at);
           await showSecret(
             {
               title: w["users.inviteShown"],
-              line: w["users.inviteLine"](clockIf(a.result.data.expires_at)),
+              line:
+                until === undefined ? w["users.inviteLineUntimed"] : w["users.inviteLine"](until),
               label: w["users.inviteLabel"],
               secret: link.href,
             },
