@@ -97,21 +97,33 @@ export function readInstant(text: unknown): number | undefined {
   }
 }
 
+const YEAR_ONE = daysFromCivil(1, 1, 1) * DAY;
+// HTML's valid time-zone offset string stops at 23:59.
+const MAX_OFFSET_MINUTES = 23 * 60 + 59;
+const two = (n: number): string => String(n).padStart(2, "0");
+
 /** The wire instant `text` as an HTML global date and time string: the
- *  UTC form, or, when its UTC year is outside 1 to 9999, `text` with its own
- *  offset and three fraction digits; `undefined` when HTML has no spelling
- *  for it. Throws as `parseInstant` does. */
+ *  UTC form; when its UTC year is outside 1 to 9999, `text` with its own
+ *  offset and three fraction digits if that year is 1 or later, else the
+ *  smallest offset that reaches year 1; `undefined` when HTML has no
+ *  spelling for it. Throws as `parseInstant` does. */
 export function htmlInstant(text: string): string | undefined {
-  const at = new Date(parseInstant(text));
+  const ms = parseInstant(text);
+  const at = new Date(ms);
   const year = at.getUTCFullYear();
   if (year >= 1 && year <= 9999) {
     return at.toISOString();
   }
   const [, y = "", mo, d, h, mi, s, fraction = "", sign, oh, om] = DATE_TIME.exec(text) ?? [];
-  if (sign === undefined || Number(y) < 1) {
+  if (sign !== undefined && Number(y) >= 1) {
+    return `${y}-${mo ?? ""}-${d ?? ""}T${h ?? ""}:${mi ?? ""}:${s ?? ""}.${fraction.padEnd(3, "0").slice(0, 3)}${sign}${oh ?? ""}:${om ?? ""}`;
+  }
+  const minutes = Math.ceil((YEAR_ONE - ms) / MINUTE);
+  if (minutes > MAX_OFFSET_MINUTES) {
     return undefined;
   }
-  return `${y}-${mo ?? ""}-${d ?? ""}T${h ?? ""}:${mi ?? ""}:${s ?? ""}.${fraction.padEnd(3, "0").slice(0, 3)}${sign}${oh ?? ""}:${om ?? ""}`;
+  const local = new Date(ms + minutes * MINUTE).toISOString().slice(0, -1);
+  return `${local}+${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 }
 
 /** The `Date` of a wire instant; throws as `parseInstant` does. */
