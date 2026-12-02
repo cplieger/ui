@@ -168,8 +168,11 @@ describe("markKept", () => {
     expect(hostHidden.hidden).toBe(true);
   });
 
-  it("mutes a table row with no stack, adding no line, and gives it back with null", () => {
+  it("puts the time and the reason under a stackless table row's title, and gives the row back with null", () => {
     const row = document.createElement("tr");
+    const select = document.createElement("td");
+    select.dataset["col"] = "select";
+    select.innerHTML = '<label><input type="checkbox" aria-label="Select Frieren"></label>';
     const first = document.createElement("td");
     const name = document.createElement("a");
     name.href = "#t";
@@ -177,27 +180,104 @@ describe("markKept", () => {
     first.append(name, " 2023");
     const second = document.createElement("td");
     second.textContent = "1080p";
-    row.append(first, second);
+    row.append(select, first, second);
     const table = document.createElement("table");
     table.className = "cp-table";
     table.createTBody().append(row);
     document.body.append(table);
-    const before = [...first.childNodes];
+    const markup = row.innerHTML;
     markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
     expect(row.hasAttribute("data-kept")).toBe(true);
     expect(getComputedStyle(second).color).toBe(muted());
-    expect(row.querySelector(".cp-kept")).toBeNull();
-    expect([...first.childNodes]).toHaveLength(before.length);
-    expect(before.every((n, i) => first.childNodes[i] === n)).toBe(true);
+    expect(select.querySelector(".cp-kept")).toBeNull();
+    const stack = first.querySelector(":scope > div.cp-cell-stack") as HTMLElement;
+    expect(stack.children).toHaveLength(2);
+    expect(stack.firstElementChild?.textContent).toBe("Frieren 2023");
+    expect(stack.lastElementChild?.matches("small.cp-kept")).toBe(true);
+    expect(stack.lastElementChild?.textContent).toBe("Kept from 03:00: Sonarr walk partial");
+    markKept(row, { from: today(4, 30), reason: "Radarr is not answering" }, { locale: "en-GB" });
+    expect(row.querySelectorAll(".cp-kept")).toHaveLength(1);
+    expect(row.querySelector(".cp-kept")?.textContent).toBe(
+      "Kept from 04:30: Radarr is not answering",
+    );
     markKept(row, null);
     expect(row.hasAttribute("data-kept")).toBe(false);
+    expect(row.innerHTML).toBe(markup);
     expect(getComputedStyle(second).color).not.toBe(muted());
   });
 
-  it("mutes a list row with no stack, adding no line", () => {
+  it("puts a table row's line in its first cell itself when that cell holds one element", () => {
+    const { row, link } = libraryRow();
+    const cell = row.cells[0] as HTMLTableCellElement;
+    cell.replaceChildren(link);
+    markKept(row, { from: today(3, 0), reason: "Partial" });
+    const stack = cell.querySelector(":scope > .cp-cell-stack") as HTMLElement;
+    expect(stack.firstElementChild).toBe(link);
+    expect(stack.lastElementChild?.matches(".cp-kept")).toBe(true);
+    markKept(row, null);
+    expect([...cell.childNodes]).toEqual([link]);
+  });
+
+  it("only mutes a table row whose cells are all controls", () => {
+    const row = document.createElement("tr");
+    row.innerHTML =
+      '<td data-col="select"><label><input type="checkbox" aria-label="Select"></label></td>';
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    table.createTBody().append(row);
+    document.body.append(table);
+    const markup = row.innerHTML;
+    markKept(row, { from: today(3, 0), reason: "Partial" });
+    expect(row.hasAttribute("data-kept")).toBe(true);
+    expect(row.innerHTML).toBe(markup);
+  });
+
+  it.each(["div", "a", "button"] as const)(
+    "puts the time and the reason under a stackless %s list row's title, its lead and end in place, one height with its loading row, and back with null",
+    (tag) => {
+      const row = document.createElement(tag);
+      row.className = "cp-list-row";
+      if (row instanceof HTMLAnchorElement) {
+        row.href = "#f";
+      }
+      row.innerHTML =
+        '\n  <span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span>\n  Frieren <code>S01</code>\n  <span data-part="end"><time>03:00</time></span>\n';
+      const li = document.createElement("li");
+      li.append(row);
+      const ul = document.createElement("ul");
+      ul.className = "cp-list";
+      ul.append(li);
+      document.body.append(ul);
+      const markup = row.innerHTML;
+      markKept(li, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
+      expect(row.hasAttribute("data-kept")).toBe(true);
+      expect(getComputedStyle(row).color).toBe(muted());
+      const kids = [...row.children];
+      expect(kids.map((k) => k.className || k.getAttribute("data-part"))).toEqual([
+        "cp-icon",
+        "cp-cell-stack",
+        "end",
+      ]);
+      const stack = kids[1] as HTMLElement;
+      expect(stack.tagName).toBe("SPAN");
+      expect(stack.firstElementChild?.textContent?.trim()).toBe("Frieren S01");
+      expect(stack.lastElementChild?.textContent).toBe("Kept from 03:00: Sonarr walk partial");
+      const bones = skeletonListRow(ul, li);
+      ul.append(bones);
+      // The rows, since the second item draws the line between them.
+      expect((bones.firstElementChild as Element).getBoundingClientRect().height).toBe(
+        row.getBoundingClientRect().height,
+      );
+      bones.remove();
+      markKept(li, null);
+      expect(row.innerHTML).toBe(markup);
+    },
+  );
+
+  it("only mutes a list row that shows no title", () => {
     const row = document.createElement("div");
     row.className = "cp-list-row";
-    row.textContent = "Frieren";
+    row.innerHTML = '<span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span>';
     const li = document.createElement("li");
     li.append(row);
     const ul = document.createElement("ul");
@@ -206,8 +286,33 @@ describe("markKept", () => {
     document.body.append(ul);
     markKept(li, { from: today(3, 0), reason: "Sonarr walk partial" });
     expect(row.hasAttribute("data-kept")).toBe(true);
-    expect(getComputedStyle(row).color).toBe(muted());
-    expect(row.childNodes).toHaveLength(1);
+    expect(row.children).toHaveLength(1);
+  });
+
+  it("shows a title cell's cut kept line whole in its tip, from the keys and a tap, rewritten on a second mark", () => {
+    const { row } = libraryRow();
+    const stack = row.querySelector(".cp-cell-stack") as HTMLElement;
+    const cell = document.createElement("div");
+    cell.className = "cp-title-cell";
+    stack.replaceWith(cell);
+    cell.append(stack);
+    markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
+    const line = row.querySelector(".cp-kept") as HTMLElement;
+    expect(line.dataset["cpTip"]).toBe("Kept from 03:00: Sonarr walk partial");
+    expect(line.tabIndex).toBe(0);
+    expect(line.hasAttribute("data-cp-tip-toggle")).toBe(true);
+    markKept(row, { from: today(4, 30), reason: "Radarr is not answering" }, { locale: "en-GB" });
+    expect(line.dataset["cpTip"]).toBe("Kept from 04:30: Radarr is not answering");
+    markKept(row, null);
+    expect(row.querySelector(".cp-kept")).toBeNull();
+  });
+
+  it("gives a list row's kept line, which wraps, no tip", () => {
+    const ul = list();
+    markKept(ul.firstElementChild as Element, { from: today(3, 0), reason: "Partial" });
+    const line = ul.querySelector(".cp-kept") as HTMLElement;
+    expect(line.hasAttribute("data-cp-tip")).toBe(false);
+    expect(line.hasAttribute("tabindex")).toBe(false);
   });
 
   it("puts a table title's meta line aside for the kept line, and back with null", () => {

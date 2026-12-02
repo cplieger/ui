@@ -111,6 +111,9 @@ const defaultKept = (time: string, reason: string): string => `Kept from ${time}
 interface Marked {
   readonly line: HTMLElement;
   readonly hid: readonly HTMLElement[];
+  /** The stack markKept made round a row's title, and the span it wrapped
+   *  the title's nodes in, if it did, to unwrap with null. */
+  readonly made: { readonly stack: HTMLElement; readonly title: HTMLElement | null } | null;
 }
 
 const marked = new WeakMap<Element, Marked>();
@@ -123,13 +126,83 @@ function clock(at: number, locale: string | undefined): string {
   ).format(at);
 }
 
+/** A list row's children that are slots of their own, never its title. */
+const SLOTS =
+  ".cp-icon, [data-part], .cp-avatar, .cp-cover, .cp-swatch, .cp-dot, input, progress, .cp-track, .cp-track-compact, details, .cp-button, button, [popover], .cp-menu";
+
+/** A table's control columns, which never hold a row's title. */
+const CONTROL_COLS = '[data-col="select"], [data-col="expand"], [data-col="actions"]';
+
+const shows = (n: Node): boolean =>
+  n instanceof Text ? n.data.trim() !== "" : n instanceof Element && !n.matches(SLOTS);
+
+/** The nodes of `row`'s title when it has no stack: a table row's first
+ *  cell that is not a control column, whole, or a list row's first run of
+ *  text and elements that are none of its slots. */
+function titleOf(row: Element): { readonly nodes: readonly ChildNode[]; readonly block: boolean } {
+  if (row instanceof HTMLTableRowElement) {
+    const cell = row.querySelector(`:scope > :is(td, th):not(${CONTROL_COLS})`);
+    return { nodes: cell === null ? [] : [...cell.childNodes], block: true };
+  }
+  const kids = [...row.childNodes];
+  const start = kids.findIndex(shows);
+  if (start === -1) {
+    return { nodes: [], block: false };
+  }
+  const end = kids.findIndex((n, i) => i > start && n instanceof Element && n.matches(SLOTS));
+  const run = kids.slice(start, end === -1 ? undefined : end);
+  return { nodes: run.slice(0, run.findLastIndex(shows) + 1), block: false };
+}
+
+/**
+ * Wraps `row`'s title in a stack, so the kept line goes under it as its
+ * second line, or returns null when the row shows no title. One element is
+ * the title itself; anything else is wrapped in a `<span>`.
+ */
+function makeStack(row: Element): Marked["made"] {
+  const { nodes, block } = titleOf(row);
+  const first = nodes[0];
+  if (first === undefined || !nodes.some(shows)) {
+    return null;
+  }
+  const stack = document.createElement(block ? "div" : "span");
+  stack.className = "cp-cell-stack";
+  first.before(stack);
+  const shown = nodes.filter(
+    (n) => n instanceof Element || (n instanceof Text && n.data.trim() !== ""),
+  );
+  if (shown.length === 1 && shown[0] instanceof Element) {
+    stack.append(...nodes);
+    return { stack, title: null };
+  }
+  const title = document.createElement("span");
+  title.append(...nodes);
+  stack.append(title);
+  return { stack, title };
+}
+
+/** Gives a line a title cell cuts its full words in a tip, which the keys
+ *  and a tap reach outside a whole-row link or button. */
+function tip(line: HTMLElement, text: string): void {
+  if (line.closest(".cp-title-cell") === null) {
+    return;
+  }
+  line.dataset["cpTip"] = text;
+  if (line.closest("a.cp-list-row, button.cp-list-row") === null) {
+    line.tabIndex = 0;
+    line.setAttribute("data-cp-tip-toggle", "");
+  }
+}
+
 /**
  * Marks `row`, an item, a `.cp-list-row` or a `tr`, kept since `kept.from`
  * beside `kept.reason`, in muted ink: the `small` and `.cp-meta` lines of
  * its first `.cp-cell-stack` give way to a `small.cp-kept` line, whose clock
- * the stylesheet draws. A row with no stack is only muted. The time is the
- * time of day when it is today's, else the date and time. Null marks it
- * fresh again. Throws a TypeError for an invalid date.
+ * the stylesheet draws. A row with no stack takes one round its title, a
+ * table row's first cell that is not a control column, so the line goes
+ * under it. A line a title cell cuts shows its words in a tip. The time is
+ * the time of day when it is today's, else the date and time. Null marks
+ * it fresh again. Throws a TypeError for an invalid date.
  */
 export function markKept(row: Element, kept: Kept | null, options: KeptOptions = {}): void {
   const target = rowOf(row);
@@ -140,6 +213,10 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
       prior.line.remove();
       for (const el of prior.hid) {
         el.hidden = false;
+      }
+      if (prior.made !== null) {
+        const { stack, title } = prior.made;
+        stack.replaceWith(...(title ?? stack).childNodes);
       }
       marked.delete(target);
     }
@@ -153,10 +230,15 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
   target.setAttribute("data-kept", "");
   if (prior !== undefined) {
     prior.line.textContent = text;
+    if (prior.line.dataset["cpTip"] !== undefined) {
+      prior.line.dataset["cpTip"] = text;
+    }
     return;
   }
-  const stack = target.querySelector(".cp-cell-stack");
-  if (stack === null) {
+  const found = target.querySelector<HTMLElement>(".cp-cell-stack");
+  const made = found === null ? makeStack(target) : null;
+  const stack = found ?? made?.stack;
+  if (stack === undefined) {
     return;
   }
   const line = document.createElement("small");
@@ -170,7 +252,8 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
     hid.push(el);
   }
   stack.append(line);
-  marked.set(target, { line, hid });
+  tip(line, text);
+  marked.set(target, { line, hid, made });
 }
 
 /** The lead's attributes that set its size or shape. */

@@ -867,9 +867,9 @@ describe("skeletonRow", () => {
     },
   );
 
-  // A kept row with no stack has no line to give the kept line, so it is
-  // only muted: a select or expand first cell keeps its label's box and
-  // the row its height, as its loading row does.
+  // A kept row with no stack takes one round its first cell that is not a
+  // control column, the kept line under its title: a select or expand
+  // cell keeps its control's box, and the row its loading row's height.
   const STACKLESS = [
     ["text", "<th>Title</th>", "<td>Mushishi</td>"],
     [
@@ -895,7 +895,7 @@ describe("skeletonRow", () => {
       ),
     ),
   )(
-    "keeps a kept row whose first cells hold %s and no stack one height, its parts in place, loading and loaded at %ipx under a %s pointer",
+    "puts a stackless kept row's line under the title after %s, its parts in place, one height loading and loaded at %ipx under a %s pointer",
     async (_name, width, tier, head, cells) => {
       await page.viewport(width, 900);
       document.documentElement.dataset["pointer"] = tier;
@@ -906,22 +906,37 @@ describe("skeletonRow", () => {
       const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
       const first = kept.cells[0] as HTMLTableCellElement;
       const part = first.firstElementChild ?? first;
-      const rest = { row: heights(t), part: part.getBoundingClientRect().toJSON() as unknown };
+      const box = part.getBoundingClientRect().toJSON() as unknown;
       const markup = kept.innerHTML;
       markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
       expect(kept.hasAttribute("data-kept")).toBe(true);
-      expect(kept.querySelector(".cp-kept")).toBeNull();
-      expect(kept.innerHTML).toBe(markup);
+      const title = [...kept.cells].find((c) => !c.hasAttribute("data-col")) as Element;
+      const line = title.querySelector(":scope > .cp-cell-stack > small.cp-kept") as HTMLElement;
+      expect(line.textContent).toMatch(/: Sonarr walk partial$/);
+      expect(line.checkVisibility()).toBe(true);
+      expect(line.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        (line.previousElementSibling as Element).getBoundingClientRect().bottom,
+      );
       const ink = document.createElement("span");
       ink.style.color = "var(--cp-ink-muted)";
       t.after(ink);
       expect(getComputedStyle(kept.cells[kept.cells.length - 1] as Element).color).toBe(
         getComputedStyle(ink).color,
       );
-      expect([heights(t), part.getBoundingClientRect().toJSON()]).toEqual([rest.row, rest.part]);
-      const bones = skeletonRow(t, kept.cloneNode(true) as HTMLTableRowElement);
+      if (first.hasAttribute("data-col")) {
+        const { left, width, height } = box as DOMRect;
+        expect(part.getBoundingClientRect().toJSON()).toMatchObject({ left, width, height });
+      }
+      // The kept line wraps in a phone's width, which the row laid out
+      // gives its skeleton.
+      const loaded = heights(t);
+      const bones = skeletonRow(t, kept);
+      expect(bones.querySelectorAll(".cp-cell-stack > .cp-skeleton")).toHaveLength(2);
       t.tBodies[0]?.replaceChildren(bones);
-      expect(heights(t)).toEqual(rest.row);
+      expect(heights(t)).toEqual(loaded);
+      t.tBodies[0]?.replaceChildren(kept);
+      markKept(kept, null);
+      expect(kept.innerHTML).toBe(markup);
     },
   );
 
