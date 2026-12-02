@@ -5967,12 +5967,19 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 
   /* A row's worded action keeps only its icon; its aria-label names it,
-   * and it presses by its fill as an icon-only button does. */
-  :where(.cp-table [data-col="actions"]) .cp-button[aria-label]:has(> .cp-icon) {
+   * and it presses by its fill as an icon-only button does. An icon that
+   * is a part (busy, done, on), shown only in its state, or a hidden one is
+   * no icon to keep: without its words that button would be blank. */
+  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- the column, the name, a part and a hidden icon are each an attribute */
+  :where(.cp-table [data-col="actions"])
+    .cp-button[aria-label]:has(> .cp-icon:where(:not([data-part], [hidden]))) {
     --cp-press-scale: 1;
   }
 
-  :where(.cp-table [data-col="actions"]) .cp-button[aria-label]:has(> .cp-icon) > .cp-roll {
+  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- as above */
+  :where(.cp-table [data-col="actions"])
+    .cp-button[aria-label]:has(> .cp-icon:where(:not([data-part], [hidden])))
+    > .cp-roll {
     display: none;
   }
 }

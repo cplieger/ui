@@ -975,6 +975,43 @@ describe("skeletonRow", () => {
     expect(getComputedStyle(grab.querySelector(".cp-roll") as Element).display).not.toBe("none");
   });
 
+  // An action whose icons are all parts its state shows, or hidden, keeps
+  // its words narrow: without them it would be a blank button.
+  it.each([
+    [
+      "a confirming button with only a busy spinner",
+      'data-cp-confirm="glide"',
+      '<span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span>',
+    ],
+    [
+      "a button with a busy and a done part",
+      "",
+      '<span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span>',
+    ],
+    [
+      "a button whose icon is hidden",
+      "",
+      '<span class="cp-icon" data-cp-icon="download" aria-hidden="true" hidden></span>',
+    ],
+  ])("keeps the words of %s in a narrow row, and its press", async (_, attrs, icons) => {
+    await page.viewport(390, 900);
+    const t = table("", ROWS);
+    const cell = t.tBodies[0]?.rows[0]?.querySelector(
+      '[data-col="actions"] .cp-toolbar',
+    ) as HTMLElement;
+    cell.insertAdjacentHTML(
+      "afterbegin",
+      `<button class="cp-button" data-size="sm" type="button" aria-label="Retry Delicious in Dungeon" ${attrs}>${icons}<span class="cp-roll">Retry</span></button>`,
+    );
+    const retry = cell.firstElementChild as HTMLElement;
+    const grab = retry.nextElementSibling as HTMLElement;
+    const scale = (b: Element) => getComputedStyle(b).getPropertyValue("--cp-press-scale").trim();
+    expect(getComputedStyle(retry.querySelector(".cp-roll") as Element).display).not.toBe("none");
+    expect(retry.getBoundingClientRect().width).toBeGreaterThan(grab.getBoundingClientRect().width);
+    expect(scale(retry)).toBe(scale(document.documentElement));
+    expect(scale(grab)).toBe("1");
+  });
+
   it("takes each cell's head attributes and the loaded cells' shapes", () => {
     const bones = skeletonRow(table("", ROWS));
     expect([...bones.cells].map((c) => [c.dataset["col"], c.dataset["priority"]])).toEqual([
