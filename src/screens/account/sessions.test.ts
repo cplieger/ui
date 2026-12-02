@@ -74,6 +74,25 @@ describe("mountSecurity: sessions", () => {
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
   });
 
+  it("keeps the offset of a last activity whose UTC year HTML cannot spell", async () => {
+    const fake = new Fake().answer(
+      "sessions",
+      ok([
+        { ...LAN, last_activity: "0001-01-01T00:00:00+01:00" },
+        { ...PHONE_SESSION, last_activity: "0000-06-01T00:00:00Z" },
+        { ...HERE, last_activity: "9999-12-31T23:00:00-05:00" },
+      ]),
+    );
+    const { region } = mount(fake, { parts: ["sessions"] });
+    const rows = await sessionRows(region);
+    expect(rows.map((r) => r.cells[2]?.querySelector("time")?.dateTime)).toEqual([
+      "9999-12-31T23:00:00.000-05:00",
+      "0001-01-01T00:00:00.000+01:00",
+      undefined,
+    ]);
+    expect(rows[2]?.cells[2]?.textContent).not.toBe("");
+  });
+
   it("offers no Rename without its route", async () => {
     const { region } = mount(three(), { parts: ["sessions"] });
     const rows = await sessionRows(region);

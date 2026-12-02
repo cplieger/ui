@@ -7,7 +7,7 @@
 
 import type { IconName } from "../../foundations/icons/icons.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
-import { instantDate, readInstant } from "./instant.js";
+import { htmlInstant, instantDate, readInstant } from "./instant.js";
 
 let seq = 0;
 
@@ -349,13 +349,17 @@ export function accountForm(className?: string): HTMLFormElement {
 /** A date or a time is one unit, so a narrow column never splits it. */
 const unbroken = (text: string): string => text.replace(/\s/g, "\u00a0");
 
-/** A `<time>` of the wire instant `iso`, worded by `format`. Its
- *  `datetime` is the UTC form, since HTML takes at most three fraction
- *  digits. */
-export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeElement {
-  const at = instantDate(iso);
-  const t = el("time", undefined, unbroken(at.toLocaleString(undefined, format)));
-  t.dateTime = at.toISOString();
+/** A `<time>` of the wire instant `iso`, worded by `format`, its
+ *  `datetime` spelled by `htmlInstant`; plain text when HTML has no
+ *  spelling for it. */
+export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeElement | Text {
+  const words = unbroken(instantDate(iso).toLocaleString(undefined, format));
+  const spelled = htmlInstant(iso);
+  if (spelled === undefined) {
+    return document.createTextNode(words);
+  }
+  const t = el("time", undefined, words);
+  t.dateTime = spelled;
   return t;
 }
 

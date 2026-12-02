@@ -93,6 +93,23 @@ export function readInstant(text: string): number | undefined {
   }
 }
 
+/** The wire instant `text` as an HTML global date and time string: the
+ *  UTC form, or, when its UTC year is outside 1 to 9999, `text` with its own
+ *  offset and three fraction digits; `undefined` when HTML has no spelling
+ *  for it. Throws as `parseInstant` does. */
+export function htmlInstant(text: string): string | undefined {
+  const at = new Date(parseInstant(text));
+  const year = at.getUTCFullYear();
+  if (year >= 1 && year <= 9999) {
+    return at.toISOString();
+  }
+  const [, y = "", mo, d, h, mi, s, fraction = "", sign, oh, om] = DATE_TIME.exec(text) ?? [];
+  if (sign === undefined || Number(y) < 1) {
+    return undefined;
+  }
+  return `${y}-${mo ?? ""}-${d ?? ""}T${h ?? ""}:${mi ?? ""}:${s ?? ""}.${fraction.padEnd(3, "0").slice(0, 3)}${sign}${oh ?? ""}:${om ?? ""}`;
+}
+
 /** The `Date` of a wire instant; throws as `parseInstant` does. */
 export const instantDate = (text: string): Date => new Date(parseInstant(text));
 
