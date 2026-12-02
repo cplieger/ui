@@ -72,8 +72,12 @@
 .cp-cell-stack > small > a {
   position: relative;
 
-  /* A row's one action covers the row with its own ::after. */
-  &:not([data-cp-stretch])::after {
+  /* A row's one action covers the row with its own ::after. After an
+   * info glyph the box is the link's ::before, so the empty piece WebKit
+   * draws of the link where the box would sit falls between the two, not
+   * past the glyph (see the split below). */
+  &:not([data-cp-stretch])::after,
+  &:not([data-cp-stretch]):where(.cp-info + a:not([data-cut]))::before {
     content: "";
     position: absolute;
     inset-block-end: 0;
@@ -83,8 +87,159 @@
     translate: 0 calc(var(--cp-hit-min) / 2 - 0.5lh);
   }
 
-  &:not([data-cp-stretch], :only-of-type)::after {
+  &:not([data-cp-stretch]):where(.cp-info + a:not([data-cut]))::after,
+  &:not([data-cp-stretch], :only-of-type)::after,
+  /* stylelint-disable-next-line selector-max-pseudo-class -- the box of a link beside another, on either pseudo-element */
+  &:not([data-cp-stretch], :only-of-type):where(.cp-info + a:not([data-cut]))::before {
     content: none;
+  }
+}
+
+/* The inline insets of a link's or an info glyph's press box in a line
+ * that places it from its control's anchor: the tier's minimum, centred
+ * and at least the control, moved inward rather than cut where it would
+ * pass --cp-press-edge. One value serves both sides, as anchor(inside) and
+ * anchor(outside) read from the inset's own side. */
+:where(.cp-cell-stack, .cp-truncate) :where(a, .cp-info) {
+  --cp-press-from: var(--cp-press-edge, calc(-1px * infinity));
+  --cp-press-to: calc(100% - var(--cp-press-from));
+  --cp-press-solo: max(
+    var(--cp-press-from),
+    min(
+      anchor(inside),
+      anchor(center) - var(--cp-hit-min) / 2,
+      min(var(--cp-press-to), max(anchor(outside), anchor(center) + var(--cp-hit-min) / 2)) -
+        var(--cp-hit-min)
+    )
+  );
+  --cp-press-x: var(--cp-press-solo);
+}
+
+/* Beside the other kind in its line, the two boxes meet at one boundary
+ * between the controls, on whichever side bidi draws the neighbour: their
+ * gap's middle, moved so each keeps the minimum where the bounds allow.
+ * Toward the neighbour the box ends there; away from it, it starts at its
+ * own place or the boundary less the minimum, whichever is nearer. A
+ * difference times 1000 keeps the case that applies and drops the other.
+ * Bidi can split a link round its neighbour, as it can split its words:
+ * a box whose neighbour's box spans its middle keeps to its control. */
+:where(.cp-cell-stack, .cp-truncate) :where(a, .cp-info) {
+  --cp-press-apart: max(
+    0px,
+    (
+        0px -
+          min(
+            anchor(center) - anchor(var(--cp-beside) inside),
+            anchor(var(--cp-beside) outside) - anchor(center)
+          )
+      ) *
+      1000
+  );
+  --cp-press-beside-any: max(
+    max(
+        var(--cp-press-from),
+        min(
+          var(--cp-press-solo),
+          clamp(
+              anchor(outside),
+              clamp(
+                var(--cp-press-from) + var(--cp-hit-min),
+                (anchor(outside) + anchor(var(--cp-beside) inside)) / 2,
+                var(--cp-press-to) - var(--cp-hit-min)
+              ),
+              anchor(var(--cp-beside) inside)
+            ) -
+            var(--cp-hit-min)
+        )
+      ) -
+      max(0px, (anchor(center) - anchor(var(--cp-beside) center)) * 1000),
+    max(
+        var(--cp-press-solo),
+        clamp(
+          anchor(var(--cp-beside) outside),
+          clamp(
+            var(--cp-press-from) + var(--cp-hit-min),
+            (anchor(var(--cp-beside) outside) + anchor(inside)) / 2,
+            var(--cp-press-to) - var(--cp-hit-min)
+          ),
+          anchor(inside)
+        )
+      ) -
+      max(0px, (anchor(var(--cp-beside) center) - anchor(center)) * 1000)
+  );
+  --cp-press-beside: clamp(
+    anchor(inside) - var(--cp-press-apart),
+    var(--cp-press-beside-any),
+    anchor(inside) + var(--cp-press-apart)
+  );
+}
+
+/* A link and an info glyph side by side in a line split the room between
+ * them. */
+:where(.cp-cell-stack > *, .cp-truncate) {
+  anchor-scope: --cp-beside-link, --cp-beside-info;
+
+  & > :is(a:has(+ .cp-info), .cp-info + a) {
+    --cp-beside: --cp-beside-info;
+    --cp-press-x: var(--cp-press-beside);
+
+    anchor-name: --cp-beside-link;
+  }
+
+  /* The glyph's box is over the link's, where WebKit's spans it. */
+  & > :is(a + .cp-info, .cp-info:has(+ a)) {
+    --cp-beside: --cp-beside-link;
+    --cp-press-x: var(--cp-press-beside);
+
+    anchor-name: --cp-beside-info;
+
+    &::after {
+      z-index: 3;
+    }
+  }
+}
+
+/* A cell's line holding the two is their boxes' containing block, so each
+ * can read where the other is. */
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a stack line holding a link beside a glyph, outside a list row and a cut line, which place their boxes */
+.cp-cell-stack
+  > :where(:has(> a:not([data-cp-stretch]) + .cp-info, > .cp-info + a:not([data-cp-stretch]))):not(
+    .cp-truncate,
+    .cp-title-cell > * > *,
+    :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]) > * > *
+  ) {
+  position: relative;
+
+  & > a,
+  & > .cp-info {
+    position: static;
+
+    &::after,
+    &:where(.cp-info + a:not([data-cut]))::before {
+      position-anchor: auto;
+      inset-inline: var(--cp-press-x);
+      inline-size: auto;
+      block-size: var(--cp-hit-min);
+      translate: none;
+    }
+  }
+
+  & > a::after,
+  & > a:where(.cp-info + a:not([data-cut]))::before {
+    inset-block: calc(anchor(end) - 0.5lh - var(--cp-hit-min) / 2) auto;
+  }
+
+  & > .cp-info {
+    &::before {
+      position: static;
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+    }
+
+    &::after {
+      inset-block: calc(anchor(center) - var(--cp-hit-min) / 2) auto;
+    }
   }
 }
 
@@ -101,6 +256,8 @@
 }
 
 :is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):not(:has([data-cp-stretch])) {
+  --cp-press-edge: 0px;
+
   position: relative;
 
   & > a:not([data-cp-stretch]),
@@ -108,11 +265,11 @@
     position: static;
   }
 
-  & > a:not([data-cp-stretch])::after {
+  & > a:not([data-cp-stretch])::after,
+  & > a:not([data-cp-stretch]):where(.cp-info + a:not([data-cut]))::before {
     position-anchor: auto;
     inset-block: 0;
-    inset-inline: max(0px, min(anchor(start), anchor(center) - var(--cp-hit-min) / 2))
-      max(0px, min(anchor(end), anchor(center) - var(--cp-hit-min) / 2));
+    inset-inline: var(--cp-press-x);
     inline-size: auto;
     block-size: auto;
     translate: none;
@@ -129,7 +286,7 @@
   & .cp-info::after {
     position-anchor: auto;
     inset-block: 0;
-    inset-inline: max(0px, anchor(center) - var(--cp-hit-min) / 2);
+    inset-inline: var(--cp-press-x);
   }
 }
 

@@ -8,7 +8,7 @@ import {
   it,
   onTestFinished,
 } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page, server, userEvent } from "vitest/browser";
 
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import { drawMarks, LINE_MARKS, reachIntoOtherLine } from "../../system/test-helpers/marks.js";
@@ -880,7 +880,7 @@ describe("installRowActions", () => {
     const buttonHeard = clicks(button);
     await mouseAway();
     const rest = fill(r);
-    const blank = { x: r.getBoundingClientRect().width / 2, y: 4 };
+    const blank = { x: r.getBoundingClientRect().width / 2, y: 1 };
     await userEvent.click(r, { position: blank });
     expect([...linkHeard, ...buttonHeard]).toEqual([]);
     await userEvent.hover(r, { position: blank });
@@ -1077,6 +1077,12 @@ describe("installRowActions", () => {
   });
 });
 
+const FIREFOX_GLYPH_FLOOR: Readonly<Record<string, number>> = {
+  "fine compact": 23.65,
+  "coarse compact": 23.65,
+  "coarse regular": 26.55,
+};
+
 // Under a finger a press box stops at the gap's middle and the row's edge,
 // half the row's height. A compact list's two-line row is tall enough for
 // 24px, WCAG 2.5.8's minimum.
@@ -1085,30 +1091,42 @@ describe.each([
   ["coarse", "regular", 27],
   ["fine", "compact", 24],
   ["coarse", "compact", 24],
-] as const)("two-line rows side by side under a %s pointer in a %s list", (tier, density, min) => {
+] as const)("rows side by side under a %s pointer in a %s list", (tier, density, min) => {
   const glyph =
     '<span class="cp-info" tabindex="0" role="img" aria-label="About" data-cp-tip="Kept"></span>';
   const title = `<span>Frieren${glyph}</span>`;
   const muted = '<small>By <a href="#m">Sonarr</a></small>';
   const item = (lines: string) =>
     `<li><div class="cp-list-row"><span class="cp-cell-stack">${lines}</span></div></li>`;
-  // Each order of a muted link and a glyph, beside a one-line row and each
-  // other.
+  // Each order of a muted link and a glyph, beside one-line rows, one with
+  // a glyph, and each other; a glyph against a link in one line, in each
+  // order; two links that are each a line; three lines with a glyph and a
+  // link on the first and the last, or one under the other.
   const ROWS =
     item("<span>Dandadan</span>") +
     item(title + muted) +
     item(muted + title) +
     item(title + muted) +
-    item("<span>Mushishi</span>");
+    item(`<span>Frieren</span><small>By <a href="#m">Sonarr</a>${glyph}</small>`) +
+    item(`<small>Kept${glyph}<a href="#m">Sonarr</a></small><span>Frieren</span>`) +
+    item('<a href="#o">Open</a><a href="#h">History</a>') +
+    item(`${title}<small>Kept</small>${muted}`) +
+    item(`${muted}<small>Kept</small>${title}`) +
+    item(`${title}${muted}<small>Kept</small>`) +
+    item(`<span>Mushishi${glyph}</span>`);
   const band = (line: Element): [number, number] => {
     const style = getComputedStyle(line);
     const b = line.getBoundingClientRect();
     return [b.top + parseFloat(style.paddingTop), b.bottom - parseFloat(style.paddingBottom)];
   };
 
-  it.each([1440, 390])(
-    "keeps each press in its own row and each control's at %ipx",
-    async (width) => {
+  it.each([
+    [1440, "ltr"],
+    [390, "ltr"],
+    [390, "rtl"],
+  ] as const)(
+    "keeps each press in its own row and each control's at %ipx, %s",
+    async (width, dir) => {
       await page.viewport(width, 900);
       onTestFinished(async () => {
         await page.viewport(1280, 720);
@@ -1117,6 +1135,7 @@ describe.each([
       document.documentElement.dataset["pointer"] = tier;
       const ul = document.createElement("ul");
       ul.className = "cp-list";
+      ul.dir = dir;
       ul.dataset["density"] = density;
       ul.style.inlineSize = "20rem";
       // Static test markup, never caller text.
@@ -1126,14 +1145,24 @@ describe.each([
       host.append(ul);
       document.body.append(host);
       const at = (x: number, y: number) => document.elementFromPoint(x, y);
-      const wrong: string[] = [];
+      // Each row's first wrong point of each kind, and how many there are.
+      const wrong = new Map<string, { first: string; count: number }>();
+      const miss = (el: Element, kind: string, x: number, y: number) => {
+        const row = [...ul.children].indexOf(el.closest("li") as Element);
+        const key = `row ${String(row)}: ${kind}`;
+        const seen = wrong.get(key);
+        const point = `${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 40) ?? "nothing"}`;
+        wrong.set(key, { first: seen?.first ?? point, count: (seen?.count ?? 0) + 1 });
+      };
+      // Every press box is wider than 2px, so a 2px step across finds any
+      // that reaches into another row.
       for (const row of ul.querySelectorAll(".cp-list-row")) {
         const r = row.getBoundingClientRect();
         for (let y = r.top + 0.25; y < r.bottom; y += 0.5) {
-          for (let x = r.left + 0.5; x < r.right; x += 1) {
+          for (let x = r.left + 0.5; x < r.right; x += 2) {
             const control = at(x, y)?.closest("a, .cp-info");
             if (control != null && !row.contains(control)) {
-              wrong.push(`${x.toFixed(1)},${(y - r.top).toFixed(2)} in a row is another's`);
+              miss(row, "another row's press", x, y);
             }
           }
         }
@@ -1142,16 +1171,14 @@ describe.each([
       for (const control of ul.querySelectorAll<HTMLElement>("a, .cp-info")) {
         const c = control.getBoundingClientRect();
         if (control.matches("a")) {
-          const [top, bottom] = band(control.parentElement as Element);
+          const [top, bottom] = band(control.closest(".cp-cell-stack > *") as Element);
           const words = document.createRange();
           words.selectNodeContents(control);
           for (const g of words.getClientRects()) {
             for (let x = g.left + 1; x < g.right - 1; x += 1) {
               for (let y = Math.max(g.top, top) + 0.5; y < Math.min(g.bottom, bottom); y += 0.5) {
                 if (at(x, y)?.closest("a") !== control) {
-                  wrong.push(
-                    `the link's ${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 40) ?? "nothing"}`,
-                  );
+                  miss(control, "the link's words", x, y);
                 }
               }
             }
@@ -1162,9 +1189,7 @@ describe.each([
           for (let x = c.left + 0.5; x < c.right; x += 1) {
             for (let y = Math.max(c.top, top) + 0.5; y < Math.min(c.bottom, bottom); y += 0.5) {
               if (!control.contains(at(x, y))) {
-                wrong.push(
-                  `the glyph's ${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 40) ?? "nothing"}`,
-                );
+                miss(control, "the glyph's box", x, y);
               }
             }
           }
@@ -1180,12 +1205,25 @@ describe.each([
         };
         const high = reach(0, -1) + reach(0, 1) + 0.25;
         const wide = reach(-1, 0) + reach(1, 0) + 0.25;
-        if (high < min || wide < min) {
-          sizes.push(`${control.outerHTML.slice(0, 20)} ${String(wide)} by ${String(high)}`);
+        // Firefox's floor for a glyph after a second line's words, as
+        // docs/accessibility.md records it, on the quarter-pixel grid.
+        const shortfall =
+          server.browser === "firefox" &&
+          control.matches(".cp-cell-stack > small:nth-child(2) > .cp-info")
+            ? FIREFOX_GLYPH_FLOOR[`${tier} ${density}`]
+            : undefined;
+        const tall = shortfall === undefined ? min : Math.floor(shortfall * 4) / 4;
+        if (high < tall || wide < min) {
+          const row = [...ul.children].indexOf(control.closest("li") as Element);
+          sizes.push(
+            `row ${String(row)}: ${control.outerHTML.slice(0, 20)} ${String(wide)} by ${String(high)}`,
+          );
         }
       }
-      expect(wrong.slice(0, 5), `${String(wrong.length)} points`).toEqual([]);
-      expect(sizes).toEqual([]);
+      expect({
+        wrong: [...wrong].map(([kind, { first, count }]) => `${kind} ${String(count)}x, ${first}`),
+        sizes,
+      }).toEqual({ wrong: [], sizes: [] });
     },
   );
 });

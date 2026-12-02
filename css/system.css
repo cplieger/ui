@@ -7468,8 +7468,12 @@ th[aria-sort="descending"] > .cp-sort::after {
 .cp-cell-stack > small > a {
   position: relative;
 
-  /* A row's one action covers the row with its own ::after. */
-  &:not([data-cp-stretch])::after {
+  /* A row's one action covers the row with its own ::after. After an
+   * info glyph the box is the link's ::before, so the empty piece WebKit
+   * draws of the link where the box would sit falls between the two, not
+   * past the glyph (see the split below). */
+  &:not([data-cp-stretch])::after,
+  &:not([data-cp-stretch]):where(.cp-info + a:not([data-cut]))::before {
     content: "";
     position: absolute;
     inset-block-end: 0;
@@ -7479,8 +7483,159 @@ th[aria-sort="descending"] > .cp-sort::after {
     translate: 0 calc(var(--cp-hit-min) / 2 - 0.5lh);
   }
 
-  &:not([data-cp-stretch], :only-of-type)::after {
+  &:not([data-cp-stretch]):where(.cp-info + a:not([data-cut]))::after,
+  &:not([data-cp-stretch], :only-of-type)::after,
+  /* stylelint-disable-next-line selector-max-pseudo-class -- the box of a link beside another, on either pseudo-element */
+  &:not([data-cp-stretch], :only-of-type):where(.cp-info + a:not([data-cut]))::before {
     content: none;
+  }
+}
+
+/* The inline insets of a link's or an info glyph's press box in a line
+ * that places it from its control's anchor: the tier's minimum, centred
+ * and at least the control, moved inward rather than cut where it would
+ * pass --cp-press-edge. One value serves both sides, as anchor(inside) and
+ * anchor(outside) read from the inset's own side. */
+:where(.cp-cell-stack, .cp-truncate) :where(a, .cp-info) {
+  --cp-press-from: var(--cp-press-edge, calc(-1px * infinity));
+  --cp-press-to: calc(100% - var(--cp-press-from));
+  --cp-press-solo: max(
+    var(--cp-press-from),
+    min(
+      anchor(inside),
+      anchor(center) - var(--cp-hit-min) / 2,
+      min(var(--cp-press-to), max(anchor(outside), anchor(center) + var(--cp-hit-min) / 2)) -
+        var(--cp-hit-min)
+    )
+  );
+  --cp-press-x: var(--cp-press-solo);
+}
+
+/* Beside the other kind in its line, the two boxes meet at one boundary
+ * between the controls, on whichever side bidi draws the neighbour: their
+ * gap's middle, moved so each keeps the minimum where the bounds allow.
+ * Toward the neighbour the box ends there; away from it, it starts at its
+ * own place or the boundary less the minimum, whichever is nearer. A
+ * difference times 1000 keeps the case that applies and drops the other.
+ * Bidi can split a link round its neighbour, as it can split its words:
+ * a box whose neighbour's box spans its middle keeps to its control. */
+:where(.cp-cell-stack, .cp-truncate) :where(a, .cp-info) {
+  --cp-press-apart: max(
+    0px,
+    (
+        0px -
+          min(
+            anchor(center) - anchor(var(--cp-beside) inside),
+            anchor(var(--cp-beside) outside) - anchor(center)
+          )
+      ) *
+      1000
+  );
+  --cp-press-beside-any: max(
+    max(
+        var(--cp-press-from),
+        min(
+          var(--cp-press-solo),
+          clamp(
+              anchor(outside),
+              clamp(
+                var(--cp-press-from) + var(--cp-hit-min),
+                (anchor(outside) + anchor(var(--cp-beside) inside)) / 2,
+                var(--cp-press-to) - var(--cp-hit-min)
+              ),
+              anchor(var(--cp-beside) inside)
+            ) -
+            var(--cp-hit-min)
+        )
+      ) -
+      max(0px, (anchor(center) - anchor(var(--cp-beside) center)) * 1000),
+    max(
+        var(--cp-press-solo),
+        clamp(
+          anchor(var(--cp-beside) outside),
+          clamp(
+            var(--cp-press-from) + var(--cp-hit-min),
+            (anchor(var(--cp-beside) outside) + anchor(inside)) / 2,
+            var(--cp-press-to) - var(--cp-hit-min)
+          ),
+          anchor(inside)
+        )
+      ) -
+      max(0px, (anchor(var(--cp-beside) center) - anchor(center)) * 1000)
+  );
+  --cp-press-beside: clamp(
+    anchor(inside) - var(--cp-press-apart),
+    var(--cp-press-beside-any),
+    anchor(inside) + var(--cp-press-apart)
+  );
+}
+
+/* A link and an info glyph side by side in a line split the room between
+ * them. */
+:where(.cp-cell-stack > *, .cp-truncate) {
+  anchor-scope: --cp-beside-link, --cp-beside-info;
+
+  & > :is(a:has(+ .cp-info), .cp-info + a) {
+    --cp-beside: --cp-beside-info;
+    --cp-press-x: var(--cp-press-beside);
+
+    anchor-name: --cp-beside-link;
+  }
+
+  /* The glyph's box is over the link's, where WebKit's spans it. */
+  & > :is(a + .cp-info, .cp-info:has(+ a)) {
+    --cp-beside: --cp-beside-link;
+    --cp-press-x: var(--cp-press-beside);
+
+    anchor-name: --cp-beside-info;
+
+    &::after {
+      z-index: 3;
+    }
+  }
+}
+
+/* A cell's line holding the two is their boxes' containing block, so each
+ * can read where the other is. */
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a stack line holding a link beside a glyph, outside a list row and a cut line, which place their boxes */
+.cp-cell-stack
+  > :where(:has(> a:not([data-cp-stretch]) + .cp-info, > .cp-info + a:not([data-cp-stretch]))):not(
+    .cp-truncate,
+    .cp-title-cell > * > *,
+    :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]) > * > *
+  ) {
+  position: relative;
+
+  & > a,
+  & > .cp-info {
+    position: static;
+
+    &::after,
+    &:where(.cp-info + a:not([data-cut]))::before {
+      position-anchor: auto;
+      inset-inline: var(--cp-press-x);
+      inline-size: auto;
+      block-size: var(--cp-hit-min);
+      translate: none;
+    }
+  }
+
+  & > a::after,
+  & > a:where(.cp-info + a:not([data-cut]))::before {
+    inset-block: calc(anchor(end) - 0.5lh - var(--cp-hit-min) / 2) auto;
+  }
+
+  & > .cp-info {
+    &::before {
+      position: static;
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+    }
+
+    &::after {
+      inset-block: calc(anchor(center) - var(--cp-hit-min) / 2) auto;
+    }
   }
 }
 
@@ -7497,6 +7652,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 :is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):not(:has([data-cp-stretch])) {
+  --cp-press-edge: 0px;
+
   position: relative;
 
   & > a:not([data-cp-stretch]),
@@ -7504,11 +7661,11 @@ th[aria-sort="descending"] > .cp-sort::after {
     position: static;
   }
 
-  & > a:not([data-cp-stretch])::after {
+  & > a:not([data-cp-stretch])::after,
+  & > a:not([data-cp-stretch]):where(.cp-info + a:not([data-cut]))::before {
     position-anchor: auto;
     inset-block: 0;
-    inset-inline: max(0px, min(anchor(start), anchor(center) - var(--cp-hit-min) / 2))
-      max(0px, min(anchor(end), anchor(center) - var(--cp-hit-min) / 2));
+    inset-inline: var(--cp-press-x);
     inline-size: auto;
     block-size: auto;
     translate: none;
@@ -7525,7 +7682,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   & .cp-info::after {
     position-anchor: auto;
     inset-block: 0;
-    inset-inline: max(0px, anchor(center) - var(--cp-hit-min) / 2);
+    inset-inline: var(--cp-press-x);
   }
 }
 
@@ -8216,9 +8373,16 @@ th[aria-sort="descending"] > .cp-sort::after {
   > .cp-list-row:not([data-skeleton]):where(
     :has(
       > .cp-cell-stack > * .cp-info:not(.cp-truncate *),
-      > .cp-cell-stack > small:not(.cp-truncate) > a:not([data-cp-stretch])
+      > .cp-cell-stack > small:not(.cp-truncate) > a:not([data-cp-stretch]),
+      > .cp-cell-stack
+        > a:not([data-cp-stretch]):is(
+          :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+          :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+        )
     )
   ) {
+  --cp-press-edge: 0px;
+
   position: relative;
   isolation: isolate;
   anchor-scope: --cp-first-line;
@@ -8232,7 +8396,14 @@ th[aria-sort="descending"] > .cp-sort::after {
 :where(.cp-list:not([data-layout="grid"]) > li)
   > .cp-list-row:not([data-skeleton], [data-cp-row-action])
   > .cp-cell-stack:where(
-    :has(> * .cp-info:not(.cp-truncate *), > small:not(.cp-truncate) > a:not([data-cp-stretch]))
+    :has(
+      > * .cp-info:not(.cp-truncate *),
+      > small:not(.cp-truncate) > a:not([data-cp-stretch]),
+      > a:not([data-cp-stretch]):is(
+          :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+          :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+        )
+    )
   ) {
   z-index: -1;
 }
@@ -8258,28 +8429,53 @@ th[aria-sort="descending"] > .cp-sort::after {
   &:where(small:not(.cp-truncate)) > a:not([data-cp-stretch]) {
     position: static;
 
-    &::after {
+    &::after,
+    &:where(.cp-info + a:not([data-cut]))::before {
       position-anchor: auto;
-      inset-inline: max(0px, min(anchor(start), anchor(center) - var(--cp-hit-min) / 2))
-        max(0px, min(anchor(end), anchor(center) - var(--cp-hit-min) / 2));
+      inset-inline: var(--cp-press-x);
       inline-size: auto;
       block-size: auto;
       translate: none;
     }
   }
 
-  /* stylelint-disable-next-line selector-max-pseudo-class -- a first-line muted link's press box */
-  &:where(small:nth-child(1 of :not([hidden])):not(.cp-truncate))
-    > a:not([data-cp-stretch])::after {
-    inset-block: max(0px, anchor(--cp-first-line end) - var(--cp-space-1) / 2 - var(--cp-hit-min))
+  /* Each line's side of the gap's middle, up to the tier's minimum. */
+  &:where(:nth-child(1 of :not([hidden]))) {
+    --cp-line-side: max(
+        0px,
+        anchor(--cp-first-line end) - var(--cp-space-1) / 2 - var(--cp-hit-min)
+      )
       calc(anchor(--cp-first-line end) + var(--cp-space-1) / 2);
   }
 
-  /* stylelint-disable-next-line selector-max-pseudo-class -- a second-line muted link's press box */
-  &:where(small:nth-child(2 of :not([hidden])):not(.cp-truncate))
-    > a:not([data-cp-stretch])::after {
-    inset-block: calc(anchor(--cp-first-line end) - var(--cp-space-1) / 2)
+  &:where(:nth-child(2 of :not([hidden]))) {
+    --cp-line-side: calc(anchor(--cp-first-line end) - var(--cp-space-1) / 2)
       max(0px, anchor(--cp-first-line end) + var(--cp-space-1) / 2 - var(--cp-hit-min));
+  }
+
+  /* A link that is a line takes the row's width on its side. */
+  &:where(a:not([data-cp-stretch])) {
+    position: static;
+
+    &::after {
+      position-anchor: auto;
+      inset-block: var(--cp-line-side);
+      inset-inline: anchor(start) anchor(end);
+    }
+  }
+
+  &:where(small:not(.cp-truncate)) > a:not([data-cp-stretch])::after,
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a muted link's press box, its ::before after a glyph (text.css) */
+  &:where(small:not(.cp-truncate))
+    > a:not([data-cp-stretch]):where(.cp-info + a:not([data-cut]))::before {
+    inset-block: var(--cp-line-side);
+  }
+
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a second-line muted link's press box */
+  &:where(small:nth-child(2 of :not([hidden])):not(.cp-truncate)) > a:not([data-cp-stretch])::after,
+  /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute -- the same box, its ::before after a glyph (text.css) */
+  &:where(small:nth-child(2 of :not([hidden])):not(.cp-truncate))
+    > a:not([data-cp-stretch]):where(.cp-info + a:not([data-cut]))::before {
     z-index: 2;
   }
 
@@ -8298,7 +8494,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
     &::after {
       position-anchor: auto;
-      inset-inline: max(0px, anchor(center) - var(--cp-hit-min) / 2);
+      inset-inline: var(--cp-press-x);
       inset-block: max(0px, anchor(start) + var(--cp-info-size) - var(--cp-hit-min)) anchor(end);
       z-index: 3;
     }
@@ -8325,6 +8521,181 @@ th[aria-sort="descending"] > .cp-sort::after {
       inset-block-start: calc(anchor(start) + var(--cp-trim-over) - var(--cp-space-1) / 2);
       inset-inline: anchor(start) anchor(end);
     }
+  }
+}
+
+/* In a list row's other stacks, one line or three, the same boxes keep
+ * the tier's minimum, centred on their control, moved inside the row where
+ * they would reach past an edge. Two lines holding a control one after the
+ * other split the room between them at their gap's middle, moved so each
+ * keeps the minimum where the row allows. A line holding one is named by
+ * its place, the first three, and later ones share a name; a box with no
+ * neighbour named finds --cp-line-0, which none takes. */
+:where(.cp-list:not([data-layout="grid"]) > li)
+  > .cp-list-row:not([data-skeleton])
+  > .cp-cell-stack {
+  anchor-scope: --cp-line-1, --cp-line-2, --cp-line-3, --cp-line-9;
+}
+
+/* A compact row has no padding, so a glyph's line next to another line
+ * holding a control is spaced as a muted line holding a link is (text.css),
+ * to WCAG 2.5.8's 24px, and each takes 24px of the split. */
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a glyph's line beside a control's line in a compact list row's stack outside the two trimmed lines */
+:where(.cp-list[data-density="compact"] > li)
+  > .cp-list-row:not([data-skeleton])
+  > .cp-cell-stack
+  > :where(
+    :not(
+      :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+      :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+    )
+  ):where(:has(.cp-info:not(.cp-truncate *))):where(
+    :has(+ * .cp-info, + small:not(.cp-truncate) > a),
+    :is(:has(.cp-info), small:has(> a)) + *
+  ) {
+  margin-block: max(0px, (24px - 1lh) / 2 - 0.0625rem);
+}
+
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- the lines of a list row's stack outside the two trimmed lines */
+:where(.cp-list:not([data-layout="grid"]) > li)
+  > .cp-list-row:not([data-skeleton])
+  > .cp-cell-stack
+  > :where(
+    :not(
+      :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+      :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+    )
+  ) {
+  --cp-line-prev: --cp-line-0;
+  --cp-line-self: --cp-line-9;
+  --cp-line-next: --cp-line-0;
+
+  &:where(:nth-child(1 of :not([hidden]))) {
+    --cp-line-self: --cp-line-1;
+    --cp-line-next: --cp-line-2;
+  }
+
+  &:where(:nth-child(2 of :not([hidden]))) {
+    --cp-line-prev: --cp-line-1;
+    --cp-line-self: --cp-line-2;
+    --cp-line-next: --cp-line-3;
+  }
+
+  &:where(:nth-child(3 of :not([hidden]))) {
+    --cp-line-prev: --cp-line-2;
+    --cp-line-self: --cp-line-3;
+  }
+
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a muted line holding a link, or a line holding a glyph, outside a cut line */
+  &:where(small:not(.cp-truncate)):has(> a:not([data-cp-stretch])),
+  &:where(:has(.cp-info:not(.cp-truncate *))) {
+    anchor-name: var(--cp-line-self);
+  }
+
+  & .cp-info:where(:not(.cp-truncate *)),
+  &:where(small:not(.cp-truncate)) > a:not([data-cp-stretch]) {
+    position: static;
+
+    &::after,
+    &:where(.cp-info + a:not([data-cut]))::before {
+      position-anchor: auto;
+      inset-block: max(
+          0px,
+          min(
+            clamp(
+              anchor(var(--cp-line-prev) end, calc(-1px * infinity)),
+              clamp(
+                var(--cp-hit-min),
+                (anchor(var(--cp-line-prev) end, 0px) + anchor(var(--cp-line-self) start)) / 2,
+                100% - var(--cp-hit-min)
+              ),
+              anchor(var(--cp-line-self) start)
+            ),
+            anchor(var(--cp-line-prev) end, calc(-1px * infinity)) + 100000px
+          ),
+          min(
+            anchor(center) - var(--cp-hit-min) / 2,
+            min(
+                100%,
+                max(
+                  clamp(
+                    anchor(var(--cp-line-self) end),
+                    clamp(
+                      var(--cp-hit-min),
+                      (anchor(var(--cp-line-self) end) + anchor(var(--cp-line-next) start, 0px)) / 2,
+                      100% - var(--cp-hit-min)
+                    ),
+                    anchor(var(--cp-line-next) start, calc(1px * infinity))
+                  ),
+                  anchor(var(--cp-line-next) start, calc(1px * infinity)) - 100000px
+                )
+              ) -
+              var(--cp-hit-min)
+          )
+        )
+        max(
+          0px,
+          min(
+            clamp(
+              anchor(var(--cp-line-next) start, calc(-1px * infinity)),
+              clamp(
+                var(--cp-hit-min),
+                (anchor(var(--cp-line-next) start, 0px) + anchor(var(--cp-line-self) end)) / 2,
+                100% - var(--cp-hit-min)
+              ),
+              anchor(var(--cp-line-self) end)
+            ),
+            anchor(var(--cp-line-next) start, calc(-1px * infinity)) + 100000px
+          ),
+          min(
+            anchor(center) - var(--cp-hit-min) / 2,
+            min(
+                100%,
+                max(
+                  clamp(
+                    anchor(var(--cp-line-self) start),
+                    clamp(
+                      var(--cp-hit-min),
+                      (anchor(var(--cp-line-self) start) + anchor(var(--cp-line-prev) end, 0px)) / 2,
+                      100% - var(--cp-hit-min)
+                    ),
+                    anchor(var(--cp-line-prev) end, calc(1px * infinity))
+                  ),
+                  anchor(var(--cp-line-prev) end, calc(1px * infinity)) - 100000px
+                )
+              ) -
+              var(--cp-hit-min)
+          )
+        );
+      block-size: auto;
+      translate: none;
+    }
+  }
+
+  & .cp-info:where(:not(.cp-truncate *)) {
+    &::before {
+      position: static;
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+    }
+
+    &::after {
+      inset-inline: var(--cp-press-x);
+    }
+
+    /* Over a whole-row action's box, as the glyph is elsewhere. */
+    &:where([data-cp-row-action] *)::after {
+      z-index: 2;
+    }
+  }
+
+  &:where(small:not(.cp-truncate)) > a:not([data-cp-stretch])::after,
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a muted link's press box, its ::before after a glyph (text.css) */
+  &:where(small:not(.cp-truncate))
+    > a:not([data-cp-stretch]):where(.cp-info + a:not([data-cut]))::before {
+    inset-inline: var(--cp-press-x);
+    inline-size: auto;
   }
 }
 

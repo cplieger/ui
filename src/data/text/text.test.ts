@@ -111,6 +111,74 @@ it.each([
   }
 });
 
+const GLYPH =
+  '<span class="cp-info" tabindex="0" role="img" aria-label="About" data-cp-tip="Kept"></span>';
+
+describe.each([
+  ["fine", 24],
+  ["coarse", 44],
+] as const)("an info glyph beside a link under a %s pointer", (tier, min) => {
+  // A line of a cell's stack, and whether it has room for a whole target.
+  const stack = (line: string) => `<div class="cp-cell-stack"><span>Frieren</span>${line}</div>`;
+  it.each([
+    ["a cell's muted line", stack, true],
+    [
+      "a cut line",
+      (line: string) => stack(line.replace("<small>", '<small class="cp-truncate">')),
+      false,
+    ],
+    [
+      "a title cell's line",
+      (line: string) =>
+        `<table class="cp-table"><tbody><tr><td><div class="cp-title-cell">${stack(line)}</div></td></tr></tbody></table>`,
+      false,
+    ],
+  ] as const)("keeps the link's words and the glyph each its own in %s", (_name, markup, room) => {
+    root.setAttribute("data-pointer", tier);
+    onTestFinished(() => {
+      root.removeAttribute("data-pointer");
+    });
+    const wrong: string[] = [];
+    for (const dir of ["ltr", "rtl"]) {
+      for (const line of [
+        `<small>By <a href="#m">S</a>${GLYPH}</small>`,
+        `<small>${GLYPH}<a href="#m">S</a> kept</small>`,
+      ]) {
+        const host = build(`<div dir="${dir}" style="padding: 4rem">${markup(line)}</div>`);
+        const link = q(host, "a");
+        const glyph = q(host, ".cp-info");
+        const at = (x: number, y: number) => document.elementFromPoint(x, y);
+        const words = document.createRange();
+        words.selectNodeContents(link);
+        const [top, bottom] = band(q(host, "small"));
+        // The two can touch, and a hit test rounds a point to a whole
+        // pixel, so each is sampled a pixel inside its edges.
+        for (const [el, r] of [
+          [link, words.getBoundingClientRect()],
+          [glyph, box(glyph)],
+        ] as const) {
+          for (let x = r.left + 1; x < r.right - 1; x += 0.5) {
+            for (let y = Math.max(r.top, top) + 0.5; y < Math.min(r.bottom, bottom); y += 0.5) {
+              if (!el.contains(at(x, y))) {
+                wrong.push(
+                  `${dir} ${line.slice(7, 20)}: ${el.tagName} ${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 30) ?? "nothing"}`,
+                );
+              }
+            }
+          }
+          if (room && pressSize(el)[0] < min - 0.5) {
+            wrong.push(
+              `${dir} ${line.slice(7, 20)}: ${el.tagName} ${String(pressSize(el)[0])} wide`,
+            );
+          }
+        }
+        host.remove();
+      }
+    }
+    expect(wrong.slice(0, 5), `${String(wrong.length)} points`).toEqual([]);
+  });
+});
+
 const TITLE = '<a href="#t">Mushishi, the travelling doctor</a>';
 const TEXT = "<span data-title>Mushishi, the travelling doctor</span>";
 const MUTED = '<small><a href="#m">Sonarr</a></small>';
@@ -135,7 +203,8 @@ const TWO_LINES = [
     false,
   ],
   ["a title cell", titleCell(""), false],
-  ["a list row over a link line", listRow(`${TITLE}<a href="#m">Sonarr</a>`), false],
+  ["a list row over a link line", listRow(`${TITLE}<a href="#m">Sonarr</a>`), true],
+  ["a list row under a link line", listRow(`<a href="#m">Sonarr</a>${TITLE}`), true],
 ] as const;
 
 describe.each([
