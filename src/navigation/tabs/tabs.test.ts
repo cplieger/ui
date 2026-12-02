@@ -343,6 +343,32 @@ describe("enhanceTabs", () => {
     },
   );
 
+  it("leaves the page's scroll to a focused element when the selected tab is at its stop", async () => {
+    const { list, tabs } = strip(2);
+    narrow(list, tabs);
+    list.style.padding = "4px";
+    const api = enhanceTabs(list, { signal: life.signal });
+    api.select(tabs[2] as HTMLElement);
+    const stop = list.scrollLeft;
+    // A third of a pixel past the stop, as a layout's rounding can leave it.
+    list.style.paddingRight = "4.3px";
+    const spacer = document.createElement("div");
+    spacer.style.blockSize = "300vh";
+    const far = document.createElement("div");
+    far.tabIndex = -1;
+    far.textContent = "Far";
+    document.body.append(spacer, far);
+    far.focus();
+    api.select(tabs[2] as HTMLElement);
+    await new Promise(requestAnimationFrame);
+    await new Promise((done) => setTimeout(done, 0));
+    const box = far.getBoundingClientRect();
+    expect({
+      strip: list.scrollLeft,
+      inView: box.top >= 0 && box.bottom <= document.documentElement.clientHeight,
+    }).toEqual({ strip: stop, inView: true });
+  });
+
   it.each([
     { dir: "ltr", scroll: 32, start: (r: DOMRect) => r.left },
     { dir: "rtl", scroll: -32, start: (r: DOMRect) => r.right },

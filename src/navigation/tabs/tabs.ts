@@ -111,7 +111,11 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     } else {
       dx = before < 0 ? before : Math.max(0, Math.min(past, before));
     }
-    if (dx !== 0) {
+    // Under half a pixel the tab is at its stop already. WebKit's element
+    // scroll cancels the page's pending scroll to a focused element
+    // (https://github.com/WebKit/WebKit/blob/a9c38fef44566a736c188f0cbeabd8203a1b0879/Source/WebCore/dom/Element.cpp#L1497-L1503),
+    // so such a scroll can leave a heading focused out of view.
+    if (Math.abs(dx) >= 0.5) {
       list.scrollBy({ left: dx, behavior: glide && !reducedMotion() ? "smooth" : "auto" });
     }
   };
