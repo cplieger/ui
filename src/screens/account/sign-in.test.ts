@@ -44,6 +44,17 @@ describe("mountSignIn: the panel", () => {
     }
   });
 
+  it("sees a host's submit() on a GET form reach the network", async () => {
+    const form = document.createElement("form");
+    form.append(Object.assign(document.createElement("input"), { name: "q", value: "x" }));
+    document.body.append(form);
+    try {
+      expect(await sendsOnSubmitCall(form)).toBe(true);
+    } finally {
+      form.remove();
+    }
+  });
+
   it("holds the heading, the password form, a rule, the passkey and single sign-on, and the hint, in order", async () => {
     const { panel } = mount(new Fake(), { search: "?next=/feed" });
     await drawn(panel);

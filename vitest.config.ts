@@ -136,10 +136,37 @@ function shippedFiles(): Plugin {
   };
 }
 
+// Counts the requests made to /__submit-hit/<id>, which GET
+// /__submit-log/<id> answers, so a test sees whether a form submission
+// reached the network rather than which events fired before one.
+function submitProbe(): Plugin {
+  const hits = new Map<string, number>();
+  const idOf = (url: string | undefined): string =>
+    new URL(url ?? "/", "http://x").pathname.slice(1);
+  return {
+    name: "submit-probe",
+    configureServer(server) {
+      server.middlewares.use("/__submit-hit", (req, res) => {
+        const id = idOf(req.url);
+        hits.set(id, (hits.get(id) ?? 0) + 1);
+        res
+          .writeHead(200, { "content-type": "text/html" })
+          .end("<!doctype html><title>sent</title>");
+      });
+      server.middlewares.use("/__submit-log", (req, res) => {
+        res
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify(hits.get(idOf(req.url)) ?? 0));
+      });
+    },
+  };
+}
+
 export default defineConfig({
   test: {
     projects: [
       {
+        plugins: [submitProbe()],
         test: {
           ...strict,
           name: "elements",
