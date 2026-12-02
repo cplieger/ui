@@ -673,6 +673,25 @@ describe("stepUp: a plain session signs in again", () => {
     expect(fake.named("loginPassword")).toHaveLength(1);
   });
 
+  it("sends the password it checked, whatever the field holds once the host's runner starts the work", async () => {
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { answer } = start(fake, [again], {
+      state: flagged,
+      run: async (_name, work) => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        field(await dialogOf(), "password").value = "abcd 2345 efgh 6789";
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("loginPassword")[0]?.args).toEqual([
+      { username: "mika", password: "lantern harbour" },
+    ]);
+  });
+
   it("sends the person to the sign-in page when no state says whether a temporary password may cross", async () => {
     const fake = new Fake();
     const answer = stepUp(() => Promise.resolve(again), {

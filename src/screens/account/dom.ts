@@ -338,8 +338,8 @@ export function accountForm(className?: string): HTMLFormElement {
   // form.submit() fires no submit event; a dialog-method form has no
   // network submission to make.
   form.method = "dialog";
-  // Never bound to a signal: a form still shown after its screen ends would
-  // otherwise submit natively, a GET carrying its fields in the address.
+  // Never bound to a signal: a submission must never close the dialog the
+  // form sits in, even after its screen ends.
   form.addEventListener("submit", (e) => {
     e.preventDefault();
   });

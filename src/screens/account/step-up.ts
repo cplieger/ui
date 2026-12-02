@@ -251,7 +251,10 @@ export async function stepUp<T, C extends StepUpClient>(
         ended = { kind: "cancelled" };
         return false;
       }
-      if (flagged && access.looksLikeTemporaryPassword(again.password())) {
+      // Read once: the field stays editable while the host's runner waits,
+      // so a second read could send a value never checked.
+      const password = again.password();
+      if (flagged && access.looksLikeTemporaryPassword(password)) {
         again.say({
           tone: "warning",
           text: w["signIn.looksTemporary"](options.state.https_origin),
@@ -262,9 +265,7 @@ export async function stepUp<T, C extends StepUpClient>(
       }
       let answer: Result<unknown> | null;
       try {
-        answer = await run("auth.sign_in", () =>
-          client.loginPassword({ username, password: again.password() }),
-        );
+        answer = await run("auth.sign_in", () => client.loginPassword({ username, password }));
       } catch {
         answer = null;
       }
