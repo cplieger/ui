@@ -202,9 +202,7 @@ export function drawKeys(
   /** The soonest previous secret's end, when the row goes Active again. */
   const schedule = (): void => {
     clearTimeout(timer);
-    const ends = list
-      .map((k) => (k.previous_until === undefined ? Number.NaN : parseInstant(k.previous_until)))
-      .filter((t) => !Number.isNaN(t));
+    const ends = list.map((k) => readInstant(k.previous_until)).filter((t) => t !== undefined);
     if (ends.length === 0) {
       pastEnd = undefined;
       return;
@@ -443,7 +441,7 @@ export function drawKeys(
         "clock",
         w["keys.expired"](instantDate(k.expires_at).toLocaleDateString(undefined, DAY)),
       );
-    } else if (k.previous_until !== undefined) {
+    } else if (typeof k.previous_until === "string") {
       const until = clockAt(k.previous_until);
       state = cellStack(
         stateMark("warning", "timer", w["keys.retiring"](until)),
@@ -846,7 +844,7 @@ export function drawKeys(
     const name = labelOf(k);
     const sentence = [
       w["keys.rotateSentence"](overlap ?? w["keys.overlap"]),
-      ...(k.previous_until === undefined ? [] : [w["keys.rotateAgain"]]),
+      ...(typeof k.previous_until === "string" ? [w["keys.rotateAgain"]] : []),
       w["keys.rotateLeaked"],
     ].join(" ");
     const yes = await question(sentence, {
@@ -871,7 +869,7 @@ export function drawKeys(
     if (a.kind === "done" && a.result.ok) {
       const made = a.result.data;
       const until = made.details.previous_until;
-      const ends = until === undefined ? undefined : readInstant(until);
+      const ends = readInstant(until);
       const clock = until === undefined ? undefined : clockIf(until);
       if (ends !== undefined) {
         overlap = duration(Math.max(1, Math.round((ends - Date.now()) / MINUTE)) * 60, w);

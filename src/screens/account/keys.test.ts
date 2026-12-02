@@ -601,6 +601,17 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     await userEvent.click(button(shown, "Done"));
   });
 
+  it("draws a key whose previous_until is null as a key never rotated", async () => {
+    const fake = new Fake().answer("keys", ok([{ ...BACKUP, previous_until: null }]));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const row = await keyRow(region, "backup script");
+    expect(stateOf(row)).toBe("Active");
+    await press(row, "Rotate…");
+    const q = await dialogOf("Rotate backup script?");
+    expect(q.textContent).not.toContain("The secret from the last rotation stops working");
+    await userEvent.click(button(q, "Cancel"));
+  });
+
   it("words each refusal of a rotation, with Retry only when the app is unavailable", async () => {
     const fake = new Fake()
       .answer("keys", ok([BACKUP]))
