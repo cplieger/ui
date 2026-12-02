@@ -1661,7 +1661,8 @@ export const defaultAccountWords: AccountWords = {
   auth_unavailable: "Sign-in is unavailable right now. Try again in a few seconds.",
   auth_username_invalid: "Use letters, digits, dots, dashes and underscores.",
   "auth_username_invalid.empty": "Enter your username.",
-  "auth_username_invalid.disallowed_character": "Usernames have no spaces.",
+  "auth_username_invalid.disallowed_character":
+    "This username contains a character that cannot be used.",
   auth_origin_refused:
     "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
   auth_oidc_unavailable:

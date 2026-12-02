@@ -335,10 +335,10 @@ describe("mountSetup: creating the account", () => {
       "That setup token does not work. Make a new one with the command above.",
     ],
     [
-      "a username with a space",
+      "a username with a character that cannot be used",
       refuse(400, "auth_username_invalid", "disallowed_character"),
       "username",
-      "Usernames have no spaces.",
+      "This username contains a character that cannot be used.",
     ],
     [
       "a common password",

@@ -41,7 +41,7 @@ After a password sign-in, call `storePasswordCredential` so the browser offers t
 | `auth_rate_limited` | a warning notice with a countdown from `Retry-After`, the submit held until it ends | "Too many attempts. Try again in 0:42." |
 | `auth_busy` | one silent retry after a second, then a danger notice | "The server is busy. Try again in a moment." |
 | `auth_unavailable` | a danger notice | "Sign-in is unavailable right now. Try again in a few seconds." |
-| `auth_username_invalid` | a field error on Username | "Enter your username." for `empty`, "Usernames have no spaces." for `disallowed_character` |
+| `auth_username_invalid` | a field error on Username | "Enter your username." for `empty`, "This username contains a character that cannot be used." for `disallowed_character` |
 | `auth_sso_only` | a danger notice, and focus on the provider's button | "Use your organisation's sign-in." |
 | passkey `cancelled` | nothing, since the person closed the prompt | |
 | passkey `timeout`, `ceremony-expired` | a warning notice | "The passkey request ran out of time. Try again." |

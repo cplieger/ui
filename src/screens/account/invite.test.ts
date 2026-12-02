@@ -256,7 +256,12 @@ describe("mountInvite: the answers", () => {
 
   it.each([
     ["auth_username_taken", undefined, "username", "That username is taken. Choose another."],
-    ["auth_username_invalid", "disallowed_character", "username", "Usernames have no spaces."],
+    [
+      "auth_username_invalid",
+      "disallowed_character",
+      "username",
+      "This username contains a character that cannot be used.",
+    ],
     [
       "auth_password_rejected",
       "common",

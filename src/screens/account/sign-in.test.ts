@@ -417,13 +417,13 @@ describe("mountSignIn: password", () => {
     );
     const { panel } = mount(fake);
     await drawn(panel);
-    await signIn(panel, "mika k");
+    await signIn(panel, "mika\u200d");
     const user = input(panel, "username");
     await vi.waitFor(() => {
       expect(user.getAttribute("aria-invalid")).toBe("true");
     });
     expect(document.getElementById(`${user.id}-error`)?.textContent).toBe(
-      "Usernames have no spaces.",
+      "This username contains a character that cannot be used.",
     );
   });
 

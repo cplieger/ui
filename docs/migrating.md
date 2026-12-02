@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A username with a character that cannot be used says so
+
+### The username's `disallowed_character` words
+
+- **Before and now.** `auth_username_invalid.disallowed_character` said "Usernames have no spaces." It now says "This username contains a character that cannot be used."
+- **Why.** Access refuses a username with `disallowed_character` for any character its username rules exclude, a zero-width joiner among them, so a username with no spaces got a correction that did not apply.
+- **Search for.** `Usernames have no spaces` and `auth_username_invalid.disallowed_character` in TypeScript and JavaScript tests, end-to-end tests and an app's own `AccountWords`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An app test that expects "Usernames have no spaces." on the sign-in, setup, invite or new-account username fails. An app that overrides the word keeps its own text.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On the sign-in page, sign in as a username the server refuses with `disallowed_character`, such as one with a space. The username field says "This username contains a character that cannot be used."
+- **Page templates.** None changed.
+
 ## A secret shows when its time does not read
 
 ### Three words take an absent time
@@ -57,7 +69,7 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20
 - **Before and now.** Each begin answered `CeremonyResponse`, whose `public_key` was `{ publicKey, mediation? }`. It now answers `CeremonyResponse<D>`, whose `public_key` is the bare dictionary its route answers: `PublicKeyCredentialRequestOptionsJSON` for `loginPasskeyBegin`, `loginSecondPasskeyBegin` and `stepUpPasskeyBegin`, and `PublicKeyCredentialCreationOptionsJSON` for `setupPasskeyBegin`, `loginSetPasskeyBegin`, `pendingPasskeyBegin`, `registerPasskeyBegin` and `passkeyRegisterBegin`.
 - **Why.** The server sends WebAuthn's own dictionaries with no wrapper, and the client checks that each begin answers the kind its route makes.
 - **Search for.** Those eight begins, `CeremonyResponse`, `public_key` and `publicKey` in a test double of the access client, in TypeScript and JavaScript tests. No CSS, `querySelector` string or Go template names them.
-- **Left alone.** A test double whose begin answers `{ ceremony }` alone, or a `public_key` holding `{ publicKey }`, fails to compile where it is typed as the access client. In JavaScript, the ceremony it starts fails, and the screen shows "The passkey request did not finish. Try again, or sign in another way."
+- **Left alone.** A test double whose begin answers `{ ceremony }` alone, or a `public_key` holding `{ publicKey }`, fails to compile where it is typed as the access client. In JavaScript, the ceremony it starts fails before the browser's prompt. Adding a passkey on Account and security shows "The passkey request did not finish. Try again, or sign in another way." A passkey sign-in shows "The server could not do this. Try again in a moment."
 - **Apps affected.** None known.
 - **Check.** On Account and security, choose Add passkey… and finish the browser's prompt. The new passkey is listed. Then sign out and sign in with it.
 - **Page templates.** None changed.

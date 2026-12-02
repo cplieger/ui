@@ -193,7 +193,11 @@ describe("mountSignIn: create a new account for the identity", () => {
 
   it.each([
     ["auth_username_taken", undefined, "That username is taken. Choose another."],
-    ["auth_username_invalid", "disallowed_character", "Usernames have no spaces."],
+    [
+      "auth_username_invalid",
+      "disallowed_character",
+      "This username contains a character that cannot be used.",
+    ],
   ] as const)("shows %s on the username", async (code, reason, words) => {
     const fake = new Fake()
       .answer("oidcPending", CAN_CREATE)
