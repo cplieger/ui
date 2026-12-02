@@ -72,12 +72,27 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
   const { names, list, sync } = options;
   /** Set from a Close's Back until the page arrives, so a second Close leaves no further. */
   let leaving = false;
+  /** The address of the entry the router last stamped or arrived on. */
+  let last = location.href;
 
-  const arrive = (e: Event): void => {
-    leaving = false;
-    if (e instanceof HashChangeEvent && fromList(history.state) === undefined) {
-      stamp(!names(new URL(e.oldURL).hash));
+  /** The current entry's mark, stamped first from `last` when a fragment
+   *  navigation made the entry. A fragment navigation fires popstate, which
+   *  shows the detail, a task before hashchange
+   *  (https://html.spec.whatwg.org/multipage/browsing-the-web.html#update-document-for-history-step-application),
+   *  so a press read there must not find the entry unstamped. */
+  const own = (): boolean => {
+    let from = fromList(history.state);
+    if (from === undefined) {
+      from = !names(new URL(last).hash);
+      stamp(from);
     }
+    last = location.href;
+    return from;
+  };
+
+  const arrive = (): void => {
+    leaving = false;
+    own();
     sync(false);
   };
 
@@ -92,17 +107,19 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
         return;
       }
       history.pushState({ [FROM_LIST]: false }, "", list);
+      last = location.href;
       sync(false);
     },
     start(detail, url) {
       if (fromList(history.state) === undefined) {
         stamp(false, url ?? location.href);
       }
+      last = location.href;
       addEventListener("popstate", arrive);
       addEventListener("hashchange", arrive);
       addEventListener("pageshow", (e) => {
         if (e.persisted) {
-          arrive(e);
+          arrive();
         }
       });
       // A press on a link to the address itself would replace its entry, which
@@ -130,7 +147,8 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
         if (to.href !== location.href) {
           if (names(location.hash) && names(to.hash)) {
             e.preventDefault();
-            stamp(fromList(history.state) ?? false, to.href);
+            stamp(own(), to.href);
+            last = location.href;
             sync(false);
           }
           return;

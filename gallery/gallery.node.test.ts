@@ -2390,6 +2390,32 @@ describe.each(browsers)("the gallery in %s", (name) => {
       60_000,
     );
 
+    it("closes onto the list after a press on another row as soon as the detail shows", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      await tab.goto(`${origin}/index.html`);
+      await tab.goto(`${origin}${N}`);
+      await wired(tab);
+      const before = await tab.evaluate(() => history.length);
+      await tab.evaluate(() => {
+        const row = (h: string) =>
+          document.querySelector<HTMLAnchorElement>(`#md a.cp-list-row[href="${h}"]`);
+        document
+          .getElementById("md")
+          ?.addEventListener("detailopen", () => row("#md/mushishi")?.click(), { once: true });
+        row("#md/frieren")?.click();
+      });
+      const pressed = await at(tab, `${N}#md/mushishi`).catch(() => read(tab));
+      await closeDetail(tab);
+      const closed = await at(tab, N).catch(() => read(tab));
+      const length = await tab.evaluate(() => history.length);
+      await tab.close();
+      expect({ pressed: pressed.shows, closed: closed.address, length }).toEqual({
+        pressed: "Mushishi",
+        closed: N,
+        length: before + 1,
+      });
+    }, 60_000);
+
     it("ends on the list on Back after a press on another row while one is open", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
       await tab.goto(`${origin}/index.html`);
