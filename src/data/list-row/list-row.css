@@ -349,6 +349,8 @@
 
   margin-block: calc(-1 * var(--cp-trim-over)) calc(-1 * var(--cp-trim-under));
   padding-block: var(--cp-trim-over) var(--cp-trim-under);
+  /* With no text-box (Firefox before 154) the lines stay untrimmed: the row
+   * runs under 1px taller and a glyph's press area under 24px, still usable. */
   text-box: trim-both cap alphabetic;
 
   /* A flex container is not trimmed, so a line led by a glyph flows as
@@ -955,7 +957,8 @@
  * on the 2rem mark, whether the entry runs one line or several: the line
  * is trimmed to its cap height and pushed down by half the mark less half
  * a cap. The end is a grid or a flex box, which text-box does not trim,
- * so its items are trimmed instead. */
+ * so its items are trimmed instead. With no text-box (Firefox before 154)
+ * the line stays untrimmed and its glyph sits about 5px off the cap band. */
 :where(.cp-list[data-variant="timeline"] > li) > .cp-list-row > [data-part="mark"] ~ * {
   padding-block-start: calc(1rem - 0.5cap);
   text-box: trim-start cap alphabetic;

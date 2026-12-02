@@ -47,7 +47,7 @@ Both modules import nothing, so the script carries those two files and nothing e
 
 A JSR install reads the stylesheet, fonts and icons from the package files `css/`, `fonts/`, `icons/svg/` and `icons/marks/`.
 
-The stylesheet needs `contrast-color()`, `light-dark()`, relative `oklch()`, `color-mix()`, `@scope` and container queries, which ship in Chrome 147, Firefox 146 and Safari 26.4 and later.
+The stylesheet needs `contrast-color()`, `light-dark()`, relative `oklch()`, `color-mix()`, `@scope` and container queries, which ship in Chrome 147, Firefox 146 and Safari 26.4 and later. It also needs `text-box`, which ships in Chrome 133, Firefox 154 and Safari 18.2: an older engine lays a two-line row, a timeline entry and a badge out untrimmed, still usable but a little taller, with glyph press areas under 24px and a timeline glyph off its cap band.
 
 ## Colour
 

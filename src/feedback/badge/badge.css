@@ -22,6 +22,8 @@
   line-height: 1;
   text-align: center;
   white-space: nowrap;
+  /* With no text-box (Firefox before 154) the count centres on its whole
+   * line box instead of its cap band, still readable. */
   text-box: trim-both cap alphabetic;
 }
 
