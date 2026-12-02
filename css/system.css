@@ -7467,11 +7467,10 @@ th[aria-sort="descending"] > .cp-sort::after {
  * and a wrapping line breaks inside it. Its press box ends where the link
  * ends and sits on its last line, so a wrapped link's other lines keep only
  * their words: an inline's containing block ends at its last fragment's
- * end (css-position-3 section 2.1, still open as csswg-drafts#8284). It is
- * the tier's minimum, centred on a link of one line. Beside another link
- * it has none, so neither covers the other (WCAG 2.5.8's inline exception):
- * bidi can split a link round its neighbour, and its containing block then
- * spans the neighbour. */
+ * end (css-position-3 section 2.1, still open as csswg-drafts#8284).
+ * Beside another link it has none, so neither covers the other (WCAG
+ * 2.5.8's inline exception): bidi can split a link round its neighbour,
+ * and its containing block then spans the neighbour. */
 .cp-cell-stack > small > a {
   position: relative;
 
@@ -8286,8 +8285,9 @@ th[aria-sort="descending"] > .cp-sort::after {
 
   margin-block: calc(-1 * var(--cp-trim-over)) calc(-1 * var(--cp-trim-under));
   padding-block: var(--cp-trim-over) var(--cp-trim-under);
-  /* With no text-box (Firefox before 154) the lines stay untrimmed: the row
-   * runs under 1px taller and a glyph's press area under 24px, still usable. */
+  /* With no text-box (Firefox before 154) the lines stay untrimmed: a list
+   * row runs under 1px taller, a title cell with no cover up to 19px taller
+   * loaded than loading, and a glyph's press area under 24px, still usable. */
   text-box: trim-both cap alphabetic;
 
   /* A flex container is not trimmed, so a line led by a glyph flows as
@@ -8374,11 +8374,10 @@ th[aria-sort="descending"] > .cp-sort::after {
  * a neighbouring row is never theirs. The row is their containing block:
  * nothing between is positioned, and each box reads where its control sits
  * from its implicit anchor, the control (css-anchor-position-1 section 2).
- * A row is the height of its loaded content, so a finger's target is cut
- * to the room between the gap and the row's edge. A cut line holds its
- * own inside it (text.css), as the row would not. Each two-line place is
- * an argument of its own: an `:is()` list of them inside `:has()` makes
- * WebKit re-test it on every element inserted anywhere in the page. */
+ * A cut line holds its own inside it (text.css), as the row would not.
+ * Each two-line place is an argument of its own: an `:is()` list of them
+ * inside `:has()` makes WebKit re-test it on every element inserted
+ * anywhere in the page. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a list row holding a press box of the stack below */
 :where(.cp-list:not([data-layout="grid"]) > li)
   > .cp-list-row:not([data-skeleton]):where(

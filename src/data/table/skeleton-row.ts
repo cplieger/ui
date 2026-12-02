@@ -144,12 +144,12 @@ function headSpots(slots: readonly (HTMLTableCellElement | undefined)[], media: 
 }
 
 /**
- * A row in the shape of `table`'s loaded rows, so it keeps their height:
- * per loaded cell, a cover and a bar per line, a bar per line or one bar,
- * with the cell's or its head's `data-col` and `data-priority`. `from`,
- * else the first loaded body row, gives the shapes, and while it is laid
- * out its height and its cells' widths too; with neither, the head's cells and the
- * table's `data-row` do (`media`, or a length). Clone it once per row.
+ * A row in the shape of `table`'s loaded rows: per loaded cell, a cover and
+ * a bar per line, a bar per line or one bar, with the cell's or its head's
+ * `data-col` and `data-priority`. `from`, else the first loaded body row,
+ * gives the shapes, and while laid out its height and cells' widths, so give
+ * each drawn row its own; with neither, the head's cells and the table's
+ * `data-row` do (`media`, or a length).
  */
 export function skeletonRow(
   table: HTMLTableElement,

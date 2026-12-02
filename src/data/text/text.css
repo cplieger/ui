@@ -64,11 +64,10 @@
  * and a wrapping line breaks inside it. Its press box ends where the link
  * ends and sits on its last line, so a wrapped link's other lines keep only
  * their words: an inline's containing block ends at its last fragment's
- * end (css-position-3 section 2.1, still open as csswg-drafts#8284). It is
- * the tier's minimum, centred on a link of one line. Beside another link
- * it has none, so neither covers the other (WCAG 2.5.8's inline exception):
- * bidi can split a link round its neighbour, and its containing block then
- * spans the neighbour. */
+ * end (css-position-3 section 2.1, still open as csswg-drafts#8284).
+ * Beside another link it has none, so neither covers the other (WCAG
+ * 2.5.8's inline exception): bidi can split a link round its neighbour,
+ * and its containing block then spans the neighbour. */
 .cp-cell-stack > small > a {
   position: relative;
 
