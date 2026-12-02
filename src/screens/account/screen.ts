@@ -327,6 +327,14 @@ export interface Transport {
 export const ssoOffered = (s: StateResponse): boolean =>
   s.oidc_provider !== undefined && !s.https_required.includes("oidc");
 
+/** A plain request whose password form access would refuse: password
+ *  sign-in needs HTTPS here, or only a temporary password could be sent
+ *  and it must not cross in clear. */
+export const passwordNeedsHttps = (s: StateResponse): boolean =>
+  !s.secure &&
+  (s.https_required.includes("password") ||
+    (!s.password_login && s.temporary_password_https_only === true));
+
 export function transportOf(s: StateResponse): Transport {
   const plain = !s.secure;
   const origin = plain ? httpsOriginOf(s.https_origin) : undefined;

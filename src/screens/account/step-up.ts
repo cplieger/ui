@@ -31,6 +31,7 @@ import {
   cycle,
   holdFor,
   partsOf,
+  passwordNeedsHttps,
   read,
   slot,
   type Hold,
@@ -249,11 +250,17 @@ export async function stepUp<T, C extends StepUpClient>(
 
   const signInAgain = async (): Promise<boolean> => {
     // Over plain HTTP a temporary password must not be sent: with no state
-    // to say so, or no recogniser to check, only the sign-in page can.
-    const flagged = options.state?.temporary_password_https_only === true;
+    // to say so, or no recogniser to check, only the sign-in page can. An
+    // untyped host may pass a null state.
+    const state = options.state ?? undefined;
+    const flagged = state?.temporary_password_https_only === true;
     const recognises =
       typeof (access as Partial<StepUpAccess<C>>).looksLikeTemporaryPassword === "function";
-    if (options.state === undefined || (flagged && !recognises)) {
+    if (state !== undefined && passwordNeedsHttps(state)) {
+      ended = { kind: "failed", words: w["stepUp.https"] };
+      return false;
+    }
+    if (state === undefined || (flagged && !recognises)) {
       ended = { kind: "failed", words: w["stepUp.signInPage"] };
       return false;
     }
@@ -277,7 +284,7 @@ export async function stepUp<T, C extends StepUpClient>(
       if (flagged && access.looksLikeTemporaryPassword(password)) {
         again.say({
           tone: "warning",
-          text: w["signIn.looksTemporary"](options.state.https_origin),
+          text: w["signIn.looksTemporary"](state.https_origin),
         });
         again.idle();
         again.focus();

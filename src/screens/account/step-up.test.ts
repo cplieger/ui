@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { Result } from "./client.js";
+import type { Result, StateResponse } from "./client.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import {
@@ -788,6 +788,45 @@ describe("stepUp: a plain session signs in again", () => {
     expect(await answer).toEqual({
       kind: "failed",
       words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("sends the person to the sign-in page when an untyped host passes a null state", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: null as unknown as StateResponse,
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("opens no password form on a plain request whose password sign-in needs HTTPS", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: { ...flagged, https_required: ["password"], temporary_password_https_only: false },
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("opens no password form on a plain request where only a temporary password could cross", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: { ...flagged, password_login: false },
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
     });
     expect(fake.named("loginPassword")).toHaveLength(0);
     expect(document.querySelector("dialog")).toBeNull();

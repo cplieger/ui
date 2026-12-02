@@ -61,6 +61,7 @@ import {
   httpsLink,
   needsHttps,
   partsOf,
+  passwordNeedsHttps,
   plainLines,
   nextPath,
   read,
@@ -321,7 +322,7 @@ export function mountSignIn<C extends SignInClient>(
     if (title !== undefined) {
       title.textContent = linking ? w["link.title"] : w["signIn.title"];
     }
-    if (strict(s)) {
+    if (passwordNeedsHttps(s)) {
       holdable = [];
       body.replaceChildren(needsHttps(transport, app, w));
       if (said !== undefined) {
@@ -350,14 +351,6 @@ export function mountSignIn<C extends SignInClient>(
       notices.show(shown.tone, shown.text);
     }
   };
-
-  /** A plain request whose password form access would refuse: password
-   *  sign-in needs HTTPS here, or only a temporary password could be
-   *  sent and it must not cross in clear. */
-  const strict = (s: StateResponse): boolean =>
-    transport.plain &&
-    (s.https_required.includes("password") ||
-      (!s.password_login && s.temporary_password_https_only === true));
 
   const temporaryOf = (s: StateResponse): Temporary => {
     // A server with temporary passwords always sends `totp`.
