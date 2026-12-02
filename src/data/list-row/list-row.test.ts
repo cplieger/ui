@@ -1203,10 +1203,12 @@ describe.each([
   const muted = '<small>By <a href="#m">Sonarr</a></small>';
   const item = (lines: string) =>
     `<li><div class="cp-list-row"><span class="cp-cell-stack">${lines}</span></div></li>`;
+  const LONG = "Frieren: Beyond Journey's End, the long road north after the hero's death";
   // Each order of a muted link and a glyph, beside one-line rows, one with
   // a glyph, and each other; a glyph against a link in one line, in each
-  // order; two links that are each a line; three lines with a glyph and a
-  // link on the first and the last, or one under the other.
+  // order; two links that are each a line, short or wrapped over several
+  // lines; three lines with a glyph and a link on the first and the last,
+  // or one under the other.
   const ROWS =
     item("<span>Dandadan</span>") +
     item(title + muted) +
@@ -1215,6 +1217,8 @@ describe.each([
     item(`<span>Frieren</span><small>By <a href="#m">Sonarr</a>${glyph}</small>`) +
     item(`<small>Kept${glyph}<a href="#m">Sonarr</a></small><span>Frieren</span>`) +
     item('<a href="#o">Open</a><a href="#h">History</a>') +
+    item(`<a href="#o">${LONG}</a><a href="#h">History</a>`) +
+    item(`<a href="#o">Open</a><a href="#h">${LONG}</a>`) +
     item(`${title}<small>Kept</small>${muted}`) +
     item(`${muted}<small>Kept</small>${title}`) +
     item(`${title}${muted}<small>Kept</small>`) +
@@ -1232,7 +1236,7 @@ describe.each([
   ] as const)(
     "keeps each press in its own row and each control's at %ipx, %s",
     async (width, dir) => {
-      await page.viewport(width, 900);
+      await page.viewport(width, 1200);
       onTestFinished(async () => {
         await page.viewport(1280, 720);
         document.documentElement.removeAttribute("data-pointer");
@@ -1279,9 +1283,11 @@ describe.each([
           const [top, bottom] = band(control.closest(".cp-cell-stack > *") as Element);
           const words = document.createRange();
           words.selectNodeContents(control);
+          // Each sample is a half-pixel strip's middle, so none falls on
+          // the row's edge, which hit-tests as the next row's.
           for (const g of words.getClientRects()) {
             for (let x = g.left + 1; x < g.right - 1; x += 1) {
-              for (let y = Math.max(g.top, top) + 0.5; y < Math.min(g.bottom, bottom); y += 0.5) {
+              for (let y = Math.max(g.top, top) + 0.25; y < Math.min(g.bottom, bottom); y += 0.5) {
                 if (at(x, y)?.closest("a") !== control) {
                   miss(control, "the link's words", x, y);
                 }
@@ -1330,6 +1336,8 @@ describe.each([
         sizes,
       }).toEqual({ wrong: [], sizes: [] });
     },
+    // Each wrapped link's words take a few thousand samples.
+    30_000,
   );
 });
 

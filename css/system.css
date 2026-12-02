@@ -8251,6 +8251,16 @@ th[aria-sort="descending"] > .cp-sort::after {
   &:not([data-cp-row-action] *) {
     isolation: isolate;
   }
+
+  /* In a list row the stack keeps the room two lines of its own font
+   * leave above and below, so a short line beside one wrapped onto several
+   * keeps its press area's minimum, and the wrapped line sits where a
+   * title of one line does. A smaller line beside a title is still centred
+   * by the free room around them. */
+  &:where(.cp-list-row > *) {
+    box-sizing: border-box;
+    padding-block: max(0px, (var(--cp-two-lines) - var(--cp-space-1)) / 2 - 1cap);
+  }
 }
 
 /* The same stack's lines, matched from their own side: a `:has()` left of
@@ -8450,18 +8460,23 @@ th[aria-sort="descending"] > .cp-sort::after {
     }
   }
 
-  /* Each line's side of the gap's middle, up to the tier's minimum. */
+  /* Each line's side of the gap's middle: its control's whole box, words
+   * wrapped over several lines included, and the tier's minimum where the
+   * row allows. */
   &:where(:nth-child(1 of :not([hidden]))) {
     --cp-line-side: max(
         0px,
-        anchor(--cp-first-line end) - var(--cp-space-1) / 2 - var(--cp-hit-min)
+        min(anchor(start), anchor(--cp-first-line end) - var(--cp-space-1) / 2 - var(--cp-hit-min))
       )
       calc(anchor(--cp-first-line end) + var(--cp-space-1) / 2);
   }
 
   &:where(:nth-child(2 of :not([hidden]))) {
     --cp-line-side: calc(anchor(--cp-first-line end) - var(--cp-space-1) / 2)
-      max(0px, anchor(--cp-first-line end) + var(--cp-space-1) / 2 - var(--cp-hit-min));
+      max(
+        0px,
+        min(anchor(end), anchor(--cp-first-line end) + var(--cp-space-1) / 2 - var(--cp-hit-min))
+      );
   }
 
   /* A link that is a line takes the row's width on its side. */
