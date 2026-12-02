@@ -524,6 +524,12 @@
     }
   }
 
+  /* A link beside another has no box and stays positioned (text.css). */
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a muted line's link beside another */
+  &:where(small:not(.cp-truncate)) > a:not([data-cp-stretch], :only-of-type) {
+    position: relative;
+  }
+
   /* Each line's side of the gap's middle: its control's whole box, words
    * wrapped over several lines included, and the tier's minimum where the
    * row allows. */

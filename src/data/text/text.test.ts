@@ -133,6 +133,12 @@ describe.each([
         `<table class="cp-table"><tbody><tr><td><div class="cp-title-cell">${stack(line)}</div></td></tr></tbody></table>`,
       false,
     ],
+    [
+      "a list row's muted line",
+      (line: string) =>
+        `<ul class="cp-list" style="inline-size: 20rem"><li><div class="cp-list-row">${stack(line).replace("<div", "<span").replace("</div>", "</span>")}</div></li></ul>`,
+      false,
+    ],
   ] as const)("keeps the link's words and the glyph each its own in %s", (_name, markup, room) => {
     root.setAttribute("data-pointer", tier);
     onTestFinished(() => {
@@ -140,42 +146,53 @@ describe.each([
     });
     const wrong: string[] = [];
     for (const dir of ["ltr", "rtl"]) {
-      for (const line of [
-        `<small>By <a href="#m">S</a>${GLYPH}</small>`,
-        `<small>${GLYPH}<a href="#m">S</a> kept</small>`,
-      ]) {
+      // A link and a glyph in each order, then a glyph between two links
+      // and a link between two glyphs, whose press each neighbour bounds.
+      for (const [n, [line, pair]] of (
+        [
+          [`<small>By <a href="#m">S</a>${GLYPH}</small>`, true],
+          [`<small>${GLYPH}<a href="#m">S</a> kept</small>`, true],
+          [`<small>By <a href="#m">One</a>${GLYPH}<a href="#n">Two</a> kept</small>`, false],
+          [`<small>By ${GLYPH}<a href="#m">S</a>${GLYPH} kept</small>`, false],
+        ] as const
+      ).entries()) {
         const host = build(`<div dir="${dir}" style="padding: 4rem">${markup(line)}</div>`);
-        const link = q(host, "a");
-        const glyph = q(host, ".cp-info");
         const at = (x: number, y: number) => document.elementFromPoint(x, y);
-        const words = document.createRange();
-        words.selectNodeContents(link);
         const [top, bottom] = band(q(host, "small"));
-        // The two can touch, and a hit test rounds a point to a whole
-        // pixel, so each is sampled a pixel inside its edges.
-        for (const [el, r] of [
-          [link, words.getBoundingClientRect()],
-          [glyph, box(glyph)],
-        ] as const) {
+        // The two can touch, as can the line and the title over it, and a
+        // hit test rounds a point to a whole pixel, so each is sampled a
+        // pixel inside its edges and its line's.
+        for (const [el, r] of [...host.querySelectorAll<HTMLElement>("small a, .cp-info")].map(
+          (el) => {
+            const words = document.createRange();
+            words.selectNodeContents(el);
+            return [el, el.matches("a") ? words.getBoundingClientRect() : box(el)] as const;
+          },
+        )) {
           for (let x = r.left + 1; x < r.right - 1; x += 0.5) {
-            for (let y = Math.max(r.top, top) + 0.5; y < Math.min(r.bottom, bottom); y += 0.5) {
+            for (let y = Math.max(r.top, top) + 1; y < Math.min(r.bottom, bottom) - 1; y += 0.5) {
               if (!el.contains(at(x, y))) {
                 wrong.push(
-                  `${dir} ${line.slice(7, 20)}: ${el.tagName} ${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 30) ?? "nothing"}`,
+                  `${dir} line ${String(n)}: ${el.textContent || el.className} ${x.toFixed(1)},${y.toFixed(1)} is ${at(x, y)?.outerHTML.slice(0, 30) ?? "nothing"}`,
                 );
               }
             }
           }
-          if (room && pressSize(el)[0] < min - 0.5) {
+          if (room && pair && pressSize(el)[0] < min - 0.5) {
             wrong.push(
-              `${dir} ${line.slice(7, 20)}: ${el.tagName} ${String(pressSize(el)[0])} wide`,
+              `${dir} line ${String(n)}: ${el.textContent || el.className} ${String(pressSize(el)[0])} wide`,
             );
           }
         }
         host.remove();
       }
     }
-    expect(wrong.slice(0, 5), `${String(wrong.length)} points`).toEqual([]);
+    // Each case's first wrong point, and how many there are.
+    const cases = Map.groupBy(wrong, (w) => w.split(" ").slice(0, 4).join(" "));
+    expect(
+      [...cases].map(([k, v]) => `${v[0] ?? k} (${String(v.length)}x)`),
+      `${String(wrong.length)} points`,
+    ).toEqual([]);
   });
 });
 

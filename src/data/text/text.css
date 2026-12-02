@@ -122,7 +122,8 @@
  * difference times 1000 keeps the case that applies and drops the other.
  * Bidi can split a link round its neighbour, as it can split its words:
  * a box whose neighbour's box spans its middle keeps to its control. */
-:where(.cp-cell-stack, .cp-truncate) :where(a, .cp-info) {
+:where(.cp-cell-stack, .cp-truncate) :where(a, .cp-info),
+:where(.cp-cell-stack > *, .cp-truncate) > a + .cp-info:has(+ a)::after {
   --cp-press-apart: max(
     0px,
     (
@@ -174,26 +175,49 @@
 }
 
 /* A link and an info glyph side by side in a line split the room between
- * them. */
+ * them. The link before a glyph and the one after it are named apart, so
+ * a glyph between two links finds each. */
 :where(.cp-cell-stack > *, .cp-truncate) {
-  anchor-scope: --cp-beside-link, --cp-beside-info;
+  anchor-scope: --cp-link-before, --cp-link-after, --cp-beside-info;
 
   & > :is(a:has(+ .cp-info), .cp-info + a) {
     --cp-beside: --cp-beside-info;
     --cp-press-x: var(--cp-press-beside);
+  }
 
-    anchor-name: --cp-beside-link;
+  & > a:has(+ .cp-info) {
+    anchor-name: --cp-link-before;
+  }
+
+  & > .cp-info + a {
+    anchor-name: --cp-link-after;
   }
 
   /* The glyph's box is over the link's, where WebKit's spans it. */
   & > :is(a + .cp-info, .cp-info:has(+ a)) {
-    --cp-beside: --cp-beside-link;
+    --cp-beside: --cp-link-after;
     --cp-press-x: var(--cp-press-beside);
 
     anchor-name: --cp-beside-info;
 
     &::after {
       z-index: 3;
+    }
+  }
+
+  & > a + .cp-info {
+    --cp-beside: --cp-link-before;
+  }
+
+  /* Between two links the box ends at both boundaries: the element's
+   * bound is the link before's, the ::after's own the link after's, and
+   * on each side the bound toward a neighbour is the larger inset. */
+  & > a + .cp-info:has(+ a) {
+    --cp-press-near: var(--cp-press-beside);
+
+    &::after {
+      --cp-beside: --cp-link-after;
+      --cp-press-x: max(var(--cp-press-near), var(--cp-press-beside));
     }
   }
 }
@@ -221,6 +245,13 @@
       block-size: var(--cp-hit-min);
       translate: none;
     }
+  }
+
+  /* A link beside another has no box, so it stays positioned: a static
+   * one loses its last pixel or so to the text after it in Chromium's and
+   * WebKit's hit test. */
+  & > a:not(:only-of-type) {
+    position: relative;
   }
 
   & > a::after,
@@ -262,6 +293,11 @@
   & > a:not([data-cp-stretch]),
   & .cp-info {
     position: static;
+  }
+
+  /* Positioned, as in a cell's line above. */
+  & > a:not(:only-of-type) {
+    position: relative;
   }
 
   & > a:not([data-cp-stretch])::after,
