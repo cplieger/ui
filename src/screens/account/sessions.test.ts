@@ -8,7 +8,11 @@ import {
   actions,
   answerQuestion,
   button,
+  dialogOf,
+  endScreen,
   errorOf,
+  field,
+  heldRunner,
   mount,
   noticeOf,
   press,
@@ -165,6 +169,34 @@ describe("mountSecurity: sessions", () => {
     await vi.waitFor(async () => {
       expect(await sessionRows(region)).toHaveLength(2);
     });
+  });
+
+  it("sends no sign-out the host's runner still holds once the screen ends", async () => {
+    const fake = three();
+    const held = heldRunner("auth.session_revoke");
+    const { region } = mount(fake, { parts: ["sessions"], run: held.run });
+    await press((await sessionRows(region))[1] as HTMLElement, "Sign out Mika's phone");
+    await held.reached;
+    endScreen();
+    held.release();
+    await held.done.catch(() => undefined);
+    expect(fake.named("revokeSession")).toHaveLength(0);
+  });
+
+  it("sends no second sign-out the host's runner holds after a step-up once the screen ends", async () => {
+    const fake = three().answer("revokeSession", refuse(403, "auth_recent_auth_required"));
+    const held = heldRunner("auth.session_revoke", 2);
+    const { region } = mount(fake, { parts: ["sessions", "password"], run: held.run });
+    await press((await sessionRows(region))[1] as HTMLElement, "Sign out Mika's phone");
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(up, "password"), "lantern harbour");
+    await userEvent.click(button(up, "Confirm"));
+    await held.reached;
+    endScreen();
+    held.release();
+    await held.done.catch(() => undefined);
+    expect(fake.named("stepUpPassword")).toHaveLength(1);
+    expect(fake.named("revokeSession")).toHaveLength(1);
   });
 
   it("keeps a signed-out session gone when an earlier read answers after a later one", async () => {

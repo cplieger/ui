@@ -241,9 +241,12 @@ export function mountSecurity<C extends SecurityClient>(
   const attempt = async <T>(
     name: AccountAction,
     work: () => Promise<Result<T>>,
+    cancelled: AbortSignal,
   ): Promise<Result<T>> => {
     try {
-      return await run(name, work);
+      return await run(name, () =>
+        cancelled.aborted ? Promise.reject(new Error("step-up ended")) : work(),
+      );
     } catch {
       return NOT_RUN;
     }
@@ -254,7 +257,7 @@ export function mountSecurity<C extends SecurityClient>(
     reason: string,
     work: () => Promise<Result<T>>,
   ): Promise<StepUpAnswer<T>> =>
-    stepUp(() => attempt(name, work), {
+    stepUp((cancelled) => attempt(name, work, cancelled), {
       client,
       access,
       reason,

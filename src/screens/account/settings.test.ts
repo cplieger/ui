@@ -4,8 +4,8 @@ import { userEvent } from "vitest/browser";
 import type { Readiness } from "./client.js";
 import { Fake, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
-import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
-import type { AccountAction } from "./run.js";
+import { button, dialogOf, heldRunner, noticeOf, useScreen } from "./test-helpers/security.js";
+import type { AccountAction, Runner } from "./run.js";
 import { mountAccessSettings } from "./settings.js";
 
 useScreen();
@@ -37,6 +37,7 @@ const owned = (sso: "alongside" | "for_linked" | "only" = "alongside"): Fake =>
 function mount(
   fake: Fake,
   signal?: AbortSignal,
+  runner?: Runner,
 ): {
   readonly region: HTMLElement;
   readonly ran: AccountAction[];
@@ -49,10 +50,12 @@ function mount(
     client: fake.client,
     access: fake.access(),
     app: "Release tracker",
-    run: (name, work) => {
-      ran.push(name);
-      return work();
-    },
+    run:
+      runner ??
+      ((name, work) => {
+        ran.push(name);
+        return work();
+      }),
     navigate: () => undefined,
     ...(signal === undefined ? {} : { signal }),
   });
@@ -307,6 +310,24 @@ describe("mountAccessSettings", () => {
       expect(noticeOf(region)).toBe("Single sign-on only is on.");
     });
     expect(fake.named("adminApplySSO")).toHaveLength(2);
+  });
+
+  it("applies no mode the host's runner still holds once the screen ends", async () => {
+    const fake = owned();
+    const life = new AbortController();
+    const held = heldRunner("auth.admin_sso_apply");
+    const { region } = mount(fake, life.signal, held.run);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    await vi.waitFor(() => {
+      expect(applyOf(region).hidden).toBe(false);
+    });
+    await userEvent.click(applyOf(region));
+    await held.reached;
+    life.abort();
+    held.release();
+    await held.done.catch(() => undefined);
+    expect(fake.named("adminApplySSO")).toHaveLength(0);
   });
 
   it("keeps the choice and Apply when the step-up is cancelled", async () => {

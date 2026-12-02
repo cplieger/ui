@@ -35,7 +35,7 @@ The screens take the app's access client and module by shape, so this package de
 | `mountSecurityLog(region, options)` | the security log on its own, such as an admin's log page | `{ refresh(), show(search) }` |
 | `mountUsers(region, options)` | the admin's users, waiting invites and every API key | `{ refresh(), show(search) }` |
 | `mountAccessSettings(region, options)` | the single sign-on mode, checked by any admin, set by an owner | `{ refresh() }` |
-| `stepUp(action, options)` | runs `action`, asking "Confirm it is you" when the server wants a recent sign-in, then runs it once more | `{ kind: "done", result }`, `"cancelled"`, `"redirecting"` or `"failed"` with its `words` |
+| `stepUp(action, options)` | runs `action`, asking "Confirm it is you" when the server wants a recent sign-in, then runs it once more; `action` gets a signal that aborts once the step-up is cancelled, which work it queues checks right before sending | `{ kind: "done", result }`, `"cancelled"`, `"redirecting"` or `"failed"` with its `words` |
 
 A gate screen fills the panel of the [gate page](../design-account.md#the-gate-page), and the line under the panel is the app's own markup. Each screen installs the dialogs, the announcer and the tooltips it uses.
 

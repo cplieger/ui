@@ -18,6 +18,7 @@ import {
   button,
   dialogOf,
   errorOf,
+  heldRunner,
   noticeOf,
   press,
   useScreen,
@@ -289,6 +290,21 @@ describe("mountUsers", () => {
     });
     expect(fake.named("adminResetSecondFactor")[0]?.args).toEqual([2]);
     expect(ran).toEqual(["auth.admin_reset_second_factor"]);
+  });
+
+  it("sends no reset the host's runner still holds once the screen ends", async () => {
+    const fake = people(ME, ALICE_USER);
+    const held = heldRunner("auth.admin_reset_second_factor");
+    const { region } = mount(fake, { run: held.run });
+    await press(await rowOf(region, "alice"), "Reset second factor…");
+    await userEvent.click(
+      button(await dialogOf("Reset alice's second factor?"), "Reset second factor"),
+    );
+    await held.reached;
+    life.abort();
+    held.release();
+    await held.done.catch(() => undefined);
+    expect(fake.named("adminResetSecondFactor")).toHaveLength(0);
   });
 
   it("offers no reset to a person with no authenticator app", async () => {

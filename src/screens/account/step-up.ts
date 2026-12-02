@@ -123,10 +123,12 @@ interface Dialog {
  * to confirm it is you with only the methods their account holds and the
  * host mounts, then runs `action` once more. A wrong password or code keeps
  * the dialog open on its field. Over a plain session the fresh sign-in
- * takes the dialog's place, with the username fixed.
+ * takes the dialog's place, with the username fixed. `action` gets a signal
+ * that aborts once the step-up is cancelled: work it queues checks it right
+ * before sending.
  */
 export async function stepUp<T, C extends StepUpClient>(
-  action: () => Promise<Result<T>>,
+  action: (cancelled: AbortSignal) => Promise<Result<T>>,
   options: StepUpOptions<C>,
 ): Promise<StepUpAnswer<T>> {
   const { client, access, signal } = options;
@@ -135,6 +137,14 @@ export async function stepUp<T, C extends StepUpClient>(
   const has = partsOf(options.parts);
   const provider = options.state?.oidc_provider ?? w.provider;
   const life = signal === undefined ? {} : { signal };
+  const latch = new AbortController();
+  if (signal?.aborted === true) {
+    return { kind: "cancelled" };
+  }
+  const onAbort = (): void => {
+    latch.abort();
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
   const opener =
     options.opener ??
     (document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
@@ -159,7 +169,7 @@ export async function stepUp<T, C extends StepUpClient>(
   // request or passkey still pending: whatever that answers, no write,
   // retry or navigation starts after it.
   const blocked = (): boolean => {
-    if (signal?.aborted !== true) {
+    if (!latch.signal.aborted) {
       return false;
     }
     ended = { kind: "cancelled" };
@@ -174,10 +184,10 @@ export async function stepUp<T, C extends StepUpClient>(
       replay = undefined;
       return answer;
     }
-    if (refusal !== undefined && blocked()) {
-      return refusal;
+    if (blocked()) {
+      return refusal ?? { ok: false, status: 0, error: "step-up ended" };
     }
-    const answer = await action();
+    const answer = await action(latch.signal);
     if (!answer.ok && codeOf(answer) === "auth_recent_auth_required") {
       refusal = answer;
     }
@@ -779,44 +789,52 @@ export async function stepUp<T, C extends StepUpClient>(
     return answer;
   };
 
-  for (;;) {
-    const out = await round();
-    if (ended !== undefined) {
-      return settle(ended);
-    }
-    if (out === null) {
-      if (ui === undefined) {
-        return { kind: "failed", words: w["generic.server"] };
+  try {
+    return await flow();
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+
+  async function flow(): Promise<StepUpAnswer<T>> {
+    for (;;) {
+      const out = await round();
+      if (ended !== undefined) {
+        return settle(ended);
       }
-      ui.say({ tone: "danger", text: w["generic.server"] });
-    } else if (out.kind === "done" || out.kind === "redirecting") {
-      return settle(out);
-    } else if (out.kind === "cancelled") {
-      // A dismissed passkey prompt answers as cancelled too: the dialog
-      // stays for another way.
-      if (ui === undefined || last === "cancel") {
+      if (out === null) {
+        if (ui === undefined) {
+          return { kind: "failed", words: w["generic.server"] };
+        }
+        ui.say({ tone: "danger", text: w["generic.server"] });
+      } else if (out.kind === "done" || out.kind === "redirecting") {
+        return settle(out);
+      } else if (out.kind === "cancelled") {
+        // A dismissed passkey prompt answers as cancelled too: the dialog
+        // stays for another way.
+        if (ui === undefined || last === "cancel") {
+          return settle({ kind: "cancelled" });
+        }
+      } else if (ui === undefined) {
+        const error = out.error;
+        return "kind" in error
+          ? { kind: "failed", words: w["passkey.failed"] }
+          : { kind: "failed", words: generic(error, w).text, refusal: error };
+      } else {
+        const final = failed(ui, out.error);
+        const after = final === "stale" ? await reoffer(ui) : final;
+        if (after !== undefined) {
+          return settle(after);
+        }
+      }
+      if (signal?.aborted === true) {
         return settle({ kind: "cancelled" });
       }
-    } else if (ui === undefined) {
-      const error = out.error;
-      return "kind" in error
-        ? { kind: "failed", words: w["passkey.failed"] }
-        : { kind: "failed", words: generic(error, w).text, refusal: error };
-    } else {
-      const final = failed(ui, out.error);
-      const after = final === "stale" ? await reoffer(ui) : final;
-      if (after !== undefined) {
-        return settle(after);
+      ui.idle();
+      chosen = await press(ui);
+      if (chosen === "cancel") {
+        return settle({ kind: "cancelled" });
       }
+      replay = refusal;
     }
-    if (signal?.aborted === true) {
-      return settle({ kind: "cancelled" });
-    }
-    ui.idle();
-    chosen = await press(ui);
-    if (chosen === "cancel") {
-      return settle({ kind: "cancelled" });
-    }
-    replay = refusal;
   }
 }

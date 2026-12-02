@@ -662,6 +662,15 @@ describe("stepUp: cancelling", () => {
     expect(sent()).toBe(1);
   });
 
+  it("runs nothing and answers cancelled when the host ended it before it started", async () => {
+    life.abort();
+    const { fake, sent, answer } = start();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(0);
+    expect(fake.named("me")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
   it("opens nothing and answers cancelled when the host ended it while the action ran", async () => {
     const { fake, answer } = start();
     life.abort();
