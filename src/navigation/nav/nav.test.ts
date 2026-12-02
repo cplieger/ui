@@ -120,6 +120,9 @@ describe("the bottom bar and focus", () => {
   // Gecko scrolls a focused control only when no part of it is in view, so a
   // control partly above the bar may stay partly under it
   // (https://bugzilla.mozilla.org/show_bug.cgi?id=1326943); none stays wholly under it.
+  // WebKit scrolls to the focused control on a zero-delay timer
+  // (https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp,
+  // scheduleScrollToFocusedElement), so each read waits a task for it.
   it("never leaves a control Tab reaches wholly under the bar", async () => {
     await page.viewport(390, 640);
     const { nav, rows } = longPage();
@@ -127,6 +130,7 @@ describe("the bottom bar and focus", () => {
     const hidden: string[] = [];
     for (let i = 1; i < rows.length; i++) {
       await userEvent.keyboard("{Tab}");
+      await new Promise((r) => setTimeout(r, 0));
       const box = document.activeElement?.getBoundingClientRect();
       if (box && box.top >= nav.getBoundingClientRect().top - 0.5) {
         hidden.push(document.activeElement?.textContent ?? "");
