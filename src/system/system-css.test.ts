@@ -4994,9 +4994,14 @@ describe("css/system.css overlays", () => {
     const inner = `${String(Number.parseFloat(dcs.borderTopLeftRadius) - Number.parseFloat(dcs.borderTopWidth))}px`;
     expect([cs.borderTopLeftRadius, cs.borderTopRightRadius]).toEqual([inner, inner]);
     expect([cs.borderBottomLeftRadius, cs.borderBottomRightRadius]).toEqual(["0px", "0px"]);
+    // Read while the palette shows: after an Escape, WebKit can answer a
+    // closed dialog's row with the ring it had before the close.
+    (d.querySelector('[role="listbox"]') as HTMLElement).focus();
+    expect(getComputedStyle(row).outlineStyle).toBe("none");
+    input.focus();
+    expect(getComputedStyle(row).outlineStyle).toBe("solid");
     await userEvent.keyboard("{Escape}");
     expect(document.activeElement).toBe(opener);
-    expect(getComputedStyle(row).outlineStyle).toBe("none");
   });
 
   it("draws the palette field's ring at 3:1 on the dialog, in both themes", () => {
