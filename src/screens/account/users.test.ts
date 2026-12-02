@@ -333,6 +333,20 @@ describe("mountUsers", () => {
     await userEvent.click(button(shown, "Done"));
   });
 
+  it("shows a temporary password once when its answer has no expires_at", async () => {
+    const { expires_at: _, ...untimed } = TEMPORARY;
+    const fake = people(ME, ALICE_USER).answer("adminTemporaryPassword", ok(untimed));
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Issue a temporary password…");
+    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
+    const shown = await dialogOf("Temporary password for alice");
+    expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
+    expect(shown.textContent).toContain("Give alice this temporary password. It works once.");
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+    await userEvent.click(button(shown, "Done"));
+  });
+
   it("words a dormant password with no time when its expires_at is no instant", async () => {
     const fake = people(ME, ALICE_USER).answer(
       "adminTemporaryPassword",
@@ -634,6 +648,20 @@ describe("mountUsers", () => {
     );
     expect(shown.textContent).toContain("Send this link to the person you invite. It works once.");
     expect(fake.named("adminInvite")).toHaveLength(1);
+  });
+
+  it("shows an invite link once when its answer has no expires_at", async () => {
+    const fake = people(ME).answer("adminInvite", ok({ token: "inv-test-token" }));
+    const { region } = mount(fake);
+    await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
+    await userEvent.click(button(await dialogOf("Invite someone"), "Make the link"));
+    const shown = await dialogOf("Invite link");
+    expect(shown.querySelector("code")?.textContent).toBe(
+      `${location.origin}/invite#token=inv-test-token`,
+    );
+    expect(shown.textContent).toContain("Send this link to the person you invite. It works once.");
+    expect(fake.named("adminInvite")).toHaveLength(1);
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
   });
 
   it("holds Add user and Invite on a plain session", async () => {

@@ -81,8 +81,12 @@ export function parseInstant(text: string): number {
   );
 }
 
-/** `parseInstant(text)`, or `undefined` for text it refuses. */
-export function readInstant(text: string): number | undefined {
+/** `parseInstant(text)`, or `undefined` for text it refuses and for a
+ *  non-string, such as an untyped adapter's missing or null field. */
+export function readInstant(text: unknown): number | undefined {
+  if (typeof text !== "string") {
+    return undefined;
+  }
   try {
     return parseInstant(text);
   } catch (e) {
