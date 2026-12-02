@@ -906,6 +906,71 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
   }, 60_000);
 
+  // The demo server maps a name as access does: a lone U+FEFF is refused, never
+  // trimmed to empty, and a key label of spaces is refused on rename as on create.
+  it("keeps the saved name when the account page's demo server refuses a lone U+FEFF or a key label of spaces", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    const card = (title: string) =>
+      tab
+        .locator(".card")
+        .filter({ has: tab.locator("h2", { hasText: new RegExp(`^${title}$`) }) });
+    const whole = card("The whole screen");
+    const name = whole.getByLabel("Display name");
+    await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
+    await name.fill("\uFEFF");
+    await whole.getByRole("button", { name: "Save profile" }).click();
+    await expect
+      .poll(() => whole.getByText("Some characters cannot be used in a name").count(), {
+        timeout: 10_000,
+      })
+      .toBe(1);
+    // A saved name would be the server's, empty here; a refusal keeps what was typed.
+    expect(await name.inputValue()).toBe("\uFEFF");
+
+    const keys = card("API keys");
+    const actions = keys
+      .getByRole("row")
+      .filter({ hasText: "backup script" })
+      .locator("[data-col='actions']");
+    const more = actions.locator("[popovertarget]");
+    await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
+    await more.click();
+    await actions.locator("[role='menuitem']", { hasText: "Rename…" }).click();
+    const field = keys.getByRole("textbox", { name: "Rename backup script" });
+    await field.fill("   ");
+    await field.press("Enter");
+    await expect.poll(() => keys.getByText("Give it a name.").count(), { timeout: 10_000 }).toBe(1);
+    await field.press("Escape");
+    await expect
+      .poll(() => keys.getByRole("row").filter({ hasText: "backup script" }).count())
+      .toBe(1);
+    await tab.close();
+  }, 60_000);
+
+  // The plain step-up card's app lets no temporary password cross plain HTTP.
+  it("holds a temporary-looking password in the plain step-up card's sign-in, keeping its dialog open", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    await tab.getByRole("button", { name: "Change password…" }).click();
+    const dialog = tab.locator("dialog[open]");
+    const password = dialog.getByLabel("Password", { exact: true });
+    await expect.poll(() => password.count(), { timeout: 10_000 }).toBe(1);
+    await password.fill("ABCD-EFGH-JKLM-NPQR");
+    await password.press("Enter");
+    await expect
+      .poll(() => dialog.getByText("This looks like a temporary password").count(), {
+        timeout: 10_000,
+      })
+      .toBe(1);
+    await tab.waitForTimeout(1_500);
+    expect([
+      await dialog.count(),
+      await tab.getByText("Confirmed: the action ran again").count(),
+    ]).toEqual([1, 0]);
+    await tab.close();
+  }, 60_000);
+
   it("clears every row of a choices set whose legend has a button under the floats, and no other set's", async () => {
     const wrong: string[] = [];
     let floated = 0;

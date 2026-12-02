@@ -84,12 +84,22 @@ const EVERY: StateResponse = { ...LOCAL, oidc_provider: "Authelia" };
 const SIGNED_IN: SignedIn = { user: { username: "mika" } };
 
 /** A name as the demo server stores it: RFC 8266's Nickname mapping,
- *  near enough (space runs collapsed and trimmed, then NFKC). */
+ *  near enough (space runs collapsed and trimmed, then NFKC). Only spaces
+ *  are trimmed: a lone U+FEFF is refused by `badName`, never mapped away. */
 function nickname(name: string): string {
   return name
     .replace(/\p{Zs}+/gu, " ")
-    .trim()
+    .replace(/^ | $/g, "")
     .normalize("NFKC");
+}
+
+/** The demo server's refusal of a name holding a control or format
+ *  character, such as U+FEFF or a joiner outside the context RFC 8264
+ *  allows it in; `field` is "label" or "display_name". */
+function badName(name: string, field: string): Refusal | undefined {
+  return /[\p{Cc}\p{Cf}]/u.test(name)
+    ? refusal(400, "auth_bad_request", `${field}_disallowed_character`)
+    : undefined;
 }
 
 /** The demo server's refusal of a mapped name over 128 characters. */
@@ -938,6 +948,8 @@ interface StepUpScript {
   readonly first: Refusal;
   /** A plain session: the server asks for a fresh sign-in. */
   readonly signInAgain?: boolean;
+  /** The app's state the step-up reads. Default: EVERY. */
+  readonly state?: StateResponse;
 }
 
 const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string }>> = {
@@ -964,6 +976,7 @@ const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string 
     methods: HOLDS,
     first: refusal(403, "auth_recent_auth_required", "sign_in_again"),
     signInAgain: true,
+    state: { ...PLAIN, temporary_password_https_only: true },
     reason: "Changing your password needs a recent sign-in.",
   },
 };
@@ -1020,7 +1033,8 @@ function stepUpFake(script: StepUpScript): {
       o: StepUpCallbacks,
     ): Promise<StepUpResult<T>> {
       const first = await action();
-      if (first.ok) {
+      // As access does, only a refusal asking for a recent sign-in steps up.
+      if (first.ok || first.code !== "auth_recent_auth_required") {
         return { kind: "done", result: first };
       }
       const retry = async (): Promise<StepUpResult<T>> => ({
@@ -1082,7 +1096,7 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
         await wait(300);
         return sent === 1 ? script.first : { ok: true, data: "done" };
       },
-      { client, access, reason: script.reason, state: EVERY, opener },
+      { client, access, reason: script.reason, state: script.state ?? EVERY, opener },
     ).then((answer) => {
       if (answer.kind === "done" && answer.result.ok) {
         toast({ title: "Confirmed: the action ran again" });
@@ -1646,7 +1660,7 @@ function securityFake(a: Account): {
     async updateProfile(r) {
       await wait(600);
       const name = nickname(r.display_name);
-      const no = tooLong(name, "display_name_too_long");
+      const no = badName(r.display_name, "display_name") ?? tooLong(name, "display_name_too_long");
       if (no !== undefined) {
         return no;
       }
@@ -1682,7 +1696,7 @@ function securityFake(a: Account): {
     async renamePasskey(id, r) {
       await wait(500);
       const name = nickname(r.name);
-      const no = tooLong(name, "label_too_long");
+      const no = badName(r.name, "label") ?? tooLong(name, "label_too_long");
       if (no !== undefined) {
         return no;
       }
@@ -1755,7 +1769,7 @@ function securityFake(a: Account): {
     async renameSession(id, r) {
       await wait(500);
       const label = nickname(r.name);
-      const no = tooLong(label, "label_too_long");
+      const no = badName(r.name, "label") ?? tooLong(label, "label_too_long");
       if (no !== undefined) {
         return no;
       }
@@ -1782,6 +1796,10 @@ function securityFake(a: Account): {
         return no;
       }
       const label = nickname(r.label);
+      const bad = badName(r.label, "label");
+      if (bad !== undefined) {
+        return bad;
+      }
       if (label === "") {
         return refusal(400, "auth_bad_request", "label_empty");
       }
@@ -1810,7 +1828,11 @@ function securityFake(a: Account): {
     async renameKey(id, r) {
       await wait(500);
       const label = nickname(r.name);
-      const no = tooLong(label, "label_too_long");
+      const no =
+        badName(r.name, "label") ??
+        (label === ""
+          ? refusal(400, "auth_bad_request", "label_empty")
+          : tooLong(label, "label_too_long"));
       if (no !== undefined) {
         return no;
       }
