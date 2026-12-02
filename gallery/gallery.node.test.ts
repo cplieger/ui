@@ -2810,6 +2810,26 @@ describe.each(browsers)("the gallery in %s", (name) => {
     );
   }, 60_000);
 
+  it("hides each loading item of the messages page and the parts screen from a screen reader", async () => {
+    const tab = await (browser as Browser).newPage();
+    const items = (list: string) =>
+      Promise.all([
+        tab.locator(`${list} > li`).count(),
+        tab.locator(list).getByRole("listitem").count(),
+      ]);
+    await tab.goto(`${origin}/messages.html`);
+    const conversations = await items('#states ul[aria-label="Conversations"]');
+    const messages = await items('#states ol[aria-label="Messages"]');
+    await tab.goto(pathToFileURL(join(SYSTEM_DIR, "parts.html")).href);
+    const parts = await items('ul[aria-label="Conversations"]');
+    await tab.close();
+    expect({ conversations, messages, parts }).toEqual({
+      conversations: [6, 0],
+      messages: [3, 0],
+      parts: [4, 3],
+    });
+  }, 60_000);
+
   it("finds each required field that shows no Required mark", async () => {
     const tab = await (browser as Browser).newPage();
     await tab.setContent(`<!doctype html>
