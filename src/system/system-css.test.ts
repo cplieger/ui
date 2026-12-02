@@ -5667,6 +5667,72 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(preview.width).toBeCloseTo(column * 0.85, 1);
   });
 
+  // A loading row's lead stands in the bone's paint at the lead's size, so it
+  // keeps the bone's rules too: a beat that rests within 5 seconds, stillness
+  // under reduced motion and GrayText in forced colours.
+  const LEADS =
+    '<ul class="cp-list" aria-busy="true">' +
+    '<li><div class="cp-list-row" data-skeleton><span class="cp-avatar"></span><span class="cp-cell-stack"><span class="cp-skeleton"></span></span></div></li>' +
+    '<li><div class="cp-list-row" data-skeleton><span class="cp-cover"></span><span class="cp-cell-stack"><span class="cp-skeleton"></span></span></div></li>' +
+    '<li><div class="cp-list-row" data-skeleton><span class="cp-icon" data-cp-icon="folder"></span><span class="cp-cell-stack"><span class="cp-skeleton"></span></span></div></li>' +
+    "</ul>" +
+    '<ul class="cp-list" data-density="compact" aria-busy="true">' +
+    '<li><div class="cp-list-row" data-skeleton><span class="cp-swatch"></span><span class="cp-cell-stack"><span class="cp-skeleton"></span></span></div></li>' +
+    "</ul>";
+  const leads = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLElement>(".cp-list-row[data-skeleton] > :first-child")].map(
+      (lead) => ({ lead, name: lead.className }),
+    );
+
+  it("rests a loading row's lead within 5 seconds, on a whole cycle, as its bars do", () => {
+    theme("light");
+    const el = build(LEADS);
+    const found = leads(el).map(({ lead, name }) => {
+      const beats = lead
+        .getAnimations()
+        .filter((a): a is CSSAnimation => a instanceof CSSAnimation);
+      const t = beats[0]?.effect?.getComputedTiming();
+      for (const a of beats) {
+        a.currentTime = 5000;
+      }
+      return {
+        name,
+        beats: beats.map((a) => a.animationName),
+        whole: t?.direction === "alternate" && Number(t.iterations) % 2 === 0,
+        within: Number(t?.endTime) <= 5000,
+        still: beats.every((a) => a.playState === "finished"),
+        opacity: Number(getComputedStyle(lead).opacity),
+      };
+    });
+    expect(found).toEqual(
+      ["cp-avatar", "cp-cover", "cp-icon", "cp-swatch"].map((name) => ({
+        name,
+        beats: ["cp-skeleton"],
+        whole: true,
+        within: true,
+        still: true,
+        opacity: 1,
+      })),
+    );
+  });
+
+  it("holds a loading row's lead still under reduced motion", async () => {
+    await reduceMotion();
+    theme("light");
+    const el = build(LEADS);
+    expect(leads(el).map(({ lead }) => lead.getAnimations().length)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("draws a loading row's lead in GrayText in forced colours, a swatch's included", async () => {
+    await forceColours();
+    theme("light");
+    const el = build(LEADS);
+    const gray = resolved("GrayText", "backgroundColor");
+    expect(
+      leads(el).map(({ name, lead }) => [name, getComputedStyle(lead).backgroundColor]),
+    ).toEqual(["cp-avatar", "cp-cover", "cp-icon", "cp-swatch"].map((name) => [name, gray]));
+  });
+
   it("offers held-back rows on the selected fill in readable ink, in both themes", () => {
     for (const t of ["light", "dark"] as const) {
       theme(t);

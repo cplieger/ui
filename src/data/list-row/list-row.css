@@ -1348,13 +1348,14 @@ div.cp-list-foot {
 }
 
 /* A loading row's lead keeps the loaded lead's class for its size, drawn
- * in the skeleton's fill. */
+ * in the skeleton's fill with its beat, which rests within 5 seconds
+ * (skeleton.css). */
 .cp-list-row[data-skeleton] > :first-child:not(.cp-skeleton, .cp-cell-stack) {
   border-radius: var(--cp-radius-control);
   background: var(--cp-fill-hover);
   color: transparent;
   mask: none;
-  animation: cp-skeleton var(--cp-skeleton-dur) var(--cp-ease-move) infinite alternate;
+  animation: cp-skeleton var(--cp-skeleton-dur) var(--cp-ease-move) 2 alternate;
 }
 
 .cp-list-row[data-skeleton] > [data-part="end"] {
@@ -1380,6 +1381,14 @@ div.cp-list-foot {
 @media (prefers-reduced-motion: reduce) {
   .cp-list-row[data-skeleton] > :first-child:not(.cp-skeleton, .cp-cell-stack) {
     animation: none;
+  }
+}
+
+/* Forced colours drop the fill, so the lead draws in GrayText as the
+ * skeleton's bars do, and a swatch or an icon never leaves an empty space. */
+@media (forced-colors: active) {
+  .cp-list-row[data-skeleton] > :first-child:not(.cp-skeleton, .cp-cell-stack) {
+    background: GrayText;
   }
 }
 

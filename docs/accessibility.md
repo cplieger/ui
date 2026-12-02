@@ -300,7 +300,7 @@ Nothing is wider than a 320px window and nothing is clipped. A list row's state 
 
 Level AA. Adopted. Met by ui. [Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
 
-A boundary holds 3:1 on steps 1 to 3 (4.5:1 under `prefers-contrast: more`), and the focus ring is the accent's step 9. Series slots hold 3:1 on every surface, and in forced colours every control keeps a system-colour border and rings in the system's highlight, a checkbox, a radio, a switch and a range too, which keep their own colours there. A skeleton's lines draw in GrayText there, so a region that loads never shows as an empty box.
+A boundary holds 3:1 on steps 1 to 3 (4.5:1 under `prefers-contrast: more`), and the focus ring is the accent's step 9. Series slots hold 3:1 on every surface, and in forced colours every control keeps a system-colour border and rings in the system's highlight, a checkbox, a radio, a switch and a range too, which keep their own colours there. A skeleton's lines, and a loading list row's lead, draw in GrayText there, so a region that loads never shows as an empty box.
 
 - Unit: boundary and series contrast tests, the forced-colours ring of the controls that keep their own colours, and the skeleton's forced-colours fill.
 - Manual: forced colours and a contrast check per gallery card.
@@ -370,7 +370,7 @@ A passing toast lasts 7 seconds only when its result stays visible elsewhere, an
 
 Level A. Adopted. Met by ui. [Understanding 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
 
-No loop over 5 seconds runs beside other content. A spinner turns six times in 4.8 seconds and a skeleton fades out and back once, in 3.2 seconds, then each rests. The loader and the refresh line still loop while their work runs, which is the essential case of the preload note in Understanding 2.2.2, and under reduced motion they pulse. A live dot's ring plays twice, 3.6 seconds. WCAG 3 asks more, as [Where ui falls short](#where-ui-falls-short) shows.
+No loop over 5 seconds runs beside other content. A spinner turns six times in 4.8 seconds and a skeleton, a loading list row's lead included, fades out and back once, in 3.2 seconds, then each rests. The loader and the refresh line still loop while their work runs, which is the essential case of the preload note in Understanding 2.2.2, and under reduced motion they pulse. A live dot's ring plays twice, 3.6 seconds. WCAG 3 asks more, as [Where ui falls short](#where-ui-falls-short) shows.
 
 - axe: `blink`, `marquee`.
 - Manual: reduced motion and a 5-second sample of `getAnimations()` per gallery card.
