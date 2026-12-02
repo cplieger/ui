@@ -8,7 +8,7 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
-import { bone, shownLines } from "../../feedback/skeleton/bone.js";
+import { bone, shownLines, stackBones } from "../../feedback/skeleton/bone.js";
 import { rowOf } from "./row.js";
 
 export interface RowActionsOptions {
@@ -218,7 +218,7 @@ export function skeletonListRow(
   }
   const stack = document.createElement("span");
   stack.className = "cp-cell-stack";
-  stack.append(...bones(loaded?.querySelector(":scope > .cp-cell-stack"), 2));
+  stackBones(stack, loaded?.querySelector(":scope > .cp-cell-stack"), 2);
   row.append(stack);
   const end = loaded?.querySelector(':scope > [data-part="end"]');
   if (end != null) {

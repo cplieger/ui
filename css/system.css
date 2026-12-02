@@ -8021,7 +8021,10 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- two shown lines, outside a tile, which draws its lines its own way */
 :is(:where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row, .cp-title-cell)
   > .cp-cell-stack:where(
-    :has(> :nth-child(2 of :not([hidden]))):not(:has(> :nth-child(3 of :not([hidden]))))
+    :has(> :nth-child(2 of :not([hidden]))):not(
+      [data-cp-untrimmed],
+      :has(> :nth-child(3 of :not([hidden])))
+    )
   ) {
   align-content: center;
   gap: var(--cp-space-1);
@@ -8313,7 +8316,7 @@ th[aria-sort="descending"] > .cp-sort::after {
  * cap tall. */
 /* stylelint-disable-next-line selector-max-pseudo-class -- the bars of the two-line stack above */
 :is(:where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row, .cp-title-cell)
-  > .cp-cell-stack
+  > .cp-cell-stack:not([data-cp-untrimmed])
   > .cp-skeleton:where(:first-child:nth-last-child(2), :nth-child(2):last-child) {
   block-size: 1cap;
 }

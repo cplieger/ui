@@ -533,6 +533,27 @@ describe("skeletonListRow", () => {
     expect(row.querySelectorAll(':scope > [data-part="end"] > .cp-skeleton')).toHaveLength(1);
   });
 
+  it.each(
+    ["", "data-density=compact"].flatMap((density) =>
+      SIZES.map(([width, tier]) => [width, tier, density] as const),
+    ),
+  )(
+    "keeps a row of bare text over a muted line one height loading, a bar per line, at %ipx under a %s pointer, %s",
+    async (width, tier, density) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = listOf(
+        density,
+        '<li><div class="cp-list-row"><span class="cp-cell-stack">Mushishi<small>TV, 2005, 26 episodes</small></span></div></li>',
+      );
+      const loaded = heights(ul)[0] as number;
+      const li = skeletonListRow(ul);
+      expect(li.querySelectorAll(".cp-cell-stack > .cp-skeleton")).toHaveLength(2);
+      ul.replaceChildren(li);
+      expect(heights(ul)[0]).toBeCloseTo(loaded, 1);
+    },
+  );
+
   it("gives an end whose children are all hidden no bar, and its bare text beside them one", () => {
     const end = (inner: string): number => {
       const ul = listOf(

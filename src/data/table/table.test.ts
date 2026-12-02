@@ -614,6 +614,16 @@ describe("skeletonRow", () => {
     ["a stack of two lines", 2, `<div class="cp-cell-stack">${LINES[1]}</div>`],
     ["a stack of three lines", 3, `<div class="cp-cell-stack">${LINES[2]}</div>`],
     [
+      "a stack of bare text over a muted line",
+      2,
+      '<div class="cp-cell-stack">Mushishi<small>TV, 2005, 26 episodes</small></div>',
+    ],
+    [
+      "a title cell of bare text over a muted line",
+      2,
+      '<div class="cp-title-cell"><div class="cp-cell-stack">Mushishi<small>TV, 2005</small></div></div>',
+    ],
+    [
       "a title cell of one line",
       1,
       `<div class="cp-title-cell"><div class="cp-cell-stack">${LINES[0]}</div></div>`,

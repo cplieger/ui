@@ -4,14 +4,14 @@
  * @module
  */
 
-import { bone, shownLines } from "../../feedback/skeleton/bone.js";
+import { bone, stackBones } from "../../feedback/skeleton/bone.js";
 
 type Shape =
   | { readonly kind: "bar" }
   | {
       readonly kind: "cover" | "title" | "stack";
-      /** The stack's shown lines, so its bars keep the loaded cell's height. */
-      readonly lines: number;
+      /** The loaded stack, whose lines its bars keep; none draws two. */
+      readonly from: Element | null;
     };
 
 const BAR: Shape = { kind: "bar" };
@@ -21,11 +21,11 @@ function shapeOf(cell: Element | undefined): Shape {
   if (title != null) {
     return {
       kind: title.querySelector(":scope > .cp-cover") === null ? "title" : "cover",
-      lines: shownLines(title.querySelector(":scope > .cp-cell-stack"), 2),
+      from: title.querySelector(":scope > .cp-cell-stack"),
     };
   }
   const stack = cell?.querySelector(":scope > .cp-cell-stack");
-  return stack == null ? BAR : { kind: "stack", lines: shownLines(stack, 2) };
+  return stack == null ? BAR : { kind: "stack", from: stack };
 }
 
 function boneCell(row: HTMLTableRowElement, head: HTMLTableCellElement, shape: Shape): void {
@@ -43,9 +43,9 @@ function boneCell(row: HTMLTableRowElement, head: HTMLTableCellElement, shape: S
   }
   const stack = document.createElement("div");
   stack.className = "cp-cell-stack";
-  stack.append(...Array.from({ length: shape.lines }, () => bone()));
+  stackBones(stack, shape.from, 2);
   if (shape.kind === "stack") {
-    if (shape.lines > 1) {
+    if (stack.childElementCount > 1) {
       stack.lastElementChild?.setAttribute("data-variant", "last");
     }
     cell.append(stack);
@@ -127,7 +127,7 @@ export function skeletonRow(
     const shape: Shape =
       loaded === undefined
         ? declared === "media" && i === lead
-          ? { kind: "cover", lines: 2 }
+          ? { kind: "cover", from: null }
           : BAR
         : shapeOf(cellAt(loaded, column));
     column += head.colSpan;
