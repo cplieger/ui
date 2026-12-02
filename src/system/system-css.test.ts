@@ -6131,7 +6131,8 @@ describe("css/system.css lists, feeds and counts", () => {
             Math.abs(above - below),
             `${at} above ${String(above)} below ${String(below)}`,
           ).toBeLessThanOrEqual(0.5);
-          // Two of the row's lines 2px apart, whatever each line's font.
+          // Two of the row's lines 2px apart, whatever each line's font, and
+          // in a compact list 50px, so each line's press areas keep 24px.
           const cs = getComputedStyle(r);
           const end = (r.querySelector('[data-part="end"]') as Element).getBoundingClientRect()
             .height;
@@ -6140,7 +6141,9 @@ describe("css/system.css lists, feeds and counts", () => {
           );
           const budget = Math.max(
             parseFloat(cs.minBlockSize),
-            parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + Math.max(2 * lh + 2, end),
+            parseFloat(cs.paddingTop) +
+              parseFloat(cs.paddingBottom) +
+              Math.max(2 * lh + 2, density === "compact" ? 50 : 0, end),
           );
           expect(box.height, `${at} height`).toBeCloseTo(budget, 1);
         }

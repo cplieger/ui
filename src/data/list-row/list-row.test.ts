@@ -317,17 +317,20 @@ describe("skeletonListRow", () => {
     await page.viewport(1280, 720);
   });
 
-  it.each([
-    [1440, "fine"],
-    [1440, "coarse"],
-    [390, "fine"],
-    [390, "coarse"],
-  ] as const)(
-    "keeps every row and the list one height while loading at %ipx under a %s pointer",
-    async (width, tier) => {
+  const SIZES = [1440, 390].flatMap((width) =>
+    (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+  );
+
+  it.each(
+    ["", "data-density=compact"].flatMap((density) =>
+      SIZES.map(([width, tier]) => [width, tier, density] as const),
+    ),
+  )(
+    "keeps every row and the list one height while loading at %ipx under a %s pointer (%s)",
+    async (width, tier, density) => {
       await page.viewport(width, 900);
       document.documentElement.dataset["pointer"] = tier;
-      const ul = listOf("", ROWS);
+      const ul = listOf(density, ROWS);
       const before = { rows: heights(ul), block: ul.getBoundingClientRect().height };
       // A title in a mono face, a badge or none: every loaded row is one height.
       const lined = before.rows.slice(1);
@@ -407,9 +410,6 @@ describe("skeletonListRow", () => {
         ] as const,
     ],
   ] as const;
-  const SIZES = [1440, 390].flatMap((width) =>
-    (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
-  );
   it.each(
     FORMS.flatMap(([form, row]) =>
       STACKS.flatMap(([name, lines]) =>
@@ -1000,11 +1000,14 @@ describe("installRowActions", () => {
 });
 
 // Under a finger a press box stops at the gap's middle and the row's edge,
-// half the row's height.
+// half the row's height. A compact list's two-line row is tall enough for
+// 24px, WCAG 2.5.8's minimum.
 describe.each([
-  ["fine", 24],
-  ["coarse", 27],
-] as const)("two-line rows side by side under a %s pointer", (tier, min) => {
+  ["fine", "regular", 24],
+  ["coarse", "regular", 27],
+  ["fine", "compact", 24],
+  ["coarse", "compact", 24],
+] as const)("two-line rows side by side under a %s pointer in a %s list", (tier, density, min) => {
   const glyph =
     '<span class="cp-info" tabindex="0" role="img" aria-label="About" data-cp-tip="Kept"></span>';
   const title = `<span>Frieren${glyph}</span>`;
@@ -1036,6 +1039,7 @@ describe.each([
       document.documentElement.dataset["pointer"] = tier;
       const ul = document.createElement("ul");
       ul.className = "cp-list";
+      ul.dataset["density"] = density;
       ul.style.inlineSize = "20rem";
       // Static test markup, never caller text.
       ul.setHTMLUnsafe(ROWS);
@@ -1107,3 +1111,78 @@ describe.each([
     },
   );
 });
+
+// A row's other parts, its lead, end, actions, details, track and what
+// follows them, keep their own presses under the stack's press boxes.
+describe.each(["fine", "coarse"] as const)(
+  "a two-line row's other parts under a %s pointer",
+  (tier) => {
+    const glyph =
+      '<span class="cp-info" tabindex="0" role="img" aria-label="About" data-cp-tip="Kept"></span>';
+    const link = '<small>By <a href="#m">S</a></small>';
+    const kept = `<small>Kept${glyph}</small>`;
+    const actions =
+      '<div class="cp-cluster" data-part="actions"><button class="cp-button" data-size="sm" type="button">Fix</button>' +
+      '<button class="cp-button" data-size="sm" type="button">Logs</button></div>';
+    const track =
+      '<ol class="cp-track" aria-label="Grab progress"><li data-state="done">Found</li>' +
+      '<li data-state="current" data-track-at="42" aria-current="step">Downloading</li>' +
+      '<li data-state="todo">Imported</li></ol>';
+    const retry = '<button class="cp-button" data-size="sm" type="button">Retry</button>';
+    const item = (lead: string, lines: string, after: string) =>
+      `<li><div class="cp-list-row">${lead}<span class="cp-cell-stack">${lines}</span>${after}</div></li>`;
+    const ROWS =
+      item('<input type="checkbox" aria-label="Choose">', `<span>Frieren</span>${link}`, actions) +
+      item("", `<span>Frieren</span>${kept}`, actions) +
+      item(
+        "",
+        `<span>Frieren${glyph}</span>${link}`,
+        "<details><summary>Why</summary><p>Kept</p></details>",
+      ) +
+      item("", `${link}<span>Frieren${glyph}</span>`, `${track}<small>2 of 3</small>`) +
+      item("", `<span>Frieren</span>${kept}`, `<progress value="3" max="9"></progress>${retry}`) +
+      item(
+        "",
+        `<span>Frieren${glyph}</span>${link}`,
+        `<span data-part="end"><time>3h</time></span>${retry}`,
+      );
+
+    it.each([1440, 390])("keeps every press on them theirs at %ipx", async (width) => {
+      await page.viewport(width, 900);
+      onTestFinished(async () => {
+        await page.viewport(1280, 720);
+        document.documentElement.removeAttribute("data-pointer");
+      });
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = document.createElement("ul");
+      ul.className = "cp-list";
+      ul.style.inlineSize = "22rem";
+      // Static test markup, never caller text.
+      ul.setHTMLUnsafe(ROWS);
+      const host = document.createElement("div");
+      host.style.padding = "4rem 2rem";
+      host.append(ul);
+      document.body.append(host);
+      const wrong: string[] = [];
+      for (const stack of ul.querySelectorAll(".cp-list-row > .cp-cell-stack")) {
+        const row = stack.parentElement as Element;
+        for (const part of row.querySelectorAll(":scope > :not(.cp-cell-stack), :scope > * > *")) {
+          if (stack.contains(part)) {
+            continue;
+          }
+          const r = part.getBoundingClientRect();
+          for (let y = r.top + 0.25; y < r.bottom; y += 0.5) {
+            for (let x = r.left + 0.5; x < r.right; x += 1) {
+              if (stack.contains(document.elementFromPoint(x, y))) {
+                wrong.push(
+                  `${part.outerHTML.slice(0, 30)} at ${x.toFixed(1)},${(y - r.top).toFixed(2)}`,
+                );
+              }
+            }
+          }
+        }
+      }
+      expect(wrong.slice(0, 5), `${String(wrong.length)} points`).toEqual([]);
+    });
+  },
+);
