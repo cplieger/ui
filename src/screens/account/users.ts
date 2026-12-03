@@ -144,7 +144,6 @@ function keyOf(search: string): number | undefined {
 const paramsOf = (key: number | undefined): URLSearchParams =>
   new URLSearchParams(key === undefined ? {} : { key: String(key) });
 
-/** This page's address with `key` as its key filter. */
 /** `path` against this page; throws a `RangeError` where it reads as no
  *  URL, so a bad path is found before an invite is issued. */
 function inviteLink(path: string): URL {
@@ -155,6 +154,7 @@ function inviteLink(path: string): URL {
   }
 }
 
+/** This page's address with `key` as its key filter. */
 function addressOf(key: number | undefined): string {
   const url = new URL(location.href);
   url.searchParams.delete("key");
