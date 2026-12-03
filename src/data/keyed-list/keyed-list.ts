@@ -24,8 +24,9 @@ export interface KeyedListWords {
 export interface KeyedListOptions {
   /** The rows' keys in order; each key once. Its length is the list's. */
   readonly keys: KeyedListKeys;
-  /** The host's row for `key`: an `li` in a list, a `tr` in a table body.
-   *  Called when the row is first drawn; its element is kept while drawn. */
+  /** The host's row for `key`: an `li` in a list, a `tr` in a table body,
+   *  and not another drawn key's. Called when the row is first drawn; its
+   *  element is kept while drawn. */
   readonly row: (key: string, index: number) => HTMLElement;
   /** Draws only the rows in view and `overscan` each side. Default true;
    *  false draws every row. */
@@ -370,6 +371,12 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       el = row(key, i);
       if (!(table ? el instanceof HTMLTableRowElement : el instanceof HTMLLIElement)) {
         throw new TypeError(`enhanceKeyedList: row() must give a ${table ? "tr" : "li"}`);
+      }
+      // A row drawn for another key: one node cannot stand at two places.
+      // An undrawn key's element is free to hand over: layout drops it first.
+      const other = keyOf.get(el);
+      if (other !== undefined && drawn.get(other) === el) {
+        throw new TypeError(`enhanceKeyedList: row() gave the row of "${other}" for "${key}"`);
       }
       drawn.set(key, el);
       keyOf.set(el, key);
@@ -852,8 +859,12 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     const gone = child !== undefined && key !== undefined && !at.has(key);
     const target = gone ? Math.min(before.get(key) ?? 0, keys.length - 1) : undefined;
     // Focus leaves a row whose key left for the row now in its place, and
-    // only then does the row go, so focus never drops to the page.
+    // only then does the row go, so focus never drops to the page. A row
+    // row() handed to another key stays, and focus with it.
     const refocus = (): void => {
+      if (child !== undefined && keyOf.has(child)) {
+        return;
+      }
       const k = target === undefined ? undefined : keys[target];
       focusOn(k === undefined ? container : landing(rowFor(k, target ?? 0)));
       child?.remove();

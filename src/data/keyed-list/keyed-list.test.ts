@@ -1009,6 +1009,53 @@ describe("enhanceKeyedList", () => {
     ).toThrow(TypeError);
   });
 
+  it.each([true, false])(
+    "refuses one row for two drawn keys and leaves the list as it was, window %s",
+    (window) => {
+      const ul = virtualList();
+      const one = titleItem("a");
+      expect(() => enhance(ul, { keys: ["a", "b"], window, row: () => one })).toThrow(
+        'row() gave the row of "a" for "b"',
+      );
+      expect([...ul.children]).toEqual([]);
+
+      const made = new Map<string, HTMLLIElement>();
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          const el = made.get("a") ?? titleItem(key);
+          made.set(key, el);
+          return el;
+        },
+      });
+      const a = list.rowOf("a");
+      expect(() => {
+        list.update(["a", "b"]);
+      }).toThrow(TypeError);
+      expect(rows(ul)).toEqual([a]);
+      expect(list.rowOf("b")).toBeUndefined();
+    },
+  );
+
+  it.each([true, false])(
+    "keeps a focused row the app hands from a leaving key to the key in its place, window %s",
+    (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const input = document.createElement("input");
+      li.append(input);
+      const list = enhance(ul, { keys: ["a"], window, row: () => li });
+      input.focus();
+      list.update(["b"]);
+      expect(list.rowOf("b")).toBe(li);
+      expect(list.rowOf("a")).toBeUndefined();
+      expect(li.parentElement).toBe(ul);
+      expect([...ul.children].filter((el) => el === li)).toHaveLength(1);
+      expect(document.activeElement).toBe(input);
+    },
+  );
+
   describe("with rows of different heights", () => {
     /** A day-by-day history: every 40th row a day's heading, the others
      *  one line, or taller by their index, as a wrapped row or a row with
