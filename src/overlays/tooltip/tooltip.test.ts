@@ -318,6 +318,27 @@ describe("installTooltips", () => {
     expect(showing()).toBe(true);
   });
 
+  it("toggles the tip of a control the press moved, as the finger lifts where it pressed", () => {
+    installTooltips({ signal: life.signal });
+    const b = control("What this means", "Help");
+    b.dataset["cpTipToggle"] = "";
+    // A page's own response to the press, such as the pointer tier
+    // switching to coarse, moves the control out from under the finger.
+    const shift = new AbortController();
+    addEventListener(
+      "pointerdown",
+      () => {
+        b.style.marginInlineStart = "200px";
+      },
+      { capture: true, signal: shift.signal },
+    );
+    const at = centre(b);
+    finger(b, "pointerdown", at);
+    finger(b, "pointerup", at);
+    shift.abort();
+    expect(showing()).toBe(true);
+  });
+
   it("leaves the tip as it was when another element captures the finger's press", () => {
     installTooltips({ signal: life.signal });
     const b = control("What this means", "Help");

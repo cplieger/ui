@@ -40,19 +40,10 @@ function stretchOf(e: Event): Element | null {
   return t instanceof Element ? t.closest(STRETCH) : null;
 }
 
-/** Whether the point `e` is at hits `el`, its hit area included, through
- *  each open shadow root on the way. */
-function lifts(el: HTMLElement, e: PointerEvent): boolean {
-  let hit = document.elementFromPoint(e.clientX, e.clientY);
-  while (hit?.shadowRoot != null) {
-    const inner = hit.shadowRoot.elementFromPoint(e.clientX, e.clientY);
-    if (inner === null || inner === hit) {
-      break;
-    }
-    hit = inner;
-  }
-  return hit !== null && el.contains(hit);
-}
+// How far a finger may move against its control between press and lift
+// and still tap, in CSS px: Chromium's max_touch_move_in_pixels_for_click
+// (15 DIPs, ui/events/gesture_detection/gesture_configuration.h).
+const TAP_SLOP = 15;
 
 /** The tipped element a mouse in `stretch` points at: a part of its row
  *  under the action's box, found by place, else the action's own tip. */
@@ -434,13 +425,28 @@ function listen(signal: AbortSignal, delay: number): void {
   );
   // A finger's or pen's tap acts as it lifts on the control it pressed, as
   // a click does. A press a scroll takes (pointercancel), one another
-  // element captures, one lifted off the control and a second finger leave
-  // the tip as it was.
+  // element captures, one that moves against the control before its lift
+  // (the finger or the control) and a second finger leave the tip as it
+  // was. The control's place is read in the press's own dispatch, after
+  // window listeners such as the pointer tier's, so a layout the press
+  // itself switches is the one the lift is judged against.
   let press: {
     readonly id: number;
     readonly from: EventTarget | undefined;
     readonly el: HTMLElement | null;
+    readonly x: number;
+    readonly y: number;
   } | null = null;
+  /** The press point's offset from `el`'s box. */
+  const offset = (el: HTMLElement, x: number, y: number): { x: number; y: number } => {
+    const box = el.getBoundingClientRect();
+    return { x: x - box.left, y: y - box.top };
+  };
+  /** Whether the lift `e` is where the press `from` was on `el`. */
+  const stays = (el: HTMLElement, from: { x: number; y: number }, e: PointerEvent): boolean => {
+    const now = offset(el, e.clientX, e.clientY);
+    return Math.hypot(now.x - from.x, now.y - from.y) <= TAP_SLOP;
+  };
   document.addEventListener(
     "pointerdown",
     (e) => {
@@ -458,10 +464,13 @@ function listen(signal: AbortSignal, delay: number): void {
       }
       if (e.isPrimary) {
         const el = target(e);
+        const toggle =
+          el?.matches('[data-cp-tip-toggle], [aria-disabled="true"]') === true ? el : null;
         press = {
           id: e.pointerId,
           from: t,
-          el: el?.matches('[data-cp-tip-toggle], [aria-disabled="true"]') === true ? el : null,
+          el: toggle,
+          ...(toggle === null ? { x: 0, y: 0 } : offset(toggle, e.clientX, e.clientY)),
         };
       }
     },
@@ -478,7 +487,7 @@ function listen(signal: AbortSignal, delay: number): void {
       press = null;
       if (p.el === null) {
         hide();
-      } else if (lifts(p.el, e)) {
+      } else if (stays(p.el, p, e)) {
         if (p.el === shownFor) {
           hide();
         } else {

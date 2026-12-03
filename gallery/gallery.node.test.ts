@@ -694,14 +694,22 @@ function installProbe(): void {
         }
         return [];
       }
-      const tap = () =>
-        document.elementFromPoint(at.x, at.y)?.dispatchEvent(
-          new PointerEvent("pointerdown", {
-            bubbles: true,
-            composed: true,
-            pointerType: "touch",
-          }),
-        );
+      // A finger's tap acts at its lift, so the tap sends both events.
+      const tap = () => {
+        const hit = document.elementFromPoint(at.x, at.y);
+        for (const type of ["pointerdown", "pointerup"]) {
+          hit?.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              composed: true,
+              pointerType: "touch",
+              isPrimary: true,
+              clientX: at.x,
+              clientY: at.y,
+            }),
+          );
+        }
+      };
       tap();
       const shows = tipSays() === words;
       tap();
