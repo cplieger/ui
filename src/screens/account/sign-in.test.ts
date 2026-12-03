@@ -34,7 +34,7 @@ describe("mountSignIn: the panel", () => {
     }
   });
 
-  it("sends no filled form over the network when a host calls its submit()", async () => {
+  it("makes no native submission of a filled form when a host calls its submit()", async () => {
     const { panel } = mount();
     await drawn(panel);
     await userEvent.fill(input(panel, "username"), "ada");
@@ -42,6 +42,21 @@ describe("mountSignIn: the panel", () => {
     for (const form of formsOf(panel)) {
       expect(await sendsOnSubmitCall(form)).toBe(false);
     }
+  });
+
+  // A request the host's own formdata listener sends is the host's route,
+  // outside the native-action claim: Firefox fires formdata for this call.
+  it("makes no native submission when a host's formdata listener sees its submit()", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    await userEvent.fill(input(panel, "username"), "ada");
+    await userEvent.fill(input(panel, "password"), "correct horse");
+    const form = input(panel, "password").form;
+    expect(form).not.toBeNull();
+    form?.addEventListener("formdata", (e) => {
+      void fetch(`/__submit-hit/side-${crypto.randomUUID()}`, { method: "POST", body: e.formData });
+    });
+    expect(await sendsOnSubmitCall(form as HTMLFormElement)).toBe(false);
   });
 
   it("sees a host's submit() on a GET form reach the network", async () => {

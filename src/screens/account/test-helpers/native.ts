@@ -84,8 +84,9 @@ function submitCall(form: HTMLFormElement): void {
 }
 
 /** Calls `form.submit()`, which fires no submit event, and answers whether
- *  the browser sent a request for it. A GET form submitted next is the
- *  control. The spec does not order two frames' requests, so once the
+ *  the browser's native submission reached the form's action. A request the
+ *  page's own script sends elsewhere is not counted. A GET form submitted
+ *  next is the control. The spec does not order two frames' requests, so once the
  *  control's lands this still waits `LATE_MS` for `form`'s. */
 export async function sendsOnSubmitCall(form: HTMLFormElement): Promise<boolean> {
   const before = location.href;
