@@ -78,9 +78,11 @@ interface Part {
  *  sources. Stale once the region's pause has ended. */
 const waiting = new WeakMap<HTMLElement, Part[]>();
 
-/** Words a dialog's beforetoggle took out of their pause, until the
- *  microtask after it, when the topmost modal is known. Toggle and close
- *  come as later tasks, after a pause already due in Firefox and WebKit. */
+/** Words a dialog's beforetoggle took out of their pause, until the next
+ *  task, when the dialog's open or close has finished. A microtask can run
+ *  inside a call the browser makes itself (a command button, a dialog
+ *  form), and toggle and close come after a pause already due in Firefox
+ *  and WebKit. */
 const held = new Map<Politeness, Part[]>();
 
 /**
@@ -156,7 +158,8 @@ const page = shared((signal) => {
   }
   // A dialog's pair exists before it opens: its beforetoggle fires first,
   // inside the call. It cannot tell show() from showModal(), so the waiting
-  // words are held until the call has returned.
+  // words are held until the next task, when the dialog's open or close has
+  // finished.
   document.addEventListener(
     "beforetoggle",
     (e) => {
@@ -173,11 +176,11 @@ const page = shared((signal) => {
           e.newState === "open" ? lastRegion.get(politeness) : regionIn(t, politeness),
         );
       }
-      queueMicrotask(() => {
+      setTimeout(() => {
         if (!signal.aborted) {
           release();
         }
-      });
+      }, 0);
     },
     { capture: true, signal },
   );

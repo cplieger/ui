@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { announce, installAnnouncer } from "./announce.js";
 
@@ -263,6 +264,45 @@ describe("announce", () => {
     d.show();
     await said();
     expect(region(document.body, "polite").textContent).toBe("3 subtitles found");
+    expect(region(d, "polite").textContent).toBe("");
+  });
+
+  it("says a message its show-modal button's click announced from the dialog that button opened", async () => {
+    installAnnouncer({ signal: life.signal });
+    const d = document.createElement("dialog");
+    d.id = "loading";
+    const open = document.createElement("button");
+    open.textContent = "Open";
+    open.setAttribute("commandfor", "loading");
+    open.setAttribute("command", "show-modal");
+    open.addEventListener("click", () => announce("Loading"));
+    document.body.append(open, d);
+    await userEvent.click(open);
+    await said();
+    expect(d.matches(":modal")).toBe(true);
+    expect(region(d, "polite").textContent).toBe("Loading");
+    expect(region(document.body, "polite").textContent).toBe("");
+  });
+
+  it("says a message its dialog form's submit announced from the page once the form closes it", async () => {
+    installAnnouncer({ signal: life.signal });
+    const d = document.createElement("dialog");
+    const form = document.createElement("form");
+    form.method = "dialog";
+    const ok = document.createElement("button");
+    ok.textContent = "OK";
+    form.append(ok);
+    form.addEventListener("submit", () => announce("Saved"));
+    d.append(form);
+    document.body.append(d);
+    const opened = new Promise((r) => d.addEventListener("toggle", r, { once: true }));
+    d.showModal();
+    await opened;
+    const closed = new Promise((r) => d.addEventListener("close", r, { once: true }));
+    await userEvent.click(ok);
+    await closed;
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("Saved");
     expect(region(d, "polite").textContent).toBe("");
   });
 
