@@ -257,6 +257,35 @@ describe("enhanceTabs", () => {
     expect(page.scrollTop).toBe(0);
   });
 
+  it("glides a strip on screen to a pressed tab, so it has not moved yet when the press returns", async () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    enhanceTabs(list, { signal: life.signal });
+    const ended = new Promise((done) => {
+      list.addEventListener("scrollend", done, { once: true });
+    });
+    (tabs[2] as HTMLElement).click();
+    expect(list.scrollLeft).toBe(0);
+    await ended;
+    expect(inView(list, tabs[2])).toBe(true);
+  });
+
+  it("jumps a strip on screen to the one select() picks", () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    const api = enhanceTabs(list, { signal: life.signal });
+    api.select(tabs[2] as HTMLElement);
+    expect(inView(list, tabs[2])).toBe(true);
+  });
+
+  it("leaves no style attribute on a strip that had none after a press and a select()", () => {
+    const { list, tabs } = strip();
+    const api = enhanceTabs(list, { signal: life.signal });
+    (tabs[1] as HTMLElement).click();
+    api.select(tabs[2] as HTMLElement);
+    expect(list.getAttribute("style")).toBe(null);
+  });
+
   it("starts with the selected tab in view in a strip too narrow for its tabs", async () => {
     const { list, tabs } = strip(2);
     narrow(list, tabs);

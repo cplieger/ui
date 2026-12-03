@@ -118,10 +118,16 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     // https://github.com/WebKit/WebKit/blob/a9c38fef44566a736c188f0cbeabd8203a1b0879/Source/WebCore/dom/Element.cpp).
     // Firefox never runs a smooth scroll of a strip off screen, so that one jumps.
     const seen = port.bottom > 0 && port.top < innerHeight;
+    const styled = list.hasAttribute("style");
     const was = list.style.scrollBehavior;
     list.style.scrollBehavior = glide && seen && !reducedMotion() ? "smooth" : "auto";
     list.scrollLeft += dx;
     list.style.scrollBehavior = was;
+    // Clearing the last declaration leaves style="" behind. Reading the
+    // attribute writes the pending inline style first, so the removal stays.
+    if (!styled && list.getAttribute("style") === "") {
+      list.removeAttribute("style");
+    }
   };
   const pick = (tab: HTMLElement, glide: boolean): void => {
     show(tab);
