@@ -112,17 +112,30 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     } else {
       dx = before < 0 ? before : Math.max(0, Math.min(past, before));
     }
+    // Writing even a zero delta would stop a scroll the strip is running.
+    if (dx === 0) {
+      return;
+    }
     // The scrollLeft setter, never scrollBy() or scrollTo(): in WebKit those
     // cancel the page's pending scroll to a focused element and the setter
     // does not (Element::scrollTo and setScrollLeft in
     // https://github.com/WebKit/WebKit/blob/a9c38fef44566a736c188f0cbeabd8203a1b0879/Source/WebCore/dom/Element.cpp).
     // Firefox never runs a smooth scroll of a strip off screen, so that one jumps.
     const seen = port.bottom > 0 && port.top < innerHeight;
+    // The temporary behaviour is important so a stylesheet's important one
+    // cannot override it; the strip's own declaration comes back with its
+    // priority.
     const styled = list.hasAttribute("style");
-    const was = list.style.scrollBehavior;
-    list.style.scrollBehavior = glide && seen && !reducedMotion() ? "smooth" : "auto";
+    const was = list.style.getPropertyValue("scroll-behavior");
+    const priority = list.style.getPropertyPriority("scroll-behavior");
+    const behavior = glide && seen && !reducedMotion() ? "smooth" : "auto";
+    list.style.setProperty("scroll-behavior", behavior, "important");
     list.scrollLeft += dx;
-    list.style.scrollBehavior = was;
+    if (was === "") {
+      list.style.removeProperty("scroll-behavior");
+    } else {
+      list.style.setProperty("scroll-behavior", was, priority);
+    }
     // Clearing the last declaration leaves style="" behind. Reading the
     // attribute writes the pending inline style first, so the removal stays.
     if (!styled && list.getAttribute("style") === "") {

@@ -117,6 +117,35 @@ function onScreen(el: HTMLElement): boolean {
   return box.top >= 0 && box.bottom <= document.documentElement.clientHeight;
 }
 
+/** Sets the motion preference the library reads, with a real
+ *  MediaQueryList whose `matches` is `reduce`. */
+function motion(reduce: boolean): void {
+  const real = matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((query: string) =>
+    query === "(prefers-reduced-motion: reduce)" ? real(reduce ? "all" : "not all") : real(query),
+  );
+}
+
+/** Resolves once `el`'s first resize observation is delivered. Observers run
+ *  in the order they were made (https://drafts.csswg.org/resize-observer/#broadcast-active-resize-observations),
+ *  so one made after enhanceTabs runs after its reveal. */
+function observed(el: HTMLElement): Promise<void> {
+  return new Promise((done) => {
+    const ro = new ResizeObserver(() => {
+      ro.disconnect();
+      done();
+    });
+    ro.observe(el);
+  });
+}
+
+/** Adds `css` to the document, removed with the body after each test. */
+function sheet(css: string): void {
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.body.append(style);
+}
+
 const currents = (links: HTMLElement[]) => links.map((a) => a.getAttribute("aria-current"));
 
 const chosen = (tabs: HTMLElement[]) => tabs.map((t) => t.getAttribute("aria-selected"));
@@ -278,12 +307,75 @@ describe("enhanceTabs", () => {
     expect(inView(list, tabs[2])).toBe(true);
   });
 
-  it("leaves no style attribute on a strip that had none after a press and a select()", () => {
+  it("leaves no style attribute on a strip that had none after a press and a select()", async () => {
     const { list, tabs } = strip();
+    sheet(
+      ".cp-tabs { display: flex; inline-size: 6rem; overflow-x: auto; } .cp-tabs > * { flex: none; inline-size: 5rem; }",
+    );
+    motion(false);
     const api = enhanceTabs(list, { signal: life.signal });
+    await observed(list);
     (tabs[1] as HTMLElement).click();
     api.select(tabs[2] as HTMLElement);
-    expect(list.getAttribute("style")).toBe(null);
+    expect({
+      moved: list.scrollLeft > 0,
+      inView: inView(list, tabs[2]),
+      style: list.getAttribute("style"),
+    }).toEqual({
+      moved: true,
+      inView: true,
+      style: null,
+    });
+  });
+
+  it("keeps a strip's own important scroll-behavior after a press under reduced motion", async () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    list.style.setProperty("scroll-behavior", "smooth", "important");
+    motion(true);
+    enhanceTabs(list, { signal: life.signal });
+    await observed(list);
+    (tabs[2] as HTMLElement).click();
+    expect({
+      jumped: inView(list, tabs[2]),
+      value: list.style.getPropertyValue("scroll-behavior"),
+      priority: list.style.getPropertyPriority("scroll-behavior"),
+    }).toEqual({ jumped: true, value: "smooth", priority: "important" });
+  });
+
+  it("jumps under reduced motion past a stylesheet's important smooth scroll-behavior", async () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    sheet(".cp-tabs { scroll-behavior: smooth !important; }");
+    const before = list.getAttribute("style");
+    motion(true);
+    enhanceTabs(list, { signal: life.signal });
+    await observed(list);
+    (tabs[2] as HTMLElement).click();
+    expect({ jumped: inView(list, tabs[2]), style: list.getAttribute("style") }).toEqual({
+      jumped: true,
+      style: before,
+    });
+  });
+
+  it("lets a strip's own smooth scroll finish when select() picks a tab already in view", async () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    const api = enhanceTabs(list, { signal: life.signal });
+    await observed(list);
+    const writes: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => writes.push(...records));
+    watch.observe(list, { attributeFilter: ["style"] });
+    const end = list.scrollWidth - list.clientWidth;
+    const ended = new Promise((done) => {
+      list.addEventListener("scrollend", done, { once: true });
+    });
+    list.scrollTo({ left: end, behavior: "smooth" });
+    api.select(tabs[0] as HTMLElement);
+    writes.push(...watch.takeRecords());
+    watch.disconnect();
+    await ended;
+    expect({ writes: writes.length, left: list.scrollLeft }).toEqual({ writes: 0, left: end });
   });
 
   it("starts with the selected tab in view in a strip too narrow for its tabs", async () => {
