@@ -81,9 +81,11 @@ const WRITES = new Map<string, AccountAction>([
 ]);
 
 /** `client` with its step-up writes run through `run`, for `withStepUp`,
- *  which calls them on the client it is given; a write `blocked` answers
- *  true for, when its turn comes, rejects unsent. */
+ *  which calls them on the client it is given. A call `blocked` answers
+ *  true for, when its turn comes, rejects unsent; so does a read's answer,
+ *  such as a passkey start that would open the browser prompt. */
 function throughRun<C extends object>(client: C, run: Runner, blocked: () => boolean): C {
+  const stop = (): Promise<never> => Promise.reject(new Error("step-up ended"));
   return new Proxy(client, {
     get(target, prop) {
       const value: unknown = Reflect.get(target, prop);
@@ -93,13 +95,12 @@ function throughRun<C extends object>(client: C, run: Runner, blocked: () => boo
       const name = typeof prop === "string" ? WRITES.get(prop) : undefined;
       const call = value as (...args: unknown[]) => unknown;
       return name === undefined
-        ? call.bind(target)
+        ? (...args: unknown[]) =>
+            blocked()
+              ? stop()
+              : Promise.resolve(call.apply(target, args)).then((v) => (blocked() ? stop() : v))
         : (...args: unknown[]) =>
-            run(name, () =>
-              blocked()
-                ? Promise.reject(new Error("step-up ended"))
-                : Promise.resolve(call.apply(target, args)),
-            );
+            run(name, () => (blocked() ? stop() : Promise.resolve(call.apply(target, args))));
     },
   });
 }
@@ -128,7 +129,8 @@ interface Dialog {
  * the dialog open on its field. Over a plain session the fresh sign-in
  * takes the dialog's place, with the username fixed. `action` gets a signal
  * that aborts once the step-up is cancelled: work it queues checks it right
- * before sending.
+ * before sending. The answer is cancelled as soon as that signal aborts,
+ * whatever request or runner is still pending.
  */
 export async function stepUp<T, C extends StepUpClient>(
   action: (cancelled: AbortSignal) => Promise<Result<T>>,
@@ -181,6 +183,7 @@ export async function stepUp<T, C extends StepUpClient>(
     ended = { kind: "cancelled" };
     return true;
   };
+  const through = throughRun(client, run, blocked);
 
   // A later round replays the first refusal, so withStepUp reads `me()` and
   // asks again without sending the action a second time.
@@ -222,14 +225,21 @@ export async function stepUp<T, C extends StepUpClient>(
   /** Offers what a fresh `me()` holds, less the dropped ways; failed
    *  when nothing is left. */
   const reoffer = async (d: Dialog): Promise<StepUpAnswer<T> | undefined> => {
-    const me = await read(() => client.me());
+    const me = await read(() => through.me());
+    if (blocked()) {
+      return { kind: "cancelled" };
+    }
     if (!me.ok) {
       if (offered.length === 0) {
         d.say(generic(me, w));
       }
       return undefined;
     }
-    d.offer(await offerOf(me.data.methods));
+    const offer = await offerOf(me.data.methods);
+    if (blocked()) {
+      return { kind: "cancelled" };
+    }
+    d.offer(offer);
     return offered.length === 0 ? { kind: "failed", words: w["stepUp.none"] } : undefined;
   };
 
@@ -247,6 +257,9 @@ export async function stepUp<T, C extends StepUpClient>(
 
   const prompt = async (methods: MethodsView): Promise<StepUpChoice> => {
     const offer = await offerOf(methods);
+    if (blocked()) {
+      return "cancel";
+    }
     if (ui === undefined) {
       if (offer.length === 0) {
         ended = { kind: "failed", words: w["stepUp.none"] };
@@ -281,7 +294,10 @@ export async function stepUp<T, C extends StepUpClient>(
       ended = { kind: "failed", words: w["stepUp.signInPage"] };
       return false;
     }
-    const me = await read(() => client.me());
+    const me = await read(() => through.me());
+    if (blocked()) {
+      return false;
+    }
     if (!me.ok) {
       ended = { kind: "failed", words: generic(me, w).text, refusal: me };
       return false;
@@ -432,7 +448,6 @@ export async function stepUp<T, C extends StepUpClient>(
     }
   };
 
-  const through = throughRun(client, run, blocked);
   const navigate =
     options.navigate ??
     ((url: string): void => {
@@ -799,8 +814,18 @@ export async function stepUp<T, C extends StepUpClient>(
     return answer;
   };
 
+  // A wait that never settles must not hold the answer past the end.
+  const latched = new Promise<StepUpAnswer<T>>((resolve) => {
+    latch.signal.addEventListener(
+      "abort",
+      () => {
+        resolve({ kind: "cancelled" });
+      },
+      { once: true },
+    );
+  });
   try {
-    return await flow();
+    return await Promise.race([flow(), latched]);
   } finally {
     signal?.removeEventListener("abort", onAbort);
   }
@@ -808,8 +833,9 @@ export async function stepUp<T, C extends StepUpClient>(
   async function flow(): Promise<StepUpAnswer<T>> {
     for (;;) {
       const out = await round();
-      if (ended !== undefined) {
-        return settle(ended);
+      const end: StepUpAnswer<T> | undefined = blocked() ? { kind: "cancelled" } : ended;
+      if (end !== undefined) {
+        return settle(end);
       }
       if (out === null) {
         if (ui === undefined) {
@@ -836,12 +862,12 @@ export async function stepUp<T, C extends StepUpClient>(
           return settle(after);
         }
       }
-      if (signal?.aborted === true) {
+      if (blocked()) {
         return settle({ kind: "cancelled" });
       }
       ui.idle();
       chosen = await press(ui);
-      if (chosen === "cancel") {
+      if (chosen === "cancel" || blocked()) {
         return settle({ kind: "cancelled" });
       }
       replay = refusal;
