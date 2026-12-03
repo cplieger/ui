@@ -4,6 +4,38 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Element fixes: toast, timeline, search and tokens
+
+### A toast's `"error"` kind is `"danger"`
+
+- **Before and now.** `toast({ kind: "error" })` and `handle.update({ kind: "error" })` raised the failing toast, and `ToastKind` was `"info" | "success" | "warning" | "error"`. The kind is now `"danger"`, and the toast carries `data-kind="danger"`.
+- **Why.** Every other element names this tone `danger`, and a danger toast now leads with `circle-x` as every danger does.
+- **Search for.** `kind: "error"` and `ToastKind` in TypeScript and JavaScript where an app calls `toast` or `update`, tests included, and `data-kind="error"` in CSS or a `querySelector` string that styles or finds a toast. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) builds a toast.
+- **Left alone.** A typed call with `"error"` fails to compile. In JavaScript the toast draws in the neutral tone with no glyph, passes after 7 seconds instead of staying, and is said politely instead of assertively.
+- **Apps affected.** None known. grelot's draft raises only `"success"` toasts.
+- **Check.** Make a save fail. Its toast shows the red `circle-x`, stays until dismissed, and a screen reader says it at once.
+- **Page templates.** None changed.
+
+### A timeline event's summary holds only its words
+
+- **Before and now.** The summary of a `<details>` in a `.cp-list[data-variant="timeline"]` event held a `chevron-right` `.cp-icon` span before its words. It now holds only its words, and the stylesheet draws its chevron in the inline disclosure look, as for any `<details>`.
+- **Why.** A timeline event, a state history and every other inline `<details>` now share one look, one chevron and one press area.
+- **Search for.** `<summary>` holding `data-cp-icon="chevron-right"` inside a `data-variant="timeline"` list, in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript and JavaScript that build the row, and tests that find that span.
+- **Left alone.** The summary draws two chevrons: the stylesheet's, which turns down as it opens, and the old span, which no longer turns.
+- **Apps affected.** None known.
+- **Check.** Open an event's "What changed" in a timeline. One chevron shows before the words, and it turns down as the section opens.
+- **Page templates.** Any template that writes a timeline event with a `<details>`.
+
+### Clear and remove buttons get their icon span from the script
+
+- **Before and now.** The stylesheet drew the cross of a search field's clear button, and of a chip's remove in tokens and active filters. `enhanceSearch`, `enhanceTokens` and `enhanceActiveFilters` now give each empty button its `x` `.cp-icon` span, which the icon list draws.
+- **Why.** These buttons now draw their glyph as every other icon button does, so the glyph follows the icon size, its tone and forced colours like the rest.
+- **Search for.** `.cp-search`, `.cp-token` and `.cp-active-filters` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and in TypeScript or JavaScript that builds them, where the page never calls that element's `enhance` function.
+- **Left alone.** A page that calls the element's `enhance` function sees no change. One that writes the markup and never calls it shows those buttons empty.
+- **Apps affected.** None known. grelot's draft uses none of these elements.
+- **Check.** Type in a search field. The clear button shows its cross, and pressing it empties the field.
+- **Page templates.** None changed.
+
 ## The account screens on @cplieger/access 1.0.0-dev.20
 
 The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.20".
