@@ -1134,6 +1134,56 @@ describe("installRowActions", () => {
     expect(r.querySelector("[data-cp-stretch]")).toBe(r.querySelector("a"));
   });
 
+  /** A table row holding `outer` beside a nested table of one row holding
+   *  `inner`, in a 40rem panel. */
+  function nested(outer: string, inner: string): { outer: HTMLElement; inner: HTMLElement } {
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    table.style.inlineSize = "40rem";
+    table.innerHTML = `<tbody><tr><td>${outer}</td><td><table class="cp-table"><tbody><tr><td>${inner}</td><td>Blank</td></tr></tbody></table></td></tr></tbody>`;
+    document.body.append(table);
+    const [o, i] = table.querySelectorAll("tr");
+    return { outer: o as HTMLElement, inner: i as HTMLElement };
+  }
+
+  it("keeps a nested row its one link, whole, when the row round it is read again", async () => {
+    const t = nested('<a href="#outer">Outer</a>', '<a href="#inner">Inner</a>');
+    await settle();
+    const link = t.inner.querySelector("a") as HTMLAnchorElement;
+    (t.outer.querySelector("a") as HTMLAnchorElement).href = "#moved";
+    await settle();
+    expect(t.outer.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(t.inner.hasAttribute("data-cp-row-action")).toBe(true);
+    expect(link.hasAttribute("data-cp-stretch")).toBe(true);
+    const heard = clicks(link);
+    await userEvent.click(t.inner, { position: farEnd(t.inner) });
+    expect(heard).toEqual([link]);
+  });
+
+  it("does not make a row whole by a link that is a nested row's", async () => {
+    const t = nested("<span>Outer</span>", '<a href="#inner">Inner</a>');
+    await settle();
+    expect(t.outer.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(t.inner.hasAttribute("data-cp-row-action")).toBe(true);
+    expect(t.inner.querySelector("a")?.hasAttribute("data-cp-stretch")).toBe(true);
+  });
+
+  it("reads the row round a nested row again when the nested row takes a link", async () => {
+    const t = nested('<a href="#outer">Outer</a>', "<span>Inner</span>");
+    await settle();
+    expect(t.outer.hasAttribute("data-cp-row-action")).toBe(true);
+    const link = document.createElement("a");
+    link.href = "#inner";
+    link.textContent = "Inner";
+    t.inner.querySelector("td")?.replaceChildren(link);
+    await settle();
+    expect(t.outer.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(t.outer.querySelector("[data-cp-stretch]")).toBe(link);
+    const heard = clicks(link);
+    await userEvent.click(t.inner, { position: farEnd(t.inner) });
+    expect(heard).toEqual([link]);
+  });
+
   describe("a row's own tipped parts", () => {
     const tip = () => document.querySelector(".cp-tooltip");
     const tipSays = () => (tip()?.matches(":popover-open") === true ? tip()?.textContent : null);

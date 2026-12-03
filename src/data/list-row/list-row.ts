@@ -24,20 +24,25 @@ const STRETCH = "data-cp-stretch";
 
 /** The one link or button `row` holds, or null when it holds none, more
  *  than one action, or one that is neither. A popover in the row, such as
- *  a ⋯ menu's, belongs to its opener, so its items are not counted. */
+ *  a ⋯ menu's, belongs to its opener, so its items are not counted. A
+ *  nested row's actions are counted, but its one action is its own. */
 function oneAction(row: Element): Element | null {
   const actions = [...row.querySelectorAll(ACTIONS)].filter((el) => {
     const popover = el.parentElement?.closest("[popover]");
     return popover == null || popover.contains(row);
   });
   const [only] = actions;
-  return actions.length === 1 && only?.matches("a[href], button") === true ? only : null;
+  return actions.length === 1 &&
+    only?.matches("a[href], button") === true &&
+    only.closest(ROWS) === row
+    ? only
+    : null;
 }
 
 function mark(row: Element): void {
   const only = oneAction(row);
   for (const el of row.querySelectorAll(`[${STRETCH}]`)) {
-    if (el !== only) {
+    if (el !== only && el.closest(ROWS) === row) {
       el.removeAttribute(STRETCH);
     }
   }
@@ -86,6 +91,16 @@ const page = shared((signal) => {
         for (const row of n.querySelectorAll(ROWS)) {
           rows.add(row);
         }
+      }
+    }
+    // A row round a changed one counts its actions too.
+    for (const row of [...rows]) {
+      for (
+        let up = row.parentElement?.closest(ROWS);
+        up != null;
+        up = up.parentElement?.closest(ROWS)
+      ) {
+        rows.add(up);
       }
     }
     for (const row of rows) {
