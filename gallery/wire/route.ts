@@ -12,13 +12,17 @@ const fromList = (state: unknown): boolean | undefined => {
   return typeof v === "boolean" ? v : undefined;
 };
 
-const stamp = (from: boolean, url?: string): void => {
-  const own: unknown = history.state;
-  history.replaceState(
-    { ...(typeof own === "object" && own !== null ? own : {}), [FROM_LIST]: from },
-    "",
-    url,
-  );
+/** Whether the mark can join `state` as one more key: null or a plain object.
+ *  A string, a Map or any other value the app set stays as it is. */
+const joins = (state: unknown): state is Record<string, unknown> | null => {
+  if (state === null) {
+    return true;
+  }
+  if (typeof state !== "object") {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(state);
+  return proto === Object.prototype || proto === null;
 };
 
 /** Whether following `link` navigates this page: HTML's "get an element's target"
@@ -72,27 +76,52 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
   const { names, list, sync } = options;
   /** Set from a Close's Back until the page arrives, so a second Close leaves no further. */
   let leaving = false;
-  /** The address of the entry the router last stamped or arrived on. */
-  let last = location.href;
+  /** Each stamped entry's mark by its navigation key, which a replace keeps,
+   *  for an entry whose state the app has since set to a value the mark
+   *  cannot join. */
+  const marks = new Map<string, boolean>();
+  /** The mark for the entry a fragment navigation is making, taken from the
+   *  entry it leaves when it starts; null when no such navigation is on. */
+  let made: boolean | null = null;
 
-  /** The current entry's mark, stamped first from `last` when a fragment
-   *  navigation made the entry. A fragment navigation fires popstate, which
-   *  shows the detail, a task before hashchange
-   *  (https://html.spec.whatwg.org/multipage/browsing-the-web.html#update-document-for-history-step-application),
-   *  so a press read there must not find the entry unstamped. */
-  const own = (): boolean => {
-    let from = fromList(history.state);
-    if (from === undefined) {
-      from = !names(new URL(last).hash);
-      stamp(from);
+  const mark = (): boolean | undefined =>
+    fromList(history.state) ?? marks.get(navigation.currentEntry?.key ?? "");
+
+  const stamp = (from: boolean, url?: string): void => {
+    const state: unknown = history.state;
+    if (joins(state)) {
+      history.replaceState({ ...state, [FROM_LIST]: from }, "", url);
+    } else if (url !== undefined) {
+      history.replaceState(state, "", url);
     }
-    last = location.href;
-    return from;
+    const key = navigation.currentEntry?.key;
+    if (key !== undefined) {
+      marks.set(key, from);
+    }
   };
+
+  // A fragment navigation fires popstate, which shows the detail, a task
+  // before hashchange
+  // (https://html.spec.whatwg.org/multipage/browsing-the-web.html#update-document-for-history-step-application),
+  // so its entry is stamped at whichever comes first, before sync(). A
+  // traversal and the app's own pushState and replaceState make no mark.
+  navigation.addEventListener("navigate", (e) => {
+    if (!e.hashChange || e.navigationType === "traverse") {
+      made = null;
+    } else if (e.navigationType === "push") {
+      made = !names(location.hash);
+    } else {
+      made = mark() ?? false;
+    }
+  });
 
   const arrive = (): void => {
     leaving = false;
-    own();
+    const from = made;
+    made = null;
+    if (from !== null) {
+      stamp(from);
+    }
     sync(false);
   };
 
@@ -101,20 +130,18 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
       if (leaving) {
         return;
       }
-      if (fromList(history.state) === true) {
+      if (mark() === true) {
         leaving = true;
         history.back();
         return;
       }
       history.pushState({ [FROM_LIST]: false }, "", list);
-      last = location.href;
       sync(false);
     },
     start(detail, url) {
-      if (fromList(history.state) === undefined) {
+      if (mark() === undefined) {
         stamp(false, url ?? location.href);
       }
-      last = location.href;
       addEventListener("popstate", arrive);
       addEventListener("hashchange", arrive);
       addEventListener("pageshow", (e) => {
@@ -147,8 +174,7 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
         if (to.href !== location.href) {
           if (names(location.hash) && names(to.hash)) {
             e.preventDefault();
-            stamp(own(), to.href);
-            last = location.href;
+            stamp(mark() ?? false, to.href);
             sync(false);
           }
           return;

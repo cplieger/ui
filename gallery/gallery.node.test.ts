@@ -2390,30 +2390,133 @@ describe.each(browsers)("the gallery in %s", (name) => {
       60_000,
     );
 
+    /** Waits for the address to leave `from`, then for the detail at rest there. */
+    const leave = async (tab: Page, from: string) => {
+      await tab.waitForFunction((f) => location.pathname + location.hash !== f, from, {
+        timeout: 5000,
+      });
+      return at(tab, await tab.evaluate(() => location.pathname + location.hash));
+    };
+
     it("closes onto the list after a press on another row as soon as the detail shows", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
-      await tab.goto(`${origin}/index.html`);
-      await tab.goto(`${origin}${N}`);
-      await wired(tab);
-      const before = await tab.evaluate(() => history.length);
-      await tab.evaluate(() => {
-        const row = (h: string) =>
-          document.querySelector<HTMLAnchorElement>(`#md a.cp-list-row[href="${h}"]`);
-        document
-          .getElementById("md")
-          ?.addEventListener("detailopen", () => row("#md/mushishi")?.click(), { once: true });
-        row("#md/frieren")?.click();
-      });
-      const pressed = await at(tab, `${N}#md/mushishi`).catch(() => read(tab));
-      await closeDetail(tab);
-      const closed = await at(tab, N).catch(() => read(tab));
-      const length = await tab.evaluate(() => history.length);
-      await tab.close();
-      expect({ pressed: pressed.shows, closed: closed.address, length }).toEqual({
-        pressed: "Mushishi",
-        closed: N,
-        length: before + 1,
-      });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await tab.evaluate(() => {
+          const row = (h: string) =>
+            document.querySelector<HTMLAnchorElement>(`#md a.cp-list-row[href="${h}"]`);
+          document
+            .getElementById("md")
+            ?.addEventListener("detailopen", () => row("#md/mushishi")?.click(), { once: true });
+          row("#md/frieren")?.click();
+        });
+        const pressed = await at(tab, `${N}#md/mushishi`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/mushishi`);
+        const length = await tab.evaluate(() => history.length);
+        expect({
+          pressed: [pressed.address, pressed.shows],
+          closed: [closed.address, closed.shows],
+          length,
+        }).toEqual({
+          pressed: [`${N}#md/mushishi`, "Mushishi"],
+          closed: [N, "nothing"],
+          length: before + 1,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("pushes the list's address on Close when the host moved the list's entry to a row before a fragment navigation", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await tab.evaluate(() => {
+          history.replaceState(history.state, "", "#md/frieren");
+          location.hash = "#md/mushishi";
+        });
+        const pressed = await at(tab, `${N}#md/mushishi`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/mushishi`);
+        const length = await tab.evaluate(() => history.length);
+        expect({
+          pressed: pressed.shows,
+          closed: [closed.address, closed.shows],
+          length,
+        }).toEqual({
+          pressed: "Mushishi",
+          closed: [`${N}#detail`, "nothing"],
+          length: before + 2,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("leaves the string and the Map an app pushed as its entries' state through Back", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const states = await tab.evaluate(async () => {
+          // Registered after the router's, so it reads the state the router left.
+          const back = () =>
+            new Promise<unknown>((resolve) => {
+              addEventListener("popstate", () => resolve(history.state), { once: true });
+              history.back();
+            });
+          const shown = (s: unknown) => (s instanceof Map ? ["Map", [...s]] : s);
+          history.pushState("draft-17", "", "?q=1");
+          history.pushState(new Map([["draft", 17]]), "", "?q=2");
+          history.pushState(null, "", "?q=3");
+          const map = shown(await back());
+          const text = shown(await back());
+          return { map, text };
+        });
+        expect(states).toEqual({ map: ["Map", [["draft", 17]]], text: "draft-17" });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back to the list from a row whose state the app replaced with a string, and keeps it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        await tab.evaluate(() => {
+          history.replaceState("draft-17", "");
+        });
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/frieren`);
+        const length = await tab.evaluate(() => history.length);
+        expect({ closed: [closed.address, closed.shows], length }).toEqual({
+          closed: [N, "nothing"],
+          length: before + 1,
+        });
+        const state = await tab.evaluate(
+          () =>
+            new Promise<unknown>((resolve) => {
+              addEventListener("popstate", () => resolve(history.state), { once: true });
+              history.forward();
+            }),
+        );
+        expect(state).toBe("draft-17");
+      } finally {
+        await tab.close();
+      }
     }, 60_000);
 
     it("ends on the list on Back after a press on another row while one is open", async () => {
