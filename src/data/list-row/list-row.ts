@@ -8,7 +8,7 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
-import { bone, drawnSize, shownLines, stackBones } from "../../feedback/skeleton/bone.js";
+import { bone, drawnSize, shownLines, sizedAt, stackBones } from "../../feedback/skeleton/bone.js";
 import { holdFocus, rowOf } from "./row.js";
 
 export interface RowActionsOptions {
@@ -379,6 +379,7 @@ export function skeletonListRow(
   const height = drawnSize(loaded);
   if (height !== undefined) {
     row.style.blockSize = `${String(height)}px`;
+    sizedAt(row, list);
   } else if (sized) {
     row.style.minBlockSize = declared;
   }

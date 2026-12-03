@@ -7,6 +7,7 @@ import {
   expect,
   it,
   onTestFinished,
+  vi,
 } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 
@@ -683,6 +684,19 @@ describe("skeletonListRow", () => {
     expect(row.firstElementChild?.className).toBe("cp-avatar");
     expect(row.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(2);
     expect(row.querySelectorAll(':scope > [data-part="end"] > .cp-skeleton')).toHaveLength(2);
+  });
+
+  it("drops the loaded row's height, in every copy, once its list narrows", async () => {
+    await page.viewport(960, 900);
+    const ul = listOf("", ROWS);
+    const bones = skeletonListRow(ul);
+    ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
+    const rows = [...ul.querySelectorAll<HTMLElement>(":scope > li > .cp-list-row")];
+    expect(rows.every((r) => r.style.blockSize !== "")).toBe(true);
+    await page.viewport(390, 900);
+    await vi.waitFor(() => {
+      expect(rows.map((r) => r.style.blockSize)).toEqual(rows.map(() => ""));
+    });
   });
 
   it("gives a line of bare text one bar, and a given item out of the list its shape", () => {

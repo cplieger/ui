@@ -1162,6 +1162,62 @@ describe("skeletonRow", () => {
     expect(bones.cells[3]?.querySelector(":scope > .cp-skeleton")).not.toBeNull();
   });
 
+  it("drops the loaded row's column widths once its panel narrows from 960px to 390px", async () => {
+    await page.viewport(960, 900);
+    const t = table("", ROWS);
+    const panel = t.parentElement as HTMLElement;
+    const body = t.tBodies[0] as HTMLTableSectionElement;
+    const bones = skeletonRow(t);
+    body.replaceChildren(...[...body.rows].map(() => bones.cloneNode(true)));
+    await page.viewport(390, 900);
+    await vi.waitFor(() => {
+      for (const r of body.rows) {
+        expect(r.style.blockSize).toBe("");
+        for (const c of r.cells) {
+          expect(c.style.minInlineSize).toBe("");
+        }
+      }
+    });
+    expect(t.getBoundingClientRect().width).toBeLessThanOrEqual(panel.clientWidth + 0.5);
+  });
+
+  it("gives a row under a scaled panel the loaded row's height and cell widths", () => {
+    const t = table("", ROWS);
+    (t.parentElement as HTMLElement).style.transform = "scale(0.5)";
+    const body = t.tBodies[0] as HTMLTableSectionElement;
+    const loaded = body.rows[1] as HTMLTableRowElement;
+    const height = loaded.offsetHeight;
+    const widths = [...loaded.cells].map((c) => c.offsetWidth);
+    const bones = skeletonRow(t, loaded);
+    loaded.replaceWith(bones);
+    expect(bones.offsetHeight).toBeCloseTo(height, 0);
+    [...bones.cells].forEach((c, i) => {
+      expect(c.offsetWidth).toBeGreaterThanOrEqual((widths[i] ?? 0) - 1);
+    });
+  });
+
+  it("keeps a body cell spanning two rows, and the next row's cell in its own column", async () => {
+    await page.viewport(1280, 900);
+    const t = table(
+      "",
+      '<tr><td rowspan="2" data-col="select">x</td><td>Frieren</td><td data-priority="mid">Fine</td><td data-col="num" data-priority="low">33.0</td><td data-col="actions">a</td></tr>' +
+        "<tr><td>Mushishi</td><td>Fine</td><td>26.0</td><td>b</td></tr>",
+    );
+    (t.parentElement as HTMLElement).style.inlineSize = "50rem";
+    const [first, second] = [...(t.tBodies[0]?.rows ?? [])] as HTMLTableRowElement[];
+    const top = skeletonRow(t, first);
+    const next = skeletonRow(t, second);
+    expect(top.cells[0]?.rowSpan).toBe(2);
+    expect([...next.cells].map((c) => [c.dataset["col"], c.dataset["priority"]])).toEqual([
+      [undefined, undefined],
+      [undefined, "mid"],
+      ["num", "low"],
+      ["actions", undefined],
+    ]);
+    second?.replaceWith(next);
+    expect(getComputedStyle(next.cells[2] as Element).display).toBe("none");
+  });
+
   it("takes the shapes from a given row out of the document", () => {
     const t = table("", "");
     const loaded = table("", ROWS).tBodies[0]?.rows[0] as HTMLTableRowElement;

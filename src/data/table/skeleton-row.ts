@@ -4,7 +4,7 @@
  * @module
  */
 
-import { bone, drawnSize, stackBones } from "../../feedback/skeleton/bone.js";
+import { bone, drawnSize, sizedAt, stackBones } from "../../feedback/skeleton/bone.js";
 
 type Shape =
   | { readonly kind: "bar" }
@@ -32,6 +32,7 @@ function shapeOf(cell: Element | undefined): Shape {
 
 interface Spot {
   readonly span: number;
+  readonly down: number;
   readonly data: Partial<Record<(typeof ATTRS)[number], string>>;
   readonly shape: Shape;
 }
@@ -39,6 +40,7 @@ interface Spot {
 function boneCell(row: HTMLTableRowElement, spot: Spot): void {
   const cell = row.insertCell();
   cell.colSpan = spot.span;
+  cell.rowSpan = spot.down;
   for (const name of ATTRS) {
     const value = spot.data[name];
     if (value !== undefined) {
@@ -69,20 +71,24 @@ function boneCell(row: HTMLTableRowElement, spot: Spot): void {
   cell.append(title);
 }
 
-/** Per body column, the head cell over it in the last head row, nearest
- *  the body. A tr's `cells` lacks a cell spanning down from a row above,
- *  so the head is laid out as a grid. */
-function headSlots(head: HTMLTableSectionElement | null): (HTMLTableCellElement | undefined)[] {
-  const rows = [...(head?.rows ?? [])];
-  const grid: (HTMLTableCellElement | undefined)[][] = rows.map(() => []);
+/** `rows` laid out as a grid: per row, the cell over each column, and each
+ *  cell's first column. A tr's `cells` lacks a cell spanning down from a
+ *  row above, so its index is not its column. */
+function layOut(rows: readonly HTMLTableRowElement[]): {
+  readonly slots: (HTMLTableCellElement | undefined)[][];
+  readonly start: Map<HTMLTableCellElement, number>;
+} {
+  const slots: (HTMLTableCellElement | undefined)[][] = rows.map(() => []);
+  const start = new Map<HTMLTableCellElement, number>();
   rows.forEach((tr, r) => {
     let c = 0;
     for (const cell of tr.cells) {
-      while (grid[r]?.[c] !== undefined) {
+      while (slots[r]?.[c] !== undefined) {
         c += 1;
       }
+      start.set(cell, c);
       const down = cell.rowSpan === 0 ? rows.length - r : Math.min(cell.rowSpan, rows.length - r);
-      for (const line of grid.slice(r, r + down)) {
+      for (const line of slots.slice(r, r + down)) {
         for (let k = c; k < c + cell.colSpan; k += 1) {
           line[k] = cell;
         }
@@ -90,7 +96,13 @@ function headSlots(head: HTMLTableSectionElement | null): (HTMLTableCellElement 
       c += cell.colSpan;
     }
   });
-  return grid.at(-1) ?? [];
+  return { slots, start };
+}
+
+/** Per body column, the head cell over it in the last head row, nearest
+ *  the body. */
+function headSlots(head: HTMLTableSectionElement | null): (HTMLTableCellElement | undefined)[] {
+  return layOut([...(head?.rows ?? [])]).slots.at(-1) ?? [];
 }
 
 /** The head's `data-col` and `data-priority` over `slots`, each only when
@@ -108,23 +120,25 @@ function headData(slots: readonly (HTMLTableCellElement | undefined)[]): Spot["d
 }
 
 /** One spot per cell of `loaded`, its own `data-col` and `data-priority`
- *  first, then the head's over the columns it covers. */
+ *  first, then the head's over the columns it covers, which a cell
+ *  spanning down from a row above in its section moves along. */
 function loadedSpots(
   loaded: HTMLTableRowElement,
   slots: readonly (HTMLTableCellElement | undefined)[],
 ): Spot[] {
-  let column = 0;
+  const section = loaded.parentElement;
+  const rows = section instanceof HTMLTableSectionElement ? [...section.rows] : [loaded];
+  const { start } = layOut(rows.slice(0, rows.indexOf(loaded) + 1));
   return [...loaded.cells].map((cell) => {
-    const head = headData(slots.slice(column, column + cell.colSpan));
-    column += cell.colSpan;
-    const data = { ...head };
+    const column = start.get(cell) ?? 0;
+    const data = { ...headData(slots.slice(column, column + cell.colSpan)) };
     for (const name of ATTRS) {
       const own = cell.dataset[name];
       if (own !== undefined) {
         data[name] = own;
       }
     }
-    return { span: cell.colSpan, data, shape: shapeOf(cell) };
+    return { span: cell.colSpan, down: cell.rowSpan, data, shape: shapeOf(cell) };
   });
 }
 
@@ -137,10 +151,11 @@ function headSpots(slots: readonly (HTMLTableCellElement | undefined)[], media: 
   const lead = heads.findIndex((th) => th.dataset["col"] === undefined);
   const spots = heads.map((head, i) => ({
     span: head.colSpan,
+    down: 1,
     data: headData([head]),
     shape: media && i === lead ? COVER : BAR,
   }));
-  return spots.length > 0 ? spots : [{ span: 1, data: {}, shape: media ? COVER : BAR }];
+  return spots.length > 0 ? spots : [{ span: 1, down: 1, data: {}, shape: media ? COVER : BAR }];
 }
 
 /**
@@ -191,16 +206,18 @@ function drawRow(
   // holds wrapped lines the bars do not draw. A bar has no intrinsic
   // width, so a column its content sized (actions, a number) would give
   // its width to the others: each cell takes its loaded one as its least.
+  // Both hold only at the width they were drawn at.
   const height = drawnSize(loaded);
   if (height !== undefined) {
     row.style.blockSize = `${String(height)}px`;
     [...(loaded?.cells ?? [])].forEach((cell, i) => {
-      const { width } = cell.getBoundingClientRect();
+      const width = drawnSize(cell, "width");
       const stand = row.cells[i];
-      if (stand !== undefined && width > 0) {
+      if (stand !== undefined && width !== undefined) {
         stand.style.minInlineSize = `${String(width)}px`;
       }
     });
+    sizedAt(row, (table ?? loaded?.parentElement)?.parentElement);
   } else if (loaded === undefined && declared !== undefined && declared !== "media") {
     for (const cell of row.cells) {
       cell.style.blockSize = declared;
