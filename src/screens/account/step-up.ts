@@ -165,11 +165,14 @@ export function stepUp<T, C extends StepUpClient>(
 /**
  * @internal `stepUp`, reading the state through `policy` each time it
  * decides whether a password may go, so a screen's later read counts.
+ * `operation` spans several writes' step-ups: this one's cancellation
+ * aborts it, and once aborted it answers every later one cancelled.
  */
 export async function stepUpOn<T, C extends StepUpClient>(
   action: (cancelled: AbortSignal, guard: Guard) => Promise<Result<T>>,
   options: StepUpOptions<C>,
   policy: () => Policy,
+  operation?: AbortController,
 ): Promise<StepUpAnswer<T>> {
   const { client, access, signal } = options;
   const w = wordsOf(options.words);
@@ -196,9 +199,16 @@ export async function stepUpOn<T, C extends StepUpClient>(
   let write: "none" | "queued" | "sent" = "none";
   /** An ok answer `action` returned: a close after it still delivers it. */
   let committed: Result<T> | undefined;
-  if (signal?.aborted === true) {
+  if (signal?.aborted === true || operation?.signal.aborted === true) {
     return { kind: "cancelled" };
   }
+  latch.signal.addEventListener(
+    "abort",
+    () => {
+      operation?.abort();
+    },
+    { once: true },
+  );
   const onAbort = (): void => {
     latch.abort();
     ending.resolve({ kind: "cancelled" });

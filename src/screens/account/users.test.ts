@@ -661,6 +661,39 @@ describe("mountUsers", () => {
     expect(noticeOf(region)).toBe("noor is added.");
   });
 
+  it("keeps the added user and issues no temporary password once the step-up dialog is closed while the create is in flight", async () => {
+    const fake = people(ME).answer(
+      "adminCreateUser",
+      refuse(401, "auth_recent_auth_required"),
+      ok({ ...ME, id: 9, username: "noor", role: "user" }),
+    );
+    const { region } = mount(fake);
+    await userEvent.click(await vi.waitFor(() => button(region, "Add user…")));
+    const d = await dialogOf("Add a user");
+    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
+    await userEvent.click(button(d, "Add user"));
+    const up = await dialogOf("Confirm it is you");
+    const release = fake.hold("adminCreateUser");
+    await userEvent.fill(
+      up.querySelector<HTMLInputElement>("input[name='password']")!,
+      "old words",
+    );
+    await userEvent.click(button(up, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("adminCreateUser")).toHaveLength(2);
+    });
+    up.close();
+    release();
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "noor is added, but no temporary password was issued. Use Issue a temporary password… on their row.",
+      );
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog[open] code")).toBeNull();
+  });
+
   it.each([
     ["auth_username_taken", undefined, "That username is taken. Choose another."],
     ["auth_username_invalid", "disallowed_character", undefined],

@@ -66,7 +66,7 @@ import {
   readState,
 } from "./screen.js";
 import { showSecret } from "./shown.js";
-import { stepUpOn, type StepUpAnswer } from "./step-up.js";
+import { stepUpOn, type Guard, type StepUpAnswer } from "./step-up.js";
 import { wordsOf } from "./words.js";
 
 export interface UsersOptions<C extends UsersClient> extends ScreenOptions, SignedOutOptions {
@@ -271,11 +271,16 @@ export function mountUsers<C extends UsersClient>(
 
   const write = <T>(
     name: AccountAction,
-    work: () => Promise<Result<T>>,
+    work: (guard: Guard) => Promise<Result<T>>,
     reason = w["users.recent"],
+    operation?: AbortController,
   ): Promise<StepUpAnswer<T>> =>
     stepUpOn(
-      (_cancelled, guard) => attempt(name, guard(work)),
+      (_cancelled, guard) =>
+        attempt(
+          name,
+          guard(() => work(guard)),
+        ),
       {
         client,
         access,
@@ -288,6 +293,7 @@ export function mountUsers<C extends UsersClient>(
         redirect,
       },
       () => policy,
+      operation,
     );
 
   /** The users routes' own refusals, else the shared words; undefined when
@@ -1185,12 +1191,18 @@ export function mountUsers<C extends UsersClient>(
       }
       d.notices.clear();
       const ttl = Number(lasts.value);
+      // A step-up dismissed while the create was in flight keeps the
+      // account it made but issues it no password.
+      const operation = new AbortController();
       const work = async (): Promise<{
         readonly made: StepUpAnswer<UserView>;
         readonly issued?: StepUpAnswer<TemporaryPasswordResponse>;
       }> => {
-        const made = await write("auth.admin_user_create", () =>
-          client.adminCreateUser({ username, role: role.value }),
+        const made = await write(
+          "auth.admin_user_create",
+          () => client.adminCreateUser({ username, role: role.value }),
+          undefined,
+          operation,
         );
         if (issue === undefined || made.kind !== "done" || !made.result.ok) {
           return { made };
@@ -1198,7 +1210,12 @@ export function mountUsers<C extends UsersClient>(
         const id = made.result.data.id;
         return {
           made,
-          issued: await write("auth.admin_temporary_password", () => issue(id, { ttl_hours: ttl })),
+          issued: await write(
+            "auth.admin_temporary_password",
+            () => issue(id, { ttl_hours: ttl }),
+            undefined,
+            operation,
+          ),
         };
       };
       void d

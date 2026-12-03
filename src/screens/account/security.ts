@@ -59,7 +59,7 @@ import {
   readState,
 } from "./screen.js";
 import { drawSessions, type SessionsSection } from "./sessions.js";
-import { stepUpOn, type StepUpAnswer } from "./step-up.js";
+import { stepUpOn, type Guard, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 export interface SecurityOptions<C extends SecurityClient> extends ScreenOptions, SignedOutOptions {
@@ -144,7 +144,7 @@ export interface Ctx<C extends SecurityClient> {
   write<T>(
     name: AccountAction,
     reason: string,
-    work: () => Promise<Result<T>>,
+    work: (guard: Guard) => Promise<Result<T>>,
   ): Promise<StepUpAnswer<T>>;
   /**
    * Shows in `into` what a write answered, and ends the screen when the
@@ -264,10 +264,14 @@ export function mountSecurity<C extends SecurityClient>(
   const write = <T>(
     name: AccountAction,
     reason: string,
-    work: () => Promise<Result<T>>,
+    work: (guard: Guard) => Promise<Result<T>>,
   ): Promise<StepUpAnswer<T>> =>
     stepUpOn(
-      (_cancelled, guard) => attempt(name, guard(work)),
+      (_cancelled, guard) =>
+        attempt(
+          name,
+          guard(() => work(guard)),
+        ),
       {
         client,
         access,

@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import type { AccountView, Result } from "./client.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
-import { Fake, PHONE, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
+import { Fake, PHONE, SESSION, meWith, ok, refuse, type FakeClient } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import {
   actions,
@@ -713,6 +713,61 @@ describe("mountSecurity: passkeys", () => {
     });
     expect(fake.named("registerPasskey")[0]?.args).toHaveLength(1);
     expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  /** `registerPasskey` as access runs it, its browser prompt waiting for
+   *  `prompt`; it answers the refusal `first` when given one. */
+  const registering =
+    (prompt: Promise<unknown>, first?: Result<unknown>) =>
+    async (c: FakeClient): Promise<unknown> => {
+      const begun = await c.passkeyRegisterBegin();
+      if (!begun.ok) {
+        return { kind: "failed", error: begun };
+      }
+      if (first !== undefined) {
+        return { kind: "failed", error: first };
+      }
+      await prompt;
+      const res = await c.passkeyRegisterFinish("cer-1", {});
+      return res.ok ? { kind: "registered" } : { kind: "failed", error: res };
+    };
+
+  it("sends no registration finish once the screen ends during the browser prompt", async () => {
+    const prompt = Promise.withResolvers<undefined>();
+    const fake = new Fake().always("registerPasskey", registering(prompt.promise));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await vi.waitFor(() => {
+      expect(fake.named("passkeyRegisterBegin")).toHaveLength(1);
+    });
+    endScreen();
+    prompt.resolve(undefined);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fake.named("passkeyRegisterFinish")).toHaveLength(0);
+  });
+
+  it("sends no registration finish once the step-up dialog is closed during the replay's browser prompt", async () => {
+    const prompt = Promise.withResolvers<undefined>();
+    const fake = new Fake()
+      .answer(
+        "registerPasskey",
+        registering(prompt.promise, refuse(401, "auth_recent_auth_required")),
+      )
+      .always("registerPasskey", registering(prompt.promise));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(up, "password"), "old words");
+    await userEvent.click(button(up, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("passkeyRegisterBegin")).toHaveLength(2);
+    });
+    up.close();
+    prompt.resolve(undefined);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fake.named("passkeyRegisterFinish")).toHaveLength(0);
   });
 
   it("shows the recovery code a first second factor issued once, before saying it is added", async () => {

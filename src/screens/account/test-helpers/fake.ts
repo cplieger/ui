@@ -214,6 +214,9 @@ interface StepUpCalls {
   stepUpCode(code: string): Promise<Result<void>>;
   stepUpPasskeyBegin(): Promise<Result<RequestCeremony>>;
   stepUpPasskeyFinish(ceremony: string, credential: unknown): Promise<Result<void>>;
+  /** The two writes `registerPasskey` makes around the browser prompt. */
+  passkeyRegisterBegin(proof?: unknown): Promise<Result<RequestCeremony>>;
+  passkeyRegisterFinish(ceremony: string, credential: unknown): Promise<Result<unknown>>;
   oidcStartStepUp(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
 }
 
@@ -247,6 +250,8 @@ export class Fake {
     ["stepUpPasskeyBegin", ok(STEP_UP_CEREMONY)],
     ["passkeyAssertion", { kind: "credential" }],
     ["stepUpPasskeyFinish", ok(undefined)],
+    ["passkeyRegisterBegin", ok(STEP_UP_CEREMONY)],
+    ["passkeyRegisterFinish", ok({ passkey: {} })],
     ["oidcStartStepUp", ok({ url: "https://id.example/authorize?state=s1" })],
     [
       "updateProfile",
@@ -526,6 +531,10 @@ export class Fake {
       stepUpPasskeyBegin: () => call<Result<RequestCeremony>>("stepUpPasskeyBegin", []),
       stepUpPasskeyFinish: (ceremony, credential) =>
         call<Result<void>>("stepUpPasskeyFinish", [ceremony, credential]),
+      passkeyRegisterBegin: (proof) =>
+        call<Result<RequestCeremony>>("passkeyRegisterBegin", proof === undefined ? [] : [proof]),
+      passkeyRegisterFinish: (ceremony, credential) =>
+        call<Result<unknown>>("passkeyRegisterFinish", [ceremony, credential]),
       oidcStartStepUp: (r) => call<Result<{ readonly url: string }>>("oidcStartStepUp", [r]),
       sessions: () => call<Result<readonly SessionView[]>>("sessions", []),
       renameSession: (id, r) => call<Result<void>>("renameSession", [id, r]),
