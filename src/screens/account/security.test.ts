@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import type { AccountView, Result } from "./client.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -248,6 +249,23 @@ describe("mountSecurity: a plain session whose password needs HTTPS", () => {
 });
 
 describe("mountSecurity: the profile", () => {
+  const namedMe = (display_name?: string): AccountView =>
+    display_name === undefined
+      ? meWith()
+      : meWith({}, { user: { id: 1, username: "mika", role: "admin", display_name } });
+
+  /** A server whose me() answers the name stored: `first`, then `saved`
+   *  once a save is taken. */
+  const storing = (first: string | undefined, saved: string | undefined): Fake => {
+    let stored = first;
+    return new Fake()
+      .always("me", () => ok(namedMe(stored)))
+      .answer("updateProfile", () => {
+        stored = saved;
+        return ok(namedMe(stored));
+      });
+  };
+
   it("never submits a form natively once its signal aborts", async () => {
     const { region } = mount();
     await ready(region);
@@ -258,15 +276,7 @@ describe("mountSecurity: the profile", () => {
   });
 
   it("saves the display name as typed through the runner, then shows the one stored", async () => {
-    const fake = new Fake().answer(
-      "updateProfile",
-      ok(
-        meWith(
-          {},
-          { user: { id: 1, username: "mika", role: "admin", display_name: "Mika Laine" } },
-        ),
-      ),
-    );
+    const fake = storing(undefined, "Mika Laine");
     const { region, ran } = mount(fake);
     await ready(region);
     const input = field(region, "display_name");
@@ -284,10 +294,7 @@ describe("mountSecurity: the profile", () => {
   });
 
   it("keeps a name typed while the save was pending, taking the saved one as the field's default", async () => {
-    const fake = new Fake().answer(
-      "updateProfile",
-      ok(meWith({}, { user: { id: 1, username: "mika", role: "admin", display_name: "Mika" } })),
-    );
+    const fake = storing(undefined, "Mika");
     const release = fake.hold("updateProfile");
     const { region } = mount(fake);
     await ready(region);
@@ -303,6 +310,57 @@ describe("mountSecurity: the profile", () => {
       expect(input.defaultValue).toBe("Mika");
     });
     expect(input.value).toBe("Mika Laine");
+  });
+
+  it("redraws an untouched display name from a refresh after a rename made elsewhere", async () => {
+    let stored = "Mika Laine";
+    const fake = new Fake().always("me", () => ok(namedMe(stored)));
+    const { region, screen } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    expect(input.value).toBe("Mika Laine");
+    stored = "Mika L.";
+    await screen.refresh();
+    expect([input.value, input.defaultValue]).toEqual(["Mika L.", "Mika L."]);
+  });
+
+  it("keeps an edit of the display name across a refresh, taking the stored name as its default", async () => {
+    let stored = "Mika Laine";
+    const fake = new Fake().always("me", () => ok(namedMe(stored)));
+    const { region, screen } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, "Mika typed");
+    stored = "Mika L.";
+    await screen.refresh();
+    expect([input.value, input.defaultValue]).toEqual(["Mika typed", "Mika L."]);
+  });
+
+  it("lets no read begun before a save draw over the saved name", async () => {
+    let stored = "Mika Laine";
+    const fake = new Fake()
+      .always("me", () => ok(namedMe(stored)))
+      .answer("updateProfile", (r: { readonly display_name: string }) => {
+        stored = r.display_name;
+        return ok(namedMe(stored));
+      });
+    const { region, screen } = mount(fake);
+    await ready(region);
+    const early = Promise.withResolvers<Result<AccountView>>();
+    fake.answer("me", () => early.promise);
+    const reading = screen.refresh();
+    await vi.waitFor(() => {
+      expect(fake.named("me")).toHaveLength(2);
+    });
+    const input = field(region, "display_name");
+    await userEvent.fill(input, "Mika L.");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(input.defaultValue).toBe("Mika L.");
+    });
+    early.resolve(ok(namedMe("Mika Laine")));
+    await reading;
+    expect([input.value, input.defaultValue]).toEqual(["Mika L.", "Mika L."]);
   });
 
   it("tells the passkey provider the accepted passkeys when it loads", async () => {
@@ -387,10 +445,7 @@ describe("mountSecurity: the profile", () => {
   });
 
   it("clears the field when the server maps the display name to empty", async () => {
-    const named = { id: 1, username: "mika", role: "admin", display_name: "Mika" } as const;
-    const fake = new Fake()
-      .always("me", ok(meWith({}, { user: named })))
-      .answer("updateProfile", ok(meWith()));
+    const fake = storing("Mika", undefined);
     const { region } = mount(fake);
     await ready(region);
     const input = field(region, "display_name");

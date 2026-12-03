@@ -1995,7 +1995,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
     continue;
   }
   const { client, access } = securityFake(make());
-  mountSecurity(region, {
+  const screen = mountSecurity(region, {
     parts: METHOD_PARTS,
     ...CARD_OPTIONS[name],
     client,
@@ -2009,6 +2009,10 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
     onSignedOut: () => {
       toast({ title: "Signed out: the app would open its sign-in page" });
     },
+  });
+  const again = region.parentElement?.querySelector<HTMLButtonElement>("[data-security-refresh]");
+  again?.addEventListener("click", () => {
+    void screen.refresh();
   });
 }
 

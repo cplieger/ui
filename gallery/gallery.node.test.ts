@@ -942,8 +942,8 @@ describe.each(browsers)("the gallery in %s", (name) => {
   }, 60_000);
 
   // The demo server maps a name as access does: a lone U+FEFF is refused, never
-  // trimmed to empty, and a key label of spaces is refused on rename as on create.
-  it("keeps the saved name when the account page's demo server refuses a lone U+FEFF or a key label of spaces", async () => {
+  // trimmed to empty.
+  it("keeps the stored display name when the account page's demo server refuses a lone U+FEFF", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/account.html`);
     const card = (title: string) =>
@@ -960,10 +960,30 @@ describe.each(browsers)("the gallery in %s", (name) => {
         timeout: 10_000,
       })
       .toBe(1);
-    // A saved name would be the server's, empty here; a refusal keeps what was typed.
-    expect(await name.inputValue()).toBe("\uFEFF");
+    // Read again draws the server's stored name as the field's default and
+    // keeps what was typed; the session line is redrawn by the same read.
+    await whole
+      .locator("[data-part='session'] p")
+      .first()
+      .evaluate((p) => {
+        p.setAttribute("data-read", "before");
+      });
+    await whole.getByRole("button", { name: "Read again" }).click();
+    await expect
+      .poll(() => whole.locator("[data-part='session'] p[data-read]").count(), {
+        timeout: 10_000,
+      })
+      .toBe(0);
+    const stored = await name.evaluate((i) => (i as HTMLInputElement).defaultValue);
+    expect([await name.inputValue(), stored]).toEqual(["\uFEFF", "Mika Laine"]);
+    await tab.close();
+  }, 60_000);
 
-    const keys = card("API keys");
+  // A key label of spaces is refused on rename as on create.
+  it("keeps the stored key label when the account page's demo server refuses one of spaces", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    const keys = tab.locator(".card").filter({ has: tab.locator("h2", { hasText: /^API keys$/ }) });
     const actions = keys
       .getByRole("row")
       .filter({ hasText: "backup script" })
@@ -977,9 +997,15 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await field.press("Enter");
     await expect.poll(() => keys.getByText("Give it a name.").count(), { timeout: 10_000 }).toBe(1);
     await field.press("Escape");
-    await expect
-      .poll(() => keys.getByRole("row").filter({ hasText: "backup script" }).count())
-      .toBe(1);
+    const row = keys.getByRole("row").filter({ hasText: "backup script" });
+    await expect.poll(() => row.count()).toBe(1);
+    // A window focus reads the keys again; the row drawn from it is new.
+    await row.evaluate((r) => {
+      r.setAttribute("data-read", "before");
+    });
+    await tab.evaluate(() => dispatchEvent(new FocusEvent("focus")));
+    await expect.poll(() => keys.locator("tr[data-read]").count(), { timeout: 10_000 }).toBe(0);
+    expect(await row.count()).toBe(1);
     await tab.close();
   }, 60_000);
 

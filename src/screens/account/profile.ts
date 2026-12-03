@@ -13,11 +13,15 @@ import { accountForm, actionButton, el, field } from "./dom.js";
 import { cycle, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 
+/** Fills `body` with the profile of `me`. Answers what takes each later
+ *  account read: the read's name becomes the field's default, and its
+ *  value too unless the field holds an edit. A read that lands during a
+ *  save waits for it: a saved name supersedes it, a refusal takes it. */
 export function drawProfile<C extends SecurityClient>(
   ctx: Ctx<C>,
   body: HTMLElement,
   me: AccountView,
-): void {
+): (me: AccountView) => void {
   const { w, client } = ctx;
   const notices = slot(el("div"));
   notices.root.dataset["part"] = "notice";
@@ -28,8 +32,17 @@ export function drawProfile<C extends SecurityClient>(
     label: w["profile.displayName"],
     name: "display_name",
     autocomplete: "name",
-    value: me.user.display_name ?? "",
   });
+  name.input.defaultValue = me.user.display_name ?? "";
+  let saving = false;
+  let missed: AccountView | undefined;
+  const take = (got: AccountView): void => {
+    const stored = got.user.display_name ?? "";
+    if (name.input.value === name.input.defaultValue) {
+      name.input.value = stored;
+    }
+    name.input.defaultValue = stored;
+  };
   const save = actionButton(w["profile.save"], { type: "submit" });
   const confirm = enhanceConfirm(save, {
     busy: w["profile.busy"],
@@ -48,15 +61,21 @@ export function drawProfile<C extends SecurityClient>(
     notices.clear();
     void cycle(
       confirm,
-      () =>
-        ctx.write("auth.profile_save", w["security.recent"], () =>
+      () => {
+        saving = true;
+        return ctx.write("auth.profile_save", w["security.recent"], () =>
           client.updateProfile({ display_name: value }),
-        ),
+        );
+      },
       (answer) => answer.kind === "done" && answer.result.ok,
     ).then((got) => {
+      // Undefined when a save already running kept this one from starting.
       if (got === undefined) {
         return;
       }
+      saving = false;
+      const late = missed;
+      missed = undefined;
       const answer = got.answer;
       if (answer.kind === "done" && answer.result.ok) {
         // The server stores the mapped name, and clears one that maps to empty.
@@ -69,7 +88,12 @@ export function drawProfile<C extends SecurityClient>(
         if (ctx.has("passkeys") && ctx.webauthn) {
           void ctx.access.sendSignals(client);
         }
+        // Supersedes a read begun before the save, whose name is older.
+        void ctx.refresh();
         return;
+      }
+      if (late !== undefined) {
+        take(late);
       }
       ctx.settle(answer, notices, (r) => {
         const reason = reasonOf(r);
@@ -85,4 +109,11 @@ export function drawProfile<C extends SecurityClient>(
       });
     });
   });
+  return (got) => {
+    if (saving) {
+      missed = got;
+      return;
+    }
+    take(got);
+  };
 }

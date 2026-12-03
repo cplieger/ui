@@ -93,7 +93,7 @@ export interface SecurityOptions<C extends SecurityClient> extends ScreenOptions
 
 export interface SecurityScreen {
   /** Reads the account, its sessions, its keys and the log again and
-   *  redraws them. */
+   *  redraws them, the display name too unless its field holds an edit. */
   refresh(): Promise<void>;
   /** Reads the security log's page again, as `mountSecurityLog`'s
    *  `refresh` does. */
@@ -225,6 +225,7 @@ export function mountSecurity<C extends SecurityClient>(
   let sessionsView: SessionsSection | undefined;
   let keysView: KeysSection | undefined;
   let logView: SecurityLogScreen | undefined;
+  let profileRead: ((me: AccountView) => void) | undefined;
 
   function section(title: string): {
     readonly root: HTMLElement;
@@ -378,6 +379,7 @@ export function mountSecurity<C extends SecurityClient>(
     },
     took: (got) => {
       drawSession(got.me);
+      profileRead?.(got.me);
     },
     draw: (got) => {
       if (ctx !== undefined && anyMethod) {
@@ -491,7 +493,7 @@ export function mountSecurity<C extends SecurityClient>(
       refresh,
     };
     if (has("profile")) {
-      drawProfile(ctx, profile.body, me);
+      profileRead = drawProfile(ctx, profile.body, me);
       top.append(profile.root);
     }
     account.show({ me, passkeys });
