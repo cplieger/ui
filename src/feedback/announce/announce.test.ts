@@ -116,15 +116,25 @@ describe("announce", () => {
 
   // WCAG 4.1.3: two status messages from two sources are two messages, so
   // the pause never drops one for another.
-  it("says a different message that arrives within the pause after the first, in one update", async () => {
+  it("says a different message that arrives within the pause after the first, in one write 100ms after the last", async () => {
     installAnnouncer({ signal: life.signal });
+    const polite = region(document.body, "polite");
+    const writes: { at: number; words: string }[] = [];
+    const watch = new MutationObserver(() => {
+      writes.push({ at: performance.now(), words: polite.textContent });
+    });
+    watch.observe(polite, { childList: true, characterData: true, subtree: true });
     announce("Fixing timing finished");
     await new Promise((r) => setTimeout(r, 20));
+    const last = performance.now();
     announce("Started 100 of 248. 148 remain.");
     await said();
-    expect(region(document.body, "polite").textContent).toBe(
+    watch.disconnect();
+    const spoken = writes.filter((w) => w.words !== "");
+    expect(spoken.map((w) => w.words)).toEqual([
       "Fixing timing finished. Started 100 of 248. 148 remain.",
-    );
+    ]);
+    expect((spoken[0]?.at ?? 0) - last).toBeGreaterThanOrEqual(99);
   });
 
   it("says the same message once when it comes twice within the pause, and twice 200ms apart", async () => {
@@ -303,6 +313,121 @@ describe("announce", () => {
     await closed;
     await said();
     expect(region(document.body, "polite").textContent).toBe("Saved");
+    expect(region(d, "polite").textContent).toBe("");
+  });
+
+  it("keeps each source's latest words, says equal words once, and puts a replaced source last", async () => {
+    installAnnouncer({ signal: life.signal });
+    const saver = document.createElement("form");
+    announce("Saved");
+    announce("Saved", "polite", { from: saver });
+    announce("Saving again", "polite", { from: saver });
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("Saved. Saving again");
+  });
+
+  it("takes an explicit null or NaN as one source each time, unlike an omitted source", async () => {
+    installAnnouncer({ signal: life.signal });
+    announce("Row 1", "polite", { from: null });
+    announce("Row 2", "polite", { from: null });
+    announce("Page 1", "polite", { from: Number.NaN });
+    announce("Page 2", "polite", { from: Number.NaN });
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("Row 2. Page 2");
+  });
+
+  it("says a message from the modal opened last when sibling dialogs open in reverse order", async () => {
+    installAnnouncer({ signal: life.signal });
+    const a = document.createElement("dialog");
+    const b = document.createElement("dialog");
+    document.body.append(a, b);
+    b.showModal();
+    a.showModal();
+    announce("Saved");
+    await said();
+    expect(region(a, "polite").textContent).toBe("Saved");
+    expect(region(b, "polite").textContent).toBe("");
+  });
+
+  it("says a message from a dialog inside another, and from a sibling closed and opened again on top", async () => {
+    installAnnouncer({ signal: life.signal });
+    const outer = document.createElement("dialog");
+    const inner = document.createElement("dialog");
+    const after = document.createElement("dialog");
+    outer.append(inner);
+    document.body.append(outer, after);
+    outer.showModal();
+    inner.showModal();
+    announce("Inner");
+    await said();
+    expect(region(inner, "polite").textContent).toBe("Inner");
+    inner.close();
+    after.showModal();
+    outer.close();
+    outer.showModal();
+    announce("Outer again");
+    await said();
+    expect(region(outer, "polite").textContent).toBe("Outer again");
+    expect(region(after, "polite").textContent).toBe("");
+  });
+
+  it("says a message waiting in a modal dialog removed in the pause from the page, with no call after", async () => {
+    installAnnouncer({ signal: life.signal });
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    d.showModal();
+    announce("Saved");
+    await new Promise((r) => setTimeout(r, 20));
+    d.remove();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(region(document.body, "polite").textContent).toBe("Saved");
+  });
+
+  it("makes a removed polite region again, says the waiting message there, and the next one", async () => {
+    installAnnouncer({ signal: life.signal });
+    announce("Saved");
+    await new Promise((r) => setTimeout(r, 20));
+    region(document.body, "polite").remove();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(region(document.body, "polite").textContent).toBe("Saved");
+    region(document.body, "polite").remove();
+    announce("Copied");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(region(document.body, "polite").textContent).toBe("Copied");
+  });
+
+  it("says words a dialog's opening beforetoggle listener announced with those waiting, from that dialog", async () => {
+    installAnnouncer({ signal: life.signal });
+    const d = document.createElement("dialog");
+    d.addEventListener("beforetoggle", (e) => {
+      if (e.newState === "open") {
+        announce("Loading");
+      }
+    });
+    document.body.append(d);
+    announce("Saving");
+    d.showModal();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(region(d, "polite").textContent).toBe("Saving. Loading");
+    expect(region(document.body, "polite").textContent).toBe("");
+  });
+
+  it("says words a dialog's closing beforetoggle listener announced with those waiting, from the page", async () => {
+    installAnnouncer({ signal: life.signal });
+    const d = document.createElement("dialog");
+    d.addEventListener("beforetoggle", (e) => {
+      if (e.newState === "closed") {
+        announce("Closing");
+      }
+    });
+    document.body.append(d);
+    const opened = new Promise((r) => d.addEventListener("toggle", r, { once: true }));
+    d.showModal();
+    await opened;
+    announce("Saving");
+    d.close();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(region(document.body, "polite").textContent).toBe("Saving. Closing");
     expect(region(d, "polite").textContent).toBe("");
   });
 

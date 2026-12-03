@@ -10,6 +10,7 @@
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { sentences } from "../announce/region.js";
+import { topModal } from "../../core/top-modal/top-modal.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 
@@ -67,8 +68,7 @@ function node(tag: string, className: string, text?: string): HTMLElement {
  *  makes the rest of the page inert, popovers shown after it included, so
  *  a toast outside it could be neither read nor pressed. */
 function home(): HTMLElement {
-  const modals = [...document.querySelectorAll("dialog")].filter((d) => d.matches(":modal"));
-  return modals.at(-1) ?? document.body;
+  return topModal() ?? document.body;
 }
 
 /** Moves the stack to its home and shows it there, last in the top layer. */

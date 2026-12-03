@@ -284,6 +284,20 @@ describe("toast", () => {
   });
 });
 
+describe("toast in modal dialogs", () => {
+  it("lives in the modal opened last when sibling dialogs open in reverse order", async () => {
+    toast({ title: "first" });
+    const a = document.createElement("dialog");
+    const b = document.createElement("dialog");
+    document.body.append(a, b);
+    b.showModal();
+    a.showModal();
+    toast({ title: "second" });
+    await wait(50);
+    expect(stack().parentElement).toBe(a);
+  });
+});
+
 describe("toast focus as a focused toast leaves", () => {
   const control = (tag: "button" | "main", label = "") => {
     const el = document.createElement(tag);

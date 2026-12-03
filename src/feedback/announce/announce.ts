@@ -11,7 +11,8 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
-import { cancelRegion, sentences, writeRegion } from "./region.js";
+import { topModal, watchModals } from "../../core/top-modal/top-modal.js";
+import { sentences } from "./region.js";
 
 export type Politeness = "polite" | "assertive";
 
@@ -28,138 +29,143 @@ export interface AnnounceOptions {
   readonly from?: unknown;
 }
 
+/** The pause between emptying a region and writing to it, so the same
+ *  message twice is read twice. */
+const GAP_MS = 100;
+
 /** Marks a host's pair of regions for this script to find. A hook is an
  *  attribute, never a class: the stylesheet draws the pair as any visually
  *  hidden box. */
 const PAIR = "data-cp-live-regions";
+const POLITENESS = ["polite", "assertive"] as const;
 
-/** The pair of regions directly inside `host`, made if it has none. */
+/** The pair of regions directly inside `host`, made, or made whole, if it
+ *  is missing or has lost a region. */
 function pairIn(host: Element): HTMLElement {
-  const own = [...host.children].find(
+  let pair = [...host.children].find(
     (c): c is HTMLElement => c instanceof HTMLElement && c.hasAttribute(PAIR),
   );
-  if (own !== undefined) {
-    return own;
+  if (pair === undefined) {
+    pair = document.createElement("div");
+    pair.className = "cp-visually-hidden";
+    pair.setAttribute(PAIR, "");
+    host.append(pair);
   }
-  const pair = document.createElement("div");
-  pair.className = "cp-visually-hidden";
-  pair.setAttribute(PAIR, "");
-  for (const politeness of ["polite", "assertive"] as const) {
-    const region = document.createElement("div");
-    region.setAttribute("aria-live", politeness);
-    region.setAttribute("aria-atomic", "true");
-    region.dataset["cpPoliteness"] = politeness;
-    pair.append(region);
+  for (const politeness of POLITENESS) {
+    if (pair.querySelector(`:scope > [data-cp-politeness="${politeness}"]`) === null) {
+      const region = document.createElement("div");
+      region.setAttribute("aria-live", politeness);
+      region.setAttribute("aria-atomic", "true");
+      region.dataset["cpPoliteness"] = politeness;
+      pair.append(region);
+    }
   }
-  host.append(pair);
   return pair;
 }
 
-/** `host`'s region of `politeness`. */
-function regionIn(host: Element, politeness: Politeness): HTMLElement | null {
-  return pairIn(host).querySelector<HTMLElement>(`[data-cp-politeness="${politeness}"]`);
+/** Where a message of `politeness` is read now: the topmost modal dialog's
+ *  region, else the page's while an announcer is installed. */
+function destination(politeness: Politeness): HTMLElement | null {
+  const host = topModal() ?? (page.active ? document.body : null);
+  return host === null
+    ? null
+    : pairIn(host).querySelector<HTMLElement>(`:scope > [data-cp-politeness="${politeness}"]`);
 }
 
-/** The topmost open modal dialog, the last in the top layer. */
-function topModal(): HTMLDialogElement | null {
-  const open = [...document.querySelectorAll("dialog")].filter((d) => d.matches(":modal"));
-  return open.at(-1) ?? null;
+/** The words waiting in one politeness's pause, the latest per source in
+ *  the order their sources last spoke, and the region emptied for them. */
+interface Queue {
+  readonly parts: Map<unknown, string>;
+  region: HTMLElement | null;
+  timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-/** The region each politeness last wrote to. */
-const lastRegion = new Map<Politeness, HTMLElement>();
+const queues: Record<Politeness, Queue> = {
+  polite: { parts: new Map(), region: null, timer: undefined },
+  assertive: { parts: new Map(), region: null, timer: undefined },
+};
 
-interface Part {
-  from: unknown;
-  words: string;
-}
-
-/** The messages waiting in each region's pause, oldest first, with their
- *  sources. Stale once the region's pause has ended. */
-const waiting = new WeakMap<HTMLElement, Part[]>();
-
-/** Words a dialog's beforetoggle took out of their pause, until the next
- *  task, when the dialog's open or close has finished. A microtask can run
+/** True from a dialog's `beforetoggle` until the next task: its open or
+ *  close has not finished, so no region is chosen yet. A microtask can run
  *  inside a call the browser makes itself (a command button, a dialog
- *  form), and toggle and close come after a pause already due in Firefox
- *  and WebKit. */
-const held = new Map<Politeness, Part[]>();
+ *  form), before the modal state changes. */
+let settling = false;
+
+/** Empties where the words will be read and starts the pause again. */
+function wait(politeness: Politeness): void {
+  const q = queues[politeness];
+  clearTimeout(q.timer);
+  q.timer = undefined;
+  const to = destination(politeness);
+  if (to === null) {
+    q.parts.clear();
+    q.region = null;
+    return;
+  }
+  to.textContent = "";
+  q.region = to;
+  q.timer = setTimeout(() => {
+    deliver(politeness);
+  }, GAP_MS);
+}
+
+/** Writes the waiting words where they are read now. A region that is not
+ *  the one emptied for them (a modal opened, closed or was removed, or the
+ *  region was) is emptied first and written after its own pause, since a
+ *  reader can miss a region filled in the change that makes it. */
+function deliver(politeness: Politeness): void {
+  const q = queues[politeness];
+  q.timer = undefined;
+  if (settling) {
+    return;
+  }
+  if (destination(politeness) !== q.region) {
+    wait(politeness);
+    return;
+  }
+  const words = [...q.parts.values()].filter((w, i, all) => all.lastIndexOf(w) === i);
+  if (q.region !== null && words.length > 0) {
+    q.region.textContent = words.reduce(sentences);
+  }
+  q.parts.clear();
+  q.region = null;
+}
 
 /**
  * Says `message` from the topmost modal dialog's regions, else the page's.
  * A message said again is read again. Within 100ms at the same politeness,
- * a message from another source is read after the first, in one update,
- * and one from the same source replaces it. With no announcer installed
- * and no dialog open, it does nothing.
+ * a message from another source is read after the first, in one update;
+ * the same words, or a message from the same source, replace it. With no
+ * announcer installed and no dialog open, it does nothing.
  */
 export function announce(
   message: string,
   politeness: Politeness = "polite",
   options: AnnounceOptions = {},
 ): void {
-  const host = topModal() ?? (page.active ? document.body : null);
-  if (host === null) {
+  if (!settling && destination(politeness) === null) {
     return;
   }
-  const region = regionIn(host, politeness);
-  if (region === null) {
-    return;
-  }
-  const from = options.from ?? Symbol();
-  // A modal that opened in the pause made the last region inert, so its
-  // waiting words move here.
-  const parts = held.get(politeness) ?? [];
-  held.delete(politeness);
-  for (const r of new Set([lastRegion.get(politeness) ?? region, region])) {
-    if (cancelRegion(r) !== undefined) {
-      parts.push(...(waiting.get(r) ?? []));
-    }
-    waiting.delete(r);
-  }
-  const kept = parts.filter((p) => p.from !== from && p.words !== message);
-  kept.push({ from, words: message });
-  lastRegion.set(politeness, region);
-  waiting.set(region, kept);
-  writeRegion(region, kept.map((p) => p.words).reduce(sentences));
-}
-
-/** Takes the words waiting in `region` out of its pause into `held`. */
-function hold(politeness: Politeness, region: HTMLElement | null | undefined): void {
-  if (region === null || region === undefined) {
-    return;
-  }
-  if (cancelRegion(region) !== undefined) {
-    held.set(politeness, [...(held.get(politeness) ?? []), ...(waiting.get(region) ?? [])]);
-  }
-  waiting.delete(region);
-}
-
-/** Writes the held words into the topmost modal's regions, else the page's,
- *  since a region a modal made inert, or a closed dialog's, is never read. */
-function release(): void {
-  const host = topModal() ?? document.body;
-  for (const [politeness, moved] of held) {
-    held.delete(politeness);
-    const to = regionIn(host, politeness);
-    if (to === null) {
-      continue;
-    }
-    const parts = [...(cancelRegion(to) !== undefined ? (waiting.get(to) ?? []) : []), ...moved];
-    lastRegion.set(politeness, to);
-    waiting.set(to, parts);
-    writeRegion(to, parts.map((p) => p.words).reduce(sentences));
+  const q = queues[politeness];
+  const from = options.from === undefined ? Symbol() : options.from;
+  q.parts.delete(from);
+  q.parts.set(from, message);
+  if (settling) {
+    clearTimeout(q.timer);
+    q.timer = undefined;
+  } else {
+    wait(politeness);
   }
 }
 
 const page = shared((signal) => {
+  watchModals();
   pairIn(document.body);
   for (const d of document.querySelectorAll("dialog")) {
     pairIn(d);
   }
   // A dialog's pair exists before it opens: its beforetoggle fires first,
-  // inside the call. It cannot tell show() from showModal(), so the waiting
-  // words are held until the next task, when the dialog's open or close has
-  // finished.
+  // inside the call.
   document.addEventListener(
     "beforetoggle",
     (e) => {
@@ -170,15 +176,14 @@ const page = shared((signal) => {
       if (e.newState === "open") {
         pairIn(t);
       }
-      for (const politeness of ["polite", "assertive"] as const) {
-        hold(
-          politeness,
-          e.newState === "open" ? lastRegion.get(politeness) : regionIn(t, politeness),
-        );
-      }
+      settling = true;
       setTimeout(() => {
-        if (!signal.aborted) {
-          release();
+        settling = false;
+        for (const politeness of POLITENESS) {
+          const q = queues[politeness];
+          if (q.parts.size > 0 && (q.timer === undefined || destination(politeness) !== q.region)) {
+            wait(politeness);
+          }
         }
       }, 0);
     },
@@ -201,11 +206,14 @@ const page = shared((signal) => {
   signal.addEventListener(
     "abort",
     () => {
-      held.clear();
+      settling = false;
+      for (const q of Object.values(queues)) {
+        clearTimeout(q.timer);
+        q.timer = undefined;
+        q.parts.clear();
+        q.region = null;
+      }
       for (const pair of document.querySelectorAll(`[${PAIR}]`)) {
-        for (const r of pair.children) {
-          cancelRegion(r);
-        }
         pair.remove();
       }
     },
