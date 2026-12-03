@@ -989,10 +989,25 @@ describe.each(browsers)("the gallery in %s", (name) => {
       .filter({ hasText: "backup script" })
       .locator("[data-col='actions']");
     const more = actions.locator("[popovertarget]");
-    await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
-    await more.click();
-    await actions.locator("[role='menuitem']", { hasText: "Rename…" }).click();
     const field = keys.getByRole("textbox", { name: "Rename backup script" });
+    await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
+    // A keys read the page starts itself, as on the tab's first focus, redraws
+    // the table and closes an open menu; open it again until Rename… lands.
+    await expect
+      .poll(
+        async () => {
+          if ((await field.count()) === 0) {
+            await more.click();
+            await actions
+              .locator("[role='menuitem']", { hasText: "Rename…" })
+              .click({ timeout: 2000 })
+              .catch(() => undefined);
+          }
+          return field.count();
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(1);
     await field.fill("   ");
     await field.press("Enter");
     await expect.poll(() => keys.getByText("Give it a name.").count(), { timeout: 10_000 }).toBe(1);

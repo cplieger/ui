@@ -45,9 +45,13 @@ describe("ask", () => {
     );
     const reply = ask("Delete 4 files?", { confirmLabel: "Delete" });
     const d = open();
+    // Read as the answer is taken: a slow click can return after the exit.
+    let taken: boolean[] = [];
+    d.addEventListener("submit", () => {
+      taken = [d.open, d.hasAttribute("data-cp-leaving")];
+    });
     await userEvent.click(button("Delete"));
-    expect(d.open).toBe(true);
-    expect(d.hasAttribute("data-cp-leaving")).toBe(true);
+    expect(taken).toEqual([true, true]);
     await expect(reply).resolves.toBe(true);
   });
 
