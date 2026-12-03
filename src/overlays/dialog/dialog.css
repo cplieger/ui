@@ -68,7 +68,24 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  max-block-size: inherit;
+
+  /* The dialog's own cap less its two borders, or the footer's foot sits
+   * under the bottom border once the body scrolls. */
+  max-block-size: calc(100dvh - 4rem - 2 * var(--cp-line-w));
+}
+
+/* Each part keeps its own row, so a question with no header still scrolls
+ * its body and keeps its footer whole. */
+.cp-dialog :is(form, .cp-detail) > header {
+  grid-row: 1;
+}
+
+.cp-dialog :is(form, .cp-detail) > :is(.cp-dialog-body, .cp-detail-body) {
+  grid-row: 2;
+}
+
+.cp-dialog :is(form, .cp-detail) > footer {
+  grid-row: 3;
 }
 
 .cp-dialog :is(form, .cp-detail) > :is(header, footer) {
@@ -105,6 +122,8 @@
   padding: var(--cp-space-1) var(--cp-space-5) var(--cp-space-5);
   overflow: auto;
   overscroll-behavior: contain;
+  /* A field Tab reaches comes into view with its focus ring. */
+  scroll-padding-block: var(--cp-space-3);
   line-height: var(--cp-leading-body);
 }
 
@@ -185,6 +204,9 @@
 
 .cp-dialog[data-variant="sheet"] > form {
   block-size: 100%;
+}
+
+.cp-dialog[data-variant="sheet"] > :is(form, .cp-detail) {
   max-block-size: none;
 }
 
@@ -259,19 +281,21 @@
     animation-name: cp-refuse-still;
   }
 
-  .cp-dialog {
+  /* The :is() lifts these to the right-to-left sheet's specificity, so a
+   * sheet and a dialog on a phone fade in place too. */
+  .cp-dialog:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 0;
     scale: 1;
     translate: 0 0;
   }
 
-  .cp-dialog[open] {
+  .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 1;
     translate: 0 0;
   }
 
   @starting-style {
-    .cp-dialog[open] {
+    .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
       opacity: 0;
       translate: 0 0;
     }

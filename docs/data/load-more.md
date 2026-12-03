@@ -7,12 +7,12 @@ The next page of a list, one press at a time. A button in the list's foot, such 
 ```html
 <ul class="cp-list" aria-label="Conversations">
   <li><a class="cp-list-row" href="/c/ui">…</a></li>
-  <li class="cp-list-foot"><button class="cp-button" data-size="sm" type="button">Show older</button></li>
+  <li class="cp-list-foot"><button class="cp-button" type="button">Show older</button></li>
 </ul>
 
 <!-- Older messages above a feed, inside the same scroller -->
 <div class="cp-detail-body">
-  <div class="cp-feed-head"><button class="cp-button" data-size="sm" type="button">Show older</button></div>
+  <div class="cp-feed-head"><button class="cp-button" type="button">Show older</button></div>
   <ol class="cp-feed" aria-label="Messages">…</ol>
   <div class="cp-feed-foot">…</div>
 </div>
@@ -44,9 +44,9 @@ enhanceLoadMore(olderPosts, {
 
 ## The parts
 
-- `li.cp-list-foot` is a list's last item, its one action centred. A list of groups, such as a history with one list a day, takes a `div.cp-list-foot` after them, its action at their start edge 12px below. Each group is a heading and its list, written side by side before the foot or inside one element before it. A page's `li` rows go into the last group's list, so they continue its day, and a new group, its heading and its list, goes after the last group. One page can do both. A `.cp-table` takes a `div.cp-list-foot` after it, or after the `.cp-panel` that holds it, and a page's rows go at the end of its last body, which the module adds before any `tfoot` when the table has only its head. A page's `tbody` elements go after its last body. A table whose rows a [held-list](held-list.md) also watches writes that body empty in its first render, so both modules work on the same one.
-- `.cp-feed-head` comes before a `.cp-feed` in the same scroller, its one action centred. It is not pinned, so the reader meets it at the oldest entry shown. Day separators and the "New since your last visit" marker can come with a page and are not counted.
-- The module gives a button that has only words the `.cp-roll` they roll in and a `spinner-arc` that turns while it is busy, which the stylesheet draws. A button whose markup holds them already, as a [confirm](../buttons/confirm.md) button's does, keeps its own. The button holds one width through its cycle, its widest state's, with each state's spinner and words centred in it, so its words roll up and down and never slide sideways in a centred foot.
+- `li.cp-list-foot` is a list's last item, a row of its own that is the one button: it spans the list, one control tall for the pointer tier (44px under a finger), its words centred, with a row's fill under a mouse, divided from the rows above as a row is. Write its button as a plain `.cp-button`: the foot sets its size, words and fill. A list of groups, such as a history with one list a day, takes a `div.cp-list-foot` after them, the same row, with a line above it. Each group is a heading and its list, written side by side before the foot or inside one element before it. A page's `li` rows go into the last group's list, so they continue its day, and a new group, its heading and its list, goes after the last group. One page can do both. A `.cp-table` takes a `div.cp-list-foot` after it, or after the `.cp-panel` that holds it, divided by their edge, and a page's rows go at the end of its last body, which the module adds before any `tfoot` when the table has only its head. A page's `tbody` elements go after its last body. A table whose rows a [held-list](held-list.md) also watches writes that body empty in its first render, so both modules work on the same one.
+- `.cp-feed-head` comes before a `.cp-feed` in the same scroller, the same row as a foot with its line below it. It is not pinned, so the reader meets it at the oldest entry shown. Day separators and the "New since your last visit" marker can come with a page and are not counted.
+- The module gives a button that has only words the `.cp-roll` they roll in and a `spinner-arc` that turns while it is busy, which the stylesheet draws. A button whose markup holds them already, as a [confirm](../buttons/confirm.md) button's does, keeps its own. The button fills its row, with each state's spinner and words centred in it, so its words roll up and down and never slide sideways.
 
 ## API
 

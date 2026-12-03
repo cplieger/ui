@@ -43,7 +43,10 @@ export interface FormDialog {
   ): Promise<{ readonly answer: T } | undefined>;
   /** Whether a request is running. */
   busy(): boolean;
-  close(): void;
+  /** Closes the dialog; settles once it has closed. Where the engine plays
+   *  the exit in script the page stays inert until then, so focus moved
+   *  outside the dialog waits for it. */
+  close(): Promise<void>;
   /** Settles once the dialog has closed, by any way. */
   readonly closed: Promise<void>;
 }
@@ -138,6 +141,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
     busy,
     close() {
       closeDialog(dialog, "done");
+      return closed;
     },
     closed,
   };

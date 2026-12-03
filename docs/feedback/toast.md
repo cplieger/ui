@@ -2,7 +2,7 @@
 
 `@cplieger/ui/toast`
 
-Short notices in a stack at the window's inline-end corner. A passing toast leaves after 7 seconds, and a pointer or focus on the stack pauses its time. An error, a toast with an action and a working toast stay until dismissed or updated.
+Short notices in a stack at the window's inline-end corner. A passing toast leaves after 7 seconds, and a pointer or focus on the stack pauses its time. A danger toast, a toast with an action and a working toast stay until dismissed or updated.
 
 ```ts
 import { toast } from "@cplieger/ui/toast";
@@ -16,10 +16,10 @@ check.update({ kind: "success", title: "Check finished" });
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `kind` | `"info"` | `"success"`, `"warning"` or `"error"`, which picks the glyph and the tone. An error is an alert. |
+| `kind` | `"info"` | `"success"`, `"warning"` or `"danger"`, which picks the glyph, a `.cp-icon` span the [icon list](../foundations/icons.md) draws, and the tone. A danger toast leads with `circle-x`, as every danger does, and is said assertively. |
 | `title`, `body` | | The words, the title in medium weight. |
 | `actions` | none | Buttons, each `{ label, run, keep }`. An action closes the toast unless `keep`. |
-| `sticky` | true for an error or with an action | Stays until dismissed. |
+| `sticky` | true for a danger toast or with an action | Stays until dismissed. |
 | `life` | `7000` | How long a passing toast stays, in ms. |
 | `busy` | false | Work in progress: a loader instead of the glyph, kept until `update`. |
 
@@ -27,4 +27,6 @@ check.update({ kind: "success", title: "Check finished" });
 - A press anywhere on a toast but its buttons dismisses it, and a finger can swipe it away. It leaves by sliding out and fading, then its row closes so the toasts above settle.
 - Four show at once. The oldest passing one makes room, or the oldest of all when every one stays.
 - The stack is a popover, kept inside the topmost modal dialog while one is open, since the dialog makes the rest of the page inert.
-- Each toast is a live region, so it is said as it appears.
+- When a toast that holds focus leaves, focus moves to the first button of the toast below it, else of the one above, else back to the control it came from, else to the modal dialog the stack sits in, else to the page's `main`, which takes `tabindex="-1"` if it has none. Each is tried in turn until one takes focus, so a control behind a modal dialog, or gone, is passed by. An action whose `run` moves focus elsewhere keeps it there. A leaving toast is inert while it slides out.
+- Under a finger each toast button's target is at least 44 by 44 pixels: the actions by the tier's small control height, Dismiss by a target wider than its drawn square.
+- A toast's title and body are said through [announce](announce.md) once it is in the page, politely, or assertively for a danger toast, and again when an update changes them. The toast itself is no live region, since one inserted already holding its words is missed by some browser and screen reader pairs. Toasts raised within 100ms of each other are said together, in turn. A toast installs the announcer if the page has not.

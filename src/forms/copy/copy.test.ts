@@ -1,10 +1,26 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceCopy } from "./copy.js";
 
 let life = new AbortController();
+let sheet: HTMLLinkElement;
+
+beforeAll(async () => {
+  sheet = document.createElement("link");
+  sheet.rel = "stylesheet";
+  sheet.href = new URL("../../../css/system.css", import.meta.url).href;
+  const loaded = new Promise((resolve) => sheet.addEventListener("load", resolve, { once: true }));
+  document.head.append(sheet);
+  await loaded;
+  document.documentElement.classList.add("cp");
+});
+
+afterAll(() => {
+  sheet.remove();
+  document.documentElement.classList.remove("cp");
+});
 
 afterEach(() => {
   life.abort();
@@ -103,6 +119,55 @@ describe("enhanceCopy", () => {
       .poll(() => (code.parentElement?.nextElementSibling as HTMLElement).hidden)
       .toBe(false);
     expect(copies).toBe(1);
+  });
+
+  // WCAG 4.1.2: a stop the keys reach is a named region, and a key that fits
+  // has nothing to scroll, so it is no stop.
+  it("makes the machine text a named region the keys reach only while it overflows its box", async () => {
+    const field = document.createElement("div");
+    field.className = "cp-field";
+    // Static test markup, never caller text.
+    field.setHTMLUnsafe(
+      '<span class="cp-label" id="key-l">API key, shown once</span><div class="cp-code" role="group" aria-labelledby="key-l"><code>cpk_9a1f43b2e07d4c55a8</code><button class="cp-button cp-copy" type="button">Copy</button></div>',
+    );
+    field.style.inlineSize = "40rem";
+    document.body.append(field);
+    const code = field.querySelector("code") as HTMLElement;
+    const button = field.querySelector("button") as HTMLButtonElement;
+    enhanceCopy(button, { source: code, signal: life.signal });
+    const stop = () => [code.tabIndex, code.getAttribute("role")];
+    await expect.poll(stop).toEqual([-1, null]);
+    field.style.inlineSize = "8rem";
+    await expect.poll(stop).toEqual([0, "region"]);
+    await expect.element(code).toHaveRole("region");
+    await expect.element(code).toHaveAccessibleName("API key, shown once");
+    field.style.inlineSize = "40rem";
+    await expect.poll(stop).toEqual([-1, null]);
+    expect(code.hasAttribute("aria-labelledby")).toBe(false);
+    code.textContent = "cpk_".padEnd(400, "9");
+    await expect.poll(stop).toEqual([0, "region"]);
+    life.abort();
+    expect([...code.attributes].map((a) => a.name)).toEqual([]);
+  });
+
+  it("names the machine text's region by its box's own label when it has no labelling element", async () => {
+    const box = document.createElement("div");
+    box.className = "cp-code";
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "Feed address");
+    // Static test markup, never caller text.
+    box.setHTMLUnsafe(
+      `<code>${"https://feed.example/".padEnd(300, "x")}</code><button class="cp-button cp-copy" type="button">Copy</button>`,
+    );
+    box.style.inlineSize = "12rem";
+    document.body.append(box);
+    const code = box.querySelector("code") as HTMLElement;
+    enhanceCopy(box.querySelector("button") as HTMLButtonElement, {
+      source: code,
+      signal: life.signal,
+    });
+    await expect.poll(() => code.tabIndex).toBe(0);
+    await expect.element(code).toHaveAccessibleName("Feed address");
   });
 
   it("needs a source or a text, and removes the hint it made once its signal aborts", () => {

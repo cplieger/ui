@@ -9,6 +9,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
+import { glyph } from "../../foundations/icons/glyph.js";
 
 /** The words the rules write and say. `when` is a rule's `data-when`, such
  *  as "when the audio is Japanese", and `name` a target's chosen text. */
@@ -22,6 +23,8 @@ export interface RulesWords {
   readonly removeRule?: (when: string) => string;
   /** Said when a target goes. Default "{name} removed". */
   readonly removed?: (name: string) => string;
+  /** Said when a rule goes. Default "Rule {when} removed". */
+  readonly ruleRemoved?: (when: string) => string;
   /** Said when a rule reaches `max`. Default "{max} is the most". */
   readonly full?: (max: number) => string;
 }
@@ -51,7 +54,7 @@ function name(b: Element, words: string): void {
   b.setAttribute("data-cp-tip", words);
 }
 
-/** An empty quiet button, whose glyph the stylesheet draws by `part`. */
+/** A quiet button holding only its glyph, + to add a target, × to remove. */
 function button(part: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.className = "cp-button";
@@ -59,6 +62,7 @@ function button(part: string): HTMLButtonElement {
   b.dataset["variant"] = "quiet";
   b.dataset["size"] = "sm";
   b.setAttribute(part, "");
+  b.append(glyph(part === "data-add-target" ? "plus" : "x"));
   return b;
 }
 
@@ -93,6 +97,7 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
       options.words?.removeTarget ?? ((name: string, when: string) => `Remove ${name} ${when}`),
     removeRule: options.words?.removeRule ?? ((w: string) => `Remove the rule ${w}`),
     removed: options.words?.removed ?? ((name: string) => `${name} removed`),
+    ruleRemoved: options.words?.ruleRemoved ?? ((w: string) => `Rule ${w} removed`),
     full: options.words?.full ?? ((n: number) => `${String(n)} is the most`),
   };
   const list = rules.querySelector<HTMLOListElement>(":scope > ol");
@@ -197,11 +202,13 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
         onChange?.();
       } else if (b.hasAttribute("data-remove-rule") && row !== null) {
         const next = row.nextElementSibling ?? row.previousElementSibling;
+        const gone = when(row);
         row.remove();
         (
           next?.querySelector<HTMLButtonElement>("[data-add-target]") ??
           rules.querySelector<HTMLButtonElement>("[data-add-rule]")
         )?.focus();
+        announce(words.ruleRemoved(gone));
         onChange?.();
       } else if (b.hasAttribute("data-add-rule") && options.rule !== undefined) {
         const r = options.rule();

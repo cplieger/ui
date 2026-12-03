@@ -23,7 +23,7 @@ The list: one element for every set of items a person scans, picks or opens, suc
       </span>
     </a>
   </li>
-  <li class="cp-list-foot"><button class="cp-button" data-size="sm" type="button">Show older</button></li>
+  <li class="cp-list-foot"><button class="cp-button" type="button">Show older</button></li>
 </ul>
 ```
 
@@ -45,7 +45,7 @@ Each one is set on the `.cp-list` and applies to every row in it.
 | `data-surface` | `plain` | raised | `plain` drops the list's box, border and corners, so the list sits in a rail, a popover, a dialog or a panel. |
 | `data-divider` | `none` | line | `none` drops the line between rows and gives each row the control's corners for its fill, as a rail draws its rows. |
 | `data-layout` | `grid` | rows | `grid` lays the rows out as tiles in as many columns of `--cp-grid-min` (9.5rem) as fit, 12px apart, with no box, lines or fill: the cover on top at its 2:3 shape, the title in the heading weight and the facts under it, 8px apart, a chip in the cover at its top start. The cover takes the focus ring and grows a little under a mouse (not under reduced motion). A library's List and Grid views are this one attribute, switched by a `.cp-segmented[data-variant="icons"]`. |
-| `data-variant` | `timeline` | none | Each row's lead is a round mark in its tone, and a line joins the marks in place of the line between rows, as a history of events is drawn. Its rows keep a 16px inset at every density so the line meets the marks. An event's words and its time start with their first line's cap height centred on the mark, so a one-line event's text and glyph share one centre and a longer one's glyph sits on its first line. With `data-surface="plain"` the marks sit at the list's edge, its heading lines up with them, and the rows take no fill under a mouse. An event's `<details>` opens its words in place under them, the summary an accent line after a chevron. |
+| `data-variant` | `timeline` | none | Each row's lead is a round mark in its tone, and a line joins the marks in place of the line between rows, as a history of events is drawn. Its rows keep a 16px inset at every density so the line meets the marks. An event's words and its time start with their first line's cap height centred on the mark, so a one-line event's text and glyph share one centre and a longer one's glyph sits on its first line. With `data-surface="plain"` the marks sit at the list's edge, its heading lines up with them, and the rows take no fill under a mouse. An event's `<details>` opens its words in place under them, in the inline [disclosure look](../navigation/disclosure.md#the-look), its summary holding only its words. |
 | `aria-busy` | `true` | | The list is loading: its rows are skeletons (`data-skeleton`). |
 
 A list with no items yet, such as a file field's before the first choice, draws nothing.
@@ -82,7 +82,7 @@ A popover in the row, such as a ⋯ menu's, belongs to its opener, so its items 
 - A group is a `.cp-list-heading` followed by its own `.cp-list`, such as one list per day. The heading is any heading element, small and in the heading weight, with more space above it than below. Over a list with no box it lines up with the rows' content.
 - A long list of groups that a [keyed list](keyed-list.md) windows is one list, each heading an item of it: `<li><h3 class="cp-list-heading">Today</h3></li>`. The heading item draws no line above it, takes the same space above (none as the first item) and below, and lines up with the rows' content. In a boxed list the first one sits 12px under the box's edge, and in a timeline the line joins one group's marks only.
 - `.cp-since` is the one "New since your last visit" line, which a list, a timeline or a [feed](feed.md) holds as an item where the new rows start, such as "Since your last visit, Sat 21:40" at the head of an activity log. It lines up with the rows' content, and its strong line stands in for the lines beside it, and a timeline's joining line stops at it.
-- `.cp-list-foot` is the list's last item, holding one action for the whole list, such as Show older, centred. A list of groups, or a table, takes a `div.cp-list-foot` after them or after the table's `.cp-panel`, its action at their start edge. The groups are written side by side before the foot or inside one element. A page continues the last group with its rows and adds new groups after it. [load-more](load-more.md) drives it, and a feed's `.cp-feed-head` above its first entry.
+- `.cp-list-foot` is the list's last item, holding one action for the whole list, such as Show older: a row of its own that is the one button: it spans the list, one control tall for the pointer tier (44px under a finger), its words centred, with a row's fill under a mouse and a row's press. A list of groups, or a table, takes a `div.cp-list-foot` after them or after the table's `.cp-panel`, the same row, with a line above it after groups. The groups are written side by side before the foot or inside one element. A page continues the last group with its rows and adds new groups after it. [load-more](load-more.md) drives it, and a feed's `.cp-feed-head` above its first entry.
 
 ## What each case writes
 

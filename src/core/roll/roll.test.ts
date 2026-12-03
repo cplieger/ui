@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
+import { EASE_OUT, SPRING } from "../../foundations/motion/easing.js";
 import { measureRoll, roll, rollText } from "./roll.js";
 
 afterEach(() => {
@@ -79,6 +80,49 @@ describe("roll", () => {
     const down = windowOf("2");
     roll(down, "1", { down: true });
     expect(enter(down).getKeyframes()[0]?.["translate"]).toMatch(/^0(px)? -110%$/);
+  });
+
+  /** `easing` as this engine writes it back, which can round its numbers. */
+  const written = (easing: string) =>
+    document.createElement("i").animate([], { easing }).effect?.getTiming().easing;
+
+  /** What each animation on `line` moves, with its duration and easing. */
+  const motions = (line: Element | null) =>
+    (line?.getAnimations() ?? []).map((a) => {
+      const effect = a.effect as KeyframeEffect;
+      const { duration, easing } = effect.getTiming();
+      const props = Object.keys(effect.getKeyframes()[0] ?? {}).filter(
+        (k) => !["offset", "easing", "composite", "computedOffset"].includes(k),
+      );
+      return { props, duration, easing };
+    });
+
+  it("slides words for 360ms on the spring and fades them in 200ms, easing out", () => {
+    const host = windowOf("Grab");
+    roll(host, "Grabbed");
+    const [from, to] = [...host.children];
+    for (const line of [from, to]) {
+      const m = motions(line ?? null);
+      expect(m.map((x) => [x.props, x.duration])).toEqual([
+        [["translate"], 360],
+        [["opacity"], 200],
+      ]);
+      expect([m[0]?.easing, m[1]?.easing]).toEqual([written(SPRING), written(EASE_OUT)]);
+    }
+  });
+
+  it("rolls a number a whole window's height in whole pixels for 260ms, with no fade", () => {
+    const host = windowOf("100%", true);
+    host.style.font = "13px/1.5 sans-serif";
+    roll(host, "110%");
+    const enter = motions(host.lastElementChild);
+    expect(enter.map((x) => [x.props, x.duration])).toEqual([[["translate"], 260]]);
+    const first = (host.lastElementChild as HTMLElement).getAnimations()[0]
+      ?.effect as KeyframeEffect;
+    const by = /^0(?:px)? (-?[\d.]+)px$/.exec(String(first.getKeyframes()[0]?.["translate"]));
+    const px = Number(by?.[1]);
+    expect(Number.isInteger(px)).toBe(true);
+    expect(Math.abs(px - host.getBoundingClientRect().height)).toBeLessThanOrEqual(0.5);
   });
 
   it("takes over a roll in flight, so two lines never show side by side", async () => {

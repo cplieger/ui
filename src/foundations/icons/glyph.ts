@@ -34,3 +34,10 @@ export function glyph(name: IconName, part?: string): HTMLSpanElement {
   span.setAttribute("aria-hidden", "true");
   return span;
 }
+
+/** Gives `button` the `name` glyph first unless it holds an icon already. */
+export function dressGlyph(button: Element, name: IconName): void {
+  if (button.querySelector(":scope > .cp-icon") === null) {
+    button.prepend(glyph(name));
+  }
+}

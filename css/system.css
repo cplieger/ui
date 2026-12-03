@@ -3404,7 +3404,7 @@ form:has(.cp-savebar:not([hidden])) {
   --cp-icon-size: 1.5rem;
 
   color: var(--cp-accent);
-  transition: translate 300ms var(--cp-ease-spring);
+  transition: translate var(--cp-dur-medium) var(--cp-ease-spring);
 }
 
 .cp-drop[data-cp-over] {
@@ -3428,12 +3428,6 @@ form:has(.cp-savebar:not([hidden])) {
 .cp-drop:has(> input:focus-visible) {
   outline: var(--cp-focus-w) solid var(--cp-focus-ring);
   outline-offset: var(--cp-focus-offset);
-}
-
-/* A file row's glyph, which the field's list writes, is drawn here, so it
- * paints with no icon script. */
-.cp-list-row > .cp-icon[data-cp-icon="file-text"] {
-  --cp-icon-image: url("../icons/svg/file-text.svg");
 }
 
 @media (forced-colors: active) {
@@ -4845,6 +4839,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 }
 
 .cp-code > .cp-copy {
+  position: relative;
   flex: none;
   min-block-size: 0;
   border: 0;
@@ -4852,6 +4847,14 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   border-radius: 0;
   border-start-end-radius: calc(var(--cp-radius-control) - var(--cp-line-w));
   border-end-end-radius: calc(var(--cp-radius-control) - var(--cp-line-w));
+}
+
+/* The box's border sits inside its one control height, so under a finger
+ * Copy's target reaches past it to the tier's minimum. */
+:root[data-pointer="coarse"] .cp-code > .cp-copy::after {
+  content: "";
+  position: absolute;
+  inset: calc((100% - var(--cp-hit-min)) / 2);
 }
 
 /* Copy keeps its word: a written copy turns it green with a check, then it
@@ -4941,11 +4944,17 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
 /* A search field: the glass at its start, and a clear button at its end
  * that shows only while there is text (@cplieger/ui/search). The field needs
  * a placeholder, which is how the stylesheet knows it is empty. */
+/* In a row that wraps, the field keeps 10em of room for what is typed
+ * beside its glass and clear button, and what follows it wraps under it
+ * (WCAG 1.4.10). */
 .cp-search {
+  --cp-search-start: calc(var(--cp-space-3) * 2 + var(--cp-icon-ui));
+  --cp-search-end: calc(var(--cp-control-h) - 0.25rem);
+
   position: relative;
   display: flex;
   align-items: center;
-  min-inline-size: 0;
+  min-inline-size: min(100%, calc(var(--cp-search-start) + var(--cp-search-end) + 10em));
 }
 
 .cp-search::before {
@@ -4962,8 +4971,7 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
 .cp-search > .cp-input {
   flex: 1;
   min-inline-size: 0;
-  padding-inline: calc(var(--cp-space-3) * 2 + var(--cp-icon-ui))
-    calc(var(--cp-control-h) - 0.25rem);
+  padding-inline: var(--cp-search-start) var(--cp-search-end);
 }
 
 .cp-search > .cp-input::-webkit-search-cancel-button {
@@ -4982,12 +4990,10 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
     visibility var(--cp-dur-micro) allow-discrete;
 }
 
-.cp-search > .cp-button::before {
-  content: "";
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
+/* The ring stays in the room inside the field's border: where it crossed
+ * the border, those pixels would change to the ring under 3:1. */
+.cp-search > .cp-button:focus-visible {
+  outline-offset: 0;
 }
 
 /* Hidden, not only clear, so an empty field has no clear button to tab to
@@ -5000,8 +5006,7 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
 }
 
 @media (forced-colors: active) {
-  .cp-search::before,
-  .cp-search > .cp-button::before {
+  .cp-search::before {
     background: CanvasText;
   }
 }
@@ -5273,8 +5278,22 @@ textarea.cp-input {
   font-size: var(--cp-text-ui);
 }
 
+/* Under a finger each remove button's target (below) is the tier's hit
+ * size square around a 1.5rem button. The rows, the neighbours past a
+ * chip's 2px end and the field's edge sit that far apart, so no target
+ * covers another or leaves the field, and one line stays one control tall. */
+:root[data-pointer="coarse"] .cp-tokens {
+  gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
+  padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
+}
+
+:root[data-pointer="coarse"] .cp-tokens > input {
+  min-block-size: 1.5rem;
+}
+
 /* A chip: its words and a remove button inside its end, popping in as it
- * arrives, shrinking away as it leaves, and shaking when added again. */
+ * arrives, shrinking away as it leaves, and shaking when added again (a
+ * still ring under reduced motion). */
 .cp-token {
   display: inline-flex;
   align-items: center;
@@ -5303,19 +5322,15 @@ textarea.cp-input {
   cursor: pointer;
 }
 
-.cp-token > button::before {
-  content: "";
-  inline-size: 0.75rem;
-  block-size: 0.75rem;
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
+.cp-token > button > .cp-icon {
+  --cp-icon-size: 0.75rem;
 }
 
-/* A finger's target reaches past the round button. */
+/* Under a finger, the remove button's target reaches the tier's minimum. */
 :root[data-pointer="coarse"] .cp-token > button::after {
   content: "";
   position: absolute;
-  inset: -0.5rem;
+  inset: calc((100% - var(--cp-hit-min)) / 2);
 }
 
 @media (any-hover: hover) {
@@ -5367,22 +5382,35 @@ textarea.cp-input {
   }
 }
 
+/* An outline, since forced colours keep its width and drop a shadow:
+ * https://www.w3.org/TR/css-color-adjust-1/#forced-colors-properties */
+@keyframes cp-token-ring {
+  0%,
+  100% {
+    outline: 0 solid var(--cp-focus-ring);
+  }
+
+  50% {
+    outline: var(--cp-focus-w) solid var(--cp-focus-ring);
+  }
+}
+
 /* With no animation running, a leaving chip goes at once. */
 @media (prefers-reduced-motion: reduce) {
   .cp-token,
-  .cp-token[data-cp-again],
   .cp-token[data-cp-leaving] {
     animation: none;
+  }
+
+  .cp-token[data-cp-again] {
+    outline-offset: 1px;
+    animation: cp-token-ring 380ms var(--cp-ease-out);
   }
 }
 
 @media (forced-colors: active) {
   .cp-token {
     border: var(--cp-line-w) solid CanvasText;
-  }
-
-  .cp-token > button::before {
-    background: CanvasText;
   }
 }
 
@@ -5434,20 +5462,6 @@ textarea.cp-input {
   gap: 0.125rem;
 }
 
-/* The buttons the rules make hold no icon: the stylesheet draws + and ×. */
-.cp-rules [data-part] .cp-button:empty::before {
-  content: "";
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
-}
-
-/* As specific as the × rule above and later in the file, so + wins on the add. */
-.cp-rules [data-part] [data-add-target]:empty::before {
-  mask-image: url("../icons/svg/plus.svg");
-}
-
 .cp-rules select.cp-input {
   min-block-size: var(--cp-control-h-sm);
   padding-block: 0;
@@ -5477,12 +5491,6 @@ textarea.cp-input {
 @media (prefers-reduced-motion: reduce) {
   .cp-rules [data-cp-added] {
     animation-name: cp-fade-in;
-  }
-}
-
-@media (forced-colors: active) {
-  .cp-rules [data-part] .cp-button:empty::before {
-    background: ButtonText;
   }
 }
 
@@ -5932,18 +5940,49 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* A row action that turned into its result (@cplieger/ui/outcome): a link
- * to it in the success tone, or its failed state beside Retry. */
+/* A row action and what it turned into (@cplieger/ui/outcome), stacked in
+ * one cell: the button, Retry and the link to the result. A control that is
+ * not on show stays laid out, hidden, so the cell holds the widest button
+ * state's width throughout. The link and the failure's sentence add no
+ * width: they wrap inside it, at the cell's end, the sentence above Retry,
+ * or in the button's place when no control is left on show. */
 .cp-outcome {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cp-space-2);
+  display: inline-grid;
+  place-items: center end;
   font-size: var(--cp-text-sm);
+  vertical-align: middle;
+}
+
+.cp-outcome > * {
+  grid-area: 2 / 1;
+}
+
+.cp-outcome > [inert] {
+  visibility: hidden;
+}
+
+.cp-outcome > .cp-state {
+  grid-area: 1 / 1;
+  margin-block-end: var(--cp-space-1);
+}
+
+.cp-outcome:not(:has(> button:not([inert]))) > .cp-state {
+  grid-area: 2 / 1;
+  margin-block-end: 0;
+}
+
+.cp-outcome > :is(a, .cp-state) {
+  contain: inline-size;
+  justify-self: stretch;
+  justify-content: end;
+  text-align: end;
+  white-space: normal;
 }
 
 .cp-outcome > a {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  min-block-size: var(--cp-hit-min);
   gap: var(--cp-space-1);
   color: var(--cp-success-11);
   font-weight: var(--cp-weight-medium);
@@ -6251,15 +6290,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   margin-inline-start: auto;
 }
 
-/* The renderer's Copy carries icon spans with no name to resolve. */
-:where(.cp-code[data-variant="block"]) .cp-copy > .cp-icon {
-  --cp-icon-image: url("../icons/svg/copy.svg");
-}
-
-:where(.cp-code[data-variant="block"]) .cp-copy > .cp-icon[data-part="done"] {
-  --cp-icon-image: url("../icons/svg/check.svg");
-}
-
 /* Long lines scroll rather than wrap: a wrapped command reads as two. */
 .cp-code[data-variant="block"] > pre {
   margin: 0;
@@ -6369,6 +6399,12 @@ th[aria-sort="descending"] > .cp-sort::after {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cp-space-2);
+}
+
+/* Under a finger, wrapped rows sit far enough apart that the chips' remove
+ * targets, the tier's hit size around a 1.5rem button, never overlap. */
+:root[data-pointer="coarse"] .cp-active-filters {
+  row-gap: calc(var(--cp-hit-min) - 1.5rem);
 }
 
 /* A filter's chip arrives with the page's results, not under a press here,
@@ -6514,69 +6550,22 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* A timeline event with more to say holds a native <details>: its summary
- * an accent line after a chevron, its words muted under it. */
-
-/* The summary keeps its 19px line, so its hit area reaches past it, sized
- * rather than inset so it never snaps under the minimum. */
-.cp-list[data-variant="timeline"] details > summary {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--cp-accent-11);
-  list-style: none;
-  cursor: pointer;
-}
-
-.cp-list[data-variant="timeline"] details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cp-list[data-variant="timeline"] details > summary::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline: 0;
-  block-size: var(--cp-hit-min);
-  translate: 0 -50%;
-}
-
-/* The chevron turns to point down, so a mirrored one turns the other way. */
-.cp-list[data-variant="timeline"] details > summary > .cp-icon {
-  --cp-icon-size: 0.875rem;
-  --cp-timeline-turn: 90deg;
-
-  transition: rotate 160ms var(--cp-ease-out);
-}
-
-.cp-list[data-variant="timeline"] details > summary > .cp-icon:dir(rtl) {
-  --cp-timeline-turn: -90deg;
-}
-
-/* Only a timeline sets the turn, so a chevron in another row stays put. */
-.cp-list-row details[open]:not([data-cp-closing]) > summary > .cp-icon {
-  rotate: var(--cp-timeline-turn);
-}
-
+/* A timeline event with more to say holds a native <details> in the inline
+ * disclosure look (disclosure.css), its words muted under the summary. */
 .cp-list[data-variant="timeline"] details > :not(summary) {
   margin: var(--cp-space-1) 0 0;
   color: var(--cp-ink-muted);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .cp-list[data-variant="timeline"] details > summary > .cp-icon {
-    transition: none;
-  }
-}
-
 /* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
  * the legend (data-part="legend") of each state's word after its swatch,
- * then a <details> holding the same observations as a table. */
+ * then a <details> in the inline disclosure look holding the same
+ * observations as a table. */
 .cp-state-history {
   display: grid;
   gap: var(--cp-space-2);
+  font-size: var(--cp-text-sm);
 }
 
 .cp-state-history > svg {
@@ -6614,63 +6603,8 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-tone-9);
 }
 
-/* The summary keeps its line, so its hit area reaches past it, sized rather
- * than inset so it never snaps under the minimum. */
-.cp-state-history > details > summary {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--cp-accent-11);
-  font-size: var(--cp-text-sm);
-  list-style: none;
-  cursor: pointer;
-}
-
-.cp-state-history > details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cp-state-history > details > summary::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline: 0;
-  block-size: var(--cp-hit-min);
-  translate: 0 -50%;
-}
-
-/* The chevron turns to point down, so a mirrored one turns the other way. */
-.cp-state-history > details > summary::before {
-  --cp-state-history-turn: 90deg;
-
-  content: "";
-  flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-  background: currentcolor;
-  mask: url("../icons/svg/chevron-right.svg") center / contain no-repeat;
-  transition: rotate 160ms var(--cp-ease-out);
-}
-
-.cp-state-history > details > summary:dir(rtl)::before {
-  --cp-state-history-turn: -90deg;
-
-  transform: scaleX(-1);
-}
-
-.cp-state-history > details[open]:not([data-cp-closing]) > summary::before {
-  rotate: var(--cp-state-history-turn);
-}
-
 .cp-state-history > details > .cp-panel {
   margin-block-start: var(--cp-space-3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-state-history > details > summary::before {
-    transition: none;
-  }
 }
 
 @media (forced-colors: active) {
@@ -6687,10 +6621,6 @@ th[aria-sort="descending"] > .cp-sort::after {
 
   .cp-state-history > [data-part="legend"] > [data-tone]::before {
     border: var(--cp-line-w) solid CanvasText;
-  }
-
-  .cp-state-history > details > summary::before {
-    background: CanvasText;
   }
 }
 
@@ -8406,21 +8336,68 @@ button.cp-list-row[aria-pressed] .cp-badge {
   }
 }
 
-/* A list's last item and a feed's head before its first entry each hold one
- * action for the whole list, such as Show older, centred. */
+/* A list's foot and a feed's head are a row of their own that is one
+ * action for the whole list, such as Show older: the button fills the row,
+ * one control tall for the tier, its words centred, with a row's fill
+ * under a mouse and a row's press. A foot after a list's groups is divided
+ * from them as a row is; after a table or its panel, their edge divides. */
 .cp-list-foot,
 .cp-feed-head {
-  display: flex;
-  justify-content: center;
-  padding: var(--cp-space-2);
+  display: grid;
+  padding: 0;
 }
 
-/* A foot after a list or its groups, as under a day-by-day history, sits at
- * their start edge below them, where a plain list's rows begin. */
 div.cp-list-foot {
-  justify-content: start;
-  margin-block-start: var(--cp-space-3);
-  padding: 0;
+  border-block-start: var(--cp-line-w) solid var(--cp-line);
+}
+
+:is(.cp-table, .cp-panel) + div.cp-list-foot {
+  border-block-start: 0;
+}
+
+.cp-feed-head {
+  border-block-end: var(--cp-line-w) solid var(--cp-line);
+}
+
+:is(.cp-list-foot, .cp-feed-head) > .cp-button {
+  --cp-press-scale: 1;
+
+  inline-size: 100%;
+  min-block-size: var(--cp-control-h);
+  padding-inline: var(--cp-space-4);
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--cp-text-ui);
+  outline-offset: calc(-1 * var(--cp-focus-w));
+}
+
+:is(.cp-list-foot, .cp-feed-head) > .cp-button:not(:disabled, [aria-disabled="true"]) {
+  color: var(--cp-ink);
+}
+
+:where(.cp-list[data-density="compact"]) > .cp-list-foot > .cp-button {
+  min-block-size: var(--cp-control-h-sm);
+  padding-inline: var(--cp-space-2);
+}
+
+/* In the hovers' scope and after button.css, so the row's fill wins theirs
+ * on order; the press rule ties the hover the same way and comes after. */
+@media (any-hover: hover) {
+  @scope (:root:not([data-pointer="coarse"])) {
+    .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]),
+    .cp-feed-head > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--cp-list-row-hover, var(--cp-fill));
+    }
+  }
+}
+
+@scope (:root) {
+  .cp-list-foot > .cp-button:active:not(:disabled, [aria-disabled="true"]),
+  .cp-list-foot > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]),
+  .cp-feed-head > .cp-button:active:not(:disabled, [aria-disabled="true"]),
+  .cp-feed-head > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
+    background: var(--cp-fill-active);
+  }
 }
 
 /* What is new since the last visit, in a list or a feed: its words at the
@@ -8580,12 +8557,6 @@ div.cp-list-foot {
 
 .cp-table tbody tr[data-skeleton] .cp-skeleton {
   inline-size: 70%;
-}
-
-/* The spinner @cplieger/ui/load-more gives its button, drawn here so a
- * page that resolves no icons still shows it turn. */
-.cp-button[data-cp-load-more] > .cp-icon[data-part="busy"] {
-  --cp-icon-image: url("../icons/svg/spinner-arc.svg");
 }
 
 /* A list the person puts in order, its items any content: rows when it is
@@ -9644,15 +9615,13 @@ div.cp-list-foot {
   display: none;
 }
 
-.cp-context-panel > summary::after {
-  content: "";
-  flex: none;
+/* The chevron is disclosure.css's, moved to the summary's end. */
+.cp-context-panel > summary::before {
+  order: 1;
   inline-size: var(--cp-icon-ui);
   block-size: var(--cp-icon-ui);
   margin-inline-start: auto;
-  background: var(--cp-ink-muted);
-  mask: url("../icons/svg/chevron-down.svg") center / contain no-repeat;
-  transition: rotate var(--cp-dur-short) var(--cp-ease-out);
+  color: var(--cp-ink-muted);
 }
 
 /* Open, the summary's fill meets the body under it. */
@@ -9663,7 +9632,7 @@ div.cp-list-foot {
 
 /* data-cp-closing is set while the disclosure glides shut, so the chevron
  * turns back as the close begins. */
-.cp-context-panel[open]:not([data-cp-closing]) > summary::after {
+.cp-context-panel[open]:not([data-cp-closing]) > summary::before {
   rotate: 180deg;
 }
 
@@ -9692,6 +9661,13 @@ div.cp-list-foot {
   padding: 0;
   list-style: none;
   font-size: var(--cp-text-sm);
+}
+
+/* A link alone on its line is no inline target (WCAG 2.5.8), so an item
+ * and the list's gap above make the tier's hit height, the line centred. */
+.cp-context-panel :is(ul, ol) > li {
+  min-block-size: calc(var(--cp-hit-min) - var(--cp-space-1));
+  align-content: center;
 }
 
 .cp-context-panel > section > .cp-skeleton {
@@ -9785,18 +9761,6 @@ div.cp-list-foot {
     .cp-context-panel > summary:hover {
       background: var(--cp-fill);
     }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-context-panel > summary::after {
-    transition: none;
-  }
-}
-
-@media (forced-colors: active) {
-  .cp-context-panel > summary::after {
-    background: CanvasText;
   }
 }
 
@@ -9919,12 +9883,20 @@ div.cp-list-foot {
 }
 
 /* An icon-only choice, such as a List, Grid or Table view: square
- * segments, each named by its radio's aria-label or by visually hidden
- * words in its label. */
+ * segments, never narrower than the tier's hit size, each named by its
+ * radio's aria-label or by visually hidden words in its label. */
 .cp-segmented[data-variant="icons"] > label {
-  inline-size: calc(var(--cp-control-h) - 2 * var(--cp-space-1));
+  inline-size: max(calc(var(--cp-control-h) - 2 * var(--cp-space-1)), var(--cp-hit-min));
   min-inline-size: 0;
   padding-inline: 0;
+}
+
+/* A colour choice, such as an accent: each segment's swatch at an icon's
+ * size, keeping its colour in forced colours, where it is the choice. */
+.cp-segmented[data-variant="icons"] > label > .cp-swatch {
+  inline-size: var(--cp-icon-ui);
+  block-size: var(--cp-icon-ui);
+  forced-color-adjust: none;
 }
 
 /* [data-cp-focus-ring] is @cplieger/ui/radio-focus's mark for a radio the
@@ -9951,18 +9923,11 @@ div.cp-list-foot {
 /* The disclosure look: a native <details> in one of two forms with one
  * chevron, drawn pointing down and turned by the form. Inline, here: the
  * summary is an accent line with the chevron before its words. Boxed: the
- * sections of a .cp-accordion (accordion.css). The context panel, a
- * timeline's events and a state history still draw their own summaries, so
- * they are left out. disclosure.ts keeps a closing section open, marked
- * data-cp-closing, so the chevron turns back as the press lands. */
-:where(
-  .cp
-    details:not(
-      .cp-context-panel,
-      .cp-list[data-variant="timeline"] details,
-      .cp-state-history > details
-    )
-) {
+ * sections of a .cp-accordion (accordion.css) and the context panel
+ * (context-panel.css), the chevron at the summary's end. disclosure.ts
+ * keeps a closing section open, marked data-cp-closing, so the chevron
+ * turns back as the press lands. */
+:where(.cp details) {
   --cp-disclosure-chevron: 0.875rem;
   --cp-disclosure-gap: 0.25rem;
 
@@ -9993,27 +9958,22 @@ div.cp-list-foot {
     }
   }
 
-  &:where(:not(:is(.cp-accordion, .cp-accordion-section) > details)) {
+  &:where(:not(:is(.cp-accordion, .cp-accordion-section) > details, .cp-context-panel)) {
+    /* Its own formatting context, so an ancestor's text-box trim (the
+     * timeline entry's) stops at it: WebKit trims the reopened body's first
+     * line otherwise, and the section ends shorter than it opened. */
+    display: flow-root;
+
     /* Block level, so no line box adds space under it, and as wide as its
-     * words, so only they and the chevron answer a press. */
+     * words, so only they and the chevron answer a press. Its own box is
+     * the press area, so stacked sections never share one. */
     & > summary {
-      position: relative;
       display: flex;
       align-items: center;
       inline-size: fit-content;
+      min-block-size: var(--cp-hit-min);
       gap: var(--cp-disclosure-gap);
       color: var(--cp-accent-11);
-    }
-
-    /* The summary keeps its line, so its hit area reaches past it, sized
-     * rather than inset so it never snaps under the minimum. */
-    & > summary::after {
-      content: "";
-      position: absolute;
-      inset-block-start: 50%;
-      inset-inline: 0;
-      block-size: var(--cp-hit-min);
-      translate: 0 -50%;
     }
 
     /* Shut, the chevron points where the words run, so it turns the other
@@ -11231,28 +11191,13 @@ button.cp-figure[aria-expanded="true"]::after {
   --cp-toast-tone: var(--cp-warning-9);
 }
 
-.cp-toast[data-kind="error"] {
+.cp-toast[data-kind="danger"] {
   --cp-toast-tone: var(--cp-danger-9);
 }
 
-.cp-toast-lead:not(.cp-loader) {
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
+.cp-toast-lead.cp-icon {
   margin-block-start: 0.0625rem;
-  background: var(--cp-toast-tone);
-  mask: url("../icons/svg/info.svg") center / contain no-repeat;
-}
-
-.cp-toast[data-kind="success"] > .cp-toast-lead:not(.cp-loader) {
-  mask-image: url("../icons/svg/circle-check.svg");
-}
-
-.cp-toast[data-kind="warning"] > .cp-toast-lead:not(.cp-loader) {
-  mask-image: url("../icons/svg/triangle-alert.svg");
-}
-
-.cp-toast[data-kind="error"] > .cp-toast-lead:not(.cp-loader) {
-  mask-image: url("../icons/svg/octagon-alert.svg");
+  color: var(--cp-toast-tone);
 }
 
 .cp-toast > .cp-loader {
@@ -11289,18 +11234,19 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 .cp-toast-close {
+  position: relative;
   min-block-size: 1.75rem;
   min-inline-size: 1.75rem;
   margin-block: -0.25rem;
   padding: 0;
 }
 
-.cp-toast-close::before {
+/* Under a finger, Dismiss's target reaches the tier's minimum; the action
+ * buttons reach it by the tier's small control height. */
+:root[data-pointer="coarse"] .cp-toast-close::after {
   content: "";
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
+  position: absolute;
+  inset: calc((100% - var(--cp-hit-min)) / 2);
 }
 
 /* The draining line: a scale, so it runs on the compositor. */
@@ -11355,10 +11301,8 @@ button.cp-figure[aria-expanded="true"]::after {
     border-color: CanvasText;
   }
 
-  .cp-toast-lead:not(.cp-loader),
-  .cp-toast-close::before {
-    forced-color-adjust: none;
-    background: CanvasText;
+  .cp-toast-lead.cp-icon {
+    color: CanvasText;
   }
 }
 
@@ -11569,7 +11513,24 @@ button.cp-figure[aria-expanded="true"]::after {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  max-block-size: inherit;
+
+  /* The dialog's own cap less its two borders, or the footer's foot sits
+   * under the bottom border once the body scrolls. */
+  max-block-size: calc(100dvh - 4rem - 2 * var(--cp-line-w));
+}
+
+/* Each part keeps its own row, so a question with no header still scrolls
+ * its body and keeps its footer whole. */
+.cp-dialog :is(form, .cp-detail) > header {
+  grid-row: 1;
+}
+
+.cp-dialog :is(form, .cp-detail) > :is(.cp-dialog-body, .cp-detail-body) {
+  grid-row: 2;
+}
+
+.cp-dialog :is(form, .cp-detail) > footer {
+  grid-row: 3;
 }
 
 .cp-dialog :is(form, .cp-detail) > :is(header, footer) {
@@ -11606,6 +11567,8 @@ button.cp-figure[aria-expanded="true"]::after {
   padding: var(--cp-space-1) var(--cp-space-5) var(--cp-space-5);
   overflow: auto;
   overscroll-behavior: contain;
+  /* A field Tab reaches comes into view with its focus ring. */
+  scroll-padding-block: var(--cp-space-3);
   line-height: var(--cp-leading-body);
 }
 
@@ -11686,6 +11649,9 @@ button.cp-figure[aria-expanded="true"]::after {
 
 .cp-dialog[data-variant="sheet"] > form {
   block-size: 100%;
+}
+
+.cp-dialog[data-variant="sheet"] > :is(form, .cp-detail) {
   max-block-size: none;
 }
 
@@ -11760,19 +11726,21 @@ button.cp-figure[aria-expanded="true"]::after {
     animation-name: cp-refuse-still;
   }
 
-  .cp-dialog {
+  /* The :is() lifts these to the right-to-left sheet's specificity, so a
+   * sheet and a dialog on a phone fade in place too. */
+  .cp-dialog:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 0;
     scale: 1;
     translate: 0 0;
   }
 
-  .cp-dialog[open] {
+  .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 1;
     translate: 0 0;
   }
 
   @starting-style {
-    .cp-dialog[open] {
+    .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
       opacity: 0;
       translate: 0 0;
     }
@@ -13446,7 +13414,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   overflow: hidden;
   vertical-align: top;
   text-align: start;
-  transition: inline-size var(--cp-dur-long) var(--cp-ease-out);
+  transition: inline-size 300ms var(--cp-ease-out);
 }
 
 .cp-roll > * {
@@ -13710,10 +13678,6 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 
 :where(.cp) .cp-icon:where([data-cp-icon="moon"]) {
   --cp-icon-image: url("../icons/svg/moon.svg");
-}
-
-:where(.cp) .cp-icon:where([data-cp-icon="octagon-alert"]) {
-  --cp-icon-image: url("../icons/svg/octagon-alert.svg");
 }
 
 :where(.cp) .cp-icon:where([data-cp-icon="pause"]) {

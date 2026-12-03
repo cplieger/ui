@@ -1237,7 +1237,7 @@ const COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
     IMG: ["src", "alt", "title", "loading", "referrerpolicy"],
     PRE: ["tabindex"],
     DIV: ["class", "data-variant", "data-part", "role", "aria-label", "tabindex"],
-    SPAN: ["class", "data-part", "data-token", "hidden", "aria-hidden"],
+    SPAN: ["class", "data-part", "data-token", "data-cp-icon", "hidden", "aria-hidden"],
     BUTTON: ["class", "type", "data-variant", "data-size"],
   }).map(([tag, names]) => [tag, new Set(names)]),
 );

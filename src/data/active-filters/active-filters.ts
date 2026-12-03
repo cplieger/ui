@@ -8,6 +8,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { dressGlyph } from "../../foundations/icons/glyph.js";
 
 /** The words the row writes, each given the filter's words. */
 export interface ActiveFiltersWords {
@@ -74,6 +75,7 @@ export function enhanceActiveFilters(
       const button = chip.querySelector("button");
       if (button !== null) {
         button.type = "button";
+        dressGlyph(button, "x");
         if (!button.hasAttribute("aria-label")) {
           button.setAttribute("aria-label", removeWords(chip.textContent.trim()));
         }

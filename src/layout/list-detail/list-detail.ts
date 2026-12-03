@@ -8,7 +8,7 @@
  */
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
-import { closeDialog } from "../../overlays/dialog/dialog.js";
+import { closeDialog, stopDialogExit } from "../../overlays/dialog/dialog.js";
 
 export interface ListDetailOptions {
   /** Closes the detail and removes the listeners and the sheet. Default:
@@ -66,8 +66,6 @@ export type DetailCloseEvent = CustomEvent<{ readonly key: string }>;
 const DOCKED = "data-cp-docked";
 const CLOSE = "[data-detail-close]";
 const STILL = "data-cp-still";
-/** closeDialog's mark on a sheet whose exit plays in script. */
-const LEAVING = "data-cp-leaving";
 const FOCUSABLE =
   "a[href], area[href], button, input, select, textarea, summary, iframe, [contenteditable], [tabindex]";
 
@@ -305,20 +303,6 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
     root.append(detail);
   };
 
-  /** Cancels the exit closeDialog plays in script, which keeps the sheet
-   *  open. closeDialog drops its leaving mark a microtask after the cancel,
-   *  and refuses to close a sheet that carries it, so the mark goes here: a
-   *  `close()` in the same task, as a route makes inside `onDismiss`, then
-   *  plays a fresh exit instead of leaving an empty sheet open. */
-  const stopExit = (): void => {
-    for (const a of dialog.getAnimations()) {
-      if (!(a instanceof CSSTransition || a instanceof CSSAnimation)) {
-        a.cancel();
-        dialog.removeAttribute(LEAVING);
-      }
-    }
-  };
-
   /** Puts the shown detail where the box's width says. A move between the
    *  dock and the sheet is not an open, so it plays no motion. */
   const place = (opening: boolean, still = false): void => {
@@ -334,7 +318,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
       if (at === "dialog") {
         at = null;
         root.append(detail);
-        stopExit();
+        stopDialogExit(dialog);
         dialog.close();
       }
       return;
@@ -371,7 +355,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
       }
       // closeDialog's exit in script can outlive a sheet the engine already
       // closed, and its end would close the sheet opened again here.
-      stopExit();
+      stopDialogExit(dialog);
       if (!dialog.open) {
         dialog.showModal();
       }
@@ -612,9 +596,6 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
     if (onDismiss === undefined) {
       api.show(null);
     } else {
-      // installDialogs' cancel handler starts closing the sheet in engines
-      // with no CSS exit; the route decides whether it closes.
-      stopExit();
       onDismiss();
     }
   };

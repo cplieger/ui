@@ -8,6 +8,8 @@ import { enhanceMeter } from "../data/meter/meter.js";
 import { enhanceRankedBars } from "../data/ranked-bars/ranked-bars.js";
 import { renderSparkline } from "../data/sparkline/sparkline.js";
 import { enhanceRange } from "../forms/range/range.js";
+import { toast } from "../feedback/toast/toast.js";
+import { ask } from "../overlays/ask/ask.js";
 import { enhanceCombobox } from "../forms/combobox/combobox.js";
 import { enhanceMenu } from "../overlays/menu/menu.js";
 import { enhancePalette } from "../overlays/palette/palette.js";
@@ -1480,7 +1482,8 @@ describe("css/system.css", () => {
       '<div style="padding: 40px; inline-size: 20rem"><div class="cp-search"><input class="cp-input" type="search" placeholder="Search" value="x"><button class="cp-button" aria-label="Clear"></button></div></div>' +
         '<div style="padding: 40px; inline-size: 20rem"><div class="cp-input-wrap"><input class="cp-input" type="password"><button class="cp-button" aria-label="Show"></button></div></div>' +
         '<div style="padding: 40px; inline-size: 20rem"><div class="cp-secret" data-cp-state="saved"><div data-part="saved"><span>Saved</span><button class="cp-button" data-size="sm" aria-label="Replace">Replace</button></div><div data-part="edit"></div></div></div>' +
-        '<div style="padding: 40px"><div class="cp-stepper"><button class="cp-button" aria-label="Fewer">-</button><input type="number" value="3"><button class="cp-button" aria-label="More">+</button></div></div>',
+        '<div style="padding: 40px"><div class="cp-stepper"><button class="cp-button" aria-label="Fewer">-</button><input type="number" value="3"><button class="cp-button" aria-label="More">+</button></div></div>' +
+        '<div style="padding: 40px; inline-size: 20rem"><div class="cp-code"><code>cpk_test-key</code><button class="cp-button cp-copy" type="button" aria-label="Copy">Copy</button></div></div>',
     );
     for (const b of el.querySelectorAll("button")) {
       b.style.transition = "none";
@@ -1491,6 +1494,55 @@ describe("css/system.css", () => {
         document.elementFromPoint(mid, box.top - reach),
         b.getAttribute("aria-label") ?? "",
       ).toBe(b);
+      expect(
+        document.elementFromPoint(mid, box.bottom + reach),
+        b.getAttribute("aria-label") ?? "",
+      ).toBe(b);
+    }
+  });
+
+  it("gives each chip's remove button a finger's target that meets its neighbours' without covering them", () => {
+    theme("light");
+    root.dataset["pointer"] = "coarse";
+    const chips = ["i", "j", "k", "l"]
+      .map(
+        (v) =>
+          `<span class="cp-token" data-value="${v}" style="animation: none"><span>${v}</span><button type="button" aria-label="Remove ${v}"></button></span>`,
+      )
+      .join("");
+    const el = build(
+      `<div style="padding: 40px; inline-size: 12rem"><div class="cp-tokens">${chips}<input aria-label="Tags"></div></div>` +
+        `<div style="padding: 40px; inline-size: 12rem"><div class="cp-active-filters">${chips}</div></div>`,
+    );
+    for (const row of el.querySelectorAll<HTMLElement>(".cp-tokens, .cp-active-filters")) {
+      const buttons = [...row.querySelectorAll<HTMLElement>(".cp-token > button")];
+      const tops = new Set(buttons.map((b) => b.getBoundingClientRect().top));
+      expect(tops.size, row.className).toBe(2);
+      for (const b of buttons) {
+        const box = b.getBoundingClientRect();
+        const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+        // A whole pixel short of the edge, since Chromium and WebKit round a
+        // hit point and the next row's target starts right at it.
+        const reach = (44 - box.height) / 2 - 1;
+        const at = (px: number, py: number) => document.elementFromPoint(px, py);
+        const label = `${row.className} ${b.getAttribute("aria-label") ?? ""}`;
+        const target = getComputedStyle(b, "::after");
+        expect([target.width, target.height], label).toEqual(["44px", "44px"]);
+        expect(
+          [
+            at(x, box.top - reach),
+            at(x, box.bottom + reach),
+            at(box.left - reach, y),
+            at(box.right + reach, y),
+          ].map((hit) => hit === b),
+          label,
+        ).toEqual([true, true, true, true]);
+        if (row.classList.contains("cp-tokens")) {
+          const field = row.getBoundingClientRect();
+          expect(box.top - (reach + 1), label).toBeGreaterThanOrEqual(field.top);
+          expect(box.bottom + reach + 1, label).toBeLessThanOrEqual(field.bottom);
+        }
+      }
     }
   });
 
@@ -1792,13 +1844,14 @@ describe("css/system.css", () => {
     for (const tier of ["fine", "coarse"]) {
       root.dataset["pointer"] = tier;
       const el = build(
-        '<input class="cp-input" id="line"><div class="cp-tokens"><span class="cp-token" data-value="a"><span>a</span><button type="button" aria-label="Remove a"></button></span><input aria-label="Tags"></div>',
+        '<input class="cp-input" id="line"><div class="cp-tokens"><span class="cp-token" data-value="a"><span>a</span><button type="button" aria-label="Remove a"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></span><input aria-label="Tags"></div>',
       );
       expect((el.querySelector(".cp-tokens") as Element).getBoundingClientRect().height).toBe(
         (el.querySelector("#line") as Element).getBoundingClientRect().height,
       );
-      const mark = getComputedStyle(el.querySelector(".cp-token > button") as Element, "::before");
-      expect(decodeURIComponent(mark.maskImage)).toContain("M18 6 6 18");
+      const mark = el.querySelector(".cp-token > button > .cp-icon") as Element;
+      expect(decodeURIComponent(getComputedStyle(mark).maskImage)).toContain("M18 6 6 18");
+      expect((mark as HTMLElement).offsetWidth).toBe(12);
     }
   });
 
@@ -1860,6 +1913,11 @@ describe("css/system.css", () => {
   // in the room inside the border.
   for (const [what, markup, box] of [
     [
+      "a search field's clear button",
+      '<div class="cp-search"><input class="cp-input" type="search" placeholder="Search" value="x"><button class="cp-button" type="button" aria-label="Clear"></button></div>',
+      ".cp-input",
+    ],
+    [
       "a field's quiet control",
       '<div class="cp-input-wrap"><input class="cp-input" type="password"><button class="cp-button" data-variant="quiet" type="button" aria-label="Show password"></button></div>',
       ".cp-input",
@@ -1877,6 +1935,7 @@ describe("css/system.css", () => {
         const el = build(`<div style="padding: 40px; inline-size: 20rem">${markup}</div>`);
         const button = el.querySelector("button") as HTMLElement;
         const frame = el.querySelector(box) as HTMLElement;
+        button.style.transition = "none";
         button.focus({ focusVisible: true });
         const ring = getComputedStyle(button);
         expect([ring.outlineStyle, ring.outlineWidth], tier).toEqual(["solid", "2px"]);
@@ -1915,6 +1974,48 @@ describe("css/system.css", () => {
       "m21 21-4.34-4.34",
     );
   });
+
+  // WCAG 1.4.10: a search field in a row that wraps keeps room for what is
+  // typed, so the row wraps what follows it under it instead.
+  it.each([320, 390, 1440])(
+    "keeps a search field 8 characters of text room in a wrapping row at %ipx",
+    async (width) => {
+      await page.viewport(width, 800);
+      theme("light");
+      for (const tier of ["fine", "coarse"]) {
+        root.dataset["pointer"] = tier;
+        const el = build(
+          '<div class="cp-cluster"><div class="cp-search" style="flex: 1 1 0"><input class="cp-input" type="search" placeholder="Filter titles" value="Frieren 12"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear filter"></button></div>' +
+            "<span>2,000 of 20,000 titles</span>" +
+            '<button class="cp-button" type="button">Live update</button></div>',
+        );
+        const input = el.querySelector("input") as HTMLInputElement;
+        const s = getComputedStyle(input);
+        const ch = host("", { style: `font: ${s.font}; display: inline-block; inline-size: 8ch` });
+        // An input's clientWidth is its content box in Chromium and Firefox, so
+        // the room is read from its border box.
+        const px = (v: string) => Number.parseFloat(v);
+        const room =
+          input.getBoundingClientRect().width -
+          px(s.paddingLeft) -
+          px(s.paddingRight) -
+          px(s.borderLeftWidth) -
+          px(s.borderRightWidth);
+        expect(room, tier).toBeGreaterThanOrEqual(ch.getBoundingClientRect().width - 0.5);
+        const field = (el.querySelector(".cp-search") as Element).getBoundingClientRect();
+        const count = (
+          el.querySelector("span:not(.cp-search *)") as Element
+        ).getBoundingClientRect();
+        const overlaps =
+          count.left < field.right &&
+          field.left < count.right &&
+          count.top < field.bottom &&
+          field.top < count.bottom;
+        expect(overlaps, tier).toBe(false);
+        expect(field.right, tier).toBeLessThanOrEqual(document.documentElement.clientWidth + 0.5);
+      }
+    },
+  );
 
   it("grows a text area from three lines to ten, then scrolls", () => {
     theme("light");
@@ -2591,6 +2692,28 @@ describe("css/system.css", () => {
     }
   });
 
+  it("draws a colour choice's swatch at an icon's size in its own hue, kept in forced colours", () => {
+    theme("light");
+    const el = build(
+      '<i style="display: block; inline-size: var(--cp-icon-ui)"></i>' +
+        '<div class="cp-segmented" data-variant="icons" role="radiogroup" aria-label="Accent colour">' +
+        '<label><input type="radio" name="sw" checked><span class="cp-swatch" data-tone="accent"></span></label>' +
+        '<label><input type="radio" name="sw"><span class="cp-swatch" data-tone="accent" style="--cp-tone-h: 300"></span></label></div>',
+    );
+    const icon = (el.querySelector("i") as HTMLElement).getBoundingClientRect().width;
+    const [own, other] = [...el.querySelectorAll<HTMLElement>(".cp-swatch")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const box = own.getBoundingClientRect();
+    expect([box.width, box.height]).toEqual([icon, icon]);
+    // WebKit has no forced colours mode, so no forced-color-adjust.
+    expect(getComputedStyle(own).getPropertyValue("forced-color-adjust")).toBe(
+      CSS.supports("forced-color-adjust: none") ? "none" : "",
+    );
+    expect(getComputedStyle(other).backgroundColor).not.toBe(getComputedStyle(own).backgroundColor);
+  });
+
   it("fills a selected tab itself until the pill is there, then paints the pill only", () => {
     theme("light");
     const strip = (pill: boolean) =>
@@ -2834,12 +2957,47 @@ describe("css/system.css", () => {
     ["fine", 24],
     ["coarse", 44],
   ] as const) {
-    it(`reaches a lone details' summary to ${String(reach)}px under a ${tier} pointer`, () => {
+    it(`gives each of three stacked inline summaries its own ${String(reach)}px press area under a ${tier} pointer`, () => {
       theme("light");
       root.dataset["pointer"] = tier;
-      const el = build(lone());
-      const hit = getComputedStyle(el.querySelector("summary") as Element, "::after");
-      expect([hit.position, hit.height]).toEqual(["absolute", `${String(reach)}px`]);
+      const el = build(`<div class="cp-stack">${lone()}${lone()}${lone()}</div>`);
+      const summaries = [...el.querySelectorAll("summary")];
+      summaries[0]?.scrollIntoView({ block: "center" });
+      for (const summary of summaries) {
+        const box = summary.getBoundingClientRect();
+        expect(box.height).toBeCloseTo(reach, 0);
+        const words = wordsOf(summary).getBoundingClientRect();
+        expect(words.top + words.height / 2).toBeCloseTo(box.top + box.height / 2, 0);
+        for (let y = box.top + 0.5; y < box.bottom; y += 1) {
+          const hit = document.elementFromPoint(box.left + box.width / 2, y);
+          expect(hit?.closest("summary"), `at ${String(y - box.top)}px`).toBe(summary);
+        }
+      }
+    });
+
+    // WCAG 2.5.8: a target's area never takes another's, so a press on the
+    // event's link above a timeline row's summary follows the link.
+    it(`keeps a timeline row's link and its summary each their own press area under a ${tier} pointer`, () => {
+      theme("light");
+      root.dataset["pointer"] = tier;
+      const el = build(
+        '<ol class="cp-list" data-variant="timeline" data-surface="plain">' +
+          '<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Full check done in 6 m 12 s by <a href="#check">Full check</a></p><details><summary>Phases</summary><p>Scan 2 m</p></details></div></div></li>' +
+          '<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Grabbed the BD release</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li>' +
+          "</ol>",
+      );
+      const link = el.querySelector("a") as HTMLElement;
+      link.scrollIntoView({ block: "center" });
+      const a = link.getBoundingClientRect();
+      for (let y = a.top + 0.5; y < a.bottom; y += 1) {
+        expect(
+          document.elementFromPoint(a.left + a.width / 2, y),
+          `at ${String(y - a.top)}px`,
+        ).toBe(link);
+      }
+      for (const summary of el.querySelectorAll("summary")) {
+        expect(summary.getBoundingClientRect().height, summary.textContent).toBeCloseTo(reach, 0);
+      }
     });
   }
 
@@ -2857,11 +3015,11 @@ describe("css/system.css", () => {
     expect([chevronOf(inner).rotate, chevronOf(inner).width]).toEqual(["-90deg", "14px"]);
   });
 
-  it("leaves the context panel's, a timeline event's and a state history's summaries to their own rules", () => {
+  it("draws a timeline event's and a state history's summaries inline, a context panel's chevron at its end", () => {
     theme("light");
     const el = build(
-      '<details class="cp-context-panel"><summary>Reservations</summary><section></section></details>' +
-        '<ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row" data-lines="wrap"><div><p>Grabbed</p><details><summary><span class="cp-icon" data-cp-icon="chevron-right"></span>What changed</summary><p>Replaced</p></details></div></div></li></ol>' +
+      '<details class="cp-context-panel" open><summary>Reservations</summary><section></section></details>' +
+        '<ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row" data-lines="wrap"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>' +
         '<div class="cp-state-history"><details><summary>Show as a table</summary><div class="cp-panel"></div></details></div>',
     );
     const [panel, history, states] = [...el.querySelectorAll("summary")] as [
@@ -2869,9 +3027,20 @@ describe("css/system.css", () => {
       HTMLElement,
       HTMLElement,
     ];
-    expect([chevronOf(panel).content, chevronOf(history).content]).toEqual(["none", "none"]);
+    for (const inline of [history, states]) {
+      expect([getComputedStyle(inline).color, chevronOf(inline).rotate]).toEqual([
+        colourOf("var(--cp-accent-11)"),
+        "-90deg",
+      ]);
+    }
     expect(getComputedStyle(panel).color).toBe(colourOf("var(--cp-ink)"));
-    expect(chevronOf(states).rotate).toBe("none");
+    const chevron = chevronOf(panel);
+    expect([chevron.rotate, chevron.order, chevron.color, chevron.maskImage]).toEqual([
+      "180deg",
+      "1",
+      colourOf("var(--cp-ink-muted)"),
+      chevronOf(history).maskImage,
+    ]);
   });
 
   it.skipIf(!emulates)("paints both forms' chevrons in forced colours", async () => {
@@ -4542,6 +4711,97 @@ describe("css/system.css buttons and arrangements", () => {
     expect(box.width).toBeCloseTo(box.height, 0);
   });
 
+  it("gives each icon segment a press target the tier's hit size wide and high", () => {
+    theme("light");
+    for (const [tier, min] of [
+      ["fine", 24],
+      ["coarse", 44],
+    ] as const) {
+      root.dataset["pointer"] = tier;
+      const el = build(
+        '<div style="padding: 40px"><div class="cp-segmented" data-variant="icons" role="radiogroup" aria-label="View">' +
+          '<label><input type="radio" name="hv" aria-label="List" checked><span class="cp-icon"></span></label>' +
+          '<label><input type="radio" name="hv" aria-label="Grid"><span class="cp-icon"></span></label>' +
+          '<label><input type="radio" name="hv" aria-label="Table"><span class="cp-icon"></span></label></div></div>',
+      );
+      const group = (el.querySelector(".cp-segmented") as HTMLElement).getBoundingClientRect();
+      const y = group.top + group.height / 2;
+      const reach = min / 2 - 0.5;
+      for (const label of el.querySelectorAll("label")) {
+        const input = label.querySelector("input");
+        const box = label.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        expect([
+          document.elementFromPoint(x - reach, y),
+          document.elementFromPoint(x + reach, y),
+          document.elementFromPoint(x, y - reach),
+          document.elementFromPoint(x, y + reach),
+        ]).toEqual([input, input, input, input]);
+      }
+      el.remove();
+    }
+  });
+
+  it("lifts a drop zone's icon over a medium move, and a short one under reduced motion", async () => {
+    theme("light");
+    const lift = () => {
+      const el = build(
+        '<label class="cp-drop"><span class="cp-icon" aria-hidden="true"></span><strong>Drop files here</strong><input type="file"></label>',
+      );
+      const zone = el.querySelector(".cp-drop") as HTMLElement;
+      const icon = zone.querySelector(".cp-icon") as HTMLElement;
+      void getComputedStyle(icon).translate;
+      zone.toggleAttribute("data-cp-over", true);
+      void getComputedStyle(icon).translate;
+      const moves = icon
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition && a.transitionProperty === "translate");
+      const timing = moves.map((a) => a.effect?.getTiming().duration);
+      el.remove();
+      return timing;
+    };
+    expect(lift()).toEqual([240]);
+    await reduceMotion();
+    expect(lift()).toEqual([160]);
+  });
+
+  it("shakes a chip added again, and rings it once, still, under reduced motion", async () => {
+    theme("light");
+    const again = () => {
+      const el = build(
+        '<div class="cp-tokens"><span class="cp-token" data-value="a"><span>a</span><button type="button" aria-label="Remove a"></button></span><input aria-label="Tags"></div>',
+      );
+      const chip = el.querySelector(".cp-token") as HTMLElement;
+      const rest = getComputedStyle(chip).outlineStyle;
+      chip.toggleAttribute("data-cp-again", true);
+      const run = chip
+        .getAnimations()
+        .find(
+          (a): a is CSSAnimation => a instanceof CSSAnimation && a.animationName !== "cp-token-in",
+        );
+      run?.pause();
+      if (run !== undefined) {
+        run.currentTime = 190;
+      }
+      const moved = (run?.effect as KeyframeEffect | undefined)
+        ?.getKeyframes()
+        .some((k) => ["translate", "transform", "rotate", "scale"].some((p) => p in k));
+      const seen = {
+        name: run?.animationName,
+        duration: run?.effect?.getTiming().duration,
+        moved,
+        rest,
+        mid: [getComputedStyle(chip).outlineStyle, parseFloat(getComputedStyle(chip).outlineWidth)],
+      };
+      el.remove();
+      return seen;
+    };
+    expect(again()).toMatchObject({ name: "cp-token-again", duration: 380, moved: true });
+    await reduceMotion();
+    const still = again();
+    expect(still).toMatchObject({ duration: 380, moved: false, rest: "none", mid: ["solid", 2] });
+  });
+
   it("wraps a cluster, stacks a side column once the rest would be narrow, and fits a grid's columns to its box", () => {
     theme("light");
     const el = build(
@@ -4886,6 +5146,36 @@ describe("css/system.css overlays", () => {
     },
   );
 
+  it.skipIf(!emulates)(
+    "fades a sheet and a dialog on a phone in place under reduced motion",
+    async () => {
+      theme("light");
+      const at = (attrs: Record<string, string>) => {
+        const d = document.createElement("dialog");
+        d.className = "cp-dialog";
+        for (const [k, v] of Object.entries(attrs)) {
+          d.setAttribute(k, v);
+        }
+        hosts.push(d as unknown as HTMLElement);
+        document.body.append(d);
+        const { translate, opacity } = getComputedStyle(d);
+        return { translate, opacity };
+      };
+      const probe = host("");
+      probe.style.translate = "0 0";
+      const still = { translate: getComputedStyle(probe).translate, opacity: "0" };
+      await media("prefers-reduced-motion", "reduce");
+      expect(at({ "data-variant": "sheet" })).toEqual(still);
+      expect(at({ "data-variant": "sheet", dir: "rtl" })).toEqual(still);
+      await page.viewport(390, 720);
+      try {
+        expect(at({})).toEqual(still);
+      } finally {
+        await page.viewport(1280, 720);
+      }
+    },
+  );
+
   it("stops the page scrolling while a modal dialog is open", () => {
     theme("light");
     const d = document.createElement("dialog");
@@ -4897,6 +5187,82 @@ describe("css/system.css overlays", () => {
     expect(getComputedStyle(root).overflow).toBe("hidden");
     d.close();
     expect(getComputedStyle(root).overflow).not.toBe("hidden");
+  });
+
+  // 320x256 is a 1280x1024 window at 400% zoom (WCAG 1.4.10 Reflow).
+  it("keeps a question's footer whole in the dialog and the window at 400% zoom, its body scrolling", async () => {
+    theme("light");
+    await page.viewport(320, 256);
+    const life = new AbortController();
+    onTestFinished(() => {
+      life.abort();
+    });
+    void ask("Revoking it signs out every machine that deploys with it. ".repeat(6), {
+      title: "Revoke the deploy key?",
+      confirmLabel: "Revoke",
+      cancelLabel: "Keep it",
+      tone: "danger",
+      signal: life.signal,
+    });
+    const d = document.querySelector<HTMLDialogElement>("dialog.cp-dialog[open]");
+    expect(d).not.toBeNull();
+    await Promise.allSettled((d as HTMLDialogElement).getAnimations().map((a) => a.finished));
+    const box = (d as HTMLDialogElement).getBoundingClientRect();
+    const body = (d as HTMLDialogElement).querySelector(".cp-dialog-body") as HTMLElement;
+    const buttons = [...(d as HTMLDialogElement).querySelectorAll("footer button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Keep it", "Revoke"]);
+    for (const b of buttons) {
+      const r = b.getBoundingClientRect();
+      expect(r.height).toBeGreaterThanOrEqual(24);
+      expect(r.top).toBeGreaterThanOrEqual(box.top);
+      expect(r.bottom).toBeLessThanOrEqual(Math.min(box.bottom, innerHeight) + 0.5);
+    }
+    // Focus on a button below the box would scroll the box itself, cutting the body's top.
+    const foot = (
+      (d as HTMLDialogElement).querySelector("footer") as Element
+    ).getBoundingClientRect();
+    const inner = body.getBoundingClientRect();
+    expect(inner.top).toBeGreaterThanOrEqual(box.top);
+    expect(foot.top).toBeGreaterThanOrEqual(inner.bottom - 0.5);
+    expect(foot.bottom).toBeLessThanOrEqual(Math.min(box.bottom, innerHeight) + 0.5);
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  });
+
+  it("brings the field Tab reaches at a dialog body's fold into view with its ring", async () => {
+    theme("light");
+    await page.viewport(320, 256);
+    const d = document.createElement("dialog");
+    d.className = "cp-dialog";
+    d.style.transition = "none";
+    const fields = ["Subject", "Project", "Label", "Owner", "Due", "Notes"]
+      .map(
+        (name, i) =>
+          `<div class="cp-field"><label class="cp-label" for="t-f${String(i)}">${name}</label><input class="cp-input" id="t-f${String(i)}"></div>`,
+      )
+      .join("");
+    d.innerHTML =
+      `<form method="dialog"><header><h2>New message</h2></header><div class="cp-dialog-body">${fields}</div>` +
+      '<footer><button class="cp-button" type="submit">Send</button></footer></form>';
+    hosts.push(d as unknown as HTMLElement);
+    document.body.append(d);
+    d.showModal();
+    const body = d.querySelector(".cp-dialog-body") as HTMLElement;
+    const next = d.querySelector("#t-f3") as HTMLInputElement;
+    (d.querySelector("#t-f2") as HTMLInputElement).focus({ preventScroll: true });
+    // Its box 1px inside the fold and its ring past it: an engine scrolls only to
+    // bring a box into the scrollport, less its scroll padding.
+    body.scrollTop += next.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 1;
+    await userEvent.tab();
+    expect(document.activeElement).toBe(next);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    expect(body.scrollTop).toBeGreaterThan(0);
+    const s = getComputedStyle(next);
+    const ring = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+    expect(ring).toBe(4);
+    const view = body.getBoundingClientRect();
+    const r = next.getBoundingClientRect();
+    expect(r.top - ring).toBeGreaterThanOrEqual(view.top - 0.5);
+    expect(r.bottom + ring).toBeLessThanOrEqual(view.bottom + 0.5);
   });
 
   it.each([
@@ -4971,7 +5337,7 @@ describe("css/system.css overlays", () => {
     onTestFinished(() => {
       life.abort();
     });
-    enhancePalette(d, { onRun: () => undefined, key: null, signal: life.signal }).open();
+    enhancePalette(d, { onRun: () => undefined, signal: life.signal }).open();
     const row = d.querySelector(".cp-palette-field") as HTMLElement;
     const input = row.querySelector("input") as HTMLElement;
     expect(document.activeElement).toBe(input);
@@ -5030,8 +5396,8 @@ describe("css/system.css feedback and steps", () => {
   it("draws each toast kind's glyph in its tone, and drains a passing toast's line", () => {
     theme("light");
     const el = build(
-      '<div class="cp-toast" data-kind="error"><span class="cp-toast-lead"></span><div class="cp-toast-text"><strong>No</strong></div></div>' +
-        '<div class="cp-toast" data-kind="success"><span class="cp-toast-lead"></span><div class="cp-toast-text"><strong>Yes</strong></div><span class="cp-toast-time"></span></div>',
+      '<div class="cp-toast" data-kind="danger"><span class="cp-toast-lead cp-icon" data-cp-icon="circle-x"></span><div class="cp-toast-text"><strong>No</strong></div></div>' +
+        '<div class="cp-toast" data-kind="success"><span class="cp-toast-lead cp-icon" data-cp-icon="circle-check"></span><div class="cp-toast-text"><strong>Yes</strong></div><span class="cp-toast-time"></span></div>',
     );
     const [error, success] = [...el.querySelectorAll<HTMLElement>(".cp-toast")];
     const lead = (t: HTMLElement | undefined) =>
@@ -5045,6 +5411,34 @@ describe("css/system.css feedback and steps", () => {
     expect(
       getComputedStyle(success?.querySelector(".cp-toast-time") as Element).animationName,
     ).toBe("cp-toast-drain");
+  });
+
+  it("gives each toast button a target 44px square under a finger", () => {
+    theme("light");
+    root.dataset["pointer"] = "coarse";
+    toast({ title: "3 entries removed", actions: [{ label: "Undo" }] });
+    const stack = document.querySelector(".cp-toaster") as HTMLElement;
+    onTestFinished(() => {
+      stack.remove();
+    });
+    for (const a of stack.getAnimations({ subtree: true })) {
+      a.finish();
+    }
+    const buttons = [...stack.querySelectorAll<HTMLElement>(".cp-toast button")];
+    const name = (b: HTMLElement) => b.getAttribute("aria-label") ?? b.textContent;
+    expect(buttons.map(name)).toEqual(["Undo", "Dismiss"]);
+    for (const b of buttons) {
+      const box = b.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      for (const [dx, dy] of [
+        [-21.5, -21.5],
+        [21.5, -21.5],
+        [-21.5, 21.5],
+        [21.5, 21.5],
+      ] as const) {
+        expect(document.elementFromPoint(x + dx, y + dy), `${name(b)} ${String([dx, dy])}`).toBe(b);
+      }
+    }
   });
 
   it("flashes a chip's solid at 110% and fades it back to its wash from the first fifth", () => {
@@ -5815,36 +6209,112 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(words.getBoundingClientRect().left).toBeCloseTo(mark.left, 0);
   });
 
-  it("centres a feed head's one action before the feed, and sets a foot after a list's groups at their start", () => {
-    theme("light");
-    const el = build(
-      '<div class="cp-feed-head"><button class="cp-button" data-size="sm" type="button">Show older</button></div><ol class="cp-feed"></ol>' +
-        '<div><h3 class="cp-list-heading">Today</h3><ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row">Added</div></li></ol></div>' +
-        '<div class="cp-list-foot"><button class="cp-button" data-size="sm" type="button">Load older</button></div>',
-    );
-    el.style.inlineSize = "30rem";
-    const head = (el.querySelector(".cp-feed-head") as Element).getBoundingClientRect();
-    const older = (el.querySelector(".cp-feed-head > button") as Element).getBoundingClientRect();
-    expect(older.left - head.left).toBeCloseTo(head.right - older.right, 1);
-    expect(older.top - head.top).toBe(8);
-    expect(getComputedStyle(el.querySelector(".cp-feed-head") as Element).position).toBe("static");
-    const groups = (
-      el.querySelector("div:has(> .cp-list-heading)") as Element
-    ).getBoundingClientRect();
-    const foot = el.querySelector("div.cp-list-foot") as Element;
-    const load = (foot.querySelector("button") as Element).getBoundingClientRect();
-    expect(load.left).toBe(groups.left);
-    expect(load.top - groups.bottom).toBe(12);
-  });
-
-  it("mutes a job that ended and centres the list's foot action", () => {
+  it("mutes a job that ended", () => {
     theme("light");
     const el = build(job("data-ended"));
     expect(getComputedStyle(row(el)).color).toBe(resolved("var(--cp-ink-muted)"));
-    const foot = (el.querySelector(".cp-list-foot") as Element).getBoundingClientRect();
-    const more = (el.querySelector(".cp-list-foot > button") as Element).getBoundingClientRect();
-    expect(more.left - foot.left).toBeCloseTo(foot.right - more.right, 1);
   });
+
+  // Every list foot and a feed's head, as the docs write them: the button
+  // and the box its row spans, and the edge its divider is on.
+  const groups =
+    '<div><h3 class="cp-list-heading">Today</h3><ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row">Added</div></li></ol></div>';
+  const ends = [
+    { form: "a list's foot", markup: job(), line: "start" },
+    {
+      form: "a compact plain list's foot link",
+      markup:
+        '<ul class="cp-list" data-surface="plain" data-density="compact"><li><div class="cp-list-row">Sync</div></li><li class="cp-list-foot"><a class="cp-button" data-size="sm" href="#all">Show all 12 running</a></li></ul>',
+      line: "start",
+    },
+    {
+      form: "a foot after a list's groups",
+      markup: `${groups}<div class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Load older</button></div>`,
+      line: "start",
+    },
+    {
+      form: "a foot after a table's panel",
+      markup:
+        '<div class="cp-panel" data-flush><table class="cp-table"><tbody><tr><td>Mushishi</td></tr></tbody></table></div><div class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Show 2 more</button></div>',
+      line: "none",
+    },
+    {
+      form: "a feed's head",
+      markup:
+        '<div class="cp-feed-head"><button class="cp-button" data-size="sm" type="button">Show older</button></div><ol class="cp-feed"><li class="cp-feed-entry">Hi</li></ol>',
+      line: "end",
+    },
+  ] as const;
+
+  for (const { form, markup, line } of ends) {
+    for (const tier of ["fine", "coarse"] as const) {
+      it(`draws ${form} as a row the button fills, one control tall, under a ${tier} pointer`, async () => {
+        theme("light");
+        root.setAttribute("data-pointer", tier);
+        const el = build(markup);
+        el.style.inlineSize = "30rem";
+        const part = el.querySelector(".cp-list-foot, .cp-feed-head") as HTMLElement;
+        const button = part.querySelector(".cp-button") as HTMLElement;
+        const box = button.getBoundingClientRect();
+        const span = (part.parentElement === el ? el : part).getBoundingClientRect();
+        expect([box.left, box.right], "spans the list").toEqual([span.left, span.right]);
+        const compact = part.closest('[data-density="compact"]');
+        const tall = compact === null ? (tier === "coarse" ? 44 : 32) : row(el).offsetHeight;
+        expect(box.height, "one row tall").toBe(tall);
+        const words = document.createRange();
+        words.selectNodeContents(button);
+        const w = words.getBoundingClientRect();
+        expect(w.left - box.left, "words centred").toBeCloseTo(box.right - w.right, 0);
+        const cs = getComputedStyle(part);
+        const edges = { start: cs.borderTopWidth, end: cs.borderBottomWidth };
+        expect([edges.start, edges.end], "divided from the rows").toEqual([
+          line === "start" ? "1px" : "0px",
+          line === "end" ? "1px" : "0px",
+        ]);
+        if (line !== "none") {
+          const colour = line === "start" ? cs.borderTopColor : cs.borderBottomColor;
+          expect(colour).toBe(resolved("var(--cp-line)"));
+        }
+        // A boxed list's rounded corner clips the row's corner pixels too, so
+        // the corners are probed one surface radius in.
+        const [x0, x1, y0, y1] = [box.left + 1, box.right - 1, box.top + 1, box.bottom - 1];
+        const r = 6;
+        const ym = (y0 + y1) / 2;
+        for (const [x, y] of [
+          [x0 + r, y0],
+          [x1 - r, y0],
+          [x0 + r, y1],
+          [x1 - r, y1],
+          [x0, ym],
+          [x1, ym],
+        ] as const) {
+          const hit = document.elementFromPoint(x, y);
+          expect(hit !== null && button.contains(hit), `pressed at ${String(x)},${String(y)}`).toBe(
+            true,
+          );
+        }
+        const plain = build('<button class="cp-button" type="button">Save</button>')
+          .firstElementChild as HTMLElement;
+        expect(
+          [getComputedStyle(button).color, getComputedStyle(button).fontSize],
+          "a row's words, whatever the button's size or variant",
+        ).toEqual([resolved("var(--cp-ink)"), getComputedStyle(plain).fontSize]);
+        expect(getComputedStyle(button).getPropertyValue("--cp-press-scale").trim()).toBe("1");
+        expect(getComputedStyle(button).backgroundColor, "no fill at rest").toBe(
+          "rgba(0, 0, 0, 0)",
+        );
+        await userEvent.hover(button);
+        await expect
+          .poll(() => getComputedStyle(button).backgroundColor, { message: "the row's hover" })
+          .toBe(
+            tier === "fine" ? resolved("var(--cp-fill)", "backgroundColor") : "rgba(0, 0, 0, 0)",
+          );
+        await userEvent.unhover(button);
+        // A list clips at its border, so the ring is drawn inside the row.
+        expect(getComputedStyle(button).outlineOffset).toBe("-2px");
+      });
+    }
+  }
 
   it("draws a native progress as a round track in the tone with its solid for the value", () => {
     theme("light");
@@ -6679,7 +7149,7 @@ describe("css/system.css lists, feeds and counts", () => {
     const el = build(contextPanel());
     const panel = el.querySelector("details") as HTMLDetailsElement;
     const summary = el.querySelector("summary") as HTMLElement;
-    const chevron = () => getComputedStyle(summary, "::after");
+    const chevron = () => getComputedStyle(summary, "::before");
     expect(summary.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
     const settle = () => {
       for (const run of document.getAnimations()) {
@@ -6695,6 +7165,31 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(chevron().rotate).toBe("none");
     root.dataset["pointer"] = "coarse";
     expect(summary.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  });
+
+  // WCAG 2.5.8's spacing exception: a target under 24px passes when a 24px
+  // circle on its centre meets no other target's, so centres sit 24px apart.
+  // https://www.w3.org/TR/WCAG22/#target-size-minimum
+  it("spaces the links alone on a context panel list's lines the tier's hit height apart", () => {
+    theme("light");
+    const el = build(
+      `<details class="cp-context-panel" open><summary>Followers</summary><section><h3>Followers</h3><ul>${["kiro", "codex", "gpt"].map((n) => `<li><a href="#${n}">@${n}</a></li>`).join("")}</ul></section></details>`,
+    );
+    const gaps = () => {
+      const centres = [...el.querySelectorAll("a")].map((a) => {
+        const r = a.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+      return centres.slice(1).map((c, i) => c - (centres[i] ?? 0));
+    };
+    const fine = gaps();
+    root.dataset["pointer"] = "coarse";
+    const coarse = gaps();
+    expect({
+      fine: fine.filter((g) => g < 24),
+      coarse: coarse.filter((g) => g < 44),
+      pairs: fine.length,
+    }).toEqual({ fine: [], coarse: [], pairs: 2 });
   });
 
   it("docks the context panel behind one line at its inline end, sticky under a sticky header", () => {
@@ -6811,7 +7306,7 @@ describe("css/system.css lists, feeds and counts", () => {
     await media("forced-colors", "active");
     const el = build(contextPanel());
     expect(
-      getComputedStyle(el.querySelector("summary") as Element, "::after").backgroundColor,
+      getComputedStyle(el.querySelector("summary") as Element, "::before").backgroundColor,
     ).toBe(resolved("CanvasText", "backgroundColor"));
   });
 });
@@ -7187,19 +7682,18 @@ describe("css/system.css data tables", () => {
   it("turns an open event's chevron down in either direction, back as it starts to close", () => {
     theme("light");
     const more = (open: string, closing = "") =>
-      `<details ${open} ${closing}><summary><span class="cp-icon" data-cp-icon="chevron-right"></span>What changed</summary><p>Replaced</p></details>`;
+      `<details ${open} ${closing}><summary>What changed</summary><p>Replaced</p></details>`;
     const el = build(
       `<div>${timeline(historyEvent("success", more("")) + historyEvent("success", more("open")) + historyEvent("success", more("open", "data-cp-closing")))}` +
         `<div dir="rtl">${timeline(historyEvent("success", more("open")))}</div></div>`,
     );
-    const turns = [...el.querySelectorAll("summary > .cp-icon")].map(
-      (i) => getComputedStyle(i).rotate,
+    const turns = [...el.querySelectorAll("summary")].map(
+      (summary) => getComputedStyle(summary, "::before").rotate,
     );
-    expect(turns).toEqual(["none", "90deg", "none", "-90deg"]);
+    expect(turns).toEqual(["-90deg", "none", "-90deg", "none"]);
     const summary = el.querySelector("summary") as Element;
     expect(getComputedStyle(summary).color).toBe(resolve("var(--cp-accent-11)"));
-    const reach = getComputedStyle(summary, "::after");
-    expect([reach.position, reach.height]).toEqual(["absolute", "24px"]);
+    expect(summary.getBoundingClientRect().height).toBeCloseTo(24, 0);
   });
 
   const stateHistory = (open = "", dir = "ltr") =>
@@ -7259,11 +7753,11 @@ describe("css/system.css data tables", () => {
     const turns = [...el.querySelectorAll("summary")].map(
       (s) => getComputedStyle(s, "::before").rotate,
     );
-    expect(turns).toEqual(["none", "90deg", "none", "-90deg"]);
+    expect(turns).toEqual(["-90deg", "none", "-90deg", "none"]);
     const summary = el.querySelector("summary") as Element;
     const style = getComputedStyle(summary);
     expect([style.color, style.fontSize]).toEqual([resolve("var(--cp-accent-11)"), "14px"]);
-    expect(getComputedStyle(summary, "::after").height).toBe("24px");
+    expect(summary.getBoundingClientRect().height).toBeCloseTo(24, 0);
     const panel = el.querySelectorAll(".cp-panel")[1] as Element;
     expect(getComputedStyle(panel).marginTop).toBe("12px");
   });
@@ -7633,7 +8127,7 @@ describe("css/system.css popup option row", () => {
       const d = el.querySelector("dialog") as HTMLDialogElement;
       d.style.transition = "none";
       popup = d;
-      enhancePalette(d, { onRun: () => undefined, key: null, signal }).open();
+      enhancePalette(d, { onRun: () => undefined, signal }).open();
     }
     // A closed combobox's first ArrowDown opens it on its first row; the
     // other popups open there.

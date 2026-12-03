@@ -106,6 +106,88 @@ describe("enhanceTokens", () => {
     expect(f.box.querySelector(".cp-token")?.hasAttribute("data-cp-again")).toBe(true);
   });
 
+  it("says a value already there as the chip writes it, and keeps the typed words, on Enter or a comma", async () => {
+    installAnnouncer({ signal: life.signal });
+    const f = field(["seasonal"]);
+    const { t } = make(f);
+    f.input.focus();
+    await userEvent.keyboard("Seasonal{Enter}");
+    expect(f.input.value).toBe("Seasonal, ");
+    await expect.poll(polite).toBe("seasonal is already chosen");
+    f.input.value = "";
+    await userEvent.keyboard("winter,");
+    expect(f.input.value).toBe("");
+    await expect.poll(polite).toBe("winter added");
+    await userEvent.keyboard("WINTER,");
+    expect([t.values, f.input.value]).toEqual([["seasonal", "winter"], "WINTER, "]);
+    await expect.poll(polite).toBe("winter is already chosen");
+  });
+
+  it("starts the next word as its own part after a part it refused", async () => {
+    const f = field(["winter"]);
+    const { t } = make(f);
+    f.input.focus();
+    await userEvent.keyboard("WINTER,");
+    expect(f.input.value).toBe("WINTER, ");
+    await userEvent.keyboard("spring{Enter}");
+    expect([t.values, f.input.value]).toEqual([["winter", "spring"], "WINTER, "]);
+    await userEvent.keyboard("autumn{Enter}");
+    expect([t.values, f.input.value]).toEqual([["winter", "spring", "autumn"], "WINTER, "]);
+  });
+
+  it("keeps the pasted parts it refused, which typing on does not add, until the next comma or Enter", async () => {
+    const f = field(["seasonal", "BD"]);
+    const { t } = make(f, { max: 4 });
+    f.input.focus();
+    f.input.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromPaste" }));
+    f.input.value = "Seasonal, bd,dub,4K,HDR,x";
+    f.input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste" }));
+    expect([t.values, f.input.value]).toEqual([
+      ["seasonal", "BD", "dub", "4K"],
+      "Seasonal, bd, HDR, x",
+    ]);
+    t.remove("dub");
+    f.input.focus();
+    await userEvent.keyboard("y");
+    expect([t.values, f.input.value]).toEqual([["seasonal", "BD", "4K"], "Seasonal, bd, HDR, xy"]);
+    await userEvent.keyboard("{Enter}");
+    expect([t.values, f.input.value]).toEqual([
+      ["seasonal", "BD", "4K", "HDR"],
+      "Seasonal, bd, xy, ",
+    ]);
+    await userEvent.keyboard(",");
+    expect([t.values, f.input.value]).toEqual([
+      ["seasonal", "BD", "4K", "HDR"],
+      "Seasonal, bd, xy, ",
+    ]);
+  });
+
+  it("splits a paste over the whole field, leaving its last part without its space", async () => {
+    const f = field();
+    const { t } = make(f);
+    f.input.value = "Seasonal, HDR";
+    await paste(f, "dub, 4K");
+    expect([t.values, f.input.value]).toEqual([["dub"], "4K"]);
+  });
+
+  it("drops lines at the drop point, each break a comma, and leaves a single line to the engine", () => {
+    const f = field();
+    const { t } = make(f);
+    f.input.value = "HDR";
+    const r = f.input.getBoundingClientRect();
+    const lines = dropText(f, "dub\n4K\n", r.left + 1);
+    expect([lines.defaultPrevented, t.values, f.input.value]).toEqual([true, ["dub", "4K"], "HDR"]);
+    expect(dropText(f, "dual audio").defaultPrevented).toBe(false);
+  });
+
+  it("says a value already there in the words it is given", async () => {
+    installAnnouncer({ signal: life.signal });
+    const f = field(["seasonal"]);
+    const { t } = make(f, { words: { already: (v) => `${v} est déjà choisi` } });
+    expect(t.add("SEASONAL")).toBe(false);
+    await expect.poll(polite).toBe("seasonal est déjà choisi");
+  });
+
   it("reaches the chips from the field and removes one with Backspace, moving focus on", async () => {
     const f = field(["a", "b", "c"]);
     const { t } = make(f);
@@ -156,12 +238,27 @@ describe("enhanceTokens", () => {
       f.input.getAttribute("aria-describedby") ?? "",
     ) as HTMLElement;
     expect([note.hidden, note.textContent]).toEqual([false, "2 chosen, the most allowed."]);
-    await expect.poll(polite).toBe("2 chosen, the most allowed.");
+    await expect.poll(polite).toBe("b added; 2 chosen, the most allowed.");
     expect(t.add("c")).toBe(false);
     expect(document.activeElement).toBe(f.input);
     await userEvent.keyboard("{Backspace}{Backspace}");
     expect([t.values, f.input.readOnly, note.hidden]).toEqual([["a"], false, true]);
     expect(f.input.placeholder).toBe("Add a tag");
+  });
+
+  it("reaches the chips with Backspace from a full field that holds the words it refused", async () => {
+    const f = field(["a"]);
+    const { t } = make(f, { max: 2 });
+    f.input.focus();
+    f.input.value = "b, c";
+    await userEvent.keyboard("{Enter}");
+    expect([t.values, f.input.value, f.input.readOnly]).toEqual([["a", "b"], "c, ", true]);
+    await userEvent.keyboard("{Backspace}");
+    const [a, b] = chipButtons(f.box);
+    expect(document.activeElement).toBe(b);
+    await userEvent.keyboard("{Backspace}");
+    expect(document.activeElement).toBe(a);
+    expect([t.values, f.input.value, f.input.readOnly]).toEqual([["a"], "c, ", false]);
   });
 
   it("shares one limit of distinct values across fields, a value in two counted once", () => {
@@ -316,4 +413,185 @@ describe("enhanceTokens", () => {
     await userEvent.keyboard("late{Enter}");
     expect(t.values).toEqual([]);
   });
+  // Each row's text reaches the field by every way text becomes chips,
+  // followed by a separator and the row's tail, which stays in the field.
+  // Enter commits the whole field, so it drives only the rows with no tail.
+  const rows = [
+    {
+      name: "one word",
+      tail: "",
+      chips: [],
+      text: "dub",
+      max: undefined,
+      values: ["dub"],
+      left: "",
+      said: "dub added",
+    },
+    {
+      name: "a batch",
+      tail: "",
+      chips: [],
+      text: "dub, 4K, HDR",
+      max: undefined,
+      values: ["dub", "4K", "HDR"],
+      left: "",
+      said: "dub added; 4K added; HDR added",
+    },
+    {
+      name: "a batch with repeats",
+      tail: "",
+      chips: ["seasonal"],
+      text: "Seasonal, dub, DUB",
+      max: undefined,
+      values: ["seasonal", "dub"],
+      left: "Seasonal, DUB, ",
+      said: "seasonal is already chosen; dub added; dub is already chosen",
+    },
+    {
+      name: "a batch with empty parts",
+      tail: "",
+      chips: [],
+      text: " , dub,, ,4K",
+      max: undefined,
+      values: ["dub", "4K"],
+      left: "",
+      said: "dub added; 4K added",
+    },
+    {
+      name: "a batch past the limit",
+      tail: "",
+      chips: ["a"],
+      text: "b, c, d",
+      max: 2,
+      values: ["a", "b"],
+      left: "c, d, ",
+      said: "b added; 2 chosen, the most allowed.",
+    },
+    {
+      name: "a word and a tail",
+      tail: " 4K",
+      chips: [],
+      text: "dub",
+      max: undefined,
+      values: ["dub"],
+      left: "4K",
+      said: "dub added",
+    },
+    {
+      name: "a repeat, a word and a tail",
+      tail: " 4K",
+      chips: ["seasonal"],
+      text: "Seasonal, dub",
+      max: undefined,
+      values: ["seasonal", "dub"],
+      left: "Seasonal, 4K",
+      said: "seasonal is already chosen; dub added",
+    },
+  ];
+  const engine = (f: ReturnType<typeof field>, value: string, inputType: string, from = "") => {
+    f.input.value = from;
+    f.input.dispatchEvent(new InputEvent("beforeinput", { inputType, bubbles: true }));
+    f.input.value = value;
+    f.input.dispatchEvent(new InputEvent("input", { inputType, bubbles: true }));
+  };
+  // A real copy and paste: Firefox gives a constructed ClipboardEvent an
+  // empty clipboardData, which no person's paste has.
+  const paste = async (f: ReturnType<typeof field>, text: string) => {
+    const from = document.createElement("textarea");
+    from.value = text;
+    document.body.append(from);
+    from.select();
+    await userEvent.copy();
+    from.remove();
+    f.input.focus();
+    if (f.input.value !== "") {
+      f.input.select();
+    }
+    await userEvent.paste();
+  };
+  // An engine's own drop inserts nothing for a constructed event, so only
+  // the field's own handling can change the value.
+  const dropText = (f: ReturnType<typeof field>, text: string, x?: number) => {
+    const r = f.input.getBoundingClientRect();
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", text);
+    const e = new DragEvent("drop", {
+      dataTransfer,
+      bubbles: true,
+      cancelable: true,
+      clientX: x ?? r.right - 2,
+      clientY: r.top + r.height / 2,
+    });
+    f.input.dispatchEvent(e);
+    return e;
+  };
+  const commas = (text: string) => text.split(",").length - 1;
+  type Go = (f: ReturnType<typeof field>, text: string, tail: string) => unknown;
+  const paths: readonly { name: string; whole?: true; go: Go }[] = [
+    {
+      name: "Enter",
+      whole: true,
+      go: async (f, text) => {
+        f.input.value = text;
+        await userEvent.keyboard("{Enter}");
+      },
+    },
+    {
+      name: "a typed comma",
+      go: async (f, text, tail) => {
+        f.input.value = `${text}${tail}`;
+        f.input.setSelectionRange(text.length, text.length);
+        await userEvent.keyboard(",");
+      },
+    },
+    {
+      name: "a paste",
+      go: (f, text, tail) => paste(f, `${text},${tail}`),
+    },
+    {
+      name: "a paste of lines",
+      go: (f, text, tail) => paste(f, `${text.replaceAll(",", "\n")}\r\n${tail}`),
+    },
+    {
+      name: "a paste over as many commas",
+      go: (f, text, tail) => {
+        f.input.value = "x,".repeat(commas(text) + 1);
+        return paste(f, `${text},${tail}`);
+      },
+    },
+    {
+      name: "the engine's paste over as many commas",
+      go: (f, text, tail) => {
+        engine(f, `${text},${tail}`, "insertFromPaste", "x,".repeat(commas(text) + 1));
+      },
+    },
+    {
+      name: "a drop",
+      go: (f, text, tail) => {
+        engine(f, `${text},${tail}`, "insertFromDrop", "x,".repeat(commas(text) + 1));
+      },
+    },
+    {
+      name: "a drop of lines",
+      go: (f, text, tail) => dropText(f, `${text.replaceAll(",", "\n")}\n${tail}`),
+    },
+  ];
+  it.each(
+    rows.flatMap((r) =>
+      paths
+        .filter((p) => r.tail === "" || p.whole !== true)
+        .map((p) => [r.name, p.name, r, p] as const),
+    ),
+  )(
+    "commits %s through %s to the same chips, field text and one announcement",
+    async (_row, _path, r, p) => {
+      installAnnouncer({ signal: life.signal });
+      const f = field(r.chips);
+      const { t } = make(f, r.max === undefined ? {} : { max: r.max });
+      f.input.focus();
+      await p.go(f, r.text, r.tail);
+      expect([t.values, f.input.value]).toEqual([r.values, r.left]);
+      await expect.poll(polite).toBe(r.said);
+    },
+  );
 });

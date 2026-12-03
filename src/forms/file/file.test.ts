@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { showError } from "../form/form.js";
@@ -320,6 +320,28 @@ describe("uploadFile", () => {
       document.activeElement,
       row.querySelector("small")?.textContent,
     ]).toEqual([false, row, "2\u00a0KB"]);
+  });
+
+  it("names the row a group of its file and its state, so the focus a retried upload leaves on it is heard", async () => {
+    const list = uploads();
+    const { send, answer } = server();
+    const row = uploadFile(list, file("Frieren.S01E05.en.ass"), send, { signal: life.signal })
+      .firstElementChild as HTMLElement;
+    const other = uploadFile(list, file("Frieren.S01E06.en.ass"), server().send, {
+      signal: life.signal,
+    }).firstElementChild as HTMLElement;
+    const group = (name: string) =>
+      page.getByRole("group", { name, exact: true }).query() as HTMLElement | null;
+    expect(group("Frieren.S01E05.en.ass Uploading…")).toBe(row);
+    expect(group("Frieren.S01E06.en.ass Uploading…")).toBe(other);
+    answer({ ok: false, message: "The server did not answer." });
+    await expect.poll(() => group("Frieren.S01E05.en.ass Not uploaded")).toBe(row);
+    const retry = row.querySelector(":scope > button") as HTMLButtonElement;
+    retry.focus();
+    retry.click();
+    answer({ ok: true });
+    await expect.poll(() => document.activeElement).toBe(row);
+    expect(group("Frieren.S01E05.en.ass Uploaded")).toBe(row);
   });
 
   it("puts a second failure's reason in place with Retry back at rest", async () => {

@@ -20,13 +20,48 @@ export interface RovingFocusOptions {
   readonly signal?: AbortSignal;
 }
 
+export interface RovingFocus {
+  /** Moves focus to the next item (`1`) or the previous one (`-1`), by the
+   *  group's `wrap`, as its arrows do. From a control in an item's row it
+   *  moves from that row's item; from outside the group it focuses the
+   *  item Tab would enter at. A page's `j` and `k` keys call this. */
+  move(step: 1 | -1): void;
+  /** The item Tab enters the group at, the one last used: a focus on a
+   *  control in an item's row, such as its checkbox, makes it that row's
+   *  item. A page's `x` key reads this. */
+  current(): HTMLElement | undefined;
+}
+
 const DEFAULT_ITEMS = 'button, a[href], [role="option"]';
 
+/** The item `active` is, or the one item sharing its row: the nearest
+ *  ancestor below `group` that holds exactly one item. */
+function rowItem(
+  group: HTMLElement,
+  list: readonly HTMLElement[],
+  active: Element | null,
+): HTMLElement | undefined {
+  if (active === null || !group.contains(active)) {
+    return undefined;
+  }
+  for (let n: Element | null = active; n !== null && n !== group; n = n.parentElement) {
+    const row = n;
+    const inside = list.filter((i) => row.contains(i));
+    if (inside.length > 0) {
+      return inside.length === 1 ? inside[0] : undefined;
+    }
+  }
+  return undefined;
+}
+
 /** Makes `group` one Tab stop over its items. */
-export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptions = {}): void {
+export function enhanceRovingFocus(
+  group: HTMLElement,
+  options: RovingFocusOptions = {},
+): RovingFocus {
   const { signal } = options;
   if (signal?.aborted === true) {
-    return;
+    return { move: () => undefined, current: () => undefined };
   }
   const selector = options.items ?? DEFAULT_ITEMS;
   const orientation = options.orientation ?? "horizontal";
@@ -46,6 +81,21 @@ export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptio
     }
   };
   settle();
+
+  const current = (): HTMLElement | undefined => items().find((i) => i.tabIndex === 0);
+  const go = (to: HTMLElement | undefined): void => {
+    if (to !== undefined) {
+      settle(to);
+      to.focus();
+    }
+  };
+  const step = (list: readonly HTMLElement[], at: number, by: 1 | -1): number => {
+    const to = at + by;
+    if (to >= 0 && to < list.length) {
+      return to;
+    }
+    return wrap ? (to + list.length) % list.length : at;
+  };
 
   // An item added later, such as a list's next page or a live row, would be
   // a Tab stop of its own, and one put back after it left with the stop
@@ -106,9 +156,9 @@ export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptio
       }
       let next: number;
       if (forth.has(key)) {
-        next = at + 1 < list.length ? at + 1 : wrap ? 0 : at;
+        next = step(list, at, 1);
       } else if (back.has(key)) {
-        next = at > 0 ? at - 1 : wrap ? list.length - 1 : at;
+        next = step(list, at, -1);
       } else if (key === "Home") {
         next = 0;
       } else if (key === "End") {
@@ -122,21 +172,39 @@ export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptio
         return;
       }
       e.preventDefault();
-      const to = list[next];
-      if (to !== undefined) {
-        settle(to);
-        to.focus();
-      }
+      go(list[next]);
     },
     listen,
   );
-  // A press or a focus from elsewhere makes that item the one Tab returns to.
+  // A press or a focus on an item, or on a control in its row, makes that
+  // item the one Tab returns to, so `current()` names the row the person is
+  // on. A press is heard as a click too, since macOS Safari focuses no
+  // pressed checkbox or link; a press that moved no focus then focuses the
+  // row's item, so `move()` steps from the row. The capture reading runs
+  // before the row's own handlers, so focus one of them moved is left there.
+  const reach = (e: Event): HTMLElement | undefined => {
+    const at = rowItem(group, items(), e.target instanceof Element ? e.target : null);
+    if (at !== undefined) {
+      settle(at);
+    }
+    return at;
+  };
+  group.addEventListener("focusin", reach, listen);
+  let pressed: Element | null = null;
   group.addEventListener(
-    "focusin",
+    "click",
+    () => {
+      pressed = document.activeElement;
+    },
+    until(signal, true),
+  );
+  group.addEventListener(
+    "click",
     (e) => {
-      const t = e.target;
-      if (t instanceof HTMLElement && items().includes(t)) {
-        settle(t);
+      const at = reach(e);
+      const active = document.activeElement;
+      if (at !== undefined && active === pressed && rowItem(group, items(), active) !== at) {
+        at.focus();
       }
     },
     listen,
@@ -151,4 +219,16 @@ export function enhanceRovingFocus(group: HTMLElement, options: RovingFocusOptio
     },
     { once: true },
   );
+  return {
+    move: (by) => {
+      if (signal?.aborted === true) {
+        return;
+      }
+      const list = items();
+      const from = rowItem(group, list, document.activeElement);
+      const at = from === undefined ? -1 : list.indexOf(from);
+      go(at < 0 ? (current() ?? list[0]) : list[step(list, at, by)]);
+    },
+    current,
+  };
 }

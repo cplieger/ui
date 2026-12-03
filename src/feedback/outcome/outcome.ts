@@ -1,7 +1,7 @@
 /**
  * outcome.ts — `enhanceOutcome()` runs a row's action, such as Download,
  * and settles its cell into the result: a link to what it made, or the
- * failure beside Retry.
+ * failure above Retry.
  * @module
  */
 
@@ -37,6 +37,9 @@ export interface OutcomeOptions {
   /** Runs the action. Its signal aborts with the module's. */
   readonly run: (signal: AbortSignal) => Promise<OutcomeResult>;
   readonly words: OutcomeWords;
+  /** Whether Retry may follow what `run` rejected with. A failure it answers
+   *  false for is final: its sentence stays with no Retry. Default true. */
+  readonly retryable?: (reason: unknown) => boolean;
   /** Ends the wiring and any action under way, which then writes nothing. */
   readonly signal?: AbortSignal;
 }
@@ -48,13 +51,19 @@ let failures = 0;
 
 /**
  * Wires `button`, a row's action holding a `.cp-roll` with its words and
- * its `spinner-arc` busy span. A press runs `run` through the button's
- * busy cycle, then puts a `.cp-outcome` in the button's place. Throws a
- * TypeError without the `.cp-roll`.
+ * its `spinner-arc` busy span, inside the `.cp-outcome` that is its cell's
+ * content. A press runs `run` through the button's busy cycle, then shows
+ * the result in that `.cp-outcome`: the link, the failure above Retry, or a
+ * final failure alone. Throws a TypeError without the
+ * `.cp-roll` or the `.cp-outcome`.
  */
 export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOptions): void {
   if (button.querySelector(".cp-roll") === null) {
     throw new TypeError("enhanceOutcome: the button has no .cp-roll");
+  }
+  const outcome = button.parentElement;
+  if (outcome?.classList.contains("cp-outcome") !== true) {
+    throw new TypeError("enhanceOutcome: the button is not in a .cp-outcome");
   }
   const { words } = options;
   const life = new AbortController();
@@ -62,25 +71,48 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     life.abort();
   });
 
-  // Focus follows only when it was on what goes, or the swap would drop it
-  // to the page; a reader who moved on keeps their place.
-  const settle = (from: Element, to: HTMLElement, target: HTMLElement): void => {
+  // Retry is made and laid out now, hidden, and a control that leaves stays
+  // hidden in place: the cell then holds the width of every button state
+  // from the start, so no column beside it moves (css/system draws it).
+  const retry = document.createElement("button");
+  retry.className = "cp-button";
+  retry.dataset["size"] = "sm";
+  retry.type = "button";
+  retry.inert = true;
+  const roll = document.createElement("span");
+  roll.className = "cp-roll";
+  roll.textContent = words.retry ?? "Retry";
+  retry.append(glyph("refresh-cw"), glyph("spinner-arc", "busy"), roll);
+  outcome.append(retry);
+
+  const state = document.createElement("span");
+  state.className = "cp-state";
+  state.dataset["cpState"] = "failed";
+  state.id = `cp-outcome-failed-${String(++failures)}`;
+  let link: HTMLAnchorElement | undefined;
+
+  // Focus follows only when it was in the cell, or had dropped to the page;
+  // a reader who moved on keeps their place.
+  const settle = (to: HTMLElement): boolean => {
     const follow =
-      from.contains(document.activeElement) || document.activeElement === document.body;
-    from.replaceWith(to);
-    if (follow) {
-      target.focus();
+      outcome.contains(document.activeElement) || document.activeElement === document.body;
+    for (const control of [button, retry]) {
+      control.inert = control !== to;
     }
+    if (follow) {
+      to.focus();
+    }
+    return follow;
   };
 
-  const succeed = (from: Element, result: OutcomeResult): void => {
-    const link = document.createElement("a");
+  const succeed = (result: OutcomeResult): void => {
+    link = document.createElement("a");
     link.href = result.href;
     link.append(glyph(toneGlyph("success")), result.words);
-    const outcome = document.createElement("span");
-    outcome.className = "cp-outcome";
+    state.remove();
+    retry.removeAttribute("aria-describedby");
     outcome.append(link);
-    settle(from, outcome, link);
+    settle(link);
     announce(
       safely(
         () => words.said?.(result) ?? result.words,
@@ -89,30 +121,29 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     );
   };
 
-  const fail = (from: Element, reason: unknown): void => {
+  const fail = (reason: unknown): void => {
     const sentence = safely(
       () => words.failed?.(reason) ?? sentenceOf(reason),
       () => sentenceOf(reason),
     );
-    const state = document.createElement("span");
-    state.className = "cp-state";
-    state.dataset["cpState"] = "failed";
-    state.id = `cp-outcome-failed-${String(++failures)}`;
     state.textContent = sentence;
-    const retry = document.createElement("button");
-    retry.className = "cp-button";
-    retry.dataset["size"] = "sm";
-    retry.type = "button";
-    retry.setAttribute("aria-describedby", state.id);
-    const roll = document.createElement("span");
-    roll.className = "cp-roll";
-    roll.textContent = words.retry ?? "Retry";
-    retry.append(glyph("refresh-cw"), glyph("spinner-arc", "busy"), roll);
-    const outcome = document.createElement("span");
-    outcome.className = "cp-outcome";
-    outcome.append(state, retry);
-    settle(from, outcome, retry);
-    wire(retry, outcome);
+    outcome.prepend(state);
+    const final = !safely(
+      () => options.retryable?.(reason) ?? true,
+      () => true,
+    );
+    if (final) {
+      // With no control left on show, the sentence holds focus in the cell,
+      // and moving focus to it says it, so it is not announced as well.
+      state.tabIndex = -1;
+      retry.removeAttribute("aria-describedby");
+      if (settle(state)) {
+        return;
+      }
+    } else {
+      retry.setAttribute("aria-describedby", state.id);
+      settle(retry);
+    }
     announce(
       safely(
         () => words.failedSaid?.(reason) ?? sentence,
@@ -122,14 +153,22 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     );
   };
 
-  // `swap` is what the result replaces: the button itself, or the failed
-  // outcome holding Retry.
-  function wire(control: HTMLButtonElement, swap: Element): void {
-    const cycle = enhanceConfirm(control, { busy: words.busy, done: false, signal: life.signal });
+  for (const control of [button, retry]) {
+    // Fixed whatever the cell: the hold must not depend on where the button
+    // was when it was enhanced.
+    const cycle = enhanceConfirm(control, {
+      busy: words.busy,
+      done: false,
+      width: "fixed",
+      signal: life.signal,
+    });
     let result: OutcomeResult | undefined;
     control.addEventListener(
       "click",
       () => {
+        if (control.inert || link !== undefined) {
+          return;
+        }
         cycle
           .run(async () => {
             result = await options.run(life.signal);
@@ -137,12 +176,12 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
           .then(
             (ran) => {
               if (ran && result !== undefined && !life.signal.aborted) {
-                succeed(swap, result);
+                succeed(result);
               }
             },
             (reason: unknown) => {
               if (!life.signal.aborted) {
-                fail(swap, reason);
+                fail(reason);
               }
             },
           );
@@ -150,6 +189,4 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       until(life.signal),
     );
   }
-
-  wire(button, button);
 }

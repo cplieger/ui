@@ -7,6 +7,7 @@
  */
 
 import { until } from "../../core/lifetime/lifetime.js";
+import { dressGlyph } from "../../foundations/icons/glyph.js";
 
 export interface SearchOptions {
   /** Removes the listener. */
@@ -23,6 +24,7 @@ export function enhanceSearch(search: HTMLElement, options: SearchOptions = {}):
     return;
   }
   clear.type = "button";
+  dressGlyph(clear, "x");
   clear.addEventListener(
     "click",
     () => {

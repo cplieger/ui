@@ -68,28 +68,13 @@
   --cp-toast-tone: var(--cp-warning-9);
 }
 
-.cp-toast[data-kind="error"] {
+.cp-toast[data-kind="danger"] {
   --cp-toast-tone: var(--cp-danger-9);
 }
 
-.cp-toast-lead:not(.cp-loader) {
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
+.cp-toast-lead.cp-icon {
   margin-block-start: 0.0625rem;
-  background: var(--cp-toast-tone);
-  mask: url("../icons/svg/info.svg") center / contain no-repeat;
-}
-
-.cp-toast[data-kind="success"] > .cp-toast-lead:not(.cp-loader) {
-  mask-image: url("../icons/svg/circle-check.svg");
-}
-
-.cp-toast[data-kind="warning"] > .cp-toast-lead:not(.cp-loader) {
-  mask-image: url("../icons/svg/triangle-alert.svg");
-}
-
-.cp-toast[data-kind="error"] > .cp-toast-lead:not(.cp-loader) {
-  mask-image: url("../icons/svg/octagon-alert.svg");
+  color: var(--cp-toast-tone);
 }
 
 .cp-toast > .cp-loader {
@@ -126,18 +111,19 @@
 }
 
 .cp-toast-close {
+  position: relative;
   min-block-size: 1.75rem;
   min-inline-size: 1.75rem;
   margin-block: -0.25rem;
   padding: 0;
 }
 
-.cp-toast-close::before {
+/* Under a finger, Dismiss's target reaches the tier's minimum; the action
+ * buttons reach it by the tier's small control height. */
+:root[data-pointer="coarse"] .cp-toast-close::after {
   content: "";
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
+  position: absolute;
+  inset: calc((100% - var(--cp-hit-min)) / 2);
 }
 
 /* The draining line: a scale, so it runs on the compositor. */
@@ -192,9 +178,7 @@
     border-color: CanvasText;
   }
 
-  .cp-toast-lead:not(.cp-loader),
-  .cp-toast-close::before {
-    forced-color-adjust: none;
-    background: CanvasText;
+  .cp-toast-lead.cp-icon {
+    color: CanvasText;
   }
 }

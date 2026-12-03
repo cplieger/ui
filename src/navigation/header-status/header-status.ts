@@ -844,7 +844,7 @@ export function createHeaderStatus(
         h(
           "li",
           { class: "cp-list-foot" },
-          h("a", { class: "cp-button", "data-size": "sm", href: model.workHref }, w.showAll(total)),
+          h("a", { class: "cp-button", href: model.workHref }, w.showAll(total)),
         ),
       );
     }

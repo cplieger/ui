@@ -37,5 +37,5 @@ card.append(strip);
 
 - The strip is the width of its box and 1.75rem tall, its cells a hair apart with rounded corners. A cell takes its tone's solid colour, and a neutral one, such as a check that did not run, takes the line colour.
 - The legend is a wrapping row of small muted words, each after a round swatch of its cells' colour.
-- The summary reads in the accent, with a chevron the stylesheet draws, which turns to point down while the table is open.
+- The summary takes the inline [disclosure look](../navigation/disclosure.md#the-look): it reads in the accent, after a chevron that points the way the words run and turns down while the table is open.
 - In forced colours each cell and swatch keeps its colour inside an outline.

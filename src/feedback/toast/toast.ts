@@ -1,17 +1,19 @@
 /**
- * toast.ts — short notices in a stack at the window's inline-end corner, in
- * a `popover="manual"` so they sit above the page, kept inside the topmost
- * modal dialog while one is open. A passing toast leaves after its time, which a
- * pointer or focus on the stack pauses; an error, a toast with an action and
- * a working toast stay until dismissed or updated. A press anywhere on a
- * toast but its own buttons dismisses it, and a finger can swipe it away.
- * Each toast is a live region, so it is said as it appears.
+ * toast.ts — short notices stacked at the window's inline-end corner in a
+ * `popover="manual"`, inside the topmost modal dialog while one is open. A
+ * passing toast leaves after its time (paused by a pointer or focus on the
+ * stack); a danger toast, one with an action and a working toast stay until
+ * dismissed or updated. A toast's words are said through `./announce`.
  * @module
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
+import { announce, installAnnouncer, type Politeness } from "../announce/announce.js";
+import { GAP_MS } from "../announce/region.js";
+import { glyph } from "../../foundations/icons/glyph.js";
+import type { IconName } from "../../foundations/icons/icons.js";
 
-export type ToastKind = "info" | "success" | "warning" | "error";
+export type ToastKind = "info" | "success" | "warning" | "danger";
 
 export interface ToastAction {
   readonly label: string;
@@ -25,8 +27,8 @@ export interface ToastOptions {
   readonly title: string;
   readonly body?: string;
   readonly actions?: readonly ToastAction[];
-  /** Stays until dismissed. Default: true for an error or a toast with an
-   *  action, false otherwise. */
+  /** Stays until dismissed. Default: true for a danger toast or one with
+   *  an action, false otherwise. */
   readonly sticky?: boolean;
   /** How long a passing toast stays, in ms. Default 7000. */
   readonly life?: number;
@@ -49,6 +51,8 @@ const MAX = 4;
 const SWIPE_PX = 80;
 
 let stack: HTMLElement | null = null;
+/** The control focus came from as it entered the stack. */
+let before: HTMLElement | SVGElement | null = null;
 
 function node(tag: string, className: string, text?: string): HTMLElement {
   const n = document.createElement(tag);
@@ -80,11 +84,27 @@ function rehome(s: HTMLElement): void {
 
 let following = false;
 
+/** The glyph a toast of each kind leads with. */
+const LEAD: Record<ToastKind, IconName> = {
+  info: "info",
+  success: "circle-check",
+  warning: "triangle-alert",
+  danger: "circle-x",
+};
+
 function theStack(): HTMLElement {
   if (stack?.isConnected !== true) {
-    stack = node("section", "cp-toaster");
-    stack.popover = "manual";
-    stack.setAttribute("aria-label", "Notifications");
+    const s = node("section", "cp-toaster");
+    s.popover = "manual";
+    s.setAttribute("aria-label", "Notifications");
+    before = null;
+    s.addEventListener("focusin", (e) => {
+      const from = e.relatedTarget;
+      if ((from instanceof HTMLElement || from instanceof SVGElement) && !s.contains(from)) {
+        before = from;
+      }
+    });
+    stack = s;
   }
   if (!following) {
     following = true;
@@ -102,13 +122,44 @@ function theStack(): HTMLElement {
   return stack;
 }
 
+/** Moves focus off a leaving toast, so it never falls to the page: to the
+ *  nearest toast still showing (the next, else the one before), else to the
+ *  control focus came from, else to where the stack lives (the modal dialog
+ *  it sits in, else the main region), each tried until one takes focus. */
+function refocus(slot: HTMLElement): void {
+  const showing = [
+    ...(stack?.querySelectorAll(":scope > .cp-toast-slot:not([data-cp-leaving])") ?? []),
+  ];
+  const near =
+    showing.find((s) => slot.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) ??
+    showing.at(-1);
+  const host = stack?.parentElement;
+  const last = host instanceof HTMLDialogElement ? host : document.querySelector("main");
+  for (const to of [near?.querySelector("button"), before]) {
+    to?.focus();
+    if (!slot.contains(document.activeElement)) {
+      return;
+    }
+  }
+  last?.focus();
+  if (last !== null && slot.contains(document.activeElement) && !last.hasAttribute("tabindex")) {
+    last.tabIndex = -1;
+    last.focus();
+  }
+}
+
 /** Leaves in two beats: slides out toward its edge and fades, then its row
- *  closes so the toasts above settle. Reduced motion only fades. */
+ *  closes so the toasts above settle. Reduced motion only fades. A leaving
+ *  toast is inert, so focus and presses pass it by. */
 function leave(slot: HTMLElement): void {
   if (slot.hasAttribute("data-cp-leaving")) {
     return;
   }
   slot.setAttribute("data-cp-leaving", "");
+  if (slot.contains(document.activeElement)) {
+    refocus(slot);
+  }
+  slot.inert = true;
   const out = reducedMotion() ? 120 : 280;
   const toast = slot.firstElementChild?.firstElementChild;
   const finish = (): void => {
@@ -193,8 +244,38 @@ function swipeAway(toast: HTMLElement, dismiss: () => void): void {
   toast.addEventListener("pointercancel", end);
 }
 
+/** Two sentences read with a pause between them. */
+function sentences(a: string, b: string): string {
+  return /[.!?…:]$/u.test(a) ? `${a} ${b}` : `${a}. ${b}`;
+}
+
+/** What a reader hears: the title, then the body. */
+function spoken(o: ToastOptions): string {
+  return o.body === undefined || o.body === "" ? o.title : sentences(o.title, o.body);
+}
+
+const unsaid = new Map<Politeness, { words: string; timer: ReturnType<typeof setTimeout> }>();
+
+/** Says `words`, with any toast's words the announcer has not yet written:
+ *  a second `announce()` within its pause replaces the first. */
+function tell(words: string, politeness: Politeness): void {
+  const before = unsaid.get(politeness);
+  clearTimeout(before?.timer);
+  const all = before === undefined ? words : sentences(before.words, words);
+  announce(all, politeness);
+  unsaid.set(politeness, {
+    words: all,
+    timer: setTimeout(() => unsaid.delete(politeness), GAP_MS),
+  });
+}
+
 /** Shows a toast. Returns its handle. */
 export function toast(options: ToastOptions): ToastHandle {
+  // A live region inserted already holding its words is missed by some
+  // browser and reader pairs, so the words go to the announcer's regions,
+  // which are in the page before they arrive. A toast is heard on a page
+  // that installed no announcer too.
+  installAnnouncer();
   const s = theStack();
   const el = node("div", "cp-toast");
   const lead = node("span", "cp-toast-lead");
@@ -204,6 +285,7 @@ export function toast(options: ToastOptions): ToastHandle {
   close.type = "button";
   close.dataset["variant"] = "quiet";
   close.setAttribute("aria-label", "Dismiss");
+  close.append(glyph("x"));
   el.append(lead, text, close);
   const wrap = node("div", "cp-toast-wrap");
   wrap.append(el);
@@ -219,6 +301,7 @@ export function toast(options: ToastOptions): ToastHandle {
   text.append(title);
   let actions: readonly ToastAction[] = [];
   let row: HTMLElement | null = null;
+  let said = "";
 
   // An update keeps the loader, the body and the buttons whose labels did
   // not change, and leaves unchanged words alone, so a working toast that
@@ -227,10 +310,15 @@ export function toast(options: ToastOptions): ToastHandle {
   const render = (o: ToastOptions): void => {
     const kind = o.kind ?? "info";
     el.dataset["kind"] = kind;
-    el.setAttribute("role", kind === "error" ? "alert" : "status");
     if (lead.classList.contains("cp-loader") !== (o.busy === true)) {
       lead.classList.toggle("cp-loader", o.busy === true);
       lead.replaceChildren(...(o.busy === true ? [document.createElement("span")] : []));
+    }
+    lead.classList.toggle("cp-icon", o.busy !== true);
+    if (o.busy === true) {
+      delete lead.dataset["cpIcon"];
+    } else {
+      lead.dataset["cpIcon"] = LEAD[kind];
     }
     if (title.textContent !== o.title) {
       title.textContent = o.title;
@@ -272,7 +360,7 @@ export function toast(options: ToastOptions): ToastHandle {
     }
     actions = next;
     el.querySelector(".cp-toast-time")?.remove();
-    const sticky = o.sticky ?? (kind === "error" || actions.length > 0);
+    const sticky = o.sticky ?? (kind === "danger" || actions.length > 0);
     if (!sticky && o.busy !== true) {
       // The draining line is the timer: CSS pauses it under a pointer or
       // focus, and its end takes the toast away.
@@ -280,6 +368,17 @@ export function toast(options: ToastOptions): ToastHandle {
       line.style.setProperty("--cp-toast-life", `${String(o.life ?? 7000)}ms`);
       line.addEventListener("animationend", dismiss);
       el.append(line);
+    }
+  };
+
+  // Said once the toast is in the page, and again only when an update
+  // changes its words or its politeness.
+  const say = (o: ToastOptions): void => {
+    const politeness = o.kind === "danger" ? "assertive" : "polite";
+    const next = `${politeness}\n${spoken(o)}`;
+    if (next !== said) {
+      said = next;
+      tell(spoken(o), politeness);
     }
   };
 
@@ -305,5 +404,12 @@ export function toast(options: ToastOptions): ToastHandle {
       leave(passing);
     }
   }
-  return { dismiss, update: render };
+  say(options);
+  return {
+    dismiss,
+    update: (next) => {
+      render(next);
+      say(next);
+    },
+  };
 }

@@ -999,7 +999,7 @@ export function mountUsers<C extends UsersClient>(
         ...(box.checked === u.enabled ? {} : { enabled: box.checked }),
       };
       if (Object.keys(change).length === 0) {
-        d.close();
+        void d.close();
         return;
       }
       d.notices.clear();
@@ -1021,7 +1021,7 @@ export function mountUsers<C extends UsersClient>(
           if (a.kind === "cancelled") {
             return;
           }
-          d.close();
+          await d.close();
           if (settle(a)) {
             notices.show("success", w["users.saved"](u.username));
             await refresh(`user-edit-${String(u.id)}`);
@@ -1086,7 +1086,7 @@ export function mountUsers<C extends UsersClient>(
     if (got === undefined || got.answer.kind === "cancelled") {
       return;
     }
-    d.close();
+    await d.close();
     const a = got.answer;
     if (a.kind !== "done" || !a.result.ok) {
       settle(a);
@@ -1197,7 +1197,7 @@ export function mountUsers<C extends UsersClient>(
               return;
             }
           }
-          d.close();
+          await d.close();
           if (made.kind !== "done" || !made.result.ok) {
             settle(made);
             return;
@@ -1252,7 +1252,7 @@ export function mountUsers<C extends UsersClient>(
           if (got === undefined || got.answer.kind === "cancelled") {
             return;
           }
-          d.close();
+          await d.close();
           const a = got.answer;
           if (a.kind !== "done" || !a.result.ok) {
             settle(a);
