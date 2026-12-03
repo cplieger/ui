@@ -9,7 +9,7 @@
 
 import { shared } from "../../core/lifetime/lifetime.js";
 import { bone, drawnSize, shownLines, stackBones } from "../../feedback/skeleton/bone.js";
-import { rowOf } from "./row.js";
+import { holdFocus, rowOf } from "./row.js";
 
 export interface RowActionsOptions {
   /** Ends the hold this call takes. Default: none, held for the page's life. */
@@ -214,7 +214,12 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
       }
       if (prior.made !== null) {
         const { stack, title } = prior.made;
-        stack.replaceWith(...(title ?? stack).childNodes);
+        const refocus = holdFocus(stack);
+        if (title?.parentNode === stack) {
+          title.replaceWith(...title.childNodes);
+        }
+        stack.replaceWith(...stack.childNodes);
+        refocus();
       }
       marked.delete(target);
     }

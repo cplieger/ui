@@ -1,6 +1,7 @@
 /**
  * row.ts — what the list modules share about a row: which element an item
- * stands for, and where focus lands on a row a module placed.
+ * stands for, where focus lands on a row a module placed, and how focus
+ * survives a move of a row's nodes.
  * @module
  * @internal
  */
@@ -53,4 +54,34 @@ export function focusOn(el: Element, options?: FocusOptions): boolean {
   }
   el.focus(options);
   return give;
+}
+
+/** Records the focus and a field's caret inside `within`, and returns what
+ *  puts them back after its nodes move, since a move drops focus. */
+export function holdFocus(within: Element): () => void {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !within.contains(active)) {
+    return () => undefined;
+  }
+  const field =
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
+      ? active
+      : undefined;
+  const caret =
+    field?.selectionStart == null
+      ? undefined
+      : {
+          start: field.selectionStart,
+          end: field.selectionEnd ?? field.selectionStart,
+          direction: field.selectionDirection ?? "none",
+        };
+  return () => {
+    if (document.activeElement === active || !active.isConnected) {
+      return;
+    }
+    active.focus({ preventScroll: true });
+    if (field !== undefined && caret !== undefined) {
+      field.setSelectionRange(caret.start, caret.end, caret.direction);
+    }
+  };
 }

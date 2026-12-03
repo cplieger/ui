@@ -9,7 +9,7 @@
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { skeletonListRow } from "../list-row/list-row.js";
-import { focusOn, landing } from "../list-row/row.js";
+import { focusOn, holdFocus, landing } from "../list-row/row.js";
 import { scrollerOf, seenOf, viewOf } from "../list-row/scroller.js";
 import { bodySkeleton } from "../table/skeleton-row.js";
 
@@ -156,20 +156,7 @@ function rising(seq: readonly number[]): number[] {
  *  busy and row-count state. */
 function keepState(container: Body): () => void {
   const children = [...container.children];
-  const active = document.activeElement;
-  const inside = active instanceof HTMLElement && container.contains(active) ? active : undefined;
-  const field =
-    inside instanceof HTMLInputElement || inside instanceof HTMLTextAreaElement
-      ? inside
-      : undefined;
-  const caret =
-    field?.selectionStart == null
-      ? undefined
-      : {
-          start: field.selectionStart,
-          end: field.selectionEnd ?? field.selectionStart,
-          direction: field.selectionDirection ?? "none",
-        };
+  const refocus = holdFocus(container);
   const scroller = scrollerOf(container, true);
   const top = scroller.scrollTop;
   const table = container.closest("table");
@@ -192,12 +179,7 @@ function keepState(container: Body): () => void {
         el.setAttribute(name, value);
       }
     }
-    if (inside !== undefined && document.activeElement !== inside) {
-      inside.focus({ preventScroll: true });
-      if (field !== undefined && caret !== undefined) {
-        field.setSelectionRange(caret.start, caret.end, caret.direction);
-      }
-    }
+    refocus();
     if (scroller.scrollTop !== top) {
       scroller.scrollTo({ top, behavior: "instant" });
     }

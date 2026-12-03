@@ -218,6 +218,60 @@ describe("markKept", () => {
     expect([...cell.childNodes]).toEqual([link]);
   });
 
+  it.each(["table", "list"] as const)(
+    "keeps a field the app put in a %s row's made stack, with its value, focus and caret, when null unwraps it",
+    async (kind) => {
+      let row: Element;
+      let host: Element;
+      if (kind === "table") {
+        const tr = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.textContent = "Frieren 2023";
+        tr.append(cell);
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTBody().append(tr);
+        document.body.append(table);
+        row = tr;
+        host = cell;
+      } else {
+        const div = document.createElement("div");
+        div.className = "cp-list-row";
+        div.textContent = "Frieren 2023";
+        const li = document.createElement("li");
+        li.append(div);
+        const ul = document.createElement("ul");
+        ul.className = "cp-list";
+        ul.append(li);
+        document.body.append(ul);
+        row = li;
+        host = div;
+      }
+      const words = [...host.childNodes];
+      markKept(row, { from: today(3, 0), reason: "Partial" });
+      const stack = host.querySelector(":scope > .cp-cell-stack") as HTMLElement;
+      const input = document.createElement("input");
+      input.setAttribute("aria-label", "Note");
+      (stack.firstElementChild as Element).after(input);
+      await userEvent.type(input, "S02 rewatch");
+      input.setSelectionRange(2, 5, "backward");
+      markKept(row, null);
+      expect(input.parentNode).toBe(host);
+      expect([...host.childNodes]).toEqual([...words, input]);
+      for (const [i, node] of words.entries()) {
+        expect(host.childNodes[i]).toBe(node);
+      }
+      expect(host.querySelector(".cp-cell-stack, .cp-kept")).toBeNull();
+      expect(input.value).toBe("S02 rewatch");
+      expect(document.activeElement).toBe(input);
+      expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([
+        2,
+        5,
+        "backward",
+      ]);
+    },
+  );
+
   it("only mutes a table row whose cells are all controls", () => {
     const row = document.createElement("tr");
     row.innerHTML =
