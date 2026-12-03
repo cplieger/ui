@@ -676,6 +676,72 @@ describe("enhanceKeyedList", () => {
     expect([...ul.children]).toEqual([held]);
   });
 
+  it.each(["list", "table"] as const)(
+    "puts a %s's edited child, its focus and its state back when row() throws on a later round of the first draw",
+    async (kind) => {
+      const panel = document.createElement("div");
+      panel.style.blockSize = "400px";
+      panel.style.overflowY = "auto";
+      document.body.append(panel);
+      let container: HTMLUListElement | HTMLTableSectionElement;
+      let held: HTMLElement;
+      const input = document.createElement("input");
+      if (kind === "list") {
+        container = virtualList();
+        held = document.createElement("li");
+        held.append(input);
+        panel.append(container);
+      } else {
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTHead().insertRow().insertCell().textContent = "Copy";
+        container = table.createTBody();
+        const tr = container.insertRow();
+        tr.insertCell().append(input);
+        held = tr;
+        panel.append(table);
+      }
+      container.append(held);
+      input.focus();
+      input.value = "edited";
+      input.setSelectionRange(2, 4);
+      let calls = 0;
+      // The first round draws the 48px estimate's few rows; once they are
+      // measured at about 10px, the next round reaches row 20.
+      const row = (key: string, i: number): HTMLElement => {
+        calls += 1;
+        if (i === 20) {
+          throw new Error("no row");
+        }
+        const el = kind === "list" ? titleItem(key) : copyRow(key);
+        el.style.blockSize = "10px";
+        el.style.overflow = "hidden";
+        for (const cell of el instanceof HTMLTableRowElement ? el.cells : []) {
+          cell.style.cssText = "padding: 0; block-size: 10px; font-size: 8px; line-height: 10px";
+        }
+        return el;
+      };
+      const keys: KeyedListKeys = ["t0", undefined, ...keysOf(198, 2)];
+      expect(() => enhance(container, { keys, overscan: 0, row })).toThrow("no row");
+      expect([...container.children]).toEqual([held]);
+      expect(container.children[0]).toBe(held);
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe("edited");
+      expect([input.selectionStart, input.selectionEnd]).toEqual([2, 4]);
+      expect(container.hasAttribute("aria-busy")).toBe(false);
+      expect(container.closest("table")?.hasAttribute("aria-rowcount") ?? false).toBe(false);
+      const after = calls;
+      // Nothing the failed draw observed or asked for draws again.
+      held.style.blockSize = "30px";
+      await frames();
+      await frames();
+      expect(calls).toBe(after);
+      expect(container.children[0]).toBe(held);
+      expect(container.children).toHaveLength(1);
+      expect(document.activeElement).toBe(input);
+    },
+  );
+
   it("draws its skeletons again once a retained row's patch changes its shape", () => {
     const ul = virtualList();
     const list = enhance(ul, { keys: ["a", undefined], window: false });

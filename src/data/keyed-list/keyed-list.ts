@@ -151,10 +151,64 @@ function rising(seq: readonly number[]): number[] {
   return out.reverse();
 }
 
+/** Records what a first draw changes, and returns what puts it back: the
+ *  container's children, focus and a caret inside them, the scroll and the
+ *  busy and row-count state. */
+function keepState(container: Body): () => void {
+  const children = [...container.children];
+  const active = document.activeElement;
+  const inside = active instanceof HTMLElement && container.contains(active) ? active : undefined;
+  const field =
+    inside instanceof HTMLInputElement || inside instanceof HTMLTextAreaElement
+      ? inside
+      : undefined;
+  const caret =
+    field?.selectionStart == null
+      ? undefined
+      : {
+          start: field.selectionStart,
+          end: field.selectionEnd ?? field.selectionStart,
+          direction: field.selectionDirection ?? "none",
+        };
+  const scroller = scrollerOf(container, true);
+  const top = scroller.scrollTop;
+  const table = container.closest("table");
+  const attrs: [Element, string, string | null][] = [[container, "aria-busy", null]];
+  if (table !== null) {
+    attrs.push([table, "aria-rowcount", null]);
+  }
+  for (const entry of attrs) {
+    entry[2] = entry[0].getAttribute(entry[1]);
+  }
+  return () => {
+    const now = [...container.children];
+    if (now.length !== children.length || now.some((el, i) => el !== children[i])) {
+      container.replaceChildren(...children);
+    }
+    for (const [el, name, value] of attrs) {
+      if (value === null) {
+        el.removeAttribute(name);
+      } else {
+        el.setAttribute(name, value);
+      }
+    }
+    if (inside !== undefined && document.activeElement !== inside) {
+      inside.focus({ preventScroll: true });
+      if (field !== undefined && caret !== undefined) {
+        field.setSelectionRange(caret.start, caret.end, caret.direction);
+      }
+    }
+    if (scroller.scrollTop !== top) {
+      scroller.scrollTo({ top, behavior: "instant" });
+    }
+  };
+}
+
 /**
  * Keeps the rows of `container`, a `ul.cp-list` or `ol.cp-list` of `li`
  * rows or a `.cp-table`'s `tbody`, keyed by `options.keys`. The module owns
- * the container's children but a `.cp-list-foot`, which stays last.
+ * the container's children but a `.cp-list-foot`, which stays last. A first
+ * draw whose `row()` throws puts the container back as it was and rethrows.
  */
 export function enhanceKeyedList(container: Body, options: KeyedListOptions): KeyedList {
   const { row, need, signal, overscan = 5, settle = 500 } = options;
@@ -833,10 +887,17 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     writeCount(fresh);
   };
 
-  // The container's own children go in the first draw's place(), after
-  // every row() has given its row, so a row() that throws leaves them.
   setKeys(options.keys, options.of);
-  draw();
+  const undo = keepState(container);
+  try {
+    draw();
+  } catch (error) {
+    sizes?.disconnect();
+    cancelAnimationFrame(frame);
+    frame = 0;
+    undo();
+    throw error;
+  }
   writeCount(false);
   said = counter?.textContent ?? undefined;
 
