@@ -1670,6 +1670,7 @@ describe("enhanceListDetail", () => {
         [
           "wheel",
           "PageDown",
+          "PageDown three times",
           "Control",
           "Shift",
           "NumLock",
@@ -1714,6 +1715,17 @@ describe("enhanceListDetail", () => {
           await ended;
           break;
         }
+        case "PageDown three times":
+          // Page enough below for three pages, so each press scrolls and
+          // ends; a press sent before the last one's scroll ends could
+          // merge into it, and no scrollend would tell the two apart.
+          s.rows[2]!.parentElement!.style.marginBlockEnd = "400vh";
+          for (let i = 0; i < 3; i += 1) {
+            const ended = scrollEnd();
+            await userEvent.keyboard("{PageDown}");
+            await ended;
+          }
+          break;
         case "Control":
         case "Shift":
         case "NumLock":
@@ -1749,8 +1761,11 @@ describe("enhanceListDetail", () => {
       await task();
       const focused = focuses();
       expect(s.api.key).toBe("row-0");
-      if (input === "wheel" || input === "PageDown") {
+      if (input === "wheel" || input === "PageDown" || input === "PageDown three times") {
         expect(y, "the reader scrolled").toBeGreaterThan(before + 100);
+        if (input === "PageDown three times") {
+          expect(y, "each press scrolled a page").toBeGreaterThan(before + 2 * innerHeight);
+        }
         expect(scrollY, "the page where the reader scrolled it").toBe(y);
         expect(document.activeElement, "focus still on the heading").toBe(s.head());
         repaired(focused);
