@@ -283,6 +283,28 @@ describe("mountSecurity: the profile", () => {
     expect(fake.named("sendSignals")).toHaveLength(2);
   });
 
+  it("keeps a name typed while the save was pending, taking the saved one as the field's default", async () => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      ok(meWith({}, { user: { id: 1, username: "mika", role: "admin", display_name: "Mika" } })),
+    );
+    const release = fake.hold("updateProfile");
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, " Mika ");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(fake.named("updateProfile")).toHaveLength(1);
+    });
+    await userEvent.fill(input, "Mika Laine");
+    release();
+    await vi.waitFor(() => {
+      expect(input.defaultValue).toBe("Mika");
+    });
+    expect(input.value).toBe("Mika Laine");
+  });
+
   it("tells the passkey provider the accepted passkeys when it loads", async () => {
     const { fake, region } = mount();
     await ready(region);

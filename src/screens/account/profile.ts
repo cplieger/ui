@@ -60,8 +60,11 @@ export function drawProfile<C extends SecurityClient>(
       const answer = got.answer;
       if (answer.kind === "done" && answer.result.ok) {
         // The server stores the mapped name, and clears one that maps to empty.
+        // An edit made while the save was pending is newer, so it stays.
         const saved = answer.result.data.user.display_name ?? "";
-        name.input.value = saved;
+        if (name.input.value === value) {
+          name.input.value = saved;
+        }
         name.input.defaultValue = saved;
         if (ctx.has("passkeys") && ctx.webauthn) {
           void ctx.access.sendSignals(client);
