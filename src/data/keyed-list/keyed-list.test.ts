@@ -753,6 +753,203 @@ describe("enhanceKeyedList", () => {
     },
   );
 
+  it.each(["list", "table"] as const)(
+    "puts back a %s's own nodes, a row row() reused without its marks, and a selection in a row it removed when the first draw throws on a later round",
+    (kind) => {
+      const panel = document.createElement("div");
+      panel.style.blockSize = "400px";
+      panel.style.overflowY = "auto";
+      document.body.append(panel);
+      const short = (el: HTMLElement): HTMLElement => {
+        el.style.blockSize = "10px";
+        el.style.overflow = "hidden";
+        for (const cell of el instanceof HTMLTableRowElement ? el.cells : []) {
+          cell.style.cssText = "padding: 0; block-size: 10px; font-size: 8px; line-height: 10px";
+        }
+        return el;
+      };
+      const editable = document.createElement("span");
+      editable.contentEditable = "true";
+      editable.textContent = "edited text";
+      let container: HTMLUListElement | HTMLTableSectionElement;
+      let held: HTMLElement;
+      let edited: HTMLElement;
+      if (kind === "list") {
+        container = virtualList();
+        held = titleItem("t0");
+        edited = document.createElement("li");
+        edited.append(editable);
+        panel.append(container);
+      } else {
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTHead().insertRow().insertCell().textContent = "Copy";
+        container = table.createTBody();
+        held = copyRow("t0");
+        const tr = document.createElement("tr");
+        tr.insertCell().append(editable);
+        edited = tr;
+        panel.append(table);
+      }
+      const sentinel = document.createComment("app");
+      container.append(sentinel, short(held), edited);
+      const text = editable.firstChild as Text;
+      editable.focus();
+      document.getSelection()?.setBaseAndExtent(text, 1, text, 4);
+      // Round one draws the 48px estimate's eight rows, the held one among
+      // them; once they measure 10px, the next round reaches row 12.
+      const row = (key: string, i: number): HTMLElement => {
+        if (i === 12) {
+          throw new Error("no row");
+        }
+        return key === "t0" ? held : short(kind === "list" ? titleItem(key) : copyRow(key));
+      };
+      const keys: KeyedListKeys = ["t0", undefined, ...keysOf(198, 2)];
+      expect(() => enhance(container, { keys, overscan: 0, row })).toThrow("no row");
+      expect(container.childNodes).toHaveLength(3);
+      expect(container.childNodes[0]).toBe(sentinel);
+      expect(container.childNodes[1]).toBe(held);
+      expect(container.childNodes[2]).toBe(edited);
+      for (const name of ["aria-setsize", "aria-posinset", "aria-rowindex"]) {
+        expect(held.hasAttribute(name)).toBe(false);
+      }
+      expect(document.activeElement).toBe(editable);
+      const selection = document.getSelection();
+      expect([selection?.anchorNode, selection?.anchorOffset]).toEqual([text, 1]);
+      expect([selection?.focusNode, selection?.focusOffset]).toEqual([text, 4]);
+    },
+  );
+
+  it.each([true, false])(
+    "leaves the count and every lookup as they were when update() is refused, and takes the same update again, window %s",
+    (window) => {
+      const ul = virtualList();
+      const count = document.createElement("p");
+      document.body.append(count);
+      const twin = titleItem("twin");
+      let share = true;
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        count,
+        row: (key) => (share && key !== "a" ? twin : titleItem(key)),
+      });
+      const a = list.rowOf("a");
+      const link = a?.querySelector("a");
+      link?.focus();
+      expect(() => {
+        list.update(["b", "c"]);
+      }).toThrow('row() gave the row of "b" for "c"');
+      expect(rows(ul)).toHaveLength(1);
+      expect(rows(ul)[0]).toBe(a);
+      expect(list.length).toBe(1);
+      expect(list.rowOf("a")).toBe(a);
+      expect(list.rowOf("b")).toBeUndefined();
+      expect(list.rowOf("c")).toBeUndefined();
+      expect(twin.isConnected).toBe(false);
+      expect(document.activeElement).toBe(link);
+      expect(count.textContent).toBe("1 of 1 titles");
+      share = false;
+      list.update(["b", "c"]);
+      expect(keysIn(ul)).toEqual(["b", "c"]);
+      expect(list.length).toBe(2);
+      expect(list.rowOf("a")).toBeUndefined();
+      expect(list.rowOf("b")?.isConnected).toBe(true);
+      expect(list.rowOf("c")?.isConnected).toBe(true);
+      expect(count.textContent).toBe("2 of 2 titles");
+    },
+  );
+
+  it.each(["update", "reset"] as const)(
+    "puts back the rows, their marks and places, focus, the scroll and every lookup when %s() throws on a later round",
+    async (call) => {
+      const panel = document.createElement("div");
+      panel.style.blockSize = "400px";
+      panel.style.overflowY = "auto";
+      document.body.append(panel);
+      const ul = virtualList();
+      panel.append(ul);
+      const count = document.createElement("p");
+      document.body.append(count);
+      let refuse = true;
+      // A kept row is 30px and a new one 10px: the first round draws the
+      // new rows at the kept ones' estimate, and once they measure short the
+      // next round asks for more, which row() refuses.
+      const row = (key: string): HTMLElement => {
+        if (refuse && key.startsWith("n") && ul.querySelector('[data-key^="n"]') !== null) {
+          throw new Error("no row");
+        }
+        const el = titleItem(key);
+        el.style.blockSize = key.startsWith("n") ? "10px" : "30px";
+        el.style.overflow = "hidden";
+        return el;
+      };
+      const old = keysOf(300);
+      const list = enhance(ul, { keys: old, count, row });
+      panel.scrollTop = 1500;
+      await frames();
+      await frames();
+      const top = rowAt(ul, panel.getBoundingClientRect().top);
+      const at = old.indexOf(top.dataset["key"] ?? "");
+      const link = list.rowOf(old[at + 2] ?? "")?.querySelector("a");
+      link?.focus();
+      await frames();
+      const nodes = [...ul.childNodes];
+      const marks = nodes.map((n) =>
+        n instanceof HTMLElement
+          ? [
+              n.getAttribute("aria-setsize"),
+              n.getAttribute("aria-posinset"),
+              n.style.blockSize,
+              Math.round(n.getBoundingClientRect().top),
+            ]
+          : [],
+      );
+      const looked = new Map(rows(ul).map((el) => [el.dataset["key"] ?? "", el]));
+      const scroll = panel.scrollTop;
+      const fresh = (n: number): string[] => Array.from({ length: n }, (_, i) => `n${String(i)}`);
+      const next =
+        call === "update"
+          ? [...old.slice(0, at + 9), ...fresh(100), ...old.slice(at + 9)]
+          : fresh(300);
+      const same = (): void => {
+        expect(ul.childNodes).toHaveLength(nodes.length);
+        expect([...ul.childNodes].every((n, i) => n === nodes[i])).toBe(true);
+        expect(
+          nodes.map((n) =>
+            n instanceof HTMLElement
+              ? [
+                  n.getAttribute("aria-setsize"),
+                  n.getAttribute("aria-posinset"),
+                  n.style.blockSize,
+                  Math.round(n.getBoundingClientRect().top),
+                ]
+              : [],
+          ),
+        ).toEqual(marks);
+        expect(panel.scrollTop).toBe(scroll);
+        expect(document.activeElement).toBe(link);
+        expect(list.length).toBe(300);
+        for (const [key, el] of looked) {
+          expect(list.rowOf(key)).toBe(el);
+        }
+        expect(list.rowOf("n0")).toBeUndefined();
+        expect(count.textContent).toBe("300 of 300 titles");
+      };
+      expect(() => {
+        list[call](next);
+      }).toThrow("no row");
+      same();
+      await frames();
+      await frames();
+      same();
+      refuse = false;
+      list[call](next);
+      expect(list.length).toBe(next.length);
+      expect(list.rowOf("n0")?.isConnected).toBe(true);
+    },
+  );
+
   it("draws its skeletons again once a retained row's patch changes its shape", () => {
     const ul = virtualList();
     const list = enhance(ul, { keys: ["a", undefined], window: false });

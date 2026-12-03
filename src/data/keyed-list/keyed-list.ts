@@ -152,46 +152,36 @@ function rising(seq: readonly number[]): number[] {
   return out.reverse();
 }
 
-/** Records what a first draw changes, and returns what puts it back: the
- *  container's children, focus and a caret inside them, the scroll and the
- *  busy and row-count state. */
-function keepState(container: Body): () => void {
-  const children = [...container.children];
-  const refocus = holdFocus(container);
-  const scroller = scrollerOf(container, true);
-  const top = scroller.scrollTop;
-  const table = container.closest("table");
-  const attrs: [Element, string, string | null][] = [[container, "aria-busy", null]];
-  if (table !== null) {
-    attrs.push([table, "aria-rowcount", null]);
+/** Puts `nodes` back as `container`'s children, in order, moving the fewest
+ *  and never `hold`, since a re-inserted node loses focus and selection. */
+function putBack(container: Node, nodes: readonly Node[], hold: Node | undefined): void {
+  const order = new Map<Node, number>(nodes.map((n, i) => [n, i]));
+  for (const child of [...container.childNodes]) {
+    if (!order.has(child)) {
+      container.removeChild(child);
+    }
   }
-  for (const entry of attrs) {
-    entry[2] = entry[0].getAttribute(entry[1]);
+  const present = [...container.childNodes].map((n) => order.get(n) ?? -1);
+  const keep = steady(present, hold === undefined ? undefined : order.get(hold));
+  let next: Node | null = null;
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const n = nodes[i];
+    if (n === undefined) {
+      continue;
+    }
+    if (!keep.has(i) || n.parentNode !== container) {
+      container.insertBefore(n, next);
+    }
+    next = n;
   }
-  return () => {
-    const now = [...container.children];
-    if (now.length !== children.length || now.some((el, i) => el !== children[i])) {
-      container.replaceChildren(...children);
-    }
-    for (const [el, name, value] of attrs) {
-      if (value === null) {
-        el.removeAttribute(name);
-      } else {
-        el.setAttribute(name, value);
-      }
-    }
-    refocus();
-    if (scroller.scrollTop !== top) {
-      scroller.scrollTo({ top, behavior: "instant" });
-    }
-  };
 }
 
 /**
  * Keeps the rows of `container`, a `ul.cp-list` or `ol.cp-list` of `li`
  * rows or a `.cp-table`'s `tbody`, keyed by `options.keys`. The module owns
- * the container's children but a `.cp-list-foot`, which stays last. A first
- * draw whose `row()` throws puts the container back as it was and rethrows.
+ * the container's children but a `.cp-list-foot`, which stays last. A draw
+ * whose `row()` throws, the first or an `update()` or `reset()`, puts the
+ * list and every lookup back as they were and rethrows.
  */
 export function enhanceKeyedList(container: Body, options: KeyedListOptions): KeyedList {
   const { row, need, signal, overscan = 5, settle = 500 } = options;
@@ -262,10 +252,30 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   const head = spacer();
   const tail = spacer();
 
+  // The attributes a change wrote, each one's value before it, kept until
+  // the change is drawn whole so a throw can put them back.
+  let journal: Map<Element, Map<string, string | null>> | undefined;
+  const note = (el: Element, name: string): void => {
+    if (journal === undefined) {
+      return;
+    }
+    let names = journal.get(el);
+    if (names === undefined) {
+      names = new Map();
+      journal.set(el, names);
+    }
+    if (!names.has(name)) {
+      names.set(name, el.getAttribute(name));
+    }
+  };
+  // Each handing a change made, the number each element had before it.
+  let handings: Map<Element, number | undefined> | undefined;
+
   const put = (el: Element, name: string, value: string | null): void => {
     if (el.getAttribute(name) === value) {
       return;
     }
+    note(el, name);
     if (value === null) {
       el.removeAttribute(name);
     } else {
@@ -388,6 +398,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       }
       drawn.set(key, el);
       keyOf.set(el, key);
+      if (handings !== undefined && !handings.has(el)) {
+        handings.set(el, owners.get(el));
+      }
       handed += 1;
       owners.set(el, handed);
       sizes?.observe(el);
@@ -644,6 +657,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       // before it stands for the first of its rows' gaps.
       const px = Math.max(0, (tops[to] ?? 0) - (tops[from] ?? 0) - gap);
       if (sized.get(el) !== px) {
+        note(el, "style");
         sized.set(el, px);
         el.style.blockSize = `${String(px)}px`;
       }
@@ -651,6 +665,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         const cell = el.cells[0];
         const span = columns();
         if (cell !== undefined && cell.colSpan !== span) {
+          note(cell, "colspan");
           cell.colSpan = span;
         }
       }
@@ -885,6 +900,104 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
   };
 
+  /** Runs `change`, and when it throws puts the rows, their marks, focus,
+   *  the scroll and every lookup back as they were before rethrowing. */
+  const atomically = (change: () => void): void => {
+    const was = {
+      keys,
+      at,
+      of,
+      drawn: [...drawn],
+      keyOf: [...keyOf],
+      loading: [...loading],
+      slots: [...slots],
+      pool: [...pool],
+      sum,
+      blank,
+      seed,
+      gap,
+      fitted,
+      asked,
+      last,
+      model: model === undefined ? undefined : { ...model },
+      shape,
+      shapedAt,
+      unmeasured,
+      mids: mids.length,
+    };
+    const nodes = [...container.childNodes];
+    const refocus = holdFocus(container);
+    const scroller = scrollerOf(container, true);
+    const top = scroller.scrollTop;
+    const writes = new Map<Element, Map<string, string | null>>();
+    const handing = new Map<Element, number | undefined>();
+    journal = writes;
+    handings = handing;
+    try {
+      change();
+    } catch (error) {
+      const kept = new Set(was.drawn.map(([, el]) => el));
+      for (const el of drawn.values()) {
+        if (!kept.has(el)) {
+          sizes?.unobserve(el);
+        }
+      }
+      const now = new Set(drawn.values());
+      for (const el of kept) {
+        if (!now.has(el)) {
+          sizes?.observe(el);
+        }
+      }
+      const refill = <K, V>(map: Map<K, V>, entries: readonly (readonly [K, V])[]): void => {
+        map.clear();
+        for (const [k, v] of entries) {
+          map.set(k, v);
+        }
+      };
+      ({ keys, at, of, sum, blank, seed, gap, fitted, asked, last } = was);
+      ({ model, shape, shapedAt, unmeasured } = was);
+      refill(drawn, was.drawn);
+      refill(keyOf, was.keyOf);
+      refill(loading, was.loading);
+      refill(slots, was.slots);
+      refill(pool, was.pool);
+      for (const [el, n] of handing) {
+        if (n === undefined) {
+          owners.delete(el);
+        } else {
+          owners.set(el, n);
+        }
+      }
+      for (const el of [head, tail, ...mids]) {
+        sized.delete(el);
+      }
+      mids.length = was.mids;
+      stale = true;
+      let hold: Node | null = document.activeElement;
+      while (hold !== null && hold.parentNode !== container) {
+        hold = hold.parentNode;
+      }
+      putBack(container, nodes, hold ?? undefined);
+      for (const [el, names] of writes) {
+        for (const [name, value] of names) {
+          if (value === null) {
+            el.removeAttribute(name);
+          } else {
+            el.setAttribute(name, value);
+          }
+        }
+      }
+      refocus();
+      if (scroller.scrollTop !== top) {
+        scroller.scrollTo({ top, behavior: "instant" });
+      }
+      throw error;
+    } finally {
+      journal = undefined;
+      handings = undefined;
+    }
+  };
+
   const apply = (next: KeyedListKeys, total: number | undefined, fresh: boolean): void => {
     const before = at;
     const child = focused();
@@ -911,19 +1024,18 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         ? { before, anchor: !fresh, linger: child, refocus, also: target }
         : { before, anchor: !fresh },
     );
-    writeCount(fresh);
   };
 
-  setKeys(options.keys, options.of);
-  const undo = keepState(container);
   try {
-    draw();
+    atomically(() => {
+      setKeys(options.keys, options.of);
+      draw();
+    });
   } catch (error) {
     sizes?.disconnect();
     shaper?.disconnect();
     cancelAnimationFrame(frame);
     frame = 0;
-    undo();
     throw error;
   }
   writeCount(false);
@@ -1006,10 +1118,16 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
 
   return {
     update(next, total) {
-      apply(next, total, false);
+      atomically(() => {
+        apply(next, total, false);
+      });
+      writeCount(false);
     },
     reset(next, total) {
-      apply(next, total, true);
+      atomically(() => {
+        apply(next, total, true);
+      });
+      writeCount(true);
     },
     rowOf(key) {
       return drawn.get(key);
