@@ -123,6 +123,36 @@ describe("anchorTo and showPopoverAt", () => {
     showPopoverAt(pop, 10, 10);
     expect(anchorOf(pop)).toBeNull();
   });
+
+  it("frees a popover opened at a point from its old opener's name and size where position-anchor takes only auto or a name, as Safari 26.4", () => {
+    const { pop, buttons } = menuFor("Open");
+    const opener = buttons[0] as HTMLButtonElement;
+    opener.style.inlineSize = "300px";
+    pop.style.inlineSize = "anchor-size(width)";
+    pop.style.padding = "0";
+    pop.style.border = "0";
+    // Safari 26.4 drops a position-anchor value other than auto or a name.
+    const style = pop.style;
+    const set = style.setProperty.bind(style);
+    Object.defineProperty(style, "setProperty", {
+      configurable: true,
+      value: (property: string, value: string, priority?: string) => {
+        if (property !== "position-anchor" || /^(auto|--[\w-]+)$/.test(value)) {
+          set(property, value, priority);
+        }
+      },
+    });
+    anchorTo(pop, opener);
+    pop.showPopover();
+    expect(pop.getBoundingClientRect().width).toBeCloseTo(300, 0);
+    pop.hidePopover();
+    showPopoverAt(pop, 10, 10);
+    expect(anchorOf(pop)).toBeNull();
+    expect(pop.style.getPropertyValue("position-anchor")).not.toBe(
+      opener.style.getPropertyValue("anchor-name"),
+    );
+    expect(pop.getBoundingClientRect().width).toBeLessThan(300);
+  });
 });
 
 describe("addAnchorName and removeAnchorName", () => {

@@ -17,6 +17,8 @@ export interface AnchorOptions {
 }
 
 const AT = "data-cp-at";
+/** The `position-anchor` of a popover opened at a point; nothing has it. */
+const AT_POINT = "--cp-at-point";
 let seq = 0;
 
 /** The popover `opener` opens: by `popovertarget`, or by `commandfor` with a
@@ -182,7 +184,9 @@ export function anchorOf(popover: HTMLElement): HTMLElement | null {
 export function showPopoverAt(popover: HTMLElement, x: number, y: number): void {
   popover.setAttribute(AT, "");
   anchors.delete(popover);
-  popover.style.setProperty("position-anchor", "none");
+  // Safari 26.4 drops `none` here and keeps the old opener's name, so the
+  // popover is pointed at a name no element declares.
+  popover.style.setProperty("position-anchor", AT_POINT);
   // The popover's own inset and margin would centre it.
   popover.style.inset = "auto";
   popover.style.margin = "0";
