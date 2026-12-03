@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { installRowActions } from "../list-row/list-row.js";
 import { enhanceKeyedList, type KeyedListKeys, type KeyedListOptions } from "./keyed-list.js";
 
 let life = new AbortController();
@@ -126,6 +127,8 @@ const frames = () =>
   new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
   });
+
+const settle = () => new Promise((ok) => setTimeout(ok, 0));
 
 const polite = () => document.querySelector('[aria-live="polite"]')?.textContent;
 
@@ -759,6 +762,35 @@ describe("enhanceKeyedList", () => {
       // Firefox keeps a px length to a float's precision, 0.00002px off.
       expect(row.getBoundingClientRect().height).toBeCloseTo(height ?? 0, 3);
     }
+  });
+
+  it("re-marks a long list's new skeletons once each, never the whole list per row, when its model's shape changes", async () => {
+    const actions = new AbortController();
+    installRowActions({ signal: actions.signal });
+    const ul = virtualList();
+    const list = enhance(ul, { keys: ["a", ...Array<undefined>(2000)], window: false });
+    await settle();
+    // The spy is on before the patch: a list drawn whole may reshape on
+    // the model's resize, before update() runs.
+    const scans = vi.spyOn(Element.prototype, "querySelectorAll");
+    const meta = document.createElement("span");
+    meta.className = "cp-meta";
+    meta.textContent = "TV, 2024";
+    list.rowOf("a")?.querySelector(".cp-cell-stack")?.append(meta);
+    list.update(["a", ...Array<undefined>(2000)]);
+    await frames();
+    await settle();
+    const ofList = scans.mock.contexts.filter((el) => el === ul).length;
+    scans.mockRestore();
+    actions.abort();
+    expect(ul.querySelectorAll(":scope > li > .cp-list-row[data-skeleton]")).toHaveLength(2000);
+    expect(
+      ul.querySelector(":scope > li > .cp-list-row[data-skeleton] > .cp-cell-stack")?.children,
+    ).toHaveLength(2);
+    expect(list.rowOf("a")?.querySelector(".cp-list-row")?.hasAttribute("data-cp-row-action")).toBe(
+      true,
+    );
+    expect(ofList).toBe(0);
   });
 
   it("takes its skeletons' shape from the model's new row once row() draws its key again", async () => {

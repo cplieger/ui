@@ -45,23 +45,47 @@ function mark(row: Element): void {
   only?.setAttribute(STRETCH, "");
 }
 
-const rowsIn = (node: Node): Element[] => {
-  if (!(node instanceof Element)) {
-    return [];
+/** Whether `node` lies under one of `nodes`, itself not counted. */
+const under = (node: Node, nodes: ReadonlySet<Node>): boolean => {
+  for (let up = node.parentNode; up !== null; up = up.parentNode) {
+    if (nodes.has(up)) {
+      return true;
+    }
   }
-  const own = node.closest(ROWS);
-  return [...(own === null ? [] : [own]), ...node.querySelectorAll(ROWS)];
+  return false;
 };
 
 const page = shared((signal) => {
   for (const row of document.querySelectorAll(ROWS)) {
     mark(row);
   }
+  // A removal or an attribute changes only the row round its target, so a
+  // batch reads each target's row once and each added subtree once, never
+  // the rows under a target: a list's thousand insertions stay linear.
   const watch = new MutationObserver((records) => {
-    const rows = new Set<Element>();
+    const targets = new Set<Node>();
+    const added = new Set<Node>();
     for (const r of records) {
-      for (const row of [...rowsIn(r.target), ...[...r.addedNodes].flatMap(rowsIn)]) {
-        rows.add(row);
+      targets.add(r.target);
+      for (const n of r.addedNodes) {
+        added.add(n);
+      }
+    }
+    const rows = new Set<Element>();
+    for (const t of targets) {
+      const own = t instanceof Element ? t.closest(ROWS) : null;
+      if (own !== null) {
+        rows.add(own);
+      }
+    }
+    for (const n of added) {
+      if (n instanceof Element && n.isConnected && !under(n, added)) {
+        if (n.matches(ROWS)) {
+          rows.add(n);
+        }
+        for (const row of n.querySelectorAll(ROWS)) {
+          rows.add(row);
+        }
       }
     }
     for (const row of rows) {
