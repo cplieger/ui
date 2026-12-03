@@ -1,28 +1,27 @@
 import type { ListDetail } from "@cplieger/ui/list-detail";
 
-// Each entry this router owns records whether the entry before it showed the
-// list, beside the app's other `history.state` keys, so Close is one Back to
-// that list or else a push of the list's address: never a jump over several
-// entries.
+// The entries a fragment navigation from the list made, by navigation key,
+// which a replace and a reload keep, so Close is one Back to that list or
+// else a push of the list's address: never a jump over several entries. Kept
+// apart from `history.state`, which is the app's.
 const FROM_LIST = "cp-gallery-from-list";
 
-const fromList = (state: unknown): boolean | undefined => {
-  const v: unknown =
-    typeof state === "object" && state !== null ? Reflect.get(state, FROM_LIST) : undefined;
-  return typeof v === "boolean" ? v : undefined;
+/** The stored keys; none where the page may not use storage, as at an opaque origin. */
+const loadMarks = (): Set<string> => {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(FROM_LIST) ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : []);
+  } catch {
+    return new Set();
+  }
 };
 
-/** Whether the mark can join `state` as one more key: null or a plain object.
- *  A string, a Map or any other value the app set stays as it is. */
-const joins = (state: unknown): state is Record<string, unknown> | null => {
-  if (state === null) {
-    return true;
+const saveMarks = (marks: ReadonlySet<string>): void => {
+  try {
+    sessionStorage.setItem(FROM_LIST, JSON.stringify([...marks]));
+  } catch {
+    // An opaque origin keeps the marks in memory only.
   }
-  if (typeof state !== "object") {
-    return false;
-  }
-  const proto: unknown = Object.getPrototypeOf(state);
-  return proto === Object.prototype || proto === null;
 };
 
 /** Whether following `link` navigates this page: HTML's "get an element's target"
@@ -65,7 +64,7 @@ interface ListRouteOptions {
 interface ListRoute {
   /** The list-detail's `onDismiss`. */
   readonly close: () => void;
-  /** Stamps the entry the page loaded on, rewriting its address to `url` when
+  /** Rewrites the address of the entry the page loaded on to `url` when
    *  given, renders it, and follows Back, Forward, a fragment's change and a
    *  restore. */
   start(detail: ListDetail, url?: string): void;
@@ -76,52 +75,63 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
   const { names, list, sync } = options;
   /** Set from a Close's Back until the page arrives, so a second Close leaves no further. */
   let leaving = false;
-  /** Each stamped entry's mark by its navigation key, which a replace keeps,
-   *  for an entry whose state the app has since set to a value the mark
-   *  cannot join. */
-  const marks = new Map<string, boolean>();
-  /** The mark for the entry a fragment navigation is making, taken from the
-   *  entry it leaves when it starts; null when no such navigation is on. */
+  const marks = loadMarks();
+  /** Whether the entry the fragment navigation under way commits was entered
+   *  from the list; null leaves its mark as it is, as a replace keeps the key. */
   let made: boolean | null = null;
 
-  const mark = (): boolean | undefined =>
-    fromList(history.state) ?? marks.get(navigation.currentEntry?.key ?? "");
+  const mark = (): boolean => marks.has(navigation.currentEntry?.key ?? "");
 
-  const stamp = (from: boolean, url?: string): void => {
-    const state: unknown = history.state;
-    if (joins(state)) {
-      history.replaceState({ ...state, [FROM_LIST]: from }, "", url);
-    } else if (url !== undefined) {
-      history.replaceState(state, "", url);
+  /** Drops the entry's mark once history no longer holds its key; a replaced
+   *  entry is disposed too, its successor keeping the key. */
+  const watch = (entry: NavigationHistoryEntry | null): void => {
+    if (entry === null || !marks.has(entry.key)) {
+      return;
     }
-    const key = navigation.currentEntry?.key;
-    if (key !== undefined) {
-      marks.set(key, from);
-    }
+    entry.addEventListener(
+      "dispose",
+      () => {
+        if (!navigation.entries().some((e) => e.key === entry.key)) {
+          marks.delete(entry.key);
+          saveMarks(marks);
+        }
+      },
+      { once: true },
+    );
   };
 
-  // A fragment navigation fires popstate, which shows the detail, a task
-  // before hashchange
-  // (https://html.spec.whatwg.org/multipage/browsing-the-web.html#update-document-for-history-step-application),
-  // so its entry is stamped at whichever comes first, before sync(). A
-  // traversal and the app's own pushState and replaceState make no mark.
+  // The departing entry is the current one while its navigate event runs
+  // (https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigate-event-firing),
+  // and a fragment navigation commits, firing currententrychange, in the same
+  // task. A traversal and the app's own pushState and replaceState make no mark.
   navigation.addEventListener("navigate", (e) => {
+    made = null;
     if (!e.hashChange || e.navigationType === "traverse") {
-      made = null;
-    } else if (e.navigationType === "push") {
-      made = !names(location.hash);
-    } else {
-      made = mark() ?? false;
+      return;
     }
+    const owned = names(new URL(e.destination.url).hash);
+    if (e.navigationType === "push") {
+      made = owned && !names(location.hash);
+    } else if (!owned) {
+      made = false;
+    }
+  });
+  navigation.addEventListener("currententrychange", () => {
+    const key = navigation.currentEntry?.key;
+    if (made !== null && key !== undefined && made !== marks.has(key)) {
+      if (made) {
+        marks.add(key);
+      } else {
+        marks.delete(key);
+      }
+      saveMarks(marks);
+    }
+    made = null;
+    watch(navigation.currentEntry);
   });
 
   const arrive = (): void => {
     leaving = false;
-    const from = made;
-    made = null;
-    if (from !== null) {
-      stamp(from);
-    }
     sync(false);
   };
 
@@ -130,17 +140,20 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
       if (leaving) {
         return;
       }
-      if (mark() === true) {
+      if (mark()) {
         leaving = true;
         history.back();
         return;
       }
-      history.pushState({ [FROM_LIST]: false }, "", list);
+      history.pushState(null, "", list);
       sync(false);
     },
     start(detail, url) {
-      if (mark() === undefined) {
-        stamp(false, url ?? location.href);
+      if (url !== undefined) {
+        history.replaceState(history.state, "", url);
+      }
+      for (const entry of navigation.entries()) {
+        watch(entry);
       }
       addEventListener("popstate", arrive);
       addEventListener("hashchange", arrive);
@@ -174,7 +187,7 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
         if (to.href !== location.href) {
           if (names(location.hash) && names(to.hash)) {
             e.preventDefault();
-            stamp(mark() ?? false, to.href);
+            history.replaceState(history.state, "", to.href);
             sync(false);
           }
           return;

@@ -2151,7 +2151,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.waitForFunction(() => location.hash === "");
       await own("list");
       await enter(tab, '#msg-list a.cp-list-row[href="#c-marotte"]');
-      await tab.waitForFunction(() => location.hash === "#c-marotte" && history.state !== null);
+      await tab.waitForFunction(() => location.hash === "#c-marotte");
       await own("marotte");
       await tab.locator(".cp-detail [data-detail-close]").click();
       await tab.waitForFunction(() => location.hash === "");
@@ -2328,7 +2328,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
       const marks = () =>
         tab.evaluate(() => ({
           length: history.length,
-          fromList: (history.state as Record<string, unknown> | null)?.["cp-gallery-from-list"],
+          state: history.state as unknown,
           y: Math.round(scrollY),
         }));
       const before = await marks();
@@ -2514,6 +2514,87 @@ describe.each(browsers)("the gallery in %s", (name) => {
             }),
         );
         expect(state).toBe("draft-17");
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("leaves the state of an entry the page index's link makes as the browser made it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const state = await tab.evaluate(async () => {
+          // Registered after the router's, so it reads the state the router left.
+          const arrived = new Promise<unknown>((resolve) => {
+            addEventListener("hashchange", () => resolve(history.state), { once: true });
+          });
+          document.querySelector<HTMLAnchorElement>('.g-index a[href="#tabs"]')?.click();
+          return arrived;
+        });
+        expect(state).toBeNull();
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("keeps the app's self-referential state through a press on another row, and Close is one Back", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        await tab.evaluate(() => {
+          const draft: Record<string, unknown> = { draft: 17 };
+          draft["self"] = draft;
+          history.replaceState(draft, "");
+        });
+        await press(tab, "#md/mushishi");
+        const pressed = await at(tab, `${N}#md/mushishi`);
+        const self = await tab.evaluate(() => {
+          const s = history.state as Record<string, unknown> | null;
+          return s?.["self"] === s && s?.["draft"] === 17;
+        });
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/mushishi`);
+        const length = await tab.evaluate(() => history.length);
+        expect({
+          pressed: pressed.shows,
+          self,
+          closed: [closed.address, closed.shows],
+          length,
+        }).toEqual({ pressed: "Mushishi", self: true, closed: [N, "nothing"], length: before + 1 });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back to the list after a reload of a row whose state the app replaced with a string", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        await tab.evaluate(() => {
+          history.replaceState("draft-17", "");
+        });
+        await tab.reload();
+        await wired(tab);
+        await at(tab, `${N}#md/frieren`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/frieren`);
+        const length = await tab.evaluate(() => history.length);
+        expect({ closed: [closed.address, closed.shows], length }).toEqual({
+          closed: [N, "nothing"],
+          length: before + 1,
+        });
       } finally {
         await tab.close();
       }
