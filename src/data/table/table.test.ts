@@ -1218,6 +1218,53 @@ describe("skeletonRow", () => {
     expect(getComputedStyle(next.cells[2] as Element).display).toBe("none");
   });
 
+  // A stack's lines as the browser draws them: a child its style hides
+  // draws none and joins the text either side, an out-of-flow child draws
+  // none but splits it, and a display: contents child gives its own.
+  const DRAWN_LINES = [
+    [
+      '<span>Fine</span><small style="display:none">a</small><small style="display:none">b</small>',
+      1,
+    ],
+    ['<span>Fine</span><span style="position:absolute">x</span>', 1],
+    ['<span style="display:contents"><span>Fine</span><small>2 of 3</small></span>', 2],
+    ['Fine<small style="display:none">x</small> again', 1],
+    ['Fine<span style="position:absolute">x</span>again', 2],
+  ] as const;
+
+  it.each(DRAWN_LINES)(
+    "draws a bar per line a plain stack draws, at its loaded height: %s",
+    (inner, lines) => {
+      const t = table(
+        "",
+        `<tr><td data-col="select">x</td><td><div class="cp-cell-stack">${inner}</div></td><td data-priority="mid">Fine</td>` +
+          '<td data-col="num" data-priority="low">1</td><td data-col="actions">a</td></tr>',
+      );
+      const loaded = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
+      const height = loaded.getBoundingClientRect().height;
+      const bones = skeletonRow(t, loaded);
+      loaded.replaceWith(bones);
+      expect(bones.cells[1]?.querySelectorAll(".cp-cell-stack > .cp-skeleton")).toHaveLength(lines);
+      expect(bones.getBoundingClientRect().height).toBeCloseTo(height, 1);
+    },
+  );
+
+  it("keeps a title cell's bars untrimmed when a third line its style hides leaves the loaded stack untrimmed", () => {
+    const t = table(
+      "",
+      '<tr><td data-col="select">x</td><td><div class="cp-title-cell"><div class="cp-cell-stack"><a href="#t">Mushishi</a><small>TV, 2005</small>' +
+        '<small style="display:none">26 episodes</small></div></div></td><td data-priority="mid">Fine</td>' +
+        '<td data-col="num" data-priority="low">1</td><td data-col="actions">a</td></tr>',
+    );
+    const loaded = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
+    const height = loaded.getBoundingClientRect().height;
+    const bones = skeletonRow(t, loaded);
+    loaded.replaceWith(bones);
+    const stack = bones.cells[1]?.querySelector(".cp-cell-stack") as HTMLElement;
+    expect([stack.childElementCount, stack.hasAttribute("data-cp-untrimmed")]).toEqual([2, true]);
+    expect(bones.getBoundingClientRect().height).toBeCloseTo(height, 1);
+  });
+
   it("takes the shapes from a given row out of the document", () => {
     const t = table("", "");
     const loaded = table("", ROWS).tBodies[0]?.rows[0] as HTMLTableRowElement;

@@ -744,6 +744,43 @@ describe("skeletonListRow", () => {
     expect(end("<span hidden>2 new</span> 3 of 26 episodes")).toBe(1);
   });
 
+  it.each([
+    [
+      '<span>Mushishi</span><small style="display:none">a</small><small style="display:none">b</small>',
+      1,
+      true,
+    ],
+    ["<span>Mushishi</span><small>TV, 2005</small>", 2, false],
+    ['<span>Mushishi</span><span style="position:absolute">x</span>', 1, true],
+    ['<span style="display:contents"><span>Mushishi</span><small>2 of 3</small></span>', 2, true],
+    ['Mushishi<small style="display:none">x</small> again', 1, true],
+    ['Mushishi<span style="position:absolute">x</span>again', 2, true],
+    [
+      '<span>Mushishi</span><small>TV, 2005</small><small style="display:none">26 episodes</small>',
+      2,
+      true,
+    ],
+  ] as const)(
+    "draws a bar per line the stack and the end draw, at the loaded height: %s",
+    (inner, lines, untrimmed) => {
+      const ul = listOf(
+        "",
+        `<li><div class="cp-list-row"><span class="cp-cell-stack">${inner}</span><span data-part="end">${inner}</span></div></li>`,
+      );
+      const loaded = heights(ul)[0] as number;
+      const li = skeletonListRow(ul);
+      const row = li.firstElementChild as HTMLElement;
+      const stack = row.querySelector(":scope > .cp-cell-stack") as HTMLElement;
+      expect([
+        stack.childElementCount,
+        row.querySelectorAll(':scope > [data-part="end"] > .cp-skeleton').length,
+        stack.hasAttribute("data-cp-untrimmed"),
+      ]).toEqual([lines, lines, untrimmed]);
+      ul.replaceChildren(li);
+      expect(heights(ul)[0]).toBeCloseTo(loaded, 1);
+    },
+  );
+
   // A running job, a row whose long title wraps, and a status row with its
   // remedies: parts under the lines and wrapped words a shape alone misses.
   const JOB =

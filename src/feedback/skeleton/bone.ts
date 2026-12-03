@@ -8,30 +8,66 @@ export function bone(variant?: string): HTMLSpanElement {
   return span;
 }
 
-/** `from`'s shown children, and its runs of bare text between them. */
-function lineCounts(from: Element): { readonly shown: number; readonly bare: number } {
-  let shown = 0;
-  let bare = 0;
-  let inText = false;
-  for (const n of from.childNodes) {
-    if (n instanceof Element) {
-      // A hidden child makes no box, so the text either side of it is one
-      // run, which a grid or flex container wraps as one item.
-      if (!(n instanceof HTMLElement && n.hidden)) {
-        shown += 1;
-        inText = false;
-      }
-    } else if (n.nodeType === Node.TEXT_NODE && n.nodeValue?.trim() !== "" && !inText) {
-      bare += 1;
-      inText = true;
-    }
-  }
-  return { shown, bare };
+interface Lines {
+  /** The children that each draw a line. */
+  shown: number;
+  /** The runs of bare text between them. */
+  bare: number;
+  /** The children the stack's two-line layout counts, those not hidden. */
+  counted: number;
+  inText: boolean;
 }
 
-/** The lines `from` shows, one per child not hidden and one per run of
- *  bare text between them; `fallback` with no `from`. A loading row draws a
- *  bar per line. */
+/** How `el` takes part in its parent's lines: its own line, its children's
+ *  (display: contents), none and no break in the text either side of it
+ *  (no box), or none but a break (out of flow). A model out of the document
+ *  has no style, so there only the hidden attribute is read. */
+function boxOf(el: Element): "line" | "contents" | "none" | "out" {
+  if (!el.isConnected) {
+    return el instanceof HTMLElement && el.hidden ? "none" : "line";
+  }
+  const style = getComputedStyle(el);
+  if (style.display === "none") {
+    return "none";
+  }
+  if (style.display === "contents") {
+    return "contents";
+  }
+  return style.position === "absolute" || style.position === "fixed" ? "out" : "line";
+}
+
+function countLines(from: Element, into: Lines): void {
+  for (const n of from.childNodes) {
+    if (n instanceof Element) {
+      const box = boxOf(n);
+      if (box === "contents") {
+        countLines(n, into);
+      } else if (box !== "none") {
+        // A child with no box leaves the text either side of it one run,
+        // which a grid or flex container wraps as one item; any other
+        // child, out of flow too, ends the run.
+        into.shown += box === "line" ? 1 : 0;
+        into.inText = false;
+      }
+    } else if (n.nodeType === Node.TEXT_NODE && n.nodeValue?.trim() !== "" && !into.inText) {
+      into.bare += 1;
+      into.inText = true;
+    }
+  }
+}
+
+/** The lines `from` draws: one per child that makes an in-flow box, and
+ *  one per run of bare text between them. */
+function lineCounts(from: Element): Lines {
+  const into: Lines = { shown: 0, bare: 0, counted: 0, inText: false };
+  countLines(from, into);
+  into.counted = from.querySelectorAll(":scope > :not([hidden])").length;
+  return into;
+}
+
+/** The lines `from` draws, one per child that makes an in-flow box and one
+ *  per run of bare text between them; `fallback` with no `from`. A loading
+ *  row draws a bar per line. */
 export function shownLines(from: Element | null | undefined, fallback: number): number {
   if (from == null) {
     return fallback;
@@ -116,18 +152,20 @@ export function sizedAt(stand: HTMLElement, holder: Element | null | undefined):
   }
 }
 
-/** Fills `stack` with a bar per line `from` shows. A stack's two-line
- *  layout counts its element children, so a line of bare text leaves the
- *  loaded stack in the plain one: `stack` then takes `data-cp-untrimmed`,
- *  which keeps its bars out of the two-line layout too. */
+/** Fills `stack` with a bar per line `from` draws. A stack's two-line
+ *  layout counts its children not hidden, so a line of bare text, a child
+ *  its style hides or one whose children are its lines leaves the loaded
+ *  stack in the plain one: `stack` then takes `data-cp-untrimmed`, which
+ *  keeps its bars out of the two-line layout too. */
 export function stackBones(
   stack: HTMLElement,
   from: Element | null | undefined,
   fallback: number,
 ): void {
-  const counts = from == null ? { shown: fallback, bare: 0 } : lineCounts(from);
-  stack.append(...Array.from({ length: counts.shown + counts.bare }, () => bone()));
-  if (counts.bare > 0) {
+  const counts = from == null ? null : lineCounts(from);
+  const lines = counts == null ? fallback : counts.shown + counts.bare;
+  stack.append(...Array.from({ length: lines }, () => bone()));
+  if (counts != null && (counts.bare > 0 || counts.counted !== counts.shown)) {
     stack.dataset["cpUntrimmed"] = "";
   }
 }
