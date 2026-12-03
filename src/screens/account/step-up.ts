@@ -55,8 +55,9 @@ export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOption
    *  `https_required` and `temporary_password_https_only` decide whether a
    *  password may be sent here: absent, the step-up offers its password
    *  and sends a fresh sign-in to the sign-in page. Its `oidc_provider`
-   *  names "Use Authelia" (default "Use single sign-on"), and its
-   *  `https_origin` only words the HTTPS warning. */
+   *  names "Use Authelia" (default "Use single sign-on"). Its optional
+   *  `https_origin` decides nothing: it only names the app's HTTPS
+   *  address in the warning about a temporary password. */
   readonly state?: StateResponse;
   /** Where a single sign-on step-up comes back: the app's own path, which
    *  says what to open again there. Default: this page. */
