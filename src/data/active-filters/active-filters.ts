@@ -97,7 +97,7 @@ export function enhanceActiveFilters(
     timer = setTimeout(() => {
       if (text !== said) {
         said = text;
-        announce(text);
+        announce(text, "polite", { from: row });
       }
     }, settle);
   };

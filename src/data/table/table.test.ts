@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
 import { enhanceBatchBar, enhanceRowDetail, enhanceSort, type BatchSelection } from "./table.js";
 
@@ -355,6 +355,27 @@ describe("enhanceBatchBar", () => {
       { count: 1, everything: false },
       { count: 2, everything: false },
     ]);
+  });
+
+  it("says only the last of counts 20ms apart, after another source's words", async () => {
+    installAnnouncer({ signal: life.signal });
+    const b = batch();
+    enhanceBatchBar(b.bar, { boxes: () => b.boxes, all: b.all, signal: life.signal });
+    const region = document.querySelector('[aria-live="polite"]') as HTMLElement;
+    const heard: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (region.textContent !== "") {
+        heard.push(region.textContent);
+      }
+    });
+    watch.observe(region, { childList: true, characterData: true, subtree: true });
+    b.boxes[0]?.click();
+    await new Promise((done) => setTimeout(done, 20));
+    announce("Export finished");
+    b.boxes[1]?.click();
+    await new Promise((done) => setTimeout(done, 250));
+    watch.disconnect();
+    expect(heard).toEqual(["Export finished. 2 selected"]);
   });
 
   it("calls onChange once for a header box press and once for a clear", async () => {

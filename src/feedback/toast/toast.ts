@@ -43,7 +43,8 @@ export interface ToastHandle {
   dismiss(): void;
   /** Gives the toast new words, a new kind or an outcome; a busy toast that
    *  is updated without `busy` starts its time. Buttons with the same labels
-   *  stay in place, so focus on one survives, and run the new `run`. */
+   *  stay in place, so focus on one survives, and run the new `run`. Does
+   *  nothing once the toast is leaving, dismissed or pushed out. */
   update(next: ToastOptions): void;
 }
 
@@ -83,6 +84,34 @@ function rehome(s: HTMLElement): void {
 }
 
 let following = false;
+
+/** The toaster's one hold on the announcer, from its first toast until its
+ *  last has left and its words have been read, so a page that stops its
+ *  own announcer still hears toasts, and its regions go once both stop. */
+let hold: AbortController | null = null;
+let letGo: ReturnType<typeof setTimeout> | undefined;
+
+/** Longer than a delivery's pause plus a second one in a region a modal's
+ *  opening or closing chose instead. */
+const LET_GO_MS = 300;
+
+function keep(): void {
+  clearTimeout(letGo);
+  if (hold === null) {
+    hold = new AbortController();
+    installAnnouncer({ signal: hold.signal });
+  }
+}
+
+function release(): void {
+  clearTimeout(letGo);
+  letGo = setTimeout(() => {
+    if (stack?.querySelector(".cp-toast-slot") == null) {
+      hold?.abort();
+      hold = null;
+    }
+  }, LET_GO_MS);
+}
 
 /** The glyph a toast of each kind leads with. */
 const LEAD: Record<ToastKind, IconName> = {
@@ -175,9 +204,11 @@ function leave(slot: HTMLElement): void {
         if (stack !== null && stack.childElementCount === 0 && stack.matches(":popover-open")) {
           stack.hidePopover();
         }
+        release();
       },
       () => {
         slot.remove();
+        release();
       },
     );
   };
@@ -255,7 +286,7 @@ export function toast(options: ToastOptions): ToastHandle {
   // browser and reader pairs, so the words go to the announcer's regions,
   // which are in the page before they arrive. A toast is heard on a page
   // that installed no announcer too.
-  installAnnouncer();
+  keep();
   const s = theStack();
   const el = node("div", "cp-toast");
   const lead = node("span", "cp-toast-lead");
@@ -317,6 +348,10 @@ export function toast(options: ToastOptions): ToastHandle {
       JSON.stringify(list.map((a) => a.label));
     const next = o.actions ?? [];
     if (row === null || labels(next) !== labels(actions)) {
+      // Focus on a button that goes moves to the one in its place, else to
+      // Dismiss, never to the page.
+      const focused =
+        row === null ? -1 : [...row.children].findIndex((b) => b === document.activeElement);
       row?.remove();
       row = null;
       if (next.length > 0) {
@@ -336,6 +371,9 @@ export function toast(options: ToastOptions): ToastHandle {
         row = node("div", "cp-toast-actions");
         row.append(...buttons);
         text.append(row);
+      }
+      if (focused >= 0) {
+        (row?.children[focused] instanceof HTMLElement ? row.children[focused] : close).focus();
       }
     }
     actions = next;
@@ -358,7 +396,7 @@ export function toast(options: ToastOptions): ToastHandle {
     const next = `${politeness}\n${spoken(o)}`;
     if (next !== said) {
       said = next;
-      announce(spoken(o), politeness);
+      announce(spoken(o), politeness, { from: el });
     }
   };
 
@@ -388,6 +426,9 @@ export function toast(options: ToastOptions): ToastHandle {
   return {
     dismiss,
     update: (next) => {
+      if (slot.hasAttribute("data-cp-leaving") || !slot.isConnected) {
+        return;
+      }
       render(next);
       say(next);
     },

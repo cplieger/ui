@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { installAnnouncer } from "../announce/announce.js";
+import { announce, installAnnouncer } from "../announce/announce.js";
 import { toast } from "./toast.js";
 
 afterEach(() => {
@@ -30,6 +30,23 @@ const heard = async (politeness: "polite" | "assertive", host: Element = documen
   )?.textContent;
 };
 const LIVE = '[aria-live], [role="status"], [role="alert"], [role="log"]';
+/** Each non-empty text the page's polite region takes until `stop()`. */
+const writes = () => {
+  const region = document.querySelector('[data-cp-politeness="polite"]') as HTMLElement;
+  const written: string[] = [];
+  const watch = new MutationObserver(() => {
+    if ((region.textContent ?? "") !== "") {
+      written.push(region.textContent ?? "");
+    }
+  });
+  watch.observe(region, { childList: true, characterData: true, subtree: true });
+  return {
+    written,
+    stop: () => {
+      watch.disconnect();
+    },
+  };
+};
 
 describe("toast", () => {
   it("shows a toast in the stack, in the top layer, the toast itself no live region", () => {
@@ -124,6 +141,78 @@ describe("toast", () => {
       "Checking 103 of 412 entries…",
       "Checking 206 of 412 entries…",
     ]);
+  });
+
+  it("says only a counting toast's last count within the pause, after another source's words", async () => {
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    await wait(250);
+    const seen = writes();
+    const t = toast({ title: "Checking 1 of 5", busy: true });
+    announce("Import finished");
+    for (const n of [2, 3, 4, 5]) {
+      t.update({ title: `Checking ${String(n)} of 5`, busy: true });
+    }
+    await wait(250);
+    seen.stop();
+    life.abort();
+    expect(seen.written).toEqual(["Import finished. Checking 5 of 5"]);
+  });
+
+  it("says nothing for an update to a dismissed or an evicted toast", async () => {
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    await wait(250);
+    const working = toast({ title: "Exporting", busy: true });
+    const passing = toast({ title: "Copied" });
+    for (const n of [1, 2, 3]) {
+      toast({ title: `Pinned ${String(n)}`, sticky: true });
+    }
+    working.dismiss();
+    await wait(250);
+    const seen = writes();
+    working.update({ kind: "success", title: "Export finished" });
+    passing.update({ title: "Copied again" });
+    await wait(250);
+    seen.stop();
+    life.abort();
+    expect(seen.written).toEqual([]);
+    expect(document.body.textContent).not.toContain("Export finished");
+    expect(document.body.textContent).not.toContain("Copied again");
+  });
+
+  it("moves focus from a changed or removed action to its replacement, else to Dismiss", async () => {
+    const t = toast({ title: "Removed 3 rows", actions: [{ label: "Undo", keep: true }] });
+    const el = toasts()[0] as HTMLElement;
+    (el.querySelector(".cp-toast-actions button") as HTMLButtonElement).focus();
+    t.update({ title: "Removed 3 rows", actions: [{ label: "Undo all", keep: true }] });
+    const undoAll = el.querySelector(".cp-toast-actions button");
+    expect(undoAll?.textContent).toBe("Undo all");
+    expect(document.activeElement).toBe(undoAll);
+    t.update({ title: "Rows restored", sticky: true });
+    expect(el.querySelector(".cp-toast-actions")).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector(".cp-toast-close"));
+  });
+
+  it("leaves focus where an action moved it when the action updates its toast", async () => {
+    const elsewhere = document.createElement("button");
+    elsewhere.textContent = "Elsewhere";
+    document.body.append(elsewhere);
+    const t = toast({
+      title: "Removed 3 rows",
+      actions: [
+        {
+          label: "Undo",
+          keep: true,
+          run: () => {
+            elsewhere.focus();
+            t.update({ title: "Rows restored", sticky: true });
+          },
+        },
+      ],
+    });
+    await userEvent.click(toasts()[0]?.querySelector(".cp-toast-actions button") as HTMLElement);
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("is heard on a page whose own announcer has stopped", async () => {

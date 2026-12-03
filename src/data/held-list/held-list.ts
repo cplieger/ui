@@ -199,7 +199,7 @@ export function enhanceHeldList(
       const now = count(rows);
       if (now !== said) {
         said = now;
-        announce(now);
+        announce(now, "polite", { from: list });
       }
     }, settle);
   };
