@@ -8,8 +8,8 @@
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
-import { announce, installAnnouncer, type Politeness } from "../announce/announce.js";
-import { GAP_MS } from "../announce/region.js";
+import { announce, installAnnouncer } from "../announce/announce.js";
+import { sentences } from "../announce/region.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 
@@ -244,29 +244,9 @@ function swipeAway(toast: HTMLElement, dismiss: () => void): void {
   toast.addEventListener("pointercancel", end);
 }
 
-/** Two sentences read with a pause between them. */
-function sentences(a: string, b: string): string {
-  return /[.!?…:]$/u.test(a) ? `${a} ${b}` : `${a}. ${b}`;
-}
-
 /** What a reader hears: the title, then the body. */
 function spoken(o: ToastOptions): string {
   return o.body === undefined || o.body === "" ? o.title : sentences(o.title, o.body);
-}
-
-const unsaid = new Map<Politeness, { words: string; timer: ReturnType<typeof setTimeout> }>();
-
-/** Says `words`, with any toast's words the announcer has not yet written:
- *  a second `announce()` within its pause replaces the first. */
-function tell(words: string, politeness: Politeness): void {
-  const before = unsaid.get(politeness);
-  clearTimeout(before?.timer);
-  const all = before === undefined ? words : sentences(before.words, words);
-  announce(all, politeness);
-  unsaid.set(politeness, {
-    words: all,
-    timer: setTimeout(() => unsaid.delete(politeness), GAP_MS),
-  });
 }
 
 /** Shows a toast. Returns its handle. */
@@ -378,7 +358,7 @@ export function toast(options: ToastOptions): ToastHandle {
     const next = `${politeness}\n${spoken(o)}`;
     if (next !== said) {
       said = next;
-      tell(spoken(o), politeness);
+      announce(spoken(o), politeness);
     }
   };
 

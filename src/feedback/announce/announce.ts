@@ -11,7 +11,7 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
-import { cancelRegion, writeRegion } from "./region.js";
+import { cancelRegion, sentences, writeRegion } from "./region.js";
 
 export type Politeness = "polite" | "assertive";
 
@@ -53,11 +53,14 @@ function topModal(): HTMLDialogElement | null {
   return open.at(-1) ?? null;
 }
 
+/** The region each politeness last wrote to. */
+const lastRegion = new Map<Politeness, HTMLElement>();
+
 /**
  * Says `message` from the topmost modal dialog's regions, else the page's.
- * A message said again is read again; a second message at the same
- * politeness within 100ms replaces the first. With no announcer installed
- * and no dialog open, it does nothing.
+ * A message said again is read again; a different message at the same
+ * politeness within 100ms is read after the first, in one update. With no
+ * announcer installed and no dialog open, it does nothing.
  */
 export function announce(message: string, politeness: Politeness = "polite"): void {
   const host = topModal() ?? (page.active ? document.body : null);
@@ -68,7 +71,18 @@ export function announce(message: string, politeness: Politeness = "polite"): vo
   if (region === null) {
     return;
   }
-  writeRegion(region, message);
+  // A different message waiting in the pause is read first, in one update,
+  // so the pause never drops a message. A modal that opened in the pause
+  // made the last region inert, so its waiting words move here.
+  let words = message;
+  for (const r of new Set([region, lastRegion.get(politeness) ?? region])) {
+    const waiting = cancelRegion(r);
+    if (waiting !== undefined && waiting !== message) {
+      words = sentences(waiting, words);
+    }
+  }
+  lastRegion.set(politeness, region);
+  writeRegion(region, words);
 }
 
 const page = shared((signal) => {

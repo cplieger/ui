@@ -884,6 +884,60 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.close();
   }, 120_000);
 
+  // WCAG 2.4.6: a value that resets on a press says so in its description.
+  it("describes the buttons page's zoom value as resetting to 100%, by keyboard and by pointer", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/buttons.html`);
+    const value = tab.getByRole("group", { name: "Zoom" }).locator(".cp-stepper-value");
+    // The description accname computes from aria-describedby's targets.
+    const described = () =>
+      value.evaluate((b) =>
+        (b.getAttribute("aria-describedby") ?? "")
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? "")
+          .join(" ")
+          .trim(),
+      );
+    await value.focus();
+    await tab.keyboard.press("Shift+Tab");
+    await tab.keyboard.press("Tab");
+    const byKey = {
+      focused: await value.evaluate((b) => b === document.activeElement),
+      description: await described(),
+    };
+    await tab.keyboard.press("Escape");
+    await tab.mouse.move(0, 0);
+    await value.hover();
+    await expect.poll(described, { timeout: 3_000 }).not.toBe("");
+    const byPointer = await described();
+    await tab.close();
+    expect({ ...byKey, byPointer }).toEqual({
+      focused: true,
+      description: "Reset to 100%",
+      byPointer: "Reset to 100%",
+    });
+  }, 60_000);
+
+  // A demo starts on a press, never on view: the Jobs card's endings are
+  // polite messages said over whatever the reader does on another card.
+  it("keeps the data page's jobs still until Run the jobs is pressed", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/data.html`);
+    const jobs = tab.locator("[data-jobs]");
+    const bars = () =>
+      jobs.evaluate((list) => [...list.querySelectorAll("progress")].map((bar) => bar.value));
+    await expect.poll(() => jobs.locator("progress").count(), { timeout: 10_000 }).toBe(2);
+    const before = await bars();
+    // The demo steps every 700ms once it runs.
+    await tab.waitForTimeout(2_000);
+    expect(await bars()).toEqual(before);
+    await tab.getByRole("button", { name: "Run the jobs" }).click();
+    await expect
+      .poll(async () => (await bars())[0] ?? 0, { timeout: 5_000 })
+      .toBeGreaterThan(before[0] ?? 0);
+    await tab.close();
+  }, 60_000);
+
   // WCAG 2.4.6 Headings and Labels: each card mounts its own copy of a
   // screen, so a 320px window gives many cards an "API keys, table" region.
   it("gives every region on the account page its own name in a 320px window", async () => {

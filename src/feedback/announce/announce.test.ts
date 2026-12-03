@@ -105,6 +105,44 @@ describe("announce", () => {
     expect(region(document.body, "polite").textContent).toBe("Copied");
   });
 
+  // WCAG 4.1.3: two status messages from two sources are two messages, so
+  // the pause never drops one for another.
+  it("says a different message that arrives within the pause after the first, in one update", async () => {
+    installAnnouncer({ signal: life.signal });
+    announce("Fixing timing finished");
+    await new Promise((r) => setTimeout(r, 20));
+    announce("Started 100 of 248. 148 remain.");
+    await said();
+    expect(region(document.body, "polite").textContent).toBe(
+      "Fixing timing finished. Started 100 of 248. 148 remain.",
+    );
+  });
+
+  it("says the same message once when it comes twice within the pause, and twice 200ms apart", async () => {
+    installAnnouncer({ signal: life.signal });
+    announce("Copied");
+    announce("Copied");
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("Copied");
+    await new Promise((r) => setTimeout(r, 50));
+    announce("Copied");
+    expect(region(document.body, "polite").textContent).toBe("");
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("Copied");
+  });
+
+  it("says a message still waiting when a modal dialog opens from that dialog, with the next one", async () => {
+    installAnnouncer({ signal: life.signal });
+    announce("3 subtitles found");
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    d.showModal();
+    announce("Timing applied");
+    await said();
+    expect(region(d, "polite").textContent).toBe("3 subtitles found. Timing applied");
+    expect(region(document.body, "polite").textContent).toBe("");
+  });
+
   it("does nothing with no announcer and no open dialog, and removes its regions when its signal aborts", async () => {
     announce("Nobody hears this");
     await said();

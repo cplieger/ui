@@ -374,6 +374,7 @@ describe("what it says", () => {
     status.update(model({ work: [job("a")] }));
     expect(said()).toBe("");
     status.update(model({ conditions: [problem("p")] }));
+    expect(said()).toBe("1 problem: p failed");
     status.update(model({ work: [job("a")] }));
     status.update(model({}));
     expect(said()).toBe("All good");

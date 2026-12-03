@@ -556,7 +556,7 @@ describe("enhanceOutcome", () => {
     expect(cell.querySelectorAll(".cp-state")).toHaveLength(1);
     expect(retry.getAttribute("aria-describedby")).toBe(cell.querySelector(".cp-state")?.id);
     expect(retry.inert).toBe(false);
-    await until(() => said("assertive") === "The file is gone.");
+    await until(() => said("assertive").endsWith("The file is gone."));
   });
 
   it("runs nothing from a control that is no longer on show", async () => {

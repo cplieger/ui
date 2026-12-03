@@ -2999,6 +2999,29 @@ describe("css/system.css", () => {
         expect(summary.getBoundingClientRect().height, summary.textContent).toBeCloseTo(reach, 0);
       }
     });
+
+    it(`keeps a stand-alone row's actions their whole press area over its details' summary under a ${tier} pointer`, () => {
+      theme("light");
+      root.dataset["pointer"] = tier;
+      const el = build(
+        '<ul class="cp-list"><li><div class="cp-list-row"><div class="cp-cell-stack"><h3>OpenSubtitles</h3><small>The API key was refused</small></div>' +
+          '<div class="cp-cluster" data-part="actions"><a class="cp-button" data-size="sm" href="#key">Replace the key</a><button class="cp-button" data-size="sm" type="button">Test again</button></div>' +
+          "<details open><summary>Show details</summary><p>401 Unauthorized</p></details></div></li></ul>",
+      );
+      const summary = el.querySelector("summary") as HTMLElement;
+      summary.scrollIntoView({ block: "center" });
+      for (const action of el.querySelectorAll<HTMLElement>(".cp-button")) {
+        const box = action.getBoundingClientRect();
+        expect(box.height, action.textContent).toBeGreaterThanOrEqual(reach - 0.5);
+        for (let y = box.top + 0.5; y < box.bottom; y += 1) {
+          expect(
+            document.elementFromPoint(box.left + box.width / 2, y)?.closest(".cp-button"),
+            `${action.textContent ?? ""} at ${String(y - box.top)}px`,
+          ).toBe(action);
+        }
+      }
+      expect(summary.getBoundingClientRect().height).toBeCloseTo(reach, 0);
+    });
   }
 
   it("gives a details inside an accordion section's content the inline form", () => {

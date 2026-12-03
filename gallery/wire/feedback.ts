@@ -255,29 +255,40 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-b
   });
 }
 
-// Each job gains a step every 700 ms and finishes at its end; Stop takes
-// 600 ms, and the foot adds the three other running jobs.
+// Once Run the jobs is pressed, each job gains a step every 700 ms and
+// finishes at its end: a job's end is said, so it never starts on view.
+// Stop takes 600 ms, and the foot adds the three other running jobs.
 for (const list of document.querySelectorAll<HTMLElement>("[data-jobs]")) {
   const template = list.querySelector("li:has(> .cp-list-row)")?.cloneNode(true);
   const jobs = enhanceJobs(list, { stop: (_row, signal) => after(600, signal) });
-  setInterval(() => {
-    for (const row of list.querySelectorAll<HTMLElement>(".cp-list-row:not([data-ended])")) {
-      const bar = row.querySelector("progress");
-      if (bar === null || row.querySelector('[aria-busy="true"]') !== null) {
-        continue;
+  const step = (): void => {
+    setInterval(() => {
+      for (const row of list.querySelectorAll<HTMLElement>(".cp-list-row:not([data-ended])")) {
+        const bar = row.querySelector("progress");
+        if (bar === null || row.querySelector('[aria-busy="true"]') !== null) {
+          continue;
+        }
+        jobs.progress(row, bar.value + 1);
+        if (bar.value === bar.max) {
+          const kind = row.querySelector('[data-part="kind"]')?.textContent ?? "A job";
+          jobs.end(row, {
+            words: "Finished",
+            tone: "success",
+            cause: `All ${String(bar.max)} done`,
+            said: `${kind} finished`,
+          });
+        }
       }
-      jobs.progress(row, bar.value + 1);
-      if (bar.value === bar.max) {
-        const kind = row.querySelector('[data-part="kind"]')?.textContent ?? "A job";
-        jobs.end(row, {
-          words: "Finished",
-          tone: "success",
-          cause: `All ${String(bar.max)} done`,
-          said: `${kind} finished`,
-        });
-      }
+    }, 700);
+  };
+  const run = list.parentElement?.querySelector<HTMLButtonElement>("[data-jobs-run]");
+  run?.addEventListener("click", () => {
+    if (run.getAttribute("aria-disabled") === "true") {
+      return;
     }
-  }, 700);
+    run.setAttribute("aria-disabled", "true");
+    step();
+  });
   const more = list.querySelector<HTMLButtonElement>(".cp-list-foot > button");
   if (more === null || !(template instanceof HTMLElement)) {
     continue;
