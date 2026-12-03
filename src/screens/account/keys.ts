@@ -71,6 +71,7 @@ export interface KeyScopes {
 /**
  * The app's line under a new secret, such as where to put it, for a key
  * just created or rotated. A string is a muted line; a node goes as it is.
+ * A note that throws is left out and the secret still shows.
  */
 export type KeyNote = (made: "create" | "rotate", key: KeyView) => string | Node | undefined;
 
@@ -174,7 +175,13 @@ export function drawKeys(
   // the app sets and only a rotation's answer tells.
   let overlap: string | undefined;
   const noted = (made: "create" | "rotate", key: KeyView): { help?: string | Node } => {
-    const help = ctx.keyNote?.(made, key);
+    let help: string | Node | undefined;
+    try {
+      help = ctx.keyNote?.(made, key);
+    } catch {
+      // The secret is already issued and shows only once.
+      return {};
+    }
     return help === undefined ? {} : { help };
   };
 

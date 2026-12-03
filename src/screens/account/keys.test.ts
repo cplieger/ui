@@ -601,6 +601,40 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     await userEvent.click(button(shown, "Done"));
   });
 
+  it("shows a created and a rotated secret without the app's line when that line throws", async () => {
+    const fake = new Fake()
+      .always("keys", ok([BACKUP]))
+      .answer(
+        "rotateKey",
+        ok({ key: "rt_new_secret", details: { ...BACKUP, previous_until: null } }),
+      );
+    const { region } = mount(fake, {
+      parts: [...KEY_PARTS],
+      keyNote: (made, key) => {
+        if (made === "create") {
+          throw new Error("no config path");
+        }
+        return key.previous_until === undefined
+          ? undefined
+          : `The old secret works until ${key.previous_until.slice(0, 10)}.`;
+      },
+    });
+    await userEvent.fill(field(await openCreate(region), "label"), "agent");
+    await userEvent.click(button(await dialogOf("Create an API key"), "Create key"));
+    const created = await dialogOf("New key for agent");
+    expect(created.querySelector("code")?.textContent).not.toBe("");
+    expect(created.querySelector("p.cp-help")).toBeNull();
+    await userEvent.click(button(created, "Done"));
+    await press(await keyRow(region, "backup script"), "Rotate…");
+    await answerQuestion("Rotate backup script?", "Rotate key");
+    const rotated = await dialogOf("New secret for backup script");
+    expect(rotated.querySelector("code")?.textContent).toBe("rt_new_secret");
+    expect(rotated.querySelector("p.cp-help")).toBeNull();
+    expect(fake.named("createKey")).toHaveLength(1);
+    expect(fake.named("rotateKey")).toHaveLength(1);
+    await userEvent.click(button(rotated, "Done"));
+  });
+
   it("draws a key whose previous_until is null as a key never rotated", async () => {
     const fake = new Fake().answer("keys", ok([{ ...BACKUP, previous_until: null }]));
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
