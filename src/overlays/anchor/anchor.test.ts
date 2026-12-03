@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { anchorOf, anchorTo, installAnchors, showPopoverAt } from "./anchor.js";
+import {
+  addAnchorName,
+  anchorOf,
+  anchorTo,
+  installAnchors,
+  removeAnchorName,
+  showPopoverAt,
+} from "./anchor.js";
 
 let life = new AbortController();
 
@@ -115,5 +122,72 @@ describe("anchorTo and showPopoverAt", () => {
     pop.hidePopover();
     showPopoverAt(pop, 10, 10);
     expect(anchorOf(pop)).toBeNull();
+  });
+});
+
+describe("addAnchorName and removeAnchorName", () => {
+  function named(): { el: HTMLElement; done: () => void } {
+    const el = document.createElement("button");
+    el.id = "named";
+    const css = document.createElement("style");
+    css.textContent = "#named { anchor-name: --sheet; }";
+    document.head.append(css);
+    document.body.append(el);
+    return {
+      el,
+      done: () => {
+        css.remove();
+      },
+    };
+  }
+  const declared = (el: HTMLElement): [string, string] => [
+    el.style.getPropertyValue("anchor-name"),
+    el.style.getPropertyPriority("anchor-name"),
+  ];
+
+  it("puts an element's none !important back over its stylesheet's name once its last added name is out", () => {
+    const { el, done } = named();
+    try {
+      el.style.setProperty("anchor-name", "none", "important");
+      addAnchorName(el, "--tip");
+      expect(declared(el)).toEqual(["--tip", "important"]);
+      removeAnchorName(el, "--tip");
+      expect(declared(el)).toEqual(["none", "important"]);
+      expect(getComputedStyle(el).getPropertyValue("anchor-name")).toBe("none");
+    } finally {
+      done();
+    }
+  });
+
+  it("keeps the declaration the element's own code writes while a name is added, and takes out only that name", () => {
+    const { el, done } = named();
+    try {
+      addAnchorName(el, "--tip");
+      expect(declared(el)).toEqual(["--sheet, --tip", ""]);
+      el.style.setProperty("anchor-name", "--app", "important");
+      removeAnchorName(el, "--tip");
+      expect(declared(el)).toEqual(["--app", "important"]);
+      el.style.setProperty("anchor-name", "--app");
+      addAnchorName(el, "--tip");
+      el.style.setProperty("anchor-name", "--app, --tip, --more");
+      removeAnchorName(el, "--tip");
+      expect(declared(el)).toEqual(["--app, --more", ""]);
+    } finally {
+      done();
+    }
+  });
+
+  it("leaves a declaration without the name, and the priority of one with it, when it never added a name", () => {
+    const { el, done } = named();
+    try {
+      el.style.setProperty("anchor-name", "none");
+      removeAnchorName(el, "--tip");
+      expect(declared(el)).toEqual(["none", ""]);
+      el.style.setProperty("anchor-name", "--a, --tip", "important");
+      removeAnchorName(el, "--tip");
+      expect(declared(el)).toEqual(["--a", "important"]);
+    } finally {
+      done();
+    }
   });
 });

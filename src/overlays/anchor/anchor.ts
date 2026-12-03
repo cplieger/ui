@@ -48,20 +48,42 @@ function parse(value: string): string[] {
     .filter((n) => n !== "" && n !== "none");
 }
 
-/** Per element given names here: its own `anchor-name` declaration before
- *  the first, and the names added since. */
-const added = new WeakMap<HTMLElement, { prior: string; own: string[] }>();
+/** What an element given names here declared before the first, verbatim
+ *  with its priority, the names added since, and the declaration last
+ *  written, so an edit by the element's own code since is told apart. */
+interface Held {
+  prior: string;
+  priority: string;
+  own: string[];
+  wrote: string;
+}
+const held = new WeakMap<HTMLElement, Held>();
+
+/** Takes an edit made since `at.wrote` as the element's own declaration,
+ *  less the names added here. */
+function adopt(el: HTMLElement, at: Held): void {
+  const now = el.style.getPropertyValue("anchor-name");
+  const priority = el.style.getPropertyPriority("anchor-name");
+  if (now === at.wrote && priority === at.priority) {
+    return;
+  }
+  const list = parse(now);
+  at.prior = list.some((n) => at.own.includes(n))
+    ? list.filter((n) => !at.own.includes(n)).join(", ")
+    : now;
+  at.priority = priority;
+}
 
 /** Declares the element's names: those of its prior declaration, else those
- *  its stylesheets give it, then the added ones. An inline declaration
- *  overrides the stylesheets' (a list row's first line is one of their
- *  anchors), so their names are read without it and kept. */
-function declare(el: HTMLElement, at: { prior: string; own: string[] }): void {
+ *  its stylesheets give it, then the added ones, at the prior's priority.
+ *  An inline declaration overrides the stylesheets' (a list row's first
+ *  line is one of their anchors), so their names are read without it. */
+function declare(el: HTMLElement, at: Held): void {
   el.style.removeProperty("anchor-name");
   if (at.own.length === 0) {
-    added.delete(el);
+    held.delete(el);
     if (at.prior !== "") {
-      el.style.setProperty("anchor-name", at.prior);
+      el.style.setProperty("anchor-name", at.prior, at.priority);
     }
     return;
   }
@@ -71,17 +93,26 @@ function declare(el: HTMLElement, at: { prior: string; own: string[] }): void {
   el.style.setProperty(
     "anchor-name",
     [...base.filter((n) => !at.own.includes(n)), ...at.own].join(", "),
+    at.priority,
   );
+  at.wrote = el.style.getPropertyValue("anchor-name");
 }
 
 /** Adds `name` to `el`'s `anchor-name` list, beside the names it has, those
  *  its stylesheets give it among them, read as each name is added or
  *  removed. */
 export function addAnchorName(el: HTMLElement, name: string): void {
-  let at = added.get(el);
+  let at = held.get(el);
   if (at === undefined) {
-    at = { prior: el.style.getPropertyValue("anchor-name"), own: [] };
-    added.set(el, at);
+    at = {
+      prior: el.style.getPropertyValue("anchor-name"),
+      priority: el.style.getPropertyPriority("anchor-name"),
+      own: [],
+      wrote: "",
+    };
+    held.set(el, at);
+  } else {
+    adopt(el, at);
   }
   if (!at.own.includes(name)) {
     at.own.push(name);
@@ -90,22 +121,30 @@ export function addAnchorName(el: HTMLElement, name: string): void {
 }
 
 /** Takes `name` out of `el`'s `anchor-name` list, leaving the others; once
- *  the last name added here is out, `el` has its own declaration back. */
+ *  the last name added here is out, `el` has its own declaration back, or
+ *  the one its code wrote since. */
 export function removeAnchorName(el: HTMLElement, name: string): void {
-  const at = added.get(el);
+  const at = held.get(el);
   if (at !== undefined) {
+    adopt(el, at);
     at.own = at.own.filter((n) => n !== name);
-    at.prior = parse(at.prior)
-      .filter((n) => n !== name)
-      .join(", ");
+    // A copied element's own declaration can hold a name added here.
+    if (parse(at.prior).includes(name)) {
+      at.prior = parse(at.prior)
+        .filter((n) => n !== name)
+        .join(", ");
+    }
     declare(el, at);
     return;
   }
-  const list = parse(el.style.getPropertyValue("anchor-name")).filter((n) => n !== name);
-  if (list.length === 0) {
-    el.style.removeProperty("anchor-name");
-  } else {
-    el.style.setProperty("anchor-name", list.join(", "));
+  const list = parse(el.style.getPropertyValue("anchor-name"));
+  if (!list.includes(name)) {
+    return;
+  }
+  const priority = el.style.getPropertyPriority("anchor-name");
+  el.style.removeProperty("anchor-name");
+  if (list.length > 1) {
+    el.style.setProperty("anchor-name", list.filter((n) => n !== name).join(", "), priority);
   }
 }
 
