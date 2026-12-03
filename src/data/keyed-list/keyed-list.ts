@@ -208,6 +208,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   let of: number | undefined;
   const drawn = new Map<string, HTMLElement>();
   const keyOf = new Map<Element, string>();
+  // Each handing of an element to a key, numbered: a press compares it.
+  const owners = new WeakMap<Element, number>();
+  let handed = 0;
   const loading = new Map<number, HTMLElement>();
   const sized = new WeakMap<HTMLElement, number>();
   const mids: HTMLElement[] = [];
@@ -385,6 +388,8 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       }
       drawn.set(key, el);
       keyOf.set(el, key);
+      handed += 1;
+      owners.set(el, handed);
       sizes?.observe(el);
     }
     return el;
@@ -953,6 +958,51 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   whenAborted(signal, () => {
     clearTimeout(timer);
   });
+
+  // A press acts only on the record it began on: a row row() hands to
+  // another key before the release, its controls bound anew, would run the
+  // new record's action at the click the release makes
+  // (https://www.w3.org/TR/uievents/#click). Window capture runs before any
+  // listener of the page's own.
+  let press: { readonly el: Element; readonly owner: number | undefined } | undefined;
+  const rowAt = (t: EventTarget | null): Element | undefined => {
+    let el = t instanceof Element ? t : undefined;
+    while (el !== undefined && el.parentElement !== container) {
+      el = el.parentElement ?? undefined;
+    }
+    return el;
+  };
+  const forget = (): void => {
+    press = undefined;
+  };
+  addEventListener(
+    "pointerdown",
+    (e) => {
+      const el = rowAt(e.target);
+      press = el === undefined ? undefined : { el, owner: owners.get(el) };
+    },
+    until(signal, true),
+  );
+  addEventListener(
+    "click",
+    (e) => {
+      const was = press;
+      press = undefined;
+      if (
+        was !== undefined &&
+        was.el.contains(e.target as Node | null) &&
+        (!keyOf.has(was.el) || owners.get(was.el) !== was.owner)
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    until(signal, true),
+  );
+  // A press that makes no click ends here, so a later keyboard click is
+  // never judged against it.
+  addEventListener("pointercancel", forget, until(signal, true));
+  addEventListener("keydown", forget, until(signal, true));
 
   return {
     update(next, total) {

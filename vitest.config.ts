@@ -21,6 +21,22 @@ const move: BrowserCommand<[at: { x: number; y: number }]> = async (ctx, at) => 
   await ctx.page.mouse.move(box.x + at.x, box.y + at.y);
 };
 
+/** Presses or releases the mouse's main button at `at`, in the test frame's
+ *  coordinates, so the engine makes the click a release on the pressed
+ *  element gives. */
+const press: BrowserCommand<[at: { x: number; y: number }, state: "down" | "up"]> = async (
+  ctx,
+  at,
+  state,
+) => {
+  const box = await (await (await ctx.frame()).frameElement()).boundingBox();
+  if (box === null) {
+    throw new Error("press: the test frame has no box");
+  }
+  await ctx.page.mouse.move(box.x + at.x, box.y + at.y);
+  await (state === "down" ? ctx.page.mouse.down() : ctx.page.mouse.up());
+};
+
 function chromium() {
   return {
     enabled: true,
@@ -35,7 +51,7 @@ function chromium() {
     instances: [{ browser: "chromium" as const }],
     viewport: { width: 1280, height: 720 },
     screenshotFailures: false,
-    commands: { move },
+    commands: { move, press },
   };
 }
 

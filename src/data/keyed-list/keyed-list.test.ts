@@ -1,8 +1,16 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { server } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installRowActions } from "../list-row/list-row.js";
 import { enhanceKeyedList, type KeyedListKeys, type KeyedListOptions } from "./keyed-list.js";
+
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    /** vitest.config.ts owns it. */
+    press: (at: { x: number; y: number }, state: "down" | "up") => Promise<void>;
+  }
+}
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -1178,6 +1186,41 @@ describe("enhanceKeyedList", () => {
       expect(li.parentElement).toBe(ul);
       expect([...ul.children].filter((el) => el === li)).toHaveLength(1);
       expect(document.activeElement).toBe(input);
+    },
+  );
+
+  it.each([true, false])(
+    "runs a press's action for the record it began on, not the one row() hands its row to before the release, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Delete";
+      li.append(button);
+      let bound = "";
+      const deleted: string[] = [];
+      button.addEventListener("click", () => {
+        deleted.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      const box = button.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down");
+      list.update(["b"]);
+      expect(list.rowOf("b")).toBe(button.parentElement);
+      await server.commands.press(at, "up");
+      expect(deleted).toEqual([]);
+      await server.commands.press(at, "down");
+      await server.commands.press(at, "up");
+      expect(deleted).toEqual(["b"]);
     },
   );
 
