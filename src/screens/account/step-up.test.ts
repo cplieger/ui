@@ -671,6 +671,74 @@ describe("stepUp: cancelling", () => {
     expect(document.querySelector("dialog")).toBeNull();
   });
 
+  it("sends no step-up and runs the action no more when the host closes the dialog before its runner starts the write", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const { fake, sent, answer } = start(new Fake(), [recent], {
+      run: async (_name, work) => {
+        await started;
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    d.close();
+    release(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs the action no more when the host closes the dialog while the step-up is in flight", async () => {
+    const fake = new Fake();
+    const release = fake.hold("stepUpPassword");
+    const { sent, answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("stepUpPassword")).toHaveLength(1);
+    });
+    d.close();
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(1);
+  });
+
+  it("takes no press once Cancel closed the dialog, before its close event", async () => {
+    const { fake, sent, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    button(d, "Cancel").click();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("takes no press while Cancel's exit plays", async () => {
+    vi.unstubAllGlobals();
+    const { fake, sent, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    button(d, "Cancel").click();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("takes no press once the host's native close() closed the dialog, before its close event", async () => {
+    const { fake, sent, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    d.close();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
   it("opens nothing and answers cancelled when the host ended it while the action ran", async () => {
     const { fake, answer } = start();
     life.abort();
@@ -861,6 +929,53 @@ describe("stepUp: a plain session signs in again", () => {
     life.abort();
     release();
     expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(1);
+  });
+
+  it("signs in no more and runs the action no more when the host closes the dialog before its runner starts the sign-in", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { sent, answer } = start(fake, [again], {
+      run: async (_name, work) => {
+        await started;
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    d.close();
+    release(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs the action no more when the host closes the dialog while the sign-in is in flight", async () => {
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const release = fake.hold("loginPassword");
+    const { sent, answer } = start(fake, [again]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    await vi.waitFor(() => {
+      expect(fake.named("loginPassword")).toHaveLength(1);
+    });
+    d.close();
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(1);
+  });
+
+  it("takes no sign-in once Cancel closed the dialog, before its close event", async () => {
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { sent, answer } = start(fake, [again]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    button(d, "Cancel").click();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("loginPassword")).toHaveLength(0);
     expect(sent()).toBe(1);
   });
 

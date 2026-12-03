@@ -116,6 +116,9 @@ interface Dialog {
   say(said: Said): void;
   hold(seconds: number): void;
   close(): void;
+  /** Whether a close the flow did not ask for was accepted, as soon as it
+   *  is: a native `close()` clears `open` before its close event. */
+  dismissed(): boolean;
 }
 
 /**
@@ -167,8 +170,11 @@ export async function stepUp<T, C extends StepUpClient>(
 
   // The host's abort closes the dialog even mid-press, with a runner,
   // request or passkey still pending: whatever that answers, no write,
-  // retry or navigation starts after it.
+  // retry or navigation starts after it. So does a close of the dialog.
   const blocked = (): boolean => {
+    if (ui?.dismissed() === true) {
+      latch.abort();
+    }
     if (!latch.signal.aborted) {
       return false;
     }
@@ -493,6 +499,8 @@ export async function stepUp<T, C extends StepUpClient>(
     let hold: Hold | undefined;
     let closing = false;
     const busy = (): boolean => endPress !== undefined;
+    const dismissed = (): boolean =>
+      !closing && (!f.dialog.open || f.dialog.hasAttribute("data-cp-leaving"));
 
     const deliver = (choice: StepUpChoice): void => {
       if (waiter === undefined) {
@@ -506,7 +514,7 @@ export async function stepUp<T, C extends StepUpClient>(
     /** Starts `choice`'s press; false while another press or a hold
      *  turns it away. */
     const press = (confirm: Confirm, choice: StepUpChoice): boolean => {
-      if (busy() || hold?.active() === true) {
+      if (busy() || hold?.active() === true || dismissed()) {
         return false;
       }
       f.notices.clear();
@@ -539,6 +547,7 @@ export async function stepUp<T, C extends StepUpClient>(
           opener.focus();
         }
         if (!closing) {
+          latch.abort();
           deliver("cancel");
         }
       });
@@ -554,6 +563,7 @@ export async function stepUp<T, C extends StepUpClient>(
     }
     return {
       press,
+      dismissed,
       next: (): Promise<StepUpChoice> =>
         new Promise<StepUpChoice>((resolve) => {
           const first = queued.shift();
