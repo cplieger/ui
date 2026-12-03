@@ -40,6 +40,20 @@ function stretchOf(e: Event): Element | null {
   return t instanceof Element ? t.closest(STRETCH) : null;
 }
 
+/** Whether the point `e` is at hits `el`, its hit area included, through
+ *  each open shadow root on the way. */
+function lifts(el: HTMLElement, e: PointerEvent): boolean {
+  let hit = document.elementFromPoint(e.clientX, e.clientY);
+  while (hit?.shadowRoot != null) {
+    const inner = hit.shadowRoot.elementFromPoint(e.clientX, e.clientY);
+    if (inner === null || inner === hit) {
+      break;
+    }
+    hit = inner;
+  }
+  return hit !== null && el.contains(hit);
+}
+
 /** The tipped element a mouse in `stretch` points at: a part of its row
  *  under the action's box, found by place, else the action's own tip. */
 function pointed(stretch: Element, e: PointerEvent): HTMLElement | null {
@@ -418,29 +432,78 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     on,
   );
+  // A finger's or pen's tap acts as it lifts on the control it pressed, as
+  // a click does. A press a scroll takes (pointercancel), one another
+  // element captures, one lifted off the control and a second finger leave
+  // the tip as it was.
+  let press: {
+    readonly id: number;
+    readonly from: EventTarget | undefined;
+    readonly el: HTMLElement | null;
+  } | null = null;
   document.addEventListener(
     "pointerdown",
     (e) => {
       gone();
+      press = null;
       const t = at(e);
       if (t instanceof Node && tip.contains(t)) {
         return;
       }
-      const el = target(e);
       if (e.pointerType === "mouse") {
         if (opened !== "keys" || shownFor === null) {
           hide();
         }
         return;
       }
-      if (el?.matches('[data-cp-tip-toggle], [aria-disabled="true"]') === true) {
-        if (el === shownFor) {
+      if (e.isPrimary) {
+        const el = target(e);
+        press = {
+          id: e.pointerId,
+          from: t,
+          el: el?.matches('[data-cp-tip-toggle], [aria-disabled="true"]') === true ? el : null,
+        };
+      }
+    },
+    on,
+  );
+  document.addEventListener(
+    "pointerup",
+    (e) => {
+      gone();
+      const p = press;
+      if (p?.id !== e.pointerId) {
+        return;
+      }
+      press = null;
+      if (p.el === null) {
+        hide();
+      } else if (lifts(p.el, e)) {
+        if (p.el === shownFor) {
           hide();
         } else {
-          show(el, "tap");
+          show(p.el, "tap");
         }
-      } else {
-        hide();
+      }
+    },
+    on,
+  );
+  document.addEventListener(
+    "pointercancel",
+    (e) => {
+      if (press?.id === e.pointerId) {
+        press = null;
+      }
+    },
+    on,
+  );
+  // A finger's press holds an implicit capture on the element it landed
+  // on, so a capture by any other element is another part taking it.
+  document.addEventListener(
+    "gotpointercapture",
+    (e) => {
+      if (press?.id === e.pointerId && at(e) !== press.from) {
+        press = null;
       }
     },
     on,

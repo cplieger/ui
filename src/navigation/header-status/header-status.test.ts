@@ -1598,13 +1598,22 @@ describe("the starts", () => {
       installTooltips({ signal: life.signal, delay: 10 });
     });
 
-    const tap = (el: HTMLElement) =>
-      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
-    /** Opens `panel` and waits out its fade-in from opacity 0, during
-     *  which its controls show no tip. WebKit can list no transition yet
-     *  right after showPopover, so the wait reads the opacity itself. */
+    /** A finger's whole tap at `el`'s centre: a tip toggles as it lifts. */
+    const tap = (el: HTMLElement) => {
+      const b = el.getBoundingClientRect();
+      const at = { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 };
+      for (const type of ["pointerdown", "pointerup"]) {
+        el.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerType: "touch", isPrimary: true, ...at }),
+        );
+      }
+    };
+    /** Opens `panel` from its header button, which anchors it in view as
+     *  a tap on the button does, and waits out its fade-in from opacity 0,
+     *  during which its controls show no tip. WebKit can list no transition
+     *  yet right after showPopover, so the wait reads the opacity itself. */
     const open = async (panel: HTMLElement) => {
-      panel.showPopover();
+      panel.showPopover({ source: document.querySelector(".cp-header-status") as HTMLElement });
       await expect.poll(() => getComputedStyle(panel).opacity).toBe("1");
     };
 

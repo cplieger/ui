@@ -153,10 +153,21 @@ describe("enhanceShareBar", () => {
     const { box } = share();
     enhanceShareBar(box, { signal: life.signal });
     const withheld = chips(box)[2] as HTMLElement;
+    // A finger's whole tap at the chip's centre: a tip toggles as it lifts.
     const tap = () => {
-      withheld.dispatchEvent(
-        new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
-      );
+      const b = withheld.getBoundingClientRect();
+      const at = { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 };
+      for (const type of ["pointerdown", "pointerup"]) {
+        withheld.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            composed: true,
+            pointerType: "touch",
+            isPrimary: true,
+            ...at,
+          }),
+        );
+      }
     };
     const tip = () => document.querySelector(".cp-tooltip") as HTMLElement;
     tap();

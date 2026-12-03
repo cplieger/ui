@@ -1193,13 +1193,22 @@ describe("installRowActions", () => {
       const box = part.getBoundingClientRect();
       return { x: box.left - row.left + box.width / 2, y: box.top - row.top + box.height / 2 };
     };
+    /** A finger's whole tap at `at` in `r`, on what the point hits. */
     const tapAt = (r: Element, at: { x: number; y: number }) => {
       const row = r.getBoundingClientRect();
-      document
-        .elementFromPoint(row.left + at.x, row.top + at.y)
-        ?.dispatchEvent(
-          new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
+      const point = { clientX: row.left + at.x, clientY: row.top + at.y };
+      const hit = document.elementFromPoint(point.clientX, point.clientY);
+      for (const type of ["pointerdown", "pointerup"]) {
+        hit?.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            composed: true,
+            pointerType: "touch",
+            isPrimary: true,
+            ...point,
+          }),
         );
+      }
     };
     beforeEach(() => {
       const tips = new AbortController();
@@ -1236,6 +1245,109 @@ describe("installRowActions", () => {
       expect(tipSays()).toBe("Step 2 of 4: grabbing");
       tapAt(r, at);
       expect(tipSays()).toBeNull();
+    });
+
+    /** A primary finger's `type` event at `at` in `r`, sent to `on`, as the
+     *  press's implicit capture sends it, else to what the point hits. */
+    const fingerAt = (type: string, r: Element, at: { x: number; y: number }, on?: Element) => {
+      const row = r.getBoundingClientRect();
+      const point = { clientX: row.left + at.x, clientY: row.top + at.y };
+      (on ?? document.elementFromPoint(point.clientX, point.clientY))?.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          composed: true,
+          pointerType: "touch",
+          isPrimary: true,
+          ...point,
+        }),
+      );
+    };
+    const tipped = () =>
+      row(
+        '<a href="#frieren">Frieren</a>',
+        '<span tabindex="0" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</span>',
+      );
+
+    it("leaves a part's tip as it was, and follows no action, when a scroll takes a finger's press on it", async () => {
+      const r = tipped();
+      await settle();
+      const link = r.querySelector("a") as HTMLAnchorElement;
+      const part = r.querySelector("span[tabindex]") as HTMLElement;
+      const at = centreIn(r, part);
+      const heard = clicks(link);
+      fingerAt("pointerdown", r, at);
+      fingerAt("pointercancel", r, at, part);
+      fingerAt("pointerup", r, at, part);
+      expect(tipSays()).toBeNull();
+      tapAt(r, at);
+      expect(tipSays()).toBe("Step 2 of 4: grabbing");
+      fingerAt("pointerdown", r, at);
+      fingerAt("pointercancel", r, at, part);
+      fingerAt("pointerup", r, at, part);
+      expect(tipSays()).toBe("Step 2 of 4: grabbing");
+      expect(heard).toEqual([]);
+    });
+
+    it("follows neither row's action, nor shows a part's tip, when a row lands above the row a press holds", async () => {
+      const r = tipped();
+      await settle();
+      const ul = r.closest("ul") as HTMLElement;
+      const link = r.querySelector("a") as HTMLAnchorElement;
+      const part = r.querySelector("span[tabindex]") as HTMLElement;
+      const at = centreIn(r, part);
+      const heard = clicks(link);
+      const landed = () => {
+        const li = document.createElement("li");
+        li.innerHTML = r.outerHTML.replace("#frieren", "#dandadan");
+        ul.prepend(li);
+        return li.querySelector("a") as HTMLAnchorElement;
+      };
+      // A finger on the part: the lift lands on the new row's part.
+      fingerAt("pointerdown", r, at);
+      landed();
+      await settle();
+      fingerAt("pointerup", r, { x: at.x, y: at.y - r.getBoundingClientRect().height }, part);
+      expect(tipSays()).toBeNull();
+      // A mouse on the row's far end: the release lands on the new row's.
+      const end = { x: r.getBoundingClientRect().width - 4, y: at.y };
+      await userEvent.pointer({ target: r, coords: end, keys: "[MouseLeft>]" });
+      const other = clicks(landed());
+      await settle();
+      const top = ul.querySelector(".cp-list-row") as HTMLElement;
+      await userEvent.pointer({ target: top, coords: end, keys: "[/MouseLeft]" });
+      expect(heard).toEqual([]);
+      expect(other).toEqual([]);
+    });
+
+    it("follows no action when a mouse pressed on a row lifts off it", async () => {
+      const r = tipped();
+      await settle();
+      const link = r.querySelector("a") as HTMLAnchorElement;
+      const heard = clicks(link);
+      const off = document.createElement("div");
+      off.style.blockSize = "2rem";
+      document.body.append(off);
+      const end = { x: r.getBoundingClientRect().width - 4, y: 8 };
+      await userEvent.pointer({ target: r, coords: end, keys: "[MouseLeft>]" });
+      await userEvent.pointer({ target: off, keys: "[/MouseLeft]" });
+      expect(heard).toEqual([]);
+      await userEvent.pointer({ target: r, coords: end, keys: "[MouseLeft>]" });
+      await userEvent.pointer({ target: r, coords: end, keys: "[/MouseLeft]" });
+      expect(heard).toEqual([link]);
+    });
+
+    it("takes Enter on the row's link as its action, and on a tipped part as none", async () => {
+      const r = tipped();
+      await settle();
+      const link = r.querySelector("a") as HTMLAnchorElement;
+      const part = r.querySelector("span[tabindex]") as HTMLElement;
+      const heard = clicks(link);
+      part.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(heard).toEqual([]);
+      link.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(heard).toEqual([link]);
     });
 
     it("shows a plain tipped part's tip to a mouse resting on it, while a press on it follows the action", async () => {

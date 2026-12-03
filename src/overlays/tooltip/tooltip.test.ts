@@ -36,6 +36,27 @@ function control(tip: string, label?: string): HTMLButtonElement {
 const tip = () => document.querySelector(".cp-tooltip") as HTMLElement;
 const showing = () => tip().matches(":popover-open");
 
+/** `el`'s centre, as the point a pointer event carries. */
+function centre(el: Element): { clientX: number; clientY: number } {
+  const b = el.getBoundingClientRect();
+  return { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 };
+}
+
+/** A finger's pointer event of `type` on `el`, at `el`'s centre unless
+ *  `at` says where; the first finger down is the primary one, id 2. */
+function finger(el: Element, type: string, at = centre(el), { id = 2, primary = true } = {}): void {
+  el.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      composed: true,
+      pointerType: "touch",
+      pointerId: id,
+      isPrimary: primary,
+      ...at,
+    }),
+  );
+}
+
 describe("installTooltips", () => {
   it("waits the whole delay from the mouse's arrival before showing", () => {
     // The delay is the tooltip's own timer, so a faked clock measures it
@@ -170,9 +191,8 @@ describe("installTooltips", () => {
     const b = control("What this means", "Help");
     b.dataset["cpTipToggle"] = "";
     const tap = () => {
-      b.dispatchEvent(
-        new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
-      );
+      finger(b, "pointerdown");
+      finger(b, "pointerup");
     };
     tap();
     expect(showing()).toBe(true);
@@ -188,9 +208,8 @@ describe("installTooltips", () => {
     const b = control("Refreshed 10 seconds ago", "Refresh now");
     b.setAttribute("aria-disabled", "true");
     const tap = () => {
-      b.dispatchEvent(
-        new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
-      );
+      finger(b, "pointerdown");
+      finger(b, "pointerup");
     };
     tap();
     expect(showing()).toBe(true);
@@ -212,9 +231,7 @@ describe("installTooltips", () => {
     // A finger's whole tap: it leaves its target after it lifts.
     const tap = (el: Element) => {
       for (const type of ["pointerover", "pointerdown", "pointerup", "pointerout"]) {
-        el.dispatchEvent(
-          new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
-        );
+        finger(el, type);
       }
     };
     tap(b);
@@ -245,9 +262,7 @@ describe("installTooltips", () => {
     document.body.append(b, elsewhere);
     const tap = (el: Element) => {
       for (const type of ["pointerover", "pointerdown", "pointerup", "pointerout"]) {
-        el.dispatchEvent(
-          new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
-        );
+        finger(el, type);
       }
     };
     // A tap focuses the toggle without :focus-visible.
@@ -265,6 +280,79 @@ describe("installTooltips", () => {
     expect(showing()).toBe(true);
     tap(elsewhere);
     expect(showing()).toBe(false);
+  });
+
+  it("leaves the tip as it was when a scroll takes the finger's press", () => {
+    installTooltips({ signal: life.signal });
+    const b = control("What this means", "Help");
+    b.dataset["cpTipToggle"] = "";
+    finger(b, "pointerdown");
+    finger(b, "pointercancel");
+    finger(b, "pointerup");
+    expect(showing()).toBe(false);
+    finger(b, "pointerdown");
+    finger(b, "pointerup");
+    expect(showing()).toBe(true);
+    finger(b, "pointerdown");
+    finger(b, "pointercancel");
+    finger(b, "pointerup");
+    expect(showing()).toBe(true);
+  });
+
+  it("leaves the tip as it was when the finger lifts off the control it pressed", () => {
+    installTooltips({ signal: life.signal });
+    const b = control("What this means", "Help");
+    b.dataset["cpTipToggle"] = "";
+    const elsewhere = document.createElement("p");
+    elsewhere.textContent = "Seeders";
+    document.body.append(elsewhere);
+    // The press's implicit capture sends the lift to the control.
+    finger(b, "pointerdown");
+    finger(b, "pointerup", centre(elsewhere));
+    expect(showing()).toBe(false);
+    finger(b, "pointerdown");
+    finger(b, "pointerup");
+    expect(showing()).toBe(true);
+    finger(b, "pointerdown");
+    finger(b, "pointerup", centre(elsewhere));
+    expect(showing()).toBe(true);
+  });
+
+  it("leaves the tip as it was when another element captures the finger's press", () => {
+    installTooltips({ signal: life.signal });
+    const b = control("What this means", "Help");
+    b.dataset["cpTipToggle"] = "";
+    const slider = document.createElement("div");
+    b.parentElement?.append(slider);
+    finger(b, "pointerdown");
+    finger(slider, "gotpointercapture");
+    finger(slider, "pointerup", centre(b));
+    expect(showing()).toBe(false);
+    finger(b, "pointerdown");
+    finger(b, "gotpointercapture");
+    finger(b, "pointerup");
+    expect(showing()).toBe(true);
+  });
+
+  it("leaves the tip as it was when a second finger lands during the press", () => {
+    installTooltips({ signal: life.signal });
+    const b = control("What this means", "Help");
+    b.dataset["cpTipToggle"] = "";
+    const second = { id: 3, primary: false };
+    finger(b, "pointerdown");
+    finger(b, "pointerdown", centre(b), second);
+    finger(b, "pointerup", centre(b), second);
+    finger(b, "pointerup");
+    expect(showing()).toBe(false);
+    finger(b, "pointerdown");
+    finger(b, "pointerup");
+    expect(showing()).toBe(true);
+    // A pinch that starts on the control leaves its open tip open.
+    finger(b, "pointerdown");
+    finger(document.body, "pointerdown", { clientX: 1, clientY: 1 }, second);
+    finger(document.body, "pointerup", { clientX: 1, clientY: 1 }, second);
+    finger(b, "pointerup");
+    expect(showing()).toBe(true);
   });
 
   it("cancels a tip waiting on the mouse's rest at Escape", () => {

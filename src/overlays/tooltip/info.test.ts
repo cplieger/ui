@@ -56,10 +56,21 @@ function chrome(el: Element): string[] {
 
 const BARE = ["rgba(0, 0, 0, 0)", "none", "none", "none", "none", "none", "none"];
 
+/** A finger's whole tap at `el`'s centre: a tip toggles as it lifts. */
 const touch = (el: Element): void => {
-  el.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
-  );
+  const b = el.getBoundingClientRect();
+  const at = { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 };
+  for (const type of ["pointerdown", "pointerup"]) {
+    el.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        composed: true,
+        pointerType: "touch",
+        isPrimary: true,
+        ...at,
+      }),
+    );
+  }
 };
 
 describe("info glyph", () => {
