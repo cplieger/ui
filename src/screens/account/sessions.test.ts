@@ -8,6 +8,7 @@ import {
   actions,
   answerQuestion,
   button,
+  capturedRunner,
   dialogOf,
   endScreen,
   errorOf,
@@ -300,5 +301,21 @@ describe("deviceName", () => {
 
   it("prefers the session's own label", () => {
     expect(deviceName({ label: "Desk", user_agent: "Firefox/140.0" }, w)).toBe("Desk");
+  });
+});
+
+describe("Sessions: a write freed in the task that closes its step-up", () => {
+  it("sends no sign-out a runner frees right after a native close", async () => {
+    const fake = three().answer("revokeSession", refuse(403, "auth_recent_auth_required"));
+    const held = capturedRunner("auth.session_revoke", 2);
+    const { region } = mount(fake, { parts: ["sessions", "password"], run: held.run });
+    await press((await sessionRows(region))[1] as HTMLElement, "Sign out Mika's phone");
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(up, "password"), "lantern harbour");
+    await userEvent.click(button(up, "Confirm"));
+    await held.reached;
+    up.close();
+    await held.fire();
+    expect(fake.named("revokeSession")).toHaveLength(1);
   });
 });

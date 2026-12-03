@@ -1412,3 +1412,71 @@ describe("stepUp: each password route's transport policy", () => {
     expect(document.querySelector("dialog")).toBeNull();
   });
 });
+
+describe("stepUp: a dialog close and the write's own answer", () => {
+  const confirmOf = (d: HTMLElement): HTMLButtonElement =>
+    [...d.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent.trim() === "Confirm",
+    )!;
+
+  it("keeps an ok answer the action returned when the dialog closes before the helper hands it back", async () => {
+    const fake = new Fake();
+    const base = fake.access();
+    const after = Promise.withResolvers<undefined>();
+    const withStepUp: typeof base.withStepUp = async (c, act, o) => {
+      const r = await base.withStepUp(c, act, o);
+      await after.promise;
+      return r;
+    };
+    const { answer, sent } = start(fake, [recent], { access: { ...base, withStepUp } });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(confirmOf(d));
+    await vi.waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    d.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    after.resolve(undefined);
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+  });
+
+  it("answers cancelled at a dialog close while the runner has not started the write again", async () => {
+    type Guard = <R>(work: () => Promise<R>) => () => Promise<R>;
+    const fake = new Fake();
+    let n = 0;
+    let ran = 0;
+    const answer = stepUp(
+      (_cancelled, guard?: Guard) => {
+        n += 1;
+        if (n === 1) {
+          return Promise.resolve(recent);
+        }
+        const g: Guard = guard ?? ((w) => w);
+        g(() => {
+          ran += 1;
+          return Promise.resolve(ok("revoked"));
+        });
+        return new Promise<never>(() => undefined);
+      },
+      {
+        client: fake.client,
+        access: fake.access(),
+        reason: REASON,
+        state: everyMethod,
+        navigate: () => undefined,
+        signal: life.signal,
+      },
+    );
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(confirmOf(d));
+    await vi.waitFor(() => {
+      expect(n).toBe(2);
+    });
+    d.close();
+    const hung = new Promise((resolve) => setTimeout(() => resolve("hung"), 1000));
+    expect(await Promise.race([answer, hung])).toEqual({ kind: "cancelled" });
+    expect(ran).toBe(0);
+  });
+});

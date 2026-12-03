@@ -4,7 +4,14 @@ import { userEvent } from "vitest/browser";
 import type { Readiness } from "./client.js";
 import { Fake, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
-import { button, dialogOf, heldRunner, noticeOf, useScreen } from "./test-helpers/security.js";
+import {
+  button,
+  capturedRunner,
+  dialogOf,
+  heldRunner,
+  noticeOf,
+  useScreen,
+} from "./test-helpers/security.js";
 import type { AccountAction, Runner } from "./run.js";
 import { mountAccessSettings } from "./settings.js";
 
@@ -469,5 +476,26 @@ describe("mountAccessSettings", () => {
     await vi.waitFor(() => {
       expect(went).toEqual(["/sign-in?arrived=session-ended"]);
     });
+  });
+});
+
+describe("mountAccessSettings: a write freed in the task that closes its step-up", () => {
+  it("applies no mode a runner frees right after a native close", async () => {
+    const fake = owned().answer("adminApplySSO", refuse(401, "auth_recent_auth_required"));
+    const held = capturedRunner("auth.admin_sso_apply", 2);
+    const { region } = mount(fake, undefined, held.run);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    await vi.waitFor(() => {
+      expect(applyOf(region).hidden).toBe(false);
+    });
+    await userEvent.click(applyOf(region));
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(up.querySelector<HTMLInputElement>("input[name='password']")!, "words");
+    await userEvent.click(button(up, "Confirm"));
+    await held.reached;
+    up.close();
+    await held.fire();
+    expect(fake.named("adminApplySSO")).toHaveLength(1);
   });
 });

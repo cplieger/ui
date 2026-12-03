@@ -80,6 +80,11 @@ export type StepUpAnswer<T> =
    *  ended it, such as a session that ended. */
   | { readonly kind: "failed"; readonly words: string; readonly refusal?: Refusal };
 
+/** Wraps the work an action hands its runner: as the runner calls it, it
+ *  rejects unsent once the step-up is cancelled, a dialog close in the
+ *  same task included, and otherwise marks the write as sent. */
+export type Guard = <R>(work: () => Promise<R>) => () => Promise<R>;
+
 type Method = "password" | "totp" | "passkey" | "oidc";
 type Offer = readonly Method[];
 
@@ -143,14 +148,14 @@ interface Dialog {
 
 /**
  * Runs `action`; when the server asks for a recent sign-in, confirms it is
- * you with the methods the account holds and the host mounts, keeping the
- * dialog on a wrong password or code, then runs `action` once more. `action`
- * gets a signal that aborts once the step-up is cancelled, checked right
- * before sending. The answer is cancelled at that abort, except that a dialog
- * close while `action` runs keeps its ok answer.
+ * you with the methods the account holds and the host mounts, then runs
+ * `action` once more. `action` gets a signal that aborts once the step-up is
+ * cancelled, and a `Guard` for the work it hands a runner. The answer is
+ * cancelled at that abort, except that a dialog close keeps the ok answer of
+ * an `action` that returned or whose guarded write was sent.
  */
 export function stepUp<T, C extends StepUpClient>(
-  action: (cancelled: AbortSignal) => Promise<Result<T>>,
+  action: (cancelled: AbortSignal, guard: Guard) => Promise<Result<T>>,
   options: StepUpOptions<C>,
 ): Promise<StepUpAnswer<T>> {
   const policy = ingest(options.state);
@@ -162,7 +167,7 @@ export function stepUp<T, C extends StepUpClient>(
  * decides whether a password may go, so a screen's later read counts.
  */
 export async function stepUpOn<T, C extends StepUpClient>(
-  action: (cancelled: AbortSignal) => Promise<Result<T>>,
+  action: (cancelled: AbortSignal, guard: Guard) => Promise<Result<T>>,
   options: StepUpOptions<C>,
   policy: () => Policy,
 ): Promise<StepUpAnswer<T>> {
@@ -186,6 +191,11 @@ export async function stepUpOn<T, C extends StepUpClient>(
   const ending = Promise.withResolvers<StepUpAnswer<T>>();
   /** True while `action` runs: a dialog close then lets it answer. */
   let acting = false;
+  /** Whether this run of `action` handed a guarded write, and whether its
+   *  runner has sent it. */
+  let write: "none" | "queued" | "sent" = "none";
+  /** An ok answer `action` returned: a close after it still delivers it. */
+  let committed: Result<T> | undefined;
   if (signal?.aborted === true) {
     return { kind: "cancelled" };
   }
@@ -261,6 +271,20 @@ export async function stepUpOn<T, C extends StepUpClient>(
     }),
   );
 
+  const guard: Guard =
+    <R>(work: () => Promise<R>) =>
+    (): Promise<R> => {
+      if (blocked()) {
+        return Promise.reject(new Error("step-up ended"));
+      }
+      write = "sent";
+      return work();
+    };
+  const guarded: Guard = (work) => {
+    write = "queued";
+    return guard(work);
+  };
+
   // A later round replays the first refusal, so withStepUp reads `me()` and
   // asks again without sending the action a second time.
   const act = async (): Promise<Result<T>> => {
@@ -273,16 +297,20 @@ export async function stepUpOn<T, C extends StepUpClient>(
       return refusal ?? { ok: false, status: 0, error: "step-up ended" };
     }
     acting = true;
+    write = "none";
     let answer: Result<T>;
     try {
-      answer = await action(latch.signal);
+      answer = await action(latch.signal, guarded);
     } finally {
       acting = false;
     }
-    // A write the server took during a dialog close still shows its answer;
-    // flow() keeps an ok one.
-    if (latch.signal.aborted && !answer.ok) {
-      ending.resolve({ kind: "cancelled" });
+    if (answer.ok) {
+      committed = answer;
+    }
+    // A write the server took during a dialog close still shows its answer,
+    // even while the access helper holds it.
+    if (latch.signal.aborted) {
+      ending.resolve(answer.ok ? { kind: "done", result: answer } : { kind: "cancelled" });
     }
     if (!answer.ok && codeOf(answer) === "auth_recent_auth_required") {
       refusal = answer;
@@ -944,11 +972,14 @@ export async function stepUpOn<T, C extends StepUpClient>(
   };
 
   // A wait that never settles must not hold the answer past the end; a
-  // running action holds it until its answer comes, unless the host ended.
+  // running action holds it until its answer comes, unless the host ended
+  // or the write it handed its runner never went.
   latch.signal.addEventListener(
     "abort",
     () => {
-      if (!acting) {
+      if (committed !== undefined && signal?.aborted !== true) {
+        ending.resolve({ kind: "done", result: committed });
+      } else if (!acting || write === "queued") {
         ending.resolve({ kind: "cancelled" });
       }
     },

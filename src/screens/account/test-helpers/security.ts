@@ -94,6 +94,35 @@ export function heldRunner(
   };
 }
 
+/** A runner that keeps the `nth` write named `name` unrun until `fire`,
+ *  which runs it in the caller's own task, as a host's queue may. */
+export function capturedRunner(
+  name: AccountAction,
+  nth = 1,
+): {
+  readonly run: Runner;
+  readonly reached: Promise<undefined>;
+  readonly fire: () => Promise<unknown>;
+} {
+  const reached = Promise.withResolvers<undefined>();
+  let fire: () => Promise<unknown> = () => Promise.reject(new Error("not reached"));
+  let n = 0;
+  const run: Runner = (action, work) => {
+    if (action !== name || ++n !== nth) {
+      return work();
+    }
+    return new Promise((resolve, reject) => {
+      fire = () => {
+        const p = work();
+        p.then(resolve, reject);
+        return p.catch(() => undefined);
+      };
+      reached.resolve(undefined);
+    });
+  };
+  return { run, reached: reached.promise, fire: () => fire() };
+}
+
 type Options = Partial<Omit<SecurityOptions<FakeClient>, "client" | "access">>;
 
 interface Mounted {

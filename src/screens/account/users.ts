@@ -261,12 +261,9 @@ export function mountUsers<C extends UsersClient>(
   const attempt = async <T>(
     name: AccountAction,
     work: () => Promise<Result<T>>,
-    cancelled: AbortSignal,
   ): Promise<Result<T>> => {
     try {
-      return await run(name, () =>
-        cancelled.aborted ? Promise.reject(new Error("step-up ended")) : work(),
-      );
+      return await run(name, work);
     } catch {
       return NOT_RUN;
     }
@@ -278,7 +275,7 @@ export function mountUsers<C extends UsersClient>(
     reason = w["users.recent"],
   ): Promise<StepUpAnswer<T>> =>
     stepUpOn(
-      (cancelled) => attempt(name, work, cancelled),
+      (_cancelled, guard) => attempt(name, guard(work)),
       {
         client,
         access,

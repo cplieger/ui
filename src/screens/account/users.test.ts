@@ -16,6 +16,7 @@ import {
   actions,
   answerQuestion,
   button,
+  capturedRunner,
   dialogOf,
   errorOf,
   heldRunner,
@@ -1141,5 +1142,26 @@ describe("mountUsers, who a key reached", () => {
     expect(fake.named("adminRevokeKey")[0]?.args).toEqual([12]);
     expect(ran).toEqual(["auth.admin_key_revoke"]);
     expect(fake.named("adminUsers").length).toBeGreaterThan(before);
+  });
+});
+
+describe("Users: a write freed in the task that closes its step-up", () => {
+  it("issues no temporary password a runner frees right after a native close", async () => {
+    const fake = people(ME, ALICE_USER).answer(
+      "adminTemporaryPassword",
+      refuse(401, "auth_recent_auth_required"),
+      ok(TEMPORARY),
+    );
+    const held = capturedRunner("auth.admin_temporary_password", 2);
+    const { region } = mount(fake, { run: held.run });
+    await press(await rowOf(region, "alice"), "Issue a temporary password…");
+    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(up.querySelector<HTMLInputElement>("input[name='password']")!, "words");
+    await userEvent.click(button(up, "Confirm"));
+    await held.reached;
+    up.close();
+    await held.fire();
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
   });
 });
