@@ -120,6 +120,41 @@ const requiredWithoutMark = (): string[] => {
   );
 };
 
+/** Runs in the page: the start of each form owning a control that matches `field`
+ *  whose method or a submitter's formmethod is not dialog, and whether `#su-key` is
+ *  owned by a form it holds. A control belongs to its `.form`, so one outside the form
+ *  by a `form` attribute counts, and an image submitter, which `form.elements` leaves
+ *  out, is read too. */
+const sendingForms = (field: string): { sending: string[]; keyHeld: boolean } => {
+  const controls = [
+    ...document.querySelectorAll<
+      HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >("button, input, select, textarea"),
+  ];
+  const kept = new Set(
+    controls.flatMap((c) => (c.form !== null && c.matches(field) ? [c.form] : [])),
+  );
+  const methods = (f: HTMLFormElement) => [
+    f.method,
+    ...controls
+      .filter(
+        (c): c is HTMLButtonElement | HTMLInputElement =>
+          c.form === f &&
+          (c instanceof HTMLButtonElement || c instanceof HTMLInputElement) &&
+          (c.type === "submit" || c.type === "image") &&
+          c.hasAttribute("formmethod"),
+      )
+      .map((c) => c.formMethod),
+  ];
+  const key = document.querySelector("#su-key");
+  return {
+    sending: [...kept]
+      .filter((f) => methods(f).some((m) => m !== "dialog"))
+      .map((f) => f.outerHTML.slice(0, 80)),
+    keyHeld: key instanceof HTMLInputElement && key.form !== null && kept.has(key.form),
+  };
+};
+
 /** The live region's words once they read `want`, or what it holds after 5s:
  *  a count waits out its debounce and announce's gap, which run late under load. */
 async function heardIn(tab: Page, region: string, want: string): Promise<string | undefined> {
@@ -2881,6 +2916,25 @@ describe.each(browsers)("the gallery in %s", (name) => {
     60_000,
   );
 
+  it("finds a sending form by an image submitter or a control outside it", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.setContent(`<!doctype html>
+      <form id="image" method="dialog"><input name="key"><input type="image" formmethod="get" alt="Go"></form>
+      <form id="outside" method="get"></form><input type="password" name="pass" form="outside">
+      <form id="key" method="dialog"></form><input id="su-key" name="key" form="key">
+      <form id="moved" method="dialog"><input name="token" form="away"></form><form id="away" method="post"></form>
+      <form id="safe" method="dialog"><input name="key"><button formmethod="dialog">Go</button></form>`);
+    const found = await tab.evaluate(
+      sendingForms,
+      "[name]:not(button, [type='submit'], [type='image'])",
+    );
+    await tab.close();
+    expect({
+      sending: found.sending.map((form) => /id="(\w+)"/.exec(form)?.[1]),
+      keyHeld: found.keyHeld,
+    }).toEqual({ sending: ["image", "outside", "away"], keyHeld: true });
+  }, 60_000);
+
   // A static example has no script to catch Enter before it attaches, or none at all, so a
   // form or submit button of the GET or POST method sends what was typed to the page serving
   // it. The account and setup pages' every form is held to it, since a setup step's API key is
@@ -2903,26 +2957,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
         page === "account.html" || page === "setup.html"
           ? "[name]:not(button, [type='submit'], [type='image'])"
           : "[type='password'], [autocomplete~='username'], [autocomplete~='one-time-code']";
-      const found = await tab.locator("form").evaluateAll((forms, field) => {
-        const kept = (forms as HTMLFormElement[]).filter((f) => f.querySelector(field) !== null);
-        const methods = (f: HTMLFormElement) => [
-          f.method,
-          ...[...f.elements]
-            .filter(
-              (e): e is HTMLButtonElement | HTMLInputElement =>
-                (e instanceof HTMLButtonElement || e instanceof HTMLInputElement) &&
-                (e.type === "submit" || e.type === "image") &&
-                e.hasAttribute("formmethod"),
-            )
-            .map((e) => e.formMethod),
-        ];
-        return {
-          sending: kept
-            .filter((f) => methods(f).some((m) => m !== "dialog"))
-            .map((f) => f.outerHTML.slice(0, 80)),
-          keyHeld: kept.some((f) => f.querySelector("#su-key") !== null),
-        };
-      }, held);
+      const found = await tab.evaluate(sendingForms, held);
       await context.close();
       expect(found.sending).toEqual([]);
       if (page === "setup.html") {
