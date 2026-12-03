@@ -59,8 +59,10 @@ import {
   transportOf,
   type Hold,
   type ScreenOptions,
+  ingest,
   readState,
 } from "./screen.js";
+import { send, watched } from "./send.js";
 import { wordsOf } from "./words.js";
 
 export interface InviteOptions<C extends InviteClient> extends ScreenOptions {
@@ -339,11 +341,13 @@ export function mountInvite<C extends InviteClient>(
     const request = { token, username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
+    const gate = watched({ policy: () => ingest(stated) });
     const got = await cycle(
       f.confirm,
       async () => {
-        const answer: Result<PasswordAnswer> | null = await attempt("auth.invite_accept", () =>
-          client.inviteAcceptPassword(request),
+        const answer: Result<PasswordAnswer> | null = await attempt(
+          "auth.invite_accept",
+          send(gate, "invite-accept", client, request),
         );
         if (answer?.ok === true && !("pending" in answer.data)) {
           taken.abort();
@@ -365,7 +369,10 @@ export function mountInvite<C extends InviteClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (answer === null) {
+    if (gate.why() !== undefined) {
+      // The state changed since this form was drawn: draw it again.
+      void load();
+    } else if (answer === null) {
       notices.show("danger", w["generic.server"]);
     } else if (!answer.ok) {
       refused(answer, f);
@@ -383,7 +390,7 @@ export function mountInvite<C extends InviteClient>(
           webauthn,
           username: request.username,
           passwordLength,
-          state: stated,
+          policy: () => ingest(stated),
           finish: (result) => {
             taken.abort();
             if (handed) {

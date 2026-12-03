@@ -12,7 +12,8 @@ import { codeOf, generic, reasonOf, usernameWords, type Said } from "./answer.js
 import type { PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
 import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
 import type { AccountAction } from "./run.js";
-import { cycle, readState, type Slot } from "./screen.js";
+import { cycle, passwordSendable, readState, type Policy, type Slot } from "./screen.js";
+import { send as dispatch, sendable, watched } from "./send.js";
 import type { AccountWords } from "./words.js";
 
 export interface LinkContext {
@@ -39,9 +40,9 @@ export interface LinkContext {
   readonly take: () => void;
   /** Aborts once the screen took a sign-in; an answer after it draws nothing. */
   readonly taken: AbortSignal;
-  /** Whether the last state lets an admin's temporary password cross this
-   *  transport, asked right before it sends. */
-  readonly temporaryAllowed: () => boolean;
+  /** The last `state()` answer, which decides whether an admin's
+   *  temporary password may cross this transport as it sends. */
+  readonly policy: () => Policy;
   readonly signal?: AbortSignal;
 }
 
@@ -136,23 +137,23 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       errors.push({ field: secret.input, message: w["link.temporaryEmpty"] });
     }
     report(errors);
-    if (errors.length > 0 || client.oidcLinkByAdmin === undefined) {
+    if (errors.length > 0 || !sendable(client, "admin-link")) {
       return;
     }
     x.notices.clear();
-    if (!x.temporaryAllowed()) {
+    const https = (): void => {
       x.notices.show("warning", w["signIn.temporaryHttps"](undefined));
+    };
+    const p = x.policy();
+    if (p.kind !== "valid" || !passwordSendable(p.state, "temporary")) {
+      https();
       return;
     }
+    const gate = watched({ policy: x.policy });
     const request = { username: username.input.value, temporary_password: secret.input.value };
     const got = await cycle(
       confirm,
-      () =>
-        x.attempt(
-          "auth.pending_link_admin",
-          (): Promise<Result<SignedIn>> =>
-            client.oidcLinkByAdmin?.(request) ?? Promise.reject(new Error("no call")),
-        ),
+      () => x.attempt("auth.pending_link_admin", dispatch(gate, "admin-link", client, request)),
       (answer) => answer?.ok === true,
       x.take,
     );
@@ -160,7 +161,9 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       return;
     }
     const answer = got.answer;
-    if (answer?.ok === true) {
+    if (gate.why() !== undefined) {
+      https();
+    } else if (answer?.ok === true) {
       x.done(answer.data);
     } else if (ended(x)) {
       return;

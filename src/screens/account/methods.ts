@@ -48,6 +48,7 @@ import type { Part } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { cycle, holdFor, isHeld, question, retryButton, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
+import { send, type Gate } from "./send.js";
 import type { StepUpAnswer } from "./step-up.js";
 
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
@@ -130,7 +131,7 @@ export function drawMethods<C extends SecurityClient>(
           key: "password-remove",
           danger: true,
           run: (opener) => {
-            removePassword(opener);
+            dropPassword(opener);
           },
         });
       }
@@ -448,6 +449,22 @@ export function drawMethods<C extends SecurityClient>(
     return ctx.settle(answer, notices);
   }
 
+  /** `send`'s gate for a password in `d`: a password the state no longer
+   *  lets cross keeps `d` open, saying so; `held` is then true. */
+  function withheldIn(d: FormDialog): Gate & { readonly held: boolean } {
+    let held = false;
+    return {
+      policy: ctx.policy,
+      withheld: () => {
+        held = true;
+        d.notices.show("warning", w["security.needsHttps"]);
+      },
+      get held() {
+        return held;
+      },
+    };
+  }
+
   /** Holds `d`'s primary for a rate limit's wait; false with no wait. */
   function waited(d: FormDialog, r: Refusal): boolean {
     const seconds = retryAfter(r);
@@ -556,11 +573,14 @@ export function drawMethods<C extends SecurityClient>(
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,
       };
+      const gate = withheldIn(d);
       void d
         .run(
           () =>
-            ctx.write("auth.password_set", w["password.recentSet"], () =>
-              client.setPassword(request),
+            ctx.write(
+              "auth.password_set",
+              w["password.recentSet"],
+              send(gate, "set-password", client, request),
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
@@ -569,6 +589,9 @@ export function drawMethods<C extends SecurityClient>(
             return;
           }
           const ok = ended(d, got.answer, (r) => {
+            if (gate.held) {
+              return true;
+            }
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
                 if (current !== undefined) {
@@ -609,7 +632,7 @@ export function drawMethods<C extends SecurityClient>(
     });
   }
 
-  function removePassword(opener: HTMLElement): void {
+  function dropPassword(opener: HTMLElement): void {
     notices.clear();
     const d = formDialog({
       title: w["password.removeQuestion"],
@@ -643,11 +666,14 @@ export function drawMethods<C extends SecurityClient>(
       }
       d.notices.clear();
       const request = { current_password: current.input.value };
+      const gate = withheldIn(d);
       void d
         .run(
           () =>
-            ctx.write("auth.password_remove", w["password.recentRemove"], () =>
-              client.removePassword(request),
+            ctx.write(
+              "auth.password_remove",
+              w["password.recentRemove"],
+              send(gate, "remove-password", client, request),
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
@@ -656,6 +682,9 @@ export function drawMethods<C extends SecurityClient>(
             return;
           }
           const ok = ended(d, got.answer, (r) => {
+            if (gate.held) {
+              return true;
+            }
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
                 showError(current.input, w["password.wrong"]);

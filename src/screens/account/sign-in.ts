@@ -76,7 +76,10 @@ import {
   type Transport,
   readState,
   stateOf,
+  ingest,
+  type Policy,
 } from "./screen.js";
+import { send, sendable, type Gate, type Why } from "./send.js";
 import { wordsOf } from "./words.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
@@ -224,6 +227,7 @@ export function mountSignIn<C extends SignInClient>(
   /** The last `state()` answer, which each password route asks again
    *  right before it sends. */
   let stated: StateResponse | undefined;
+  const policy = (): Policy => ingest(stated);
   let opened = false;
   let typed = options.username;
   let ssoLinkNode: HTMLAnchorElement | undefined;
@@ -534,7 +538,7 @@ export function mountSignIn<C extends SignInClient>(
       holdable = [];
       conditionalOn = false;
       ssoLinkNode = undefined;
-      local = client.oidcLinkByAdmin !== undefined;
+      local = sendable(client, "admin-link");
       if (local && passwordSendable(s, "temporary")) {
         methods.append(adminLinkForm(linkContext()));
       } else if (local) {
@@ -595,7 +599,7 @@ export function mountSignIn<C extends SignInClient>(
     held,
     take,
     taken: taken.signal,
-    temporaryAllowed: () => passwordSendable(stated, "temporary"),
+    policy,
     ...life,
   });
 
@@ -786,8 +790,19 @@ export function mountSignIn<C extends SignInClient>(
     stopConditional();
     typed = credentials.username;
     const temporary = f.temporary();
+    let kept: Exclude<Why, "ended"> | undefined;
+    const gate: Gate = {
+      policy,
+      recognise: (v) => access.looksLikeTemporaryPassword(v),
+      withheld: (why) => {
+        kept = why;
+      },
+    };
     const login = (): Promise<Result<PasswordAnswer> | null> =>
-      attempt("auth.sign_in", () => client.loginPassword(credentials));
+      attempt(
+        "auth.sign_in",
+        send(gate, temporary ? "temporary-sign-in" : "sign-in", client, credentials),
+      );
     const got = await cycle(
       f.confirm,
       async () => {
@@ -817,7 +832,14 @@ export function mountSignIn<C extends SignInClient>(
     if (!signedInNow && taken.signal.aborted) {
       return;
     }
-    if (answer === null) {
+    if (kept === "temporary") {
+      notices.show("warning", w["signIn.looksTemporary"](transport.httpsOrigin));
+      f.password.focus();
+    } else if (kept !== undefined) {
+      // The state changed since this form was drawn: draw it again.
+      void load();
+      return;
+    } else if (answer === null) {
       notices.show("danger", w["generic.server"]);
     } else if (answer.ok) {
       continueSignIn(
@@ -831,7 +853,7 @@ export function mountSignIn<C extends SignInClient>(
           webauthn,
           username: credentials.username,
           passwordLength,
-          state: stated,
+          policy,
           finish,
           take,
           restart: (said) => {

@@ -34,11 +34,12 @@ import {
   read,
   retryButton,
   slot,
+  type Policy,
   type ScreenOptions,
   type SignedOutOptions,
   readState,
 } from "./screen.js";
-import { stepUp, type StepUpAnswer } from "./step-up.js";
+import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 export interface AccessSettingsOptions<C extends AccessSettingsClient>
@@ -109,8 +110,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   let provider = w.provider;
-  /** The last `state()` answer, for the step-up's provider. */
-  let stated: StateResponse | undefined;
+  /** The last `state()` answer, which every password route reads as it
+   *  sends. Nothing sends before the first read draws. */
+  let policy: Policy = { kind: "invalid" };
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -139,7 +141,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     work: () => Promise<Result<T>>,
     name: AccountAction,
   ): Promise<StepUpAnswer<T>> =>
-    stepUp(
+    stepUpOn(
       async (cancelled) => {
         try {
           return await run(name, () =>
@@ -153,13 +155,13 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         client,
         access,
         reason: w["settings.recent"],
-        ...(stated === undefined ? {} : { state: stated }),
         run,
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(signal === undefined ? {} : { signal }),
         ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
         redirect,
       },
+      () => policy,
     );
 
   const wordsFor = (r: Refusal): Said => {
@@ -211,7 +213,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         region.replaceChildren();
         return;
       }
-      stated = state;
+      policy = { kind: "valid", state };
       provider = state.oidc_provider ?? w.provider;
       if (!root.isConnected) {
         region.replaceChildren(root);

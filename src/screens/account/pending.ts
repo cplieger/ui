@@ -33,7 +33,6 @@ import type {
   Result,
   SignInOutcome,
   SignedIn,
-  StateResponse,
   WaitingApproval,
 } from "./client.js";
 import { codeField, groupedField, recoveryCode, sixDigits } from "./code.js";
@@ -48,7 +47,16 @@ import {
 } from "./dom.js";
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
 import type { AccountAction, Runner } from "./run.js";
-import { cycle, holdFor, passwordSendable, read, type Hold, type Slot } from "./screen.js";
+import {
+  cycle,
+  holdFor,
+  passwordSendable,
+  read,
+  type Hold,
+  type Policy,
+  type Slot,
+} from "./screen.js";
+import { send as dispatch, sendable, watched } from "./send.js";
 import type { AccountWords } from "./words.js";
 
 interface PendingContext<C extends PendingClient> {
@@ -65,9 +73,10 @@ interface PendingContext<C extends PendingClient> {
   readonly username: string;
   /** The bounds of a password the person chooses. */
   readonly passwordLength: PasswordLength;
-  /** The `state()` answer the step follows: a ticket offering a password
-   *  this transport may not carry draws no password form. */
-  readonly state: StateResponse | undefined;
+  /** The screen's last `state()` answer, read as a credential sends: a
+   *  ticket offering a password this transport may not carry draws no
+   *  password form, and sends none once the state forbids it. */
+  readonly policy: () => Policy;
   readonly finish: (signedIn: SignedIn) => void;
   /** Marks the screen's sign-in taken, the moment a step's answer signs
    *  in: before the password is kept and before the recovery code shows. */
@@ -128,6 +137,7 @@ export function continueSignIn<C extends PendingClient>(
   let current: Pending | undefined;
   let hold: Hold | undefined;
   const held = (): boolean => handedOn.aborted || hold?.active() === true;
+  const gate = watched({ policy: x.policy, alive: () => !stop.aborted });
   const ended = (): boolean => stop.aborted;
   const restart = (said?: Said): void => {
     over.abort();
@@ -149,11 +159,11 @@ export function continueSignIn<C extends PendingClient>(
         return m === "totp"
           ? client.loginCode !== undefined
           : m === "recovery_code"
-            ? client.loginRecoveryCode !== undefined
+            ? sendable(client, "recovery-code")
             : m === "passkey" && x.webauthn && access.loginSecondPasskey !== undefined;
       case "set_credential":
         return m === "password"
-          ? client.loginSetPassword !== undefined
+          ? sendable(client, "set-credential")
           : m === "passkey" && x.webauthn && access.loginSetPasskey !== undefined;
       case "enrol":
         return m === "totp"
@@ -326,6 +336,7 @@ export function continueSignIn<C extends PendingClient>(
       return;
     }
     notices.clear();
+    gate.clear();
     const got = await cycle(
       confirm,
       () => attempt(name, call),
@@ -347,6 +358,8 @@ export function continueSignIn<C extends PendingClient>(
       await took(a.data);
     } else if (ended()) {
       return;
+    } else if (gate.why() !== undefined) {
+      notices.show("warning", w["signIn.nextNeedsHttps"]);
     } else if (a === null) {
       notices.show("danger", w["generic.server"]);
     } else {
@@ -499,7 +512,7 @@ export function continueSignIn<C extends PendingClient>(
     use?: PendingMethod,
   ): void => {
     const loginCode = client.loginCode?.bind(client);
-    const loginRecovery = client.loginRecoveryCode?.bind(client);
+    const recovery = sendable(client, "recovery-code");
     const second = access.loginSecondPasskey;
     const chosen =
       use ?? (["totp", "passkey", "recovery_code"] as const).find((m) => methods.includes(m));
@@ -509,7 +522,7 @@ export function continueSignIn<C extends PendingClient>(
       const form = codeForm((code) => loginCode(p.ticket, code));
       nodes.push(form);
       focus = form.querySelector("input") ?? undefined;
-    } else if (chosen === "recovery_code" && loginRecovery !== undefined) {
+    } else if (chosen === "recovery_code" && recovery) {
       const f = groupedField(
         { label: w["pending.recovery"], help: w["pending.recoveryHelp"] },
         signal,
@@ -523,12 +536,17 @@ export function continueSignIn<C extends PendingClient>(
             mark(f.input, w["pending.recoveryFormat"], "danger");
             return;
           }
-          void send(confirm, "auth.sign_in_recovery_code", () => loginRecovery(p.ticket, code), {
-            method: "recovery_code",
-            input: f.input,
-            format: w["pending.recoveryFormat"],
-            hold: [submit],
-          });
+          void send(
+            confirm,
+            "auth.sign_in_recovery_code",
+            dispatch(gate, "recovery-code", client, { ticket: p.ticket, code }),
+            {
+              method: "recovery_code",
+              input: f.input,
+              format: w["pending.recoveryFormat"],
+              hold: [submit],
+            },
+          );
         },
       );
       nodes.push(form);
@@ -576,16 +594,16 @@ export function continueSignIn<C extends PendingClient>(
   };
 
   const setCredential = (p: Pending, methods: readonly PendingMethod[]): void => {
-    const setPassword = client.loginSetPassword?.bind(client);
     const setPasskey = access.loginSetPasskey;
     const title = heading(2, w["pending.choose"]);
     const nodes: Node[] = [title, el("p", undefined, w["pending.chooseLine"])];
     let focus: HTMLElement | undefined;
-    const sendable = passwordSendable(x.state, "ordinary");
-    if (methods.includes("password") && !sendable) {
+    const now = x.policy();
+    const crosses = now.kind === "valid" && passwordSendable(now.state, "ordinary");
+    if (methods.includes("password") && !crosses) {
       nodes.push(el("p", "cp-help", w["signIn.nextNeedsHttps"]));
     }
-    if (methods.includes("password") && setPassword !== undefined && sendable) {
+    if (methods.includes("password") && sendable(client, "set-credential") && crosses) {
       const f = passwordField(
         {
           label: w["pending.newPassword"],
@@ -613,7 +631,7 @@ export function continueSignIn<C extends PendingClient>(
           void send(
             confirm,
             "auth.sign_in_set_password",
-            () => setPassword(p.ticket, password),
+            dispatch(gate, "set-credential", client, { ticket: p.ticket, password }),
             { method: "password", input: f.input, hold: [submit] },
             () => access.storePasswordCredential(x.username, password),
           );

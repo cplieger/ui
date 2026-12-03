@@ -59,13 +59,14 @@ import {
   read,
   retryButton,
   slot,
+  type Policy,
   type ScreenOptions,
   type SignedOutOptions,
   type Slot,
   readState,
 } from "./screen.js";
 import { showSecret } from "./shown.js";
-import { stepUp, type StepUpAnswer } from "./step-up.js";
+import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf } from "./words.js";
 
 export interface UsersOptions<C extends UsersClient> extends ScreenOptions, SignedOutOptions {
@@ -194,8 +195,9 @@ export function mountUsers<C extends UsersClient>(
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
   let provider = w.provider;
-  /** The last `state()` answer, for the step-up's provider. */
-  let stated: StateResponse | undefined;
+  /** The last `state()` answer, which every password route reads as it
+   *  sends. Nothing sends before the first read draws. */
+  let policy: Policy = { kind: "invalid" };
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -275,18 +277,21 @@ export function mountUsers<C extends UsersClient>(
     work: () => Promise<Result<T>>,
     reason = w["users.recent"],
   ): Promise<StepUpAnswer<T>> =>
-    stepUp((cancelled) => attempt(name, work, cancelled), {
-      client,
-      access,
-      reason,
-      ...(stated === undefined ? {} : { state: stated }),
-      run,
-      ...(options.words === undefined ? {} : { words: options.words }),
-      ...(options.parts === undefined ? {} : { parts: options.parts }),
-      ...(signal === undefined ? {} : { signal }),
-      ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
-      redirect,
-    });
+    stepUpOn(
+      (cancelled) => attempt(name, work, cancelled),
+      {
+        client,
+        access,
+        reason,
+        run,
+        ...(options.words === undefined ? {} : { words: options.words }),
+        ...(options.parts === undefined ? {} : { parts: options.parts }),
+        ...(signal === undefined ? {} : { signal }),
+        ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
+        redirect,
+      },
+      () => policy,
+    );
 
   /** The users routes' own refusals, else the shared words; undefined when
    *  the answer only re-reads the list. */
@@ -423,7 +428,7 @@ export function mountUsers<C extends UsersClient>(
       mode = got.mode;
       httpsOrigin = got.httpsOrigin;
       provider = got.provider;
-      stated = got.state;
+      policy = { kind: "valid", state: got.state };
       shownKey = got.key;
       drawPeople(got.viewer);
       drawEveryKey(!got.viewer.session.secure);

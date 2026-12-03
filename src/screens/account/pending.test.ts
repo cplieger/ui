@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 
 import type { Pending } from "./client.js";
 import { continueSignIn } from "./pending.js";
-import { slot } from "./screen.js";
+import { ingest, slot } from "./screen.js";
 import { wordsOf } from "./words.js";
 import type { AccountAction } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
@@ -969,7 +969,7 @@ describe("continueSignIn: a ticket the transport policy contradicts", () => {
         webauthn: true,
         username: "mika",
         passwordLength: { min: 8, max: 64 },
-        state: strict,
+        policy: () => ingest(strict),
         finish: () => undefined,
         take: () => undefined,
         restart: () => undefined,

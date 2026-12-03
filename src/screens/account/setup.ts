@@ -61,8 +61,10 @@ import {
   type Hold,
   type ScreenOptions,
   type Transport,
+  ingest,
   readState,
 } from "./screen.js";
+import { send, watched } from "./send.js";
 import { pageHost, wordsOf } from "./words.js";
 
 export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
@@ -370,11 +372,13 @@ export function mountSetup<C extends SetupClient>(
     const request = { ...tokenOf(f), username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
+    const gate = watched({ policy: () => ingest(stated) });
     const got = await cycle(
       f.confirm,
       async () => {
-        const answer: Result<PasswordAnswer> | null = await attempt("auth.setup", () =>
-          client.setupPassword(request),
+        const answer: Result<PasswordAnswer> | null = await attempt(
+          "auth.setup",
+          send(gate, "setup", client, request),
         );
         if (answer?.ok === true && !("pending" in answer.data)) {
           taken.abort();
@@ -404,7 +408,10 @@ export function mountSetup<C extends SetupClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (answer === null) {
+    if (gate.why() !== undefined) {
+      // The state changed since this form was drawn: draw it again.
+      void load();
+    } else if (answer === null) {
       notices.show("danger", w["generic.server"], resubmit(f));
     } else if (!answer.ok) {
       setupRefused(answer, f);
@@ -422,7 +429,7 @@ export function mountSetup<C extends SetupClient>(
           webauthn,
           username: request.username,
           passwordLength,
-          state: stated,
+          policy: () => ingest(stated),
           finish: () => {
             taken.abort();
             if (!handed) {

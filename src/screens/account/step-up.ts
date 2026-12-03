@@ -26,7 +26,7 @@ import type {
 } from "./client.js";
 import { codeField, sixDigits } from "./code.js";
 import { accountForm, actionButton, el, field, heading, passwordField } from "./dom.js";
-import { runDirect, type AccountAction, type Runner } from "./run.js";
+import { runDirect, type Runner } from "./run.js";
 import {
   cycle,
   holdFor,
@@ -38,9 +38,11 @@ import {
   read,
   slot,
   type Hold,
+  type Policy,
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
+import { send, stepUpRoute, type Gate, type Why } from "./send.js";
 import { wordsOf } from "./words.js";
 
 export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOptions, "search"> {
@@ -81,21 +83,16 @@ export type StepUpAnswer<T> =
 type Method = "password" | "totp" | "passkey" | "oidc";
 type Offer = readonly Method[];
 
-const WRITES = new Map<string, AccountAction>([
-  ["stepUpPassword", "auth.step_up"],
-  ["stepUpPasskeyFinish", "auth.step_up"],
-  ["stepUpCode", "auth.step_up_code"],
-]);
-
-/** `client` with its step-up writes run through `run`, for `withStepUp`,
- *  which calls them on the client it is given. A call `blocked` answers
- *  true for, when its turn comes, rejects unsent; so does a read's answer,
- *  such as a passkey start that would open the browser prompt. */
+/** `client` with its step-up writes run through `run` and `send`'s gate,
+ *  for `withStepUp`, which calls them on the client it is given. A call
+ *  `blocked` answers true for, when its turn comes, rejects unsent; so does
+ *  a read's answer, such as a passkey start that would open the browser
+ *  prompt. */
 function throughRun<C extends object>(
   client: C,
   run: Runner,
   blocked: () => boolean,
-  withheld: (prop: string | symbol) => boolean,
+  gate: Gate,
 ): C {
   const stop = (): Promise<never> => Promise.reject(new Error("step-up ended"));
   return new Proxy(client, {
@@ -104,17 +101,25 @@ function throughRun<C extends object>(
       if (typeof value !== "function") {
         return value;
       }
-      const name = typeof prop === "string" ? WRITES.get(prop) : undefined;
+      const route = stepUpRoute(prop);
       const call = value as (...args: unknown[]) => unknown;
-      return name === undefined
-        ? (...args: unknown[]) =>
-            blocked()
-              ? stop()
-              : Promise.resolve(call.apply(target, args)).then((v) => (blocked() ? stop() : v))
-        : (...args: unknown[]) =>
-            withheld(prop)
-              ? stop()
-              : run(name, () => (blocked() ? stop() : Promise.resolve(call.apply(target, args))));
+      if (route === undefined) {
+        return (...args: unknown[]) =>
+          blocked()
+            ? stop()
+            : Promise.resolve(call.apply(target, args)).then((v) => (blocked() ? stop() : v));
+      }
+      const name = route === "step-up-code" ? "auth.step_up_code" : "auth.step_up";
+      return (...args: unknown[]) =>
+        run(
+          name,
+          send(
+            gate,
+            route,
+            target as never,
+            (route === "step-up-password" ? args[0] : args) as never,
+          ),
+        );
     },
   });
 }
@@ -144,18 +149,37 @@ interface Dialog {
  * before sending. The answer is cancelled at that abort, except that a dialog
  * close while `action` runs keeps its ok answer.
  */
-export async function stepUp<T, C extends StepUpClient>(
+export function stepUp<T, C extends StepUpClient>(
   action: (cancelled: AbortSignal) => Promise<Result<T>>,
   options: StepUpOptions<C>,
+): Promise<StepUpAnswer<T>> {
+  const policy = ingest(options.state);
+  return stepUpOn(action, options, () => policy);
+}
+
+/**
+ * @internal `stepUp`, reading the state through `policy` each time it
+ * decides whether a password may go, so a screen's later read counts.
+ */
+export async function stepUpOn<T, C extends StepUpClient>(
+  action: (cancelled: AbortSignal) => Promise<Result<T>>,
+  options: StepUpOptions<C>,
+  policy: () => Policy,
 ): Promise<StepUpAnswer<T>> {
   const { client, access, signal } = options;
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
-  const policy = ingest(options.state);
-  /** The passed state, when it holds every field; `null` does not. */
-  const stated = policy.kind === "valid" ? policy.state : undefined;
-  const provider = stated?.oidc_provider ?? w.provider;
+  /** The state now, when it holds every field; `null` does not. */
+  const stated = (): StateResponse | undefined => {
+    const p = policy();
+    return p.kind === "valid" ? p.state : undefined;
+  };
+  const provider = stated()?.oidc_provider ?? w.provider;
+  const recognise =
+    typeof (access as Partial<StepUpAccess<C>>).looksLikeTemporaryPassword === "function"
+      ? (value: string): boolean => access.looksLikeTemporaryPassword(value)
+      : undefined;
   const life = signal === undefined ? {} : { signal };
   const latch = new AbortController();
   /** Settles the answer as cancelled, whatever wait is still pending. */
@@ -204,17 +228,38 @@ export async function stepUp<T, C extends StepUpClient>(
     return true;
   };
   // An absent state says nothing of the transport, so the server decides;
-  // an invalid one sends no password.
-  const passwordOk = (): boolean =>
-    policy.kind === "omitted" || (stated !== undefined && passwordSendable(stated, "ordinary"));
-  const withheld = (prop: string | symbol): boolean => {
-    if (prop !== "stepUpPassword" || passwordOk()) {
-      return false;
+  // an invalid one sends no password, nor does flagged plain HTTP with
+  // nothing to tell a temporary password.
+  const passwordOk = (): boolean => {
+    const p = policy();
+    if (p.kind === "omitted") {
+      return true;
     }
-    ended = { kind: "failed", words: w["stepUp.https"] };
-    return true;
+    const s = stated();
+    return (
+      s !== undefined &&
+      passwordSendable(s, "ordinary") &&
+      (recognise !== undefined || s.secure || s.temporary_password_https_only !== true)
+    );
   };
-  const through = throughRun(client, run, blocked, withheld);
+  const wordsFor = (why: Exclude<Why, "ended">): string =>
+    why === "temporary"
+      ? w["signIn.looksTemporary"](httpsOriginOf(stated()?.https_origin))
+      : w["stepUp.https"];
+  const gate = (withheld: (why: Exclude<Why, "ended">) => void): Gate => ({
+    policy,
+    alive: () => !blocked(),
+    ...(recognise === undefined ? {} : { recognise }),
+    withheld,
+  });
+  const through = throughRun(
+    client,
+    run,
+    blocked,
+    gate((why) => {
+      ended = { kind: "failed", words: wordsFor(why) };
+    }),
+  );
 
   // A later round replays the first refusal, so withStepUp reads `me()` and
   // asks again without sending the action a second time.
@@ -331,18 +376,17 @@ export async function stepUp<T, C extends StepUpClient>(
     // to say so, or no recogniser to check, only the sign-in page can. The
     // page's own sign-in also stands in for a form this host does not
     // mount or the app turned off.
-    const flagged = stated?.temporary_password_https_only === true;
-    const recognises =
-      typeof (access as Partial<StepUpAccess<C>>).looksLikeTemporaryPassword === "function";
-    if (stated !== undefined && passwordNeedsHttps(stated)) {
+    const known = stated();
+    const flagged = known?.temporary_password_https_only === true;
+    if (known !== undefined && passwordNeedsHttps(known)) {
       ended = { kind: "failed", words: w["stepUp.https"] };
       return false;
     }
     if (
-      stated === undefined ||
-      (flagged && !recognises) ||
+      known === undefined ||
+      (flagged && recognise === undefined) ||
       !has("password") ||
-      !stated.password_login
+      !known.password_login
     ) {
       ended = { kind: "failed", words: w["stepUp.signInPage"] };
       return false;
@@ -365,26 +409,43 @@ export async function stepUp<T, C extends StepUpClient>(
         return false;
       }
       const password = again.password();
-      if (flagged && access.looksLikeTemporaryPassword(password)) {
-        again.say({
-          tone: "warning",
-          text: w["signIn.looksTemporary"](httpsOriginOf(stated.https_origin)),
-        });
+      if (flagged && recognise?.(password) === true) {
+        again.say({ tone: "warning", text: wordsFor("temporary") });
         again.idle();
         again.focus();
         continue;
       }
+      let kept: Exclude<Why, "ended"> | undefined;
       let answer: Result<unknown> | null;
       try {
-        answer = await run("auth.sign_in", () =>
-          blocked()
-            ? Promise.reject(new Error("step-up ended"))
-            : client.loginPassword({ username, password }),
+        answer = await run(
+          "auth.sign_in",
+          send(
+            gate((why) => {
+              kept = why;
+            }),
+            "fresh-sign-in",
+            client,
+            { username, password },
+          ),
         );
       } catch {
         answer = null;
       }
       if (blocked()) {
+        return false;
+      }
+      if (kept === "temporary") {
+        again.say({ tone: "warning", text: wordsFor(kept) });
+        again.idle();
+        again.focus();
+        continue;
+      }
+      if (kept !== undefined) {
+        ended = {
+          kind: "failed",
+          words: kept === "https" ? w["stepUp.https"] : w["stepUp.signInPage"],
+        };
         return false;
       }
       if (answer === null) {
