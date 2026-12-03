@@ -80,7 +80,7 @@ export interface UsersOptions<C extends UsersClient> extends ScreenOptions, Sign
   /** Where a single sign-on step-up comes back. Default: this page. */
   readonly redirect?: string;
   /** The app's invite page, which reads the link's `#token=`. Default
-   *  "/invite". */
+   *  "/invite"; a path that reads as no URL throws a `RangeError` at mount. */
   readonly invitePath?: string;
   /**
    * Writes the key filter into the address: `key`, or none for every
@@ -145,6 +145,16 @@ const paramsOf = (key: number | undefined): URLSearchParams =>
   new URLSearchParams(key === undefined ? {} : { key: String(key) });
 
 /** This page's address with `key` as its key filter. */
+/** `path` against this page; throws a `RangeError` where it reads as no
+ *  URL, so a bad path is found before an invite is issued. */
+function inviteLink(path: string): URL {
+  try {
+    return new URL(path, location.href);
+  } catch {
+    throw new RangeError(`invitePath "${path}" is not a URL`);
+  }
+}
+
 function addressOf(key: number | undefined): string {
   const url = new URL(location.href);
   url.searchParams.delete("key");
@@ -177,6 +187,8 @@ export function mountUsers<C extends UsersClient>(
   options: UsersOptions<C>,
 ): UsersScreen {
   const { client, access, signal } = options;
+  const invitePath = options.invitePath ?? "/invite";
+  inviteLink(invitePath);
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
@@ -1250,6 +1262,7 @@ export function mountUsers<C extends UsersClient>(
         return;
       }
       d.notices.clear();
+      const link = inviteLink(invitePath);
       const request = { role: role.value, hours: Number(lasts.value) };
       void d
         .run(
@@ -1266,7 +1279,6 @@ export function mountUsers<C extends UsersClient>(
             settle(a);
             return;
           }
-          const link = new URL(options.invitePath ?? "/invite", location.href);
           link.hash = `token=${encodeURIComponent(a.result.data.token)}`;
           const until = clockIf(a.result.data.expires_at);
           await showSecret(

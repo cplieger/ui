@@ -686,6 +686,13 @@ describe("mountUsers", () => {
     expect(fake.named("adminTokens").length).toBeGreaterThan(0);
   });
 
+  it("refuses an invite path that reads as no URL before it reads or issues anything", () => {
+    const fake = people(ME);
+    expect(() => mount(fake, { invitePath: "https://[" })).toThrow(RangeError);
+    expect(fake.named("me")).toHaveLength(0);
+    expect(fake.named("adminInvite")).toHaveLength(0);
+  });
+
   it("shows an invite link once when its expires_at is no instant", async () => {
     const fake = people(ME).answer(
       "adminInvite",
