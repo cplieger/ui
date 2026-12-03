@@ -69,6 +69,25 @@ const frames = async (n: number) => {
   }
 };
 
+/** Arms a wait on `target`'s scroll events before an input. The function it
+ *  returns resolves once `ok()` holds: at once when it already does, or on
+ *  the scroll after which it does. */
+function scrolledUntil(target: EventTarget, ok: () => boolean): () => Promise<void> {
+  let wake = (): void => undefined;
+  const scrolled = (): void => {
+    wake();
+  };
+  target.addEventListener("scroll", scrolled);
+  return async () => {
+    while (!ok()) {
+      await new Promise<void>((done) => {
+        wake = done;
+      });
+    }
+    target.removeEventListener("scroll", scrolled);
+  };
+}
+
 describe("the bottom bar's selection", () => {
   it("is the pill under 40rem, sliding on a spring, and the current link draws no mark of its own", async () => {
     await page.viewport(360, 720);
@@ -122,23 +141,22 @@ describe("the bottom bar and focus", () => {
   // (https://bugzilla.mozilla.org/show_bug.cgi?id=1326943); none stays wholly under it.
   // WebKit scrolls to the focused control on a zero-delay timer
   // (https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/LocalFrameView.cpp,
-  // scheduleScrollToFocusedElement), so each read waits a task for it.
+  // scheduleScrollToFocusedElement), so a control not yet clear of the bar
+  // waits for the page's scroll.
   it("never leaves a control Tab reaches wholly under the bar", async () => {
     await page.viewport(390, 640);
     const { nav, rows } = longPage();
     rows[0]?.focus();
-    const hidden: string[] = [];
+    const clear = (): boolean =>
+      (document.activeElement?.getBoundingClientRect().top ?? Infinity) <
+      nav.getBoundingClientRect().top - 0.5;
     for (let i = 1; i < rows.length; i++) {
+      const scrolled = scrolledUntil(document, clear);
       await userEvent.keyboard("{Tab}");
-      await new Promise((r) => setTimeout(r, 0));
-      const box = document.activeElement?.getBoundingClientRect();
-      if (box && box.top >= nav.getBoundingClientRect().top - 0.5) {
-        hidden.push(document.activeElement?.textContent ?? "");
-      }
+      expect(document.activeElement).toBe(rows[i]);
+      await scrolled();
     }
-    expect(document.activeElement).toBe(rows.at(-1));
     expect(document.scrollingElement?.scrollTop).toBeGreaterThan(0);
-    expect(hidden).toEqual([]);
   });
 
   it("leaves the page's end unpadded at full width, where no bar shows", async () => {

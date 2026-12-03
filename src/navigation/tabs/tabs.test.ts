@@ -104,12 +104,25 @@ function below(): HTMLElement {
   return far;
 }
 
-/** Resolves after WebKit's zero-delay scroll to a focused element
- *  (LocalFrameView::scheduleScrollToFocusedElement); the other engines
- *  scroll inside focus(). */
-async function focusScroll(): Promise<void> {
-  await new Promise(requestAnimationFrame);
-  await new Promise((done) => setTimeout(done, 0));
+/** Arms a wait on the page's scroll before a focus. The function it returns
+ *  resolves once `ok()` holds: at once when it already does, or on the
+ *  scroll after which it does. WebKit scrolls to a focused element on a
+ *  zero-delay timer (LocalFrameView::scheduleScrollToFocusedElement); the
+ *  other engines scroll inside focus(). */
+function pageScrolledUntil(ok: () => boolean): () => Promise<void> {
+  let wake = (): void => undefined;
+  const scrolled = (): void => {
+    wake();
+  };
+  document.addEventListener("scroll", scrolled);
+  return async () => {
+    while (!ok()) {
+      await new Promise<void>((done) => {
+        wake = done;
+      });
+    }
+    document.removeEventListener("scroll", scrolled);
+  };
 }
 
 function onScreen(el: HTMLElement): boolean {
@@ -289,14 +302,21 @@ describe("enhanceTabs", () => {
   it("glides a strip on screen to a pressed tab, so it has not moved yet when the press returns", async () => {
     const { list, tabs } = strip();
     narrow(list, tabs);
+    const before = list.getAttribute("style");
+    motion(false);
     enhanceTabs(list, { signal: life.signal });
+    await observed(list);
     const ended = new Promise((done) => {
       list.addEventListener("scrollend", done, { once: true });
     });
     (tabs[2] as HTMLElement).click();
     expect(list.scrollLeft).toBe(0);
     await ended;
-    expect(inView(list, tabs[2])).toBe(true);
+    expect({
+      moved: list.scrollLeft > 0,
+      inView: inView(list, tabs[2]),
+      style: list.getAttribute("style"),
+    }).toEqual({ moved: true, inView: true, style: before });
   });
 
   it("jumps a strip on screen to the one select() picks", () => {
@@ -498,9 +518,10 @@ describe("enhanceTabs", () => {
     // A third of a pixel past the stop, as a layout's rounding can leave it.
     list.style.paddingRight = "4.3px";
     const far = below();
+    const shown = pageScrolledUntil(() => onScreen(far));
     far.focus();
     api.select(tabs[2] as HTMLElement);
-    await focusScroll();
+    await shown();
     expect({ strip: list.scrollLeft, inView: onScreen(far) }).toEqual({
       strip: stop,
       inView: true,
@@ -512,9 +533,10 @@ describe("enhanceTabs", () => {
     narrow(list, tabs);
     const api = enhanceTabs(list, { signal: life.signal });
     const far = below();
+    const shown = pageScrolledUntil(() => onScreen(far));
     far.focus();
     api.select(tabs[2] as HTMLElement);
-    await focusScroll();
+    await shown();
     expect({ strip: inView(list, tabs[2]), inView: onScreen(far) }).toEqual({
       strip: true,
       inView: true,
@@ -621,12 +643,13 @@ describe("enhanceTabs", () => {
       enhanceTabs(list, { signal: life.signal });
       await started;
       const far = below();
+      const shown = pageScrolledUntil(() => onScreen(far));
       far.focus();
       const followed = scrolledTo(list, links[0]);
       links[2]?.removeAttribute("aria-current");
       links[0]?.setAttribute("aria-current", "page");
       await followed;
-      await focusScroll();
+      await shown();
       expect(onScreen(far)).toBe(true);
     });
 
