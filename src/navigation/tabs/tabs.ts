@@ -99,7 +99,8 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
       return;
     }
     const pad = getComputedStyle(list);
-    const edge = list.getBoundingClientRect().left + list.clientLeft;
+    const port = list.getBoundingClientRect();
+    const edge = port.left + list.clientLeft;
     const left = edge + parseFloat(pad.paddingLeft);
     const right = edge + list.clientWidth - parseFloat(pad.paddingRight);
     const box = tab.getBoundingClientRect();
@@ -111,13 +112,16 @@ export function enhanceTabs(list: HTMLElement, options: TabsOptions = {}): Tabs 
     } else {
       dx = before < 0 ? before : Math.max(0, Math.min(past, before));
     }
-    // Under half a pixel the tab is at its stop already. WebKit's element
-    // scroll cancels the page's pending scroll to a focused element
-    // (https://github.com/WebKit/WebKit/blob/a9c38fef44566a736c188f0cbeabd8203a1b0879/Source/WebCore/dom/Element.cpp#L1497-L1503),
-    // so such a scroll can leave a heading focused out of view.
-    if (Math.abs(dx) >= 0.5) {
-      list.scrollBy({ left: dx, behavior: glide && !reducedMotion() ? "smooth" : "auto" });
-    }
+    // The scrollLeft setter, never scrollBy() or scrollTo(): in WebKit those
+    // cancel the page's pending scroll to a focused element and the setter
+    // does not (Element::scrollTo and setScrollLeft in
+    // https://github.com/WebKit/WebKit/blob/a9c38fef44566a736c188f0cbeabd8203a1b0879/Source/WebCore/dom/Element.cpp).
+    // Firefox never runs a smooth scroll of a strip off screen, so that one jumps.
+    const seen = port.bottom > 0 && port.top < innerHeight;
+    const was = list.style.scrollBehavior;
+    list.style.scrollBehavior = glide && seen && !reducedMotion() ? "smooth" : "auto";
+    list.scrollLeft += dx;
+    list.style.scrollBehavior = was;
   };
   const pick = (tab: HTMLElement, glide: boolean): void => {
     show(tab);

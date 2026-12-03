@@ -93,6 +93,30 @@ function nav(current: number | null = 0): { list: HTMLElement; links: HTMLAnchor
   return { list, links };
 }
 
+/** A focusable element three screens below the strip. */
+function below(): HTMLElement {
+  const spacer = document.createElement("div");
+  spacer.style.blockSize = "300vh";
+  const far = document.createElement("div");
+  far.tabIndex = -1;
+  far.textContent = "Far";
+  document.body.append(spacer, far);
+  return far;
+}
+
+/** Resolves after WebKit's zero-delay scroll to a focused element
+ *  (LocalFrameView::scheduleScrollToFocusedElement); the other engines
+ *  scroll inside focus(). */
+async function focusScroll(): Promise<void> {
+  await new Promise(requestAnimationFrame);
+  await new Promise((done) => setTimeout(done, 0));
+}
+
+function onScreen(el: HTMLElement): boolean {
+  const box = el.getBoundingClientRect();
+  return box.top >= 0 && box.bottom <= document.documentElement.clientHeight;
+}
+
 const currents = (links: HTMLElement[]) => links.map((a) => a.getAttribute("aria-current"));
 
 const chosen = (tabs: HTMLElement[]) => tabs.map((t) => t.getAttribute("aria-selected"));
@@ -352,21 +376,28 @@ describe("enhanceTabs", () => {
     const stop = list.scrollLeft;
     // A third of a pixel past the stop, as a layout's rounding can leave it.
     list.style.paddingRight = "4.3px";
-    const spacer = document.createElement("div");
-    spacer.style.blockSize = "300vh";
-    const far = document.createElement("div");
-    far.tabIndex = -1;
-    far.textContent = "Far";
-    document.body.append(spacer, far);
+    const far = below();
     far.focus();
     api.select(tabs[2] as HTMLElement);
-    await new Promise(requestAnimationFrame);
-    await new Promise((done) => setTimeout(done, 0));
-    const box = far.getBoundingClientRect();
-    expect({
-      strip: list.scrollLeft,
-      inView: box.top >= 0 && box.bottom <= document.documentElement.clientHeight,
-    }).toEqual({ strip: stop, inView: true });
+    await focusScroll();
+    expect({ strip: list.scrollLeft, inView: onScreen(far) }).toEqual({
+      strip: stop,
+      inView: true,
+    });
+  });
+
+  it("leaves the page's scroll to a focused element when the strip moves to the selected tab", async () => {
+    const { list, tabs } = strip(0);
+    narrow(list, tabs);
+    const api = enhanceTabs(list, { signal: life.signal });
+    const far = below();
+    far.focus();
+    api.select(tabs[2] as HTMLElement);
+    await focusScroll();
+    expect({ strip: inView(list, tabs[2]), inView: onScreen(far) }).toEqual({
+      strip: true,
+      inView: true,
+    });
   });
 
   it.each([
@@ -460,6 +491,22 @@ describe("enhanceTabs", () => {
       links[0]?.setAttribute("aria-current", "page");
       await followed;
       expect(inView(list, links[0])).toBe(true);
+    });
+
+    it("leaves the page's scroll to a focused element when a router moves aria-current", async () => {
+      const { list, links } = nav(2);
+      narrow(list, links);
+      const started = scrolledTo(list, links[2]);
+      enhanceTabs(list, { signal: life.signal });
+      await started;
+      const far = below();
+      far.focus();
+      const followed = scrolledTo(list, links[0]);
+      links[2]?.removeAttribute("aria-current");
+      links[0]?.setAttribute("aria-current", "page");
+      await followed;
+      await focusScroll();
+      expect(onScreen(far)).toBe(true);
     });
 
     it("slides the pill under the current link, and its signal removes the pill", async () => {
