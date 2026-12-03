@@ -150,6 +150,8 @@ export function mountSetup<C extends SetupClient>(
   const ended = (): boolean => signal?.aborted === true || handed;
   let holdable: HTMLElement[] = [];
   let passwordLength = passwordLengthOf(undefined);
+  /** The last `state()` answer, for a further step's password route. */
+  let stated: StateResponse | undefined;
   let webauthn = false;
 
   const done = (): void => {
@@ -215,6 +217,7 @@ export function mountSetup<C extends SetupClient>(
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state: s, webauthn: can }) => {
+      stated = s;
       const words = said;
       said = undefined;
       notices.clear();
@@ -422,6 +425,7 @@ export function mountSetup<C extends SetupClient>(
           webauthn,
           username: request.username,
           passwordLength,
+          state: stated,
           finish: () => {
             taken.abort();
             if (!handed) {

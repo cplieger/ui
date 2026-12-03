@@ -327,13 +327,49 @@ export interface Transport {
 export const ssoOffered = (s: StateResponse): boolean =>
   s.oidc_provider !== undefined && !s.https_required.includes("oidc");
 
+/** Whether `s` holds, with their types, the fields a password route's
+ *  transport policy reads: a host's structural adapter may hand anything,
+ *  and a state that does not hold them sends no password. */
+export function policyHolds(s: unknown): s is StateResponse {
+  if (typeof s !== "object" || s === null) {
+    return false;
+  }
+  const r = s as Record<string, unknown>;
+  const required = r["https_required"];
+  const temporary = r["temporary_password_https_only"];
+  return (
+    typeof r["secure"] === "boolean" &&
+    typeof r["password_login"] === "boolean" &&
+    Array.isArray(required) &&
+    required.every((m) => typeof m === "string") &&
+    (temporary === undefined || typeof temporary === "boolean")
+  );
+}
+
+/**
+ * Whether this transport may carry a password of `route`: an ordinary one
+ * unless password sign-in needs HTTPS here, and an explicitly temporary
+ * one, an admin's, unless it must not cross in clear either. Each route
+ * asks when it is offered and again right before it sends.
+ */
+export function passwordSendable(s: unknown, route: "ordinary" | "temporary"): boolean {
+  if (!policyHolds(s)) {
+    return false;
+  }
+  return (
+    s.secure ||
+    (!s.https_required.includes("password") &&
+      (route === "ordinary" || s.temporary_password_https_only !== true))
+  );
+}
+
 /** A plain request whose password form access would refuse: password
  *  sign-in needs HTTPS here, or only a temporary password could be sent
- *  and it must not cross in clear. */
+ *  and it must not cross in clear. A state without the policy's fields
+ *  counts as one. */
 export const passwordNeedsHttps = (s: StateResponse): boolean =>
-  !s.secure &&
-  (s.https_required.includes("password") ||
-    (!s.password_login && s.temporary_password_https_only === true));
+  !passwordSendable(s, "ordinary") ||
+  (!s.secure && !s.password_login && s.temporary_password_https_only === true);
 
 export function transportOf(s: StateResponse): Transport {
   const plain = !s.secure;

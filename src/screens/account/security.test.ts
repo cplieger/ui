@@ -198,6 +198,55 @@ describe("mountSecurity: a plain session", () => {
   });
 });
 
+describe("mountSecurity: a plain session whose password needs HTTPS", () => {
+  const strict = ok({
+    setup_required: false,
+    password_login: true,
+    passkeys: false,
+    secure: false,
+    https_origin: "https://tracker.example",
+    https_required: ["password"],
+  });
+  const plainMe = ok(meWith({}, { session: { ...SESSION, secure: false } }));
+
+  it("holds Change password as needing HTTPS and sends nothing from it", async () => {
+    const fake = new Fake().always("state", strict).answer("me", plainMe);
+    const { region } = mount(fake);
+    await ready(region);
+    const change = named(rowOf(region, "Password"), "Change password…");
+    expect(change.getAttribute("aria-disabled")).toBe("true");
+    change.click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(fake.named("setPassword")).toHaveLength(0);
+  });
+
+  it("sends no password once the state it holds says a password needs HTTPS", async () => {
+    // A structural adapter may hand a state it changes later: the check
+    // right before the send reads it then.
+    const live = {
+      setup_required: false,
+      password_login: true,
+      passkeys: false,
+      secure: false,
+      https_required: [] as string[],
+    };
+    const fake = new Fake().always("state", ok(live)).always("me", plainMe);
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "old words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    live.https_required.push("password");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("Needs HTTPS.");
+    });
+    expect(fake.named("setPassword")).toHaveLength(0);
+  });
+});
+
 describe("mountSecurity: the profile", () => {
   it("never submits a form natively once its signal aborts", async () => {
     const { region } = mount();

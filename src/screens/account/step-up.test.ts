@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { Result, StateResponse } from "./client.js";
+import type { Refusal, Result, StateResponse, StepUpResult } from "./client.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import {
@@ -1304,5 +1304,80 @@ describe("stepUp: a plain session signs in again", () => {
     await userEvent.click(button(d, "Sign in"));
     await answer;
     expect(names).toEqual(["auth.sign_in"]);
+  });
+});
+
+describe("stepUp: each password route's transport policy", () => {
+  const plainPassword = {
+    ...everyMethod,
+    secure: false,
+    https_required: ["password", "passkeys", "oidc"],
+    https_origin: "https://tracker.example",
+  } as const;
+  const again = refuse(403, "auth_recent_auth_required", "sign_in_again");
+
+  it("offers no password on a plain request whose password sign-in needs HTTPS", async () => {
+    const { fake } = start(new Fake(), [recent], { state: plainPassword });
+    const d = await dialogOf();
+    expect(shown(field(d, "password"))).toBe(false);
+    expect(buttons(d)).not.toContain("Confirm");
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+  });
+
+  it("offers no password from a state that does not hold the policy's fields", async () => {
+    const { fake } = start(new Fake(), [recent], {
+      state: { secure: true } as unknown as StateResponse,
+    });
+    const d = await dialogOf();
+    expect(shown(field(d, "password"))).toBe(false);
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+  });
+
+  it("sends no password an access module asks for where the policy withholds it", async () => {
+    const fake = new Fake();
+    const access = {
+      ...fake.access(),
+      withStepUp: async <T>(
+        c: FakeClient,
+        action: () => Promise<Result<T>>,
+      ): Promise<StepUpResult<T>> => {
+        await action();
+        const res = await c.stepUpPassword({ password: "lantern harbour" });
+        return { kind: "step-up-failed", error: res as Refusal };
+      },
+    } as unknown as StepUpOptions<FakeClient>["access"];
+    const { answer } = start(fake, [recent], { state: plainPassword, access });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
+    });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+  });
+
+  it("opens no fresh sign-in form when the host mounts no password", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: { ...everyMethod, secure: false, https_required: ["passkeys", "oidc"] },
+      parts: ["passkeys", "single-sign-on"],
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("opens no fresh sign-in form while password sign-in is off", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: { ...everyMethod, secure: false, password_login: false, https_required: [] },
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
   });
 });

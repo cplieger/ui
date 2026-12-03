@@ -339,6 +339,21 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     expect(fake.named("oidcLinkPending")).toHaveLength(0);
   });
 
+  it("offers no temporary password form on a plain request that must not carry one", async () => {
+    const plain = {
+      ...ONLY,
+      secure: false,
+      https_required: ["passkeys"],
+      https_origin: "https://tracker.example",
+      temporary_password_https_only: true,
+    } as const;
+    const { panel, fake } = linkScreen(new Fake().always("state", ok(plain)));
+    await drawn(panel);
+    expect(panel.querySelector("input[name='temporary_password']")).toBeNull();
+    expect(panel.querySelector("input[name='username']")).toBeNull();
+    expect(fake.named("oidcLinkByAdmin")).toHaveLength(0);
+  });
+
   it("marks empty fields and sends nothing", async () => {
     const { panel, fake } = linkScreen(onlyFake());
     await drawn(panel);

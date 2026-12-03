@@ -141,6 +141,8 @@ export function mountInvite<C extends InviteClient>(
   let holdable: HTMLElement[] = [];
   let providerButton: HTMLButtonElement | undefined;
   let passwordLength = passwordLengthOf(undefined);
+  /** The last `state()` answer, for a further step's password route. */
+  let stated: StateResponse | undefined;
   let webauthn = false;
 
   const leave = (go: () => void): void => {
@@ -207,6 +209,7 @@ export function mountInvite<C extends InviteClient>(
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state: s, webauthn: can }) => {
+      stated = s;
       const words = said;
       said = undefined;
       notices.clear();
@@ -383,6 +386,7 @@ export function mountInvite<C extends InviteClient>(
           webauthn,
           username: request.username,
           passwordLength,
+          state: stated,
           finish: (result) => {
             taken.abort();
             if (handed) {

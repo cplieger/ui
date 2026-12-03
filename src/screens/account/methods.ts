@@ -119,6 +119,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.change"],
         short: w["password.changeShort"],
         key: "password-change",
+        https: !ctx.passwordAllowed(),
         run: (opener) => {
           passwordDialog("change", opener);
         },
@@ -138,6 +139,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.set"],
         short: w["password.setShort"],
         key: "password-set",
+        https: !ctx.passwordAllowed(),
         run: (opener) => {
           passwordDialog("set", opener);
         },
@@ -546,6 +548,10 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       d.notices.clear();
+      if (!ctx.passwordAllowed()) {
+        d.notices.show("warning", w["security.needsHttps"]);
+        return;
+      }
       const request = {
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,

@@ -46,6 +46,7 @@ import {
   leaver,
   latest,
   partsOf,
+  passwordSendable,
   read,
   retryButton,
   slot,
@@ -123,6 +124,10 @@ export interface Ctx<C extends SecurityClient> {
   readonly webauthn: boolean;
   /** This page's session was made over plain HTTP. */
   readonly plain: boolean;
+  /** Whether the last `state()` answer lets a password cross this
+   *  transport: asked as a password form is offered and right before it
+   *  sends. */
+  readonly passwordAllowed: () => boolean;
   readonly scopes: KeyScopes | undefined;
   readonly keysElsewhere: { readonly words: string; readonly href: string } | undefined;
   readonly keyNote: KeyNote | undefined;
@@ -476,6 +481,7 @@ export function mountSecurity<C extends SecurityClient>(
       passwordLength: passwordLengthOf(state.data),
       webauthn: support.webauthn,
       plain: !me.session.secure,
+      passwordAllowed: () => passwordSendable(stated, "ordinary"),
       scopes: options.scopes,
       keysElsewhere: options.keysCreatedElsewhere,
       keyNote: options.keyNote,

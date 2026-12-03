@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import type { Pending } from "./client.js";
+import { continueSignIn } from "./pending.js";
+import { slot } from "./screen.js";
+import { wordsOf } from "./words.js";
 import type { AccountAction } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
@@ -937,5 +940,47 @@ describe("continueSignIn: once the step signed in", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(input(panel, "recovery_code")).toBeNull();
     expect(input(panel, "code")).not.toBeNull();
+  });
+});
+
+describe("continueSignIn: a ticket the transport policy contradicts", () => {
+  const strict = {
+    setup_required: false,
+    password_login: true,
+    passkeys: true,
+    secure: false,
+    https_required: ["password"],
+    totp: true,
+  } as const;
+
+  it("draws no new password form a set_credential ticket offers where a password needs HTTPS", async () => {
+    const fake = new Fake();
+    const body = document.createElement("div");
+    const box = document.createElement("div");
+    document.body.append(body, box);
+    continueSignIn(
+      {
+        client: fake.client,
+        access: fake.access(),
+        words: wordsOf(),
+        run: (_name, work) => work(),
+        body,
+        notices: slot(box),
+        webauthn: true,
+        username: "mika",
+        passwordLength: { min: 8, max: 64 },
+        state: strict,
+        finish: () => undefined,
+        take: () => undefined,
+        restart: () => undefined,
+      },
+      { pending: { ticket: "t1", next: "set_credential", methods: ["password", "passkey"] } },
+    );
+    await vi.waitFor(() => {
+      expect(body.querySelector("button")).not.toBeNull();
+    });
+    expect(body.querySelector("input[name='new_password']")).toBeNull();
+    expect(body.textContent).toContain("Register a passkey");
+    expect(fake.named("loginSetPassword")).toHaveLength(0);
   });
 });

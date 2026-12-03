@@ -62,6 +62,7 @@ import {
   needsHttps,
   partsOf,
   passwordNeedsHttps,
+  passwordSendable,
   plainLines,
   nextPath,
   read,
@@ -218,6 +219,9 @@ export function mountSignIn<C extends SignInClient>(
   let precheck = false;
   let webauthn = false;
   let passwordLength = passwordLengthOf(undefined);
+  /** The last `state()` answer, which each password route asks again
+   *  right before it sends. */
+  let stated: StateResponse | undefined;
   let opened = false;
   let typed = options.username;
   let ssoLinkNode: HTMLAnchorElement | undefined;
@@ -309,6 +313,7 @@ export function mountSignIn<C extends SignInClient>(
   ): void => {
     notices.clear();
     webauthn = support.webauthn;
+    stated = s;
     transport = transportOf(s);
     provider = s.oidc_provider ?? w.provider;
     passwordLength = passwordLengthOf(s);
@@ -528,8 +533,10 @@ export function mountSignIn<C extends SignInClient>(
       conditionalOn = false;
       ssoLinkNode = undefined;
       local = client.oidcLinkByAdmin !== undefined;
-      if (local) {
+      if (local && passwordSendable(s, "temporary")) {
         methods.append(adminLinkForm(linkContext()));
+      } else if (local) {
+        methods.append(line("cp-help", w["signIn.temporaryHttps"](transport.httpsOrigin)));
       }
     } else {
       local = draw(
@@ -586,6 +593,7 @@ export function mountSignIn<C extends SignInClient>(
     held,
     take,
     taken: taken.signal,
+    temporaryAllowed: () => passwordSendable(stated, "temporary"),
     ...life,
   });
 
@@ -819,6 +827,7 @@ export function mountSignIn<C extends SignInClient>(
           webauthn,
           username: credentials.username,
           passwordLength,
+          state: stated,
           finish,
           take,
           restart: (said) => {

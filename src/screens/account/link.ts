@@ -39,6 +39,9 @@ export interface LinkContext {
   readonly take: () => void;
   /** Aborts once the screen took a sign-in; an answer after it draws nothing. */
   readonly taken: AbortSignal;
+  /** Whether the last state lets an admin's temporary password cross this
+   *  transport, asked right before it sends. */
+  readonly temporaryAllowed: () => boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -137,6 +140,10 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       return;
     }
     x.notices.clear();
+    if (!x.temporaryAllowed()) {
+      x.notices.show("warning", w["signIn.temporaryHttps"](undefined));
+      return;
+    }
     const request = { username: username.input.value, temporary_password: secret.input.value };
     const got = await cycle(
       confirm,

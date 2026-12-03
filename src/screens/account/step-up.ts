@@ -33,6 +33,8 @@ import {
   httpsOriginOf,
   partsOf,
   passwordNeedsHttps,
+  passwordSendable,
+  policyHolds,
   read,
   slot,
   type Hold,
@@ -49,8 +51,12 @@ export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOption
   /** The sentence naming the action, such as "Revoking a key needs a
    *  recent sign-in." */
   readonly reason: string;
-  /** The app's `state()` answer, whose `oidc_provider` names "Use
-   *  Authelia". Default: "Use single sign-on". */
+  /** The app's `state()` answer. Its `secure`, `password_login`,
+   *  `https_required` and `temporary_password_https_only` decide whether a
+   *  password may be sent here: absent, the step-up offers its password
+   *  and sends a fresh sign-in to the sign-in page. Its `oidc_provider`
+   *  names "Use Authelia" (default "Use single sign-on"), and its
+   *  `https_origin` only words the HTTPS warning. */
   readonly state?: StateResponse;
   /** Where a single sign-on step-up comes back: the app's own path, which
    *  says what to open again there. Default: this page. */
@@ -84,7 +90,12 @@ const WRITES = new Map<string, AccountAction>([
  *  which calls them on the client it is given. A call `blocked` answers
  *  true for, when its turn comes, rejects unsent; so does a read's answer,
  *  such as a passkey start that would open the browser prompt. */
-function throughRun<C extends object>(client: C, run: Runner, blocked: () => boolean): C {
+function throughRun<C extends object>(
+  client: C,
+  run: Runner,
+  blocked: () => boolean,
+  withheld: (prop: string | symbol) => boolean,
+): C {
   const stop = (): Promise<never> => Promise.reject(new Error("step-up ended"));
   return new Proxy(client, {
     get(target, prop) {
@@ -100,7 +111,9 @@ function throughRun<C extends object>(client: C, run: Runner, blocked: () => boo
               ? stop()
               : Promise.resolve(call.apply(target, args)).then((v) => (blocked() ? stop() : v))
         : (...args: unknown[]) =>
-            run(name, () => (blocked() ? stop() : Promise.resolve(call.apply(target, args))));
+            withheld(prop)
+              ? stop()
+              : run(name, () => (blocked() ? stop() : Promise.resolve(call.apply(target, args))));
     },
   });
 }
@@ -183,7 +196,18 @@ export async function stepUp<T, C extends StepUpClient>(
     ended = { kind: "cancelled" };
     return true;
   };
-  const through = throughRun(client, run, blocked);
+  // An absent state says nothing of the transport, so the server decides;
+  // one without the policy's fields sends no password.
+  const stated: unknown = options.state ?? undefined;
+  const passwordOk = (): boolean => stated === undefined || passwordSendable(stated, "ordinary");
+  const withheld = (prop: string | symbol): boolean => {
+    if (prop !== "stepUpPassword" || passwordOk()) {
+      return false;
+    }
+    ended = { kind: "failed", words: w["stepUp.https"] };
+    return true;
+  };
+  const through = throughRun(client, run, blocked, withheld);
 
   // A later round replays the first refusal, so withStepUp reads `me()` and
   // asks again without sending the action a second time.
@@ -206,7 +230,13 @@ export async function stepUp<T, C extends StepUpClient>(
   const offerOf = async (m: MethodsView): Promise<Offer> => {
     webauthn ??= (await access.passkeySupport()).webauthn;
     const offer: Method[] = [];
-    if (m.password && m.password_login && m.password_step_up !== false && has("password")) {
+    if (
+      m.password &&
+      m.password_login &&
+      m.password_step_up !== false &&
+      has("password") &&
+      passwordOk()
+    ) {
       offer.push("password");
     }
     if (m.totp?.usable === true && has("second-factor")) {
@@ -281,8 +311,10 @@ export async function stepUp<T, C extends StepUpClient>(
   const signInAgain = async (): Promise<boolean> => {
     // Over plain HTTP a temporary password must not be sent: with no state
     // to say so, or no recogniser to check, only the sign-in page can. An
-    // untyped host may pass a null state.
-    const state = options.state ?? undefined;
+    // untyped host may pass a null state, or one without the policy's
+    // fields. The page's own sign-in also stands in for a form this host
+    // does not mount or the app turned off.
+    const state = policyHolds(stated) ? stated : undefined;
     const flagged = state?.temporary_password_https_only === true;
     const recognises =
       typeof (access as Partial<StepUpAccess<C>>).looksLikeTemporaryPassword === "function";
@@ -290,7 +322,12 @@ export async function stepUp<T, C extends StepUpClient>(
       ended = { kind: "failed", words: w["stepUp.https"] };
       return false;
     }
-    if (state === undefined || (flagged && !recognises)) {
+    if (
+      state === undefined ||
+      (flagged && !recognises) ||
+      !has("password") ||
+      !state.password_login
+    ) {
       ended = { kind: "failed", words: w["stepUp.signInPage"] };
       return false;
     }

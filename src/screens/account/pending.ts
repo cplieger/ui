@@ -33,6 +33,7 @@ import type {
   Result,
   SignInOutcome,
   SignedIn,
+  StateResponse,
   WaitingApproval,
 } from "./client.js";
 import { codeField, groupedField, recoveryCode, sixDigits } from "./code.js";
@@ -47,7 +48,7 @@ import {
 } from "./dom.js";
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
 import type { AccountAction, Runner } from "./run.js";
-import { cycle, holdFor, read, type Hold, type Slot } from "./screen.js";
+import { cycle, holdFor, passwordSendable, read, type Hold, type Slot } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
 interface PendingContext<C extends PendingClient> {
@@ -64,6 +65,9 @@ interface PendingContext<C extends PendingClient> {
   readonly username: string;
   /** The bounds of a password the person chooses. */
   readonly passwordLength: PasswordLength;
+  /** The `state()` answer the step follows: a ticket offering a password
+   *  this transport may not carry draws no password form. */
+  readonly state: StateResponse | undefined;
   readonly finish: (signedIn: SignedIn) => void;
   /** Marks the screen's sign-in taken, the moment a step's answer signs
    *  in: before the password is kept and before the recovery code shows. */
@@ -577,7 +581,11 @@ export function continueSignIn<C extends PendingClient>(
     const title = heading(2, w["pending.choose"]);
     const nodes: Node[] = [title, el("p", undefined, w["pending.chooseLine"])];
     let focus: HTMLElement | undefined;
-    if (methods.includes("password") && setPassword !== undefined) {
+    const sendable = passwordSendable(x.state, "ordinary");
+    if (methods.includes("password") && !sendable) {
+      nodes.push(el("p", "cp-help", w["signIn.nextNeedsHttps"]));
+    }
+    if (methods.includes("password") && setPassword !== undefined && sendable) {
       const f = passwordField(
         {
           label: w["pending.newPassword"],
