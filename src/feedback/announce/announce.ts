@@ -69,9 +69,19 @@ function topModal(): HTMLDialogElement | null {
 /** The region each politeness last wrote to. */
 const lastRegion = new Map<Politeness, HTMLElement>();
 
+interface Part {
+  from: unknown;
+  words: string;
+}
+
 /** The messages waiting in each region's pause, oldest first, with their
  *  sources. Stale once the region's pause has ended. */
-const waiting = new WeakMap<HTMLElement, { from: unknown; words: string }[]>();
+const waiting = new WeakMap<HTMLElement, Part[]>();
+
+/** Words a dialog's beforetoggle took out of their pause, until the
+ *  microtask after it, when the topmost modal is known. Toggle and close
+ *  come as later tasks, after a pause already due in Firefox and WebKit. */
+const held = new Map<Politeness, Part[]>();
 
 /**
  * Says `message` from the topmost modal dialog's regions, else the page's.
@@ -96,7 +106,8 @@ export function announce(
   const from = options.from ?? Symbol();
   // A modal that opened in the pause made the last region inert, so its
   // waiting words move here.
-  const parts: { from: unknown; words: string }[] = [];
+  const parts = held.get(politeness) ?? [];
+  held.delete(politeness);
   for (const r of new Set([lastRegion.get(politeness) ?? region, region])) {
     if (cancelRegion(r) !== undefined) {
       parts.push(...(waiting.get(r) ?? []));
@@ -110,25 +121,32 @@ export function announce(
   writeRegion(region, kept.map((p) => p.words).reduce(sentences));
 }
 
-/** Moves the words still waiting in `from` after those waiting in `to`,
+/** Takes the words waiting in `region` out of its pause into `held`. */
+function hold(politeness: Politeness, region: HTMLElement | null | undefined): void {
+  if (region === null || region === undefined) {
+    return;
+  }
+  if (cancelRegion(region) !== undefined) {
+    held.set(politeness, [...(held.get(politeness) ?? []), ...(waiting.get(region) ?? [])]);
+  }
+  waiting.delete(region);
+}
+
+/** Writes the held words into the topmost modal's regions, else the page's,
  *  since a region a modal made inert, or a closed dialog's, is never read. */
-function moveWaiting(
-  politeness: Politeness,
-  from: HTMLElement | undefined,
-  to: HTMLElement | null,
-): void {
-  if (from === undefined || to === null || from === to) {
-    return;
+function release(): void {
+  const host = topModal() ?? document.body;
+  for (const [politeness, moved] of held) {
+    held.delete(politeness);
+    const to = regionIn(host, politeness);
+    if (to === null) {
+      continue;
+    }
+    const parts = [...(cancelRegion(to) !== undefined ? (waiting.get(to) ?? []) : []), ...moved];
+    lastRegion.set(politeness, to);
+    waiting.set(to, parts);
+    writeRegion(to, parts.map((p) => p.words).reduce(sentences));
   }
-  const moved = cancelRegion(from) !== undefined ? (waiting.get(from) ?? []) : [];
-  waiting.delete(from);
-  if (moved.length === 0) {
-    return;
-  }
-  const parts = [...(cancelRegion(to) !== undefined ? (waiting.get(to) ?? []) : []), ...moved];
-  lastRegion.set(politeness, to);
-  waiting.set(to, parts);
-  writeRegion(to, parts.map((p) => p.words).reduce(sentences));
 }
 
 const page = shared((signal) => {
@@ -136,41 +154,40 @@ const page = shared((signal) => {
   for (const d of document.querySelectorAll("dialog")) {
     pairIn(d);
   }
-  // A dialog's pair exists before it opens: its beforetoggle fires first.
+  // A dialog's pair exists before it opens: its beforetoggle fires first,
+  // inside the call. It cannot tell show() from showModal(), so the waiting
+  // words are held until the call has returned.
   document.addEventListener(
     "beforetoggle",
     (e) => {
       const t = e.target;
-      if (t instanceof HTMLDialogElement && e.newState === "open") {
+      if (!(t instanceof HTMLDialogElement)) {
+        return;
+      }
+      if (e.newState === "open") {
         pairIn(t);
       }
-    },
-    { capture: true, signal },
-  );
-  // beforetoggle cannot tell show() from showModal(); toggle comes after.
-  document.addEventListener(
-    "toggle",
-    (e) => {
-      const t = e.target;
-      if (t instanceof HTMLDialogElement && e.newState === "open" && t.matches(":modal")) {
-        for (const politeness of ["polite", "assertive"] as const) {
-          moveWaiting(politeness, lastRegion.get(politeness), regionIn(t, politeness));
-        }
+      for (const politeness of ["polite", "assertive"] as const) {
+        hold(
+          politeness,
+          e.newState === "open" ? lastRegion.get(politeness) : regionIn(t, politeness),
+        );
       }
+      queueMicrotask(() => {
+        if (!signal.aborted) {
+          release();
+        }
+      });
     },
     { capture: true, signal },
   );
-  // A dialog's close hands its waiting words on and empties its regions, so
-  // a message never waits there to be read again when it next opens.
+  // A dialog's close empties its regions, so a message never waits there to
+  // be read again when it next opens.
   document.addEventListener(
     "close",
     (e) => {
       const t = e.target;
       if (t instanceof HTMLDialogElement) {
-        const host = topModal() ?? document.body;
-        for (const politeness of ["polite", "assertive"] as const) {
-          moveWaiting(politeness, regionIn(t, politeness) ?? undefined, regionIn(host, politeness));
-        }
         for (const r of pairIn(t).children) {
           r.textContent = "";
         }
@@ -181,6 +198,7 @@ const page = shared((signal) => {
   signal.addEventListener(
     "abort",
     () => {
+      held.clear();
       for (const pair of document.querySelectorAll(`[${PAIR}]`)) {
         for (const r of pair.children) {
           cancelRegion(r);

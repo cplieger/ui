@@ -14,6 +14,14 @@ afterEach(() => {
 });
 
 const said = () => new Promise((r) => setTimeout(r, 150));
+/** Blocks the thread past the pause, so its write is due before a dialog's
+ *  toggle or close task, the order Firefox and WebKit then run them in. */
+const busy = (ms: number) => {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    // spin
+  }
+};
 const region = (host: Element, politeness: "polite" | "assertive") =>
   host.querySelector(
     `:scope > [data-cp-live-regions] > [aria-live="${politeness}"]`,
@@ -206,6 +214,56 @@ describe("announce", () => {
     expect(region(outer, "assertive").textContent).toBe("Timing applied");
     expect(region(inner, "assertive").textContent).toBe("");
     expect(region(document.body, "assertive").textContent).toBe("");
+  });
+
+  it("says a message whose pause ended as a modal dialog opens from that dialog", async () => {
+    installAnnouncer({ signal: life.signal });
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    announce("3 subtitles found");
+    busy(105);
+    d.showModal();
+    await said();
+    expect(region(d, "polite").textContent).toBe("3 subtitles found");
+    expect(region(document.body, "polite").textContent).toBe("");
+  });
+
+  it("says a message whose pause ended as its modal dialog closes from the page", async () => {
+    installAnnouncer({ signal: life.signal });
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    const opened = new Promise((r) => d.addEventListener("toggle", r, { once: true }));
+    d.showModal();
+    await opened;
+    announce("Saved");
+    busy(105);
+    d.close();
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("Saved");
+    expect(region(d, "polite").textContent).toBe("");
+  });
+
+  it("says a message still waiting when a modal dialog opens and closes in one task from the page", async () => {
+    installAnnouncer({ signal: life.signal });
+    announce("3 subtitles found");
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    d.showModal();
+    d.close();
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("3 subtitles found");
+    expect(region(d, "polite").textContent).toBe("");
+  });
+
+  it("says a message still waiting when a dialog opens without a modal from where it waited", async () => {
+    installAnnouncer({ signal: life.signal });
+    announce("3 subtitles found");
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    d.show();
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("3 subtitles found");
+    expect(region(d, "polite").textContent).toBe("");
   });
 
   it("does nothing with no announcer and no open dialog, and removes its regions when its signal aborts", async () => {
