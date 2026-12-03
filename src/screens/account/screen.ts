@@ -327,23 +327,71 @@ export interface Transport {
 export const ssoOffered = (s: StateResponse): boolean =>
   s.oidc_provider !== undefined && !s.https_required.includes("oidc");
 
-/** Whether `s` holds, with their types, the fields a password route's
- *  transport policy reads: a host's structural adapter may hand anything,
- *  and a state that does not hold them sends no password. */
+const REQUIRABLE: readonly unknown[] = ["password", "setup", "passkeys", "oidc"];
+const MODES: readonly unknown[] = ["alongside", "for_linked", "only"];
+const absentOr = (v: unknown, type: "string" | "boolean"): boolean =>
+  v === undefined || typeof v === type;
+const counts = (v: unknown, keys: readonly string[]): boolean =>
+  typeof v === "object" &&
+  v !== null &&
+  keys.every((k) => Number.isFinite((v as Record<string, unknown>)[k]));
+
+/** Whether `s` holds, with their types, every field a screen derives a
+ *  draw or a transport decision from: a host's structural adapter may
+ *  hand anything, and a state that does not hold them is never read. */
 export function policyHolds(s: unknown): s is StateResponse {
   if (typeof s !== "object" || s === null) {
     return false;
   }
   const r = s as Record<string, unknown>;
   const required = r["https_required"];
-  const temporary = r["temporary_password_https_only"];
   return (
-    typeof r["secure"] === "boolean" &&
+    typeof r["setup_required"] === "boolean" &&
     typeof r["password_login"] === "boolean" &&
+    typeof r["passkeys"] === "boolean" &&
+    typeof r["secure"] === "boolean" &&
     Array.isArray(required) &&
-    required.every((m) => typeof m === "string") &&
-    (temporary === undefined || typeof temporary === "boolean")
+    required.every((m) => REQUIRABLE.includes(m)) &&
+    absentOr(r["temporary_password_https_only"], "boolean") &&
+    absentOr(r["totp"], "boolean") &&
+    absentOr(r["oidc_provider"], "string") &&
+    absentOr(r["https_origin"], "string") &&
+    (r["sso"] === undefined || MODES.includes(r["sso"])) &&
+    (r["plain_session"] === undefined ||
+      counts(r["plain_session"], ["idle_seconds", "absolute_seconds"])) &&
+    (r["password_length"] === undefined || counts(r["password_length"], ["min", "max"]))
   );
+}
+
+/** A state a host passed or a server answered, read once: absent, not
+ *  holding every field (`null` included), or whole. */
+export type Policy =
+  | { readonly kind: "omitted" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "valid"; readonly state: StateResponse };
+
+export function ingest(raw: unknown): Policy {
+  if (raw === undefined) {
+    return { kind: "omitted" };
+  }
+  return policyHolds(raw) ? { kind: "valid", state: raw } : { kind: "invalid" };
+}
+
+/** A `state()` answer that does not hold every field, as the refused read
+ *  each screen already draws: the generic server words and Retry. */
+const UNREADABLE: Refusal = { ok: false, status: 502, error: "invalid state" };
+
+/** `state` as a read's answer: whole, or `UNREADABLE`. */
+export const stateOf = (state: unknown): Result<StateResponse> =>
+  policyHolds(state) ? { ok: true, data: state } : UNREADABLE;
+
+/** `client.state()`, with an answer that does not hold every field
+ *  refused like a server error. */
+export async function readState(client: {
+  state(): Promise<Result<StateResponse>>;
+}): Promise<Result<StateResponse>> {
+  const got = await read(() => client.state());
+  return got.ok ? stateOf(got.data) : got;
 }
 
 /**

@@ -74,6 +74,8 @@ import {
   type Hold,
   type ScreenOptions,
   type Transport,
+  readState,
+  stateOf,
 } from "./screen.js";
 import { wordsOf } from "./words.js";
 
@@ -278,8 +280,8 @@ export function mountSignIn<C extends SignInClient>(
       }
       const [state, support, pending] = await Promise.all([
         options.state === undefined || opened
-          ? read(() => client.state())
-          : Promise.resolve({ ok: true as const, data: options.state }),
+          ? readState(client)
+          : Promise.resolve(stateOf(options.state)),
         access.passkeySupport(),
         linking ? read(readPending) : Promise.resolve(undefined),
       ]);

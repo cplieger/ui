@@ -12,7 +12,7 @@ import { codeOf, generic, reasonOf, usernameWords, type Said } from "./answer.js
 import type { PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
 import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
 import type { AccountAction } from "./run.js";
-import { cycle, read, type Slot } from "./screen.js";
+import { cycle, readState, type Slot } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
 export interface LinkContext {
@@ -168,7 +168,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       x.notices.show("danger", w["generic.server"]);
     } else if (codeOf(answer) === "auth_invalid_credentials") {
       // access answers a mode that is no longer "only" the same way.
-      const state = await read(() => client.state());
+      const state = await readState(client);
       if (ended(x)) {
         return;
       }

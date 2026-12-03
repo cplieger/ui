@@ -55,13 +55,13 @@ import {
   needsHttps,
   partsOf,
   plainLines,
-  read,
   retryButton,
   slot,
   transportOf,
   type Hold,
   type ScreenOptions,
   type Transport,
+  readState,
 } from "./screen.js";
 import { pageHost, wordsOf } from "./words.js";
 
@@ -201,10 +201,7 @@ export function mountSetup<C extends SetupClient>(
       if (isTaken()) {
         return undefined;
       }
-      const [state, support] = await Promise.all([
-        read(() => client.state()),
-        access.passkeySupport(),
-      ]);
+      const [state, support] = await Promise.all([readState(client), access.passkeySupport()]);
       if (isTaken()) {
         return undefined;
       }

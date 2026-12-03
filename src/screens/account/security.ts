@@ -55,6 +55,7 @@ import {
   type SignedOutOptions,
   type SignedOutReason,
   type Slot,
+  readState,
 } from "./screen.js";
 import { drawSessions, type SessionsSection } from "./sessions.js";
 import { stepUp, type StepUpAnswer } from "./step-up.js";
@@ -422,7 +423,7 @@ export function mountSecurity<C extends SecurityClient>(
       });
     }, life);
     const [state, got, support] = await Promise.all([
-      read(() => client.state()),
+      readState(client),
       read(() => client.me()),
       access.passkeySupport(),
     ]);

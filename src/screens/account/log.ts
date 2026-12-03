@@ -28,6 +28,7 @@ import { screenPart, type Part } from "./part.js";
 import {
   endsSession,
   leaver,
+  policyHolds,
   read,
   retryButton,
   slot,
@@ -281,7 +282,8 @@ export function mountSecurityLog<C extends LogClient>(
     {
       client: options.client,
       w,
-      provider: options.state?.oidc_provider ?? w.provider,
+      provider:
+        (policyHolds(options.state) ? options.state.oidc_provider : undefined) ?? w.provider,
       options,
       search: options.search ?? location.search,
       user: options.user,

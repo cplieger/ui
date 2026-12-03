@@ -53,13 +53,13 @@ import {
   holdFor,
   needsHttps,
   partsOf,
-  read,
   retryButton,
   slot,
   ssoOffered,
   transportOf,
   type Hold,
   type ScreenOptions,
+  readState,
 } from "./screen.js";
 import { wordsOf } from "./words.js";
 
@@ -193,10 +193,7 @@ export function mountInvite<C extends InviteClient>(
       if (isTaken()) {
         return undefined;
       }
-      const [state, support] = await Promise.all([
-        read(() => client.state()),
-        access.passkeySupport(),
-      ]);
+      const [state, support] = await Promise.all([readState(client), access.passkeySupport()]);
       if (isTaken()) {
         return undefined;
       }

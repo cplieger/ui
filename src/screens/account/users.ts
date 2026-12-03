@@ -62,6 +62,7 @@ import {
   type ScreenOptions,
   type SignedOutOptions,
   type Slot,
+  readState,
 } from "./screen.js";
 import { showSecret } from "./shown.js";
 import { stepUp, type StepUpAnswer } from "./step-up.js";
@@ -383,7 +384,7 @@ export function mountUsers<C extends UsersClient>(
   const readAll = async (): Promise<Result<People>> => {
     const key = filter;
     const [state, me, users, tokenList] = await Promise.all([
-      read(() => client.state()),
+      readState(client),
       read(() => client.me()),
       read(() => client.adminUsers(key === undefined ? undefined : { key })),
       has("invites") || has("admin-keys") ? read(() => client.adminTokens()) : undefined,

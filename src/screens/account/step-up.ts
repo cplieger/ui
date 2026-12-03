@@ -31,10 +31,10 @@ import {
   cycle,
   holdFor,
   httpsOriginOf,
+  ingest,
   partsOf,
   passwordNeedsHttps,
   passwordSendable,
-  policyHolds,
   read,
   slot,
   type Hold,
@@ -152,7 +152,10 @@ export async function stepUp<T, C extends StepUpClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
-  const provider = options.state?.oidc_provider ?? w.provider;
+  const policy = ingest(options.state);
+  /** The passed state, when it holds every field; `null` does not. */
+  const stated = policy.kind === "valid" ? policy.state : undefined;
+  const provider = stated?.oidc_provider ?? w.provider;
   const life = signal === undefined ? {} : { signal };
   const latch = new AbortController();
   /** Settles the answer as cancelled, whatever wait is still pending. */
@@ -201,9 +204,9 @@ export async function stepUp<T, C extends StepUpClient>(
     return true;
   };
   // An absent state says nothing of the transport, so the server decides;
-  // one without the policy's fields sends no password.
-  const stated: unknown = options.state ?? undefined;
-  const passwordOk = (): boolean => stated === undefined || passwordSendable(stated, "ordinary");
+  // an invalid one sends no password.
+  const passwordOk = (): boolean =>
+    policy.kind === "omitted" || (stated !== undefined && passwordSendable(stated, "ordinary"));
   const withheld = (prop: string | symbol): boolean => {
     if (prop !== "stepUpPassword" || passwordOk()) {
       return false;
@@ -325,23 +328,21 @@ export async function stepUp<T, C extends StepUpClient>(
 
   const signInAgain = async (): Promise<boolean> => {
     // Over plain HTTP a temporary password must not be sent: with no state
-    // to say so, or no recogniser to check, only the sign-in page can. An
-    // untyped host may pass a null state, or one without the policy's
-    // fields. The page's own sign-in also stands in for a form this host
-    // does not mount or the app turned off.
-    const state = policyHolds(stated) ? stated : undefined;
-    const flagged = state?.temporary_password_https_only === true;
+    // to say so, or no recogniser to check, only the sign-in page can. The
+    // page's own sign-in also stands in for a form this host does not
+    // mount or the app turned off.
+    const flagged = stated?.temporary_password_https_only === true;
     const recognises =
       typeof (access as Partial<StepUpAccess<C>>).looksLikeTemporaryPassword === "function";
-    if (state !== undefined && passwordNeedsHttps(state)) {
+    if (stated !== undefined && passwordNeedsHttps(stated)) {
       ended = { kind: "failed", words: w["stepUp.https"] };
       return false;
     }
     if (
-      state === undefined ||
+      stated === undefined ||
       (flagged && !recognises) ||
       !has("password") ||
-      !state.password_login
+      !stated.password_login
     ) {
       ended = { kind: "failed", words: w["stepUp.signInPage"] };
       return false;
@@ -367,7 +368,7 @@ export async function stepUp<T, C extends StepUpClient>(
       if (flagged && access.looksLikeTemporaryPassword(password)) {
         again.say({
           tone: "warning",
-          text: w["signIn.looksTemporary"](httpsOriginOf(state.https_origin)),
+          text: w["signIn.looksTemporary"](httpsOriginOf(stated.https_origin)),
         });
         again.idle();
         again.focus();
