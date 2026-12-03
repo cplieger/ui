@@ -8,10 +8,11 @@ import {
   it,
   onTestFinished,
 } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
-import { installRowActions, markKept } from "./list-row.js";
+import { drawMarks, LINE_MARKS, reachIntoOtherLine } from "../../system/test-helpers/marks.js";
+import { installRowActions, markKept, skeletonListRow } from "./list-row.js";
 
 let sheet: HTMLLinkElement;
 
@@ -117,7 +118,11 @@ describe("markKept", () => {
     expect(kept.textContent).toBe("Kept from 03:00: Sonarr walk partial");
     const clock = getComputedStyle(kept, "::before");
     expect(clock.maskImage).toMatch(/^url\(/);
-    expect(clock.width).toBe("14px");
+    // A two-line row's kept line is trimmed, so its clock is at most the
+    // line's band; the band's own test pins that bound.
+    expect(clock.width).toBe(clock.height);
+    expect(parseFloat(clock.width)).toBeGreaterThan(12);
+    expect(parseFloat(clock.width)).toBeLessThanOrEqual(14);
   });
 
   it("names the day too when the row is from another day", () => {
@@ -163,24 +168,46 @@ describe("markKept", () => {
     expect(hostHidden.hidden).toBe(true);
   });
 
-  it("mutes a table row and writes its line in the first cell", () => {
+  it("mutes a table row with no stack, adding no line, and gives it back with null", () => {
     const row = document.createElement("tr");
     const first = document.createElement("td");
-    first.textContent = "Frieren";
+    const name = document.createElement("a");
+    name.href = "#t";
+    name.textContent = "Frieren";
+    first.append(name, " 2023");
     const second = document.createElement("td");
     second.textContent = "1080p";
     row.append(first, second);
-    const body = document.createElement("tbody");
-    body.append(row);
     const table = document.createElement("table");
     table.className = "cp-table";
-    table.append(body);
+    table.createTBody().append(row);
     document.body.append(table);
+    const before = [...first.childNodes];
     markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
-    expect(first.querySelector(".cp-kept")?.textContent).toBe(
-      "Kept from 03:00: Sonarr walk partial",
-    );
+    expect(row.hasAttribute("data-kept")).toBe(true);
     expect(getComputedStyle(second).color).toBe(muted());
+    expect(row.querySelector(".cp-kept")).toBeNull();
+    expect([...first.childNodes]).toHaveLength(before.length);
+    expect(before.every((n, i) => first.childNodes[i] === n)).toBe(true);
+    markKept(row, null);
+    expect(row.hasAttribute("data-kept")).toBe(false);
+    expect(getComputedStyle(second).color).not.toBe(muted());
+  });
+
+  it("mutes a list row with no stack, adding no line", () => {
+    const row = document.createElement("div");
+    row.className = "cp-list-row";
+    row.textContent = "Frieren";
+    const li = document.createElement("li");
+    li.append(row);
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.append(li);
+    document.body.append(ul);
+    markKept(li, { from: today(3, 0), reason: "Sonarr walk partial" });
+    expect(row.hasAttribute("data-kept")).toBe(true);
+    expect(getComputedStyle(row).color).toBe(muted());
+    expect(row.childNodes).toHaveLength(1);
   });
 
   it("puts a table title's meta line aside for the kept line, and back with null", () => {
@@ -254,6 +281,282 @@ describe("markKept", () => {
       markKept(ul.firstElementChild as Element, { from: Number.NaN, reason: "Partial" });
     }).toThrow(TypeError);
     expect(ul.querySelector("[data-kept]")).toBeNull();
+  });
+});
+
+describe("skeletonListRow", () => {
+  /** A conversation: an avatar, a title over a preview, and the time over
+   *  the participants and an unread badge on some rows. */
+  const conversation = (title: string, mono: boolean, unread: boolean): string =>
+    '<li><a class="cp-list-row" href="#c"><span class="cp-avatar" data-harmony="2">UI</span>' +
+    `<span class="cp-cell-stack"><span class="cp-truncate${mono ? " cp-mono" : ""}">${title}</span>` +
+    '<small class="cp-truncate">@codex: The queue moves to you once the scroll fix merges.</small></span>' +
+    '<span data-part="end"><time>3h</time><span class="cp-cluster"><span class="cp-meta">5</span>' +
+    `${unread ? '<span class="cp-badge">2</span>' : ""}</span></span></a></li>`;
+  const ROWS =
+    conversation("/workspace/grelot/internal", true, false) +
+    conversation("Announcements", false, true) +
+    conversation("/workspace/ui/src/data", true, true) +
+    conversation("@claude and @gpt", false, false);
+  const listOf = (attrs: string, body: string): HTMLUListElement => {
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    // Static test markup, never caller text.
+    ul.setHTMLUnsafe(body);
+    for (const [name, value] of attrs === "" ? [] : [attrs.split("=") as [string, string]]) {
+      ul.setAttribute(name, value);
+    }
+    document.body.append(ul);
+    return ul;
+  };
+  const heights = (ul: HTMLUListElement) =>
+    [...ul.children].map((li) => li.getBoundingClientRect().height);
+
+  afterEach(async () => {
+    document.documentElement.removeAttribute("data-pointer");
+    await page.viewport(1280, 720);
+  });
+
+  it.each([
+    [1440, "fine"],
+    [1440, "coarse"],
+    [390, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "keeps every row and the list one height while loading at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = listOf("", ROWS);
+      const before = { rows: heights(ul), block: ul.getBoundingClientRect().height };
+      // A title in a mono face, a badge or none: every loaded row is one height.
+      const lined = before.rows.slice(1);
+      expect(Math.max(...lined) - Math.min(...lined)).toBeLessThan(0.01);
+      const bones = skeletonListRow(ul);
+      ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
+      expect(heights(ul)).toEqual(before.rows);
+      expect(ul.getBoundingClientRect().height).toBe(before.block);
+    },
+  );
+
+  // The gallery's Media cards: a cover with a chip over a strong title and
+  // a small of its facts, each on one line.
+  const tile = (harmony: number, title: string, facts: string): string =>
+    `<li><a class="cp-list-row" href="#cards"><span class="cp-cover" data-harmony="${harmony}">` +
+    '<span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span>' +
+    '<span class="cp-chip" data-tone="success">Best</span></span>' +
+    `<span class="cp-cell-stack"><strong>${title}</strong><small>${facts}</small></span></a></li>`;
+  const TILES =
+    tile(2, "Frieren", "2023, 28 episodes") +
+    tile(3, "Dungeon Meshi", "2024, 24 episodes") +
+    tile(1, "Mushishi", "2005, 26 episodes") +
+    tile(4, "Ping Pong", "2014, 11 episodes");
+
+  it.each([
+    [1440, "fine"],
+    [1440, "coarse"],
+    [390, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "keeps a grid's tiles and the grid one height while loading at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = listOf("data-layout=grid", TILES);
+      const before = { rows: heights(ul), block: ul.getBoundingClientRect().height };
+      const bones = skeletonListRow(ul);
+      ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
+      expect(heights(ul)).toEqual(before.rows);
+      expect(ul.getBoundingClientRect().height).toBe(before.block);
+    },
+  );
+
+  // Each form a row takes: a div whose title is a link, or the link or the
+  // button that is the whole row, its title then plain text.
+  const END = '<span data-part="end"><time>3h</time></span>';
+  const FORMS = [
+    [
+      "div",
+      (title: string, lines: string) =>
+        `<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">${title}</a>${lines}</span>${END}</div></li>`,
+    ],
+    [
+      "link",
+      (title: string, lines: string) =>
+        `<li><a class="cp-list-row" href="#t"><span class="cp-cell-stack"><strong>${title}</strong>${lines}</span>${END}</a></li>`,
+    ],
+    [
+      "button",
+      (title: string, lines: string) =>
+        `<li><button class="cp-list-row" type="button"><span class="cp-cell-stack"><strong>${title}</strong>${lines}</span>${END}</button></li>`,
+    ],
+  ] as const;
+  // A stack's line holding any inline element keeps a line's height, two
+  // trimmed lines or three untrimmed.
+  const STACKS = [
+    [
+      "two lines",
+      (a: string, b: string) => [`Mushishi ${a}`, `<small>Sonarr ${b}</small>`] as const,
+    ],
+    [
+      "three lines",
+      (a: string, b: string) =>
+        [
+          `Mushishi ${a}`,
+          `<span class="cp-meta">Sonarr ${b}</span><small>Checked 4 minutes ago</small>`,
+        ] as const,
+    ],
+  ] as const;
+  const SIZES = [1440, 390].flatMap((width) =>
+    (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+  );
+  it.each(
+    FORMS.flatMap(([form, row]) =>
+      STACKS.flatMap(([name, lines]) =>
+        SIZES.map(
+          ([width, tier]) =>
+            [
+              form,
+              name,
+              width,
+              tier,
+              (a: string, b: string) => {
+                const [title, rest] = lines(a, b);
+                return row(title, rest);
+              },
+            ] as const,
+        ),
+      ),
+    ),
+  )(
+    "keeps a %s row of %s one height loading whatever mark a line holds, at %ipx under a %s pointer",
+    async (_form, _name, width, tier, item) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS) {
+        for (const [line, markup] of [
+          ["first", item(html, "")],
+          ["second", item("", html)],
+        ] as const) {
+          const ul = listOf("", markup.repeat(2));
+          drawMarks(ul);
+          const before = heights(ul);
+          const bones = skeletonListRow(ul);
+          ul.replaceChildren(...[...ul.children].map(() => bones.cloneNode(true)));
+          const after = heights(ul);
+          if (after.some((h, i) => h !== before[i])) {
+            off.push(
+              `${mark} in the ${line} line: ${String(before)} loaded, ${String(after)} loading`,
+            );
+          }
+          ul.remove();
+        }
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  it.each(
+    FORMS.flatMap(([form, row]) => SIZES.map(([width, tier]) => [form, width, tier, row] as const)),
+  )(
+    "draws no mark of a two-line %s row over its other line, at %ipx under a %s pointer",
+    async (_form, width, tier, row) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS) {
+        for (const [line, markup] of [
+          ["first", row(`Mushishi ${html}`, "<small>Sonarr</small>")],
+          ["second", row("Mushishi", `<small>Sonarr ${html}</small>`)],
+          ["each", row(`Mushishi ${html}`, `<small>Sonarr ${html}</small>`)],
+        ] as const) {
+          const ul = listOf("", markup);
+          drawMarks(ul);
+          const reach = reachIntoOtherLine(ul.querySelector(".cp-cell-stack") as Element);
+          if (reach.some((px) => px > 0.01)) {
+            off.push(`${mark} in the ${line} line reaches ${String(reach)}px`);
+          }
+          ul.remove();
+        }
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  it.each(SIZES)(
+    "draws a kept two-line row's clock inside its line's band, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const ul = listOf(
+        "",
+        '<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi</a><small>Sonarr</small></span></div></li>',
+      );
+      markKept(ul.querySelector(".cp-list-row") as Element, {
+        from: Date.now(),
+        reason: "Sonarr walk partial",
+      });
+      const line = ul.querySelector(".cp-kept") as HTMLElement;
+      const style = getComputedStyle(line);
+      const band =
+        line.getBoundingClientRect().height -
+        parseFloat(style.paddingTop) -
+        parseFloat(style.paddingBottom) +
+        parseFloat(getComputedStyle(line.parentElement as Element).rowGap);
+      // Layout rounds each edge of the line's box to a 64th of a pixel; the
+      // clock's size is exact.
+      expect(parseFloat(getComputedStyle(line, "::before").height)).toBeLessThanOrEqual(
+        band + 2 / 64,
+      );
+    },
+  );
+
+  it("takes the loaded lead's class and one bar per line", () => {
+    const li = skeletonListRow(listOf("", ROWS));
+    const row = li.firstElementChild as HTMLElement;
+    expect(li.getAttribute("aria-hidden")).toBe("true");
+    expect(row.matches(".cp-list-row[data-skeleton]")).toBe(true);
+    expect(row.firstElementChild?.className).toBe("cp-avatar");
+    expect(row.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(2);
+    expect(row.querySelectorAll(':scope > [data-part="end"] > .cp-skeleton')).toHaveLength(2);
+  });
+
+  it("gives a line of bare text one bar, and a given item out of the list its shape", () => {
+    const item = listOf(
+      "",
+      '<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi</a></span><span data-part="end">3 of 26 episodes</span></div></li>',
+    ).firstElementChild as HTMLLIElement;
+    item.remove();
+    const row = skeletonListRow(listOf("", ""), item).firstElementChild as HTMLElement;
+    expect(row.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(1);
+    expect(row.querySelectorAll(':scope > [data-part="end"] > .cp-skeleton')).toHaveLength(1);
+  });
+
+  it("gives an end whose children are all hidden no bar, and its bare text beside them one", () => {
+    const end = (inner: string): number => {
+      const ul = listOf(
+        "",
+        `<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#t">Mushishi</a></span><span data-part="end">${inner}</span></div></li>`,
+      );
+      const row = skeletonListRow(ul).firstElementChild as HTMLElement;
+      return row.querySelectorAll(':scope > [data-part="end"] > .cp-skeleton').length;
+    };
+    expect(end("<span hidden>2 new</span>")).toBe(0);
+    expect(end("<span hidden>2 new</span> 3 of 26 episodes")).toBe(1);
+  });
+
+  it("reads the row's shape from data-row when the list has no rows yet", () => {
+    const tall = listOf("data-density=tall", "");
+    tall.dataset["row"] = "media";
+    const media = skeletonListRow(tall).firstElementChild as HTMLElement;
+    expect(media.firstElementChild?.className).toBe("cp-cover");
+    const sized = listOf("data-row=5rem", "");
+    sized.append(skeletonListRow(sized));
+    expect(heights(sized)[0]).toBeCloseTo(80, 1);
+    const plain = skeletonListRow(listOf("", "")).firstElementChild as HTMLElement;
+    expect(plain.querySelectorAll(".cp-skeleton")).toHaveLength(2);
+    expect(plain.firstElementChild?.className).toBe("cp-cell-stack");
   });
 });
 
@@ -451,6 +754,28 @@ describe("installRowActions", () => {
     await userEvent.hover(r, { position: farEnd(r) });
     expect(fill(r)).toBe(colour("--cp-fill", "backgroundColor"));
     expect(fill(r)).not.toBe(rest);
+  });
+
+  it("makes a row whose one link is on its muted line that link, whole", async () => {
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.style.inlineSize = "40rem";
+    ul.innerHTML =
+      '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>deploy</span><small><a href="#ci">Minted by ci</a></small></span></div></li>';
+    document.body.append(ul);
+    await settle();
+    const r = ul.querySelector(".cp-list-row") as HTMLElement;
+    const link = r.querySelector("a") as HTMLAnchorElement;
+    const box = r.getBoundingClientRect();
+    const cover = getComputedStyle(link, "::after");
+    expect(parseFloat(cover.inlineSize)).toBeCloseTo(box.width, 0);
+    expect(parseFloat(cover.blockSize)).toBeCloseTo(box.height, 0);
+    for (const [x, y] of [
+      [box.left + 2, box.top + 2],
+      [box.right - 2, box.bottom - 2],
+    ] as const) {
+      expect(document.elementFromPoint(x, y), `${String(x)}, ${String(y)}`).toBe(link);
+    }
   });
 
   it("makes a row of one button that button, whole", async () => {

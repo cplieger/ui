@@ -13,8 +13,8 @@
 }
 
 .cp-loader > span {
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
+  inline-size: min(1.125rem, var(--cp-mark-max, 1.125rem));
+  block-size: min(1.125rem, var(--cp-mark-max, 1.125rem));
   border-radius: 30%;
   background: var(--cp-harmony-2);
   animation: cp-twirl-loop 2.4s cubic-bezier(0.6, 0, 0.3, 1.25) infinite;

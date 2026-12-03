@@ -8,18 +8,19 @@
 }
 
 /* Cut at its start, so a path's leaf stays in view: the line runs against
- * the text's own direction, where the ellipsis falls at the start. The
- * marks keep the text's direction for a leading or trailing "/" or ")",
- * which would otherwise take the line's and jump to the other end. Machine
+ * the text's own direction, where the ellipsis falls at the start. An
+ * isolate opened before the text keeps the text's direction for a leading
+ * or trailing "/" or ")", which would otherwise take the line's and jump
+ * to the other end; it needs no closing mark, so a line's ::after stays
+ * free (list-row.css draws a two-line row's link press there). Machine
  * text in a right-to-left page carries dir="ltr", as it must anyway. */
 .cp-truncate[data-cut="start"] {
   direction: rtl;
   text-align: left;
 }
 
-.cp-truncate[data-cut="start"]::before,
-.cp-truncate[data-cut="start"]::after {
-  content: "\200E" / "";
+.cp-truncate[data-cut="start"]::before {
+  content: "\2066" / "";
 }
 
 .cp-truncate[data-cut="start"]:dir(rtl) {
@@ -27,9 +28,8 @@
   text-align: right;
 }
 
-.cp-truncate[data-cut="start"]:dir(rtl)::before,
-.cp-truncate[data-cut="start"]:dir(rtl)::after {
-  content: "\200F" / "";
+.cp-truncate[data-cut="start"]:dir(rtl)::before {
+  content: "\2067" / "";
 }
 
 /* A cell's main text over a muted second line. */
@@ -55,18 +55,30 @@
   margin-block: max(0px, var(--cp-cell-reach) - 0.0625rem);
 }
 
+/* The link stays inline, so a cut line keeps its words up to the ellipsis
+ * and a wrapping line breaks inside it. Its press box ends where the link
+ * ends and sits on its last line, so a wrapped link's other lines keep only
+ * their words: an inline's containing block ends at its last fragment's
+ * end (CSS 2 section 10.1). It is the tier's minimum, centred on a link of
+ * one line. Beside another link it has none, so neither covers the other
+ * (WCAG 2.5.8's inline exception): bidi can split a link round its
+ * neighbour, and its containing block then spans the neighbour. */
 .cp-cell-stack > small > a {
   position: relative;
-  display: inline-block;
-  min-inline-size: var(--cp-hit-min);
 
-  &::after {
+  /* A row's one action covers the row with its own ::after. */
+  &:not([data-cp-stretch])::after {
     content: "";
     position: absolute;
-    inset-block-start: 50%;
-    inset-inline: 0;
+    inset-block-end: 0;
+    inset-inline-end: min(0px, (100% - var(--cp-hit-min)) / 2);
+    inline-size: max(100%, var(--cp-hit-min));
     block-size: var(--cp-hit-min);
-    translate: 0 -50%;
+    translate: 0 calc(var(--cp-hit-min) / 2 - 0.5lh);
+  }
+
+  &:not([data-cp-stretch], :only-of-type)::after {
+    content: none;
   }
 }
 

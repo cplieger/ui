@@ -1,12 +1,14 @@
 /**
  * list-row.ts — a list row's states that a script sets. `markKept()` mutes
  * a row the app could not refresh beside the time it is from and the
- * reason, in a `.cp-list` or a `.cp-table` alike. `installRowActions()`
- * makes a row whose one action is a link or a button that action, whole.
+ * reason, in a `.cp-list` or a `.cp-table` alike, and `skeletonListRow()`
+ * gives the row standing for one that loads. `installRowActions()` makes a
+ * row whose one action is a link or a button that action, whole.
  * @module
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
+import { bone, shownLines } from "../../feedback/skeleton/bone.js";
 import { rowOf } from "./row.js";
 
 export interface RowActionsOptions {
@@ -125,9 +127,9 @@ function clock(at: number, locale: string | undefined): string {
  * Marks `row`, an item, a `.cp-list-row` or a `tr`, kept since `kept.from`
  * beside `kept.reason`, in muted ink: the `small` and `.cp-meta` lines of
  * its first `.cp-cell-stack` give way to a `small.cp-kept` line, whose clock
- * the stylesheet draws. The time is the time of day when it is today's, else
- * the date and time. Null marks it fresh again. Throws a TypeError for an
- * invalid date.
+ * the stylesheet draws. A row with no stack is only muted. The time is the
+ * time of day when it is today's, else the date and time. Null marks it
+ * fresh again. Throws a TypeError for an invalid date.
  */
 export function markKept(row: Element, kept: Kept | null, options: KeptOptions = {}): void {
   const target = rowOf(row);
@@ -153,23 +155,83 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
     prior.line.textContent = text;
     return;
   }
+  const stack = target.querySelector(".cp-cell-stack");
+  if (stack === null) {
+    return;
+  }
   const line = document.createElement("small");
   line.className = "cp-kept";
   line.textContent = text;
-  const stack = target.querySelector(".cp-cell-stack");
   const hid: HTMLElement[] = [];
-  if (stack !== null) {
-    for (const el of stack.querySelectorAll<HTMLElement>(
-      ":scope > :is(small, .cp-meta):not([hidden])",
-    )) {
-      el.hidden = true;
-      hid.push(el);
-    }
-    stack.append(line);
-  } else if (target instanceof HTMLTableRowElement) {
-    (target.querySelector(":scope > :is(td, th)") ?? target).append(line);
-  } else {
-    target.append(line);
+  for (const el of stack.querySelectorAll<HTMLElement>(
+    ":scope > :is(small, .cp-meta):not([hidden])",
+  )) {
+    el.hidden = true;
+    hid.push(el);
   }
+  stack.append(line);
   marked.set(target, { line, hid });
+}
+
+/** The lead's attributes that set its size or shape. */
+const LEAD_ATTRS = ["data-part", "data-size", "data-cp-icon-size"] as const;
+
+/** A bar per line `from` shows. */
+function bones(from: Element | null | undefined, fallback: number): HTMLElement[] {
+  return Array.from({ length: shownLines(from, fallback) }, () => bone());
+}
+
+/**
+ * An item in the shape of `list`'s loaded rows, so it keeps their height:
+ * the row's lead, empty, and a bar per line of its stack and its end.
+ * `from`, else the list's first loaded item, gives the shape; with
+ * neither, the list's `data-row` does (`media` for a cover beside two
+ * lines, or a length). Clone it once per row.
+ */
+export function skeletonListRow(
+  list: HTMLUListElement | HTMLOListElement,
+  from?: HTMLLIElement,
+): HTMLLIElement {
+  const loaded =
+    from === undefined
+      ? list.querySelector(":scope > li > .cp-list-row:not([data-skeleton])")
+      : from.querySelector(":scope > .cp-list-row:not([data-skeleton])");
+  const declared = list.dataset["row"];
+  const row = document.createElement("div");
+  row.className = "cp-list-row";
+  row.dataset["skeleton"] = "";
+  const lead = loaded?.firstElementChild;
+  if (lead != null && !lead.matches(':is(.cp-cell-stack, [data-part="end"])')) {
+    const stand = document.createElement("span");
+    stand.className = lead.className;
+    for (const name of LEAD_ATTRS) {
+      const value = lead.getAttribute(name);
+      if (value !== null) {
+        stand.setAttribute(name, value);
+      }
+    }
+    row.append(stand);
+  } else if (loaded == null && declared === "media") {
+    const cover = document.createElement("span");
+    cover.className = "cp-cover";
+    row.append(cover);
+  }
+  const stack = document.createElement("span");
+  stack.className = "cp-cell-stack";
+  stack.append(...bones(loaded?.querySelector(":scope > .cp-cell-stack"), 2));
+  row.append(stack);
+  const end = loaded?.querySelector(':scope > [data-part="end"]');
+  if (end != null) {
+    const bars = document.createElement("span");
+    bars.dataset["part"] = "end";
+    bars.append(...bones(end, 0));
+    row.append(bars);
+  }
+  if (loaded == null && declared !== undefined && declared !== "media") {
+    row.style.minBlockSize = declared;
+  }
+  const li = document.createElement("li");
+  li.setAttribute("aria-hidden", "true");
+  li.append(row);
+  return li;
 }

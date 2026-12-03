@@ -1,9 +1,21 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 
+import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
-import { enhanceBatchBar, enhanceRowDetail, enhanceSort, type BatchSelection } from "./table.js";
+import { build, useSystemSheet } from "../../system/test-helpers/css.js";
+import { drawMarks, LINE_MARKS, reachIntoOtherLine } from "../../system/test-helpers/marks.js";
+import { markKept } from "../list-row/list-row.js";
+import {
+  enhanceBatchBar,
+  enhanceRowDetail,
+  enhanceSort,
+  skeletonRow,
+  type BatchSelection,
+} from "./table.js";
+
+useSystemSheet();
 
 let life = new AbortController();
 
@@ -94,7 +106,7 @@ describe("enhanceSort", () => {
     };
     const want = ["1.10", "1.5", "2", "10", "1.7 beta", "alpha"];
     expect(await sorted(keys)).toEqual(want);
-    expect(await sorted([...keys].reverse())).toEqual(want);
+    expect(await sorted(keys.toReversed())).toEqual(want);
   });
 
   it("leaves the rows to an app that sorts them itself, and takes its words", async () => {
@@ -503,4 +515,641 @@ describe("enhanceBatchBar", () => {
     await userEvent.click(b.boxes[0] as HTMLInputElement);
     expect(bar.count).toBe(1);
   });
+});
+
+const HEAD =
+  '<thead><tr><th data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select all"></label></th>' +
+  '<th>Title</th><th data-priority="mid">Verdict</th><th data-col="num" data-priority="low">Size</th>' +
+  '<th data-col="actions"><span class="cp-visually-hidden">Actions</span></th></tr></thead>';
+
+describe("skeletonRow", () => {
+  // useSystemSheet resets the pointer tier after each test.
+  afterEach(async () => {
+    await page.viewport(1280, 720);
+  });
+
+  const row = (title: string, meta: string) =>
+    `<tr><td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select ${title}"></label></td>` +
+    `<td><div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span><div class="cp-cell-stack"><a href="#t">${title}</a><span class="cp-meta">${meta}</span></div></div></td>` +
+    '<td data-priority="mid"><span class="cp-chip">Not the best</span></td><td data-col="num" data-priority="low">33.0 GB</td>' +
+    `<td data-col="actions"><div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button" aria-label="Grab ${title}"><span class="cp-icon" aria-hidden="true"></span><span class="cp-roll">Grab</span></button>` +
+    `<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="More for ${title}"><span class="cp-icon" aria-hidden="true"></span></button></div></td></tr>`;
+  const ROWS =
+    row("Delicious in Dungeon", "TV, 2024, 24 episodes") +
+    row(
+      "Frieren: Beyond Journey's End, the long road after the hero's party",
+      "TV, 2023, 28 episodes",
+    ) +
+    row("Mushishi", "TV, 2005, 26 episodes") +
+    row("Ping Pong the Animation", "TV, 2014, 11 episodes");
+  const table = (attrs: string, body: string) => {
+    const el = build(
+      `<div class="cp-panel" data-flush><table class="cp-table" ${attrs}>${HEAD}<tbody>${body}</tbody></table></div>`,
+    );
+    return el.querySelector("table") as HTMLTableElement;
+  };
+  const heights = (t: HTMLTableElement) =>
+    [...(t.tBodies[0]?.rows ?? [])].map((r) => r.getBoundingClientRect().height);
+  const shown = (r: HTMLTableRowElement) =>
+    [...r.cells].map((c) => getComputedStyle(c).display !== "none");
+  const loading = (t: HTMLTableElement) => {
+    const bones = skeletonRow(t);
+    const body = t.tBodies[0] as HTMLTableSectionElement;
+    body.replaceChildren(...[...body.rows].map(() => bones.cloneNode(true)));
+  };
+
+  it.each([
+    [1440, "fine"],
+    [1440, "coarse"],
+    [390, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "keeps every row and the table one height while loading, inside its panel, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const t = table("", ROWS);
+      const panel = t.parentElement as HTMLElement;
+      const before = {
+        rows: heights(t),
+        block: t.getBoundingClientRect().height,
+        cells: shown(t.tBodies[0]?.rows[0] as HTMLTableRowElement),
+      };
+      expect(t.getBoundingClientRect().width).toBeLessThanOrEqual(panel.clientWidth + 0.5);
+      for (const stack of t.querySelectorAll(".cp-title-cell > .cp-cell-stack")) {
+        expect(stack.getBoundingClientRect().width).toBeGreaterThan(60);
+      }
+      // Every row but the last carries its line, so all but the last are one height.
+      const lined = before.rows.slice(0, -1);
+      expect(Math.max(...lined) - Math.min(...lined)).toBeLessThan(0.01);
+      loading(t);
+      expect(heights(t)).toEqual(before.rows);
+      expect(t.getBoundingClientRect().height).toBe(before.block);
+      expect(t.getBoundingClientRect().width).toBeLessThanOrEqual(panel.clientWidth + 0.5);
+      expect(shown(t.tBodies[0]?.rows[0] as HTMLTableRowElement)).toEqual(before.cells);
+    },
+  );
+
+  it.each(["fine", "coarse"] as const)(
+    "keeps a title cell with no cover one height loading and loaded under a %s pointer",
+    (tier) => {
+      document.documentElement.dataset["pointer"] = tier;
+      const bare = ROWS.replaceAll('<span class="cp-cover" aria-hidden="true"></span>', "");
+      const t = table("", bare + bare);
+      const before = heights(t);
+      loading(t);
+      expect(heights(t)).toEqual(before);
+    },
+  );
+
+  // A cell's lines in a plain stack and in a title cell with no cover, in
+  // the gallery's fonts: a title, then a .cp-meta and a small.
+  const LINES = [
+    '<a href="#t">Mushishi</a>',
+    '<strong>[Arid] Frieren S01E04</strong><span class="cp-meta">1080p, 1.4 GB</span>',
+    '<a href="#t">Mushishi</a><span class="cp-meta">Sonarr, TV, 2005</span><small>Checked 4 minutes ago</small>',
+  ];
+  const SHAPES = [
+    ["a stack of one line", 1, `<div class="cp-cell-stack">${LINES[0]}</div>`],
+    ["a stack of two lines", 2, `<div class="cp-cell-stack">${LINES[1]}</div>`],
+    ["a stack of three lines", 3, `<div class="cp-cell-stack">${LINES[2]}</div>`],
+    [
+      "a title cell of one line",
+      1,
+      `<div class="cp-title-cell"><div class="cp-cell-stack">${LINES[0]}</div></div>`,
+    ],
+    [
+      "a title cell of three lines",
+      3,
+      `<div class="cp-title-cell"><div class="cp-cell-stack">${LINES[2]}</div></div>`,
+    ],
+    ["a cell holding a chip", 1, '<span class="cp-chip" data-tone="success">Best</span>'],
+  ] as const;
+  it.each(
+    SHAPES.flatMap(([name, lines, cell]) =>
+      [1440, 390].flatMap((width) =>
+        (["fine", "coarse"] as const).map((tier) => [name, width, tier, lines, cell] as const),
+      ),
+    ),
+  )(
+    "keeps a row of %s one height loading and loaded at %ipx under a %s pointer",
+    async (_name, width, tier, lines, cell) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const tr = `<tr><td>${cell}</td><td data-col="num">33.0 GB</td></tr>`;
+      const t = build(
+        '<div class="cp-panel" data-flush><table class="cp-table"><thead><tr><th>Title</th>' +
+          `<th data-col="num">Size</th></tr></thead><tbody>${tr.repeat(3)}</tbody></table></div>`,
+      ).querySelector("table") as HTMLTableElement;
+      const before = heights(t);
+      loading(t);
+      expect(t.tBodies[0]?.rows[0]?.cells[0]?.querySelectorAll(".cp-skeleton")).toHaveLength(lines);
+      expect(heights(t)).toEqual(before);
+    },
+  );
+
+  // A stack's line holding any inline element keeps a line's height, in a
+  // plain stack and a title cell, trimmed to two lines or not.
+  const STACKS = [
+    [
+      "a stack of two lines",
+      (a: string, b: string) =>
+        `<div class="cp-cell-stack"><strong>Frieren ${a}</strong><span class="cp-meta">Nyaa, 1.4 GB ${b}</span></div>`,
+    ],
+    [
+      "a stack of three lines",
+      (a: string, b: string) =>
+        `<div class="cp-cell-stack"><strong>Frieren ${a}</strong><span class="cp-meta">Nyaa ${b}</span><small>Checked 4 minutes ago</small></div>`,
+    ],
+    [
+      "a title cell of two lines",
+      (a: string, b: string) =>
+        `<div class="cp-title-cell"><div class="cp-cell-stack"><a href="#t">Frieren ${a}</a><span class="cp-meta">TV ${b}</span></div></div>`,
+    ],
+    [
+      "a title cell of three lines",
+      (a: string, b: string) =>
+        `<div class="cp-title-cell"><div class="cp-cell-stack"><a href="#t">Frieren ${a}</a><span class="cp-meta">TV ${b}</span><small>Checked</small></div></div>`,
+    ],
+  ] as const;
+  const marked = (cell: string): HTMLTableElement => {
+    const tr = `<tr><td>${cell}</td><td data-col="num">33.0 GB</td></tr>`;
+    const t = build(
+      '<div class="cp-panel" data-flush><table class="cp-table"><thead><tr><th>Title</th>' +
+        `<th data-col="num">Size</th></tr></thead><tbody>${tr.repeat(2)}</tbody></table></div>`,
+    ).querySelector("table") as HTMLTableElement;
+    drawMarks(t);
+    return t;
+  };
+  it.each(
+    STACKS.flatMap(([name, stack]) =>
+      [1440, 390].flatMap((width) =>
+        (["fine", "coarse"] as const).map((tier) => [name, width, tier, stack] as const),
+      ),
+    ),
+  )(
+    "keeps a row of %s one height loading and loaded whatever mark a line holds, at %ipx under a %s pointer",
+    async (_name, width, tier, stack) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS) {
+        for (const [line, cell] of [
+          ["first", stack(html, "")],
+          ["second", stack("", html)],
+        ] as const) {
+          const t = marked(cell);
+          const before = heights(t);
+          loading(t);
+          const after = heights(t);
+          if (after.some((h, i) => h !== before[i])) {
+            off.push(
+              `${mark} in the ${line} line: ${String(before)} loaded, ${String(after)} loading`,
+            );
+          }
+          t.closest(".cp-panel")?.remove();
+        }
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  // A cluster's items are flex items, which a line's text alignment does
+  // not reach.
+  it.each([
+    [1440, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "keeps a row whose line holds a cluster of marks one height loading and loaded at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS) {
+        const t = marked(
+          `<div class="cp-cell-stack"><strong>Frieren</strong><span class="cp-meta"><span class="cp-cluster" data-gap="tight">${html}${html}</span></span></div>`,
+        );
+        const before = heights(t);
+        loading(t);
+        if (heights(t).some((h, i) => h !== before[i])) {
+          off.push(`${mark}: ${String(before)} loaded, ${String(heights(t))} loading`);
+        }
+        t.closest(".cp-panel")?.remove();
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  it.each(
+    [1440, 390].flatMap((width) =>
+      (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+    ),
+  )(
+    "draws no mark of a two-line title cell over its other line, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const [, stack] = STACKS[2];
+      const off: string[] = [];
+      for (const [mark, html] of LINE_MARKS) {
+        for (const [line, cell] of [
+          ["first", stack(html, "")],
+          ["second", stack("", html)],
+          ["each", stack(html, html)],
+        ] as const) {
+          const t = marked(
+            cell.replace(
+              '<div class="cp-title-cell">',
+              '<div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span>',
+            ),
+          );
+          const reach = reachIntoOtherLine(t.querySelector(".cp-cell-stack") as Element);
+          if (reach.some((px) => px > 0.01)) {
+            off.push(`${mark} in the ${line} line reaches ${String(reach)}px`);
+          }
+          t.closest(".cp-panel")?.remove();
+        }
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  it.each(
+    [1440, 390].flatMap((width) =>
+      (["fine", "coarse"] as const).map((tier) => [width, tier] as const),
+    ),
+  )(
+    "draws every mark inside its line in a stack of three lines, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const off: string[] = [];
+      for (const [name, stack] of [STACKS[1], STACKS[3]]) {
+        for (const [mark, html] of LINE_MARKS) {
+          for (const [line, cell] of [
+            ["first", stack(html, "")],
+            ["second", stack("", html)],
+          ] as const) {
+            const t = marked(cell);
+            const lines = [...(t.querySelector(".cp-cell-stack")?.children ?? [])];
+            for (const el of lines.flatMap((l) => [...l.querySelectorAll("*")])) {
+              const own = el.closest(".cp-cell-stack > *")?.getBoundingClientRect();
+              const box = el.getBoundingClientRect();
+              // WebKit sets a line-tall mark up to a sixteenth of a pixel off its line.
+              if (own && (box.top < own.top - 1 / 16 || box.bottom > own.bottom + 1 / 16)) {
+                off.push(
+                  `${mark} in ${name}'s ${line} line: ${box.top}-${box.bottom} past ${own.top}-${own.bottom}`,
+                );
+              }
+            }
+            t.closest(".cp-panel")?.remove();
+          }
+        }
+      }
+      expect(off).toEqual([]);
+    },
+  );
+
+  // A trimmed title-cell line's clip padding holds its marks, so a chip
+  // shows whole: a press at its edge lands on it.
+  it.each(["fine", "coarse"] as const)(
+    "shows a chip in a title cell's line whole, its edges under a press, under a %s pointer",
+    (tier) => {
+      document.documentElement.dataset["pointer"] = tier;
+      for (const [, stack] of STACKS.slice(2)) {
+        const t = marked(stack("", '<span class="cp-chip" data-tone="success">Best</span>'));
+        const chip = t.querySelector(".cp-chip") as HTMLElement;
+        const box = chip.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        expect(document.elementFromPoint(x, box.top + 0.5)).toBe(chip);
+        expect(document.elementFromPoint(x, box.bottom - 0.5)).toBe(chip);
+        t.closest(".cp-panel")?.remove();
+      }
+    },
+  );
+
+  // markKept hides a stack's small and .cp-meta lines and adds its own, so
+  // a title over a span, a .cp-meta and a small shows three lines kept.
+  it.each([
+    [1440, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "draws a bar per shown line of a kept row, one height with it, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const stack =
+        '<div class="cp-cell-stack"><strong>[Arid] Frieren S01E04</strong><span>Nyaa</span>' +
+        '<span class="cp-meta">1080p, 1.4 GB</span><small>Checked 4 minutes ago</small></div>';
+      const t = build(
+        '<div class="cp-panel" data-flush><table class="cp-table"><thead><tr><th>Title</th>' +
+          `<th data-col="num">Size</th></tr></thead><tbody><tr><td>${stack}</td><td data-col="num">33.0 GB</td></tr></tbody></table></div>`,
+      ).querySelector("table") as HTMLTableElement;
+      const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
+      markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
+      const before = heights(t);
+      const bones = skeletonRow(t, kept.cloneNode(true) as HTMLTableRowElement);
+      expect(bones.cells[0]?.querySelectorAll(".cp-cell-stack > .cp-skeleton")).toHaveLength(3);
+      t.tBodies[0]?.replaceChildren(bones);
+      expect(heights(t)).toEqual(before);
+    },
+  );
+
+  // A kept row with no stack has no line to give the kept line, so it is
+  // only muted: a select or expand first cell keeps its label's box and
+  // the row its height, as its loading row does.
+  const STACKLESS = [
+    ["text", "<th>Title</th>", "<td>Mushishi</td>"],
+    [
+      "a selection box",
+      '<th data-col="select"></th><th>Title</th>',
+      '<td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select Mushishi"></label></td><td>Mushishi</td>',
+    ],
+    [
+      "an expand button",
+      '<th data-col="expand"></th><th>Title</th>',
+      '<td data-col="expand"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-expanded="false" aria-label="Why Mushishi ranks first"><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></button></td><td>Mushishi</td>',
+    ],
+    [
+      "a link led by a glyph",
+      "<th>Title</th>",
+      '<td><a href="#t"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span>Mushishi</a></td>',
+    ],
+  ] as const;
+  it.each(
+    STACKLESS.flatMap(([name, head, cells]) =>
+      [1440, 390].flatMap((width) =>
+        (["fine", "coarse"] as const).map((tier) => [name, width, tier, head, cells] as const),
+      ),
+    ),
+  )(
+    "keeps a kept row whose first cells hold %s and no stack one height, its parts in place, loading and loaded at %ipx under a %s pointer",
+    async (_name, width, tier, head, cells) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const t = build(
+        `<div class="cp-panel" data-flush><table class="cp-table"><thead><tr>${head}` +
+          `<th data-col="num">Size</th></tr></thead><tbody><tr>${cells}<td data-col="num">33.0 GB</td></tr></tbody></table></div>`,
+      ).querySelector("table") as HTMLTableElement;
+      const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
+      const first = kept.cells[0] as HTMLTableCellElement;
+      const part = first.firstElementChild ?? first;
+      const rest = { row: heights(t), part: part.getBoundingClientRect().toJSON() as unknown };
+      const markup = kept.innerHTML;
+      markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
+      expect(kept.hasAttribute("data-kept")).toBe(true);
+      expect(kept.querySelector(".cp-kept")).toBeNull();
+      expect(kept.innerHTML).toBe(markup);
+      const ink = document.createElement("span");
+      ink.style.color = "var(--cp-ink-muted)";
+      t.after(ink);
+      expect(getComputedStyle(kept.cells[kept.cells.length - 1] as Element).color).toBe(
+        getComputedStyle(ink).color,
+      );
+      expect([heights(t), part.getBoundingClientRect().toJSON()]).toEqual([rest.row, rest.part]);
+      const bones = skeletonRow(t, kept.cloneNode(true) as HTMLTableRowElement);
+      t.tBodies[0]?.replaceChildren(bones);
+      expect(heights(t)).toEqual(rest.row);
+    },
+  );
+
+  // A kept row with a stack in a cell after a selection box takes the
+  // kept line in that stack, its first.
+  it.each([
+    [1440, "fine"],
+    [390, "coarse"],
+  ] as const)(
+    "puts a kept row's line in its first stack, past a selection box, one height with its loading row, at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const t = table("", ROWS);
+      const kept = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
+      const label = kept.querySelector('[data-col="select"] > label') as HTMLElement;
+      const box = label.getBoundingClientRect().toJSON() as unknown;
+      markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
+      expect(kept.querySelector(".cp-title-cell > .cp-cell-stack > small.cp-kept")).not.toBeNull();
+      expect(kept.cells[0]?.querySelector(".cp-kept")).toBeNull();
+      expect(label.getBoundingClientRect().toJSON()).toEqual(box);
+      const before = heights(t);
+      const bones = skeletonRow(t, kept.cloneNode(true) as HTMLTableRowElement);
+      t.tBodies[0]?.replaceChildren(bones, ...[...(t.tBodies[0]?.rows ?? [])].slice(1));
+      expect(heights(t)).toEqual(before);
+    },
+  );
+
+  it("keeps a narrow row's actions to their icons, named as before", async () => {
+    await page.viewport(390, 900);
+    const t = table("", ROWS);
+    const grab = t.querySelector<HTMLElement>('[data-col="actions"] .cp-button') as HTMLElement;
+    expect(getComputedStyle(grab.querySelector(".cp-roll") as Element).display).toBe("none");
+    expect(grab.getAttribute("aria-label")).toBe("Grab Delicious in Dungeon");
+    await page.viewport(1280, 720);
+    expect(getComputedStyle(grab.querySelector(".cp-roll") as Element).display).not.toBe("none");
+  });
+
+  it("takes each cell's head attributes and the loaded cells' shapes", () => {
+    const bones = skeletonRow(table("", ROWS));
+    expect([...bones.cells].map((c) => [c.dataset["col"], c.dataset["priority"]])).toEqual([
+      ["select", undefined],
+      [undefined, undefined],
+      [undefined, "mid"],
+      ["num", "low"],
+      ["actions", undefined],
+    ]);
+    expect(bones.cells[1]?.querySelectorAll(".cp-title-cell > .cp-skeleton")).toHaveLength(1);
+    expect(bones.cells[2]?.querySelector(":scope > .cp-skeleton")).not.toBeNull();
+    expect([bones.hasAttribute("data-skeleton"), bones.getAttribute("aria-hidden")]).toEqual([
+      true,
+      "true",
+    ]);
+  });
+
+  it("takes the head row nearest the body, and each column's loaded cell past a colspan", () => {
+    const t = document.createElement("table");
+    t.className = "cp-table";
+    t.innerHTML =
+      '<thead><tr><th colspan="2">Release</th><th data-col="num">Size</th></tr>' +
+      '<tr><th data-col="select">Pick</th><th>Title</th><th data-col="num" data-priority="low">GB</th></tr></thead>' +
+      '<tbody><tr><td colspan="2"><div class="cp-cell-stack"><span>Frieren</span><span>TV</span></div></td><td data-col="num">33.0</td></tr></tbody>';
+    build("").append(t);
+    const bones = skeletonRow(t);
+    expect([...bones.cells].map((c) => [c.dataset["col"], c.dataset["priority"]])).toEqual([
+      ["select", undefined],
+      [undefined, undefined],
+      ["num", "low"],
+    ]);
+    expect(bones.cells[0]?.querySelector(":scope > .cp-cell-stack")).not.toBeNull();
+    expect(bones.cells[1]?.querySelector(":scope > .cp-cell-stack")).not.toBeNull();
+    expect(bones.cells[2]?.querySelector(":scope > .cp-skeleton")).not.toBeNull();
+  });
+
+  it("places a head cell spanning down from a row above in its column", () => {
+    const t = document.createElement("table");
+    t.className = "cp-table";
+    t.innerHTML =
+      '<thead><tr><th rowspan="2" data-col="select">Pick</th><th colspan="2">Release</th>' +
+      '<th rowspan="2" data-col="num" data-priority="low">Size</th></tr>' +
+      '<tr><th>Title</th><th data-priority="mid">Verdict</th></tr></thead>' +
+      '<tbody><tr><td data-col="select">x</td>' +
+      '<td><div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span><div class="cp-cell-stack"><a href="#t">Frieren</a><span class="cp-meta">TV</span></div></div></td>' +
+      '<td data-priority="mid">Not the best</td><td data-col="num">33.0</td></tr></tbody>';
+    build("").append(t);
+    const bones = skeletonRow(t);
+    expect([...bones.cells].map((c) => [c.dataset["col"], c.dataset["priority"]])).toEqual([
+      ["select", undefined],
+      [undefined, undefined],
+      [undefined, "mid"],
+      ["num", "low"],
+    ]);
+    expect(bones.cells[1]?.querySelectorAll(".cp-title-cell > .cp-skeleton")).toHaveLength(1);
+    expect(bones.cells[2]?.querySelector(":scope > .cp-skeleton")).not.toBeNull();
+    expect(bones.cells[3]?.querySelector(":scope > .cp-skeleton")).not.toBeNull();
+  });
+
+  it("takes the shapes from a given row out of the document", () => {
+    const t = table("", "");
+    const loaded = table("", ROWS).tBodies[0]?.rows[0] as HTMLTableRowElement;
+    loaded.remove();
+    const bones = skeletonRow(t, loaded);
+    expect(bones.cells[1]?.querySelectorAll(".cp-title-cell > .cp-skeleton")).toHaveLength(1);
+  });
+
+  it("reads the row's shape from data-row when the table has no rows yet", () => {
+    const loaded = heights(table("", ROWS))[0];
+    for (const [attrs, height] of [
+      ['data-row="media"', loaded],
+      ['data-row="4rem"', 64],
+    ] as const) {
+      const t = table(attrs, "");
+      const body = t.tBodies[0] as HTMLTableSectionElement;
+      body.append(skeletonRow(t), skeletonRow(t));
+      expect(heights(t)[0]).toBeCloseTo(height ?? 0, 1);
+    }
+  });
+});
+
+describe("a row's Grab in the actions cell", () => {
+  afterEach(async () => {
+    await page.viewport(1280, 720);
+  });
+
+  // The gallery's row: a worded Grab that confirms in place, then a ⋯.
+  const row = (title: string) =>
+    `<tr><td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select ${title}"></label></td>` +
+    `<td><div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span><div class="cp-cell-stack"><a href="#t">${title}</a><span class="cp-meta">TV, 2024, 24 episodes</span></div></div></td>` +
+    '<td data-priority="mid"><span class="cp-chip">Not the best</span></td><td data-col="num" data-priority="low">33.0 GB</td>' +
+    `<td data-col="actions"><div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button" aria-label="Grab ${title}" data-cp-tip="Grab ${title}">` +
+    '<span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span>' +
+    '<span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Grab</span></button>' +
+    `<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="More for ${title}"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></td></tr>`;
+
+  /** A table in its panel, its first row titled `first`, whose first Grab
+   *  is enhanced now; each press runs until its returned release is called.
+   *  Two tables take two titles, so a press finds its own button. */
+  const enhanced = (first: string) => {
+    const t = build(
+      `<div class="cp-panel" data-flush><table class="cp-table">${HEAD}<tbody>${row(first)}${row("Mushishi")}</tbody></table></div>`,
+    ).querySelector("table") as HTMLTableElement;
+    const grab = t.querySelector<HTMLButtonElement>("[data-cp-tip]") as HTMLButtonElement;
+    let release: (() => void) | undefined;
+    const c = enhanceConfirm(grab, {
+      busy: "Grabbing…",
+      done: "Grabbed",
+      busyDelay: 0,
+      busyMin: 0,
+      hold: 50,
+    });
+    grab.addEventListener("click", () => {
+      const gate = Promise.withResolvers<undefined>();
+      release = () => {
+        gate.resolve(undefined);
+      };
+      void c.run(() => gate.promise);
+    });
+    return { t, grab, release: () => release?.() };
+  };
+
+  const width = async (b: HTMLElement) => {
+    // A transition a state change cancels rejects its finished promise.
+    await Promise.all(b.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    return b.getBoundingClientRect().width;
+  };
+  const iconOnly = (b: HTMLElement) => {
+    const cs = getComputedStyle(b);
+    return (
+      Number.parseFloat(getComputedStyle(b.querySelector(".cp-icon") as Element).inlineSize) +
+      ["paddingInlineStart", "paddingInlineEnd", "borderInlineStartWidth", "borderInlineEndWidth"]
+        .map((k) => Number.parseFloat(cs[k as "paddingInlineStart"]))
+        .reduce((a, v) => a + v, 0)
+    );
+  };
+  /** Where every other column, and the ⋯ beside Grab, sits in each row. */
+  const others = (t: HTMLTableElement) =>
+    [...t.querySelectorAll("tbody td:not([data-col='actions']), [aria-label^='More for']")].flatMap(
+      (e) => {
+        const r = e.getBoundingClientRect();
+        return [r.left, r.width];
+      },
+    );
+  /** The largest move of any edge from `still`. Gecko's auto table layout
+   *  can settle a column one app unit (1/60px) off between states. */
+  const moved = (t: HTMLTableElement, still: number[]) => {
+    const now = others(t);
+    expect(now).toHaveLength(still.length);
+    return Math.max(...now.map((v, i) => Math.abs(v - (still[i] ?? Number.NaN))));
+  };
+
+  /** Presses `grab` and checks its width and the other columns while busy,
+   *  done and back at rest. */
+  const press = async ({ t, grab, release }: ReturnType<typeof enhanced>, rest: number) => {
+    const still = others(t);
+    await userEvent.click(grab);
+    await vi.waitFor(() => {
+      expect(grab.dataset["cpState"]).toBe("busy");
+    });
+    expect(await width(grab), "busy").toBeCloseTo(rest, 1);
+    expect(moved(t, still), "busy").toBeLessThan(0.05);
+    release();
+    await vi.waitFor(() => {
+      expect(grab.dataset["cpState"]).toBe("done");
+    });
+    expect(await width(grab), "done").toBeCloseTo(rest, 1);
+    expect(moved(t, still), "done").toBeLessThan(0.05);
+    await vi.waitFor(() => {
+      expect(grab.hasAttribute("data-cp-state")).toBe(false);
+    });
+    expect(await width(grab), "rest").toBeCloseTo(rest, 1);
+    expect(moved(t, still), "rest").toBeLessThan(0.05);
+  };
+
+  it.each([
+    ["narrow, then widened", 390, 1280],
+    ["wide, then narrowed", 1280, 390],
+  ] as const)(
+    "keeps Grab's width at rest and through a press, the other columns still, enhanced %s across 44rem",
+    async (_, from, to) => {
+      await page.viewport(from, 900);
+      build('<span class="cp-button">Grab Grabbing… Grabbed Not the best 33.0 GB</span>');
+      await vi.waitFor(() => {
+        expect(document.fonts.status).toBe("loaded");
+      });
+      const early = enhanced("Delicious in Dungeon");
+      await page.viewport(to, 900);
+      const late = enhanced("Frieren");
+      const rests: Record<number, number> = {};
+      for (const at of [to, from, to]) {
+        await page.viewport(at, 900);
+        // A Grab enhanced on the other side of 44rem is as wide as one enhanced here.
+        const rest = await width(late.grab);
+        expect(await width(early.grab)).toBeCloseTo(rest, 1);
+        rests[at] ??= rest;
+        expect(rest, "back across 44rem").toBeCloseTo(rests[at] ?? 0, 1);
+        await press(early, rest);
+        await press(late, rest);
+      }
+      expect(rests[390]).toBeCloseTo(iconOnly(early.grab), 1);
+      expect(rests[1280]).toBeGreaterThan((rests[390] ?? 0) + 40);
+    },
+  );
 });

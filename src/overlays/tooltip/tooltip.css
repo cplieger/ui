@@ -50,7 +50,7 @@
  * empty inline-block's baseline is its bottom edge, so it rises half a cap
  * less half its size. The ::after only widens a finger's target. */
 .cp-info {
-  --cp-info-size: 1em;
+  --cp-info-size: min(1em, var(--cp-mark-max, 1em));
 
   position: relative;
   display: inline-block;
