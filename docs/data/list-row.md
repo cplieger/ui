@@ -34,8 +34,9 @@ installRowActions();
 markKept(row, { from: walk.lastComplete, reason: "Sonarr walk partial" });
 markKept(row, null); // fresh again
 
-const bones = [...list.children].map((item) => skeletonListRow(list, item));
-list.replaceChildren(...bones);
+const loaded = list.querySelectorAll<HTMLLIElement>(":scope > li:has(> .cp-list-row:not([data-skeleton]))");
+list.setAttribute("aria-busy", "true");
+for (const item of loaded) item.replaceWith(skeletonListRow(list, item));
 ```
 
 ## The list's attributes

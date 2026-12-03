@@ -2830,6 +2830,25 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it("says a read summary's loading once and lists only the names that arrive", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.goto(`${origin}/messages.html`);
+    const button = tab.locator("#msg-feed button[data-read]").first();
+    const panel = tab.locator(".cp-feed-readers").first();
+    await button.click();
+    await panel.locator(".cp-skeleton").first().waitFor({ state: "attached" });
+    const loading = {
+      items: await panel.getByRole("listitem").count(),
+      said: await panel.ariaSnapshot(),
+    };
+    await panel.getByRole("link").first().waitFor();
+    const loaded = await panel.getByRole("listitem").count();
+    await tab.close();
+    expect(loading.items).toBe(0);
+    expect(loading.said.split("Loading who read it…")).toHaveLength(2);
+    expect(loaded).toBe(4);
+  }, 60_000);
+
   it("finds each required field that shows no Required mark", async () => {
     const tab = await (browser as Browser).newPage();
     await tab.setContent(`<!doctype html>

@@ -846,6 +846,30 @@ describe("skeletonListRow", () => {
     expect(plain.querySelectorAll(".cp-skeleton")).toHaveLength(2);
     expect(plain.firstElementChild?.className).toBe("cp-cell-stack");
   });
+
+  it("keeps the docs' list foot when the docs' loading snippet runs on that list", async () => {
+    const doc = await server.commands.readFile("docs/data/list-row.md");
+    const block = (lang: string): string =>
+      doc.split("```" + lang + "\n")[1]?.split("```")[0] ?? "";
+    // The loading snippet is the block's last paragraph; its generic type
+    // arguments are the only TypeScript in it.
+    const snippet = (block("ts").trim().split("\n\n").at(-1) ?? "").replaceAll(/<HTML\w+>/g, "");
+    const host = document.createElement("div");
+    // Static docs markup, never caller text.
+    host.setHTMLUnsafe(block("html"));
+    document.body.append(host);
+    const list = host.querySelector("ul") as HTMLUListElement;
+    const foot = list.querySelector(".cp-list-foot");
+    new Function("list", "skeletonListRow", snippet)(list, skeletonListRow);
+    expect(list.children).toHaveLength(2);
+    expect(list.firstElementChild?.matches('[aria-hidden="true"]:has(> [data-skeleton])')).toBe(
+      true,
+    );
+    expect(list.lastElementChild).toBe(foot);
+    expect(foot?.querySelector("button")?.textContent).toBe("Show older");
+    expect(list.getAttribute("aria-busy")).toBe("true");
+    host.remove();
+  });
 });
 
 describe("a row that holds its own action", () => {
