@@ -170,7 +170,7 @@ export function enhanceSort(table: HTMLTableElement, options: SortOptions = {}):
         onSort(header, order);
       }
       name();
-      announce(sortedWords(nameOf(button as HTMLElement), order));
+      announce(sortedWords(nameOf(button as HTMLElement), order), "polite", { from: table });
     },
     until(signal),
   );

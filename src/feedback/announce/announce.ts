@@ -20,6 +20,14 @@ export interface AnnouncerOptions {
   readonly signal?: AbortSignal;
 }
 
+export interface AnnounceOptions {
+  /** What says the message, such as the element whose state it reads. A
+   *  message from the same source within the pause replaces the waiting
+   *  one, so a held key reads only its last stop; one from another source
+   *  joins it. Without it, each message is its own source. */
+  readonly from?: unknown;
+}
+
 /** Marks a host's pair of regions for this script to find. A hook is an
  *  attribute, never a class: the stylesheet draws the pair as any visually
  *  hidden box. */
@@ -56,13 +64,22 @@ function topModal(): HTMLDialogElement | null {
 /** The region each politeness last wrote to. */
 const lastRegion = new Map<Politeness, HTMLElement>();
 
+/** The messages waiting in each region's pause, oldest first, with their
+ *  sources. Stale once the region's pause has ended. */
+const waiting = new WeakMap<HTMLElement, { from: unknown; words: string }[]>();
+
 /**
  * Says `message` from the topmost modal dialog's regions, else the page's.
- * A message said again is read again; a different message at the same
- * politeness within 100ms is read after the first, in one update. With no
- * announcer installed and no dialog open, it does nothing.
+ * A message said again is read again. Within 100ms at the same politeness,
+ * a message from another source is read after the first, in one update,
+ * and one from the same source replaces it. With no announcer installed
+ * and no dialog open, it does nothing.
  */
-export function announce(message: string, politeness: Politeness = "polite"): void {
+export function announce(
+  message: string,
+  politeness: Politeness = "polite",
+  options: AnnounceOptions = {},
+): void {
   const host = topModal() ?? (page.active ? document.body : null);
   if (host === null) {
     return;
@@ -71,18 +88,21 @@ export function announce(message: string, politeness: Politeness = "polite"): vo
   if (region === null) {
     return;
   }
-  // A different message waiting in the pause is read first, in one update,
-  // so the pause never drops a message. A modal that opened in the pause
-  // made the last region inert, so its waiting words move here.
-  let words = message;
-  for (const r of new Set([region, lastRegion.get(politeness) ?? region])) {
-    const waiting = cancelRegion(r);
-    if (waiting !== undefined && waiting !== message) {
-      words = sentences(waiting, words);
+  const from = options.from ?? Symbol();
+  // A modal that opened in the pause made the last region inert, so its
+  // waiting words move here.
+  const parts: { from: unknown; words: string }[] = [];
+  for (const r of new Set([lastRegion.get(politeness) ?? region, region])) {
+    if (cancelRegion(r) !== undefined) {
+      parts.push(...(waiting.get(r) ?? []));
     }
+    waiting.delete(r);
   }
+  const kept = parts.filter((p) => p.from !== from && p.words !== message);
+  kept.push({ from, words: message });
   lastRegion.set(politeness, region);
-  writeRegion(region, words);
+  waiting.set(region, kept);
+  writeRegion(region, kept.map((p) => p.words).reduce(sentences));
 }
 
 const page = shared((signal) => {

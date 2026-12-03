@@ -62,6 +62,20 @@ describe("enhanceSort", () => {
     await expect.poll(polite).toBe("Sorted by Size, descending");
   });
 
+  it("says only the last order of a held press on a header", async () => {
+    installAnnouncer({ signal: life.signal });
+    const table = sortable();
+    enhanceSort(table, { signal: life.signal });
+    const size = table.querySelectorAll<HTMLButtonElement>(".cp-sort")[1] as HTMLButtonElement;
+    // A held Enter on a button presses it at each key repeat, about 33ms.
+    for (let i = 0; i < 3; i++) {
+      size.click();
+      await new Promise((r) => setTimeout(r, 33));
+    }
+    await new Promise((r) => setTimeout(r, 150));
+    expect(polite()).toBe("Sorted by Size, ascending");
+  });
+
   it("sorts words by the language's order, whatever their case", async () => {
     const table = sortable();
     enhanceSort(table, { signal: life.signal });

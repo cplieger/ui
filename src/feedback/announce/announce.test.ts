@@ -131,6 +131,29 @@ describe("announce", () => {
     expect(region(document.body, "polite").textContent).toBe("Copied");
   });
 
+  it("reads only a held key's last stop, at the pause after it, when each repeat comes from one source", async () => {
+    installAnnouncer({ signal: life.signal });
+    const field = document.createElement("input");
+    for (let n = 4; n <= 9; n++) {
+      announce(String(n), "polite", { from: field });
+      await new Promise((r) => setTimeout(r, 33));
+    }
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("9");
+  });
+
+  it("replaces only its own source's waiting words, and keeps another's", async () => {
+    installAnnouncer({ signal: life.signal });
+    const chart = document.createElement("div");
+    announce("Acme: Domestic 40.", "polite", { from: chart });
+    announce("Fixing timing finished");
+    announce("Acme: International 2.", "polite", { from: chart });
+    await said();
+    expect(region(document.body, "polite").textContent).toBe(
+      "Fixing timing finished. Acme: International 2.",
+    );
+  });
+
   it("says a message still waiting when a modal dialog opens from that dialog, with the next one", async () => {
     installAnnouncer({ signal: life.signal });
     announce("3 subtitles found");
