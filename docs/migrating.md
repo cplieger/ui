@@ -12,7 +12,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Why.** Every other element names this tone `danger`, and a danger toast now leads with `circle-x` as every danger does.
 - **Search for.** `kind: "error"` and `ToastKind` in TypeScript and JavaScript where an app calls `toast` or `update`, tests included, and `data-kind="error"` in CSS or a `querySelector` string that styles or finds a toast. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) builds a toast.
 - **Left alone.** A typed call with `"error"` fails to compile. In JavaScript the toast draws in the neutral tone with no glyph, passes after 7 seconds instead of staying, and is said politely instead of assertively.
-- **Apps affected.** None known. grelot's draft raises only `"success"` toasts.
+- **Apps affected.** grelot: the sign-out failure toast in `internal/webui/static-src/src/shell.ts` (`kind: "error"` to `"danger"`).
 - **Check.** Make a save fail. Its toast shows the red `circle-x`, stays until dismissed, and a screen reader says it at once.
 - **Page templates.** None changed.
 

@@ -55,6 +55,11 @@ function pairIn(host: Element): HTMLElement {
   return pair;
 }
 
+/** `host`'s region of `politeness`. */
+function regionIn(host: Element, politeness: Politeness): HTMLElement | null {
+  return pairIn(host).querySelector<HTMLElement>(`[data-cp-politeness="${politeness}"]`);
+}
+
 /** The topmost open modal dialog, the last in the top layer. */
 function topModal(): HTMLDialogElement | null {
   const open = [...document.querySelectorAll("dialog")].filter((d) => d.matches(":modal"));
@@ -84,7 +89,7 @@ export function announce(
   if (host === null) {
     return;
   }
-  const region = pairIn(host).querySelector<HTMLElement>(`[data-cp-politeness="${politeness}"]`);
+  const region = regionIn(host, politeness);
   if (region === null) {
     return;
   }
@@ -105,6 +110,27 @@ export function announce(
   writeRegion(region, kept.map((p) => p.words).reduce(sentences));
 }
 
+/** Moves the words still waiting in `from` after those waiting in `to`,
+ *  since a region a modal made inert, or a closed dialog's, is never read. */
+function moveWaiting(
+  politeness: Politeness,
+  from: HTMLElement | undefined,
+  to: HTMLElement | null,
+): void {
+  if (from === undefined || to === null || from === to) {
+    return;
+  }
+  const moved = cancelRegion(from) !== undefined ? (waiting.get(from) ?? []) : [];
+  waiting.delete(from);
+  if (moved.length === 0) {
+    return;
+  }
+  const parts = [...(cancelRegion(to) !== undefined ? (waiting.get(to) ?? []) : []), ...moved];
+  lastRegion.set(politeness, to);
+  waiting.set(to, parts);
+  writeRegion(to, parts.map((p) => p.words).reduce(sentences));
+}
+
 const page = shared((signal) => {
   pairIn(document.body);
   for (const d of document.querySelectorAll("dialog")) {
@@ -121,13 +147,30 @@ const page = shared((signal) => {
     },
     { capture: true, signal },
   );
-  // A dialog's close empties its regions, so a message never waits there to
-  // be read again when it next opens.
+  // beforetoggle cannot tell show() from showModal(); toggle comes after.
+  document.addEventListener(
+    "toggle",
+    (e) => {
+      const t = e.target;
+      if (t instanceof HTMLDialogElement && e.newState === "open" && t.matches(":modal")) {
+        for (const politeness of ["polite", "assertive"] as const) {
+          moveWaiting(politeness, lastRegion.get(politeness), regionIn(t, politeness));
+        }
+      }
+    },
+    { capture: true, signal },
+  );
+  // A dialog's close hands its waiting words on and empties its regions, so
+  // a message never waits there to be read again when it next opens.
   document.addEventListener(
     "close",
     (e) => {
       const t = e.target;
       if (t instanceof HTMLDialogElement) {
+        const host = topModal() ?? document.body;
+        for (const politeness of ["polite", "assertive"] as const) {
+          moveWaiting(politeness, regionIn(t, politeness) ?? undefined, regionIn(host, politeness));
+        }
         for (const r of pairIn(t).children) {
           r.textContent = "";
         }

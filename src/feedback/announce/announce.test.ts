@@ -166,6 +166,48 @@ describe("announce", () => {
     expect(region(document.body, "polite").textContent).toBe("");
   });
 
+  it("says a message still waiting when a modal dialog opens from that dialog, with none after it", async () => {
+    installAnnouncer({ signal: life.signal });
+    announce("3 subtitles found");
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    d.showModal();
+    await said();
+    expect(region(d, "polite").textContent).toBe("3 subtitles found");
+    expect(region(document.body, "polite").textContent).toBe("");
+  });
+
+  it("says a message still waiting when its modal dialog closes from the page", async () => {
+    installAnnouncer({ signal: life.signal });
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    d.showModal();
+    announce("Saved");
+    const closed = new Promise((r) => d.addEventListener("close", r, { once: true }));
+    d.close();
+    await closed;
+    await said();
+    expect(region(document.body, "polite").textContent).toBe("Saved");
+    expect(region(d, "polite").textContent).toBe("");
+  });
+
+  it("says a message still waiting when a modal dialog closes from the modal under it", async () => {
+    installAnnouncer({ signal: life.signal });
+    const outer = document.createElement("dialog");
+    const inner = document.createElement("dialog");
+    document.body.append(outer, inner);
+    outer.showModal();
+    inner.showModal();
+    announce("Timing applied", "assertive");
+    const closed = new Promise((r) => inner.addEventListener("close", r, { once: true }));
+    inner.close();
+    await closed;
+    await said();
+    expect(region(outer, "assertive").textContent).toBe("Timing applied");
+    expect(region(inner, "assertive").textContent).toBe("");
+    expect(region(document.body, "assertive").textContent).toBe("");
+  });
+
   it("does nothing with no announcer and no open dialog, and removes its regions when its signal aborts", async () => {
     announce("Nobody hears this");
     await said();
