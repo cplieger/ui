@@ -601,6 +601,33 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     await userEvent.click(button(shown, "Done"));
   });
 
+  it("shows a rotated secret once when the step-up dialog is closed while the rotation is in flight", async () => {
+    const fake = new Fake()
+      .answer("keys", ok([BACKUP]))
+      .answer(
+        "rotateKey",
+        refuse(401, "auth_recent_auth_required"),
+        ok({ key: "rt_new_secret", details: { ...BACKUP, previous_until: null } }),
+      );
+    const { region } = mount(fake, { parts: [...KEY_PARTS, "password"] });
+    await press(await keyRow(region, "backup script"), "Rotate…");
+    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate key"));
+    const up = await dialogOf("Confirm it is you");
+    const release = fake.hold("rotateKey");
+    await userEvent.fill(field(up, "password"), "old words here");
+    await userEvent.click(button(up, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("rotateKey")).toHaveLength(2);
+    });
+    up.close();
+    release();
+    const shown = await dialogOf("New secret for backup script");
+    expect(shown.querySelector("code")?.textContent).toBe("rt_new_secret");
+    expect(fake.named("rotateKey")).toHaveLength(2);
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+    await userEvent.click(button(shown, "Done"));
+  });
+
   it("shows a created and a rotated secret without the app's line when that line throws", async () => {
     const fake = new Fake()
       .always("keys", ok([BACKUP]))

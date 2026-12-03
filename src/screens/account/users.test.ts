@@ -334,6 +334,58 @@ describe("mountUsers", () => {
     await userEvent.click(button(shown, "Done"));
   });
 
+  it("shows a temporary password once when the step-up dialog is closed while issuing it is in flight", async () => {
+    const fake = people(ME, ALICE_USER).answer(
+      "adminTemporaryPassword",
+      refuse(401, "auth_recent_auth_required"),
+      ok(TEMPORARY),
+    );
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Issue a temporary password…");
+    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
+    const up = await dialogOf("Confirm it is you");
+    const release = fake.hold("adminTemporaryPassword");
+    await userEvent.fill(
+      up.querySelector<HTMLInputElement>("input[name='password']")!,
+      "old words",
+    );
+    await userEvent.click(button(up, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("adminTemporaryPassword")).toHaveLength(2);
+    });
+    up.close();
+    release();
+    const shown = await dialogOf("Temporary password for alice");
+    expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(2);
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+    await userEvent.click(button(shown, "Done"));
+  });
+
+  it("issues no temporary password the runner still holds once the step-up dialog is closed", async () => {
+    const fake = people(ME, ALICE_USER).answer(
+      "adminTemporaryPassword",
+      refuse(401, "auth_recent_auth_required"),
+      ok(TEMPORARY),
+    );
+    const held = heldRunner("auth.admin_temporary_password", 2);
+    const { region } = mount(fake, { run: held.run });
+    await press(await rowOf(region, "alice"), "Issue a temporary password…");
+    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(
+      up.querySelector<HTMLInputElement>("input[name='password']")!,
+      "old words",
+    );
+    await userEvent.click(button(up, "Confirm"));
+    await held.reached;
+    up.close();
+    held.release();
+    await held.done.catch(() => undefined);
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
+    expect(document.querySelector("dialog[open] code")).toBeNull();
+  });
+
   it("shows a temporary password once when its expires_at is no instant", async () => {
     const fake = people(ME, ALICE_USER).answer(
       "adminTemporaryPassword",

@@ -137,14 +137,12 @@ interface Dialog {
 }
 
 /**
- * Runs `action`; when the server asks for a recent sign-in, asks the person
- * to confirm it is you with only the methods their account holds and the
- * host mounts, then runs `action` once more. A wrong password or code keeps
- * the dialog open on its field. Over a plain session the fresh sign-in
- * takes the dialog's place, with the username fixed. `action` gets a signal
- * that aborts once the step-up is cancelled: work it queues checks it right
- * before sending. The answer is cancelled as soon as that signal aborts,
- * whatever request or runner is still pending.
+ * Runs `action`; when the server asks for a recent sign-in, confirms it is
+ * you with the methods the account holds and the host mounts, keeping the
+ * dialog on a wrong password or code, then runs `action` once more. `action`
+ * gets a signal that aborts once the step-up is cancelled, checked right
+ * before sending. The answer is cancelled at that abort, except that a dialog
+ * close while `action` runs keeps its ok answer.
  */
 export async function stepUp<T, C extends StepUpClient>(
   action: (cancelled: AbortSignal) => Promise<Result<T>>,
@@ -157,11 +155,16 @@ export async function stepUp<T, C extends StepUpClient>(
   const provider = options.state?.oidc_provider ?? w.provider;
   const life = signal === undefined ? {} : { signal };
   const latch = new AbortController();
+  /** Settles the answer as cancelled, whatever wait is still pending. */
+  const ending = Promise.withResolvers<StepUpAnswer<T>>();
+  /** True while `action` runs: a dialog close then lets it answer. */
+  let acting = false;
   if (signal?.aborted === true) {
     return { kind: "cancelled" };
   }
   const onAbort = (): void => {
     latch.abort();
+    ending.resolve({ kind: "cancelled" });
   };
   signal?.addEventListener("abort", onAbort, { once: true });
   const opener =
@@ -221,7 +224,18 @@ export async function stepUp<T, C extends StepUpClient>(
     if (blocked()) {
       return refusal ?? { ok: false, status: 0, error: "step-up ended" };
     }
-    const answer = await action(latch.signal);
+    acting = true;
+    let answer: Result<T>;
+    try {
+      answer = await action(latch.signal);
+    } finally {
+      acting = false;
+    }
+    // A write the server took during a dialog close still shows its answer;
+    // flow() keeps an ok one.
+    if (latch.signal.aborted && !answer.ok) {
+      ending.resolve({ kind: "cancelled" });
+    }
     if (!answer.ok && codeOf(answer) === "auth_recent_auth_required") {
       refusal = answer;
     }
@@ -604,6 +618,21 @@ export async function stepUp<T, C extends StepUpClient>(
           deliver("cancel");
         }
       });
+      // The close event comes a task late: a write the host's runner frees
+      // in between must already see the latch.
+      const shut = new MutationObserver(() => {
+        if (dismissed()) {
+          latch.abort();
+        }
+      });
+      shut.observe(f.dialog, { attributeFilter: ["open", "data-cp-leaving"] });
+      f.dialog.addEventListener(
+        "close",
+        () => {
+          shut.disconnect();
+        },
+        { once: true },
+      );
       signal?.addEventListener(
         "abort",
         () => {
@@ -852,18 +881,19 @@ export async function stepUp<T, C extends StepUpClient>(
     return answer;
   };
 
-  // A wait that never settles must not hold the answer past the end.
-  const latched = new Promise<StepUpAnswer<T>>((resolve) => {
-    latch.signal.addEventListener(
-      "abort",
-      () => {
-        resolve({ kind: "cancelled" });
-      },
-      { once: true },
-    );
-  });
+  // A wait that never settles must not hold the answer past the end; a
+  // running action holds it until its answer comes, unless the host ended.
+  latch.signal.addEventListener(
+    "abort",
+    () => {
+      if (!acting) {
+        ending.resolve({ kind: "cancelled" });
+      }
+    },
+    { once: true },
+  );
   try {
-    return await Promise.race([flow(), latched]);
+    return await Promise.race([flow(), ending.promise]);
   } finally {
     signal?.removeEventListener("abort", onAbort);
   }
@@ -872,6 +902,14 @@ export async function stepUp<T, C extends StepUpClient>(
     for (;;) {
       const out = await round();
       const end: StepUpAnswer<T> | undefined = blocked() ? { kind: "cancelled" } : ended;
+      if (
+        end?.kind === "cancelled" &&
+        out?.kind === "done" &&
+        out.result.ok &&
+        signal?.aborted !== true
+      ) {
+        return settle(out);
+      }
       if (end !== undefined) {
         return settle(end);
       }

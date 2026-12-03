@@ -705,6 +705,37 @@ describe("stepUp: cancelling", () => {
     expect(sent()).toBe(1);
   });
 
+  it("keeps the action's second answer when the host closes the dialog while it is in flight", async () => {
+    const second = Promise.withResolvers<Result<string>>();
+    const { fake, sent, answer } = start(new Fake(), [recent, second.promise]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    d.close();
+    second.resolve(ok("revoked"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpPassword")).toHaveLength(1);
+    expect(sent()).toBe(2);
+  });
+
+  it("answers cancelled when the host closes the dialog and the action's second answer is a refusal", async () => {
+    const second = Promise.withResolvers<Result<string>>();
+    const { sent, answer } = start(new Fake(), [recent, second.promise]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    d.close();
+    second.resolve(refuse(409, "auth_key_label_taken"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(2);
+  });
+
   it("takes no press once Cancel closed the dialog, before its close event", async () => {
     const { fake, sent, answer } = start();
     const d = await dialogOf();
