@@ -54,6 +54,11 @@ interface Drag {
   frame: number;
 }
 
+/** Whether `item` is a loading placeholder, such as `skeletonListRow()`
+ *  gives: its own row is `data-skeleton`. */
+const loading = (item: HTMLLIElement): boolean =>
+  item.querySelector(":scope > [data-skeleton]") !== null;
+
 const defaultWords = (name: string, position: number, count: number): string =>
   `${name}, position ${String(position)} of ${String(count)}`;
 
@@ -77,6 +82,8 @@ function takesArrows(t: Element): boolean {
  * and buttons `[data-move="up"]` and `[data-move="down"]`. The end buttons
  * get `aria-disabled="true"`, items added later are numbered too, and a
  * move never takes the moved item out of the document, so focus stays.
+ * While an item is loading, every button and handle gets it and nothing
+ * moves, so `onChange` never sees a placeholder.
  */
 export function enhanceReorder(
   list: HTMLOListElement | HTMLUListElement,
@@ -112,17 +119,19 @@ export function enhanceReorder(
 
   const sync = (): void => {
     const all = items();
+    const held = all.some(loading);
     all.forEach((item, i) => {
       for (const rank of item.querySelectorAll('[data-part="rank"]')) {
         if (partOf(rank) === item) {
           rank.textContent = String(i + 1);
         }
       }
-      for (const b of item.querySelectorAll("[data-move]")) {
+      for (const b of item.querySelectorAll('[data-move], [data-part="handle"]')) {
         if (partOf(b) !== item) {
           continue;
         }
-        if (b.getAttribute("data-move") === "up" ? i === 0 : i === all.length - 1) {
+        const end = b.getAttribute("data-move") === "up" ? i === 0 : i === all.length - 1;
+        if (held || (b.hasAttribute("data-move") && end)) {
           b.setAttribute("aria-disabled", "true");
         } else {
           b.removeAttribute("aria-disabled");
@@ -178,6 +187,11 @@ export function enhanceReorder(
     const all = items();
     const from = all.indexOf(item);
     if (from < 0) {
+      return;
+    }
+    // An order holding a placeholder is not one to save.
+    if (all.some(loading)) {
+      unslide(all);
       return;
     }
     const at = Math.max(0, Math.min(all.length - 1, to));
@@ -293,7 +307,14 @@ export function enhanceReorder(
     (e) => {
       const handle = e.target instanceof Element ? e.target.closest('[data-part="handle"]') : null;
       const item = handle === null || e.defaultPrevented ? null : itemOf(handle);
-      if (item === null || handle === null || drag !== null || e.button !== 0 || !e.isPrimary) {
+      if (
+        item === null ||
+        handle === null ||
+        drag !== null ||
+        e.button !== 0 ||
+        !e.isPrimary ||
+        items().some(loading)
+      ) {
         return;
       }
       // No text selection and no focus move under the dragging pointer.
@@ -371,10 +392,15 @@ export function enhanceReorder(
 
   const added = new MutationObserver(sync);
   added.observe(list, { childList: true });
+  // The loading mark on its own observer: a subtree childList one would see
+  // sync's own renumbering and run again.
+  const loads = new MutationObserver(sync);
+  loads.observe(list, { subtree: true, attributeFilter: ["data-skeleton"] });
   sync();
 
   whenAborted(signal, () => {
     added.disconnect();
+    loads.disconnect();
     if (drag !== null) {
       cancelAnimationFrame(drag.frame);
       drag.item.removeAttribute(LIFTED);

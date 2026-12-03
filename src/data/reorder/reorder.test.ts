@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cdp, server, userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { skeletonListRow } from "../list-row/list-row.js";
 import { enhanceReorder } from "./reorder.js";
 
 let life = new AbortController();
@@ -333,6 +334,93 @@ describe("enhanceReorder", () => {
     expect(r.top).toBeGreaterThanOrEqual(view.top - 1);
     expect(r.bottom).toBeLessThanOrEqual(view.bottom + 1);
     expect([...ol.children].flatMap(slides)).toEqual([]);
+  });
+
+  it("neither lifts nor saves a loading item's handle", async () => {
+    const ol = list();
+    const onChange = vi.fn();
+    enhanceReorder(ol, { onChange, signal: life.signal });
+    ol.replaceChildren(...[...ol.children].map((li) => skeletonListRow(ol, li as HTMLLIElement)));
+    const stands = [...ol.children] as HTMLLIElement[];
+    const grips = stands.map((li) => li.querySelector('[data-part="handle"]') as HTMLElement);
+    await expect
+      .poll(() => grips.map((h) => h.getAttribute("aria-disabled")))
+      .toEqual(["true", "true", "true"]);
+    const [first, , last] = stands as [HTMLLIElement, HTMLLIElement, HTMLLIElement];
+    const handle = grips[0] as HTMLElement;
+    expect(getComputedStyle(handle).cursor).toBe("auto");
+    expect(getComputedStyle(handle).touchAction).toBe("auto");
+    const at = {
+      x: last.getBoundingClientRect().left + 8,
+      y: last.getBoundingClientRect().bottom - 2,
+    };
+    await userEvent.pointer([{ target: handle, keys: "[MouseLeft>]" }, { coords: at }]);
+    expect(first.hasAttribute("data-cp-lifted")).toBe(false);
+    await userEvent.pointer({ coords: at, keys: "[/MouseLeft]" });
+    expect([...ol.children]).toEqual(stands);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("holds every move while an item is loading and gives them back after", async () => {
+    const ol = list();
+    const onChange = vi.fn();
+    enhanceReorder(ol, { onChange, signal: life.signal });
+    const french = ol.children[2] as HTMLLIElement;
+    const stand = skeletonListRow(ol, french);
+    french.replaceWith(stand);
+    await expect
+      .poll(() => button(ol, "Japanese", "down").getAttribute("aria-disabled"))
+      .toBe("true");
+    expect(button(ol, "English", "up").getAttribute("aria-disabled")).toBe("true");
+    const grip = ol.querySelector('[data-name="Japanese"] [data-part="handle"]') as HTMLElement;
+    expect(grip.getAttribute("aria-disabled")).toBe("true");
+    // A click event, as a driver's click waits for an aria-disabled button.
+    button(ol, "Japanese", "down").click();
+    button(ol, "English", "up").focus();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    const english = ol.children[1] as HTMLLIElement;
+    const at = {
+      x: english.getBoundingClientRect().left + 8,
+      y: english.getBoundingClientRect().bottom - 2,
+    };
+    await userEvent.pointer([{ target: grip, keys: "[MouseLeft>]" }, { coords: at }]);
+    expect(ol.children[0]?.hasAttribute("data-cp-lifted")).toBe(false);
+    await userEvent.pointer({ coords: at, keys: "[/MouseLeft]" });
+    expect(order(ol)).toEqual(["Japanese", "English", ""]);
+    expect(onChange).not.toHaveBeenCalled();
+    stand.replaceWith(french);
+    await expect
+      .poll(() => button(ol, "Japanese", "down").hasAttribute("aria-disabled"))
+      .toBe(false);
+    expect(grip.hasAttribute("aria-disabled")).toBe(false);
+    expect(button(ol, "Japanese", "up").getAttribute("aria-disabled")).toBe("true");
+    await userEvent.click(button(ol, "Japanese", "down"));
+    expect(order(ol)).toEqual(["English", "Japanese", "French"]);
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it("drops a drag where it began when an item starts loading during it", async () => {
+    const ol = list();
+    const onChange = vi.fn();
+    enhanceReorder(ol, { onChange, signal: life.signal });
+    const [first, , last] = [...ol.children] as [HTMLLIElement, HTMLLIElement, HTMLLIElement];
+    const handle = first.querySelector('[data-part="handle"]') as HTMLElement;
+    const at = {
+      x: last.getBoundingClientRect().left + 8,
+      y: last.getBoundingClientRect().bottom - 2,
+    };
+    await userEvent.pointer([{ target: handle, keys: "[MouseLeft>]" }, { coords: at }]);
+    expect(first.hasAttribute("data-cp-lifted")).toBe(true);
+    try {
+      const row = last.querySelector(".cp-list-row") as HTMLElement;
+      row.dataset["skeleton"] = "";
+    } finally {
+      await userEvent.pointer({ coords: at, keys: "[/MouseLeft]" });
+    }
+    expect(first.hasAttribute("data-cp-lifted")).toBe(false);
+    expect(order(ol)).toEqual(["Japanese", "English", "French"]);
+    expect(onChange).not.toHaveBeenCalled();
+    expect([...ol.children].map((li) => (li as HTMLElement).style.translate)).toEqual(["", "", ""]);
   });
 
   it("numbers items the app adds later", async () => {

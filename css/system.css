@@ -9566,6 +9566,12 @@ div.cp-list-foot {
   cursor: grabbing;
 }
 
+/* While an item is loading no handle drags, so a finger scrolls over it. */
+.cp-reorder [data-part="handle"][aria-disabled="true"] {
+  cursor: auto;
+  touch-action: auto;
+}
+
 .cp-reorder [data-part="rank"] {
   min-inline-size: 1.25rem;
   color: var(--cp-ink-muted);
