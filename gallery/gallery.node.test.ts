@@ -983,6 +983,36 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.close();
   }, 60_000);
 
+  // RFC 5892 Appendix A.1 and A.2, as access applies them: a joiner passes only
+  // right after a virama.
+  it("saves a joiner after a virama and refuses one between Latin letters on the account page's demo server", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    const whole = tab
+      .locator(".card")
+      .filter({ has: tab.locator("h2", { hasText: /^The whole screen$/ }) });
+    const name = whole.getByLabel("Display name");
+    const save = whole.getByRole("button", { name: "Save profile" });
+    const refused = whole.getByText("Some characters cannot be used in a name");
+    await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
+    await name.fill("Auth\u200Delia");
+    await save.click();
+    await expect.poll(() => refused.count(), { timeout: 10_000 }).toBe(1);
+    expect(await name.getAttribute("aria-invalid")).toBe("true");
+    // A saved name becomes the field's default value; a refusal leaves it alone.
+    for (const joined of ["\u0915\u094D\u200D\u0937", "\u0915\u094D\u200C\u0937"]) {
+      await name.fill(joined);
+      await save.click();
+      await expect
+        .poll(() => name.evaluate((i) => (i as HTMLInputElement).defaultValue), {
+          timeout: 10_000,
+        })
+        .toBe(joined);
+      expect(await name.getAttribute("aria-invalid")).toBeNull();
+    }
+    await tab.close();
+  }, 60_000);
+
   // The plain step-up card's app lets no temporary password cross plain HTTP.
   // The count reads the notice alone: the dialog's live region repeats it.
   it("holds a temporary-looking password in the plain step-up card's sign-in, keeping its dialog open", async () => {

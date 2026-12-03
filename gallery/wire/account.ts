@@ -93,11 +93,17 @@ function nickname(name: string): string {
     .normalize("NFKC");
 }
 
+/** RFC 5892 Appendix A.1 and A.2, as access's PRECIS profile applies them:
+ *  U+200C and U+200D pass right after a virama (canonical combining class 9).
+ *  The class is Unicode 17's, matching golang.org/x/text v0.44.0. */
+const VIRAMA_JOINER =
+  /[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D3B-\u0D3C\u0D4D\u0DCA\u0E3A\u0EBA\u0F84\u1039-\u103A\u1714-\u1715\u1734\u17D2\u1A60\u1B44\u1BAA-\u1BAB\u1BF2-\u1BF3\u2D7F\uA806\uA82C\uA8C4\uA953\uA9C0\uAAF6\uABED\u{10A3F}\u{11046}\u{11070}\u{1107F}\u{110B9}\u{11133}-\u{11134}\u{111C0}\u{11235}\u{112EA}\u{1134D}\u{113CE}-\u{113D0}\u{11442}\u{114C2}\u{115BF}\u{1163F}\u{116B6}\u{1172B}\u{11839}\u{1193D}-\u{1193E}\u{119E0}\u{11A34}\u{11A47}\u{11A99}\u{11C3F}\u{11D44}-\u{11D45}\u{11D97}\u{11F41}-\u{11F42}\u{1612F}][\u200C\u200D]/gu;
+
 /** The demo server's refusal of a name holding any control or format
- *  character, such as U+FEFF or U+200D, a joiner access allows after a
- *  virama included; `field` is "label" or "display_name". */
+ *  character, such as U+FEFF, but for a joiner after a virama; `field` is
+ *  "label" or "display_name". */
 function badName(name: string, field: string): Refusal | undefined {
-  return /[\p{Cc}\p{Cf}]/u.test(name)
+  return /[\p{Cc}\p{Cf}]/u.test(name.replace(VIRAMA_JOINER, (pair) => pair.slice(0, -1)))
     ? refusal(400, "auth_bad_request", `${field}_disallowed_character`)
     : undefined;
 }
