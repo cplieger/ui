@@ -761,6 +761,99 @@ describe("enhanceKeyedList", () => {
     }
   });
 
+  it("takes its skeletons' shape from the model's new row once row() draws its key again", async () => {
+    const ul = virtualList();
+    let lines = 1;
+    const row = (key: string): HTMLLIElement => {
+      const li = titleItem(key);
+      if (key === "t0" && lines === 2) {
+        const meta = document.createElement("span");
+        meta.className = "cp-meta";
+        meta.textContent = "TV, 2024";
+        li.querySelector(".cp-cell-stack")?.append(meta);
+      }
+      return li;
+    };
+    const list = enhance(ul, { keys: ["t0", undefined, ...keysOf(400, 2)], row });
+    await frames();
+    const first = list.rowOf("t0");
+    await scrollTo(ul, ul.scrollHeight / 2);
+    expect(list.rowOf("t0")).toBeUndefined();
+    lines = 2;
+    await scrollTo(ul, 0);
+    const again = list.rowOf("t0");
+    expect(again).not.toBe(first);
+    const skeleton = ul.querySelector(":scope > li > .cp-list-row[data-skeleton]");
+    expect(skeleton?.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(2);
+    // The first row has no line above it, so the rows' own boxes compare.
+    const height = again?.querySelector(".cp-list-row")?.getBoundingClientRect().height ?? 0;
+    expect(skeleton?.getBoundingClientRect().height).toBeCloseTo(height, 3);
+  });
+
+  it.each(["list", "table"] as const)(
+    "gives a %s drawn whole the skeleton height of its model as drawn, and again once the model's height changes",
+    async (kind) => {
+      const long = "A title long enough to wrap onto a few lines in a narrow box";
+      let container: HTMLUListElement | HTMLTableSectionElement;
+      let box: HTMLElement;
+      if (kind === "list") {
+        container = document.createElement("ul");
+        container.className = "cp-list";
+        box = container;
+      } else {
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTHead().insertRow().insertCell().textContent = "Title";
+        container = table.createTBody();
+        box = table;
+      }
+      box.style.inlineSize = "14rem";
+      document.body.append(box);
+      const row = (key: string): HTMLElement => {
+        const link = document.createElement("a");
+        link.href = `#${key}`;
+        link.textContent = long;
+        if (container instanceof HTMLTableSectionElement) {
+          const tr = document.createElement("tr");
+          tr.insertCell().append(link);
+          return tr;
+        }
+        const stack = document.createElement("span");
+        stack.className = "cp-cell-stack";
+        stack.append(link);
+        const shape = document.createElement("div");
+        shape.className = "cp-list-row";
+        shape.append(stack);
+        const li = document.createElement("li");
+        li.append(shape);
+        return li;
+      };
+      const list = enhance(container, { keys: ["a", undefined], window: false, row });
+      const boxOf = (el: Element | null | undefined) =>
+        (kind === "list" ? el?.querySelector(":scope > .cp-list-row") : el)?.getBoundingClientRect()
+          .height ?? 0;
+      const model = () => boxOf(list.rowOf("a"));
+      const skeleton = () =>
+        boxOf(
+          [...container.children].find(
+            (el) => el.matches("[data-skeleton]") || el.querySelector("[data-skeleton]") !== null,
+          ),
+        );
+      const wrapped = model();
+      expect(skeleton()).toBeCloseTo(wrapped, 3);
+      // The app patches the model taller, with no update().
+      const link = list.rowOf("a")?.querySelector("a");
+      if (link instanceof HTMLElement) {
+        link.style.display = "block";
+        link.style.paddingBlock = "1rem";
+      }
+      await frames();
+      await frames();
+      expect(model()).toBeGreaterThan(wrapped + 1);
+      expect(skeleton()).toBeCloseTo(model(), 3);
+    },
+  );
+
   it.each(["coarse", "fine"] as const)(
     "takes a %s pointer's row height for skeletons whose model left the window",
     async (tier) => {

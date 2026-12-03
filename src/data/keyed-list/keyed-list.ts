@@ -242,6 +242,10 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // what it observes and raises "ResizeObserver loop completed", so it
   // waits a frame.
   const sizes = windowed ? new ResizeObserver(soon) : undefined;
+  // A list drawn whole observes no row, so it observes the model while
+  // skeletons take its height.
+  const shaper = windowed ? undefined : new ResizeObserver(soon);
+  let watched: HTMLElement | undefined;
 
   const spacer = (): HTMLElement => {
     const el = document.createElement(table ? "tr" : "li");
@@ -285,10 +289,11 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // still shapes them, until a row of the new keys is drawn. A data-row
   // shape is not kept: a loaded row replaces it. `shape` is the skeleton
   // every one not loaded clones, taken at `shapedAt`'s width, text size and
-  // pointer tier.
+  // pointer tier; `unmeasured` while taken from a model out of the document.
   let model: { readonly key: string; readonly el: HTMLElement; retired: boolean } | undefined;
   let shape: HTMLElement | undefined;
   let shapedAt = "";
+  let unmeasured = false;
   const shapes = (el: HTMLElement): boolean =>
     table || el.querySelector(":scope > .cp-list-row") !== null;
   const adopt = (key: string, el: HTMLElement): void => {
@@ -405,6 +410,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       return;
     }
     shapedAt = now;
+    unmeasured = model?.el.isConnected === false;
     const next = shaped();
     if (shape?.outerHTML === next.outerHTML) {
       return;
@@ -600,6 +606,14 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
     if (first !== undefined && (model === undefined || model.retired)) {
       adopt(first.key, first.el);
+    } else if (model !== undefined) {
+      // row() made the model's key anew after it left the window: the new
+      // element is the model, shaped again however the width stands.
+      const el = drawn.get(model.key);
+      if (el !== undefined && el !== model.el) {
+        model = { key: model.key, el, retired: false };
+        shapedAt = "";
+      }
     }
     if (order.some((i) => keys[i] === undefined)) {
       reshape();
@@ -782,19 +796,34 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
           // never undone by an offset read before it.
           scroller.scrollBy({ top: by, behavior: "instant" });
         }
+        // A shape taken before its model was placed has no height yet.
+        const owed = unmeasured && model?.el.isConnected === true && loading.size > 0;
         if (!windows()) {
-          break;
+          if (!owed) {
+            break;
+          }
+          continue;
         }
         // A row placed in the wrong slot or a scroll moves the window, so
         // it is drawn again, about the row in view.
         const moved = measure(rows);
-        if (!moved && !scrolled) {
+        if (!moved && !scrolled && !owed) {
           break;
         }
         mark ??= anchorOf(at);
       }
     } finally {
       scroller.style.overflowAnchor = anchoring;
+    }
+    const follow = loading.size > 0 && signal?.aborted !== true ? model?.el : undefined;
+    if (shaper !== undefined && follow !== watched) {
+      if (watched !== undefined) {
+        shaper.unobserve(watched);
+      }
+      if (follow !== undefined) {
+        shaper.observe(follow);
+      }
+      watched = follow;
     }
     const seen = anchorOf(at);
     last =
@@ -886,6 +915,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     draw();
   } catch (error) {
     sizes?.disconnect();
+    shaper?.disconnect();
     cancelAnimationFrame(frame);
     frame = 0;
     undo();
@@ -917,6 +947,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   }
   whenAborted(signal, () => {
     sizes?.disconnect();
+    shaper?.disconnect();
     cancelAnimationFrame(frame);
   });
   whenAborted(signal, () => {
