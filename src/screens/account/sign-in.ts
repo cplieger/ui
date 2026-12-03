@@ -759,11 +759,14 @@ export function mountSignIn<C extends SignInClient>(
   };
 
   const signIn = async (f: PasswordForm): Promise<void> => {
+    // One read: the recogniser and the autofill's abort listeners run host
+    // code that may change the fields before the request is sent.
+    const credentials = { username: f.username.value, password: f.password.value };
     const empty: FieldError[] = [];
-    if (f.username.value.trim() === "") {
+    if (credentials.username.trim() === "") {
       empty.push({ field: f.username, message: w["signIn.usernameEmpty"] });
     }
-    if (f.password.value === "") {
+    if (credentials.password === "") {
       empty.push({ field: f.password, message: w["signIn.passwordEmpty"] });
     }
     reportErrors(f.form, empty, { summary: f.summary, heading: w["form.summary"] });
@@ -773,14 +776,13 @@ export function mountSignIn<C extends SignInClient>(
     notices.clear();
     // Over plain HTTP a temporary password would cross in clear, and the
     // server cancelling it afterwards cannot stop a replay of it.
-    if (precheck && access.looksLikeTemporaryPassword(f.password.value)) {
+    if (precheck && access.looksLikeTemporaryPassword(credentials.password)) {
       notices.show("warning", w["signIn.looksTemporary"](transport.httpsOrigin));
       f.password.focus();
       return;
     }
     stopConditional();
-    typed = f.username.value;
-    const credentials = { username: f.username.value, password: f.password.value };
+    typed = credentials.username;
     const temporary = f.temporary();
     const login = (): Promise<Result<PasswordAnswer> | null> =>
       attempt("auth.sign_in", () => client.loginPassword(credentials));

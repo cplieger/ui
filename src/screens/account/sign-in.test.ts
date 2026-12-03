@@ -1398,6 +1398,56 @@ describe("mountSignIn: from first setup over plain HTTP", () => {
   });
 });
 
+describe("mountSignIn: one read of the submitted credentials", () => {
+  it("sends what the recogniser checked when the recogniser changes the fields", async () => {
+    const fake = new Fake().always("state", ok({ ...plain, temporary_password_https_only: true }));
+    const at: { panel?: HTMLElement } = {};
+    const access = {
+      ...fake.access(),
+      looksLikeTemporaryPassword: (value: string): boolean => {
+        input(at.panel!, "username").value = "rin";
+        input(at.panel!, "password").value = "ABCD-2345-EFGH-6789";
+        return value === "ABCD-2345-EFGH-6789";
+      },
+    };
+    const { panel } = mount(fake, {}, access);
+    at.panel = panel;
+    await drawn(panel);
+    await signIn(panel, "mika", "lantern harbour");
+    await vi.waitFor(() => {
+      expect(fake.named("loginPassword")).toHaveLength(1);
+    });
+    expect(fake.named("loginPassword")[0]?.args[0]).toEqual({
+      username: "mika",
+      password: "lantern harbour",
+    });
+    expect(fake.named("storePasswordCredential").map((c) => c.args)).toEqual([
+      ["mika", "lantern harbour"],
+    ]);
+  });
+
+  it("sends what was checked when ending the autofill request changes the fields", async () => {
+    const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
+    fake.answer("signInWithPasskey", () => new Promise<never>(() => undefined));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    const o = fake.named("signInWithPasskey")[0]?.args[1] as { signal: AbortSignal };
+    o.signal.addEventListener("abort", () => {
+      input(panel, "username").value = "rin";
+      input(panel, "password").value = "";
+    });
+    await signIn(panel, "mika", "lantern harbour");
+    await vi.waitFor(() => {
+      expect(fake.named("loginPassword")).toHaveLength(1);
+    });
+    expect(o.signal.aborted).toBe(true);
+    expect(fake.named("loginPassword")[0]?.args[0]).toEqual({
+      username: "mika",
+      password: "lantern harbour",
+    });
+  });
+});
+
 describe("mountSignIn: answers at the first step", () => {
   it.each([
     [
