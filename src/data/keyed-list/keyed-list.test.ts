@@ -1027,6 +1027,135 @@ describe("enhanceKeyedList", () => {
     expect(skeleton?.getBoundingClientRect().height).toBeCloseTo(height, 3);
   });
 
+  it("keeps its model's shape once row() hands the model's element to a two-line row, before the model comes back", async () => {
+    const ul = virtualList();
+    let spare: HTMLLIElement | undefined;
+    const row = (key: string): HTMLLIElement => {
+      if (key !== "b" || spare === undefined) {
+        const li = titleItem(key);
+        if (key === "a") {
+          spare = li;
+        }
+        return li;
+      }
+      // The app recycles the model's element, out of the window now.
+      const two = titleItem(key);
+      const meta = document.createElement("span");
+      meta.className = "cp-meta";
+      meta.textContent = "TV, 2024";
+      two.querySelector(".cp-cell-stack")?.append(meta);
+      spare.dataset["key"] = key;
+      spare.replaceChildren(...two.childNodes);
+      return spare;
+    };
+    const keys: KeyedListKeys = ["a", ...Array<undefined>(60), "b", ...Array<undefined>(600)];
+    const list = enhance(ul, { keys, row });
+    await frames();
+    const skeletons = () => [
+      ...ul.querySelectorAll<HTMLElement>(":scope > li > .cp-list-row[data-skeleton]"),
+    ];
+    const height = skeletons()[1]?.parentElement?.getBoundingClientRect().height;
+    await scrollTo(ul, ul.scrollHeight / 2);
+    list.reveal("b");
+    await frames();
+    await frames();
+    expect(list.rowOf("a")).toBeUndefined();
+    expect(list.rowOf("b")).toBe(spare);
+    expect(spare?.querySelectorAll(".cp-cell-stack > *")).toHaveLength(2);
+    expect(skeletons().length).toBeGreaterThan(1);
+    for (const skeleton of skeletons()) {
+      expect(skeleton.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(1);
+      expect(skeleton.parentElement?.getBoundingClientRect().height).toBe(height);
+    }
+    // A new width shapes the skeletons again, from the model's last shape.
+    ul.style.inlineSize = "30rem";
+    await frames();
+    await frames();
+    expect(list.rowOf("a")).toBeUndefined();
+    for (const skeleton of skeletons()) {
+      expect(skeleton.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(1);
+    }
+  });
+
+  /** A table of two columns whose body the test fills. */
+  function twoColumns(): HTMLTableSectionElement {
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    const head = table.createTHead().insertRow();
+    for (const text of ["Pick", "Title"]) {
+      const th = document.createElement("th");
+      th.textContent = text;
+      head.append(th);
+    }
+    const body = table.createTBody();
+    document.body.append(table);
+    return body;
+  }
+
+  /** Per row, the columns its own cells span, and whether its last cell
+   *  ends at the head's last, so no row adds a column. */
+  const columnsOf = (body: HTMLTableSectionElement): [number, boolean][] => {
+    const end = body.closest("table")?.tHead?.rows[0]?.cells[1]?.getBoundingClientRect().right;
+    return [...body.rows].map((tr) => [
+      [...tr.cells].reduce((n, cell) => n + cell.colSpan, 0),
+      Math.abs((tr.cells[tr.cells.length - 1]?.getBoundingClientRect().right ?? 0) - (end ?? 0)) <
+        1,
+    ]);
+  };
+
+  /** The row spans of a body's skeletons' cells. */
+  const standSpans = (body: HTMLTableSectionElement): number[] =>
+    [...body.querySelectorAll<HTMLTableCellElement>(":scope > tr[data-skeleton] > td")].map(
+      (td) => td.rowSpan,
+    );
+
+  it("draws a skeleton under a row's cell spanning two rows in the columns it leaves free", () => {
+    const body = twoColumns();
+    const row = (key: string): HTMLTableRowElement => {
+      const tr = document.createElement("tr");
+      tr.dataset["key"] = key;
+      const pick = tr.insertCell();
+      pick.rowSpan = 2;
+      pick.textContent = "x";
+      tr.insertCell().innerHTML = `<a href="#${key}">Title ${key}</a>`;
+      return tr;
+    };
+    enhance(body, { keys: ["a", undefined, undefined], row, window: false });
+    expect(body.rows[1]?.dataset["skeleton"]).toBe("");
+    expect(columnsOf(body)).toEqual([
+      [2, true],
+      [1, true],
+      [2, true],
+    ]);
+    expect(standSpans(body)).toEqual([1, 1, 1]);
+  });
+
+  it("draws a skeleton in every column once a row above spans down into its model row", () => {
+    const body = twoColumns();
+    const row = (key: string): HTMLTableRowElement => {
+      const tr = document.createElement("tr");
+      tr.dataset["key"] = key;
+      const pick = tr.insertCell();
+      pick.textContent = "x";
+      if (key === "x") {
+        pick.rowSpan = 2;
+      }
+      tr.insertCell().innerHTML = `<a href="#${key}">Title ${key}</a>`;
+      return tr;
+    };
+    const list = enhance(body, { keys: ["a", undefined], row, window: false });
+    // The app patches its row under the cell the new row above spans down.
+    (list.rowOf("a") as HTMLTableRowElement | undefined)?.cells[0]?.remove();
+    list.update(["x", "a", undefined]);
+    expect(body.rows[2]?.dataset["skeleton"]).toBe("");
+    expect(columnsOf(body)).toEqual([
+      [2, true],
+      [1, true],
+      [2, true],
+    ]);
+    expect(standSpans(body)).toEqual([1, 1]);
+  });
+
   it.each(["list", "table"] as const)(
     "gives a %s drawn whole the skeleton height of its model as drawn, and again once the model's height changes",
     async (kind) => {

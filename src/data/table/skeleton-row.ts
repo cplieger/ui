@@ -35,6 +35,8 @@ interface Spot {
   readonly down: number;
   readonly data: Partial<Record<(typeof ATTRS)[number], string>>;
   readonly shape: Shape;
+  /** The loaded cell it stands for, whose width it keeps as its least. */
+  readonly cell?: HTMLTableCellElement;
 }
 
 function boneCell(row: HTMLTableRowElement, spot: Spot): void {
@@ -119,13 +121,19 @@ function headData(slots: readonly (HTMLTableCellElement | undefined)[]): Spot["d
   return data;
 }
 
+/** A spot laid over the columns from `at`, standing for `cell`. */
+interface Placed extends Spot {
+  readonly at: number;
+  readonly cell: HTMLTableCellElement;
+}
+
 /** One spot per cell of `loaded`, its own `data-col` and `data-priority`
  *  first, then the head's over the columns it covers, which a cell
  *  spanning down from a row above in its section moves along. */
 function loadedSpots(
   loaded: HTMLTableRowElement,
   slots: readonly (HTMLTableCellElement | undefined)[],
-): Spot[] {
+): Placed[] {
   const section = loaded.parentElement;
   const rows = section instanceof HTMLTableSectionElement ? [...section.rows] : [loaded];
   const { start } = layOut(rows.slice(0, rows.indexOf(loaded) + 1));
@@ -138,8 +146,39 @@ function loadedSpots(
         data[name] = own;
       }
     }
-    return { span: cell.colSpan, down: cell.rowSpan, data, shape: shapeOf(cell) };
+    return { span: cell.colSpan, down: cell.rowSpan, data, shape: shapeOf(cell), at: column, cell };
   });
+}
+
+/** `loaded`'s spots as a row of every column that spans none below it: a
+ *  column a cell from a row above covers takes a bar under its head cell. */
+function wholeSpots(
+  loaded: HTMLTableRowElement,
+  slots: readonly (HTMLTableCellElement | undefined)[],
+): Spot[] {
+  const own = loadedSpots(loaded, slots).sort((a, b) => a.at - b.at);
+  const last = own.at(-1);
+  const end = Math.max(slots.length, last === undefined ? 0 : last.at + last.span);
+  const spots: Spot[] = [];
+  let c = 0;
+  const gap = (to: number): void => {
+    while (c < to) {
+      const head = slots[c];
+      let span = 1;
+      while (c + span < to && slots[c + span] === head) {
+        span += 1;
+      }
+      spots.push({ span, down: 1, data: headData(slots.slice(c, c + span)), shape: BAR });
+      c += span;
+    }
+  };
+  for (const spot of own) {
+    gap(spot.at);
+    spots.push({ ...spot, down: 1 });
+    c = Math.max(c, spot.at + spot.span);
+  }
+  gap(end);
+  return spots;
 }
 
 /** One spot per head cell, for a table with no loaded row: the first
@@ -179,27 +218,40 @@ export function skeletonRow(
   );
 }
 
-/** `skeletonRow()` for a table body, in a table or not: one outside a
- *  table has no head or `data-row`, so `from` alone shapes it, or one bar
- *  stands for the row. */
+/** The row a keyed table body's skeletons clone, in a table or not: every
+ *  column, none spanning down, so the body leaves out the columns a row
+ *  above covers at each place. One outside a table has no head or
+ *  `data-row`, so `from` alone shapes it, or one bar stands for the row. */
 export function bodySkeleton(
   body: HTMLTableSectionElement,
   from?: HTMLTableRowElement,
 ): HTMLTableRowElement {
   const table = body.closest("table");
-  return table === null ? drawRow(null, from) : skeletonRow(table, from);
+  const loaded =
+    from ??
+    (table === null
+      ? undefined
+      : [...table.tBodies]
+          .flatMap((b) => [...b.rows])
+          .find((r) => r.matches(":not([data-skeleton], [data-part])")));
+  return drawRow(table, loaded, true);
 }
 
 function drawRow(
   table: HTMLTableElement | null,
   loaded: HTMLTableRowElement | undefined,
+  whole = false,
 ): HTMLTableRowElement {
   const slots = headSlots(table?.tHead ?? null);
   const declared = table?.dataset["row"];
   const row = document.createElement("tr");
-  for (const spot of loaded === undefined
-    ? headSpots(slots, declared === "media")
-    : loadedSpots(loaded, slots)) {
+  const spots: Spot[] =
+    loaded === undefined
+      ? headSpots(slots, declared === "media")
+      : whole
+        ? wholeSpots(loaded, slots)
+        : loadedSpots(loaded, slots);
+  for (const spot of spots) {
     boneCell(row, spot);
   }
   // A row's height is the least it takes, so the loaded row's drawn one
@@ -210,8 +262,8 @@ function drawRow(
   const height = drawnSize(loaded);
   if (height !== undefined) {
     row.style.blockSize = `${String(height)}px`;
-    [...(loaded?.cells ?? [])].forEach((cell, i) => {
-      const width = drawnSize(cell, "width");
+    spots.forEach((spot, i) => {
+      const width = drawnSize(spot.cell, "width");
       const stand = row.cells[i];
       if (stand !== undefined && width !== undefined) {
         stand.style.minInlineSize = `${String(width)}px`;
@@ -226,4 +278,61 @@ function drawRow(
   row.dataset["skeleton"] = "";
   row.setAttribute("aria-hidden", "true");
   return row;
+}
+
+/**
+ * Fits each skeleton in `body` to the columns free at its place, from
+ * `template`, the whole row they clone: a column a cell from a row above
+ * spans down over is left out, as the table lays a row out. `fitted` keeps
+ * the columns each was fit to; one missing from it is fit anew.
+ */
+export function fitStands(
+  body: HTMLTableSectionElement,
+  template: HTMLTableRowElement,
+  fitted: WeakMap<HTMLTableRowElement, string>,
+): void {
+  // Per column, how many rows below this one a cell above still covers.
+  let below: number[] = [];
+  for (const tr of body.rows) {
+    if (tr.dataset["skeleton"] !== undefined) {
+      const covered = new Set<number>();
+      below.forEach((n, c) => {
+        if (n > 0) {
+          covered.add(c);
+        }
+      });
+      const key = [...covered].join(" ");
+      if (fitted.get(tr) !== key) {
+        fitted.set(tr, key);
+        const cells: HTMLTableCellElement[] = [];
+        let c = 0;
+        for (const cell of template.cells) {
+          let free = 0;
+          for (let k = c; k < c + cell.colSpan; k += 1) {
+            free += covered.has(k) ? 0 : 1;
+          }
+          c += cell.colSpan;
+          if (free > 0) {
+            const copy = cell.cloneNode(true) as HTMLTableCellElement;
+            copy.colSpan = free;
+            cells.push(copy);
+          }
+        }
+        tr.replaceChildren(...cells);
+      }
+    }
+    const next = below.map((n) => Math.max(0, n - 1));
+    let c = 0;
+    for (const cell of tr.cells) {
+      while ((below[c] ?? 0) > 0) {
+        c += 1;
+      }
+      const down = cell.rowSpan === 0 ? Infinity : cell.rowSpan - 1;
+      for (let k = c; k < c + cell.colSpan; k += 1) {
+        next[k] = Math.max(next[k] ?? 0, down);
+      }
+      c += cell.colSpan;
+    }
+    below = next;
+  }
 }

@@ -11,7 +11,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { skeletonListRow } from "../list-row/list-row.js";
 import { focusOn, holdFocus, landing } from "../list-row/row.js";
 import { scrollerOf, seenOf, viewOf } from "../list-row/scroller.js";
-import { bodySkeleton } from "../table/skeleton-row.js";
+import { bodySkeleton, fitStands } from "../table/skeleton-row.js";
 
 /** A row's key, or `undefined` for a row not loaded yet. */
 export type KeyedListKeys = readonly (string | undefined)[];
@@ -307,10 +307,15 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   let shape: HTMLElement | undefined;
   let shapedAt = "";
   let unmeasured = false;
+  // The model row as it was when it left the window: row() may hand its
+  // element to another key, whose row would then shape the skeletons.
+  let copy: HTMLElement | undefined;
+  const owned = (): boolean => model !== undefined && drawn.get(model.key) === model.el;
   const shapes = (el: HTMLElement): boolean =>
     table || el.querySelector(":scope > .cp-list-row") !== null;
   const adopt = (key: string, el: HTMLElement): void => {
     model = { key, el, retired: false };
+    copy = undefined;
     shape = undefined;
     blank = undefined;
     loading.clear();
@@ -411,7 +416,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   /** A skeleton in the model's shape, or in the host's `data-row` shape
    *  without one. */
   const shaped = (): HTMLElement => {
-    const from = model?.el;
+    const from = owned() ? model?.el : (copy ?? model?.el);
     return container instanceof HTMLTableSectionElement
       ? bodySkeleton(container, from instanceof HTMLTableRowElement ? from : undefined)
       : skeletonListRow(container, from instanceof HTMLLIElement ? from : undefined);
@@ -424,11 +429,12 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
    *  cannot give again: its shape alone stands then. */
   const reshape = (): void => {
     const now = `${fitted} ${String(container.clientWidth)}`;
-    if (shape !== undefined && model?.el.isConnected === false && now === shapedAt) {
+    const away = model !== undefined && (!owned() || !model.el.isConnected);
+    if (shape !== undefined && away && now === shapedAt) {
       return;
     }
     shapedAt = now;
-    unmeasured = model?.el.isConnected === false;
+    unmeasured = away;
     const next = shaped();
     if (shape?.outerHTML === next.outerHTML) {
       return;
@@ -438,6 +444,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     loading.clear();
     stale = true;
   };
+
+  // The columns each body skeleton was fit to, by fitStands.
+  let fits = new WeakMap<HTMLTableRowElement, string>();
 
   const skeleton = (i: number): HTMLElement => {
     let el = loading.get(i);
@@ -597,6 +606,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     for (const [key, el] of drawn) {
       const i = at.get(key);
       if (i === undefined || !wanted.has(i)) {
+        if (model?.el === el) {
+          copy = el.cloneNode(true) as HTMLElement;
+        }
         drawn.delete(key);
         keyOf.delete(el);
         sizes?.unobserve(el);
@@ -630,6 +642,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       const el = drawn.get(model.key);
       if (el !== undefined && el !== model.el) {
         model = { key: model.key, el, retired: false };
+        copy = undefined;
         shapedAt = "";
       }
     }
@@ -681,6 +694,12 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
     fill(next, n);
     place(want, focused(), linger);
+    if (container instanceof HTMLTableSectionElement && loading.size > 0) {
+      const template = shape ?? shaped();
+      if (template instanceof HTMLTableRowElement) {
+        fitStands(container, template, fits);
+      }
+    }
     // A row out of the document is missing from the count a screen reader
     // makes, so a windowed row says its place itself.
     const placed = windows();
@@ -817,7 +836,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
           scroller.scrollBy({ top: by, behavior: "instant" });
         }
         // A shape taken before its model was placed has no height yet.
-        const owed = unmeasured && model?.el.isConnected === true && loading.size > 0;
+        const owed = unmeasured && owned() && model?.el.isConnected === true && loading.size > 0;
         if (!windows()) {
           if (!owed) {
             break;
@@ -835,7 +854,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     } finally {
       scroller.style.overflowAnchor = anchoring;
     }
-    const follow = loading.size > 0 && signal?.aborted !== true ? model?.el : undefined;
+    const follow = loading.size > 0 && signal?.aborted !== true && owned() ? model?.el : undefined;
     if (shaper !== undefined && follow !== watched) {
       if (watched !== undefined) {
         shaper.unobserve(watched);
@@ -923,6 +942,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       shape,
       shapedAt,
       unmeasured,
+      copy,
       mids: mids.length,
     };
     const nodes = [...container.childNodes];
@@ -955,7 +975,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         }
       };
       ({ keys, at, of, sum, blank, seed, gap, fitted, asked, last } = was);
-      ({ model, shape, shapedAt, unmeasured } = was);
+      ({ model, shape, shapedAt, unmeasured, copy } = was);
       refill(drawn, was.drawn);
       refill(keyOf, was.keyOf);
       refill(loading, was.loading);
@@ -972,6 +992,8 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         sized.delete(el);
       }
       mids.length = was.mids;
+      // A skeleton the change fit anew is put back with its new cells.
+      fits = new WeakMap();
       stale = true;
       let hold: Node | null = document.activeElement;
       while (hold !== null && hold.parentNode !== container) {
