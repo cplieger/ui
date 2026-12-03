@@ -1188,6 +1188,89 @@ describe("enhanceKeyedList", () => {
     expect(keysIn(ul)[0]).toBe("t1");
   });
 
+  it("lands focus on the new set's row in its place without scrolling back from the start, on reset()", async () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: keysOf(300) });
+    const link = list.reveal("t150")?.querySelector("a") as HTMLAnchorElement;
+    link.focus();
+    await frames();
+    expect(ul.scrollTop).toBeGreaterThan(0);
+    list.reset(keysOf(300, 1000));
+    await frames();
+    expect(document.activeElement).toBe(list.rowOf("t1150")?.querySelector("a"));
+    expect(link.isConnected).toBe(false);
+    expect(ul.scrollTop).toBe(0);
+  });
+
+  it.each(["update", "reset"] as const)(
+    "draws an update() row() makes during %s() once that draw ends, every row kept in order",
+    (how) => {
+      const ul = virtualList();
+      let once = true;
+      // row() reads list only for "b", after enhance() has returned it.
+      const list: ReturnType<typeof enhance> = enhance(ul, {
+        keys: ["a"],
+        window: false,
+        row: (key) => {
+          if (key === "b" && once) {
+            once = false;
+            list.update(["b", "c"]);
+          }
+          return titleItem(key);
+        },
+      });
+      list[how](["b"]);
+      expect(keysIn(ul)).toEqual(["b", "c"]);
+      expect(list.length).toBe(2);
+      expect(list.rowOf("b")?.isConnected).toBe(true);
+      expect(list.rowOf("c")?.isConnected).toBe(true);
+      expect(list.rowOf("a")).toBeUndefined();
+    },
+  );
+
+  it("drops an update() row() makes during a draw that then throws, leaving the list as it was", () => {
+    const ul = virtualList();
+    const list: ReturnType<typeof enhance> = enhance(ul, {
+      keys: ["a"],
+      window: false,
+      row: (key) => {
+        if (key === "b") {
+          list.update(["c"]);
+          throw new Error("no b");
+        }
+        return titleItem(key);
+      },
+    });
+    expect(() => {
+      list.reset(["b"]);
+    }).toThrow("no b");
+    expect(keysIn(ul)).toEqual(["a"]);
+    expect(list.length).toBe(1);
+    list.update(["a", "c"]);
+    expect(keysIn(ul)).toEqual(["a", "c"]);
+  });
+
+  it("asks a new set for its missing rows though an earlier set's request for the same places is out, on reset()", () => {
+    const ul = virtualList();
+    const asked: [number, number][] = [];
+    const list = enhance(ul, {
+      keys: [undefined, undefined],
+      need: (start, end) => {
+        asked.push([start, end]);
+      },
+    });
+    expect(asked).toEqual([[0, 2]]);
+    list.update([undefined, undefined]);
+    expect(asked).toEqual([[0, 2]]);
+    list.reset([undefined, undefined]);
+    list.reset([undefined, undefined]);
+    expect(asked).toEqual([
+      [0, 2],
+      [0, 2],
+      [0, 2],
+    ]);
+  });
+
   it("adds no listener's mark, tab stop or role to a row: its title link is its one stop", () => {
     const ul = virtualList();
     enhance(ul, { keys: keysOf(100) });

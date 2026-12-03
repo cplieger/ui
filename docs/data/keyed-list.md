@@ -17,7 +17,12 @@ const titles = enhanceKeyedList(list, {
   of: page.total,
   count: document.getElementById("title-count"),
   row: (id) => renderTitle(store.get(id)),
-  need: (start, end) => server.titles(start, end).then(() => titles.update(store.ids())),
+  need: (start, end) => {
+    const asked = searches; // an older search's page is dropped
+    void server.titles(search.value, start, end).then((page) => {
+      if (asked === searches) titles.update(store.add(page));
+    });
+  },
   signal: page.signal,
 });
 
@@ -26,7 +31,11 @@ events.on("title", (t) => {
   if (row !== undefined) patchTitle(row, t); // only this row changes
   titles.update(store.ids());
 });
-search.addEventListener("input", () => titles.reset(store.matching(search.value), store.total));
+let searches = 0;
+search.addEventListener("input", () => {
+  searches += 1;
+  titles.reset(store.matching(search.value), store.total);
+});
 
 // A short list, such as a conversation list, keeps every row drawn.
 const conversations = enhanceKeyedList(list, { keys, row, window: false });
@@ -46,7 +55,7 @@ const conversations = enhanceKeyedList(list, { keys, row, window: false });
   - `keys` are the rows' keys in order, each once, with `undefined` for a row not loaded yet. Its length is the list's. A key given twice throws a `TypeError`.
   - `row(key, index)` makes the row for `key`: an `li` in a list, a `tr` in a table body, else it throws a `TypeError`. An element that another drawn key's row still is throws a `TypeError` too, since one node cannot stand at two places; an element whose key left the list or the view may be given for another key, and a focused one keeps its focus. A press on a row that is given for another key, or dropped, before the release makes no click, so a release never runs the action of a record other than the one pressed. A group's heading is a row too, an `li` holding a `.cp-list-heading` (below). It is called when the row is first drawn, and the module keeps the element while the row is drawn. A row that leaves the view is dropped, and made again from the app's current data when it comes back. So what the reader changed in a row, such as a `<details>` they opened, is the app's state, kept by key, for `row()` to make the row with it again.
   - `window` draws only the rows in view and `overscan` each side, by default true. False draws every row, for a list short enough to draw whole that still needs its rows keyed. Firefox lays a list out in at most 9,999 rows ([bug 1752237](https://bugzilla.mozilla.org/show_bug.cgi?id=1752237)), so a list drawn whole stays under that. A list with `data-layout="grid"` is drawn whole, since its tiles share a line.
-  - `need(start, end)` asks for the drawn rows from `start` to `end` (not including `end`) whose keys are `undefined`, once for each new span. The module never fetches: the app answers with `update()`.
+  - `need(start, end)` asks for the drawn rows from `start` to `end` (not including `end`) whose keys are `undefined`, once for each new span. A `reset()` asks again for its spans, even where an earlier set's request for the same places is still out. The module never fetches: the app answers with `update()`, and drops an answer to an earlier set's request, as the example does.
   - `of` is every row before any filter, for the count, by default the keys' length.
   - `count` is the element the count is written in. With none, nothing is written or said.
   - `words` = `{ count? }`. `count(n, of)` gives the count's words, by default "5 of 640 titles".
@@ -55,7 +64,8 @@ const conversations = enhanceKeyedList(list, { keys, row, window: false });
   - `signal` removes the listeners and the observer. The drawn rows stay.
 - `KeyedList` = `{ update(keys, of?), reset(keys, of?), rowOf(key), reveal(key, opts?), length }`.
   - `update(keys, of?)` is a live change: the keys in their new order. A drawn row keeps its element and its attributes, so the only changes to the page are the app's own patches and the rows that move, come or go. The count is written but not said.
-  - `reset(keys, of?)` is a new set of rows, such as after a filter or a search: the view goes back to the list's start, and the count is written and said once it settles.
+  - `reset(keys, of?)` is a new set of rows, such as after a filter or a search: the view goes back to the list's start, and the count is written and said once it settles. Focus on a row whose key left moves to the new row in its place without scrolling the view away from the start.
+  - An `update()` or `reset()` called while another draws, such as from `row()`, runs once that draw ends. When the draw throws, the calls waiting on it are dropped.
   - `rowOf(key)` is the drawn row of `key`, where the app patches a live change, or `undefined` when it is not drawn.
   - `reveal(key, opts?)` draws `key`'s row at its place, scrolls it into view, and returns it, or `undefined` for a key not in the list. `opts` = `{ scroll? }`: `scroll: false` draws the row without scrolling, as a held change needs (below). A row drawn out of view stays drawn while it has focus, and leaves at the next draw otherwise.
   - `length` is the number of rows, drawn or not.

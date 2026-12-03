@@ -1013,10 +1013,18 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         return;
       }
       const k = target === undefined ? undefined : keys[target];
-      focusOn(k === undefined ? container : landing(rowFor(k, target ?? 0)));
+      // A new set has gone back to its start, so focus moves without
+      // scrolling the row it lands on back into view.
+      focusOn(
+        k === undefined ? container : landing(rowFor(k, target ?? 0)),
+        fresh ? { preventScroll: true } : undefined,
+      );
       child?.remove();
     };
     if (fresh) {
+      // A new set's rows are new spans, asked for even where an earlier
+      // set's request for the same places is still out.
+      asked = "";
       toStart();
     }
     draw(
@@ -1116,18 +1124,45 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   addEventListener("pointercancel", forget, until(signal, true));
   addEventListener("keydown", forget, until(signal, true));
 
+  // An update() or reset() made during another's draw, such as from row()
+  // or a focus listener, waits for that draw to end: drawn inside it, its
+  // rows would be laid out by the outer draw's stale order and dropped.
+  // A change that throws drops the ones waiting on it.
+  let changing = false;
+  const waiting: (() => void)[] = [];
+  const change = (run: () => void): void => {
+    if (changing) {
+      waiting.push(run);
+      return;
+    }
+    changing = true;
+    try {
+      run();
+      for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+        next();
+      }
+    } finally {
+      changing = false;
+      waiting.length = 0;
+    }
+  };
+
   return {
     update(next, total) {
-      atomically(() => {
-        apply(next, total, false);
+      change(() => {
+        atomically(() => {
+          apply(next, total, false);
+        });
+        writeCount(false);
       });
-      writeCount(false);
     },
     reset(next, total) {
-      atomically(() => {
-        apply(next, total, true);
+      change(() => {
+        atomically(() => {
+          apply(next, total, true);
+        });
+        writeCount(true);
       });
-      writeCount(true);
     },
     rowOf(key) {
       return drawn.get(key);
