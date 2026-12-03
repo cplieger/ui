@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { ask } from "./ask.js";
@@ -36,6 +36,19 @@ describe("ask", () => {
     await userEvent.click(button("Delete"));
     await expect(reply).resolves.toBe(true);
     expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("plays its exit on the answer where the engine has no CSS exit", async () => {
+    const real = CSS.supports.bind(CSS);
+    vi.spyOn(CSS, "supports").mockImplementation((...a: [string, string?]) =>
+      a[0] === "overlay" ? false : a.length === 1 ? real(a[0]) : real(a[0], a[1] ?? ""),
+    );
+    const reply = ask("Delete 4 files?", { confirmLabel: "Delete" });
+    const d = open();
+    await userEvent.click(button("Delete"));
+    expect(d.open).toBe(true);
+    expect(d.hasAttribute("data-cp-leaving")).toBe(true);
+    await expect(reply).resolves.toBe(true);
   });
 
   it("resolves false for Cancel and for Escape", async () => {

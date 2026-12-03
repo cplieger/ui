@@ -305,45 +305,6 @@ function listen(signal: AbortSignal): void {
     },
     on,
   );
-  if (cssExit()) {
-    return;
-  }
-  // A <form method="dialog"> ends the dialog at once in these engines; it
-  // goes through closeDialog instead. The choice waits for a window listener
-  // added during dispatch, which the DOM runs after the host's window
-  // listeners (https://dom.spec.whatwg.org/#concept-event-listener-inner-invoke),
-  // so a host's preventDefault() anywhere in the path keeps the dialog open.
-  document.addEventListener(
-    "submit",
-    (e) => {
-      const form = e.target;
-      if (
-        e.defaultPrevented ||
-        !(form instanceof HTMLFormElement) ||
-        form.method !== "dialog" ||
-        reducedMotion()
-      ) {
-        return;
-      }
-      const d = form.closest("dialog");
-      if (!(d instanceof HTMLDialogElement) || !d.classList.contains("cp-dialog")) {
-        return;
-      }
-      addEventListener(
-        "submit",
-        (last) => {
-          if (last !== e || e.defaultPrevented) {
-            return;
-          }
-          e.preventDefault();
-          const submitter = e.submitter;
-          closeDialog(d, submitter instanceof HTMLButtonElement ? submitter.value : "");
-        },
-        { once: true, signal },
-      );
-    },
-    { signal },
-  );
 }
 
 const page = shared((signal) => {

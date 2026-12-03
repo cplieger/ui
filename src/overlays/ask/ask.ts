@@ -294,6 +294,12 @@ export function ask(
   } else {
     confirm.textContent = words(0);
   }
+  // The answer closes through closeDialog, for the exit where the engine
+  // has none in CSS.
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    closeDialog(dialog, "confirm");
+  });
   footer.append(cancel, confirm);
   form.append(body, footer);
   dialog.append(form);

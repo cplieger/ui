@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A dialog form closes as the browser does
+
+### `installDialogs()` no longer closes a `<form method="dialog">` itself
+
+- **Before and now.** In Firefox and Safari, `installDialogs()` took over each submission of a `<form method="dialog">` in a `.cp-dialog` and closed the dialog through `closeDialog()`, with its exit animation. It now leaves the submission to the browser, which closes the dialog at once there, as Chromium's CSS exit still animates it. Escape and a `command="close"` button keep the exit everywhere, and so does `ask()`.
+- **Why.** The take-over could close a dialog that a later `submit` listener had cancelled, sent no form whose submit button set `formmethod`, and lost the `value` of an `<input type="submit">`.
+- **Search for.** `method="dialog"` in HTML and Go templates (`*.html`, `*.gohtml`, `*.tmpl`, `*.go`), and `method = "dialog"` in TypeScript and JavaScript, wherever the form sits in a `.cp-dialog` and the app wants the exit in Firefox and Safari. No CSS or `querySelector` string changes.
+- **Left alone.** Such a form still closes its dialog with the submitter's value, at once in Firefox and Safari, with no exit. To keep the exit, its `submit` listener calls `preventDefault()` and then `closeDialog(dialog, value)`.
+- **Apps affected.** None known. No app's dev branch installs the dialog fill-ins yet.
+- **Check.** In Firefox, open the gallery's Overlays page, open a dialog whose footer button submits its form, and press it. The dialog closes at once, and a `submit` listener that calls `preventDefault()` keeps it open.
+- **Page templates.** None changed.
+
 ## A username with a character that cannot be used says so
 
 ### The username's `disallowed_character` words
