@@ -79,8 +79,28 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
   /** Whether the entry the fragment navigation under way commits was entered
    *  from the list; null leaves its mark as it is, as a replace keeps the key. */
   let made: boolean | null = null;
+  // Where the navigation API has no entries, as at an opaque origin
+  // (https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigation-has-entries-and-events-disabled),
+  // the mark lives in memory: the address and history length of the entry a
+  // push from the list made, until a traversal or another push leaves it.
+  let held: { href: string; length: number } | null = null;
+  /** The fragment push a press on a row from the list is about to make. */
+  let pressed: { from: string; to: string } | null = null;
+  let length = history.length;
+  /** Whether the popstate the hashchange under way follows grew history. */
+  let grew = false;
 
-  const mark = (): boolean => marks.has(navigation.currentEntry?.key ?? "");
+  const mark = (): boolean => {
+    const entry = navigation.currentEntry;
+    if (entry !== null) {
+      return marks.has(entry.key);
+    }
+    return held?.href === location.href && held.length === history.length;
+  };
+  const owned = (url: string): boolean => names(new URL(url).hash);
+  const hold = (to: string, from: string): void => {
+    held = owned(to) && !owned(from) ? { href: to, length: history.length } : null;
+  };
 
   /** Drops the entry's mark once history no longer holds its key; a replaced
    *  entry is disposed too, its successor keeping the key. */
@@ -109,10 +129,10 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
     if (!e.hashChange || e.navigationType === "traverse") {
       return;
     }
-    const owned = names(new URL(e.destination.url).hash);
+    const ours = owned(e.destination.url);
     if (e.navigationType === "push") {
-      made = owned && !names(location.hash);
-    } else if (!owned) {
+      made = ours && !names(location.hash);
+    } else if (!ours) {
       made = false;
     }
   });
@@ -155,6 +175,32 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
       for (const entry of navigation.entries()) {
         watch(entry);
       }
+      // A fragment navigation fires popstate, then hashchange
+      // (https://html.spec.whatwg.org/multipage/browsing-the-web.html#updating-the-document).
+      // Registered before `arrive`, so the mark is set before the detail shows.
+      // A change no press announced is a push only when history grew, and
+      // HashChangeEvent.oldURL then names the entry before it; any other
+      // change may be a traversal, which drops the mark.
+      if (navigation.currentEntry === null) {
+        addEventListener("popstate", () => {
+          grew = history.length > length;
+          if (pressed?.to === location.href) {
+            hold(pressed.to, pressed.from);
+          } else if (!grew) {
+            held = null;
+          }
+          pressed = null;
+          length = history.length;
+        });
+        addEventListener("hashchange", (e) => {
+          if (grew || history.length > length) {
+            hold(e.newURL, e.oldURL);
+          }
+          grew = false;
+          pressed = null;
+          length = history.length;
+        });
+      }
       addEventListener("popstate", arrive);
       addEventListener("hashchange", arrive);
       addEventListener("pageshow", (e) => {
@@ -177,6 +223,14 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
         // deprecates xlink:href (https://www.w3.org/TR/SVG2/linking.html#AElementHrefAttribute).
         // An address that does not parse is left to the browser.
         const to = URL.parse(link.getAttribute("href") ?? "", link.baseURI);
+        pressed =
+          navigation.currentEntry === null &&
+          to !== null &&
+          to.href.split("#")[0] === location.href.split("#")[0] &&
+          owned(to.href) &&
+          !owned(location.href)
+            ? { from: location.href, to: to.href }
+            : null;
         if (
           to === null ||
           location.hash === "" ||
@@ -187,7 +241,11 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
         if (to.href !== location.href) {
           if (names(location.hash) && names(to.hash)) {
             e.preventDefault();
+            const kept = navigation.currentEntry === null && mark();
             history.replaceState(history.state, "", to.href);
+            if (kept) {
+              held = { href: to.href, length: history.length };
+            }
             sync(false);
           }
           return;

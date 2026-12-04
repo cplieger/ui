@@ -2,7 +2,15 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
+import {
+  chromium,
+  firefox,
+  webkit,
+  type Browser,
+  type BrowserType,
+  type Frame,
+  type Page,
+} from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { frameNames, pageNames, templateNames } from "./build.js";
@@ -2167,7 +2175,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
   describe("the master and detail's address", () => {
     const N = "/navigation.html";
     /** The address, what the detail shows, the rows marked current, and the focused row's href. */
-    const read = (tab: Page) =>
+    const read = (tab: Page | Frame) =>
       tab.evaluate(() => {
         const root = document.getElementById("md");
         const title = document.getElementById("md-title");
@@ -2189,7 +2197,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     /** Waits for `address`, a detail at rest (docked, in its open sheet, or
      *  back in the box once the sheet's exit has ended) and, when given, focus
      *  as `read` names it, which the sheet's close event can move last. */
-    const at = async (tab: Page, address: string, focus?: string) => {
+    const at = async (tab: Page | Frame, address: string, focus?: string) => {
       await tab.waitForFunction(
         ({ a, f }) => {
           const root = document.getElementById("md");
@@ -2218,8 +2226,9 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.locator(`#md a.cp-list-row[href="${href}"]`).focus();
       await tab.keyboard.press("Enter");
     };
-    const closeDetail = (tab: Page) => tab.locator("#md-title ~ [data-detail-close]").click();
-    const wired = (tab: Page) =>
+    const closeDetail = (tab: Page | Frame) =>
+      tab.locator("#md-title ~ [data-detail-close]").click();
+    const wired = (tab: Page | Frame) =>
       tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
 
     // Each target names this top-level page, so the press navigates it.
@@ -2391,7 +2400,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     );
 
     /** Waits for the address to leave `from`, then for the detail at rest there. */
-    const leave = async (tab: Page, from: string) => {
+    const leave = async (tab: Page | Frame, from: string) => {
       await tab.waitForFunction((f) => location.pathname + location.hash !== f, from, {
         timeout: 5000,
       });
@@ -2599,6 +2608,54 @@ describe.each(browsers)("the gallery in %s", (name) => {
         await tab.close();
       }
     }, 60_000);
+
+    // A preview tab's frame is sandboxed, so its opaque origin has no navigation
+    // entries or events (https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigation-has-entries-and-events-disabled).
+    it.each([
+      ["a press on its row", "press"],
+      ["a script setting the fragment", "script"],
+    ] as const)(
+      "closes with one Back to the list inside a sandboxed frame after %s, and Back then leaves the page",
+      async (_, how) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+        try {
+          await tab.goto(`${origin}/index.html`);
+          await tab.goto(`${origin}/framed/navigation`);
+          await tab.locator("iframe").evaluate((f: HTMLIFrameElement) => {
+            f.style.width = "1200px";
+            f.style.height = "760px";
+          });
+          const frame = tab.frames()[1];
+          if (frame === undefined) {
+            throw new Error("no frame");
+          }
+          await wired(frame);
+          const before = await frame.evaluate(() => history.length);
+          if (how === "press") {
+            await frame.locator('#md a.cp-list-row[href="#md/frieren"]').press("Enter");
+          } else {
+            await frame.evaluate(() => {
+              location.hash = "#md/frieren";
+            });
+          }
+          await at(frame, `${N}#md/frieren`);
+          await closeDetail(frame);
+          const closed = await leave(frame, `${N}#md/frieren`);
+          const length = await frame.evaluate(() => history.length);
+          expect({ closed: [closed.address, closed.shows], length }).toEqual({
+            closed: [N, "nothing"],
+            length: before + 1,
+          });
+          // The browser's Back: Chromium keeps a sandboxed frame's own
+          // history.back() from moving the top-level page.
+          await tab.goBack({ waitUntil: "commit", timeout: 5000 });
+          expect(tab.url()).toBe(`${origin}/index.html`);
+        } finally {
+          await tab.close();
+        }
+      },
+      60_000,
+    );
 
     it("ends on the list on Back after a press on another row while one is open", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
