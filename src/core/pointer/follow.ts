@@ -32,9 +32,37 @@ function follow(signal: AbortSignal, opts: PointerTierOptions): void {
       }
     }
   };
+  // A finger's or pen's coarse layout waits for its press to end: a layout
+  // that moves the control under a press makes the engine click another
+  // element or, in WebKit, nothing. The click lands before the frame after
+  // pointerup in every engine, and WebKit's touch click says "mouse".
+  const pressing = new Set<number>();
+  let frame = 0;
+  const ended = (): void => {
+    cancelAnimationFrame(frame);
+    if (pressing.size > 0) {
+      pressing.clear();
+      set("coarse");
+    }
+  };
   const onDown = (e: PointerEvent): void => {
-    if (e.pointerType !== "") {
-      set(e.pointerType === "mouse" ? "fine" : "coarse");
+    if (e.pointerType === "mouse") {
+      cancelAnimationFrame(frame);
+      pressing.clear();
+      set("fine");
+    } else if (e.pointerType !== "") {
+      pressing.add(e.pointerId);
+    }
+  };
+  const onUp = (e: PointerEvent): void => {
+    if (pressing.has(e.pointerId)) {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(ended);
+    }
+  };
+  const onCancel = (e: PointerEvent): void => {
+    if (pressing.has(e.pointerId)) {
+      ended();
     }
   };
   // Only a mouse or trackpad move sets fine, since an iPad trackpad moves long
@@ -47,14 +75,25 @@ function follow(signal: AbortSignal, opts: PointerTierOptions): void {
   // Capture, so a page handler that stops the event cannot hide the input.
   const options: AddEventListenerOptions = { capture: true, passive: true, signal };
   globalThis.addEventListener("pointerdown", onDown, options);
+  globalThis.addEventListener("pointerup", onUp, options);
+  globalThis.addEventListener("pointercancel", onCancel, options);
+  globalThis.addEventListener("click", ended, options);
   globalThis.addEventListener("pointermove", onMove, options);
+  signal.addEventListener(
+    "abort",
+    () => {
+      cancelAnimationFrame(frame);
+    },
+    { once: true },
+  );
 }
 
 const page = shared(follow);
 
-/** Follow each real pointer: a press of any pointer, or a mouse or trackpad
- *  that moves without one, sets `data-pointer` to its tier and keeps it
- *  under `storageKey`. Call it after `applyPointerTier`. Every call shares
+/** Follow each real pointer: a mouse's press, or a mouse or trackpad that
+ *  moves without one, sets `data-pointer` to fine, and a finger's or pen's
+ *  press sets coarse once it ends (its click, its pointercancel, or the
+ *  frame after its pointerup); the tier is kept under `storageKey`. Call it after `applyPointerTier`. Every call shares
  *  one set of listeners, held until every caller's `signal` has aborted;
  *  the first call's `storageKey` holds. */
 export function installPointerTier(opts: PointerTierFollowOptions = {}): void {

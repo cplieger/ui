@@ -8,17 +8,26 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
 
+/** `at`, in the test frame's coordinates, in the page's. */
+async function inPage(
+  ctx: Parameters<BrowserCommand>[0],
+  at: { x: number; y: number },
+): Promise<{ x: number; y: number }> {
+  const box = await (await (await ctx.frame()).frameElement()).boundingBox();
+  if (box === null) {
+    throw new Error("the test frame has no box");
+  }
+  return { x: box.x + at.x, y: box.y + at.y };
+}
+
 /** Moves the mouse to `at`, in the test frame's coordinates. A command of
  *  its own, because vitest ticks a test's fake clock 50ms every 50ms while
  *  a `userEvent` pointer action runs (advanceFakeTimersWhilePending,
  *  https://github.com/vitest-dev/vitest/blob/main/packages/browser/src/client/tester/action.ts),
  *  and a test on that clock decides how much time each move takes. */
 const move: BrowserCommand<[at: { x: number; y: number }]> = async (ctx, at) => {
-  const box = await (await (await ctx.frame()).frameElement()).boundingBox();
-  if (box === null) {
-    throw new Error("move: the test frame has no box");
-  }
-  await ctx.page.mouse.move(box.x + at.x, box.y + at.y);
+  const p = await inPage(ctx, at);
+  await ctx.page.mouse.move(p.x, p.y);
 };
 
 /** Presses or releases the mouse's main button at `at`, in the test frame's
@@ -29,25 +38,30 @@ const press: BrowserCommand<[at: { x: number; y: number }, state: "down" | "up"]
   at,
   state,
 ) => {
-  const box = await (await (await ctx.frame()).frameElement()).boundingBox();
-  if (box === null) {
-    throw new Error("press: the test frame has no box");
-  }
-  await ctx.page.mouse.move(box.x + at.x, box.y + at.y);
+  const p = await inPage(ctx, at);
+  await ctx.page.mouse.move(p.x, p.y);
   await (state === "down" ? ctx.page.mouse.down() : ctx.page.mouse.up());
+};
+
+/** A finger's tap at `at`, in the test frame's coordinates, which the engine
+ *  turns into the pointer, touch and click events of a real tap. Only the
+ *  touch project's context has a touchscreen. */
+const tap: BrowserCommand<[at: { x: number; y: number }]> = async (ctx, at) => {
+  const p = await inPage(ctx, at);
+  await ctx.page.touchscreen.tap(p.x, p.y);
+};
+
+const CHROMIUM = {
+  channel: "chromium",
+  // Chromium caps animation frames at ~60Hz, about 16.7ms per awaited frame.
+  args: ["--disable-frame-rate-limit"],
 };
 
 function chromium() {
   return {
     enabled: true,
     headless: true,
-    provider: playwright({
-      launchOptions: {
-        channel: "chromium",
-        // Chromium caps animation frames at ~60Hz, about 16.7ms per awaited frame.
-        args: ["--disable-frame-rate-limit"],
-      },
-    }),
+    provider: playwright({ launchOptions: CHROMIUM }),
     instances: [{ browser: "chromium" as const }],
     viewport: { width: 1280, height: 720 },
     screenshotFailures: false,
@@ -69,6 +83,23 @@ function engines() {
         ? { browser }
         : { browser, provider: playwright({ launchOptions: {} }) },
     ),
+  };
+}
+
+// The same engines with a touchscreen, which also makes `(pointer: coarse)`
+// and `(hover: none)` match, so only the `*.touch.test.ts` files run there.
+function touchscreens() {
+  const base = chromium();
+  return {
+    ...base,
+    commands: { ...base.commands, tap },
+    instances: ENGINES.map((browser) => ({
+      browser,
+      provider: playwright({
+        launchOptions: browser === "chromium" ? CHROMIUM : {},
+        contextOptions: { hasTouch: true },
+      }),
+    })),
   };
 }
 
@@ -160,10 +191,20 @@ export default defineConfig({
           ...strict,
           name: "elements",
           isolate: true,
-          exclude: [...EXCLUDE, "src/**/*.node.test.ts"],
+          exclude: [...EXCLUDE, "src/**/*.node.test.ts", "src/**/*.touch.test.ts"],
           include: CATEGORIES.map((c) => `src/${c}/**/*.test.ts`),
           setupFiles: ["./src/fc-strict-setup.ts"],
           browser: engines(),
+        },
+      },
+      {
+        test: {
+          ...strict,
+          name: "touch",
+          isolate: true,
+          exclude: EXCLUDE,
+          include: CATEGORIES.map((c) => `src/${c}/**/*.touch.test.ts`),
+          browser: touchscreens(),
         },
       },
       {

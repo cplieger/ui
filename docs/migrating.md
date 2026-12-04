@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The coarse pointer tier follows a finger's press once it ends
+
+### `installPointerTier` sets `coarse` after the press
+
+- **Before and now.** A finger's or a pen's `pointerdown` set `data-pointer="coarse"` at once. Now a finger's or a pen's press sets it once the press ends: at its `click`, its `pointercancel` or the animation frame after its `pointerup`. A mouse's or a trackpad's press still sets `fine` at its `pointerdown`.
+- **Why.** The coarse layout moved the control under the finger mid-press, so the first tap after mouse use clicked another element, or in Safari nothing, on every control the coarse tier moves.
+- **Search for.** `data-pointer` or `dataset.pointer` read inside a `pointerdown` or `pointerup` listener, or right after a dispatched `pointerdown`, in TypeScript, JavaScript and tests. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** Code reading the tier during the first finger's press after mouse use sees `fine`, and sees `coarse` once that press ends. A test that dispatches a lone touch `pointerdown` and checks for `coarse` fails until it also sends the `pointerup` and `click`, or a `pointercancel`.
+- **Apps affected.** Every app that calls `installPointerTier`, at the first tap after mouse use only.
+- **Check.** On a touchscreen laptop, move the mouse, then tap a row's link: the link opens, and the controls grow to their finger size as the finger lifts.
+- **Page templates.** None changed.
+
 ## The account screens on @cplieger/access 1.0.0-dev.20
 
 The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.20".
