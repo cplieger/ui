@@ -110,8 +110,9 @@ export function enhanceReorder(
     }
     return li;
   };
-  // The item a rank or Move button numbers or moves: only one of this list's
-  // own, never one in a list nested in it, which numbers and moves its own.
+  // The item a rank, Move button or handle numbers or moves: only one of this
+  // list's own, never one in a list nested in it, which numbers and moves its
+  // own.
   const partOf = (el: Element): HTMLLIElement | null => {
     const li = el.closest("li");
     return li?.parentElement === list ? li : null;
@@ -148,7 +149,7 @@ export function enhanceReorder(
   const sync = (): void => {
     const all = items();
     const held = all.some(loading);
-    if (drag !== null && !attached(drag)) {
+    if (drag !== null && (held || !attached(drag))) {
       cancel();
     }
     all.forEach((item, i) => {
@@ -336,7 +337,7 @@ export function enhanceReorder(
     "pointerdown",
     (e) => {
       const handle = e.target instanceof Element ? e.target.closest('[data-part="handle"]') : null;
-      const item = handle === null || e.defaultPrevented ? null : itemOf(handle);
+      const item = handle === null || e.defaultPrevented ? null : partOf(handle);
       if (
         item === null ||
         handle === null ||
