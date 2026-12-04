@@ -90,11 +90,19 @@ type Offer = readonly Method[];
 
 const ENDED = { ok: false, status: 0, error: "step-up ended" } as const;
 
+/** The reads `withStepUp` makes on its way to a step-up write. */
+const READS: ReadonlySet<string | symbol> = new Set([
+  "me",
+  "stepUpPasskeyBegin",
+  "oidcStartStepUp",
+]);
+
 /** `client` with its step-up writes run through `run` and `send`'s gate,
- *  for `withStepUp`, which calls them on the client it is given. A call
- *  `blocked` answers true for, when its turn comes, rejects unsent; so does
- *  a read's answer, and an answer read after that reads as ended, so a
- *  helper resuming late opens no browser prompt. */
+ *  for `withStepUp`, which calls them on the client it is given. A step-up
+ *  call `blocked` answers true for, when its turn comes, rejects unsent; so
+ *  does a read's answer, and an answer read after that reads as ended, so a
+ *  helper resuming late opens no browser prompt. Every other method is the
+ *  client's own, bound to it. */
 function throughRun<C extends object>(
   client: C,
   run: Runner,
@@ -110,6 +118,9 @@ function throughRun<C extends object>(
       }
       const route = stepUpRoute(prop);
       const call = value as (...args: unknown[]) => unknown;
+      if (route === undefined && !READS.has(prop)) {
+        return call.bind(target);
+      }
       if (route === undefined) {
         return (...args: unknown[]) =>
           blocked()

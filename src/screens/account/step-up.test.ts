@@ -1606,3 +1606,40 @@ describe("stepUp: no work outlives its dialog", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 });
+
+describe("stepUp: the client the access helper gets", () => {
+  it("hands every method outside the step-up its own answer and receiver", async () => {
+    const fake = new Fake();
+    const listed = { items: [] };
+    class Adapter {
+      readonly #canUse = false;
+      canUsePassword(): boolean {
+        return this.#canUse;
+      }
+      list(): Promise<typeof listed> {
+        return Promise.resolve(this.#canUse ? { items: [] } : listed);
+      }
+    }
+    const client = Object.assign(new Adapter(), fake.client);
+    const base = fake.access();
+    let sync: unknown;
+    let async: unknown;
+    const withStepUp: typeof base.withStepUp = async (c, act, o) => {
+      const a = c as unknown as Adapter;
+      sync = a.canUsePassword();
+      async = await a.list();
+      return base.withStepUp(c, act, o);
+    };
+    const answer = await stepUp(() => Promise.resolve(ok("revoked")), {
+      client: client as FakeClient,
+      access: { ...base, withStepUp },
+      reason: REASON,
+      state: everyMethod,
+      navigate: () => undefined,
+      signal: life.signal,
+    });
+    expect(answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(sync).toBe(false);
+    expect(async).toBe(listed);
+  });
+});
