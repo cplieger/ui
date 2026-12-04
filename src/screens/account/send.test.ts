@@ -18,6 +18,7 @@ import {
   useScreen,
 } from "./test-helpers/security.js";
 import { mountUsers } from "./users.js";
+import { defaultAccountWords } from "./words.js";
 
 useScreen();
 
@@ -210,6 +211,30 @@ describe("send", () => {
     },
   );
 
+  it.each([
+    { recognised: true, plain: true, sent: 0 },
+    { recognised: false, plain: true, sent: 1 },
+    { recognised: true, plain: false, sent: 1 },
+  ])(
+    "with no state, a step-up password recognised $recognised on plain $plain is sent $sent times",
+    async ({ recognised, plain, sent }) => {
+      const { client, calls } = counting();
+      const policy = ingest(undefined);
+      const work = send(
+        { policy: () => policy, recognise: () => recognised, plain: () => plain },
+        "step-up-password",
+        client as never,
+        { password: TEMPORARY },
+      );
+      if (sent === 0) {
+        await expect(work()).rejects.toEqual(new Withheld("temporary"));
+      } else {
+        await expect(work()).resolves.toEqual({ ok: true, data: undefined });
+      }
+      expect(calls).toHaveLength(sent);
+    },
+  );
+
   it("sends no password from an invalid state", async () => {
     const { client, calls } = counting();
     const policy = ingest(null);
@@ -308,5 +333,27 @@ describe("a credential the state forbids once the runner starts it", () => {
     expect(n).toBe(1);
     life.abort();
     await answer;
+  });
+
+  it("a step-up with no state sends no temporary password from a plain HTTP page", async () => {
+    expect(location.protocol).toBe("http:");
+    const fake = new Fake();
+    let n = 0;
+    const answer = stepUp(() => Promise.resolve(++n === 1 ? recent : ok("revoked")), {
+      client: fake.client,
+      access: fake.access(),
+      reason: "Revoking a key needs a recent sign-in.",
+      navigate: () => undefined,
+      signal: life.signal,
+    });
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(up, "password"), TEMPORARY);
+    await userEvent.click(button(up, "Confirm"));
+    await expect(answer).resolves.toEqual({
+      kind: "failed",
+      words: defaultAccountWords["signIn.looksTemporary"](undefined),
+    });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(n).toBe(1);
   });
 });

@@ -269,9 +269,10 @@ export async function stepUpOn<T, C extends StepUpClient>(
     ended = { kind: "cancelled" };
     return true;
   };
-  // An absent state says nothing of the transport, so the server decides;
-  // an invalid one sends no password, nor does flagged plain HTTP with
-  // nothing to tell a temporary password.
+  // An absent state says nothing of the transport, so the server decides,
+  // except for a value the recogniser reads as temporary on plain HTTP
+  // (send's gate keeps that home); an invalid one sends no password, nor
+  // does flagged plain HTTP with nothing to tell a temporary password.
   const passwordOk = (): boolean => {
     const p = policy();
     if (p.kind === "omitted") {

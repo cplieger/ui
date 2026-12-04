@@ -124,6 +124,9 @@ export interface Gate {
   readonly alive?: () => boolean;
   /** `@cplieger/access`'s `looksLikeTemporaryPassword`. */
   readonly recognise?: (value: string) => boolean;
+  /** True when this page is served over plain HTTP. Default: reads
+   *  `location.protocol`. */
+  readonly plain?: () => boolean;
   /** Told why a call stayed home, before its closure rejects, so the
    *  screen can say so rather than show a failure. */
   readonly withheld?: (why: Exclude<Why, "ended">) => void;
@@ -193,8 +196,10 @@ function refusal<R extends Route>(
       return ordinary() ?? (looksTemporary(gate, p, password) ? "temporary" : undefined);
     case "step-up-password":
       if (p.kind === "omitted") {
-        // No state says nothing of the transport: the server decides.
-        return undefined;
+        // No state says nothing of the transport, so the server decides,
+        // except for a value the recogniser reads as temporary on plain HTTP.
+        const plain = gate.plain?.() ?? location.protocol === "http:";
+        return plain && gate.recognise?.(password) === true ? "temporary" : undefined;
       }
       return ordinary() ?? (looksTemporary(gate, p, password) ? "temporary" : undefined);
     case "fresh-sign-in":
