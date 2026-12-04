@@ -114,6 +114,17 @@ it.each([
 const GLYPH =
   '<span class="cp-info" tabindex="0" role="img" aria-label="About" data-cp-tip="Kept"></span>';
 
+/** Lines holding two link and glyph groups, in each order, with words or
+ *  a `<span>` between the groups. Each glyph then has a link on both sides,
+ *  as a glyph between two links does, so neither is a lone pair. */
+function groups([one, then, two]: readonly [string, string, string]): [string, false][] {
+  const a = (href: string, word: string) => `<a href="${href}">${word}</a>`;
+  return [` ${then} `, `<span> ${then} </span>`].flatMap((gap) => [
+    [`<small>${a("#m", one)}${GLYPH}${gap}${a("#n", two)}${GLYPH}</small>`, false],
+    [`<small>${GLYPH}${a("#m", one)}${gap}${GLYPH}${a("#n", two)}</small>`, false],
+  ]);
+}
+
 describe.each([
   ["fine", 24],
   ["coarse", 44],
@@ -154,6 +165,10 @@ describe.each([
           [`<small>${GLYPH}<a href="#m">S</a> kept</small>`, true],
           [`<small>By <a href="#m">One</a>${GLYPH}<a href="#n">Two</a> kept</small>`, false],
           [`<small>By ${GLYPH}<a href="#m">S</a>${GLYPH} kept</small>`, false],
+          // Two groups in one line, each its own link and glyph, in the
+          // line's own script. Words between them leave each group's
+          // glyph between two links; an element between them does not.
+          ...groups(dir === "rtl" ? ["אחד", "ואז", "שתיים"] : ["One", "then", "Two"]),
         ] as const
       ).entries()) {
         const host = build(`<div dir="${dir}" style="padding: 4rem">${markup(line)}</div>`);

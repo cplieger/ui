@@ -123,7 +123,7 @@
  * Bidi can split a link round its neighbour, as it can split its words:
  * a box whose neighbour's box spans its middle keeps to its control. */
 :where(.cp-cell-stack, .cp-truncate) :where(a, .cp-info),
-:where(.cp-cell-stack > *, .cp-truncate) > a + .cp-info:has(+ a)::after {
+:where(.cp-cell-stack > *, .cp-truncate) > a ~ .cp-info:has(~ a)::after {
   --cp-press-apart: max(
     0px,
     (
@@ -178,7 +178,9 @@
  * them. The link before a glyph and the one after it are named apart, so
  * a glyph between two links finds each. */
 :where(.cp-cell-stack > *, .cp-truncate) {
-  anchor-scope: --cp-link-before, --cp-link-after, --cp-beside-info;
+  anchor-scope:
+    --cp-link-before, --cp-link-after, --cp-beside-info, --cp-link-1, --cp-link-2, --cp-link-3,
+    --cp-link-4, --cp-info-1, --cp-info-2, --cp-info-3, --cp-info-4;
 
   & > :is(a:has(+ .cp-info), .cp-info + a) {
     --cp-beside: --cp-beside-info;
@@ -212,12 +214,115 @@
   /* Between two links the box ends at both boundaries: the element's
    * bound is the link before's, the ::after's own the link after's, and
    * on each side the bound toward a neighbour is the larger inset. */
-  & > a + .cp-info:has(+ a) {
+  & > a ~ .cp-info:has(~ a) {
     --cp-press-near: var(--cp-press-beside);
 
     &::after {
       --cp-beside: --cp-link-after;
       --cp-press-x: max(var(--cp-press-near), var(--cp-press-beside));
+    }
+  }
+
+  /* In a line holding a pair, the first four links and glyphs are named by
+   * their place among their kind, so each glyph's box stops at the nearest
+   * link on either side, another pair's too, and each link finds the glyph
+   * beside it rather than another one of the same name. */
+  &:where(:has(> a + .cp-info, > .cp-info + a)) {
+    & > a:nth-child(1 of a) {
+      anchor-name: --cp-link-1;
+    }
+
+    & > a:nth-child(2 of a) {
+      anchor-name: --cp-link-2;
+    }
+
+    & > a:nth-child(3 of a) {
+      anchor-name: --cp-link-3;
+    }
+
+    & > a:nth-child(4 of a) {
+      anchor-name: --cp-link-4;
+    }
+
+    & > .cp-info:nth-child(1 of .cp-info) {
+      anchor-name: --cp-info-1;
+    }
+
+    & > a:has(+ .cp-info:nth-child(1 of .cp-info)),
+    & > .cp-info:nth-child(1 of .cp-info) + a {
+      --cp-beside: --cp-info-1;
+    }
+
+    & > .cp-info:nth-child(2 of .cp-info) {
+      anchor-name: --cp-info-2;
+    }
+
+    & > a:has(+ .cp-info:nth-child(2 of .cp-info)),
+    & > .cp-info:nth-child(2 of .cp-info) + a {
+      --cp-beside: --cp-info-2;
+    }
+
+    & > .cp-info:nth-child(3 of .cp-info) {
+      anchor-name: --cp-info-3;
+    }
+
+    & > a:has(+ .cp-info:nth-child(3 of .cp-info)),
+    & > .cp-info:nth-child(3 of .cp-info) + a {
+      --cp-beside: --cp-info-3;
+    }
+
+    & > .cp-info:nth-child(4 of .cp-info) {
+      anchor-name: --cp-info-4;
+    }
+
+    & > a:has(+ .cp-info:nth-child(4 of .cp-info)),
+    & > .cp-info:nth-child(4 of .cp-info) + a {
+      --cp-beside: --cp-info-4;
+    }
+
+    & > .cp-info:is(a ~ *, :has(~ a)) {
+      --cp-press-x: var(--cp-press-beside);
+
+      &::after {
+        z-index: 3;
+      }
+    }
+
+    /* The rule of the nearer link comes later at the same weight. */
+    & > .cp-info:not(a ~ *) {
+      --cp-beside: --cp-link-1;
+    }
+
+    & > a:nth-child(1 of a) ~ .cp-info {
+      --cp-beside: --cp-link-1;
+    }
+
+    & > a:nth-child(2 of a) ~ .cp-info {
+      --cp-beside: --cp-link-2;
+    }
+
+    & > a:nth-child(3 of a) ~ .cp-info {
+      --cp-beside: --cp-link-3;
+    }
+
+    & > a:nth-child(4 of a) ~ .cp-info {
+      --cp-beside: --cp-link-4;
+    }
+
+    & > .cp-info:has(~ a:nth-child(4 of a))::after {
+      --cp-beside: --cp-link-4;
+    }
+
+    & > .cp-info:has(~ a:nth-child(3 of a))::after {
+      --cp-beside: --cp-link-3;
+    }
+
+    & > .cp-info:has(~ a:nth-child(2 of a))::after {
+      --cp-beside: --cp-link-2;
+    }
+
+    & > .cp-info:has(~ a:nth-child(1 of a))::after {
+      --cp-beside: --cp-link-1;
     }
   }
 }
