@@ -1412,9 +1412,20 @@ describe("installRowActions", () => {
       const off = document.createElement("div");
       off.style.blockSize = "2rem";
       document.body.append(off);
+      // Moving a press off the link starts the link's native drag, which
+      // takes the release, and in Firefox outlives the test and moves a
+      // later file's :hover to where the drag went.
+      r.addEventListener("dragstart", (e) => {
+        e.preventDefault();
+      });
+      let lifted = false;
+      off.addEventListener("pointerup", () => {
+        lifted = true;
+      });
       const end = { x: r.getBoundingClientRect().width - 4, y: 8 };
       await userEvent.pointer({ target: r, coords: end, keys: "[MouseLeft>]" });
       await userEvent.pointer({ target: off, keys: "[/MouseLeft]" });
+      expect(lifted).toBe(true);
       expect(heard).toEqual([]);
       await userEvent.pointer({ target: r, coords: end, keys: "[MouseLeft>]" });
       await userEvent.pointer({ target: r, coords: end, keys: "[/MouseLeft]" });
