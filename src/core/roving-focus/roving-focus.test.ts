@@ -252,6 +252,33 @@ describe("enhanceRovingFocus", () => {
     expect(document.activeElement).toBe(heading);
   });
 
+  it("settles on the row a row's own click handler focused in the group", async () => {
+    const list = document.createElement("ul");
+    const links = ["One", "Two", "Three"].map((name) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = `#${name}`;
+      a.textContent = name;
+      li.append(a);
+      list.append(li);
+      return a;
+    });
+    document.body.append(list);
+    const roving = enhanceRovingFocus(list, {
+      items: "a",
+      orientation: "vertical",
+      signal: life.signal,
+    });
+    links[0]?.addEventListener("click", (e) => {
+      e.preventDefault();
+      links[2]?.focus();
+    });
+    await userEvent.click(links[0] as HTMLElement);
+    expect(document.activeElement).toBe(links[2]);
+    expect(roving.current()).toBe(links[2]);
+    expect(links.map((l) => l.tabIndex)).toEqual([-1, -1, 0]);
+  });
+
   it("steps from a pressed row that focuses nothing while another row's item has focus", () => {
     const list = document.createElement("ul");
     const rows = ["Frieren", "Mushishi", "Ping Pong", "Monster"].map((name) => {

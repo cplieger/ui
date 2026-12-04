@@ -50,16 +50,17 @@ function summaryOf(d: HTMLDetailsElement): HTMLElement | null {
   return d.querySelector<HTMLElement>(":scope > summary");
 }
 
-/** The height `d` takes once shut: its start edge to its summary's end, then
- *  its end padding and border. The glide ends here, so the shut state draws
- *  the glide's last frame and nothing jumps back after it. */
+/** The height `d` takes once shut: its start edge to its summary's end, the
+ *  summary's end margin, then its end padding and border. The glide ends
+ *  here, so the shut state draws the glide's last frame and nothing jumps
+ *  back after it. */
 function shutHeight(d: HTMLDetailsElement, summary: HTMLElement): number {
   const style = getComputedStyle(d);
   const end =
     Number.parseFloat(style.paddingBlockEnd) + Number.parseFloat(style.borderBlockEndWidth);
-  // With no end padding or border the summary's end margin collapses
-  // through the section, so it is no part of the section's height.
-  const margin = end > 0 ? Number.parseFloat(getComputedStyle(summary).marginBlockEnd) : 0;
+  // A shut section's hidden content box is its own formatting context, so
+  // the summary's end margin stops at it, inside the section, in every form.
+  const margin = Number.parseFloat(getComputedStyle(summary).marginBlockEnd);
   return summary.getBoundingClientRect().bottom - d.getBoundingClientRect().top + margin + end;
 }
 

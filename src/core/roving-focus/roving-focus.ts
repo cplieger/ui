@@ -181,7 +181,8 @@ export function enhanceRovingFocus(
   // on. A press is heard as a click too, since macOS Safari focuses no
   // pressed checkbox or link; a press that moved no focus then focuses the
   // row's item, so `move()` steps from the row. The capture reading runs
-  // before the row's own handlers, so focus one of them moved is left there.
+  // before the row's own handlers, so focus one of them moved is left there,
+  // and a move to another row's item settles there, not on the pressed row.
   const reach = (e: Event): HTMLElement | undefined => {
     const at = rowItem(group, items(), e.target instanceof Element ? e.target : null);
     if (at !== undefined) {
@@ -201,8 +202,11 @@ export function enhanceRovingFocus(
   group.addEventListener(
     "click",
     (e) => {
-      const at = reach(e);
       const active = document.activeElement;
+      if (active !== pressed && rowItem(group, items(), active) !== undefined) {
+        return;
+      }
+      const at = reach(e);
       if (at !== undefined && active === pressed && rowItem(group, items(), active) !== at) {
         at.focus();
       }

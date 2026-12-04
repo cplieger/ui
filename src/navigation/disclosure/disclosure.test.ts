@@ -241,6 +241,14 @@ describe("with the stylesheet", () => {
       `<div class="cp-accordion"><div class="cp-accordion-section"><details><summary>Specials</summary>${words}</details><button class="cp-button" type="button" aria-label="More">…</button></div></div>`,
     ],
     [
+      "an inline section whose summary has an end margin",
+      `<details><summary style="margin-block-end: 8px">What changed</summary>${words}</details>`,
+    ],
+    [
+      "an accordion section whose summary has an end margin",
+      `<div class="cp-accordion"><details><summary style="margin-block-end: 8px">Season 1</summary>${words}</details></div>`,
+    ],
+    [
       "a context panel above its main column",
       `<div class="cp-context" style="inline-size: 20rem"><details class="cp-context-panel"><summary>Reservations</summary><section><h3>Queue</h3>${words}</section></details><div class="cp-context-main"></div></div>`,
     ],
