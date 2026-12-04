@@ -423,7 +423,7 @@ export function skeletonListRow(
   const height = drawnSize(loaded);
   if (height !== undefined) {
     row.style.blockSize = `${String(height)}px`;
-    sizedAt(row, list);
+    sizedAt(row, list, 2);
   } else if (sized) {
     row.style.minBlockSize = declared;
   }

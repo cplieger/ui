@@ -1181,6 +1181,26 @@ describe("skeletonRow", () => {
     expect(t.getBoundingClientRect().width).toBeLessThanOrEqual(panel.clientWidth + 0.5);
   });
 
+  it("drops a stored copy's column widths as it goes in once its panel narrowed from 960px to 390px", async () => {
+    await page.viewport(960, 900);
+    const t = table("", ROWS);
+    const body = t.tBodies[0] as HTMLTableSectionElement;
+    const bones = skeletonRow(t);
+    const late = [...body.rows].map(() => bones.cloneNode(true) as HTMLTableRowElement);
+    body.rows[0]?.replaceWith(bones);
+    expect(bones.style.blockSize).not.toBe("");
+    await page.viewport(390, 900);
+    await vi.waitFor(() => {
+      expect(bones.style.blockSize).toBe("");
+    });
+    body.replaceChildren(...late);
+    await Promise.resolve();
+    for (const r of late) {
+      expect(r.style.blockSize).toBe("");
+      expect([...r.cells].map((c) => c.style.minInlineSize)).toEqual([...r.cells].map(() => ""));
+    }
+  });
+
   it("gives a row under a scaled panel the loaded row's height and cell widths", () => {
     const t = table("", ROWS);
     (t.parentElement as HTMLElement).style.transform = "scale(0.5)";

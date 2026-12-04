@@ -699,6 +699,56 @@ describe("skeletonListRow", () => {
     });
   });
 
+  it("keeps a nested list's loading heights once the list around it narrows", async () => {
+    await page.viewport(1280, 900);
+    const outer = listOf("", ROWS);
+    outer.style.inlineSize = "800px";
+    const inner = listOf("", ROWS);
+    inner.style.inlineSize = "320px";
+    (outer.firstElementChild as HTMLLIElement).append(inner);
+    const innerRows = [...inner.children].map((li) => {
+      const bones = skeletonListRow(inner, li as HTMLLIElement);
+      li.replaceWith(bones);
+      return bones.firstElementChild as HTMLElement;
+    });
+    const last = outer.lastElementChild as HTMLLIElement;
+    const outerBones = skeletonListRow(outer, last);
+    last.replaceWith(outerBones);
+    const outerRow = outerBones.firstElementChild as HTMLElement;
+    expect(innerRows.every((r) => r.style.blockSize !== "")).toBe(true);
+    expect(outerRow.style.blockSize).not.toBe("");
+    outer.style.inlineSize = "700px";
+    await vi.waitFor(() => {
+      expect(outerRow.style.blockSize).toBe("");
+    });
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    expect(innerRows.map((r) => r.style.blockSize === "")).toEqual(innerRows.map(() => false));
+  });
+
+  it.each(["the narrowed list", "another list"])(
+    "drops a stored copy's height as it goes into %s",
+    async (into) => {
+      await page.viewport(960, 900);
+      const ul = listOf("", ROWS);
+      const bones = skeletonListRow(ul);
+      const late = bones.cloneNode(true) as HTMLLIElement;
+      const shown = bones.firstElementChild as HTMLElement;
+      ul.firstElementChild?.replaceWith(bones);
+      expect(shown.style.blockSize).not.toBe("");
+      const other = listOf("", ROWS);
+      if (into === "the narrowed list") {
+        await page.viewport(390, 900);
+        await vi.waitFor(() => {
+          expect(shown.style.blockSize).toBe("");
+        });
+      }
+      (into === "the narrowed list" ? ul : other).append(late);
+      await Promise.resolve();
+      expect((late.firstElementChild as HTMLElement).style.blockSize).toBe("");
+    },
+  );
+
   it("gives a line of bare text one bar, and a given item out of the list its shape", () => {
     const item = listOf(
       "",

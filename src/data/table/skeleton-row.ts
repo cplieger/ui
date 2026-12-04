@@ -269,7 +269,13 @@ function drawRow(
         stand.style.minInlineSize = `${String(width)}px`;
       }
     });
-    sizedAt(row, (table ?? loaded?.parentElement)?.parentElement);
+    // The row goes in a body, so its holder, the table's container, sits
+    // three levels up; a body out of a table holds it two.
+    if (table === null) {
+      sizedAt(row, loaded?.parentElement?.parentElement, 2);
+    } else {
+      sizedAt(row, table.parentElement, 3);
+    }
   } else if (loaded === undefined && declared !== undefined && declared !== "media") {
     for (const cell of row.cells) {
       cell.style.blockSize = declared;

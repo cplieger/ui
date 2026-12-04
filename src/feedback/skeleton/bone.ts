@@ -106,50 +106,118 @@ export function drawnSize(
   return Math.abs(drawn - laid) < 1e-3 * laid ? drawn : laid;
 }
 
-const holders = new WeakSet<Element>();
+const holders = new WeakMap<Element, string>();
+let held = 0;
 let resizes: ResizeObserver | undefined;
+let inserts: MutationObserver | undefined;
+const watched = new WeakSet<Node>();
+const observed = new WeakSet<Element>();
 
-// The width rides on the skeleton as an attribute, so every clone of it
-// carries it too.
+// The width and holder ride on the skeleton as attributes, so every clone of
+// it carries them too.
 const widthOf = (el: Element): string => String(Number.parseFloat(getComputedStyle(el).width));
 
-function release(holder: Element): void {
-  const width = widthOf(holder);
-  for (const stand of holder.querySelectorAll<HTMLElement>("[data-cp-sized-at]")) {
-    if (stand.dataset["cpSizedAt"] !== width) {
-      delete stand.dataset["cpSizedAt"];
-      stand.style.removeProperty("block-size");
-      for (const part of stand.children) {
-        if (part instanceof HTMLElement) {
-          part.style.removeProperty("min-inline-size");
-        }
+function drop(stand: HTMLElement): void {
+  delete stand.dataset["cpSizedAt"];
+  delete stand.dataset["cpSizedIn"];
+  delete stand.dataset["cpSizedUp"];
+  stand.style.removeProperty("block-size");
+  for (const part of stand.children) {
+    if (part instanceof HTMLElement) {
+      part.style.removeProperty("min-inline-size");
+    }
+  }
+}
+
+/** Drops `stand`'s sizes unless it sits its recorded number of levels under
+ *  the holder they were taken in, at that holder's width then. `widths`
+ *  keeps each holder's width for one pass. */
+function check(stand: HTMLElement, widths: Map<Element, string>): void {
+  let holder: Element | null = stand;
+  for (let up = Number(stand.dataset["cpSizedUp"]); up > 0 && holder !== null; up -= 1) {
+    holder = holder.parentElement;
+  }
+  if (holder === null || holder === stand || holders.get(holder) !== stand.dataset["cpSizedIn"]) {
+    drop(stand);
+    return;
+  }
+  let width = widths.get(holder);
+  if (width === undefined) {
+    width = widthOf(holder);
+    widths.set(holder, width);
+  }
+  if (stand.dataset["cpSizedAt"] !== width) {
+    drop(stand);
+  }
+}
+
+function checkAll(from: Element, widths: Map<Element, string>): void {
+  if (from instanceof HTMLElement && from.dataset["cpSizedAt"] !== undefined) {
+    check(from, widths);
+  }
+  for (const stand of from.querySelectorAll<HTMLElement>("[data-cp-sized-at]")) {
+    check(stand, widths);
+  }
+}
+
+function resized(holder: Element): void {
+  checkAll(holder, new Map());
+  if (!holder.isConnected) {
+    resizes?.unobserve(holder);
+    observed.delete(holder);
+  }
+}
+
+function inserted(records: MutationRecord[]): void {
+  const widths = new Map<Element, string>();
+  for (const record of records) {
+    for (const node of record.addedNodes) {
+      // A node moved on since is checked where it went.
+      if (node instanceof Element && node.isConnected) {
+        checkAll(node, widths);
       }
     }
   }
-  if (!holder.isConnected) {
-    resizes?.unobserve(holder);
-    holders.delete(holder);
+}
+
+function watch(root: Node): void {
+  if (!watched.has(root)) {
+    watched.add(root);
+    inserts ??= new MutationObserver(inserted);
+    inserts.observe(root, { childList: true, subtree: true });
   }
 }
 
 /** Marks `stand`'s measured sizes, and its clones', as `holder`'s at its
- *  width now: once that width changes, each drops its block size and its
- *  parts' least inline sizes, which the loaded row would no longer take,
- *  and keeps its shape. */
-export function sizedAt(stand: HTMLElement, holder: Element | null | undefined): void {
+ *  width now, `up` levels above `stand` once it is in place. A copy holds
+ *  them only there at that width: once that holder's width changes, or as
+ *  a copy goes in anywhere else or after it changed, each drops its block
+ *  size and its parts' least inline sizes, which the loaded row would no
+ *  longer take, and keeps its shape. */
+export function sizedAt(stand: HTMLElement, holder: Element | null | undefined, up: number): void {
   if (holder == null) {
     return;
   }
+  let id = holders.get(holder);
+  if (id === undefined) {
+    held += 1;
+    id = String(held);
+    holders.set(holder, id);
+  }
   stand.dataset["cpSizedAt"] = widthOf(holder);
-  if (!holders.has(holder)) {
-    holders.add(holder);
+  stand.dataset["cpSizedIn"] = id;
+  stand.dataset["cpSizedUp"] = String(up);
+  if (!observed.has(holder)) {
+    observed.add(holder);
     resizes ??= new ResizeObserver((entries) => {
       for (const { target } of entries) {
-        release(target);
+        resized(target);
       }
     });
     resizes.observe(holder);
   }
+  watch(holder.getRootNode());
+  watch(document);
 }
 
 /** Fills `stack` with a bar per line `from` draws. A stack's two-line
