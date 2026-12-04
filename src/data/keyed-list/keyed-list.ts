@@ -234,7 +234,12 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // moves the slots. Drawing inside the observer's own callback resizes
   // what it observes and raises "ResizeObserver loop completed", so it
   // waits a frame.
-  const sizes = windowed ? new ResizeObserver(soon) : undefined;
+  const sizes = windowed
+    ? new ResizeObserver(() => {
+        hold();
+        soon();
+      })
+    : undefined;
   // A list drawn whole observes no row, so it observes the model while
   // skeletons take its height.
   const shaper = windowed ? undefined : new ResizeObserver(soon);
@@ -780,6 +785,24 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         readonly scroll: number;
       }
     | undefined;
+
+  /** Puts the row the last draw kept in view back where it was when the
+   *  scroller has not moved since, so a row above growing never shows the
+   *  reader a shifted frame. It runs after layout and before paint, so it
+   *  lands in the frame the growth paints whether or not the engine
+   *  anchors: WebKit stops anchoring every scroller of a page once it has
+   *  laid out an element placed with position-anchor. */
+  const hold = (): void => {
+    const el = last === undefined ? undefined : drawn.get(last.key);
+    if (last === undefined || el === undefined || last.scroller.scrollTop !== last.scroll) {
+      return;
+    }
+    const by = el.getBoundingClientRect().top - (viewOf(last.scroller).top + last.off);
+    if (Math.abs(by) >= 0.5) {
+      last.scroller.scrollBy({ top: by, behavior: "instant" });
+      last = { ...last, scroll: last.scroller.scrollTop };
+    }
+  };
 
   const markOf = (key: string): Mark | undefined => {
     const el = drawn.get(key);

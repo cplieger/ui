@@ -1987,6 +1987,61 @@ describe("enhanceKeyedList", () => {
       },
     );
 
+    /** How far the row in view moved, in the frame a row above it grows
+     *  in, read by a resize observer after layout and before paint. */
+    async function paintedShift(ul: HTMLUListElement, scroller: HTMLElement): Promise<number> {
+      scroller.scrollTop += 300.5 * pitchOf(ul);
+      await frames();
+      const seen = rowAt(ul, viewTop(scroller));
+      const was = seen.getBoundingClientRect().top;
+      const above = rows(ul)[0] as HTMLElement;
+      const painted: number[] = [];
+      let grown = false;
+      const watch = new ResizeObserver(() => {
+        if (grown) {
+          painted.push(seen.getBoundingClientRect().top - was);
+        }
+      });
+      watch.observe(above);
+      await frames();
+      grown = true;
+      (above.firstElementChild as HTMLElement).style.minBlockSize = "10rem";
+      await frames();
+      await frames();
+      watch.disconnect();
+      expect(Math.abs(seen.getBoundingClientRect().top - was)).toBeLessThan(1);
+      return painted[0] ?? Infinity;
+    }
+
+    it.each(SHAPES)(
+      "keeps the row in view still in the frame a row above it grows in, with the engine's anchoring off, in %s",
+      async (_, make) => {
+        const { ul, scroller } = make();
+        scroller.style.overflowAnchor = "none";
+        enhance(ul, { keys: keysOf(5000) });
+        expect(Math.abs(await paintedShift(ul, scroller))).toBeLessThan(1);
+      },
+    );
+
+    it.each(SHAPES)(
+      "keeps the row in view still in the frame a row above it grows in, once the page laid out an anchor-positioned element, in %s",
+      async (_, make) => {
+        // WebKit stops its own anchoring in every scroller of the page once
+        // an element placed with position-anchor was laid out, as a list
+        // row's press areas are.
+        const host = document.createElement("div");
+        host.style.position = "relative";
+        host.innerHTML =
+          '<span style="anchor-name: --probe">a</span><i style="position: absolute; position-anchor: --probe; inset-block-start: anchor(end)">b</i>';
+        document.body.append(host);
+        await frames();
+        host.remove();
+        const { ul, scroller } = make();
+        enhance(ul, { keys: keysOf(5000) });
+        expect(Math.abs(await paintedShift(ul, scroller))).toBeLessThan(1);
+      },
+    );
+
     it.each(SHAPES)(
       "goes back to the list's start by a relative scroll on a new set of rows, in %s",
       async (_, make) => {
