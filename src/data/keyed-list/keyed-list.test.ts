@@ -1633,6 +1633,30 @@ describe("enhanceKeyedList", () => {
     },
   );
 
+  it.each([true, false])(
+    "leaves a press on a control in the list's foot to that control, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const foot = document.createElement("li");
+      foot.className = "cp-list-foot";
+      const more = document.createElement("button");
+      more.type = "button";
+      more.textContent = "Show older";
+      foot.append(more);
+      ul.append(foot);
+      const pressed: string[] = [];
+      more.addEventListener("click", () => {
+        pressed.push("more");
+      });
+      enhance(ul, { keys: ["a", "b"], window });
+      const box = more.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down");
+      await server.commands.press(at, "up");
+      expect(pressed).toEqual(["more"]);
+    },
+  );
+
   describe("with rows of different heights", () => {
     /** A day-by-day history: every 40th row a day's heading, the others
      *  one line, or taller by their index, as a wrapped row or a row with

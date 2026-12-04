@@ -1143,8 +1143,10 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   addEventListener(
     "pointerdown",
     (e) => {
+      // Only a keyed row's press is judged: the foot and any other child
+      // the list does not own keep their clicks.
       const el = rowAt(e.target);
-      press = el === undefined ? undefined : { el, owner: owners.get(el) };
+      press = el === undefined || !keyOf.has(el) ? undefined : { el, owner: owners.get(el) };
     },
     until(signal, true),
   );
