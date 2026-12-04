@@ -847,6 +847,62 @@ describe("skeletonListRow", () => {
     expect(plain.firstElementChild?.className).toBe("cp-cell-stack");
   });
 
+  it.each(SIZES)(
+    "keeps every slot of the docs' reorder row in place while loading at %ipx under a %s pointer",
+    async (width, tier) => {
+      await page.viewport(width, 900);
+      document.documentElement.dataset["pointer"] = tier;
+      const doc = await server.commands.readFile("docs/data/reorder.md");
+      const html = doc.split("```html\n")[1]?.split("```")[0] ?? "";
+      const host = document.createElement("div");
+      // Static docs markup, never caller text.
+      host.setHTMLUnsafe(html);
+      document.body.append(host);
+      const list = host.querySelector("ol") as HTMLOListElement;
+      const loaded = list.querySelector(".cp-list-row") as HTMLElement;
+      const edges = (row: Element) =>
+        [...row.children, ...row.querySelectorAll('[data-part="move"] > *')].map((el) => {
+          const r = el.getBoundingClientRect();
+          return [Math.round(r.left * 100) / 100, Math.round(r.right * 100) / 100];
+        });
+      const tops = (row: Element) =>
+        [...row.querySelectorAll('[data-part="move"] > *')].map(
+          (el) => el.getBoundingClientRect().top,
+        );
+      const want = edges(loaded);
+      const wantTops = tops(loaded);
+      const item = list.firstElementChild as HTMLLIElement;
+      const laid = skeletonListRow(list, item);
+      const shape = skeletonListRow(list, item.cloneNode(true) as HTMLLIElement);
+      list.append(laid, shape);
+      const row = laid.firstElementChild as HTMLElement;
+      expect([...row.children].map((c) => c.getAttribute("data-part") ?? c.className)).toEqual([
+        "handle",
+        "rank",
+        "cp-cell-stack",
+        "move",
+      ]);
+      expect(edges(row)).toEqual(want);
+      expect(new Set(tops(row)).size).toBe(1);
+      expect(tops(row)[0]! - row.getBoundingClientRect().top).toBeCloseTo(
+        wantTops[0]! - loaded.getBoundingClientRect().top,
+        1,
+      );
+      // Out of the document the model gives its slots and the Move group
+      // its line, though no width.
+      const alone = shape.firstElementChild as HTMLElement;
+      expect([...alone.children].map((c) => c.getAttribute("data-part") ?? c.className)).toEqual([
+        "handle",
+        "rank",
+        "cp-cell-stack",
+        "move",
+      ]);
+      expect(alone.querySelectorAll('[data-part="move"] > [data-part="control"]')).toHaveLength(2);
+      expect(new Set(tops(alone)).size).toBe(1);
+      host.remove();
+    },
+  );
+
   it("keeps the docs' list foot when the docs' loading snippet runs on that list", async () => {
     const doc = await server.commands.readFile("docs/data/list-row.md");
     const block = (lang: string): string =>

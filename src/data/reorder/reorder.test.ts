@@ -410,6 +410,8 @@ describe("enhanceReorder", () => {
     await expect
       .poll(() => button(ol, "Japanese", "down").getAttribute("aria-disabled"))
       .toBe("true");
+    // The loading row keeps its rank's slot, which still says its place.
+    expect(stand.querySelector('[data-part="rank"]')?.textContent).toBe("3");
     stand.replaceWith(row);
     await expect
       .poll(() => button(ol, "Japanese", "down").hasAttribute("aria-disabled"))

@@ -306,25 +306,46 @@ function bones(from: Element | null | undefined, fallback: number): HTMLElement[
   return Array.from({ length: shownLines(from, fallback) }, () => bone());
 }
 
+/** A stand of `part`'s class and `data-part`, holding `children`. */
+function standOf(part: Element, children: readonly Node[] = []): HTMLElement {
+  const stand = document.createElement("span");
+  stand.className = part.className;
+  for (const name of LEAD_ATTRS) {
+    const value = part.getAttribute(name);
+    if (value !== null) {
+      stand.setAttribute(name, value);
+    }
+  }
+  stand.append(...children);
+  return stand;
+}
+
+/** A control's bone for `control`, at its drawn width while laid out. */
+function controlBone(control: Element): HTMLElement {
+  const stand = bone();
+  stand.dataset["part"] = "control";
+  const width = drawnSize(control, "width");
+  if (width !== undefined) {
+    stand.style.inlineSize = `${String(width)}px`;
+  }
+  return stand;
+}
+
 /** A loading stand for `part`, a row's child after its body and end: a
- *  control's bone for a button, one per control in its actions line, a bar
- *  across the row for a part under its lines, and a bar per line else. */
+ *  control's bone for a button, a stand of its class and `data-part` with
+ *  a control's bone per shown control for its actions line or a part of
+ *  controls only, a bar across the row for a part under its lines, and a
+ *  bar per line else. */
 function partBones(part: Element): HTMLElement {
   if (part.matches(".cp-button")) {
-    const control = bone();
-    control.dataset["part"] = "control";
-    return control;
+    return controlBone(part);
   }
-  if (part.matches('[data-part="actions"]')) {
-    const actions = document.createElement("span");
-    actions.className = "cp-cluster";
-    actions.dataset["part"] = "actions";
-    for (const _ of part.querySelectorAll(":scope > :not([hidden])")) {
-      const control = bone();
-      control.dataset["part"] = "control";
-      actions.append(control);
-    }
-    return actions;
+  const shown = [...part.querySelectorAll(":scope > :not([hidden])")];
+  if (
+    part.matches('[data-part="actions"]') ||
+    (shown.length > 0 && shown.every((c) => c.matches(".cp-button")))
+  ) {
+    return standOf(part, shown.map(controlBone));
   }
   if (part.matches("progress, .cp-track, details")) {
     const under = bone();
@@ -358,22 +379,30 @@ export function skeletonListRow(
   row.className = "cp-list-row";
   row.dataset["skeleton"] = "";
   const lead = loaded?.firstElementChild;
+  const body = loaded?.querySelector(":scope > .cp-cell-stack");
   if (lead != null && !lead.matches(':is(.cp-cell-stack, [data-part="end"])')) {
-    const stand = document.createElement("span");
-    stand.className = lead.className;
-    for (const name of LEAD_ATTRS) {
-      const value = lead.getAttribute(name);
-      if (value !== null) {
-        stand.setAttribute(name, value);
+    row.append(standOf(lead));
+    // A part between the lead and the body, such as a reorder rank, keeps
+    // its slot empty, at its drawn width while laid out.
+    for (
+      let part = body == null ? null : lead.nextElementSibling;
+      part != null && part !== body;
+      part = part.nextElementSibling
+    ) {
+      if (!(part instanceof HTMLElement && part.hidden)) {
+        const stand = standOf(part);
+        const width = drawnSize(part, "width");
+        if (width !== undefined) {
+          stand.style.inlineSize = `${String(width)}px`;
+        }
+        row.append(stand);
       }
     }
-    row.append(stand);
   } else if (loaded == null && declared === "media") {
     const cover = document.createElement("span");
     cover.className = "cp-cover";
     row.append(cover);
   }
-  const body = loaded?.querySelector(":scope > .cp-cell-stack");
   const stack = document.createElement("span");
   stack.className = "cp-cell-stack";
   stackBones(stack, body, sized ? 1 : 2);
