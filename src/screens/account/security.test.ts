@@ -505,6 +505,62 @@ describe("mountSecurity: the profile", () => {
     });
     expect(fake.named("updateProfile")).toHaveLength(1);
   });
+
+  /** Waits until Save profile is back at rest and its answer's callback ran. */
+  const atRest = async (region: HTMLElement): Promise<void> => {
+    await vi.waitFor(() => {
+      expect(button(region, "Save profile").hasAttribute("data-cp-state")).toBe(false);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+
+  it("puts a refusal on no edit typed after the refused one, leaving focus where it is", async () => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      refuse(400, "auth_bad_request", "display_name_disallowed_character"),
+    );
+    const release = fake.hold("updateProfile");
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, "\u200d");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(fake.named("updateProfile")).toHaveLength(1);
+    });
+    await userEvent.fill(input, "Mika");
+    input.blur();
+    release();
+    await atRest(region);
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).not.toBe(input);
+    expect(input.value).toBe("Mika");
+  });
+
+  it("leaves the field, the signals and the reads alone when the screen ends as a save's done state waits", async () => {
+    const fake = storing(undefined, "Mika");
+    const release = fake.hold("updateProfile");
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, " Mika ");
+    const save = button(region, "Save profile");
+    await userEvent.click(save);
+    // Released once the busy state shows, so its minimum hold still waits.
+    await vi.waitFor(() => {
+      expect(save.getAttribute("data-cp-state")).toBe("busy");
+    });
+    const reads = fake.named("me").length;
+    const signals = fake.named("sendSignals").length;
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(save.getAttribute("data-cp-state")).toBe("busy");
+    endScreen();
+    await atRest(region);
+    expect([input.value, input.defaultValue]).toEqual([" Mika ", ""]);
+    expect(fake.named("me")).toHaveLength(reads);
+    expect(fake.named("sendSignals")).toHaveLength(signals);
+  });
 });
 
 describe("mountSecurity: the password", () => {

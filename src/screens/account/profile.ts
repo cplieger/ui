@@ -35,6 +35,7 @@ export function drawProfile<C extends SecurityClient>(
   });
   name.input.defaultValue = me.user.display_name ?? "";
   let saving = false;
+  let edits = 0;
   let missed: AccountView | undefined;
   const take = (got: AccountView): void => {
     const stored = got.user.display_name ?? "";
@@ -53,11 +54,13 @@ export function drawProfile<C extends SecurityClient>(
   body.replaceChildren(notices.root, form);
 
   name.input.addEventListener("input", () => {
+    edits += 1;
     clearError(name.input);
   });
   form.addEventListener("submit", () => {
     // Sent as typed; rename.ts's submit says why.
     const value = name.input.value;
+    const edit = edits;
     notices.clear();
     void cycle(
       confirm,
@@ -70,7 +73,8 @@ export function drawProfile<C extends SecurityClient>(
       (answer) => answer.kind === "done" && answer.result.ok,
     ).then((got) => {
       // Undefined when a save already running kept this one from starting.
-      if (got === undefined) {
+      // The done state's wait can outlast the screen.
+      if (got === undefined || ctx.signal?.aborted === true) {
         return;
       }
       saving = false;
@@ -101,8 +105,11 @@ export function drawProfile<C extends SecurityClient>(
           codeOf(r) === "auth_bad_request" &&
           (reason === "display_name_disallowed_character" || reason === "display_name_too_long")
         ) {
-          showError(name.input, w[`auth_bad_request.${reason}`]);
-          name.input.focus();
+          // A refusal of an edit since replaced says nothing about the field.
+          if (edit === edits) {
+            showError(name.input, w[`auth_bad_request.${reason}`]);
+            name.input.focus();
+          }
           return null;
         }
         return undefined;
