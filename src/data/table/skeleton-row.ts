@@ -4,10 +4,11 @@
  * @module
  */
 
-import { bone, drawnSize, sizedAt, stackBones } from "../../feedback/skeleton/bone.js";
+import { bone, boxOf, drawnSize, sizedAt, stackBones } from "../../feedback/skeleton/bone.js";
 
 type Shape =
   | { readonly kind: "bar" }
+  | { readonly kind: "none" }
   | {
       readonly kind: "cover" | "title" | "stack";
       /** The loaded stack, whose lines its bars keep; none draws two. */
@@ -15,11 +16,16 @@ type Shape =
     };
 
 const BAR: Shape = { kind: "bar" };
+const NONE: Shape = { kind: "none" };
 const COVER: Shape = { kind: "cover", from: null };
 const ATTRS = ["col", "priority"] as const;
 
 function shapeOf(cell: Element | undefined): Shape {
   const title = cell?.querySelector(":scope > .cp-title-cell");
+  // A title cell its style hides draws nothing, its cover included.
+  if (title != null && boxOf(title) === "none") {
+    return NONE;
+  }
   if (title != null) {
     return {
       kind: title.querySelector(":scope > .cp-cover") === null ? "title" : "cover",
@@ -50,6 +56,9 @@ function boneCell(row: HTMLTableRowElement, spot: Spot): void {
     }
   }
   const { shape } = spot;
+  if (shape.kind === "none") {
+    return;
+  }
   if (shape.kind === "bar") {
     cell.append(bone());
     return;
@@ -127,16 +136,23 @@ interface Placed extends Spot {
   readonly cell: HTMLTableCellElement;
 }
 
+/** Each cell's first column in `loaded`'s section, laid out down to
+ *  `loaded`: a cell's column turns only on the rows above it. */
+function startsOf(loaded: HTMLTableRowElement): ReadonlyMap<HTMLTableCellElement, number> {
+  const section = loaded.parentElement;
+  const rows = section instanceof HTMLTableSectionElement ? [...section.rows] : [loaded];
+  return layOut(rows.slice(0, rows.indexOf(loaded) + 1)).start;
+}
+
 /** One spot per cell of `loaded`, its own `data-col` and `data-priority`
  *  first, then the head's over the columns it covers, which a cell
- *  spanning down from a row above in its section moves along. */
+ *  spanning down from a row above in its section moves along. `start`
+ *  holds each cell's first column. */
 function loadedSpots(
   loaded: HTMLTableRowElement,
   slots: readonly (HTMLTableCellElement | undefined)[],
+  start: ReadonlyMap<HTMLTableCellElement, number> = startsOf(loaded),
 ): Placed[] {
-  const section = loaded.parentElement;
-  const rows = section instanceof HTMLTableSectionElement ? [...section.rows] : [loaded];
-  const { start } = layOut(rows.slice(0, rows.indexOf(loaded) + 1));
   return [...loaded.cells].map((cell) => {
     const column = start.get(cell) ?? 0;
     const data = { ...headData(slots.slice(column, column + cell.colSpan)) };
@@ -218,6 +234,31 @@ export function skeletonRow(
   );
 }
 
+/**
+ * `skeletonRow(table, row)` for each of `rows`, in order, laying out the
+ * head and each section the rows sit in once for them all, where a row at
+ * a time lays out its section down to that row.
+ */
+export function skeletonRows(
+  table: HTMLTableElement,
+  rows: readonly HTMLTableRowElement[],
+): HTMLTableRowElement[] {
+  const slots = headSlots(table.tHead);
+  const sections = new Map<HTMLTableSectionElement, ReadonlyMap<HTMLTableCellElement, number>>();
+  return rows.map((row) => {
+    const section = row.parentElement;
+    let start: ReadonlyMap<HTMLTableCellElement, number> | undefined;
+    if (section instanceof HTMLTableSectionElement) {
+      start = sections.get(section);
+      if (start === undefined) {
+        start = layOut([...section.rows]).start;
+        sections.set(section, start);
+      }
+    }
+    return drawRow(table, row, false, { slots, start });
+  });
+}
+
 /** The row a keyed table body's skeletons clone, in a table or not: every
  *  column, none spanning down, so the body leaves out the columns a row
  *  above covers at each place. One outside a table has no head or
@@ -237,12 +278,20 @@ export function bodySkeleton(
   return drawRow(table, loaded, true);
 }
 
+/** The head's columns, and each cell's first column in its section, laid
+ *  out once for a batch of rows. */
+interface Laid {
+  readonly slots: readonly (HTMLTableCellElement | undefined)[];
+  readonly start: ReadonlyMap<HTMLTableCellElement, number> | undefined;
+}
+
 function drawRow(
   table: HTMLTableElement | null,
   loaded: HTMLTableRowElement | undefined,
   whole = false,
+  laid?: Laid,
 ): HTMLTableRowElement {
-  const slots = headSlots(table?.tHead ?? null);
+  const slots = laid?.slots ?? headSlots(table?.tHead ?? null);
   const declared = table?.dataset["row"];
   const row = document.createElement("tr");
   const spots: Spot[] =
@@ -250,7 +299,7 @@ function drawRow(
       ? headSpots(slots, declared === "media")
       : whole
         ? wholeSpots(loaded, slots)
-        : loadedSpots(loaded, slots);
+        : loadedSpots(loaded, slots, laid?.start);
   for (const spot of spots) {
     boneCell(row, spot);
   }

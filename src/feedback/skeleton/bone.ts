@@ -22,7 +22,7 @@ interface Lines {
  *  (display: contents), none and no break in the text either side of it
  *  (no box), or none but a break (out of flow). A model out of the document
  *  has no style, so there only the hidden attribute is read. */
-function boxOf(el: Element): "line" | "contents" | "none" | "out" {
+export function boxOf(el: Element): "line" | "contents" | "none" | "out" {
   if (!el.isConnected) {
     return el instanceof HTMLElement && el.hidden ? "none" : "line";
   }
@@ -57,9 +57,12 @@ function countLines(from: Element, into: Lines): void {
 }
 
 /** The lines `from` draws: one per child that makes an in-flow box, and
- *  one per run of bare text between them. */
+ *  one per run of bare text between them; none when `from` makes no box. */
 function lineCounts(from: Element): Lines {
   const into: Lines = { shown: 0, bare: 0, counted: 0, inText: false };
+  if (boxOf(from) === "none") {
+    return into;
+  }
   countLines(from, into);
   into.counted = from.querySelectorAll(":scope > :not([hidden])").length;
   return into;

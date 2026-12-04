@@ -10,7 +10,7 @@ import { enhanceDisclosure } from "@cplieger/ui/disclosure";
 import { enhanceMenu } from "@cplieger/ui/menu";
 import { skeletonTiming } from "@cplieger/ui/skeleton";
 import { createStateHistory } from "@cplieger/ui/state-history";
-import { enhanceBatchBar, enhanceRowDetail, enhanceSort, skeletonRow } from "@cplieger/ui/table";
+import { enhanceBatchBar, enhanceRowDetail, enhanceSort, skeletonRows } from "@cplieger/ui/table";
 import { toast } from "@cplieger/ui/toast";
 
 const all = <E extends Element>(selector: string, root: ParentNode = document): E[] => [
@@ -126,7 +126,7 @@ for (const button of all<HTMLButtonElement>("button[data-load]")) {
     const rows = [...body.rows];
     // Each row stands for itself while it is laid out, so a wrapped title
     // keeps its height.
-    const bones = rows.map((r) => skeletonRow(table, r));
+    const bones = skeletonRows(table, rows);
     table.setAttribute("aria-busy", "true");
     const load = skeletonTiming(() => {
       body.replaceChildren(...bones);

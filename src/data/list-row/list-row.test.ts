@@ -831,6 +831,23 @@ describe("skeletonListRow", () => {
     },
   );
 
+  it("draws no bar for a stack or an end its style hides, at the loaded height", () => {
+    const lines = "<span>Mushishi</span><small>TV, 2005</small>";
+    const ul = listOf(
+      "",
+      `<li><div class="cp-list-row"><span class="cp-cell-stack" style="display:none">${lines}</span><span data-part="end" style="display:none">${lines}</span></div></li>`,
+    );
+    const loaded = heights(ul)[0] as number;
+    const li = skeletonListRow(ul);
+    const row = li.firstElementChild as HTMLElement;
+    expect([
+      row.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton").length,
+      row.querySelectorAll(':scope > [data-part="end"] > .cp-skeleton').length,
+    ]).toEqual([0, 0]);
+    ul.replaceChildren(li);
+    expect(heights(ul)[0]).toBeCloseTo(loaded, 1);
+  });
+
   // A running job, a row whose long title wraps, and a status row with its
   // remedies: parts under the lines and wrapped words a shape alone misses.
   const JOB =

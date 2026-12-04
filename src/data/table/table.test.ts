@@ -12,6 +12,7 @@ import {
   enhanceRowDetail,
   enhanceSort,
   skeletonRow,
+  skeletonRows,
   type BatchSelection,
 } from "./table.js";
 
@@ -1283,6 +1284,101 @@ describe("skeletonRow", () => {
     const stack = bones.cells[1]?.querySelector(".cp-cell-stack") as HTMLElement;
     expect([stack.childElementCount, stack.hasAttribute("data-cp-untrimmed")]).toEqual([2, true]);
     expect(bones.getBoundingClientRect().height).toBeCloseTo(height, 1);
+  });
+
+  // A stack or title cell its style hides, or its hidden attribute out of
+  // the document, draws nothing, the lines under it included.
+  const NO_BOX = [
+    [
+      '<div class="cp-cell-stack" style="display:none"><span>Fine</span><small>2 of 3</small></div>',
+      true,
+    ],
+    [
+      '<div class="cp-title-cell" style="display:none"><span class="cp-cover" aria-hidden="true"></span><div class="cp-cell-stack"><a href="#t">Mushishi</a><small>TV</small></div></div>',
+      true,
+    ],
+    ['<div class="cp-cell-stack" hidden><span>Fine</span><small>2 of 3</small></div>', false],
+  ] as const;
+
+  it.each(NO_BOX)(
+    "draws no bar for a cell's stack or title cell that draws no box: %s",
+    (inner, laidOut) => {
+      const t = table(
+        "",
+        `<tr><td data-col="select">x</td><td>${inner}</td><td data-priority="mid">Fine</td>` +
+          '<td data-col="num" data-priority="low">1</td><td data-col="actions">a</td></tr>',
+      );
+      const loaded = t.tBodies[0]?.rows[0] as HTMLTableRowElement;
+      const height = loaded.getBoundingClientRect().height;
+      const bones = skeletonRow(
+        t,
+        laidOut ? loaded : (loaded.cloneNode(true) as HTMLTableRowElement),
+      );
+      loaded.replaceWith(bones);
+      expect(bones.cells[1]?.querySelectorAll(".cp-skeleton")).toHaveLength(0);
+      if (laidOut) {
+        expect(bones.getBoundingClientRect().height).toBeCloseTo(height, 1);
+      }
+    },
+  );
+
+  it("gives skeletonRows the rows skeletonRow gives one at a time, a cell spanning down included", () => {
+    const t = table(
+      "",
+      ROWS.replace('<td data-col="select">', '<td data-col="select" rowspan="2">').replace(
+        /(<tr>.*?<\/tr><tr>)<td data-col="select">.*?<\/td>/,
+        "$1",
+      ),
+    );
+    const rows = [...(t.tBodies[0]?.rows ?? [])];
+    expect(rows[1]?.cells).toHaveLength(4);
+    expect(skeletonRows(t, rows).map((r) => r.outerHTML)).toEqual(
+      rows.map((r) => skeletonRow(t, r).outerHTML),
+    );
+  });
+
+  it("lays out a body of 10,000 rows with a cell spanning down once for skeletonRows", () => {
+    const n = 10_000;
+    const plain = '<tr><td data-col="select">x</td><td>t</td><td>v</td><td>1</td><td>a</td></tr>';
+    const t = document.createElement("table");
+    t.className = "cp-table";
+    // Static test markup, never caller text.
+    t.setHTMLUnsafe(
+      `${HEAD}<tbody>${plain.repeat(n / 2)}` +
+        '<tr><td data-col="select" rowspan="3">x</td><td>t</td><td>v</td><td>1</td><td>a</td></tr>' +
+        "<tr><td>t</td><td>v</td><td>1</td><td>a</td></tr>".repeat(2) +
+        `${plain.repeat(n / 2 - 3)}</tbody>`,
+    );
+    const rows = [...(t.tBodies[0]?.rows ?? [])];
+    expect(rows).toHaveLength(n);
+    // Each row's cells are read a few times, never once per row above it.
+    const limit = 4 * n;
+    const cells = Object.getOwnPropertyDescriptor(HTMLTableRowElement.prototype, "cells");
+    const read = cells?.get;
+    if (cells === undefined || read === undefined) {
+      throw new Error("no cells getter");
+    }
+    let reads = 0;
+    Object.defineProperty(HTMLTableRowElement.prototype, "cells", {
+      configurable: true,
+      get(this: HTMLTableRowElement) {
+        reads += 1;
+        if (reads > limit) {
+          throw new Error(`more than ${String(limit)} reads of a row's cells`);
+        }
+        return read.call(this) as HTMLCollectionOf<HTMLTableCellElement>;
+      },
+    });
+    let bones: HTMLTableRowElement[];
+    try {
+      bones = skeletonRows(t, rows);
+    } finally {
+      Object.defineProperty(HTMLTableRowElement.prototype, "cells", cells);
+    }
+    expect(bones).toHaveLength(n);
+    // The rows under the spanning cell start a column in.
+    const under = bones[n / 2 + 1] as HTMLTableRowElement;
+    expect([...under.cells].map((c) => c.dataset["col"] ?? "")).toEqual(["", "", "num", "actions"]);
   });
 
   it("takes the shapes from a given row out of the document", () => {
