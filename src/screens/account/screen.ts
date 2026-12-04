@@ -400,10 +400,7 @@ export async function readState(client: {
  * one, an admin's, unless it must not cross in clear either. Each route
  * asks when it is offered and again right before it sends.
  */
-export function passwordSendable(s: unknown, route: "ordinary" | "temporary"): boolean {
-  if (!policyHolds(s)) {
-    return false;
-  }
+export function passwordSendable(s: StateResponse, route: "ordinary" | "temporary"): boolean {
   return (
     s.secure ||
     (!s.https_required.includes("password") &&
@@ -413,8 +410,7 @@ export function passwordSendable(s: unknown, route: "ordinary" | "temporary"): b
 
 /** A plain request whose password form access would refuse: password
  *  sign-in needs HTTPS here, or only a temporary password could be sent
- *  and it must not cross in clear. A state without the policy's fields
- *  counts as one. */
+ *  and it must not cross in clear. */
 export const passwordNeedsHttps = (s: StateResponse): boolean =>
   !passwordSendable(s, "ordinary") ||
   (!s.secure && !s.password_login && s.temporary_password_https_only === true);
