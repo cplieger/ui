@@ -152,6 +152,48 @@ function observed(el: HTMLElement): Promise<void> {
   });
 }
 
+/** Records the strip's effective scroll-behavior at each write that moves it,
+ *  by the scrollLeft setter or a scroll method, as the browser reads it then
+ *  (https://drafts.csswg.org/cssom-view/#scrolling). */
+function scrollWrites(list: HTMLElement): string[] {
+  const seen: string[] = [];
+  const effective = (behavior: unknown): string =>
+    behavior === "smooth" || behavior === "instant"
+      ? behavior
+      : getComputedStyle(list).scrollBehavior;
+  const left = Object.getOwnPropertyDescriptor(Element.prototype, "scrollLeft");
+  const get = left?.get as () => number;
+  const set = left?.set as (v: number) => void;
+  Object.defineProperty(list, "scrollLeft", {
+    configurable: true,
+    get: () => get.call(list),
+    set: (v: number) => {
+      if (v !== get.call(list)) {
+        seen.push(effective(undefined));
+      }
+      set.call(list, v);
+    },
+  });
+  for (const name of ["scroll", "scrollTo", "scrollBy"] as const) {
+    const real = Element.prototype[name];
+    Object.defineProperty(list, name, {
+      configurable: true,
+      value: (...args: unknown[]) => {
+        const options: unknown = args[0];
+        seen.push(
+          effective(
+            typeof options === "object" && options !== null
+              ? Reflect.get(options, "behavior")
+              : undefined,
+          ),
+        );
+        Reflect.apply(real, list, args);
+      },
+    });
+  }
+  return seen;
+}
+
 /** Adds `css` to the document, removed with the body after each test. */
 function sheet(css: string): void {
   const style = document.createElement("style");
@@ -306,6 +348,7 @@ describe("enhanceTabs", () => {
     motion(false);
     enhanceTabs(list, { signal: life.signal });
     await observed(list);
+    const writes = scrollWrites(list);
     const ended = new Promise((done) => {
       list.addEventListener("scrollend", done, { once: true });
     });
@@ -313,10 +356,11 @@ describe("enhanceTabs", () => {
     expect(list.scrollLeft).toBe(0);
     await ended;
     expect({
+      writes,
       moved: list.scrollLeft > 0,
       inView: inView(list, tabs[2]),
       style: list.getAttribute("style"),
-    }).toEqual({ moved: true, inView: true, style: before });
+    }).toEqual({ writes: ["smooth"], moved: true, inView: true, style: before });
   });
 
   it("jumps a strip on screen to the one select() picks", () => {
@@ -521,11 +565,13 @@ describe("enhanceTabs", () => {
     const shown = pageScrolledUntil(() => onScreen(far));
     far.focus();
     api.select(tabs[2] as HTMLElement);
+    expect(document.activeElement).toBe(far);
     await shown();
-    expect({ strip: list.scrollLeft, inView: onScreen(far) }).toEqual({
-      strip: stop,
-      inView: true,
-    });
+    expect({
+      strip: list.scrollLeft,
+      inView: onScreen(far),
+      focused: document.activeElement === far,
+    }).toEqual({ strip: stop, inView: true, focused: true });
   });
 
   it("leaves the page's scroll to a focused element when the strip moves to the selected tab", async () => {
@@ -536,11 +582,13 @@ describe("enhanceTabs", () => {
     const shown = pageScrolledUntil(() => onScreen(far));
     far.focus();
     api.select(tabs[2] as HTMLElement);
+    expect(document.activeElement).toBe(far);
     await shown();
-    expect({ strip: inView(list, tabs[2]), inView: onScreen(far) }).toEqual({
-      strip: true,
-      inView: true,
-    });
+    expect({
+      strip: inView(list, tabs[2]),
+      inView: onScreen(far),
+      focused: document.activeElement === far,
+    }).toEqual({ strip: true, inView: true, focused: true });
   });
 
   it.each([
@@ -649,8 +697,12 @@ describe("enhanceTabs", () => {
       links[2]?.removeAttribute("aria-current");
       links[0]?.setAttribute("aria-current", "page");
       await followed;
+      expect(document.activeElement).toBe(far);
       await shown();
-      expect(onScreen(far)).toBe(true);
+      expect({ inView: onScreen(far), focused: document.activeElement === far }).toEqual({
+        inView: true,
+        focused: true,
+      });
     });
 
     it("slides the pill under the current link, and its signal removes the pill", async () => {
