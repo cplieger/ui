@@ -567,12 +567,14 @@ describe("installRowActions", () => {
       expect(fill(r)).toBe(rest);
       await userEvent.pointer({ target: r, coords: at, keys: "[/MouseLeft]" });
       expect(heard).toEqual([]);
+      // A press keeps a tip toggle's tip once the mouse leaves, until a
+      // second press.
       await mouseAway();
-      await expect.poll(tipSays).toBeNull();
-      tapAt(r, at);
       expect(tipSays()).toBe("Step 2 of 4: grabbing");
       tapAt(r, at);
       expect(tipSays()).toBeNull();
+      tapAt(r, at);
+      expect(tipSays()).toBe("Step 2 of 4: grabbing");
     });
 
     it("shows a plain tipped part's tip to a mouse resting on it, while a press on it follows the action", async () => {

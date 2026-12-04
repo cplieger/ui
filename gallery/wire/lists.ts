@@ -40,7 +40,7 @@ const ENTRIES: readonly Entry[] = [
     glyph: "film",
     harmony: "2",
     fresh: 1,
-    ago: 5400,
+    ago: 6000,
   },
   {
     title: "Delicious in Dungeon",

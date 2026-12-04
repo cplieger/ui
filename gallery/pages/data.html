@@ -89,9 +89,9 @@
       <div class="card" data-new>
         <h2>People</h2>
         <ul class="cp-list">
-          <li><a class="cp-list-row" href="#lists" aria-current="true"><span class="cp-avatar" data-harmony="1">CP</span><span class="cp-cell-stack"><span>Christophe</span><small>Owner, signed in now</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
-          <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" data-harmony="2">AM</span><span class="cp-cell-stack"><span>Amélie</span><small>Member, last seen <time data-ago="7200"></time></small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
-          <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" data-harmony="3">JN</span><span class="cp-cell-stack"><span>Jonas</span><small>Invited, not joined yet</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
+          <li><a class="cp-list-row" href="#lists" aria-current="true"><span class="cp-avatar" aria-hidden="true" data-harmony="1">CP</span><span class="cp-cell-stack"><span>Christophe</span><small>Owner, signed in now</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
+          <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" aria-hidden="true" data-harmony="2">AM</span><span class="cp-cell-stack"><span>Amélie</span><small>Member, last seen <time data-ago="7200"></time></small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
+          <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" aria-hidden="true" data-harmony="3">JN</span><span class="cp-cell-stack"><span>Jonas</span><small>Invited, not joined yet</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
         </ul>
         <footer>Initials on a harmony colour, chosen by the name so each person keeps theirs. The whole row is the link.</footer>
       </div>
@@ -113,7 +113,7 @@
       </div>
       <div class="card" data-new>
         <h2>Language order</h2>
-        <ol class="cp-list cp-reorder" data-reorder aria-label="Audio languages, first is preferred">
+        <ol class="cp-list cp-reorder" data-reorder role="list" aria-label="Audio languages, first is preferred">
           <li data-name="Japanese"><div class="cp-list-row"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">1</span><span class="cp-cell-stack"><span>Japanese</span><small>Original audio</small></span><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move Japanese up" data-cp-tip="Move Japanese up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move Japanese down" data-cp-tip="Move Japanese down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div></li>
           <li data-name="English"><div class="cp-list-row"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">2</span><span class="cp-cell-stack"><span>English</span><small>Dub</small></span><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move English up" data-cp-tip="Move English up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move English down" data-cp-tip="Move English down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div></li>
           <li data-name="French"><div class="cp-list-row"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">3</span><span class="cp-cell-stack"><span>French</span><small>Dub</small></span><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move French up" data-cp-tip="Move French up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move French down" data-cp-tip="Move French down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div></li>
@@ -122,7 +122,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>Ordered cards</h2>
-        <ol class="cp-stack cp-reorder" data-reorder aria-label="Subtitle providers, first is asked first">
+        <ol class="cp-stack cp-reorder" data-reorder role="list" aria-label="Subtitle providers, first is asked first">
           <li data-name="OpenSubtitles">
             <section class="cp-panel cp-stack" aria-labelledby="pv-opensubtitles-h">
               <div class="cp-toolbar"><span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span><span data-part="rank">1</span><h3 id="pv-opensubtitles-h">OpenSubtitles</h3><input class="cp-switch" type="checkbox" role="switch" aria-label="Use OpenSubtitles" checked><span data-part="move"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="up" aria-label="Move OpenSubtitles up" data-cp-tip="Move OpenSubtitles up"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span></button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-move="down" aria-label="Move OpenSubtitles down" data-cp-tip="Move OpenSubtitles down"><span class="cp-icon" data-cp-icon="arrow-down" aria-hidden="true"></span></button></span></div>
@@ -170,9 +170,9 @@
             <thead><tr><th>Copy</th><th>Verdict</th><th>Grab</th></tr></thead>
             <tbody id="hold-library">
               <tr data-copy="ping-pong" data-verdict="missing"><td><div class="cp-cell-stack"><a href="#lists">Ping Pong the Animation</a><span class="cp-meta">Sonarr, TV, 2014</span></div></td><td><span class="cp-chip" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Missing</span></td><td><span class="cp-meta">None</span></td></tr>
-              <tr data-copy="dungeon" data-verdict="worse"><td><div class="cp-cell-stack"><a href="#lists">Delicious in Dungeon</a><span class="cp-meta">Sonarr, TV, 2024</span></div></td><td><span class="cp-chip" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Not the best</span></td><td><span class="cp-track-compact" tabindex="0" data-cp-tip="Step 2 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="send-horizontal" aria-hidden="true"></span>Sent<span class="cp-visually-hidden">, 60 %</span></span></td></tr>
-              <tr data-copy="mushishi" data-verdict="alt"><td><div class="cp-cell-stack"><a href="#lists">Mushishi</a><span class="cp-meta">Sonarr, TV, 2005</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>On an alt</span></td><td><span class="cp-track-compact" tabindex="0" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 42 %</span></span></td></tr>
-              <tr data-copy="frieren" data-verdict="best"><td><div class="cp-cell-stack"><a href="#lists">Frieren: Beyond Journey's End</a><span class="cp-meta">Sonarr, TV, 2023</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>On the best</span></td><td><span class="cp-track-compact" tabindex="0" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 87 %</span></span></td></tr>
+              <tr data-copy="dungeon" data-verdict="worse"><td><div class="cp-cell-stack"><a href="#lists">Delicious in Dungeon</a><span class="cp-meta">Sonarr, TV, 2024</span></div></td><td><span class="cp-chip" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Not the best</span></td><td><button class="cp-track-compact" type="button" data-cp-tip="Step 2 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="send-horizontal" aria-hidden="true"></span>Sent<span class="cp-visually-hidden">, 60 %</span></button></td></tr>
+              <tr data-copy="mushishi" data-verdict="alt"><td><div class="cp-cell-stack"><a href="#lists">Mushishi</a><span class="cp-meta">Sonarr, TV, 2005</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>On an alt</span></td><td><button class="cp-track-compact" type="button" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 42 %</span></button></td></tr>
+              <tr data-copy="frieren" data-verdict="best"><td><div class="cp-cell-stack"><a href="#lists">Frieren: Beyond Journey's End</a><span class="cp-meta">Sonarr, TV, 2023</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>On the best</span></td><td><button class="cp-track-compact" type="button" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 87 %</span></button></td></tr>
               <tr data-copy="heron" data-verdict="best"><td><div class="cp-cell-stack"><a href="#lists">The Boy and the Heron</a><span class="cp-meta">Radarr, film, 2023</span></div></td><td><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>On the best</span></td><td><span class="cp-meta">None</span></td></tr>
             </tbody>
           </table>
@@ -311,7 +311,7 @@
         <div class="g-row-inline g-gap-top"><button class="cp-button" type="button" data-spark-tick>Next minute</button></div>
         <footer>Six hours of a sample a minute as one line in a series colour, with no axis: the dot marks the last value, written beside it. Live and active members share one scale from 0 to 12, so they compare; the others run from their own low to their own high. Memory starts at the last restart, with no line before it. A reader hears the range, the last value, the low and the high. Next minute adds a sample to each.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Figures</h2>
         <div class="cp-grid">
           <div class="cp-figure" data-series="1"><span data-part="label">Live members</span> <span data-part="value"><data value="0">0</data></span> <span class="cp-sparkline" data-spark="live"></span></div>
@@ -343,7 +343,7 @@
         <div class="g-row-inline g-gap-top"><button class="cp-button" type="button" data-spark-tick>Next minute</button><button class="cp-button" type="button" data-figure-refuse="refused">Refuse a post</button></div>
         <footer>A number now under its label, with its unit on its baseline. Live members carries its last six hours as a sparkline in its slot. Oldest unread is past its hour, so it takes the warning tone with the tone's glyph, and a reader hears "over an hour". Refused posts and Failed pushes are buttons that open the events behind their count: neutral at 0, in the warning tone with a count. Refuse a post turns the first from 0 to 1 and back.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Meter</h2>
         <div class="cp-meter" data-meter-unit="GB">
           <label data-part="label" for="store-meter">Store used</label>
@@ -376,7 +376,7 @@
   <section class="g-section" id="cards">
     <h2>Cards and numbers</h2>
     <div class="g-grid">
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Card links</h2>
         <div class="cp-grid" style="--cp-grid-min: 12rem">
           <a class="cp-figure" href="#cards"><span data-part="label"><span class="cp-icon" data-cp-icon="arrow-up" aria-hidden="true"></span>New upgrades</span><span data-part="value"><data class="cp-roll" data-kind="number" id="odo" value="33">33</data></span><span class="cp-cluster" data-gap="tight"><span class="cp-chip" data-tone="warning">3 new</span><span class="cp-chip" data-tone="neutral">Kept from 03:00</span></span></a>
@@ -396,7 +396,7 @@
         </ul>
         <footer>Where the covers carry the meaning, a list laid out as a grid of tiles, <code>data-layout="grid"</code>. A cover is the work's own image; without one, the stand-in is a harmony colour and the kind's glyph. The cover grows a little under a mouse, and the focus ring goes round it.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Segmented meter</h2>
         <div class="cp-meter"><div data-part="bar"><meter data-series="1" max="12" value="12" aria-label="English" aria-describedby="lang-words">12 of 12</meter><meter data-series="2" max="12" value="3" aria-label="French" aria-describedby="lang-words">3 of 12</meter></div><small data-part="words" id="lang-words">English 12 of 12 · French 3 of 12 · 2 pinned</small></div>
         <footer>One segment per target, filled in its share. The sentence is the meter's meaning and its text alternative; the colour is a second channel.</footer>
@@ -409,14 +409,14 @@
     <div class="g-grid">
       <div class="card" data-new>
         <h2>Step track</h2>
-        <ol class="cp-track" aria-label="Grab progress, Frieren Season 1">
+        <ol class="cp-track" role="list" aria-label="Grab progress, Frieren Season 1">
           <li data-state="done">Found<span class="cp-visually-hidden">, done</span></li>
           <li data-state="done">Sent<span class="cp-visually-hidden">, done</span></li>
           <li data-state="current" data-track-at="42" aria-current="step">Downloading<span class="cp-visually-hidden">, 42 %</span></li>
           <li data-state="todo">Imported<span class="cp-visually-hidden">, to come</span></li>
         </ol>
         <div class="g-gap-top">
-          <ol class="cp-track" data-kept aria-label="Grab progress, Mushishi, last known">
+          <ol class="cp-track" role="list" data-kept aria-label="Grab progress, Mushishi, last known">
             <li data-state="done">Found<span class="cp-visually-hidden">, done</span></li>
             <li data-state="current" data-track-at="60" aria-current="step">Sent</li>
             <li data-state="todo">Downloading<span class="cp-visually-hidden">, to come</span></li>
@@ -424,7 +424,7 @@
           </ol>
           <p class="cp-kept">Last known at 14:02: the download client is not answering</p>
         </div>
-        <p class="g-gap-top">In a table row: <span class="cp-track-compact" tabindex="0" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 42 %</span></span></p>
+        <p class="g-gap-top">In a table row: <button class="cp-track-compact" type="button" data-cp-tip="Step 3 of 4: Found, Sent, Downloading, Imported" data-cp-tip-toggle><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Downloading<span class="cp-visually-hidden">, 42 %</span></button></p>
         <footer>Four named steps, each done, current or to come, in words for a screen reader as well as by fill; the current step's bar fills as it goes, and its percentage is read out, not shown. The kept form goes grey and says when it was true. The compact form shows the current step and puts the rest in a tooltip.</footer>
       </div>
       <div class="card">

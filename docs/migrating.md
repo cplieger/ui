@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Tip toggles are buttons
+
+### An info glyph and a compact step track are `<button type="button">`
+
+- **Before and now.** An info glyph was `<span class="cp-info" tabindex="0" role="img" aria-label="About seeders" data-cp-tip="…" data-cp-tip-toggle></span>`. It is now `<button type="button" class="cp-info" data-cp-tip="…" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button>`, with no `role`, `tabindex` or `aria-label`. A compact step track, `.cp-track-compact`, is likewise a `<button type="button">` holding its glyph and its step's words, with no `tabindex`. A share legend's plain chip is a button too, which `enhanceShareBar` writes itself. A mouse press, Enter and Space now toggle a tip toggle's tip, as a tap does, and a tip a press showed stays until a second press, a press elsewhere or Escape.
+- **Why.** A focus stop needs a role and a name (WCAG 4.1.2). A `span` with `tabindex="0"` has no role, and `role="img"` says a picture, so a screen reader never said that a press shows or hides the words. A button says both, and takes Enter and Space with no script.
+- **Search for.** `cp-info`, `cp-track-compact` and `data-cp-tip-toggle` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript and JavaScript that build markup, and tests that query `span.cp-info` or `[tabindex="0"]` on them. CSS needs no change: the stylesheet draws `.cp-info` and `.cp-track-compact` on either element.
+- **Left alone.** A `span` with `tabindex="0"` still shows its tip on focus, a mouse rest, a mouse press and a tap, and looks the same. A screen reader still says it as a picture, or as nothing, so the page keeps the 4.1.2 failure. Enter and Space do nothing on it.
+- **Apps affected.** seadex-scout (its info glyphs) and subflux (its info glyphs and compact tracks), when they adopt ui. No app runs this markup on a ui dev tag yet.
+- **Check.** Tab to an info glyph and press Enter. A screen reader says "About seeders, button", the tip shows, and a second Enter hides it.
+- **Page templates.** None changed.
+
 ## The account screens on @cplieger/access 1.0.0-dev.20
 
 The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.20".
