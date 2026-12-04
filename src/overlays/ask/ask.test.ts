@@ -226,6 +226,62 @@ describe("ask", () => {
     await expect(next).resolves.toBe(false);
   });
 
+  describe("answers only through its enabled answer button", () => {
+    const pending = async (reply: Promise<unknown>): Promise<boolean> => {
+      let settled = false;
+      void reply.then(() => {
+        settled = true;
+      });
+      // Longer than the 160 ms exit a wrong answer would play.
+      await new Promise((r) => setTimeout(r, 300));
+      return !settled && document.querySelector("dialog[open]") !== null;
+    };
+    const veto = (e: Event): void => {
+      e.preventDefault();
+    };
+    afterEach(() => {
+      document.removeEventListener("submit", veto, { capture: true });
+    });
+
+    it("stays open when a capture listener cancels the answer's submission", async () => {
+      const reply = ask("Remove the key?", { tone: "danger", confirmLabel: "Remove" });
+      document.addEventListener("submit", veto, { capture: true });
+      await userEvent.click(button("Remove"));
+      expect(await pending(reply)).toBe(true);
+      await userEvent.click(button("Cancel"));
+      await expect(reply).resolves.toBe(false);
+    });
+
+    it("stays open when a host submits its form with no submitter", async () => {
+      const reply = ask("Remove the key?", { tone: "danger", confirmLabel: "Remove" });
+      open().querySelector("form")?.requestSubmit();
+      expect(await pending(reply)).toBe(true);
+      await userEvent.click(button("Cancel"));
+      await expect(reply).resolves.toBe(false);
+    });
+
+    it("stays open when a host submits its choices with none chosen or the answer off", async () => {
+      const reply = ask("Choose which to delete.", { choices: groups, confirmLabel: deleteWords });
+      const form = open().querySelector("form") as HTMLFormElement;
+      form.requestSubmit();
+      expect(await pending(reply)).toBe(true);
+      form.requestSubmit(answer());
+      expect(await pending(reply)).toBe(true);
+      (boxes()[0] as HTMLInputElement).checked = true;
+      form.requestSubmit(answer());
+      expect(await pending(reply)).toBe(true);
+      await userEvent.click(button("Cancel"));
+      await expect(reply).resolves.toBeNull();
+    });
+
+    it("answers on Enter on the answer button", async () => {
+      const reply = ask("Delete 4 files?", { confirmLabel: "Delete" });
+      expect(document.activeElement).toBe(button("Delete"));
+      await userEvent.keyboard("{Enter}");
+      await expect(reply).resolves.toBe(true);
+    });
+  });
+
   it("refuses details that are not label and value strings, before it opens anything", () => {
     expect(() => ask("x", { details: [{ label: "a" }] as never })).toThrow(TypeError);
     expect(document.querySelector("dialog")).toBeNull();

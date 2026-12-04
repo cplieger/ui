@@ -45,6 +45,7 @@ if (groups !== null) {
 | `signal` | none | An `AbortSignal` for the view that asks, such as a route's: aborting it answers the open question as declined and removes its dialog, so no question outlives the page that put it. A signal already aborted resolves as declined and opens nothing. |
 
 - Enter in the field answers. Cancel and Escape decline.
+- Only the enabled answer button answers. A `submit` listener that calls `preventDefault()` before the question's own, such as a capture listener on the document, keeps it open, and so does a submission without that button, such as a host's `form.requestSubmit()`.
 - A yes or no and a question with choices are an `alertdialog`, described by the message when there is a title. A value question is a dialog named by its heading.
 - No group is chosen to start, and the answer stays disabled until one is. `count` defaults to 1, so without counts the function gets the number of groups chosen. The answer resolves the chosen groups' values in their order.
 - Asked while the focus is in an open popover that is a dialog, such as from a button in a [panel](panel.md), the question opens inside that popover, since a modal dialog closes every popover outside it. The popover stays open under it, and focus goes back to that button at either answer. A popover that closes meanwhile answers the question as declined. A caller whose press may not focus its button, as a mouse press does not in Safari, focuses it before asking. A question asked from a menu opens in the page, since a menu closes as it is chosen.

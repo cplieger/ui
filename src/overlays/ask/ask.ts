@@ -295,9 +295,18 @@ export function ask(
     confirm.textContent = words(0);
   }
   // The answer closes through closeDialog, for the exit where the engine
-  // has none in CSS.
+  // has none in CSS. Only the enabled answer button answers: a submission an
+  // earlier listener cancelled, or one a host made without it, leaves the
+  // question open.
   form.addEventListener("submit", (e) => {
+    const vetoed = e.defaultPrevented;
     e.preventDefault();
+    if (vetoed || e.submitter !== confirm || confirm.disabled) {
+      return;
+    }
+    if (boxes.length > 0 && chosen().length === 0) {
+      return;
+    }
     closeDialog(dialog, "confirm");
   });
   footer.append(cancel, confirm);
