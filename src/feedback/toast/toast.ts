@@ -10,7 +10,7 @@
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { sentences } from "../announce/region.js";
-import { topModal } from "../../core/top-modal/top-modal.js";
+import { dialogOpening, topModal } from "../../core/top-modal/top-modal.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 
@@ -72,12 +72,38 @@ function home(): HTMLElement {
   return topModal() ?? document.body;
 }
 
+/** The opening of the modal the stack lives in, whose end, a removal
+ *  with no close among them, moves the stack on. */
+let hostOpening: AbortSignal | null = null;
+
+function follow(to: HTMLElement): void {
+  if (!(to instanceof HTMLDialogElement)) {
+    hostOpening = null;
+    return;
+  }
+  if (hostOpening?.aborted === false) {
+    return;
+  }
+  const { signal } = dialogOpening(to);
+  hostOpening = signal;
+  signal.addEventListener(
+    "abort",
+    () => {
+      if (hostOpening === signal && stack?.parentElement === to) {
+        rehome(stack);
+      }
+    },
+    { once: true },
+  );
+}
+
 /** Moves the stack to its home and shows it there, last in the top layer. */
 function rehome(s: HTMLElement): void {
   const to = home();
   if (s.parentElement !== to) {
     to.append(s);
   }
+  follow(to);
   if (s.childElementCount > 0 && !s.matches(":popover-open")) {
     s.showPopover();
   }

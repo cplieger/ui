@@ -346,6 +346,26 @@ describe("mountUsers", () => {
     await userEvent.click(button(shown, "Done"));
   });
 
+  it("issues nothing when the form is sent as Cancel closes its dialog", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Issue a temporary password…");
+    const d = await dialogOf("Issue a temporary password for alice");
+    const form = d.querySelector("form")!;
+    const cancel = button(d, "Cancel");
+    // Runs after the dialog's own Cancel listener, as its exit starts.
+    cancel.addEventListener("click", () => {
+      form.requestSubmit();
+    });
+    const shut = new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    await userEvent.click(cancel);
+    await shut;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(0);
+  });
+
   it("adds the HTTPS sentence when the password works only there", async () => {
     const fake = people(ME, ALICE_USER).answer(
       "adminTemporaryPassword",

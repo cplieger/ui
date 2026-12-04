@@ -6,7 +6,7 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
-import { openingOf } from "../../core/top-modal/top-modal.js";
+import { dialogOpening } from "../../core/top-modal/top-modal.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { type Asker, addAsker, askThenDrop } from "../../overlays/dialog/asker.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
@@ -673,60 +673,35 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
     notes.set(p.anchor, { note: el, controls: p.controls });
   };
 
-  // One question is shown at a time and every caller shares it, so each
-  // caller's signal, a joiner's too, can take it down.
-  let pending: { readonly answer: Promise<boolean>; readonly shown: AbortController } | null = null;
-  const follow = (shown: AbortController, signal: AbortSignal | undefined): void => {
-    if (signal?.aborted === true) {
-      shown.abort();
-    } else {
-      signal?.addEventListener(
-        "abort",
-        () => {
-          shown.abort();
-        },
-        { once: true, signal: shown.signal },
-      );
-    }
-  };
-  const question = (signal?: AbortSignal): Promise<boolean> => {
+  // One question is shown at a time and every caller shares it. It is for
+  // this guard and, in a dialog, this opening of it: once either ends no one
+  // could answer it, and a yes given before no longer holds.
+  let pending: Promise<(() => boolean) | null> | null = null;
+  const question = (): Promise<(() => boolean) | null> => {
     if (pending !== null) {
-      follow(pending.shown, signal);
-      return pending.answer;
+      return pending;
     }
     const n = changesIn(form).length;
     const answer = typeof words.discard === "function" ? words.discard(n) : words.discard;
-    const shown = new AbortController();
+    const opening = dialog instanceof HTMLDialogElement ? dialogOpening(dialog) : null;
+    const ends = [opening?.signal, signal].filter((s) => s !== undefined);
     const opts = {
       tone: "danger",
       confirmLabel: answer,
       cancelLabel: words.keep,
-      signal: shown.signal,
+      ...(ends.length > 0 ? { signal: AbortSignal.any(ends) } : {}),
     } as const;
-    follow(shown, signal);
-    // A leave asks with no signal, so the question is bound to its dialog's
-    // opening too: once the page closes the dialog no one could answer it.
-    if (dialog instanceof HTMLDialogElement) {
-      const opening = openingOf(dialog);
-      dialog.addEventListener(
-        "close",
-        () => {
-          if (!(dialog.open && dialog.isConnected && openingOf(dialog) === opening)) {
-            shown.abort();
-          }
-        },
-        { signal: shown.signal },
-      );
-    }
+    const holds = (): boolean => !stopped && (opening?.live() ?? true);
     const asked = (
       words.detail === undefined
         ? ask(words.question, opts)
         : ask(words.detail, { ...opts, title: words.question })
-    ).finally(() => {
-      pending = null;
-      shown.abort();
-    });
-    pending = { answer: asked, shown };
+    )
+      .then((yes) => (yes && holds() ? holds : null))
+      .finally(() => {
+        pending = null;
+      });
+    pending = asked;
     return asked;
   };
 

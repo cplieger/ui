@@ -4,10 +4,13 @@ import { page, userEvent } from "vitest/browser";
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { toast } from "./toast.js";
 
-afterEach(() => {
+afterEach(async () => {
   for (const d of document.querySelectorAll("dialog")) {
     d.close();
   }
+  // A closed dialog's stack moves to the page a microtask later; it goes
+  // with the page's children below.
+  await Promise.resolve();
   // The announcer's pair stays, as it does on a page, emptied.
   const pairs = [...document.body.querySelectorAll(":scope > [data-cp-live-regions]")];
   document.body.replaceChildren(...pairs);
@@ -47,6 +50,25 @@ const writes = () => {
     },
   };
 };
+
+describe("toast in a modal removed without closing", () => {
+  it("moves its sticky toast to the page, where its action still takes focus", async () => {
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    d.showModal();
+    toast({ title: "3 entries removed", actions: [{ label: "Undo" }] });
+    expect(stack().parentElement).toBe(d);
+    d.remove();
+    await wait(50);
+    const undo = stack().querySelector<HTMLButtonElement>(".cp-toast-actions button");
+    expect([stack().parentElement, stack().matches(":popover-open")]).toEqual([
+      document.body,
+      true,
+    ]);
+    undo?.focus();
+    expect(document.activeElement).toBe(undo);
+  });
+});
 
 describe("toast", () => {
   it("shows a toast in the stack, in the top layer, the toast itself no live region", () => {

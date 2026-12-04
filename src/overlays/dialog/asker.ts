@@ -10,9 +10,10 @@
 export interface Asker {
   /** Whether going on would drop something now. */
   readonly waiting: () => boolean;
-  /** Asks; resolves true when the person lets it go, false once `signal`
-   *  aborts, which takes the question down. */
-  readonly ask: (signal?: AbortSignal) => Promise<boolean>;
+  /** Asks; resolves null at a no or once the question went down, else
+   *  whether that yes still holds when read, which it stops doing once
+   *  what it was asked for, such as its dialog's opening, has ended. */
+  readonly ask: () => Promise<(() => boolean) | null>;
   /** Drops what waits, once every question has had its yes. */
   readonly dropped: () => void;
 }
@@ -43,33 +44,33 @@ export function askersOf(dialog: HTMLDialogElement): readonly Asker[] {
 
 /**
  * Asks each of `askers` that still waits, in turn, and only once every one
- * said yes drops what each still holds, so a no on a later question leaves
- * every earlier one's changes in place. Resolves whether nothing waits now:
- * false at a no, when a listener cancelled a drop's reset, when `signal`
- * aborts, or when `still` reads false once the answers are in, which drops
- * nothing.
+ * said yes and every yes still holds drops what each still holds, so a no
+ * on a later question, or a yes outlived by what it was for, leaves every
+ * change in place. Resolves whether nothing waits now: false at a no, at a
+ * yes that no longer holds, or when a listener cancelled a drop's reset.
  */
-export async function askThenDrop(
-  askers: readonly Asker[],
-  still: () => boolean = () => true,
-  signal?: AbortSignal,
-): Promise<boolean> {
-  const yes: Asker[] = [];
-  for (const a of askers) {
-    if (a.waiting()) {
-      if (!(await a.ask(signal))) {
+export async function askThenDrop(askers: readonly Asker[]): Promise<boolean> {
+  const yes: { readonly asker: Asker; readonly holds: () => boolean }[] = [];
+  for (const asker of askers) {
+    if (asker.waiting()) {
+      const holds = await asker.ask();
+      if (holds === null) {
         return false;
       }
-      yes.push(a);
+      yes.push({ asker, holds });
     }
   }
-  if (!still()) {
+  if (!yes.every((y) => y.holds())) {
     return false;
   }
-  for (const a of yes) {
-    if (a.waiting()) {
-      a.dropped();
+  // A drop's reset listeners may end what a later yes was for.
+  for (const { asker, holds } of yes) {
+    if (!holds()) {
+      return false;
+    }
+    if (asker.waiting()) {
+      asker.dropped();
     }
   }
-  return yes.every((a) => !a.waiting());
+  return yes.every((y) => !y.asker.waiting());
 }

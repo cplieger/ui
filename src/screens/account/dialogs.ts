@@ -6,6 +6,7 @@
  */
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
+import { dialogOpening, type Opening } from "../../core/top-modal/top-modal.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { accountForm, actionButton, el, heading } from "./dom.js";
 import { cycle, slot, type Slot } from "./screen.js";
@@ -35,14 +36,15 @@ export interface FormDialog {
   /**
    * Runs `work` on `confirm`'s cycle, the primary's by default, holding
    * the dialog and Cancel while it runs; answers as `cycle` does. Once
-   * `close()` was called it runs nothing and answers undefined.
+   * the dialog is closed or closing it runs nothing and answers undefined.
    */
   run<T>(
     work: () => Promise<T>,
     ok: (answer: T) => boolean,
     confirm?: Confirm,
   ): Promise<{ readonly answer: T } | undefined>;
-  /** Whether a request is running or `close()` was called. */
+  /** Whether a request is running or the dialog is closed or closing,
+   *  however its close began. */
   busy(): boolean;
   /** Closes the dialog; settles once it has closed. Where the engine plays
    *  the exit in script the page stays inert until then, so focus moved
@@ -87,9 +89,10 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   dialog.append(form);
 
   let running = 0;
-  // Set by close(): a submit during the exit would write again.
-  let closing = false;
-  const busy = (): boolean => running > 0 || closing;
+  // Its exit, by Cancel, Escape or close(), ends it at once: a submit
+  // during the exit would write.
+  let opening: Opening | null = null;
+  const busy = (): boolean => running > 0 || opening?.live() !== true;
   holdDialog(dialog, () => running > 0, life);
   cancel.addEventListener("click", () => {
     if (!busy()) {
@@ -122,6 +125,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
     );
     document.body.append(dialog);
     dialog.showModal();
+    opening = dialogOpening(dialog);
   }
 
   return {
@@ -130,7 +134,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
     notices,
     submit,
     async run(work, ok, confirm = main) {
-      if (closing) {
+      if (opening?.live() !== true) {
         return undefined;
       }
       running += 1;
@@ -146,7 +150,6 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
     },
     busy,
     close() {
-      closing = true;
       closeDialog(dialog, "done");
       return closed;
     },

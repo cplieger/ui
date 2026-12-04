@@ -766,6 +766,24 @@ describe("closeDialog", () => {
   });
 });
 
+describe("closeDialog: an exit outlived by its opening", () => {
+  it("keeps a dialog the page closed and opened again under its exit, which closes with its own result", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog();
+    d.showModal();
+    closeDialog(d, "old");
+    d.close();
+    d.showModal();
+    await settled();
+    await new Promise((r) => setTimeout(r, 200));
+    expect([d.open, d.hasAttribute("data-cp-leaving")]).toEqual([true, false]);
+    const shut = closing(d);
+    closeDialog(d, "new");
+    expect(await shut).toBe(false);
+    expect(d.returnValue).toBe("new");
+  });
+});
+
 describe("stopDialogExit", () => {
   // A script keeping a closing dialog open, as list-detail reopening its sheet.
   it.skipIf(CSS.supports("overlay", "auto"))(

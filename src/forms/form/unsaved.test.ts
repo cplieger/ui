@@ -987,6 +987,42 @@ describe("guardChanges: in a dialog", () => {
     expect([d.open, subject.value, await leaving]).toEqual([true, "Second", false]);
   });
 
+  it("keeps a reopened dialog's new draft when a leave's earlier yes was for the dialog's last opening", async () => {
+    const { d, f } = dialog();
+    guardChanges(f, { words, signal: life.signal });
+    const page = form('<input name="note" aria-label="Note">');
+    guardChanges(page, { signal: life.signal });
+    d.show();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    await userEvent.type(subject, "Hello");
+    const note = get<HTMLInputElement>(page, "[name=note]");
+    await userEvent.type(note, "Kept");
+    const leaving = leavePage("/elsewhere");
+    expect(title()).toBe("Discard this message?");
+    await answer("Discard");
+    await expect.poll(() => title()).toBe("Discard your changes?");
+    d.close();
+    d.show();
+    subject.value = "Second";
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+    await answer("Discard 1 change");
+    expect([await leaving, subject.value, note.value]).toEqual([false, "Second", "Kept"]);
+  });
+
+  it("takes a leave's question down, the leave resolving false, when its guard ends while it shows", async () => {
+    const own = new AbortController();
+    const page = form('<input name="note" aria-label="Note">');
+    guardChanges(page, { signal: own.signal });
+    const note = get<HTMLInputElement>(page, "[name=note]");
+    await userEvent.type(note, "Kept");
+    const leaving = leavePage("/elsewhere");
+    const q = question();
+    expect(q?.open).toBe(true);
+    own.abort();
+    await expect.poll(() => q?.isConnected).toBe(false);
+    expect([await leaving, note.value]).toEqual([false, "Kept"]);
+  });
+
   it("shakes on a press outside instead of asking, and sends without a question", async () => {
     const { d, f } = dialog();
     guardChanges(f, { words, signal: life.signal });

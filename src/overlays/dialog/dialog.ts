@@ -8,7 +8,7 @@
  */
 
 import { reducedMotion, shared } from "../../core/lifetime/lifetime.js";
-import { openingOf, watchModals } from "../../core/top-modal/top-modal.js";
+import { dialogOpening, watchModals } from "../../core/top-modal/top-modal.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { changesIn } from "../../forms/form/changed.js";
 import { askThenDrop, askersOf } from "./asker.js";
@@ -147,27 +147,13 @@ function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefin
   }
   if (!asking.has(dialog)) {
     asking.add(dialog);
-    // The questions are for this opening: its close takes them down, since
-    // under a reopened dialog no one could answer them. A `close` queued by
-    // an earlier opening finds `same()` true and leaves them.
-    const opening = openingOf(dialog);
-    const same = (): boolean => dialog.open && dialog.isConnected && openingOf(dialog) === opening;
-    const ending = new AbortController();
-    dialog.addEventListener(
-      "close",
-      () => {
-        if (!same()) {
-          ending.abort();
-        }
-      },
-      { signal: ending.signal },
-    );
-    // Every yes discards its form before the close, so close listeners see
-    // the form discarded; a reset a listener cancels keeps the dialog open.
-    void askThenDrop(askers, same, ending.signal).then((go) => {
-      ending.abort();
+    // Each guard's question is for this opening and goes as it ends; every
+    // yes discards its form before the close, so close listeners see the
+    // form discarded, and a reset a listener cancels keeps the dialog open.
+    const opening = dialogOpening(dialog);
+    void askThenDrop(askers).then((go) => {
       asking.delete(dialog);
-      if (go && same()) {
+      if (go && opening.live()) {
         finish(dialog, how, value);
       }
     });
@@ -261,6 +247,17 @@ export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
     fill: "forwards",
   });
   exits.set(dialog, exit);
+  // A page's own close, and any reopening after it, ends this opening:
+  // the exit stops there, so its end closes nothing.
+  dialog.addEventListener(
+    "close",
+    () => {
+      if (exits.get(dialog) === exit) {
+        stopDialogExit(dialog);
+      }
+    },
+    { once: true },
+  );
   const settle = (): boolean => {
     if (exits.get(dialog) !== exit) {
       return false;
