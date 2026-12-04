@@ -1024,9 +1024,9 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.close();
   }, 60_000);
 
-  // RFC 5892 Appendix A.1 and A.2, as access applies them: a joiner passes only
-  // right after a virama.
-  it("saves a joiner after a virama and refuses one between Latin letters on the account page's demo server", async () => {
+  // RFC 5892 Appendix A.1 and A.2, as access applies them: a joiner passes right
+  // after a virama, and U+200C also between letters that join across it.
+  it("saves a joiner in its RFC 5892 context and refuses one outside it on the account page's demo server", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/account.html`);
     const whole = tab
@@ -1041,15 +1041,34 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await expect.poll(() => refused.count(), { timeout: 10_000 }).toBe(1);
     expect(await name.getAttribute("aria-invalid")).toBe("true");
     // A saved name becomes the field's default value; a refusal leaves it alone.
-    for (const joined of ["\u0915\u094D\u200D\u0937", "\u0915\u094D\u200C\u0937"]) {
+    // Each refusal follows a save, so its aria-invalid is its own.
+    const cases: readonly (readonly [string, boolean])[] = [
+      ["\u0915\u094D\u200D\u0937", true],
+      ["Auth\u200Celia", false],
+      ["\u0915\u094D\u200C\u0937", true],
+      ["\u0627\u200C\u0628", false],
+      ["\u0628\u200C\u0628", true],
+      ["\u0628\u200C\u200C\u0628", false],
+      ["\u0628\u064E\u200C\u0651\u0628", true],
+    ];
+    let saved = "Mika Laine";
+    for (const [joined, passes] of cases) {
       await name.fill(joined);
       await save.click();
-      await expect
-        .poll(() => name.evaluate((i) => (i as HTMLInputElement).defaultValue), {
-          timeout: 10_000,
-        })
-        .toBe(joined);
-      expect(await name.getAttribute("aria-invalid")).toBeNull();
+      if (passes) {
+        saved = joined;
+        await expect
+          .poll(() => name.evaluate((i) => (i as HTMLInputElement).defaultValue), {
+            timeout: 10_000,
+          })
+          .toBe(joined);
+        expect(await name.getAttribute("aria-invalid")).toBeNull();
+      } else {
+        await expect
+          .poll(() => name.getAttribute("aria-invalid"), { timeout: 10_000 })
+          .toBe("true");
+        expect(await name.evaluate((i) => (i as HTMLInputElement).defaultValue)).toBe(saved);
+      }
     }
     await tab.close();
   }, 60_000);
