@@ -779,6 +779,19 @@ describe("mountUsers", () => {
     expect(fake.named("adminInvite")).toHaveLength(0);
   });
 
+  it.each([
+    ["a mail address", "mailto:help@example.com"],
+    ["a script", "javascript:void(0)"],
+    ["a data URL", "data:text/html,invite"],
+    ["another site", "https://elsewhere.example/invite"],
+    ["a sign-in in the address", `${location.protocol}//admin:secret@${location.host}/invite`],
+  ])("refuses an invite path to %s before it reads or issues anything", (_, path) => {
+    const fake = people(ME);
+    expect(() => mount(fake, { invitePath: path })).toThrow(RangeError);
+    expect(fake.named("me")).toHaveLength(0);
+    expect(fake.named("adminInvite")).toHaveLength(0);
+  });
+
   it("shows an invite link once when its expires_at is no instant", async () => {
     const fake = people(ME).answer(
       "adminInvite",

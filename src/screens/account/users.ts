@@ -82,7 +82,8 @@ export interface UsersOptions<C extends UsersClient> extends ScreenOptions, Sign
   /** Where a single sign-on step-up comes back. Default: this page. */
   readonly redirect?: string;
   /** The app's invite page, which reads the link's `#token=`. Default
-   *  "/invite"; a path that reads as no URL throws a `RangeError` at mount. */
+   *  "/invite"; a path that reads as no URL or as no page of this page's
+   *  origin throws a `RangeError` at mount. */
   readonly invitePath?: string;
   /**
    * Writes the key filter into the address: `key`, or none for every
@@ -147,13 +148,19 @@ const paramsOf = (key: number | undefined): URLSearchParams =>
   new URLSearchParams(key === undefined ? {} : { key: String(key) });
 
 /** `path` against this page; throws a `RangeError` where it reads as no
- *  URL, so a bad path is found before an invite is issued. */
+ *  URL or leads off this app (another origin, a scheme other than http or
+ *  https, a sign-in in the address), so a bad path is found before an
+ *  invite is issued. */
 function inviteLink(path: string): URL {
-  try {
-    return new URL(path, location.href);
-  } catch {
+  const url = URL.parse(path, location.href);
+  if (url === null) {
     throw new RangeError(`invitePath "${path}" is not a URL`);
   }
+  const web = url.protocol === "https:" || url.protocol === "http:";
+  if (!web || url.origin !== location.origin || url.username !== "" || url.password !== "") {
+    throw new RangeError(`invitePath "${path}" is not a page of this app`);
+  }
+  return url;
 }
 
 /** This page's address with `key` as its key filter. */
