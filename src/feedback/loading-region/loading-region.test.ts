@@ -220,6 +220,33 @@ describe("enhanceLoadingRegion: a refresh", () => {
     expect(getComputedStyle(region, "::before").content).toBe("none");
   });
 
+  it("rests the line and the button's turn within 5 seconds while the refresh still runs", () => {
+    const region = panel("Old");
+    const button = refreshButton();
+    const { handle } = wired(region, { render: (text) => region.replaceChildren(text) });
+    void handle.load(button);
+    const line = region
+      .getAnimations({ subtree: true })
+      .filter((a) => (a.effect as KeyframeEffect).pseudoElement === "::before");
+    const turning = button.querySelector(".cp-icon")?.getAnimations() ?? [];
+    const moving = [...line, ...turning];
+    expect([line.length, turning.length]).toEqual([1, 1]);
+    const ends = moving.map((a) => Number(a.effect?.getComputedTiming().endTime));
+    expect(ends.filter((end) => !(end <= 5000))).toEqual([]);
+    for (const a of moving) {
+      a.currentTime = 6000;
+    }
+    expect(moving.filter((a) => a.playState === "running")).toEqual([]);
+    // At rest the line holds its last run's end, the frame the run left.
+    expect(getComputedStyle(region, "::before").backgroundPositionX).toBe("140%");
+    expect([
+      handle.state,
+      region.getAttribute("aria-busy"),
+      button.getAttribute("aria-busy"),
+      button.textContent,
+    ]).toEqual(["refreshing", "true", "true", "Refresh"]);
+  });
+
   it("aborts a load under way when another starts, and renders only the newer one", async () => {
     const region = panel("Old");
     const signals: AbortSignal[] = [];

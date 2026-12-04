@@ -1,0 +1,66 @@
+# shortcuts
+
+`@cplieger/ui/shortcuts`
+
+A page's keyboard shortcuts, declared once. One map names every key with what it does, the group it is listed under and its action. The layer answers those keys across the page, and `?` opens the `.cp-keys` list drawn from the same map, so the list and the keys cannot disagree.
+
+```html
+<dialog class="cp-dialog" id="keys" aria-labelledby="keys-title" closedby="any">
+  <form method="dialog">
+    <header><h2 id="keys-title">Keyboard shortcuts</h2><button class="cp-button" data-variant="quiet" type="button" commandfor="keys" command="close" aria-label="Close"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></header>
+    <div class="cp-dialog-body"><div class="cp-keys"><p>Release tracker 3.0.0</p></div></div>
+  </form>
+</dialog>
+```
+
+```ts
+import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
+import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
+
+const rows = enhanceRovingFocus(library, { items: "a", orientation: "vertical", signal: page.signal });
+const shortcuts = enhanceShortcuts(
+  [
+    { id: "jump", keys: "/", label: "Jump to an entry", group: "Anywhere", run: () => jump.open() },
+    { id: "palette", keys: "Mod+K", label: "Command palette", group: "Anywhere", run: () => palette.open() },
+    { id: "overview", keys: "g o", label: "Go to the overview", group: "Go to", run: () => go("/") },
+    { id: "next", keys: "j", label: "Next row", group: "Library", run: () => rows.move(1) },
+    { id: "previous", keys: "k", label: "Previous row", group: "Library", run: () => rows.move(-1) },
+    { id: "select", keys: "x", label: "Select the row", group: "Library", run: () => select(rows.current()) },
+  ],
+  { list: dialog, enabled: settings.shortcuts, signal: page.signal },
+);
+shortcuts.setEnabled(false); // the person turned single keys off
+```
+
+## The map
+
+Each entry is `{ id, keys, label, group, run }`.
+
+- `id` is the entry's stable name, such as `"palette"`, unique in the map. The person's own keys for an entry are kept under its id, so it stays the same when the keys or the words change. The list's own row, `?`, is `"shortcuts-list"`. An empty id, or one given twice, throws a `TypeError`.
+
+- `keys` is one key: a character (`"/"`, `"j"`), a named key as `KeyboardEvent.key` names it (Escape, Enter, Tab, Backspace, Delete, Insert, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, F1 to F24), or `"Space"` for the space bar; two plain keys pressed in turn (`"g o"`); or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod` joined by `+` (`"Mod+K"`). `Mod` is Ctrl, or Command on a Mac, so it collides with the same key under Ctrl or Meta. On a Mac, outside a field that takes text, an `Alt` letter or digit is matched by its key's place, since Option types another character there (Option+K types "˚"). The place is that letter's place on a US keyboard, so on another layout the key can carry another label: on a French keyboard, `Alt+Q` runs on the key labelled A. A name that is not one of these, such as `"space"`, `"Esc"` or `"ab"`, throws.
+- Shift joins only a letter or a named key. A typed character such as `?` carries its own Shift, so `"Shift+/"` throws: write `"?"`. A letter answers in either case unless the map also names it with Shift: beside `"Shift+N"`, `"n"` answers only without Shift, and `"Shift+N"` answers only with it, in either key of a sequence too. A single letter beside a sequence that starts with its Shift form follows the same rule: beside `"Shift+G l"`, `"g"` runs on g without Shift, and Shift+G starts the sequence.
+- A sequence's two keys take no Ctrl, Alt, Meta or Mod (`"g Ctrl+K"` throws), so the silences and the off switch below cover it as they cover a single key.
+- The second key of a sequence counts within one second of the first. The first key does nothing alone, so a key cannot both start a sequence and stand alone.
+- `label` is what the list says the key does, and `group` the heading it is listed under. Groups come in the order the map first names them.
+- `run(event)` runs on the key, whose own action is prevented.
+- The layer adds `?` to the first group, "This list", which opens the list. A key given twice (`"j"` and `"J"`, or `"Mod+K"` and `"Ctrl+K"`), a key the layer cannot read, or a list dialog with no `.cp-keys` throws a `TypeError`.
+
+## When a key answers
+
+- Never while a modal dialog is open or focus is in an open popover: an overlay keeps its own keys, Escape among them.
+- A key with no Ctrl, Alt or Meta stays silent while focus is where a letter types or picks: an `input` that takes text, a `textarea`, a `select`, a `[contenteditable]`, a `role="textbox"`, `searchbox` or `combobox`, an open menu or a listbox, which use letters for type-ahead, or a `<video>` or `<audio>` with `controls`, whose player takes Space and the arrow keys. It stays silent during an input method's composition too.
+- Space stays silent while focus is on a control it presses, such as a button, a checkbox or a tab.
+- A key a focused element already handled, by preventing its default, is left to it.
+
+## The off switch
+
+`enabled` (default true) and `setEnabled(on)` turn every key with no Ctrl, Alt or Meta on or off, `?` among them, as WCAG 2.1.4 asks. Keys with a modifier keep working. The list is redrawn to show only the keys that answer. The app keeps the person's choice in its own setting, such as a `.cp-switch` named "Keyboard shortcuts".
+
+## Moving between rows
+
+`j`, `k` and `x` act on a list through its [roving focus](../core/roving-focus.md): `move(1)` and `move(-1)` move as its arrows do, and `current()` is the row Tab enters at, which a focus on a control in a row, such as its checkbox, makes that row. The layer adds no row mover of its own.
+
+## The list
+
+`list` is the `<dialog>` holding the `.cp-keys` element. Its `<section>` children are replaced, a `<section>` per group, each an `h3.cp-label` over a `<dl>` of what a key does and its `<kbd>` caps. A combination is one `<kbd>` holding a `<kbd>` per key, and a sequence two caps with `words.then` ("then") between them. Any other child, such as a last `<p>` with the build version, stays after them. `open()` opens it from elsewhere, such as an account menu's Keyboard shortcuts item. `words.list` names the `?` row ("This list"). `signal` removes the listener.

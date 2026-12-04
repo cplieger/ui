@@ -1,9 +1,92 @@
-import { expect, it, onTestFinished } from "vitest";
-import { cdp, server } from "vitest/browser";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { cdp, page, server } from "vitest/browser";
 
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
+import { enhanceWordmark } from "./wordmark.js";
 
 useSystemSheet();
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+function wordmark(): { link: HTMLAnchorElement; mark: HTMLElement } {
+  const link = document.createElement("a");
+  link.className = "cp-wordmark";
+  link.href = "#home";
+  const mark = document.createElement("span");
+  mark.className = "cp-mark";
+  mark.setAttribute("aria-hidden", "true");
+  mark.textContent = "R";
+  link.append(mark, "Release tracker");
+  document.body.append(link);
+  return { link, mark };
+}
+
+const flips = (mark: HTMLElement): Animation[] => mark.getAnimations();
+const stars = (): number => document.querySelectorAll(".cp-sparkle").length;
+
+function press(link: HTMLElement, times: number): void {
+  for (let i = 0; i < times; i++) {
+    link.click();
+  }
+}
+
+describe("enhanceWordmark", () => {
+  it("flips the mark once round its upright axis and throws stars on the fifth quick press", () => {
+    const { link, mark } = wordmark();
+    enhanceWordmark(link);
+    press(link, 4);
+    expect(flips(mark)).toEqual([]);
+    expect(stars()).toBe(0);
+    press(link, 1);
+    const [flip] = flips(mark);
+    const keys = (flip?.effect as KeyframeEffect).getKeyframes();
+    expect([keys[0]?.["rotate"], keys.at(-1)?.["rotate"]]).toEqual(["y 0deg", "y 1turn"]);
+    expect(stars()).toBe(14);
+  });
+
+  it("counts only presses within 1.5 seconds of each other, and starts over after a flip", () => {
+    const { link, mark } = wordmark();
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    enhanceWordmark(link);
+    press(link, 4);
+    now = 1600;
+    press(link, 1);
+    expect(flips(mark)).toEqual([]);
+    press(link, 4);
+    expect(flips(mark)).toHaveLength(1);
+    for (const a of flips(mark)) {
+      a.finish();
+    }
+    press(link, 4);
+    expect(flips(mark)).toEqual([]);
+  });
+
+  it("plays nothing under reduced motion", () => {
+    vi.stubGlobal(
+      "matchMedia",
+      (q: string) => ({ matches: q.includes("reduce") }) as MediaQueryList,
+    );
+    const { link, mark } = wordmark();
+    enhanceWordmark(link);
+    press(link, 5);
+    expect(flips(mark)).toEqual([]);
+    expect(stars()).toBe(0);
+  });
+
+  it("stops listening when the signal aborts", () => {
+    const { link, mark } = wordmark();
+    const stop = new AbortController();
+    enhanceWordmark(link, { signal: stop.signal });
+    stop.abort();
+    press(link, 5);
+    expect(flips(mark)).toEqual([]);
+  });
+});
 
 const root = document.documentElement;
 const SVG =
@@ -26,6 +109,24 @@ const size = (el: Element) => {
   const r = el.getBoundingClientRect();
   return [Math.round(r.width), Math.round(r.height)];
 };
+
+it.each([
+  ["fine", 24],
+  ["coarse", 44],
+] as const)(
+  "keeps a %s pointer's minimum press width when a narrow screen drops the name",
+  async (tier, min) => {
+    await page.viewport(308, 560);
+    onTestFinished(() => page.viewport(1280, 720));
+    root.dataset["pointer"] = tier;
+    const host = build(header('<span class="cp-mark" aria-hidden="true">R</span>'));
+    const link = q(host, "a");
+    const mark = q(host, ".cp-mark").getBoundingClientRect();
+    const box = link.getBoundingClientRect();
+    expect([box.width, box.height]).toEqual([min, min]);
+    expect(mark.left).toBeCloseTo(box.left, 0);
+  },
+);
 
 it("keeps the letter's fill when the mark holds a letter", () => {
   const mark = q(build(header('<span class="cp-mark" aria-hidden="true">R</span>')), ".cp-mark");

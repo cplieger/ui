@@ -14,6 +14,7 @@
 /* As a link home, the wordmark is a control and takes the hit area. */
 a.cp-wordmark {
   min-block-size: var(--cp-hit-min);
+  min-inline-size: var(--cp-hit-min);
 }
 
 .cp-mark {

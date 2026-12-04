@@ -114,28 +114,32 @@
         </div>
         <footer>The bar is a native progress with its step in words beside it, such as "3 of 8", so the page sets its value and its words and nothing else. With the last step it turns green and its check pops in.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>An unknown amount</h2>
         <div class="stage">
-          <span class="variant"><span class="loader load-twirl" role="progressbar" aria-label="Loading"><span></span></span>Alone</span>
-          <span class="variant"><span class="inline-load"><span class="loader load-twirl" role="progressbar" aria-label="Loading"><span></span></span>Checking 412 entries…</span>Beside words</span>
+          <span class="variant"><span class="cp-loader" role="progressbar" aria-label="Loading"><span></span></span>Steady</span>
+          <span class="variant"><span class="cp-loader" role="progressbar" aria-label="Loading" data-random><span></span></span>Alone</span>
+          <span class="variant"><span class="cp-inline-load"><span class="cp-loader" aria-hidden="true" data-random><span></span></span>Checking 412 entries…</span>Beside words</span>
+          <button class="cp-button" data-size="sm" type="button" data-replay>Play again</button>
         </div>
+        <footer>Steady turns a quarter at a time through the harmony colours, twice round, then rests. With <code>enhanceLoader()</code> each move is picked at random, the last ending within 5 seconds. Every loader stops moving within 5 seconds, and the words beside it keep saying what is loading. Every change is a turn, a move or a fade, which the compositor draws without repainting the page. Play again puts the loaders back.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>A whole screen loading</h2>
         <div class="screens">
           <div class="variant">
           <div class="screen" tabindex="-1">
-            <div class="boot">
-              <span class="boot-shape boot-trio boot-random" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span>
+            <div class="cp-gate">
+              <span class="cp-loader" data-variant="trio" role="progressbar" aria-label="Loading" data-random><span></span><span></span><span></span></span>
               <strong>Release tracker</strong>
-              <span class="boot-status">Connecting to Sonarr…</span>
+              <p role="status">Connecting to Sonarr…</p>
             </div>
           </div>
           <button class="cp-button" data-size="sm" type="button" data-full>View full screen</button>
+          <button class="cp-button" data-size="sm" type="button" data-replay>Play again</button>
           </div>
         </div>
-        <footer>Three twirls, each picking its next move at random: a quarter turn either way, a half turn, a full spin as a circle, a hop that rounds in the air and squashes as it lands, or a round swell, with the odd change of colour round the hue wheel. The status line fades in after 1.5 seconds, so a quick load shows only the shapes. Until the script loads, the three run a plain wave. View full screen, then Escape or a click, to close.</footer>
+        <footer>Three twirls, each picking its next move at random: a quarter turn either way, a half turn, a full spin as a circle, a hop that rounds in the air and squashes as it lands, or a round swell, with the odd change of colour round the hue wheel. The status line fades in after 1.5 seconds, so a quick load shows only the shapes. Until the script loads, the three run a plain wave, three times. The shapes rest within 5 seconds while the status line keeps saying what runs. View full screen, then Escape or a click, to close; it plays the loader again, as Play again does.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Loading content</h2>
@@ -152,14 +156,14 @@
   <section class="g-section" id="empty">
     <h2>Empty and error</h2>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>Empty</h2>
-        <div class="cp-empty"><span class="float" aria-hidden="true"><span class="cp-icon" data-cp-icon="package-open"></span></span><strong>No series yet</strong><span>Connect Sonarr to fill the library.</span><button class="cp-button" data-variant="primary" type="button">Connect Sonarr</button></div>
+        <div class="cp-empty"><span class="cp-float" aria-hidden="true"><span class="cp-icon" data-cp-icon="package-open"></span></span><strong>No series yet</strong><span>Connect Sonarr to fill the library.</span><button class="cp-button" data-variant="primary" type="button">Connect Sonarr</button></div>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>No results</h2>
-        <div class="cp-empty"><span class="float" aria-hidden="true"><span class="cp-icon" data-cp-icon="telescope"></span></span><strong>Nothing matches "frieren 4k"</strong><span>Try fewer words, or clear the filters.</span><button class="cp-button" type="button">Clear filters</button></div>
-        <footer>An empty list and a search that finds nothing float their drawing over a shadow that shrinks as it rises.</footer>
+        <div class="cp-empty"><span class="cp-float" aria-hidden="true"><span class="cp-icon" data-cp-icon="telescope"></span></span><strong>Nothing matches "frieren 4k"</strong><span>Try fewer words, or clear the filters.</span><button class="cp-button" type="button">Clear filters</button></div>
+        <footer>An empty list and a search that finds nothing float their drawing over a shadow that shrinks as it rises, once, then rest.</footer>
       </div>
       <div class="card">
         <h2>Failed to load</h2>
@@ -182,7 +186,7 @@
         <div class="cp-panel cp-stack g-gap-top" id="stale-region">
           <dl class="cp-facts"><dt>Series</dt><dd>351</dd><dt>On the best</dt><dd>268</dd><dt>Checked</dt><dd><time data-ago="420"></time></dd></dl>
         </div>
-        <footer>The old content stays while it refreshes: the button pressed turns busy, and a line runs along the top edge of the panel it refreshes, which is marked busy. A failed refresh puts a warning at the top of that panel, since what it shows is still true as of its time: it says how old the content is and what to do, with Retry. A first load that fails has nothing to show, so its error is danger and takes the panel's place. Where the content has no panel of its own, the line runs along the edge it does have, such as a table's header.</footer>
+        <footer>The old content stays while it refreshes: the button pressed turns busy, and a line runs along the top edge of the panel it refreshes, which is marked busy. The line runs four times and the button's icon five turns, then both rest within 5 seconds while the panel and the button stay busy. A failed refresh puts a warning at the top of that panel, since what it shows is still true as of its time: it says how old the content is and what to do, with Retry. A first load that fails has nothing to show, so its error is danger and takes the panel's place. Where the content has no panel of its own, the line runs along the edge it does have, such as a table's header.</footer>
       </div>
     </div>
   </section>
