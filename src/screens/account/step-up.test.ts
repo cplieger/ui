@@ -1480,3 +1480,129 @@ describe("stepUp: a dialog close and the write's own answer", () => {
     expect(ran).toBe(0);
   });
 });
+
+describe("stepUp: no work outlives its dialog", () => {
+  /** An access module whose helper resumes after `barrier` once the
+   *  proxied `name` read answers, the way a slower helper would. */
+  const paused = (fake: Fake, name: "me" | "stepUpPasskeyBegin") => {
+    const base = fake.access();
+    const barrier = Promise.withResolvers<undefined>();
+    const reached = Promise.withResolvers<undefined>();
+    const withStepUp: typeof base.withStepUp = (c, act, o) =>
+      base.withStepUp(
+        new Proxy(c, {
+          get(target, prop) {
+            const value: unknown = Reflect.get(target, prop);
+            if (prop !== name || typeof value !== "function") {
+              return value;
+            }
+            return async (...args: unknown[]) => {
+              const got: unknown = await (value as (...a: unknown[]) => unknown).apply(
+                target,
+                args,
+              );
+              reached.resolve(undefined);
+              await barrier.promise;
+              return got;
+            };
+          },
+        }),
+        act,
+        o,
+      );
+    return { access: { ...base, withStepUp }, barrier, reached };
+  };
+  const drain = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it("checks no passkey support once it ends between the methods' answer and the helper's next step", async () => {
+    const fake = new Fake();
+    const { access, barrier, reached } = paused(fake, "me");
+    const { answer } = start(fake, [recent], { access });
+    await reached.promise;
+    life.abort();
+    barrier.resolve(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await drain();
+    expect(fake.named("passkeySupport")).toHaveLength(0);
+  });
+
+  it("opens no browser prompt once it ends between the passkey's start and the helper's next step", async () => {
+    const fake = new Fake();
+    const { access, barrier, reached } = paused(fake, "stepUpPasskeyBegin");
+    const { answer } = start(fake, [recent], { access });
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await reached.promise;
+    life.abort();
+    barrier.resolve(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await drain();
+    expect(fake.named("passkeyAssertion")).toHaveLength(0);
+  });
+
+  it("checks nothing and sends no sign-in once the dialog closes in the task its press came", async () => {
+    const again = refuse(403, "auth_recent_auth_required", "sign_in_again");
+    const flagged = {
+      ...everyMethod,
+      secure: false,
+      https_required: ["passkeys", "oidc"],
+      https_origin: "https://tracker.example",
+      temporary_password_https_only: true,
+    } as const;
+    const { fake, answer } = start(new Fake(), [again], { state: flagged });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "abcd 2345 efgh 6789");
+    d.querySelector("form")?.requestSubmit();
+    d.close();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await drain();
+    expect(fake.named("looksLikeTemporaryPassword")).toHaveLength(0);
+    expect(fake.named("loginPassword")).toHaveLength(0);
+  });
+
+  it("shows no error and moves no focus on an empty submit while Cancel's exit plays", async () => {
+    vi.unstubAllGlobals();
+    const { answer } = start();
+    const d = await dialogOf();
+    const password = field(d, "password");
+    const cancel = button(d, "Cancel");
+    cancel.focus();
+    cancel.click();
+    const at = document.activeElement;
+    d.querySelector("form")?.requestSubmit();
+    expect(password.hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).toBe(at);
+    expect(await answer).toEqual({ kind: "cancelled" });
+  });
+
+  it("says nothing of trying again once the dialog closed during a rate limit's wait", async () => {
+    const fake = new Fake().answer(
+      "stepUpPassword",
+      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "1" }),
+    );
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("Too many attempts. Try again in 0:01.");
+    });
+    d.close();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(document.body.textContent).not.toContain("You can try again.");
+  });
+
+  it("leaves focus where the host moved it as the dialog closes", async () => {
+    const { answer } = start();
+    const d = await dialogOf();
+    const elsewhere = document.createElement("button");
+    elsewhere.textContent = "Elsewhere";
+    document.body.append(elsewhere);
+    d.close();
+    elsewhere.focus();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await gone();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+});

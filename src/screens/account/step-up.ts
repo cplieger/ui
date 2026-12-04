@@ -88,11 +88,13 @@ export type Guard = <R>(work: () => Promise<R>) => () => Promise<R>;
 type Method = "password" | "totp" | "passkey" | "oidc";
 type Offer = readonly Method[];
 
+const ENDED = { ok: false, status: 0, error: "step-up ended" } as const;
+
 /** `client` with its step-up writes run through `run` and `send`'s gate,
  *  for `withStepUp`, which calls them on the client it is given. A call
  *  `blocked` answers true for, when its turn comes, rejects unsent; so does
- *  a read's answer, such as a passkey start that would open the browser
- *  prompt. */
+ *  a read's answer, and an answer read after that reads as ended, so a
+ *  helper resuming late opens no browser prompt. */
 function throughRun<C extends object>(
   client: C,
   run: Runner,
@@ -112,7 +114,9 @@ function throughRun<C extends object>(
         return (...args: unknown[]) =>
           blocked()
             ? stop()
-            : Promise.resolve(call.apply(target, args)).then((v) => (blocked() ? stop() : v));
+            : Promise.resolve(call.apply(target, args)).then((v) =>
+                blocked() ? stop() : typeof v === "object" && v !== null ? live(v, blocked) : v,
+              );
       }
       const name = route === "step-up-code" ? "auth.step_up_code" : "auth.step_up";
       return (...args: unknown[]) =>
@@ -126,6 +130,13 @@ function throughRun<C extends object>(
           ),
         );
     },
+  });
+}
+
+/** `answer`, reading as `ENDED` once `blocked` answers true. */
+function live(answer: object, blocked: () => boolean): object {
+  return new Proxy(answer, {
+    get: (target, prop): unknown => Reflect.get(blocked() ? ENDED : target, prop),
   });
 }
 
@@ -298,13 +309,13 @@ export async function stepUpOn<T, C extends StepUpClient>(
   // A later round replays the first refusal, so withStepUp reads `me()` and
   // asks again without sending the action a second time.
   const act = async (): Promise<Result<T>> => {
+    if (blocked()) {
+      return refusal ?? ENDED;
+    }
     if (replay !== undefined) {
       const answer = replay;
       replay = undefined;
       return answer;
-    }
-    if (blocked()) {
-      return refusal ?? { ok: false, status: 0, error: "step-up ended" };
     }
     acting = true;
     write = "none";
@@ -322,14 +333,21 @@ export async function stepUpOn<T, C extends StepUpClient>(
     if (latch.signal.aborted) {
       ending.resolve(answer.ok ? { kind: "done", result: answer } : { kind: "cancelled" });
     }
-    if (!answer.ok && codeOf(answer) === "auth_recent_auth_required") {
+    if (!answer.ok && !latch.signal.aborted && codeOf(answer) === "auth_recent_auth_required") {
       refusal = answer;
     }
     return answer;
   };
 
   const offerOf = async (m: MethodsView): Promise<Offer> => {
-    webauthn ??= (await access.passkeySupport()).webauthn;
+    if (blocked()) {
+      return [];
+    }
+    const support = webauthn ?? (await access.passkeySupport()).webauthn;
+    if (blocked()) {
+      return [];
+    }
+    webauthn = support;
     const offer: Method[] = [];
     if (
       m.password &&
@@ -375,7 +393,8 @@ export async function stepUpOn<T, C extends StepUpClient>(
   };
 
   const press = async (d: Dialog): Promise<StepUpChoice> => {
-    last = await d.next();
+    const got = await d.next();
+    last = blocked() ? "cancel" : got;
     return last;
   };
 
@@ -609,8 +628,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
     try {
       return await access.withStepUp(through, act, {
         prompt,
-        password: () => Promise.resolve(ui?.password() ?? null),
-        code: () => Promise.resolve(ui === undefined ? null : (sixDigits(ui.code()) ?? null)),
+        password: () => Promise.resolve(blocked() ? null : (ui?.password() ?? null)),
+        code: () =>
+          Promise.resolve(blocked() || ui === undefined ? null : (sixDigits(ui.code()) ?? null)),
         signInAgain,
         ...(options.redirect === undefined ? {} : { redirect: options.redirect }),
         navigate: (url) => {
@@ -633,7 +653,14 @@ export async function stepUpOn<T, C extends StepUpClient>(
     readonly notices: Slot;
     readonly footer: HTMLElement;
     readonly cancel: HTMLButtonElement;
+    readonly own: AbortController;
+    readonly until: { readonly signal: AbortSignal };
   } {
+    // Ends at the dialog's close, so no handler, timer or confirm outlives it.
+    const own = new AbortController();
+    const until = {
+      signal: signal === undefined ? own.signal : AbortSignal.any([signal, own.signal]),
+    };
     const dialog = el("dialog", "cp-dialog");
     const form = accountForm();
     const head = el("header");
@@ -655,7 +682,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     footer.append(cancel);
     form.append(head, body, footer);
     dialog.append(form);
-    return { dialog, form, stack, notices, footer, cancel };
+    return { dialog, form, stack, notices, footer, cancel, own, until };
   }
 
   /** The shared behaviour of both dialogs: presses, busy, close. */
@@ -665,6 +692,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
     let endPress: ((ok: boolean) => void) | undefined;
     let hold: Hold | undefined;
     let closing = false;
+    /** What had focus as the dialog opened: the browser's close gives it
+     *  focus back. */
+    let before: Element | null = null;
     const busy = (): boolean => endPress !== undefined;
     const dismissed = (): boolean =>
       !closing && (!f.dialog.open || f.dialog.hasAttribute("data-cp-leaving"));
@@ -697,20 +727,32 @@ export async function stepUpOn<T, C extends StepUpClient>(
       );
       return true;
     };
-    f.cancel.addEventListener("click", () => {
-      if (!busy()) {
-        closeDialog(f.dialog, "cancel");
-      }
-    });
-    holdDialog(f.dialog, busy, life);
+    f.cancel.addEventListener(
+      "click",
+      () => {
+        if (!busy()) {
+          closeDialog(f.dialog, "cancel");
+        }
+      },
+      f.until,
+    );
+    holdDialog(f.dialog, busy, f.until);
     // An abort listener added to an aborted signal never runs: answer as
     // the abort would, with no dialog left open for good.
     if (signal?.aborted === true) {
       deliver("cancel");
     } else {
       f.dialog.addEventListener("close", () => {
+        // The opener takes focus only from the dialog: from what is left
+        // once it closes, or from where the browser's own close put it.
+        const at = document.activeElement;
+        const owned = at === null || at === document.body || at === before || f.dialog.contains(at);
         f.dialog.remove();
-        if (opener?.isConnected === true) {
+        f.own.abort();
+        const end = endPress;
+        endPress = undefined;
+        end?.(false);
+        if (owned && opener?.isConnected === true) {
           opener.focus();
         }
         if (!closing) {
@@ -741,6 +783,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
         { once: true },
       );
       document.body.append(f.dialog);
+      before = document.activeElement;
       f.dialog.showModal();
     }
     return {
@@ -770,7 +813,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
           f.notices,
           holdable(),
           { text: w.auth_rate_limited, again: w["stepUp.again"] },
-          signal,
+          f.until.signal,
         );
       },
       close(): void {
@@ -789,23 +832,27 @@ export async function stepUpOn<T, C extends StepUpClient>(
       { label: w["stepUp.password"], name: "password", autocomplete: "current-password" },
       w["password.show"],
     );
-    enhanceReveal(password.reveal, password.input, life);
+    enhanceReveal(password.reveal, password.input, f.until);
     const code = codeField({ label: w["stepUp.code"], help: w["stepUp.codeHelp"] });
     const methods = el("div", "cp-stack");
     methods.dataset["part"] = "methods";
     const rule = el("hr");
     const submit = actionButton(w["stepUp.confirm"], { primary: true, type: "submit" });
-    const confirmSubmit = enhanceConfirm(submit, { busy: w["stepUp.busy"], done: false, ...life });
+    const confirmSubmit = enhanceConfirm(submit, {
+      busy: w["stepUp.busy"],
+      done: false,
+      ...f.until,
+    });
     const toCode = actionButton(w["stepUp.useCode"]);
     const toPassword = actionButton(w["stepUp.usePassword"]);
     const passkey = actionButton(w["stepUp.usePasskey"], { icon: "key-round" });
     const confirmPasskey = enhanceConfirm(passkey, {
       busy: w["stepUp.passkeyBusy"],
       done: false,
-      ...life,
+      ...f.until,
     });
     const sso = actionButton(w["stepUp.useProvider"](provider), { icon: "log-in" });
-    const confirmSso = enhanceConfirm(sso, { busy: w["stepUp.busy"], done: false, ...life });
+    const confirmSso = enhanceConfirm(sso, { busy: w["stepUp.busy"], done: false, ...f.until });
     f.stack.append(password.root, code.root, rule, methods);
     f.footer.append(submit);
     const c = control(f, () => [submit, passkey, sso]);
@@ -854,49 +901,76 @@ export async function stepUpOn<T, C extends StepUpClient>(
       f.notices.clear();
       draw(true);
     };
-    toCode.addEventListener("click", () => {
-      swap("totp");
-    });
-    toPassword.addEventListener("click", () => {
-      swap("password");
-    });
-    passkey.addEventListener("click", () => {
-      c.press(confirmPasskey, "passkey");
-    });
-    sso.addEventListener("click", () => {
-      c.press(confirmSso, "oidc");
-    });
+    toCode.addEventListener(
+      "click",
+      () => {
+        swap("totp");
+      },
+      f.until,
+    );
+    toPassword.addEventListener(
+      "click",
+      () => {
+        swap("password");
+      },
+      f.until,
+    );
+    passkey.addEventListener(
+      "click",
+      () => {
+        c.press(confirmPasskey, "passkey");
+      },
+      f.until,
+    );
+    sso.addEventListener(
+      "click",
+      () => {
+        c.press(confirmSso, "oidc");
+      },
+      f.until,
+    );
     for (const input of [password.input, code.input]) {
-      input.addEventListener("input", () => {
-        clearError(input);
-      });
+      input.addEventListener(
+        "input",
+        () => {
+          clearError(input);
+        },
+        f.until,
+      );
     }
     // What a press checked is what it sends: a host may reset the form in
     // the submit's own task, before the write reads it.
     let taken = { password: "", code: "" };
-    f.form.addEventListener("submit", () => {
-      if (mode === "password") {
-        const value = password.input.value;
-        if (value === "") {
-          showError(password.input, w["stepUp.passwordEmpty"]);
-          password.input.focus();
+    f.form.addEventListener(
+      "submit",
+      () => {
+        if (c.dismissed()) {
           return;
         }
-        if (c.press(confirmSubmit, "password")) {
-          taken = { ...taken, password: value };
+        if (mode === "password") {
+          const value = password.input.value;
+          if (value === "") {
+            showError(password.input, w["stepUp.passwordEmpty"]);
+            password.input.focus();
+            return;
+          }
+          if (c.press(confirmSubmit, "password")) {
+            taken = { ...taken, password: value };
+          }
+        } else if (mode === "totp") {
+          const value = code.input.value;
+          if (sixDigits(value) === undefined) {
+            showError(code.input, w["stepUp.codeFormat"]);
+            code.input.focus();
+            return;
+          }
+          if (c.press(confirmSubmit, "totp")) {
+            taken = { ...taken, code: value };
+          }
         }
-      } else if (mode === "totp") {
-        const value = code.input.value;
-        if (sixDigits(value) === undefined) {
-          showError(code.input, w["stepUp.codeFormat"]);
-          code.input.focus();
-          return;
-        }
-        if (c.press(confirmSubmit, "totp")) {
-          taken = { ...taken, code: value };
-        }
-      }
-    });
+      },
+      f.until,
+    );
     draw(true);
 
     return {
@@ -937,28 +1011,43 @@ export async function stepUpOn<T, C extends StepUpClient>(
       { label: w["signIn.password"], name: "password", autocomplete: "current-password" },
       w["password.show"],
     );
-    enhanceReveal(password.reveal, password.input, life);
+    enhanceReveal(password.reveal, password.input, f.until);
     const submit = actionButton(w["stepUp.signIn"], { primary: true, type: "submit" });
-    const confirm = enhanceConfirm(submit, { busy: w["stepUp.signInBusy"], done: false, ...life });
+    const confirm = enhanceConfirm(submit, {
+      busy: w["stepUp.signInBusy"],
+      done: false,
+      ...f.until,
+    });
     f.stack.append(name.root, password.root);
     f.footer.append(submit);
     const c = control(f, () => [submit]);
-    password.input.addEventListener("input", () => {
-      clearError(password.input);
-    });
+    password.input.addEventListener(
+      "input",
+      () => {
+        clearError(password.input);
+      },
+      f.until,
+    );
     // What a press checked is what it sends, as in the step-up dialog.
     let taken = "";
-    f.form.addEventListener("submit", () => {
-      const value = password.input.value;
-      if (value === "") {
-        showError(password.input, w["signIn.passwordEmpty"]);
-        password.input.focus();
-        return;
-      }
-      if (c.press(confirm, "password")) {
-        taken = value;
-      }
-    });
+    f.form.addEventListener(
+      "submit",
+      () => {
+        if (c.dismissed()) {
+          return;
+        }
+        const value = password.input.value;
+        if (value === "") {
+          showError(password.input, w["signIn.passwordEmpty"]);
+          password.input.focus();
+          return;
+        }
+        if (c.press(confirm, "password")) {
+          taken = value;
+        }
+      },
+      f.until,
+    );
     password.input.focus();
     return {
       ...c,
