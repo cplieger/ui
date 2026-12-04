@@ -79,7 +79,7 @@ Level A. Adopted. Met by ui and the app. [Understanding 1.1.1](https://www.w3.or
 An icon is decorative (`aria-hidden`) and the control holding it carries the name. Every icon-only control, link and tab has an accessible name and a tooltip with the same words. A chart has a text alternative and a table view. An avatar beside the name it stands for is `aria-hidden`, and one alone is an image named by the person. An image's `alt` is the app's.
 
 - axe: `image-alt`, `svg-img-alt`, `role-img-alt`, `input-image-alt`, `object-alt`, `aria-meter-name`, `aria-progressbar-name`, `image-redundant-alt`, `button-name`, `link-name`.
-- The axe test's own check for initials read beside their name.
+- The gallery test's check (`gallery/gallery.node.test.ts`) that a list row's avatar beside its name is hidden from the name.
 - Manual: tree names per gallery card.
 
 ### 1.2.1 Audio-only and video-only (prerecorded)
@@ -163,7 +163,7 @@ Level A. Adopted, partly met, owed by `data/table`, `data/list-row`, `layout/sta
 Native structure first: headings, lists, `table` with `th`, `scope` and `caption`, `fieldset` and `legend`, `label`, landmarks from `header`, `nav`, `main`, `aside`. A custom widget takes its APG pattern's ARIA 1.2 roles and states. A sortable table header is named by the order its button's press applies, not by its column, and Safari reads a list, stack or feed whose items draw no marker as a group, as [Where ui falls short](#where-ui-falls-short) records.
 
 - axe: `list`, `listitem`, `definition-list`, `dlitem`, `th-has-data-cells`, `td-headers-attr`, `table-fake-caption`, `td-has-header`, `scope-attr-valid`, `empty-table-header`, `table-duplicate-name`, `heading-order`, `empty-heading`, `p-as-heading`, `page-has-heading-one`, `aria-required-children`, `aria-required-parent`, `aria-hidden-body`, `region`, `landmark-*`.
-- The axe test's own check for a list WebKit reads as a group.
+- The gallery test's check (`gallery/gallery.node.test.ts`) that each reorder list says `role="list"`, which WebKit needs to read a list that draws no marker as a list.
 - Manual: the accessibility tree of each gallery card.
 
 ### 1.3.2 Meaningful sequence
@@ -596,7 +596,7 @@ On the coarse tier targets are 44px at least, except an icon segment, which stay
 
 Level AAA. Adopted. Met by ui. [Understanding 2.5.6](https://www.w3.org/WAI/WCAG22/Understanding/concurrent-input-mechanisms.html)
 
-The tier follows each real input and never locks one out. `touch-action: manipulation` only removes the double-tap zoom. A tip toggle is a button: a tap, a mouse press, Enter or Space shows its tip, which stays as the finger lifts and through a tap on the tip, and a second press or a press elsewhere hides it.
+The tier follows each real input and never locks one out. `touch-action: manipulation` only removes the double-tap zoom. An info glyph, a compact step track and a share legend's plain chip are buttons: a tap, a mouse press, Enter or Space shows its tip, which stays as the finger lifts and through a tap on the tip, and a second press or a press elsewhere hides it. A list row's cut line is a `span` that takes focus, so a tap or a mouse press toggles its tip and focus shows it, but Enter and Space do nothing, as [Where ui falls short](#where-ui-falls-short) records.
 
 - Unit: src/core/pointer tests, the tooltip tests of a tip toggle's tap, press and keys.
 - Manual: the foundation cards, the anchored overlay cards (a toggletip tapped in a touch context).
