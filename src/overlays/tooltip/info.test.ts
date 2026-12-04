@@ -56,23 +56,6 @@ function chrome(el: Element): string[] {
 
 const BARE = ["rgba(0, 0, 0, 0)", "none", "none", "none", "none", "none", "none"];
 
-/** A finger's whole tap at `el`'s centre: a tip toggles as it lifts. */
-const touch = (el: Element): void => {
-  const b = el.getBoundingClientRect();
-  const at = { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 };
-  for (const type of ["pointerdown", "pointerup"]) {
-    el.dispatchEvent(
-      new PointerEvent(type, {
-        bubbles: true,
-        composed: true,
-        pointerType: "touch",
-        isPrimary: true,
-        ...at,
-      }),
-    );
-  }
-};
-
 describe("info glyph", () => {
   for (const [label, markup] of [
     ["a line of body text", `<p>Seeders${GLYPH}</p>`],
@@ -93,7 +76,7 @@ describe("info glyph", () => {
     });
   }
 
-  it("is the bare glyph in the secondary ink, its tip on focus and a tap, with no box in any state", async () => {
+  it("is the bare glyph in the secondary ink, its tip on focus, with no box in any state", async () => {
     installTooltips({ signal: life.signal });
     const el = build(`<p>Seeders${GLYPH}</p>`);
     const glyph = q(el, ".cp-info");
@@ -111,11 +94,6 @@ describe("info glyph", () => {
     expect(tip.textContent).toBe(WORDS);
     expect(glyph.getAttribute("aria-describedby")).toBe(tip.id);
     glyph.blur();
-    expect(tip.matches(":popover-open")).toBe(false);
-    touch(glyph);
-    expect(tip.matches(":popover-open")).toBe(true);
-    expect(chrome(glyph)).toEqual(BARE);
-    touch(glyph);
     expect(tip.matches(":popover-open")).toBe(false);
   });
 

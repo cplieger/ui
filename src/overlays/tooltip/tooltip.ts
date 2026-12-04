@@ -28,6 +28,11 @@ function described(el: HTMLElement): HTMLElement {
   return el instanceof HTMLLabelElement ? (el.control ?? el) : el;
 }
 
+/** Whether a tap on `el` toggles its tip, read as the tap lands. */
+function toggles(el: HTMLElement | null): el is HTMLElement {
+  return el?.matches('[data-cp-tip-toggle], [aria-disabled="true"]') === true;
+}
+
 function target(e: Event): HTMLElement | null {
   const t = e.composedPath()[0];
   return t instanceof Element ? t.closest<HTMLElement>(TIP) : null;
@@ -39,11 +44,6 @@ function stretchOf(e: Event): Element | null {
   const t = e.composedPath()[0];
   return t instanceof Element ? t.closest(STRETCH) : null;
 }
-
-// How far a finger may move against its control between press and lift
-// and still tap, in CSS px: Chromium's max_touch_move_in_pixels_for_click
-// (15 DIPs, ui/events/gesture_detection/gesture_configuration.h).
-const TAP_SLOP = 15;
 
 /** The tipped element a mouse in `stretch` points at: a part of its row
  *  under the action's box, found by place, else the action's own tip. */
@@ -395,6 +395,7 @@ function listen(signal: AbortSignal, delay: number): void {
         focused instanceof Element &&
         focused.matches(":focus-visible, [data-cp-focus-ring]")
       ) {
+        spoil();
         show(el, "keys");
       }
     },
@@ -416,6 +417,7 @@ function listen(signal: AbortSignal, delay: number): void {
     "keydown",
     (e) => {
       gone();
+      spoil();
       // Escape also cancels a tip still waiting on the mouse's rest.
       if (e.key === "Escape") {
         hide();
@@ -423,56 +425,56 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     on,
   );
-  // A finger's or pen's tap acts as it lifts on the control it pressed, as
-  // a click does. A press a scroll takes (pointercancel), one another
-  // element captures, one that moves against the control before its lift
-  // (the finger or the control) and a second finger leave the tip as it
-  // was. The control's place is read in the press's own dispatch, after
-  // window listeners such as the pointer tier's, so a layout the press
-  // itself switches is the one the lift is judged against.
+  // A finger's or pen's tap toggles at the click the engine makes for it,
+  // so the engine's own tap rules (slop, long press, capture) decide what
+  // a tap is. Chromium sends that click from a later task than the lift,
+  // after a frame under load, so the press waits for it until the next
+  // press or its pointercancel. WebKit's touch click says "mouse", id 1.
+  // Another contact during it, a button other than the tip (a pen's barrel
+  // or eraser), a long press's contextmenu, a key or a keyboard focus move
+  // spoils it. `from` is where it began: the tip, the toggle, or null for
+  // anywhere else; a click on another toggle, as one a row landing under
+  // the finger brought, is not this press's.
   let press: {
     readonly id: number;
-    readonly from: EventTarget | undefined;
-    readonly el: HTMLElement | null;
-    readonly x: number;
-    readonly y: number;
+    readonly type: string;
+    readonly from: "tip" | HTMLElement | null;
+    ok: boolean;
   } | null = null;
-  /** The press point's offset from `el`'s box. */
-  const offset = (el: HTMLElement, x: number, y: number): { x: number; y: number } => {
-    const box = el.getBoundingClientRect();
-    return { x: x - box.left, y: y - box.top };
-  };
-  /** Whether the lift `e` is where the press `from` was on `el`. */
-  const stays = (el: HTMLElement, from: { x: number; y: number }, e: PointerEvent): boolean => {
-    const now = offset(el, e.clientX, e.clientY);
-    return Math.hypot(now.x - from.x, now.y - from.y) <= TAP_SLOP;
+  const contacts = new Set<number>();
+  const spoil = (): void => {
+    if (press !== null) {
+      press.ok = false;
+    }
   };
   document.addEventListener(
     "pointerdown",
     (e) => {
       gone();
-      press = null;
       const t = at(e);
-      if (t instanceof Node && tip.contains(t)) {
-        return;
-      }
       if (e.pointerType === "mouse") {
-        if (opened !== "keys" || shownFor === null) {
+        press = null;
+        contacts.clear();
+        if ((opened !== "keys" || shownFor === null) && !(t instanceof Node && tip.contains(t))) {
           hide();
         }
         return;
       }
-      if (e.isPrimary) {
+      if (e.pointerType === "") {
+        return;
+      }
+      if (contacts.size > 0) {
+        spoil();
+      } else {
         const el = target(e);
-        const toggle =
-          el?.matches('[data-cp-tip-toggle], [aria-disabled="true"]') === true ? el : null;
         press = {
           id: e.pointerId,
-          from: t,
-          el: toggle,
-          ...(toggle === null ? { x: 0, y: 0 } : offset(toggle, e.clientX, e.clientY)),
+          type: e.pointerType,
+          from: t instanceof Node && tip.contains(t) ? "tip" : toggles(el) ? el : null,
+          ok: e.button === 0,
         };
       }
+      contacts.add(e.pointerId);
     },
     on,
   );
@@ -480,19 +482,15 @@ function listen(signal: AbortSignal, delay: number): void {
     "pointerup",
     (e) => {
       gone();
+      contacts.delete(e.pointerId);
       const p = press;
       if (p?.id !== e.pointerId) {
         return;
       }
-      press = null;
-      if (p.el === null) {
+      // A press that begins off the tip and every toggle hides the tip at
+      // its lift: WebKit clicks no plain element for a tap.
+      if (p.ok && p.from === null) {
         hide();
-      } else if (stays(p.el, p, e)) {
-        if (p.el === shownFor) {
-          hide();
-        } else {
-          show(p.el, "tap");
-        }
       }
     },
     on,
@@ -500,19 +498,34 @@ function listen(signal: AbortSignal, delay: number): void {
   document.addEventListener(
     "pointercancel",
     (e) => {
+      contacts.delete(e.pointerId);
       if (press?.id === e.pointerId) {
         press = null;
       }
     },
     on,
   );
-  // A finger's press holds an implicit capture on the element it landed
-  // on, so a capture by any other element is another part taking it.
+  document.addEventListener("contextmenu", spoil, on);
   document.addEventListener(
-    "gotpointercapture",
+    "click",
     (e) => {
-      if (press?.id === e.pointerId && at(e) !== press.from) {
-        press = null;
+      gone();
+      const p = press;
+      if (p === null || !e.isTrusted) {
+        return;
+      }
+      if (e.pointerType !== "mouse" && (e.pointerType !== p.type || e.pointerId !== p.id)) {
+        return;
+      }
+      press = null;
+      const el = target(e);
+      if (!p.ok || p.from !== el || contacts.size > 0 || !toggles(el)) {
+        return;
+      }
+      if (el === shownFor) {
+        hide();
+      } else {
+        show(el, "tap");
       }
     },
     on,

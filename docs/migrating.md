@@ -16,6 +16,18 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** On a touchscreen laptop, move the mouse, then tap a row's link: the link opens, and the controls grow to their finger size as the finger lifts.
 - **Page templates.** None changed.
 
+## A tip toggles at the browser's click for a tap
+
+### `installTooltips` toggles a tip at a tap's `click`
+
+- **Before and now.** A finger's or a pen's tap on a `data-cp-tip-toggle` element or an `aria-disabled="true"` control toggled its tip as the finger lifted within 15px of where it pressed. Now it toggles at the `click` the browser makes for that press, on the toggle the press began on.
+- **Why.** The hand-made lift took presses the browser does not count as a tap: a lift over the next control, a long press that opened a menu, a pen's barrel button, a press joined by a pen, and one during which Escape or the Tab key moved on.
+- **Search for.** Tests that dispatch a touch or pen `pointerdown` and `pointerup` and expect a tip to show, in TypeScript and JavaScript. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** A dispatched `pointerup` with no browser `click` now toggles nothing: drive the test with a real touchscreen tap (Playwright's `page.touchscreen.tap` in a context with `hasTouch`).
+- **Apps affected.** Every app that calls `installTooltips` and tests a tap.
+- **Check.** On a phone, tap an info glyph: its tip shows; tap it again: the tip hides. Press and hold it until the menu opens, then lift: no tip shows.
+- **Page templates.** None changed.
+
 ## The account screens on @cplieger/access 1.0.0-dev.20
 
 The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.20".
