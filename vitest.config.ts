@@ -8,6 +8,8 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
 
+import { fl6Server } from "./src/testing/test-helpers/fl6-server.js";
+
 /** Moves the mouse to `at`, in the test frame's coordinates. A command of
  *  its own, because vitest ticks a test's fake clock 50ms every 50ms while
  *  a `userEvent` pointer action runs (advanceFakeTimersWhilePending,
@@ -141,6 +143,9 @@ export default defineConfig({
   test: {
     projects: [
       {
+        plugins: [fl6Server()],
+        // openTabs registers its service worker on the whole origin.
+        server: { headers: { "Service-Worker-Allowed": "/" } },
         test: {
           ...strict,
           name: "elements",
