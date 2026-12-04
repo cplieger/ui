@@ -672,27 +672,47 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
     notes.set(p.anchor, { note: el, controls: p.controls });
   };
 
-  let pending: Promise<boolean> | null = null;
+  // One question is shown at a time and every caller shares it, so each
+  // caller's signal, a joiner's too, can take it down.
+  let pending: { readonly answer: Promise<boolean>; readonly shown: AbortController } | null = null;
+  const follow = (shown: AbortController, signal: AbortSignal | undefined): void => {
+    if (signal?.aborted === true) {
+      shown.abort();
+    } else {
+      signal?.addEventListener(
+        "abort",
+        () => {
+          shown.abort();
+        },
+        { once: true, signal: shown.signal },
+      );
+    }
+  };
   const question = (signal?: AbortSignal): Promise<boolean> => {
     if (pending !== null) {
-      return pending;
+      follow(pending.shown, signal);
+      return pending.answer;
     }
     const n = changesIn(form).length;
     const answer = typeof words.discard === "function" ? words.discard(n) : words.discard;
+    const shown = new AbortController();
     const opts = {
       tone: "danger",
       confirmLabel: answer,
       cancelLabel: words.keep,
-      ...(signal === undefined ? {} : { signal }),
+      signal: shown.signal,
     } as const;
-    pending = (
+    follow(shown, signal);
+    const asked = (
       words.detail === undefined
         ? ask(words.question, opts)
         : ask(words.detail, { ...opts, title: words.question })
     ).finally(() => {
       pending = null;
+      shown.abort();
     });
-    return pending;
+    pending = { answer: asked, shown };
+    return asked;
   };
 
   const discard = (): void => {
