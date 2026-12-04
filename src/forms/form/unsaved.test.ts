@@ -966,6 +966,27 @@ describe("guardChanges: in a dialog", () => {
     expect([d.open, subject.value, await leaving]).toEqual([true, "Second", false]);
   });
 
+  it("asks afresh on Escape in a reopened dialog the page closed under a leave's question", async () => {
+    const { d, f } = dialog();
+    guardChanges(f, { words, signal: life.signal });
+    d.showModal();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    await userEvent.type(subject, "Hello");
+    const leaving = leavePage("/elsewhere");
+    const first = question();
+    expect(first?.open).toBe(true);
+    d.close();
+    d.showModal();
+    subject.value = "Second";
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+    d.focus();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => question() !== null && question() !== first).toBe(true);
+    expect([first?.isConnected, title()]).toEqual([false, "Discard this message?"]);
+    await answer("Keep writing");
+    expect([d.open, subject.value, await leaving]).toEqual([true, "Second", false]);
+  });
+
   it("shakes on a press outside instead of asking, and sends without a question", async () => {
     const { d, f } = dialog();
     guardChanges(f, { words, signal: life.signal });

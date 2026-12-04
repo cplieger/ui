@@ -6,6 +6,7 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
+import { openingOf } from "../../core/top-modal/top-modal.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { type Asker, addAsker, askThenDrop } from "../../overlays/dialog/asker.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
@@ -703,6 +704,20 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
       signal: shown.signal,
     } as const;
     follow(shown, signal);
+    // A leave asks with no signal, so the question is bound to its dialog's
+    // opening too: once the page closes the dialog no one could answer it.
+    if (dialog instanceof HTMLDialogElement) {
+      const opening = openingOf(dialog);
+      dialog.addEventListener(
+        "close",
+        () => {
+          if (!(dialog.open && dialog.isConnected && openingOf(dialog) === opening)) {
+            shown.abort();
+          }
+        },
+        { signal: shown.signal },
+      );
+    }
     const asked = (
       words.detail === undefined
         ? ask(words.question, opts)
