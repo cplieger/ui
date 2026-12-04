@@ -1078,7 +1078,9 @@ describe.each(browsers)("the gallery in %s", (name) => {
   it("holds a temporary-looking password in the plain step-up card's sign-in, keeping its dialog open", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/account.html`);
-    await tab.getByRole("button", { name: "Change password…" }).click();
+    // Account and security draws a Change password… of its own once its read
+    // lands, so the button is picked by its card.
+    await tab.locator("#step-up [data-step-up-demo='plain']").click();
     const dialog = tab.locator("dialog[open]");
     const password = dialog.getByLabel("Password", { exact: true });
     await expect.poll(() => password.count(), { timeout: 10_000 }).toBe(1);

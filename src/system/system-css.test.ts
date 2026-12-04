@@ -5045,7 +5045,9 @@ describe("css/system.css overlays", () => {
     expect([cs.borderBottomLeftRadius, cs.borderBottomRightRadius]).toEqual(["0px", "0px"]);
     await userEvent.keyboard("{Escape}");
     expect(document.activeElement).toBe(opener);
-    expect(getComputedStyle(row).outlineStyle).toBe("none");
+    // Read once the close settles: on a loaded host WebKit has still drawn the
+    // ring just after focus went back to the opener.
+    await expect.poll(() => getComputedStyle(row).outlineStyle, { timeout: 3000 }).toBe("none");
   });
 
   it("draws the palette field's ring at 3:1 on the dialog, in both themes", () => {

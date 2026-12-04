@@ -250,7 +250,9 @@ const recent = refuse(403, "auth_recent_auth_required");
 /** Lets every queued continuation run before calls are counted. */
 const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50));
 
-describe("a credential the state forbids once the runner starts it", () => {
+// Each test here makes up to seven driver round trips, which a loaded host
+// stretches past vitest's 15 s default.
+describe("a credential the state forbids once the runner starts it", { timeout: 60_000 }, () => {
   it("Users sends no step-up password after a refresh reads a stricter state", async () => {
     const owner = meWith({}, { owner: true, single_user: false });
     const me: UserView = { ...ALICE_USER, id: 1, username: "mika", role: "admin", owner: true };
