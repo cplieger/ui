@@ -1644,6 +1644,21 @@ describe("enhanceListDetail", () => {
       addEventListener("scrollend", r, { once: true });
     });
 
+  /** The end of the page's scroll that carries it past `y`. A PageDown
+   *  scrolls less than a page and more than two thirds of one, so past two
+   *  pages is where a burst of three ends, whether each press's scroll
+   *  merged into the one running or ran after it. */
+  const scrolledPast = (y: number): Promise<undefined> =>
+    new Promise((r) => {
+      const ended = (): void => {
+        if (scrollY > y) {
+          removeEventListener("scrollend", ended);
+          r(undefined);
+        }
+      };
+      addEventListener("scrollend", ended);
+    });
+
   /** Frames until the page's scroll stops moving. */
   const scrollStill = async (): Promise<void> => {
     let y = Number.NaN;
@@ -1715,17 +1730,13 @@ describe("enhanceListDetail", () => {
           await ended;
           break;
         }
-        case "PageDown three times":
-          // Page enough below for three pages, so each press scrolls and
-          // ends; a press sent before the last one's scroll ends could
-          // merge into it, and no scrollend would tell the two apart.
+        case "PageDown three times": {
           s.rows[2]!.parentElement!.style.marginBlockEnd = "400vh";
-          for (let i = 0; i < 3; i += 1) {
-            const ended = scrollEnd();
-            await userEvent.keyboard("{PageDown}");
-            await ended;
-          }
+          const ended = scrolledPast(before + 2 * innerHeight);
+          await userEvent.keyboard("{PageDown}{PageDown}{PageDown}");
+          await ended;
           break;
+        }
         case "Control":
         case "Shift":
         case "NumLock":
@@ -1763,9 +1774,6 @@ describe("enhanceListDetail", () => {
       expect(s.api.key).toBe("row-0");
       if (input === "wheel" || input === "PageDown" || input === "PageDown three times") {
         expect(y, "the reader scrolled").toBeGreaterThan(before + 100);
-        if (input === "PageDown three times") {
-          expect(y, "each press scrolled a page").toBeGreaterThan(before + 2 * innerHeight);
-        }
         expect(scrollY, "the page where the reader scrolled it").toBe(y);
         expect(document.activeElement, "focus still on the heading").toBe(s.head());
         repaired(focused);
