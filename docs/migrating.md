@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## removeAnchorName takes out only the names addAnchorName added
+
+### `removeAnchorName` leaves an element's own names
+
+- **Before and now.** `removeAnchorName(el, name)` took `name` out of the element's inline `anchor-name` whoever wrote it. Now it takes out only a name `addAnchorName` added to the element, or to the element a `cloneNode` copy was made from. A name the element declared itself stays.
+- **Why.** A control that declared `--tip` itself lost it when a tooltip added and removed the same name, and an inline `inherit` turned into a list no engine accepts.
+- **Search for.** `removeAnchorName(` called on an element your code never passed to `addAnchorName`, in TypeScript and JavaScript. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** Such a call now leaves the declaration as it is: write the declaration you want with `el.style.setProperty("anchor-name", …)` instead.
+- **Apps affected.** Apps that call `removeAnchorName` themselves; none of the apps does today.
+- **Check.** Give a button `style="anchor-name: --tip"`, rest the mouse on it until its tip shows, then move away: the button's `anchor-name` is still `--tip`.
+- **Page templates.** None changed.
+
 ## The coarse pointer tier follows a finger's press once it ends
 
 ### `installPointerTier` sets `coarse` after the press

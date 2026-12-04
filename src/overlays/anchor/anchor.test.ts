@@ -207,7 +207,7 @@ describe("addAnchorName and removeAnchorName", () => {
     }
   });
 
-  it("leaves a declaration without the name, and the priority of one with it, when it never added a name", () => {
+  it("leaves a declaration it never added a name to as it was, the name included", () => {
     const { el, done } = named();
     try {
       el.style.setProperty("anchor-name", "none");
@@ -215,7 +215,69 @@ describe("addAnchorName and removeAnchorName", () => {
       expect(declared(el)).toEqual(["none", ""]);
       el.style.setProperty("anchor-name", "--a, --tip", "important");
       removeAnchorName(el, "--tip");
-      expect(declared(el)).toEqual(["--a", "important"]);
+      expect(declared(el)).toEqual(["--a, --tip", "important"]);
+    } finally {
+      done();
+    }
+  });
+
+  it("adds a name beside the names an inherit or a var() declaration gives, and puts that declaration back", () => {
+    const { el, done } = named();
+    const parent = document.createElement("div");
+    parent.style.setProperty("anchor-name", "--parent");
+    parent.style.setProperty("--names", "--app");
+    document.body.append(parent);
+    parent.append(el);
+    const computed = () => getComputedStyle(el).getPropertyValue("anchor-name");
+    try {
+      for (const [own, names] of [
+        ["inherit", "--parent"],
+        ["var(--names)", "--app"],
+      ] as const) {
+        el.style.setProperty("anchor-name", own);
+        addAnchorName(el, "--tip");
+        expect(computed()).toBe(`${names}, --tip`);
+        removeAnchorName(el, "--tip");
+        expect(declared(el)).toEqual([own, ""]);
+        expect(computed()).toBe(names);
+      }
+    } finally {
+      done();
+    }
+  });
+
+  it("keeps a name the element declared itself once that name is added and taken out", () => {
+    const { el, done } = named();
+    try {
+      el.style.setProperty("anchor-name", "--app, --tip");
+      addAnchorName(el, "--tip");
+      addAnchorName(el, "--more");
+      expect(declared(el)).toEqual(["--app, --tip, --more", ""]);
+      removeAnchorName(el, "--tip");
+      expect(declared(el)).toEqual(["--app, --tip, --more", ""]);
+      removeAnchorName(el, "--more");
+      expect(declared(el)).toEqual(["--app, --tip", ""]);
+    } finally {
+      done();
+    }
+  });
+
+  it("takes a name added to an element out of its copy, and leaves the copy's own names", () => {
+    const { el, done } = named();
+    try {
+      el.style.setProperty("anchor-name", "--app");
+      addAnchorName(el, "--tip");
+      const copy = el.cloneNode(true) as HTMLElement;
+      copy.id = "";
+      document.body.append(copy);
+      removeAnchorName(copy, "--app");
+      expect(declared(copy)).toEqual(["--app, --tip", ""]);
+      addAnchorName(copy, "--more");
+      removeAnchorName(copy, "--more");
+      expect(declared(copy)).toEqual(["--app", ""]);
+      expect(getComputedStyle(copy).getPropertyValue("anchor-name")).toBe("--app");
+      removeAnchorName(el, "--tip");
+      expect(declared(el)).toEqual(["--app", ""]);
     } finally {
       done();
     }
