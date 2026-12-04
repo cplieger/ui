@@ -673,13 +673,18 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
   };
 
   let pending: Promise<boolean> | null = null;
-  const question = (): Promise<boolean> => {
+  const question = (signal?: AbortSignal): Promise<boolean> => {
     if (pending !== null) {
       return pending;
     }
     const n = changesIn(form).length;
     const answer = typeof words.discard === "function" ? words.discard(n) : words.discard;
-    const opts = { tone: "danger", confirmLabel: answer, cancelLabel: words.keep } as const;
+    const opts = {
+      tone: "danger",
+      confirmLabel: answer,
+      cancelLabel: words.keep,
+      ...(signal === undefined ? {} : { signal }),
+    } as const;
     pending = (
       words.detail === undefined
         ? ask(words.question, opts)

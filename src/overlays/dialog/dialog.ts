@@ -147,13 +147,25 @@ function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefin
   }
   if (!asking.has(dialog)) {
     asking.add(dialog);
-    // The answers are for this opening: a dialog the page closed or reused
-    // for another record meanwhile keeps its new edits.
+    // The questions are for this opening: its close takes them down, since
+    // under a reopened dialog no one could answer them. A `close` queued by
+    // an earlier opening finds `same()` true and leaves them.
     const opening = openingOf(dialog);
     const same = (): boolean => dialog.open && dialog.isConnected && openingOf(dialog) === opening;
+    const ending = new AbortController();
+    dialog.addEventListener(
+      "close",
+      () => {
+        if (!same()) {
+          ending.abort();
+        }
+      },
+      { signal: ending.signal },
+    );
     // Every yes discards its form before the close, so close listeners see
     // the form discarded; a reset a listener cancels keeps the dialog open.
-    void askThenDrop(askers, same).then((go) => {
+    void askThenDrop(askers, same, ending.signal).then((go) => {
+      ending.abort();
       asking.delete(dialog);
       if (go && same()) {
         finish(dialog, how, value);
