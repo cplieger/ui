@@ -307,22 +307,32 @@ for (const list of document.querySelectorAll<HTMLElement>("[data-jobs]")) {
 }
 
 // A row's Download settles into its result; the one marked
-// data-outcome="fail" fails once, and its Retry then succeeds.
+// data-outcome="fail" fails once, and its Retry then succeeds; the one
+// marked data-outcome="final" fails for good, with no Retry.
+class Gone extends Error {}
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-outcome]")) {
+  const final = button.dataset["outcome"] === "final";
   let fails = button.dataset["outcome"] === "fail";
   enhanceOutcome(button, {
     run: async (signal) => {
       await after(1400, signal);
+      if (final) {
+        throw new Gone("The provider removed this release.");
+      }
       if (fails) {
         fails = false;
         throw new Error("The provider timed out.");
       }
       return { href: "#table", words: "Downloaded · Pinned" };
     },
+    retryable: (reason) => !(reason instanceof Gone),
     words: {
       busy: "Downloading…",
       said: () => "Downloaded and pinned.",
-      failedSaid: () => "Download failed: the provider timed out.",
+      failedSaid: (reason) =>
+        reason instanceof Gone
+          ? "Download failed: the provider removed this release."
+          : "Download failed: the provider timed out.",
     },
   });
 }
