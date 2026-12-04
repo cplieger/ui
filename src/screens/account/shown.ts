@@ -153,10 +153,11 @@ export function showSecret(spec: ShownSpec, w: AccountWords, signal?: AbortSigna
   body.append(stack);
   const footer = el("footer");
   footer.append(done);
-  const form = el("form");
-  form.method = "dialog";
-  form.append(head, body, footer);
-  dialog.append(form);
+  // No form: a script's form.submit() would close the dialog unheld.
+  const frame = el("div");
+  frame.dataset["part"] = "frame";
+  frame.append(head, body, footer);
+  dialog.append(frame);
   document.body.append(dialog);
   dialog.showModal();
   copy.focus();

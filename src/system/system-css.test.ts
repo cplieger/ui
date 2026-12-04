@@ -4848,6 +4848,55 @@ describe("css/system.css overlays", () => {
   });
 
   it.each([
+    ["dialog", 1280, 720, undefined],
+    ["dialog", 375, 700, undefined],
+    ["sheet", 1280, 720, "sheet"],
+    ["sheet", 375, 700, "sheet"],
+  ])(
+    "lays out a %s framed by a div as one framed by a form, at %s by %s",
+    async (_, width, height, variant) => {
+      await page.viewport(width, height);
+      theme("light");
+      const rows = Array.from({ length: 40 }, (_, i) => `<p>Line ${String(i + 1)}</p>`).join("");
+      const measure = (tag: "form" | "div") => {
+        const d = document.createElement("dialog");
+        d.className = "cp-dialog";
+        if (variant !== undefined) {
+          d.dataset["variant"] = variant;
+        }
+        d.style.transition = "none";
+        d.innerHTML =
+          `<${tag === "div" ? 'div data-part="frame"' : tag}><header><h2>New key</h2></header>` +
+          `<div class="cp-dialog-body">${rows}</div>` +
+          `<footer><button class="cp-button" type="button">Done</button></footer></${tag}>`;
+        document.body.append(d);
+        d.showModal();
+        const box = (s: string) => {
+          const r = (d.querySelector(s) as Element).getBoundingClientRect();
+          return [r.left, r.top, r.width, r.height];
+        };
+        const body = d.querySelector(".cp-dialog-body") as HTMLElement;
+        const look = {
+          dialog: box("dialog > *"),
+          header: box("header"),
+          body: box(".cp-dialog-body"),
+          footer: box("footer"),
+          scrolls: body.scrollHeight > body.clientHeight,
+          footerEnds:
+            Math.round(d.querySelector("footer")!.getBoundingClientRect().bottom) ===
+            Math.round((d.firstElementChild as Element).getBoundingClientRect().bottom),
+        };
+        d.close();
+        d.remove();
+        return look;
+      };
+      const form = measure("form");
+      expect([form.scrolls, form.footerEnds]).toEqual([true, true]);
+      expect(measure("div")).toEqual(form);
+    },
+  );
+
+  it.each([
     [
       "groups",
       '<fieldset class="cp-choices"><label class="cp-choice"><input type="checkbox"><span>3 files</span></label></fieldset>',
