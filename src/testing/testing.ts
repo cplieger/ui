@@ -3,4 +3,6 @@
  * @module
  */
 
+export { checkCSS, type CheckCSSOptions } from "./check-css.js";
+export type { Finding } from "./finding.js";
 export { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
