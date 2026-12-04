@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { closeDialog, holdDialog, installDialogs, stopDialogExit } from "./dialog.js";
@@ -379,6 +379,44 @@ describe("installDialogs", () => {
         Object.defineProperty(HTMLDialogElement.prototype, "closedBy", closedBy);
       }
     }
+  });
+
+  it("keeps a dialog open when the page refuses its close command at the dialog, a typed change kept", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      { id: "veto" },
+      '<input aria-label="Name"><button type="button" commandfor="veto" command="close">Close</button>',
+    );
+    d.addEventListener("command", (e) => {
+      e.preventDefault();
+    });
+    d.showModal();
+    const input = d.querySelector("input") as HTMLInputElement;
+    await userEvent.type(input, "Ada");
+    await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+    await settled();
+    expect([d.open, d.hasAttribute("data-cp-leaving"), input.value]).toEqual([true, false, "Ada"]);
+  });
+
+  it("keeps a dialog open when a page's submit listener on the window refuses its dialog form, a typed change kept", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      {},
+      '<form method="dialog"><input aria-label="Name"><button value="sent">Save</button></form>',
+    );
+    const refuse = (e: Event): void => {
+      e.preventDefault();
+    };
+    addEventListener("submit", refuse);
+    onTestFinished(() => {
+      removeEventListener("submit", refuse);
+    });
+    d.showModal();
+    const input = d.querySelector("input") as HTMLInputElement;
+    await userEvent.type(input, "Ada");
+    await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+    await settled();
+    expect([d.open, d.hasAttribute("data-cp-leaving"), input.value]).toEqual([true, false, "Ada"]);
   });
 
   it("measures the scrollbar the page lock pads by, and forgets it once its signals abort", () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { announce, installAnnouncer } from "../announce/announce.js";
 import { toast } from "./toast.js";
@@ -254,7 +254,11 @@ describe("toast", () => {
     await userEvent.click(t.querySelector(".cp-toast-actions button") as HTMLElement);
     expect(undone).toEqual(["undo"]);
     expect(toasts()).toHaveLength(1);
-    await userEvent.click(t.querySelector("strong") as HTMLElement);
+    // The live region says the same words, so an element's own text locator can match both.
+    await page
+      .getByRole("region", { name: "Notifications" })
+      .getByText("3 entries removed")
+      .click();
     await gone();
     expect(toasts()).toHaveLength(0);
   });

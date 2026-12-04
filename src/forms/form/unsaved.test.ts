@@ -919,6 +919,29 @@ describe("guardChanges: in a dialog", () => {
     expect([asked, d.returnValue]).toEqual([0, "route"]);
   });
 
+  it("keeps a reopened dialog's new draft when the question its earlier opening asked is answered Discard", async () => {
+    const { d, f } = dialog();
+    guardChanges(f, { words, signal: life.signal });
+    d.showModal();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    await userEvent.type(subject, "Hello");
+    await userEvent.keyboard("{Escape}");
+    expect(title()).toBe("Discard this message?");
+    d.close();
+    d.showModal();
+    subject.value = "Second";
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+    // The reopened dialog is on top, so the inert question below takes no pointer.
+    const q = question() as HTMLDialogElement;
+    const gone = new Promise((r) => {
+      q.addEventListener("close", r, { once: true });
+    });
+    [...q.querySelectorAll("button")].find((b) => b.textContent === "Discard")?.click();
+    await gone;
+    await new Promise((r) => setTimeout(r, 0));
+    expect([d.open, subject.value]).toEqual([true, "Second"]);
+  });
+
   it("shakes on a press outside instead of asking, and sends without a question", async () => {
     const { d, f } = dialog();
     guardChanges(f, { words, signal: life.signal });

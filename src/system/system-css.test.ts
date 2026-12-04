@@ -5251,6 +5251,41 @@ describe("css/system.css overlays", () => {
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
   });
 
+  it("keeps a long form's footer and its focus ring inside a dialog a page caps at 12rem", async () => {
+    theme("light");
+    const d = document.createElement("dialog");
+    d.className = "cp-dialog";
+    d.style.transition = "none";
+    d.style.maxBlockSize = "12rem";
+    // Text, not fields: twelve fields left Firefox scrolling the next test's Tab by half a pixel.
+    const text = "<p>Every machine that deploys with this key is signed out.</p>".repeat(12);
+    d.innerHTML =
+      `<form method="dialog"><header><h2>New message</h2></header><div class="cp-dialog-body">${text}</div>` +
+      '<footer><button class="cp-button" type="submit">Send</button></footer></form>';
+    hosts.push(d as unknown as HTMLElement);
+    document.body.append(d);
+    d.showModal();
+    const send = d.querySelector("footer button") as HTMLButtonElement;
+    // A scrolling focus can move the test frame in its host page by a fraction of a pixel.
+    send.focus({ preventScroll: true });
+    const s = getComputedStyle(send);
+    const ring = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+    expect(ring).toBe(4);
+    const box = d.getBoundingClientRect();
+    const inner = box.bottom - parseFloat(getComputedStyle(d).borderBottomWidth);
+    const body = d.querySelector(".cp-dialog-body") as HTMLElement;
+    expect(box.height).toBeLessThanOrEqual(12 * 16 + 0.5);
+    // Focus on a button below the box would scroll the box itself, cutting the header.
+    expect(
+      (d.querySelector("header") as Element).getBoundingClientRect().top,
+    ).toBeGreaterThanOrEqual(box.top);
+    expect(send.getBoundingClientRect().bottom + ring).toBeLessThanOrEqual(inner + 0.5);
+    expect(
+      (d.querySelector("footer") as Element).getBoundingClientRect().bottom,
+    ).toBeLessThanOrEqual(inner + 0.5);
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  });
+
   it("brings the field Tab reaches at a dialog body's fold into view with its ring", async () => {
     theme("light");
     await page.viewport(320, 256);

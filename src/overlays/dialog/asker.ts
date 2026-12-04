@@ -44,9 +44,13 @@ export function askersOf(dialog: HTMLDialogElement): readonly Asker[] {
  * Asks each of `askers` that still waits, in turn, and only once every one
  * said yes drops what each still holds, so a no on a later question leaves
  * every earlier one's changes in place. Resolves whether nothing waits now:
- * false at a no, or when a listener cancelled a drop's reset.
+ * false at a no, when a listener cancelled a drop's reset, or when `still`
+ * reads false once the answers are in, which drops nothing.
  */
-export async function askThenDrop(askers: readonly Asker[]): Promise<boolean> {
+export async function askThenDrop(
+  askers: readonly Asker[],
+  still: () => boolean = () => true,
+): Promise<boolean> {
   const yes: Asker[] = [];
   for (const a of askers) {
     if (a.waiting()) {
@@ -55,6 +59,9 @@ export async function askThenDrop(askers: readonly Asker[]): Promise<boolean> {
       }
       yes.push(a);
     }
+  }
+  if (!still()) {
+    return false;
   }
   for (const a of yes) {
     if (a.waiting()) {

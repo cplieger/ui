@@ -63,15 +63,20 @@
   }
 }
 
+/* The form or detail shrinks to the dialog's content box, so whatever caps
+ * the dialog's height, its own or a page's, the footer stays above the
+ * bottom border while the body scrolls. */
+.cp-dialog[open]:has(> :is(form, .cp-detail)) {
+  display: flex;
+  flex-direction: column;
+}
+
 .cp-dialog > form,
 .cp-dialog > .cp-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-
-  /* The dialog's own cap less its two borders, or the footer's foot sits
-   * under the bottom border once the body scrolls. */
-  max-block-size: calc(100dvh - 4rem - 2 * var(--cp-line-w));
+  min-block-size: 0;
 }
 
 /* Each part keeps its own row, so a question with no header still scrolls
@@ -204,10 +209,6 @@
 
 .cp-dialog[data-variant="sheet"] > form {
   block-size: 100%;
-}
-
-.cp-dialog[data-variant="sheet"] > :is(form, .cp-detail) {
-  max-block-size: none;
 }
 
 /* A dialog that keeps typed changes says no to a press outside, and

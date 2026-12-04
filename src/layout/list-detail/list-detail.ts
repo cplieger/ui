@@ -8,7 +8,7 @@
  */
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
-import { closeDialog, stopDialogExit } from "../../overlays/dialog/dialog.js";
+import { closeDialog, installDialogs, stopDialogExit } from "../../overlays/dialog/dialog.js";
 
 export interface ListDetailOptions {
   /** Closes the detail and removes the listeners and the sheet. Default:
@@ -245,6 +245,9 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
   const { signal, onDismiss, entry } = options;
   const listen = until(signal);
   const dockAt = options.dockAt ?? 52;
+  // Its sheet's close requests, close commands and dialog forms reach
+  // onDismiss only through ./dialog's listeners.
+  installDialogs(signal === undefined ? {} : { signal });
 
   const dialog = document.createElement("dialog");
   dialog.className = "cp-dialog cp-detail-dialog";

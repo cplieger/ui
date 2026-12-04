@@ -8,6 +8,7 @@
  */
 
 import { reducedMotion, shared } from "../../core/lifetime/lifetime.js";
+import { openingOf, watchModals } from "../../core/top-modal/top-modal.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { changesIn } from "../../forms/form/changed.js";
 import { askThenDrop, askersOf } from "./asker.js";
@@ -146,11 +147,15 @@ function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefin
   }
   if (!asking.has(dialog)) {
     asking.add(dialog);
+    // The answers are for this opening: a dialog the page closed or reused
+    // for another record meanwhile keeps its new edits.
+    const opening = openingOf(dialog);
+    const same = (): boolean => dialog.open && dialog.isConnected && openingOf(dialog) === opening;
     // Every yes discards its form before the close, so close listeners see
     // the form discarded; a reset a listener cancels keeps the dialog open.
-    void askThenDrop(askers).then((go) => {
+    void askThenDrop(askers, same).then((go) => {
       asking.delete(dialog);
-      if (go) {
+      if (go && same()) {
         finish(dialog, how, value);
       }
     });
@@ -309,8 +314,26 @@ function coordinate(input: HTMLInputElement, e: MouseEvent): string {
   return `${String(Math.trunc(x) || 0)},${String(Math.trunc(y) || 0)}`;
 }
 
+/** Runs `then` after `e` reaches the listeners `at` holds now, where a page
+ *  refuses a close, unless one of them prevented it. */
+function afterPage(e: Event, at: EventTarget, then: () => void): void {
+  const run = (ev: Event): void => {
+    if (ev === e) {
+      at.removeEventListener(e.type, run);
+      if (!e.defaultPrevented) {
+        then();
+      }
+    }
+  };
+  at.addEventListener(e.type, run);
+  setTimeout(() => {
+    at.removeEventListener(e.type, run);
+  });
+}
+
 function listen(signal: AbortSignal): void {
   const on = { capture: true, signal };
+  watchModals();
   measureScrollbar();
   addEventListener("resize", measureScrollbar, { signal });
   signal.addEventListener(
@@ -468,14 +491,18 @@ function listen(signal: AbortSignal): void {
         source instanceof HTMLButtonElement && source.hasAttribute("value")
           ? source.value
           : undefined;
-      if (runClose(d, how, value)) {
-        e.preventDefault();
-      }
+      // A command does not bubble, so a page refuses it at the dialog.
+      afterPage(e, d, () => {
+        if (runClose(d, how, value)) {
+          e.preventDefault();
+        }
+      });
     },
     on,
   );
-  // In the bubble phase, so a page's own submit listener that prevents it
-  // keeps the dialog open, as the engine does.
+  // Decided at the window, after the page's own submit listeners, delegated
+  // ones included, so one that prevents it keeps the dialog open, as the
+  // engine does.
   document.addEventListener(
     "submit",
     (e) => {
@@ -499,9 +526,11 @@ function listen(signal: AbortSignal): void {
       } else if (submitter?.hasAttribute("value") === true) {
         value = submitter.value;
       }
-      if (runClose(d, "submit", value)) {
-        e.preventDefault();
-      }
+      afterPage(e, window, () => {
+        if (runClose(d, "submit", value)) {
+          e.preventDefault();
+        }
+      });
     },
     { signal },
   );

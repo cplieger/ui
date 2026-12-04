@@ -31,6 +31,11 @@ export function watchModals(): void {
   );
 }
 
+/** Which opening of the page's dialogs `dialog`'s last one was, counted
+ *  since `watchModals()`; undefined when it has not opened since. Each
+ *  opening has its own, so an answer bound to one can tell a reopening. */
+export const openingOf = (dialog: HTMLDialogElement): number | undefined => opened.get(dialog);
+
 /**
  * The open modal dialog opened last, or null. Starts watching openings on
  * its first call; modals already open then rank below later ones, in DOM
