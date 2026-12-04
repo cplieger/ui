@@ -4,7 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
-## Element fixes: toast, timeline, search and tokens
+## Element fixes: toast, timeline, search, tokens and outcome
+
+### An outcome's button sits in a `.cp-outcome`
+
+- **Before and now.** The button `enhanceOutcome` wires sat directly in its `td[data-col="actions"]`, and a press replaced it with a `.cp-outcome` holding the result. The button now sits in a `<span class="cp-outcome">`, the cell's content in every state. The result, Retry and the failure's sentence settle inside that span.
+- **Why.** Retry and every result are laid out in the span from the start, hidden, so the cell keeps one width through every state and no column beside it moves.
+- **Search for.** `enhanceOutcome` in TypeScript and JavaScript, and the button it wires in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) or the script that builds the row. Also search tests and CSS for `td[data-col="actions"] > button`.
+- **Left alone.** `enhanceOutcome` throws a `TypeError` that names the wrapper. The button is never wired, and the page's script after the call does not run.
+- **Apps affected.** None known. No app calls `enhanceOutcome` yet.
+- **Check.** Press Download in a table. The button turns busy, then a link to the result shows in its place, and the column beside it does not move.
+- **Page templates.** Any template that writes a row action `enhanceOutcome` wires.
 
 ### A toast's `"error"` kind is `"danger"`
 

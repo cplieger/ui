@@ -54,7 +54,7 @@ Settled, the cell reads as below. The controls that are not on show stay in plac
 
 ## API
 
-- `enhanceOutcome(button, opts)` wires `button`, which holds a `.cp-roll` with its words and its `spinner-arc` busy span and sits in a `.cp-outcome`. It throws a `TypeError` without the `.cp-roll` or outside a `.cp-outcome`. The button may be enhanced before its `.cp-outcome` is in its cell.
+- `enhanceOutcome(button, opts)` wires `button`, which holds a `.cp-roll` with its words and its `spinner-arc` busy span and sits in a `.cp-outcome`. It throws a `TypeError` without the `.cp-roll`, or when its parent is not a `.cp-outcome`, as when it sits directly in its cell. That error names the wrapper. The button may be enhanced before its `.cp-outcome` is in its cell.
 - `OutcomeOptions` = `{ run, words, retryable?, signal? }`.
   - `run(signal)` runs the action and resolves with `{ href, words }`, the link to the result and its words. A rejection is the failure.
   - `words` = `{ busy, said?, failed?, failedSaid?, retry? }`. A word function that throws is reported to the page as an uncaught error, and its default takes its place, so the cell still settles.

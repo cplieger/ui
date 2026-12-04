@@ -54,8 +54,8 @@ let failures = 0;
  * its `spinner-arc` busy span, inside the `.cp-outcome` that is its cell's
  * content. A press runs `run` through the button's busy cycle, then shows
  * the result in that `.cp-outcome`: the link, the failure above Retry, or a
- * final failure alone. Throws a TypeError without the
- * `.cp-roll` or the `.cp-outcome`.
+ * final failure alone. Throws a TypeError without the `.cp-roll`, or when
+ * its parent is not a `.cp-outcome`.
  */
 export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOptions): void {
   if (button.querySelector(".cp-roll") === null) {
@@ -63,7 +63,9 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   }
   const outcome = button.parentElement;
   if (outcome?.classList.contains("cp-outcome") !== true) {
-    throw new TypeError("enhanceOutcome: the button is not in a .cp-outcome");
+    throw new TypeError(
+      'enhanceOutcome: the button must sit in a <span class="cp-outcome"> that is its cell\'s content',
+    );
   }
   const { words } = options;
   const life = new AbortController();

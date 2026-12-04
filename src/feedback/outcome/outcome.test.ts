@@ -578,11 +578,17 @@ describe("enhanceOutcome", () => {
     }).toThrow(TypeError);
   });
 
-  it("throws a TypeError for a button outside a .cp-outcome", () => {
+  it("throws a TypeError naming the wrapper for a button directly in its cell", () => {
     const { button } = row();
-    document.querySelector("td[data-col]")?.replaceChildren(button);
+    const cell = document.querySelector("td[data-col]") as HTMLElement;
+    cell.replaceChildren(button);
     expect(() => {
       enhanceOutcome(button, { run: () => Promise.resolve(PINNED), words: { busy: "…" } });
-    }).toThrow(TypeError);
+    }).toThrow(
+      new TypeError(
+        'enhanceOutcome: the button must sit in a <span class="cp-outcome"> that is its cell\'s content',
+      ),
+    );
+    expect([...cell.children]).toEqual([button]);
   });
 });
