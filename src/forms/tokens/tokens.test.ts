@@ -378,6 +378,33 @@ describe("enhanceTokens", () => {
     expect((f.suggestions as HTMLElement).matches(":popover-open")).toBe(true);
   });
 
+  it("with suggestions, matches and adds only the part after the last comma, keeping a refused part", async () => {
+    const f = field(["winter"], ["autumn", "spring"]);
+    const { t } = make(f, { allowNew: true });
+    f.input.focus();
+    const shown = () =>
+      [
+        ...(f.suggestions as HTMLElement).querySelectorAll<HTMLElement>(
+          "li:not([hidden]):not([data-cp-new])",
+        ),
+      ].map((l) => l.firstChild?.textContent);
+    const add = (f.suggestions as HTMLElement).querySelector<HTMLElement>("[data-cp-new]");
+    await userEvent.keyboard("winter,");
+    expect(f.input.value).toBe("winter, ");
+    await userEvent.keyboard("spr");
+    expect(shown()).toEqual(["spring"]);
+    expect(add?.textContent).toBe("Add “spr”");
+    await userEvent.keyboard("{Enter}");
+    expect(t.values).toEqual(["winter", "spring"]);
+    expect(f.input.value).toBe("winter, ");
+    await userEvent.keyboard("summer");
+    expect(add?.hidden).toBe(false);
+    expect(add?.textContent).toBe("Add “summer”");
+    await userEvent.keyboard("{Enter}");
+    expect(t.values).toEqual(["winter", "spring", "summer"]);
+    expect(f.input.value).toBe("winter, ");
+  });
+
   it("offers the typed words as a new value only when new ones are allowed", async () => {
     const f = field([], ["favourite", "rewatch"]);
     const { t } = make(f, { allowNew: true });

@@ -544,12 +544,19 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       // Last, so Enter takes a match before it makes a new value.
       suggestions.append(fresh);
     }
+    // With new values allowed, a comma ends a part, so the options match
+    // the part being typed, and the parts before it stay in the field.
+    const cut = (text: string): readonly [string, string] => {
+      const i = allowNew ? text.lastIndexOf(",") : -1;
+      return [text.slice(0, i + 1), text.slice(i + 1).trim()];
+    };
     combo = enhanceCombobox(input, suggestions, {
       anchor: box,
       openOnFocus: true,
       autoActivate: true,
-      onQuery: (text) => {
-        const q = text.trim().toLowerCase();
+      onQuery: (whole) => {
+        const text = cut(whole)[1];
+        const q = text.toLowerCase();
         const taken = new Set(values().map((v) => v.toLowerCase()));
         let exact = false;
         for (const o of suggestions.querySelectorAll<HTMLElement>(
@@ -562,13 +569,17 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         }
         if (fresh !== null) {
           fresh.hidden = q === "" || exact || taken.has(q) || !room(q);
-          fresh.dataset["value"] = text.trim();
-          fresh.textContent = words.addNew(text.trim());
+          fresh.dataset["value"] = text;
+          fresh.textContent = words.addNew(text);
         }
       },
       onAccept: (option) => {
         if (add(valueOf(option))) {
-          input.value = "";
+          const kept = cut(input.value)[0]
+            .split(",")
+            .map((p) => p.trim())
+            .filter((p) => p !== "");
+          input.value = kept.length === 0 ? "" : `${kept.join(", ")}, `;
         }
         combo?.refresh();
       },

@@ -9,7 +9,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
-import { glyph } from "../../foundations/icons/glyph.js";
+import { dressGlyph, glyph } from "../../foundations/icons/glyph.js";
 
 /** The words the rules write and say. `when` is a rule's `data-when`, such
  *  as "when the audio is Japanese", and `name` a target's chosen text. */
@@ -130,10 +130,13 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
     }
   };
 
-  /** Gives `target` its remove button, once. */
+  /** Gives `target` its remove button once, and a page's own its ×. */
   const dress = (target: HTMLElement): HTMLElement => {
-    if (target.querySelector("[data-remove-target]") === null) {
+    const x = target.querySelector("[data-remove-target]");
+    if (x === null) {
       target.append(button("data-remove-target"));
+    } else {
+      dressGlyph(x, "x");
     }
     return target;
   };
@@ -155,8 +158,13 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
     if (!row.hasAttribute("data-fixed") && acts.querySelector("[data-remove-rule]") === null) {
       acts.append(button("data-remove-rule"));
     }
+    const add = acts.querySelector("[data-add-target]");
+    if (add !== null) {
+      dressGlyph(add, "plus");
+    }
     const remove = acts.querySelector<HTMLButtonElement>("[data-remove-rule]");
     if (remove !== null) {
+      dressGlyph(remove, "x");
       name(remove, words.removeRule(when(row)));
     }
     sync(row);

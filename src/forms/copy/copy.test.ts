@@ -170,6 +170,60 @@ describe("enhanceCopy", () => {
     await expect.element(code).toHaveAccessibleName("Feed address");
   });
 
+  it("keeps a source's own stop and name, and puts them back once it fits and once its signal aborts", async () => {
+    const box = document.createElement("div");
+    box.className = "cp-code";
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "Feed address");
+    // Static test markup, never caller text.
+    box.setHTMLUnsafe(
+      '<code tabindex="-1" role="log" aria-label="Recovery codes">x</code><button class="cp-button cp-copy" type="button">Copy</button>',
+    );
+    box.style.inlineSize = "40rem";
+    document.body.append(box);
+    const code = box.querySelector("code") as HTMLElement;
+    enhanceCopy(box.querySelector("button") as HTMLButtonElement, {
+      source: code,
+      signal: life.signal,
+    });
+    const own = () => [...code.attributes].map((a) => `${a.name}=${a.value}`);
+    const before = ["tabindex=-1", "role=log", "aria-label=Recovery codes"];
+    code.textContent = "x".repeat(400);
+    await expect.poll(() => code.tabIndex).toBe(0);
+    expect(code.getAttribute("role")).toBe("region");
+    await expect.element(code).toHaveAccessibleName("Recovery codes");
+    code.textContent = "x";
+    await expect.poll(own).toEqual(before);
+    code.textContent = "x".repeat(400);
+    await expect.poll(() => code.tabIndex).toBe(0);
+    life.abort();
+    expect(own()).toEqual(before);
+  });
+
+  it("follows its box's name while the text overflows", async () => {
+    const box = document.createElement("div");
+    box.className = "cp-code";
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "Feed address");
+    // Static test markup, never caller text.
+    box.setHTMLUnsafe(
+      `<code>${"https://feed.example/".padEnd(300, "x")}</code><button class="cp-button cp-copy" type="button">Copy</button>`,
+    );
+    box.style.inlineSize = "12rem";
+    document.body.append(box);
+    const code = box.querySelector("code") as HTMLElement;
+    enhanceCopy(box.querySelector("button") as HTMLButtonElement, {
+      source: code,
+      signal: life.signal,
+    });
+    await expect.poll(() => code.tabIndex).toBe(0);
+    box.setAttribute("aria-label", "Old feed address");
+    await expect.poll(() => code.getAttribute("aria-label")).toBe("Old feed address");
+    await expect.element(code).toHaveAccessibleName("Old feed address");
+    box.removeAttribute("aria-label");
+    await expect.poll(() => code.hasAttribute("aria-label")).toBe(false);
+  });
+
   it("needs a source or a text, and removes the hint it made once its signal aborts", () => {
     const { code, button } = key();
     expect(() => enhanceCopy(button, {})).toThrow(TypeError);

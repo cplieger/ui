@@ -22,10 +22,10 @@ export function toneGlyph(tone: Tone): IconName {
   return TONE_GLYPH[tone];
 }
 
-/** A `span.cp-icon[data-cp-icon=name]`, hidden from readers, with
- *  `data-part` set when `part` is given. */
-export function glyph(name: IconName, part?: string): HTMLSpanElement {
-  const span = document.createElement("span");
+/** A `span.cp-icon[data-cp-icon=name]` made in `doc`, hidden from readers,
+ *  with `data-part` set when `part` is given. */
+export function glyph(name: IconName, part?: string, doc: Document = document): HTMLSpanElement {
+  const span = doc.createElement("span");
   span.className = "cp-icon";
   span.dataset["cpIcon"] = name;
   if (part !== undefined) {
@@ -38,6 +38,6 @@ export function glyph(name: IconName, part?: string): HTMLSpanElement {
 /** Gives `button` the `name` glyph first unless it holds an icon already. */
 export function dressGlyph(button: Element, name: IconName): void {
   if (button.querySelector(":scope > .cp-icon") === null) {
-    button.prepend(glyph(name));
+    button.prepend(glyph(name, undefined, button.ownerDocument));
   }
 }

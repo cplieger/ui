@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { renderMarkdown } from "../../content/markdown/render.js";
 import { enhanceActiveFilters } from "../../data/active-filters/active-filters.js";
@@ -77,6 +77,19 @@ describe("glyph", () => {
     dressGlyph(b, "plus");
     expect(painted(b)).toEqual(["x"]);
     expect(b.firstChild).toBe(b.querySelector(".cp-icon"));
+  });
+
+  it("makes its span in the document it is given", () => {
+    const other = document.implementation.createHTMLDocument("other");
+    expect(glyph("x", undefined, other).ownerDocument).toBe(other);
+    expect(glyph("x").ownerDocument).toBe(document);
+  });
+
+  it("paints octagon-alert, a glyph a page writes by name", () => {
+    const span = build(
+      '<span class="cp-icon" data-cp-icon="octagon-alert" aria-hidden="true"></span>',
+    );
+    expect(painted(span)).toEqual(["octagon-alert"]);
   });
 
   it("leaves a button that holds an icon alone", () => {
@@ -159,6 +172,55 @@ describe("the glyphs modules write, painted with no icon script", () => {
     ).firstElementChild as HTMLElement;
     enhanceSearch(search, { signal: life.signal });
     expect(painted(search.querySelector(":scope > button"))).toEqual(["x"]);
+  });
+
+  it("gives the + and × a page wrote for its rules their glyphs", () => {
+    const box = build(
+      '<div class="cp-rules"><ol><li data-when="when the audio is Japanese"><span data-part="targets"><span class="cp-rule-target"><select aria-label="Language"><option>English</option></select><button class="cp-button" type="button" data-variant="quiet" data-size="sm" data-remove-target></button></span><span class="cp-rule-target"><select aria-label="Language"><option>French</option></select><button class="cp-button" type="button" data-variant="quiet" data-size="sm" data-remove-target></button></span></span><span data-part="actions"><button class="cp-button" type="button" data-variant="quiet" data-size="sm" data-add-target></button><button class="cp-button" type="button" data-variant="quiet" data-size="sm" data-remove-rule></button></span></li></ol></div>',
+    ).firstElementChild as HTMLElement;
+    enhanceRules(box, {
+      target: () => document.createElement("select"),
+      rule: () => document.createElement("li"),
+      signal: life.signal,
+    });
+    expect(painted(box.querySelector("[data-add-target]"))).toEqual(["plus"]);
+    expect(painted(box.querySelector("[data-remove-rule]"))).toEqual(["x"]);
+    for (const x of box.querySelectorAll("[data-remove-target]")) {
+      expect(painted(x)).toEqual(["x"]);
+    }
+    expect(box.querySelectorAll("button")).toHaveLength(4);
+  });
+
+  it("names the busy span a page wrote in its load-more button", () => {
+    const list = build(
+      '<div><ul class="cp-list"><li><div class="cp-list-row">One</div></li></ul><div class="cp-list-foot"><button class="cp-button"><span class="cp-icon" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Show more</span></button></div></div>',
+    );
+    const more = list.querySelector("button") as HTMLButtonElement;
+    enhanceLoadMore(more, {
+      load: () => Promise.resolve({ items: [], more: false }),
+      signal: life.signal,
+    });
+    const spins = more.querySelectorAll<HTMLElement>('.cp-icon[data-part="busy"]');
+    expect(spins).toHaveLength(1);
+    expect(spins[0]?.dataset["cpIcon"]).toBe("spinner-arc");
+    expect(getComputedStyle(spins[0] as Element).maskImage).toMatch(/^url\(/);
+  });
+
+  it("makes a code block's Copy glyphs in its host's document, not the page's", () => {
+    const other = document.implementation.createHTMLDocument("other");
+    const host = other.createElement("div");
+    other.body.append(host);
+    const made = vi.spyOn(document, "createElement").mockImplementation(() => {
+      throw new Error("the page's document made an element");
+    });
+    try {
+      renderMarkdown(host, "```\nx\n```\n");
+    } finally {
+      made.mockRestore();
+    }
+    const spans = [...host.querySelectorAll<HTMLElement>(".cp-copy > .cp-icon")];
+    expect(spans.map((s) => s.dataset["cpIcon"])).toEqual(["copy", "check"]);
+    expect(spans.every((s) => s.ownerDocument === other)).toBe(true);
   });
 
   it("names the load-more spinner, a file row's glyph and a code block's Copy", () => {

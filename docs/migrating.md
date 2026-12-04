@@ -38,11 +38,12 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ### Clear and remove buttons get their icon span from the script
 
-- **Before and now.** The stylesheet drew the cross of a search field's clear button, and of a chip's remove in tokens and active filters. `enhanceSearch`, `enhanceTokens` and `enhanceActiveFilters` now give each empty button its `x` `.cp-icon` span, which the icon list draws.
+- **Before and now.** The stylesheet drew the cross of a search field's clear button, and of a chip's remove in tokens and active filters. `enhanceSearch`, `enhanceTokens` and `enhanceActiveFilters` now give each empty button its `x` `.cp-icon` span, which the icon list draws. The rules' + and × work the same way: `enhanceRules` gives each one, made by it or written by the page, its `plus` or `x` span.
+- **Unnamed busy and Copy spans.** The stylesheet no longer draws a load-more busy span or a code block Copy's spans that have no `data-cp-icon`. `enhanceLoadMore` names its busy span `spinner-arc`, and `renderMarkdown` writes `copy` and `check` on the Copy spans it makes.
 - **Why.** These buttons now draw their glyph as every other icon button does, so the glyph follows the icon size, its tone and forced colours like the rest.
-- **Search for.** `.cp-search`, `.cp-token` and `.cp-active-filters` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and in TypeScript or JavaScript that builds them, where the page never calls that element's `enhance` function.
+- **Search for.** `.cp-search`, `.cp-token`, `.cp-active-filters` and `.cp-rules`, and a `data-part="busy"` or `.cp-copy` icon span with no `data-cp-icon`. Look in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and in TypeScript or JavaScript that builds them, where the page never calls that element's `enhance` function.
 - **Left alone.** A page that calls the element's `enhance` function sees no change. One that writes the markup and never calls it shows those buttons empty.
-- **Apps affected.** None known. grelot's draft uses none of these elements.
+- **Apps affected.** None known. grelot's draft uses none of these elements, nor rules, load-more or markdown.
 - **Check.** Type in a search field. The clear button shows its cross, and pressing it empties the field.
 - **Page templates.** None changed.
 

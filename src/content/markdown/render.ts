@@ -319,9 +319,7 @@ export function domSink(
     copy.type = "button";
     copy.setAttribute("data-variant", "quiet");
     copy.setAttribute("data-size", "sm");
-    const check = glyph("check");
-    check.setAttribute("data-part", "done");
-    copy.append(glyph("copy"), check, "Copy");
+    copy.append(glyph("copy", undefined, doc), glyph("check", "done", doc), "Copy");
     actions.append(copy);
     bar.append(label, actions);
     const pre = el("pre");

@@ -40,45 +40,53 @@ function copyKeys(): string {
   return /mac|iphone|ipad/i.test(platform) ? "⌘C" : "Ctrl+C";
 }
 
-/** The attributes `watchOverflow` writes, so its abort takes back only them. */
+/** The attributes `watchOverflow` writes; it puts back the source's own. */
 const STOP = ["tabindex", "role", "aria-labelledby", "aria-label"] as const;
 
 /**
- * While `code` overflows `box` it is a region named as the box is, a stop
- * the arrow keys scroll; a text that fits is no stop. Written rather than
- * left to the engine: a scroller an engine makes a stop has no role or name.
- * Follows the box's size and the text's changes.
+ * While `code` overflows `box` it is a region the arrow keys scroll, named
+ * by its own label or else by the box's; a text that fits is no stop and
+ * keeps the attributes the page gave it. Written rather than left to the
+ * engine: a scroller an engine makes a stop has no role or name. Follows the
+ * box's size and name and the text's changes.
  */
 function watchOverflow(code: HTMLElement, box: Element, signal: AbortSignal | undefined): void {
+  const own = new Map(STOP.map((name) => [name, code.getAttribute(name)] as const));
+  const named = own.get("aria-labelledby") !== null || own.get("aria-label") !== null;
+  const put = (name: (typeof STOP)[number], value: string | null | undefined): void => {
+    if (value === null || value === undefined) {
+      code.removeAttribute(name);
+    } else {
+      code.setAttribute(name, value);
+    }
+  };
+  const restore = (): void => {
+    for (const [name, value] of own) {
+      put(name, value);
+    }
+  };
   const sync = (): void => {
-    const over = code.scrollWidth > code.clientWidth;
-    if (!over) {
-      for (const name of STOP) {
-        code.removeAttribute(name);
-      }
+    if (code.scrollWidth <= code.clientWidth) {
+      restore();
       return;
     }
-    code.setAttribute("tabindex", "0");
-    code.setAttribute("role", "region");
+    put("tabindex", "0");
+    put("role", "region");
     for (const name of ["aria-labelledby", "aria-label"] as const) {
-      const value = box.getAttribute(name);
-      if (value !== null) {
-        code.setAttribute(name, value);
-      }
+      put(name, named ? own.get(name) : box.getAttribute(name));
     }
   };
   const resized = new ResizeObserver(sync);
   resized.observe(code);
   const changed = new MutationObserver(sync);
   changed.observe(code, { childList: true, characterData: true, subtree: true });
+  changed.observe(box, { attributeFilter: ["aria-labelledby", "aria-label"] });
   signal?.addEventListener(
     "abort",
     () => {
       resized.disconnect();
       changed.disconnect();
-      for (const name of STOP) {
-        code.removeAttribute(name);
-      }
+      restore();
     },
     { once: true },
   );
