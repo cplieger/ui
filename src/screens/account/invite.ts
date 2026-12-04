@@ -391,6 +391,7 @@ export function mountInvite<C extends InviteClient>(
           username: request.username,
           passwordLength,
           policy: () => ingest(stated),
+          has,
           finish: (result) => {
             taken.abort();
             if (handed) {

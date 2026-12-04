@@ -52,6 +52,7 @@ import {
   holdFor,
   passwordSendable,
   read,
+  type AccountPart,
   type Hold,
   type Policy,
   type Slot,
@@ -77,6 +78,9 @@ interface PendingContext<C extends PendingClient> {
    *  ticket offering a password this transport may not carry draws no
    *  password form, and sends none once the state forbids it. */
   readonly policy: () => Policy;
+  /** Whether the host mounts a part: a method of a part left out is never
+   *  offered, whatever the ticket lists. */
+  readonly has: (p: AccountPart) => boolean;
   readonly finish: (signedIn: SignedIn) => void;
   /** Marks the screen's sign-in taken, the moment a step's answer signs
    *  in: before the password is kept and before the recovery code shows. */
@@ -93,6 +97,10 @@ interface PendingContext<C extends PendingClient> {
 }
 
 type Answer = SignInOutcome | WaitingApproval;
+
+/** The part whose routes a pending method sends to. */
+const partOf = (m: PendingMethod): AccountPart =>
+  m === "password" ? "password" : m === "passkey" ? "passkeys" : "second-factor";
 
 /** What a sent step is, so its refusal marks the right field. */
 interface Sent {
@@ -154,6 +162,9 @@ export function continueSignIn<C extends PendingClient>(
   };
 
   const can = (p: Pending, m: PendingMethod): boolean => {
+    if (!x.has(partOf(m))) {
+      return false;
+    }
     switch (p.next) {
       case "second_factor":
         return m === "totp"

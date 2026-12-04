@@ -1319,3 +1319,52 @@ describe("mountSetup: once one way made the account", () => {
     });
   });
 });
+
+describe("mountSetup: the mounted parts", () => {
+  it("draws no password form without the password part", async () => {
+    const { region, fake } = mount(undefined, { parts: ["setup-passkey"] });
+    await drawn(region);
+    expect(input(region, "username")).not.toBeNull();
+    expect(input(region, "password")).toBeNull();
+    expect(button(region, "Create account")).toBeUndefined();
+    await userEvent.fill(input(region, "username"), "mika");
+    await userEvent.click(button(region, "Create with a passkey"));
+    await vi.waitFor(() => {
+      expect(fake.named("setupWithPasskey")).toHaveLength(1);
+    });
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+
+  it("draws no form and says so when no mounted part can create the account", async () => {
+    const none = mount(undefined, { parts: ["profile"] });
+    await drawn(none.region);
+    expect(none.region.querySelector("form")).toBeNull();
+    expect(noticeOf(none.region)?.textContent).toBe(
+      "This page cannot create the first account. Ask the app's admin.",
+    );
+    const noCeremony = mount(
+      new Fake()
+        .answer("state", ok(SETUP))
+        .answer("passkeySupport", { webauthn: false, conditional: false }),
+      { parts: ["setup-passkey"] },
+    );
+    await drawn(noCeremony.region);
+    expect(noCeremony.region.querySelector("form")).toBeNull();
+    expect(noticeOf(noCeremony.region)?.textContent).toBe(
+      "This page cannot create the first account. Ask the app's admin.",
+    );
+  });
+
+  it("offers no passkey after a password setup without the passkeys part", async () => {
+    const { region, went } = mount(undefined, {
+      parts: ["password", "setup-passkey"],
+      offerPasskey: () => true,
+    });
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    expect(button(region, "Add a passkey")).toBeUndefined();
+  });
+});

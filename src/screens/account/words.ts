@@ -125,6 +125,8 @@ export interface AccountWords {
   readonly "setup.tokenEmpty": string;
   readonly "setup.usernameEmpty": string;
   readonly "setup.passwordEmpty": string;
+  /** When the host mounts no part that can create the first account. */
+  readonly "setup.noWay": string;
   /** The passkey offer after a password setup. */
   readonly "setup.offer": string;
   readonly "setup.offerAdd": string;
@@ -1040,6 +1042,7 @@ export const defaultAccountWords: AccountWords = {
   "setup.tokenEmpty": "Enter the setup token.",
   "setup.usernameEmpty": "Enter a username.",
   "setup.passwordEmpty": "Enter a password.",
+  "setup.noWay": "This page cannot create the first account. Ask the app's admin.",
   "setup.offer":
     "Add a passkey to sign in without typing your password. You can also add one later.",
   "setup.offerAdd": "Add a passkey",

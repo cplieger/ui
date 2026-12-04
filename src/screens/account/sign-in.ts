@@ -854,6 +854,7 @@ export function mountSignIn<C extends SignInClient>(
           username: credentials.username,
           passwordLength,
           policy,
+          has,
           finish,
           take,
           restart: (said) => {
