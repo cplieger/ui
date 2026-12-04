@@ -423,6 +423,46 @@ describe("enhanceReorder", () => {
     expect([...ol.children].map((li) => (li as HTMLElement).style.translate)).toEqual(["", "", ""]);
   });
 
+  it.each(["handle", "item"] as const)(
+    "ends a drag whose %s is taken out, released outside the list, and moves again after",
+    async (gone) => {
+      const ol = list();
+      const onChange = vi.fn();
+      enhanceReorder(ol, { onChange, signal: life.signal });
+      const [first, , last] = [...ol.children] as [HTMLLIElement, HTMLLIElement, HTMLLIElement];
+      const handle = first.querySelector('[data-part="handle"]') as HTMLElement;
+      const at = {
+        x: last.getBoundingClientRect().left + 8,
+        y: last.getBoundingClientRect().bottom - 2,
+      };
+      const out = {
+        x: at.x,
+        y: Math.min(ol.getBoundingClientRect().bottom + 120, innerHeight - 1),
+      };
+      await userEvent.pointer([{ target: handle, keys: "[MouseLeft>]" }, { coords: at }]);
+      expect(first.hasAttribute("data-cp-lifted")).toBe(true);
+      try {
+        (gone === "handle" ? handle : first).remove();
+        await userEvent.pointer({ coords: out });
+      } finally {
+        await userEvent.pointer({ coords: out, keys: "[/MouseLeft]" });
+      }
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      expect(first.hasAttribute("data-cp-lifted")).toBe(false);
+      expect(first.style.translate).toBe("");
+      expect([...ol.children].map((li) => (li as HTMLElement).style.translate)).toEqual(
+        gone === "handle" ? ["", "", ""] : ["", ""],
+      );
+      expect(onChange).not.toHaveBeenCalled();
+      await userEvent.click(button(ol, "English", "down"));
+      expect(order(ol)).toEqual(
+        gone === "handle" ? ["Japanese", "French", "English"] : ["French", "English"],
+      );
+      expect(onChange).toHaveBeenCalledOnce();
+    },
+  );
+
   it("numbers items the app adds later", async () => {
     const ol = list();
     enhanceReorder(ol, { signal: life.signal });

@@ -117,9 +117,40 @@ export function enhanceReorder(
     return li?.parentElement === list ? li : null;
   };
 
+  const unslide = (all: readonly HTMLLIElement[]): void => {
+    for (const el of all) {
+      el.style.removeProperty("transition");
+      el.style.removeProperty("translate");
+    }
+  };
+
+  // Drops the drag under way where it began and saves nothing: the item
+  // comes down, the pointer is let go and every item the drag slid,
+  // one taken out of the list too, goes back to its place.
+  const cancel = (): void => {
+    if (drag === null) {
+      return;
+    }
+    const { item, handle, id, boxes, frame } = drag;
+    drag = null;
+    cancelAnimationFrame(frame);
+    item.removeAttribute(LIFTED);
+    if (handle.hasPointerCapture(id)) {
+      handle.releasePointerCapture(id);
+    }
+    unslide(boxes.map((b) => b.el));
+  };
+
+  // Whether the drag's handle and item are still this list's own, so its
+  // release has an item to drop.
+  const attached = (d: Drag): boolean => d.handle.isConnected && partOf(d.handle) === d.item;
+
   const sync = (): void => {
     const all = items();
     const held = all.some(loading);
+    if (drag !== null && !attached(drag)) {
+      cancel();
+    }
     all.forEach((item, i) => {
       for (const rank of item.querySelectorAll('[data-part="rank"]')) {
         if (partOf(rank) === item) {
@@ -138,13 +169,6 @@ export function enhanceReorder(
         }
       }
     });
-  };
-
-  const unslide = (all: readonly HTMLLIElement[]): void => {
-    for (const el of all) {
-      el.style.removeProperty("transition");
-      el.style.removeProperty("translate");
-    }
   };
 
   // Puts `item` at index `to` by moving its neighbours across it, then
@@ -291,6 +315,12 @@ export function enhanceReorder(
     if (drag === null) {
       return;
     }
+    // A handle taken out of the document loses the pointer's capture, and
+    // that lostpointercapture goes to the document, not the list.
+    if (!attached(drag)) {
+      cancel();
+      return;
+    }
     const near = EDGE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
     const { top, bottom } = seenOf(list);
     const into = drag.y < top + near ? drag.y - top - near : Math.max(0, drag.y - bottom + near);
@@ -401,11 +431,7 @@ export function enhanceReorder(
   whenAborted(signal, () => {
     added.disconnect();
     loads.disconnect();
-    if (drag !== null) {
-      cancelAnimationFrame(drag.frame);
-      drag.item.removeAttribute(LIFTED);
-      drag = null;
-    }
+    cancel();
     unslide(items());
   });
 }
