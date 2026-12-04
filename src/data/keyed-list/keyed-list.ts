@@ -1128,8 +1128,20 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // another key before the release, its controls bound anew, would run the
   // new record's action at the click the release makes
   // (https://www.w3.org/TR/uievents/#click). Window capture runs before any
-  // listener of the page's own.
-  let press: { readonly el: Element; readonly owner: number | undefined } | undefined;
+  // listener of the page's own. Only the press's own click is judged: a
+  // trusted click of its pointer, or of "mouse", since WebKit labels a
+  // touch's click so. A press can end with no click (WebKit clicks no
+  // plain element for a tap; a mouse released outside the window), so a
+  // click no pointer made, from the keys, assistive technology or an
+  // app's el.click(), never meets a stale press.
+  let press:
+    | {
+        readonly el: Element;
+        readonly owner: number | undefined;
+        readonly id: number;
+        readonly type: string;
+      }
+    | undefined;
   const rowAt = (t: EventTarget | null): Element | undefined => {
     let el = t instanceof Element ? t : undefined;
     while (el !== undefined && el.parentElement !== container) {
@@ -1146,7 +1158,10 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       // Only a keyed row's press is judged: the foot and any other child
       // the list does not own keep their clicks.
       const el = rowAt(e.target);
-      press = el === undefined || !keyOf.has(el) ? undefined : { el, owner: owners.get(el) };
+      press =
+        el === undefined || !keyOf.has(el)
+          ? undefined
+          : { el, owner: owners.get(el), id: e.pointerId, type: e.pointerType };
     },
     until(signal, true),
   );
@@ -1154,9 +1169,15 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     "click",
     (e) => {
       const was = press;
+      if (
+        was === undefined ||
+        !e.isTrusted ||
+        (e.pointerType !== "mouse" && (e.pointerType !== was.type || e.pointerId !== was.id))
+      ) {
+        return;
+      }
       press = undefined;
       if (
-        was !== undefined &&
         was.el.contains(e.target as Node | null) &&
         (!keyOf.has(was.el) || owners.get(was.el) !== was.owner)
       ) {
@@ -1166,9 +1187,10 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     },
     until(signal, true),
   );
-  // A press that makes no click ends here, so a later keyboard click is
-  // never judged against it.
+  // A cancelled press makes no click, and a long press's context menu takes
+  // its click; a key makes a click of its own.
   addEventListener("pointercancel", forget, until(signal, true));
+  addEventListener("contextmenu", forget, until(signal, true));
   addEventListener("keydown", forget, until(signal, true));
 
   // An update() or reset() made during another's draw, such as from row()

@@ -1657,6 +1657,73 @@ describe("enhanceKeyedList", () => {
     },
   );
 
+  it.each([true, false])(
+    "runs the action of a click no pointer made for the record its row holds then, after a press that made no click, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = "Frieren";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Delete";
+      li.append(title, button);
+      let bound = "";
+      const deleted: string[] = [];
+      button.addEventListener("click", () => {
+        deleted.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      // WebKit sends no click for a tap on a plain span: the press ends
+      // at its lift.
+      const at = { pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true };
+      title.dispatchEvent(new PointerEvent("pointerdown", at));
+      title.dispatchEvent(new PointerEvent("pointerup", at));
+      list.update(["b"]);
+      expect(list.rowOf("b")).toBe(li);
+      button.click();
+      expect(deleted).toEqual(["b"]);
+    },
+  );
+
+  it.each([true, false])(
+    "forgets a press a context menu ended, so its release judges no record, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = "Frieren";
+      li.append(title);
+      let bound = "";
+      const opened: string[] = [];
+      title.addEventListener("click", () => {
+        opened.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      const box = title.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down");
+      title.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      list.update(["b"]);
+      await server.commands.press(at, "up");
+      expect(opened).toEqual(["b"]);
+    },
+  );
+
   describe("with rows of different heights", () => {
     /** A day-by-day history: every 40th row a day's heading, the others
      *  one line, or taller by their index, as a wrapped row or a row with
