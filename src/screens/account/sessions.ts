@@ -12,7 +12,7 @@ import { rowActions, rowHead, type Action } from "./actions.js";
 import { codeOf } from "./answer.js";
 import type { Refusal, SecurityClient, SessionView } from "./client.js";
 import { deviceName } from "./device.js";
-import { earliest, parseInstant } from "./instant.js";
+import { earliest, readInstant } from "./instant.js";
 import { actionButton, cell, cellStack, clockAt, el, stateMark, table, time } from "./dom.js";
 import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
@@ -277,12 +277,12 @@ function lastActivity(iso: string, life: Ctx<SecurityClient>["life"]): Node {
   return t;
 }
 
+/** When `s` was last active; before every instant when that is no wire
+ *  instant. */
+const seen = (s: SessionView): number => readInstant(s.last_activity) ?? Number.MIN_SAFE_INTEGER;
+
 /** This device first, then the others by their last activity, newest
  *  first. */
 function order(sessions: readonly SessionView[]): SessionView[] {
-  return sessions.toSorted(
-    (a, b) =>
-      Number(b.current) - Number(a.current) ||
-      parseInstant(b.last_activity) - parseInstant(a.last_activity),
-  );
+  return sessions.toSorted((a, b) => Number(b.current) - Number(a.current) || seen(b) - seen(a));
 }

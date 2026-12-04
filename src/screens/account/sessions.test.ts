@@ -60,6 +60,23 @@ const sessionsSection = (region: HTMLElement): HTMLElement =>
 const three = (): Fake => new Fake().answer("sessions", ok([LAN, PHONE_SESSION, HERE]));
 
 describe("mountSecurity: sessions", () => {
+  it("draws sessions whose times are no instant, a plain one's end from the time that reads", async () => {
+    const odd: SessionView = {
+      ...LAN,
+      idle_deadline: "soon",
+      absolute_deadline: "2099-01-01T18:00:00Z",
+      last_activity: "2026-11-13 08:00",
+    };
+    const { region } = mount(new Fake().answer("sessions", ok([odd, HERE])), {
+      parts: ["sessions"],
+    });
+    const rows = await sessionRows(region);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.cells[0]?.textContent).toContain("or when the browser closes");
+    expect(rows[1]?.cells[0]?.textContent).not.toContain("soon");
+    expect(rows[1]?.cells[2]?.textContent).toBe("2026-11-13 08:00");
+  });
+
   it("lists this device first, then the others by their last activity", async () => {
     const { region } = mount(three(), { parts: ["sessions", "session-rename"] });
     const rows = await sessionRows(region);

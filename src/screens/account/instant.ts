@@ -129,6 +129,10 @@ export function htmlInstant(text: string): string | undefined {
 /** The `Date` of a wire instant; throws as `parseInstant` does. */
 export const instantDate = (text: string): Date => new Date(parseInstant(text));
 
-/** The earlier of two wire instants, as its text. */
-export const earliest = (a: string, b: string): string =>
-  parseInstant(b) < parseInstant(a) ? b : a;
+/** The earlier of two wire instants, as its text; the one that reads
+ *  when the other is no wire instant, else `a`. */
+export function earliest(a: string, b: string): string {
+  const at = readInstant(a);
+  const bt = readInstant(b);
+  return bt !== undefined && (at === undefined || bt < at) ? b : a;
+}

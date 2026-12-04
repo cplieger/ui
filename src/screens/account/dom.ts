@@ -351,8 +351,11 @@ const unbroken = (text: string): string => text.replace(/\s/g, "\u00a0");
 
 /** A `<time>` of the wire instant `iso`, worded by `format`, its
  *  `datetime` spelled by `htmlInstant`; plain text when HTML has no
- *  spelling for it. */
+ *  spelling for it, and `iso` itself when it is no wire instant. */
 export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeElement | Text {
+  if (readInstant(iso) === undefined) {
+    return document.createTextNode(iso);
+  }
   const words = unbroken(instantDate(iso).toLocaleString(undefined, format));
   const spelled = htmlInstant(iso);
   if (spelled === undefined) {
@@ -363,8 +366,12 @@ export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeE
   return t;
 }
 
-/** The wire instant `iso` as "18:40" today, else "14 Nov, 18:40". */
+/** The wire instant `iso` as "18:40" today, else "14 Nov, 18:40";
+ *  `iso` itself when it is no wire instant. */
 export function clockAt(iso: string): string {
+  if (readInstant(iso) === undefined) {
+    return iso;
+  }
   const at = instantDate(iso);
   const now = new Date();
   const today =

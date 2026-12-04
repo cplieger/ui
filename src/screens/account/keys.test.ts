@@ -662,6 +662,38 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     await userEvent.click(button(rotated, "Done"));
   });
 
+  it("redraws the list after Done when the rotation and the next read answer a zone-less previous_until", async () => {
+    const until = "2099-01-01T18:00:00";
+    const fake = new Fake()
+      .answer("keys", ok([BACKUP]), ok([{ ...BACKUP, previous_until: until }]))
+      .answer(
+        "rotateKey",
+        ok({ key: "rt_new_secret", details: { ...BACKUP, previous_until: until } }),
+      );
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    await press(await keyRow(region, "backup script"), "Rotate…");
+    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate key"));
+    const shown = await dialogOf("New secret for backup script");
+    await userEvent.click(button(shown, "Done"));
+    await vi.waitFor(async () => {
+      expect(fake.named("keys")).toHaveLength(2);
+      expect(stateOf(await keyRow(region, "backup script"))).toBe(
+        "Retiring until 2099-01-01T18:00:00",
+      );
+    });
+  });
+
+  it("draws a key whose expires_at is no instant as unexpired, its expiry as the server wrote it", async () => {
+    const fake = new Fake().answer("keys", ok([{ ...BACKUP, expires_at: "2099-01-01" }]));
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    const row = await keyRow(region, "backup script");
+    expect(stateOf(row)).toBe("Active");
+    expect(row.textContent).toContain("2099-01-01");
+    expect([...row.querySelectorAll("time")].some((t) => t.textContent.includes("2099"))).toBe(
+      false,
+    );
+  });
+
   it("draws a key whose previous_until is null as a key never rotated", async () => {
     const fake = new Fake().answer("keys", ok([{ ...BACKUP, previous_until: null }]));
     const { region } = mount(fake, { parts: [...KEY_PARTS] });

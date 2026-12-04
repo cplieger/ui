@@ -988,6 +988,15 @@ describe("mountSecurity: the authenticator app", () => {
     expect(shownCode.querySelector(".cp-code code")?.textContent).toBe("");
   });
 
+  it("says when the app was set up as the server wrote it when that is no instant", async () => {
+    const fake = offered({
+      totp: { enrolled: true, since: "2026-11-03", usable: true, removable: true },
+    });
+    const { region } = mount(fake);
+    await ready(region);
+    expect(rowOf(region, "Authenticator app").cells[1]?.textContent).toBe("SetSet up 2026-11-03");
+  });
+
   it("marks the old app's code when the replacement's current code is wrong", async () => {
     const fake = offered({
       totp: { enrolled: true, since: "2026-11-03T10:00:00Z", usable: true, removable: true },

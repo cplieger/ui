@@ -22,7 +22,7 @@ import type {
   StateResponse,
 } from "./client.js";
 import { deviceName } from "./device.js";
-import { parseInstant } from "./instant.js";
+import { parseInstant, readInstant } from "./instant.js";
 import { cell, cellStack, el, heading, notice, table, time, uid } from "./dom.js";
 import { screenPart, type Part } from "./part.js";
 import {
@@ -661,7 +661,11 @@ export function drawLog(
       const type = cell(el("span", "cp-chip", w["log.classOf"](e.class)));
       type.dataset["priority"] = "low";
       tr.append(
-        rowHead(cellStack(time(e.occurred_at, DAY), time(e.occurred_at, CLOCK))),
+        rowHead(
+          readInstant(e.occurred_at) === undefined
+            ? e.occurred_at
+            : cellStack(time(e.occurred_at, DAY), time(e.occurred_at, CLOCK)),
+        ),
         cell(what ?? asSent(e)),
       );
       if (!fixed) {
@@ -702,6 +706,7 @@ export function drawLog(
     nav.setAttribute("aria-label", w["log.pages"]);
     const times = entries
       .map((e) => e.occurred_at)
+      .filter((t) => readInstant(t) !== undefined)
       .toSorted((a, b) => parseInstant(a) - parseInstant(b));
     const from = times[0];
     const to = times[times.length - 1];

@@ -1178,6 +1178,37 @@ describe("mountUsers, who a key reached", () => {
   });
 });
 
+describe("mountUsers: times that are no instant", () => {
+  it("draws a temporary password's and an invite's times as the server wrote them, through a refresh", async () => {
+    const odd: TokenView = {
+      ...FROM_ADMIN,
+      created_at: "yesterday",
+      expires_at: "2099-01-01T09:00:00",
+    };
+    const sam: UserView = {
+      ...SAM,
+      methods: { ...SAM.methods!, temporary_password: { expires_at: "2099-01-01T18:00:00" } },
+    };
+    const fake = people(ME, sam).always("adminTokens", ok([odd]));
+    const { region, screen } = mount(fake);
+    for (const pass of [1, 2]) {
+      if (pass === 2) {
+        await screen.refresh();
+      }
+      const row = await rowOf(region, "sam");
+      expect(row.cells[2]?.textContent).toContain("Temporary password until 2099-01-01T18:00:00");
+      const invites = await section(region, "invites");
+      const tr = await vi.waitFor(() => {
+        const r = invites.querySelector<HTMLTableRowElement>("tbody tr");
+        expect(r).not.toBeNull();
+        return r!;
+      });
+      expect(tr.cells[2]?.textContent).toBe("yesterday");
+      expect(tr.cells[3]?.textContent).toBe("2099-01-01T09:00:00");
+    }
+  });
+});
+
 describe("Users: a write freed in the task that closes its step-up", () => {
   it("issues no temporary password a runner frees right after a native close", async () => {
     const fake = people(ME, ALICE_USER).answer(

@@ -42,7 +42,7 @@ import {
   time,
 } from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
-import { instantDate } from "./instant.js";
+import { instantDate, readInstant } from "./instant.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
 import { nameRefused } from "./rename.js";
@@ -251,7 +251,11 @@ export function drawMethods<C extends SecurityClient>(
           ? set()
           : cellStack(
               set(),
-              w["totp.since"](instantDate(totp.since).toLocaleDateString(undefined, DAY)),
+              w["totp.since"](
+                readInstant(totp.since) === undefined
+                  ? totp.since
+                  : instantDate(totp.since).toLocaleDateString(undefined, DAY),
+              ),
             );
     } else {
       state = notSet();

@@ -26,7 +26,7 @@ import {
   time,
   uid,
 } from "./dom.js";
-import { instantDate, parseInstant, readInstant } from "./instant.js";
+import { instantDate, readInstant } from "./instant.js";
 import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
 import {
@@ -393,7 +393,8 @@ export function drawKeys(
   ): HTMLTableRowElement[] => {
     const name = labelOf(k);
     const nameNode = el("span", undefined, name);
-    const expired = k.expires_at !== undefined && parseInstant(k.expires_at) <= now;
+    const ends = readInstant(k.expires_at);
+    const expired = k.expires_at !== undefined && ends !== undefined && ends <= now;
     const lines: (string | Node)[] = [];
     const parent =
       k.parent_key_id === undefined ? undefined : list.find((p) => p.id === k.parent_key_id);
