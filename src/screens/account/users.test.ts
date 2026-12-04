@@ -318,6 +318,34 @@ describe("mountUsers", () => {
     await userEvent.click(button(shown, "Done"));
   });
 
+  it("issues one temporary password when the form is sent again as its dialog closes", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Issue a temporary password…");
+    const d = await dialogOf("Issue a temporary password for alice");
+    const form = d.querySelector("form")!;
+    // The first change to the dialog after the write is its close starting:
+    // the leaving mark where the exit plays in script, else open removed.
+    const again = new MutationObserver(() => {
+      again.disconnect();
+      form.requestSubmit();
+    });
+    await userEvent.click(button(d, "Issue"));
+    await vi.waitFor(() => {
+      expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
+    });
+    again.observe(d, { attributes: true, attributeFilter: ["open", "data-cp-leaving"] });
+    const shown = await dialogOf("Temporary password for alice");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
+    expect(
+      [...document.querySelectorAll("dialog.cp-dialog h2")].filter(
+        (h) => h.textContent === "Temporary password for alice",
+      ),
+    ).toHaveLength(1);
+    await userEvent.click(button(shown, "Done"));
+  });
+
   it("adds the HTTPS sentence when the password works only there", async () => {
     const fake = people(ME, ALICE_USER).answer(
       "adminTemporaryPassword",

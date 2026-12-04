@@ -34,14 +34,15 @@ export interface FormDialog {
   readonly submit: HTMLButtonElement;
   /**
    * Runs `work` on `confirm`'s cycle, the primary's by default, holding
-   * the dialog and Cancel while it runs; answers as `cycle` does.
+   * the dialog and Cancel while it runs; answers as `cycle` does. Once
+   * `close()` was called it runs nothing and answers undefined.
    */
   run<T>(
     work: () => Promise<T>,
     ok: (answer: T) => boolean,
     confirm?: Confirm,
   ): Promise<{ readonly answer: T } | undefined>;
-  /** Whether a request is running. */
+  /** Whether a request is running or `close()` was called. */
   busy(): boolean;
   /** Closes the dialog; settles once it has closed. Where the engine plays
    *  the exit in script the page stays inert until then, so focus moved
@@ -86,8 +87,10 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   dialog.append(form);
 
   let running = 0;
-  const busy = (): boolean => running > 0;
-  holdDialog(dialog, busy, life);
+  // Set by close(): a submit during the exit would write again.
+  let closing = false;
+  const busy = (): boolean => running > 0 || closing;
+  holdDialog(dialog, () => running > 0, life);
   cancel.addEventListener("click", () => {
     if (!busy()) {
       closeDialog(dialog, "cancel");
@@ -127,6 +130,9 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
     notices,
     submit,
     async run(work, ok, confirm = main) {
+      if (closing) {
+        return undefined;
+      }
       running += 1;
       cancel.setAttribute("aria-disabled", "true");
       try {
@@ -140,6 +146,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
     },
     busy,
     close() {
+      closing = true;
       closeDialog(dialog, "done");
       return closed;
     },
