@@ -16,7 +16,7 @@ interface Block {
  *  string's text is `_`, so a brace, a semicolon or a comment opener inside a
  *  string is no structure. A newline ends a string, as CSS reads it:
  *  https://www.w3.org/TR/css-syntax-3/#consume-string-token */
-function mask(css: string): { text: string; code: string } {
+export function mask(css: string): { text: string; code: string } {
   let text = "";
   let code = "";
   for (let k = 0; k < css.length;) {
@@ -46,7 +46,7 @@ function mask(css: string): { text: string; code: string } {
 
 /** The top-level statements of `text`, structured by `code`. A `}` outside a
  *  block is the next rule's prelude, so no text hides the rules after it. */
-function blocks(text: string, code: string): Block[] {
+export function blocks(text: string, code: string): Block[] {
   const out: Block[] = [];
   let from = 0;
   let open = -1;
@@ -73,7 +73,7 @@ function blocks(text: string, code: string): Block[] {
 }
 
 /** Each `name: value` of a rule's body; `undefined` when it nests a rule. */
-function declarations(body: string): [string, string][] | undefined {
+export function declarations(body: string): [string, string][] | undefined {
   const list = blocks(body, mask(body).code);
   if (list.some((b) => b.body !== undefined)) {
     return undefined;
@@ -87,7 +87,7 @@ function declarations(body: string): [string, string][] | undefined {
 }
 
 const UI_TONES = new Set(["accent", "neutral", "danger", "warning", "success"]);
-const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+export const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 const URL = /^url\(\s*(["']?)([^"')]*)\1\s*\)$/;
 const IMPORT = /^@import\s+(?:url\(\s*(["']?)([^"')]*)\1\s*\)|(["'])([^"']*)\3)$/;
 const IMPORTANT = /\s*!\s*important$/i;
