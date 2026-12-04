@@ -419,6 +419,94 @@ describe("installDialogs", () => {
     expect([d.open, d.hasAttribute("data-cp-leaving"), input.value]).toEqual([true, false, "Ada"]);
   });
 
+  // Form submission reads the method and the result after its submit event:
+  // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-form-submit
+  it("lets a dialog form through as a post when a window submit listener changes its method", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      {},
+      '<iframe name="cp-sink"></iframe>' +
+        '<form method="dialog" action="about:blank" target="cp-sink">' +
+        '<button value="sent">Send</button></form>',
+    );
+    const leaving = sets(d, "data-cp-leaving");
+    let submit: Event | undefined;
+    addEventListener(
+      "submit",
+      (e) => {
+        (e.target as HTMLFormElement).method = "post";
+        submit = e;
+      },
+      { signal: life.signal },
+    );
+    d.showModal();
+    await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+    await settled();
+    expect([submit?.defaultPrevented, d.open, leaving()]).toEqual([false, true, 0]);
+  });
+
+  it("asks a marked dialog's cancel listener when a window submit listener turns a post into a dialog form", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog(
+      { "data-cp-own-close": "" },
+      '<iframe name="cp-sink"></iframe>' +
+        '<form method="post" action="about:blank" target="cp-sink">' +
+        '<button value="sent">Send</button></form>',
+    );
+    const asked = refusing(d);
+    let submit: Event | undefined;
+    addEventListener(
+      "submit",
+      (e) => {
+        (e.target as HTMLFormElement).method = "dialog";
+        submit = e;
+      },
+      { signal: life.signal },
+    );
+    d.showModal();
+    await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+    await settled();
+    expect([submit?.defaultPrevented, d.open, asked()]).toEqual([true, true, 1]);
+  });
+
+  it("closes a dialog form with the value a window submit listener gave its submit button", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({}, '<form method="dialog"><button value="sent">Send</button></form>');
+    addEventListener(
+      "submit",
+      (e) => {
+        (e.submitter as HTMLButtonElement).value = "changed";
+      },
+      { signal: life.signal },
+    );
+    d.showModal();
+    const shut = closing(d);
+    await userEvent.click(d.querySelector("button") as HTMLButtonElement);
+    expect(await shut).toBe(false);
+    expect(d.returnValue).toBe("changed");
+  });
+
+  it("leaves a close command or a dialog form a listener stops unprevented to the engine, asking nothing and playing no exit", async () => {
+    installDialogs({ signal: life.signal });
+    const { d, command, submit, asked } = owned();
+    const leaving = sets(d, "data-cp-leaving");
+    d.addEventListener("command", (e) => {
+      e.stopImmediatePropagation();
+    });
+    d.querySelector("form")?.addEventListener("submit", (e) => {
+      e.stopPropagation();
+    });
+    d.showModal();
+    let shut = closing(d);
+    await userEvent.click(command);
+    expect(await shut).toBe(false);
+    d.showModal();
+    shut = closing(d);
+    await userEvent.click(submit);
+    expect(await shut).toBe(false);
+    expect([asked(), leaving(), d.returnValue]).toEqual([0, 0, "sent"]);
+  });
+
   it("measures the scrollbar the page lock pads by, and forgets it once its signals abort", () => {
     installDialogs({ signal: life.signal });
     const w = document.documentElement.style.getPropertyValue("--cp-scrollbar-w");

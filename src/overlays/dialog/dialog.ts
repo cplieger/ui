@@ -510,8 +510,9 @@ function listen(signal: AbortSignal): void {
     on,
   );
   // Decided at the window, after the page's own submit listeners, delegated
-  // ones included, so one that prevents it keeps the dialog open, as the
-  // engine does.
+  // ones included, which is when form submission reads the method and the
+  // result: one that prevents it keeps the dialog open, as the engine does,
+  // and one that changes the method or the submitter's value is obeyed.
   document.addEventListener(
     "submit",
     (e) => {
@@ -519,23 +520,23 @@ function listen(signal: AbortSignal): void {
       if (e.defaultPrevented || !(form instanceof HTMLFormElement)) {
         return;
       }
-      const by = e.submitter;
-      const submitter =
-        by instanceof HTMLButtonElement || by instanceof HTMLInputElement ? by : null;
-      // As form submission reads them: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-form-submit
-      const method =
-        submitter?.hasAttribute("formmethod") === true ? submitter.formMethod : form.method;
-      const d = form.closest("dialog");
-      if (method !== "dialog" || !(d instanceof HTMLDialogElement) || !d.matches(".cp-dialog")) {
-        return;
-      }
-      let value: string | undefined;
-      if (submitter instanceof HTMLInputElement && submitter.type === "image") {
-        value = picked?.input === submitter ? picked.at : "0,0";
-      } else if (submitter?.hasAttribute("value") === true) {
-        value = submitter.value;
-      }
       afterPage(e, window, () => {
+        const by = e.submitter;
+        const submitter =
+          by instanceof HTMLButtonElement || by instanceof HTMLInputElement ? by : null;
+        // As form submission reads them: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-form-submit
+        const method =
+          submitter?.hasAttribute("formmethod") === true ? submitter.formMethod : form.method;
+        const d = form.closest("dialog");
+        if (method !== "dialog" || !(d instanceof HTMLDialogElement) || !d.matches(".cp-dialog")) {
+          return;
+        }
+        let value: string | undefined;
+        if (submitter instanceof HTMLInputElement && submitter.type === "image") {
+          value = picked?.input === submitter ? picked.at : "0,0";
+        } else if (submitter?.hasAttribute("value") === true) {
+          value = submitter.value;
+        }
         if (runClose(d, "submit", value)) {
           e.preventDefault();
         }
