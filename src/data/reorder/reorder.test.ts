@@ -399,6 +399,27 @@ describe("enhanceReorder", () => {
     expect(onChange).toHaveBeenCalledOnce();
   });
 
+  it("gives the moves back once an item's row inside its own item loads, and holds them once it goes back to loading", async () => {
+    const ol = list();
+    const onChange = vi.fn();
+    enhanceReorder(ol, { onChange, signal: life.signal });
+    const french = ol.children[2] as HTMLLIElement;
+    const row = french.firstElementChild as HTMLElement;
+    const stand = skeletonListRow(ol, french).firstElementChild as HTMLElement;
+    row.replaceWith(stand);
+    await expect
+      .poll(() => button(ol, "Japanese", "down").getAttribute("aria-disabled"))
+      .toBe("true");
+    stand.replaceWith(row);
+    await expect
+      .poll(() => button(ol, "Japanese", "down").hasAttribute("aria-disabled"))
+      .toBe(false);
+    await userEvent.click(button(ol, "Japanese", "down"));
+    expect(order(ol)).toEqual(["English", "Japanese", "French"]);
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(ranks(ol)).toEqual(["1", "2", "3"]);
+  });
+
   it("drops a drag where it began when an item starts loading during it", async () => {
     const ol = list();
     const onChange = vi.fn();

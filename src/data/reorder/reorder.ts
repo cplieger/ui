@@ -421,17 +421,21 @@ export function enhanceReorder(
     box.addEventListener(type, drop, until(signal));
   }
 
-  const added = new MutationObserver(sync);
-  added.observe(list, { childList: true });
-  // The loading mark on its own observer: a subtree childList one would see
-  // sync's own renumbering and run again.
-  const loads = new MutationObserver(sync);
-  loads.observe(list, { subtree: true, attributeFilter: ["data-skeleton"] });
+  // An item added or taken out, a row loading or loaded in its place inside
+  // its item, or the mark set on it. A rank's text is sync's own write, and
+  // running again on it would never end.
+  const ranked = (r: MutationRecord): boolean =>
+    r.type === "childList" && r.target instanceof Element && r.target.matches('[data-part="rank"]');
+  const changes = new MutationObserver((records) => {
+    if (!records.every(ranked)) {
+      sync();
+    }
+  });
+  changes.observe(list, { childList: true, subtree: true, attributeFilter: ["data-skeleton"] });
   sync();
 
   whenAborted(signal, () => {
-    added.disconnect();
-    loads.disconnect();
+    changes.disconnect();
     cancel();
     unslide(items());
   });
