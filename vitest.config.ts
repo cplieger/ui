@@ -70,6 +70,7 @@ const CATEGORIES = [
   "content",
   "media",
   "screens",
+  "testing",
 ];
 
 const EXCLUDE = ["**/node_modules/**", "**/.stryker-tmp/**"];
