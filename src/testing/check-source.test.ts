@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+
+import { APP_STYLE, SEEDS_AND_LOGO } from "./test-helpers/fixtures.js";
+import { checkSource } from "./testing.js";
+
+const details = (src: string, path = "src/screen.ts"): string[] =>
+  checkSource(path, src).map((f) => f.detail);
+
+describe("checkSource on an app's code", () => {
+  it("passes the language's classes, glyphs and the app properties ui documents", () => {
+    const src = [
+      'el("div", { className: "cp-app" });',
+      'if (node.className === "cp-chip") {}',
+      'node.classList.add("cp-feed", "cp-list-row");',
+      'node.classList.toggle("cp-mono", kind === "path");',
+      'node.classList.replace("cp-chip", "cp-badge");',
+      'node.setAttribute("class", "cp");',
+      "node.className = `cp-stack`;",
+      'enhanceRelativeTime(time, { style: "narrow", signal });',
+      'new Intl.NumberFormat(locale, { style: "unit", unit: "minute" });',
+      'new Intl.NumberFormat(locale, { style: "percent" });',
+      'list.style.setProperty("--cp-track-at", "40%");',
+      'const h = node.style.getPropertyValue("--cp-list-h");',
+      'span.dataset["cpIcon"] = "bell";',
+      'span.dataset.cpIcon = "circle-x";',
+      'node.setAttribute("data-cp-icon", "triangle-alert");',
+      '// node.className = "frame"; a comment is no write',
+      '/* node.style.color = "red"; */',
+      'const re = /className = "x"/;',
+      'const url = "https://example.org/?class=wide";',
+      "class Screen {}",
+    ].join("\n");
+    expect(details(src)).toEqual([]);
+  });
+
+  it.each([
+    ['el("div", { className: "frame" });', 'class "frame" is not in the stylesheet'],
+    ["node.className = `cp-chip ${tone} wide`;", 'class "wide" is not in the stylesheet'],
+    ["node.className = `cp-chip ${tone}`;", "a class the check cannot read: ${tone}"],
+    ['node.className += " wide";', 'class "wide" is not in the stylesheet'],
+    ['const c = "wide";\nnode.className = c;', "a class the check cannot read: className = c"],
+    [
+      'el("div", { className: wide ? "cp-a" : "b" });',
+      'a class the check cannot read: className: wide ? "cp-a" : "b" })',
+    ],
+    [
+      'node.className = "cp-a" + extra;',
+      'a class the check cannot read: className = "cp-a" + extra',
+    ],
+    ["node.classList.add(name);", "a class the check cannot read: classList.add(name)"],
+    [
+      'node.classList.add("cp-a", name);',
+      'a class the check cannot read: classList.add("cp-a", name)',
+    ],
+    [
+      "node.classList.toggle(name, on);",
+      "a class the check cannot read: classList.toggle(name, on)",
+    ],
+    ['node.classList.toggle("open", on);', 'class "open" is not in the stylesheet'],
+    ['node.classList.replace("cp-chip", "chip");', 'class "chip" is not in the stylesheet'],
+    ['node.setAttribute("class", "cp-app shell");', 'class "shell" is not in the stylesheet'],
+    [
+      'node.setAttribute("class", name);',
+      'a class the check cannot read: setAttribute("class", name)',
+    ],
+    ['host.innerHTML = `<div class="layout">`;', 'class "layout" is not in the stylesheet'],
+    ['node.style.color = "red";', 'an inline style write: .style.color = "red"'],
+    [
+      'node.style.setProperty("--gap", "4px");',
+      'an inline style write: .style.setProperty("--gap", "4px")',
+    ],
+    [
+      'bar.style.setProperty("--cp-progress", "40%");',
+      'an inline style write: .style.setProperty("--cp-progress", "40%")',
+    ],
+    [
+      'node.style.setProperty("--cp-icon-image", "url(x.svg)");',
+      'an inline style write: .style.setProperty("--cp-icon-image", "url(x.svg)")',
+    ],
+    [
+      'node.style.setProperty("left", "0px");',
+      'an inline style write: .style.setProperty("left", "0px")',
+    ],
+    ['el("div", { style: "color: red" });', 'an inline style write: style: "color: red" })'],
+    ['el("div", { style: "narrow-ish" });', 'an inline style write: style: "narrow-ish" })'],
+    ['node.setAttribute("style", "x");', 'an inline style write: setAttribute("style"'],
+    ['node.style.cssText = "";', "an inline style write: cssText"],
+    ['node.attributeStyleMap.set("left", "0px");', "an inline style write: attributeStyleMap"],
+    ["sheet.insertRule(`.x { gap: 0 }`);", "a rule inserted into a sheet"],
+    ["const sheet = new CSSStyleSheet();", "a sheet the app constructs"],
+    ["document.adoptedStyleSheets = [sheet];", "a sheet the app adopts"],
+    ['document.createElement("style");', "a <style> element"],
+    ['customElements.define("app-card", Card);', "defines a custom element"],
+    ['span.dataset["cpIcon"] = "sparkle-cat";', 'glyph "sparkle-cat" is not one of ui\'s icons'],
+    ["span.dataset.cpIcon = name;", "a glyph the check cannot read: dataset.cpIcon = name"],
+    ['node.setAttribute("data-cp-icon", "my-logo");', 'glyph "my-logo" is not one of ui\'s icons'],
+  ])("refuses %s", (src, want) => {
+    expect(details(src)).toContain(want);
+  });
+
+  it("names the line of each finding", () => {
+    expect(checkSource("src/a.ts", 'const a = 1;\n\nnode.className = "frame";')).toEqual([
+      { rule: "class", where: "src/a.ts:3", detail: 'class "frame" is not in the stylesheet' },
+    ]);
+  });
+
+  it("reads a regex as no comment and a comment in a template's code as one", () => {
+    expect(details('const r = /\\/\\//;\nnode.className = "frame";')).toEqual([
+      'class "frame" is not in the stylesheet',
+    ]);
+    expect(details('const t = `${a /* node.className = "x" */}`;')).toEqual([]);
+  });
+});
+
+describe("checkSource on an app's page", () => {
+  it("passes the seeds-and-logo page and the system root class", () => {
+    expect(checkSource("index.html", SEEDS_AND_LOGO.html)).toEqual([]);
+    expect(details('<html class="cp" lang="en">', "index.html")).toEqual([]);
+  });
+
+  it("fails the app-style page", () => {
+    expect(checkSource("index.html", APP_STYLE.html)).toEqual([
+      {
+        rule: "class",
+        where: "index.html:7",
+        detail: 'class "app-board" is not in the stylesheet',
+      },
+    ]);
+  });
+
+  it.each([
+    ['<div class="app-shell"></div>', 'class "app-shell" is not in the stylesheet'],
+    ["<div\nclass=app-shell></div>", "a class attribute that is not quoted"],
+    ['<p style="margin: 0">x</p>', "an inline style write: style="],
+    ["<style>.x { gap: 0 }</style>", "a <style> element"],
+    [
+      '<span class="cp-icon" data-cp-icon="my-logo"></span>',
+      'glyph "my-logo" is not one of ui\'s icons',
+    ],
+    ["<span data-cp-icon=bell></span>", "a data-cp-icon attribute that is not quoted"],
+  ])("refuses %s", (html, want) => {
+    expect(details(html, "index.html")).toContain(want);
+  });
+
+  it("places an unquoted class attribute on its line", () => {
+    expect(checkSource("index.html", "<div\nclass=app-shell></div>")).toEqual([
+      { rule: "class", where: "index.html:2", detail: "a class attribute that is not quoted" },
+    ]);
+  });
+
+  it("reads no write inside an HTML comment", () => {
+    expect(details('<!-- <div class="layout" style="x"> -->', "index.html")).toEqual([]);
+  });
+});

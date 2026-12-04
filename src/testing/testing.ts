@@ -5,5 +5,6 @@
 
 export { checkCSS, type CheckCSSOptions } from "./check-css.js";
 export { checkDOM, type CheckDOMOptions } from "./check-dom.js";
+export { checkSource } from "./check-source.js";
 export type { Finding } from "./finding.js";
 export { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";

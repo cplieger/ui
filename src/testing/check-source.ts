@@ -1,0 +1,305 @@
+import type { Finding } from "./finding.js";
+import { ICONS, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
+
+const KEYWORDS = new Set([
+  "return",
+  "typeof",
+  "instanceof",
+  "in",
+  "of",
+  "new",
+  "delete",
+  "void",
+  "throw",
+  "case",
+  "do",
+  "else",
+  "yield",
+  "await",
+]);
+
+/** Whether a `/` after `out` opens a regex rather than divides, by the code
+ *  before it: https://tc39.es/ecma262/#sec-ecmascript-language-lexical-grammar */
+function opensRegex(out: string): boolean {
+  const before = /(\S)\s*$/.exec(out)?.[1];
+  if (before === undefined) {
+    return true;
+  }
+  if (/[\w$]/.test(before)) {
+    return KEYWORDS.has(/([\w$]+)\s*$/.exec(out)?.[1] ?? "");
+  }
+  return !/[)\]"'`]/.test(before);
+}
+
+/** `src` with each comment and regex body blanked, newlines kept, so every
+ *  offset and line stays where it was. Strings and templates are kept, so a
+ *  `//` inside one is no comment. */
+function blankCode(src: string): string {
+  let out = "";
+  let k = 0;
+  let depth = 0;
+  // The brace depth at which each open `${` closes.
+  const open: number[] = [];
+  const take = (end: number) => {
+    out += src.slice(k, end);
+    k = end;
+  };
+  const blank = (end: number) => {
+    out += src.slice(k, end).replace(/[^\n]/g, " ");
+    k = end;
+  };
+  const quasi = () => {
+    let j = k;
+    while (j < src.length && src[j] !== "`" && !(src[j] === "$" && src[j + 1] === "{")) {
+      j += src[j] === "\\" ? 2 : 1;
+    }
+    if (src[j] === "`") {
+      take(j + 1);
+    } else {
+      take(Math.min(j + 2, src.length));
+      open.push(depth++);
+    }
+  };
+  while (k < src.length) {
+    const c = src[k];
+    const next = src[k + 1];
+    if (c === "/" && next === "/") {
+      const end = src.indexOf("\n", k);
+      blank(end === -1 ? src.length : end);
+    } else if (c === "/" && next === "*") {
+      const end = src.indexOf("*/", k + 2);
+      blank(end === -1 ? src.length : end + 2);
+    } else if (c === '"' || c === "'") {
+      let j = k + 1;
+      while (j < src.length && src[j] !== c && src[j] !== "\n") {
+        j += src[j] === "\\" ? 2 : 1;
+      }
+      take(Math.min(j + 1, src.length));
+    } else if (c === "`") {
+      take(k + 1);
+      quasi();
+    } else if (c === "/" && opensRegex(out)) {
+      let j = k + 1;
+      let inClass = false;
+      while (j < src.length && src[j] !== "\n" && (src[j] !== "/" || inClass)) {
+        inClass = src[j] === "[" ? true : src[j] === "]" ? false : inClass;
+        j += src[j] === "\\" ? 2 : 1;
+      }
+      take(k + 1);
+      blank(Math.min(j, src.length));
+    } else if (c === "}" && open.at(-1) === depth - 1) {
+      open.pop();
+      depth--;
+      take(k + 1);
+      quasi();
+    } else {
+      depth += c === "{" ? 1 : c === "}" ? -1 : 0;
+      take(k + 1);
+    }
+  }
+  return out;
+}
+
+interface Literal {
+  readonly value: string;
+  readonly end: number;
+}
+
+/** The string, template or HTML attribute value that opens at `at`, its
+ *  quote escaped or not, or undefined when none does. */
+function literalAt(code: string, at: number): Literal | undefined {
+  const escaped = code[at] === "\\";
+  const quote = code[escaped ? at + 1 : at];
+  if (quote !== '"' && quote !== "'" && quote !== "`") {
+    return undefined;
+  }
+  const from = at + (escaped ? 2 : 1);
+  for (let j = from; j < code.length; j++) {
+    if (escaped ? code[j] === "\\" && code[j + 1] === quote : code[j] === quote) {
+      return { value: code.slice(from, j), end: j + (escaped ? 2 : 1) };
+    }
+    j += !escaped && code[j] === "\\" ? 1 : 0;
+  }
+  return undefined;
+}
+
+/** Whether the expression ends right after `end`, so a literal is the whole
+ *  value and no `+`, `?:` or `||` computes another. */
+function endsAt(code: string, end: number): boolean {
+  return /^[ \t]*(?:[,;)}\]\n>]|$)/.test(code.slice(end));
+}
+
+const skipSpace = (code: string, at: number): number =>
+  at + (/^\s*/.exec(code.slice(at))?.[0].length ?? 0);
+
+/** The text of the form at `at` up to its statement's end, for a finding. */
+const snippet = (code: string, at: number): string =>
+  (code.slice(at, at + 60).split(/[;\n]/)[0] ?? "").trim();
+
+/** A class list's tokens, each `${…}` one token, since its value is computed. */
+const tokens = (list: string): string[] =>
+  list
+    .replace(/\$\{[^}]*\}/g, (s) => ` ${s.replace(/\s+/g, "")} `)
+    .split(/\s+/)
+    .filter((t) => t !== "");
+
+/** The literal arguments of the call whose `(` is at `at`, `count` of them at
+ *  most, or undefined when one of them is no literal. */
+function literalArgs(code: string, at: number, count: number): string[] | undefined {
+  const out: string[] = [];
+  let k = skipSpace(code, at + 1);
+  while (out.length < count && code[k] !== ")") {
+    const lit = literalAt(code, k);
+    if (lit === undefined) {
+      return undefined;
+    }
+    out.push(lit.value);
+    k = skipSpace(code, lit.end);
+    if (code[k] !== "," && code[k] !== ")") {
+      return undefined;
+    }
+    k = skipSpace(code, code[k] === "," ? k + 1 : k);
+  }
+  return out;
+}
+
+/** The words `Intl`'s formats and ui's relative time take as a `style`
+ *  option, which is no inline style. */
+const FORMAT_STYLE = /^\s*["'](?:long|short|narrow|decimal|percent|unit|currency)["']/;
+
+/** Reports every class outside the system stylesheet, inline style write,
+ *  sheet, custom element and glyph outside ui's icons that an app's source
+ *  writes in its plain forms: `class=`, `className`, `classList`,
+ *  `setAttribute`, `.style`, `cssText`, `insertRule`, `new CSSStyleSheet`
+ *  and `data-cp-icon`. `path` ending in `.html` is read as a page. A value
+ *  that is no literal is a finding, as the check cannot read it; a class
+ *  computed elsewhere is left to `checkDOM` when its screen renders. A style
+ *  write passes only for a custom property in `STYLE_PROPERTIES` but
+ *  `--cp-icon-image`. */
+export function checkSource(path: string, text: string): readonly Finding[] {
+  const code = path.endsWith(".html")
+    ? text.replace(/<!--[\s\S]*?(?:-->|$)/g, (s) => s.replace(/[^\n]/g, " "))
+    : blankCode(text);
+  const found: { at: number; finding: Finding }[] = [];
+  const report = (at: number, rule: Finding["rule"], detail: string) => {
+    const line = code.slice(0, at).split("\n").length;
+    found.push({ at, finding: { rule, where: `${path}:${String(line)}`, detail } });
+  };
+  const classes = (at: number, list: string) => {
+    for (const t of tokens(list)) {
+      if (t.startsWith("${")) {
+        report(at, "class", `a class the check cannot read: ${t}`);
+      } else if (!SYSTEM_CLASSES.has(t)) {
+        report(at, "class", `class "${t}" is not in the stylesheet`);
+      }
+    }
+  };
+  const icon = (at: number, value: string) => {
+    if (!ICONS.has(value)) {
+      report(at, "icon", `glyph "${value}" is not one of ui's icons`);
+    }
+  };
+  /** The literal value at `from`, or a finding that the check cannot read it. */
+  const value = (at: number, from: number, what: string, read: (v: string) => void) => {
+    const lit = literalAt(code, from);
+    if (lit !== undefined && endsAt(code, lit.end)) {
+      read(lit.value);
+    } else {
+      report(
+        at,
+        what === "glyph" ? "icon" : "class",
+        `a ${what} the check cannot read: ${snippet(code, at)}`,
+      );
+    }
+  };
+
+  for (const m of code.matchAll(/(?<=\s)class\s*=(?!=)\s*/g)) {
+    const lit = literalAt(code, m.index + m[0].length);
+    if (lit === undefined) {
+      report(m.index, "class", "a class attribute that is not quoted");
+    } else {
+      classes(m.index, lit.value);
+    }
+  }
+  for (const m of code.matchAll(/\bclassName\s*(?::|\+?=(?!=))\s*/g)) {
+    value(m.index, m.index + m[0].length, "class", (v) => {
+      classes(m.index, v);
+    });
+  }
+  for (const m of code.matchAll(/\bsetAttribute\(\s*(["'])(class|data-cp-icon)\1\s*,\s*/g)) {
+    const glyph = m[2] === "data-cp-icon";
+    const read = glyph ? icon : classes;
+    value(m.index, m.index + m[0].length, glyph ? "glyph" : "class", (v) => {
+      read(m.index, v);
+    });
+  }
+  for (const m of code.matchAll(/\bclassList\s*\.\s*(add|remove|toggle|replace)\s*\(/g)) {
+    const args = literalArgs(code, m.index + m[0].length - 1, m[1] === "toggle" ? 1 : Infinity);
+    if (args === undefined) {
+      report(m.index, "class", `a class the check cannot read: ${snippet(code, m.index)}`);
+    } else {
+      args.forEach((a) => {
+        classes(m.index, a);
+      });
+    }
+  }
+  for (const m of code.matchAll(/(?<=\s)data-cp-icon\s*=\s*/g)) {
+    const lit = literalAt(code, m.index + m[0].length);
+    if (lit === undefined) {
+      report(m.index, "icon", "a data-cp-icon attribute that is not quoted");
+    } else {
+      icon(m.index, lit.value);
+    }
+  }
+  for (const m of code.matchAll(
+    /\bdataset\s*(?:\.\s*cpIcon|\[\s*(["'])cpIcon\1\s*\])\s*=(?!=)\s*/g,
+  )) {
+    value(m.index, m.index + m[0].length, "glyph", (v) => {
+      icon(m.index, v);
+    });
+  }
+
+  for (const m of code.matchAll(/\.\s*style\b(?:\s*\.\s*(\w+)\s*\(\s*)?/g)) {
+    const name = m[1] === undefined ? undefined : literalAt(code, m.index + m[0].length)?.value;
+    const allowed =
+      m[1] === "getPropertyValue" ||
+      ((m[1] === "setProperty" || m[1] === "removeProperty") &&
+        name !== undefined &&
+        name.startsWith("--") &&
+        name !== "--cp-icon-image" &&
+        STYLE_PROPERTIES.has(name));
+    if (!allowed) {
+      report(m.index, "style", `an inline style write: ${snippet(code, m.index)}`);
+    }
+  }
+  for (const m of code.matchAll(/(?<![\w$-])style\s*:(?!:)/g)) {
+    if (!FORMAT_STYLE.test(code.slice(m.index + m[0].length))) {
+      report(m.index, "style", `an inline style write: ${snippet(code, m.index)}`);
+    }
+  }
+  for (const re of [
+    /\bsetAttribute\(\s*["']style["']/g,
+    /(?<=\s)style=/g,
+    /\bcssText\b/g,
+    /\battributeStyleMap\b/g,
+  ]) {
+    for (const m of code.matchAll(re)) {
+      report(m.index, "style", `an inline style write: ${m[0]}`);
+    }
+  }
+
+  for (const [re, detail] of [
+    [/\binsertRule\s*\(/g, "a rule inserted into a sheet"],
+    [/\bnew\s+CSSStyleSheet\b/g, "a sheet the app constructs"],
+    [/\badoptedStyleSheets\b/g, "a sheet the app adopts"],
+    [/<style[\s>]|\bcreateElement\(\s*["']style["']/g, "a <style> element"],
+  ] as const) {
+    for (const m of code.matchAll(re)) {
+      report(m.index, "css", detail);
+    }
+  }
+  for (const m of code.matchAll(/\bcustomElements\s*\.\s*define\s*\(/g)) {
+    report(m.index, "element", "defines a custom element");
+  }
+  return found.sort((a, b) => a.at - b.at).map((f) => f.finding);
+}
