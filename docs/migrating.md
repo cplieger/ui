@@ -4,7 +4,7 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
-## Element fixes: toast, timeline, search, tokens and outcome
+## Element fixes: toast, dialog, lists, forms and outcome
 
 ### An outcome's button sits in a `.cp-outcome`
 
@@ -23,7 +23,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Search for.** `kind: "error"` and `ToastKind` in TypeScript and JavaScript where an app calls `toast` or `update`, tests included, and `data-kind="error"` in CSS or a `querySelector` string that styles or finds a toast. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) builds a toast.
 - **Left alone.** A typed call with `"error"` fails to compile. In JavaScript the toast draws in the neutral tone with no glyph, passes after 7 seconds instead of staying, and is said politely instead of assertively.
 - **Apps affected.** grelot: the sign-out failure toast in `internal/webui/static-src/src/shell.ts` (`kind: "error"` to `"danger"`).
-- **Check.** Make a save fail. Its toast shows the red `circle-x`, stays until dismissed, and a screen reader says it at once.
+- **Check.** Make a save fail. Its toast shows the red `circle-x`, stays until dismissed, and its words are written to the assertive region.
 - **Page templates.** None changed.
 
 ### A timeline event's summary holds only its words
@@ -45,6 +45,76 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Left alone.** A page that calls the element's `enhance` function sees no change. One that writes the markup and never calls it shows those buttons empty.
 - **Apps affected.** None known. grelot's draft uses none of these elements, nor rules, load-more or markdown.
 - **Check.** Type in a search field. The clear button shows its cross, and pressing it empties the field.
+- **Page templates.** None changed.
+
+### A toast is no live region
+
+- **Before and now.** A toast was a `role="status"` element, or `role="alert"` for an error, so it was read as it appeared. It now has no role, and its title and body are written through [announce](feedback/announce.md). Its lead is a `.cp-icon` span with `data-cp-icon` (`circle-x` for danger), and Dismiss holds an `x` `.cp-icon` span. When a focused toast leaves, focus moves to a button of the toast beside it, else to the control it came from, else to the open modal dialog or the page's `main`.
+- **Why.** Some browser and screen reader pairs miss a live region inserted already holding its words, and the announcer's regions are in the page before the words arrive.
+- **Search for.** `getByRole("status")`, `getByRole("alert")`, `[role="status"]` and `[role="alert"]` in tests and `querySelector` strings that find a toast, and `.cp-toast-lead` or `.cp-toast-close` in CSS that draws their glyphs. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) builds a toast.
+- **Left alone.** A test that finds the visible toast by its role finds nothing. Find it by `.cp-toast` and its words, and find what is spoken in the announcer's region. A page's own glyph rule on the lead or on Dismiss draws a second glyph.
+- **Apps affected.** grelot's draft raises toasts and finds none by role.
+- **Check.** Raise a toast and press its Dismiss with the keyboard. The toast slides out, and focus lands on the toast below it, or on the control that raised it.
+- **Page templates.** None changed.
+
+### A dialog's close keeps the result the standard gives
+
+- **Before and now.** Escape closed a `.cp-dialog` with `returnValue` `"cancel"`, and a close command with `""`, where the engine played no exit in CSS. Each close now keeps the standard's result. Escape, a press outside and a close command with no `value` keep the `returnValue` the dialog had.
+- **Vetoes and reduced motion.** A page's `submit` listener or a `command` listener on the dialog that calls `preventDefault()` keeps it open. A `request-close` command is held and guarded as Escape is. A dialog marked `data-cp-own-close` leaves each close request to its own `cancel` listener. Under reduced motion the exit fades in script too, so the dialog closes once the fade ends, not in the same task.
+- **Why.** Every engine now gives the result a dialog closed by the engine itself gives, and keeps an app's own veto as the engine keeps it.
+- **Search for.** `returnValue` and `"cancel"` in TypeScript and JavaScript that reads a `.cp-dialog`'s result, and a `close` listener that reads the dialog's state in the same task as `closeDialog()`, tests included. No Go template names them.
+- **Left alone.** A dialog reopened after a confirmed close and then dismissed with Escape reads the earlier result, such as `"sent"`, and acts on it again. Reset `returnValue` to `""` after each close, and act only on an explicit result. A test that checks `dialog.open` right after `closeDialog()` under reduced motion sees it still open until the fade ends.
+- **Apps affected.** grelot's draft resets its new-message dialog's `returnValue` after each close already.
+- **Check.** Send a message from a dialog, open it again and press Escape. The dialog closes and nothing is sent.
+- **Page templates.** None changed.
+
+### The list-detail sheet closes through `onDismiss` on every close request
+
+- **Before and now.** In its sheet, the detail ran `onDismiss` on Close, Escape, a press outside and the browser's own close. It now also runs it on a close command and on a dialog form in the detail, and keeps the sheet open until the route calls `show(null)`. The sheet starts `installDialogs()` for its own life.
+- **Why.** Every way the reader leaves the sheet now goes through the route, so a route that refuses, such as an unsaved-changes "Keep editing", is asked each time.
+- **Search for.** `enhanceListDetail` and its `onDismiss` in TypeScript and JavaScript, and a `command="close"` button or a `method="dialog"` form inside the detail, in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and the script that builds it.
+- **Left alone.** An `onDismiss` that never calls `show(null)` leaves the sheet open on a close command or a dialog form too.
+- **Apps affected.** grelot's draft uses list-detail with an `onDismiss` that calls its route.
+- **Check.** On a phone, open an entry and press its Close. The sheet slides away and the address goes back to the list.
+- **Page templates.** None changed.
+
+### List feet and feed heads are full-width rows
+
+- **Before and now.** `.cp-list-foot` and `.cp-feed-head` held a small button, centred, or at the start edge after groups or a table. The foot or head is now a row of its own that is the one button. It spans the list and is one control tall for the pointer tier. Its words are centred, it takes a row's fill under a mouse, and a line divides it from the rows. The foot sets its button's size, so `data-size="sm"` and a quiet variant on it change nothing. The header status's Show all link drops `data-size="sm"`.
+- **Why.** The action that continues a list reads as part of the list and gets a whole row's press area.
+- **Search for.** `cp-list-foot` and `cp-feed-head` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), the TypeScript or JavaScript that builds them, CSS that sizes or places their button, and tests that measure it.
+- **Left alone.** The foot draws as the new row, whatever its button's `data-size`. A page rule that centres, narrows or pads the button fights the row.
+- **Apps affected.** grelot's draft: the message list's foot, the history's foot and the conversation's head.
+- **Check.** Scroll to the end of a list with older items. Show older spans the list under a line, and its whole row takes the press.
+- **Page templates.** Any template that writes a list foot or a feed head.
+
+### Stylesheet names that went
+
+- **Before and now.** `data/load-more/load-more.css` is gone. `data-cp-load-more` stays on the button, and the script names its busy span `spinner-arc`. `--cp-timeline-turn` and `--cp-state-history-turn` are gone, since the timeline and state history summaries take the inline disclosure look. A context panel's summary draws its chevron in `::before`, ordered to its end, not in `::after`. An inline `<details>` summary is now as tall as the minimum press area in layout, not only in its hit area.
+- **Why.** Every `<details>` shares one chevron and one press area, and each icon is drawn by the icon list.
+- **Search for.** `load-more.css`, `--cp-timeline-turn`, `--cp-state-history-turn` and `.cp-context-panel > summary::after` in CSS, and an import of `load-more.css` in a bundle. Look also for a page rule or a measurement that assumes an inline summary one line tall.
+- **Left alone.** An import of `load-more.css` fails to resolve. A rule on the removed properties or on the panel's `::after` does nothing, and an inline summary pushes what follows it down to the press height.
+- **Apps affected.** None known. grelot's draft names none of them in its CSS.
+- **Check.** Open and shut a context panel below its docking width. One chevron sits at the summary's end and turns as it opens.
+- **Page templates.** None changed.
+
+### Forms, focus and motion behave differently
+
+- **Before and now.** These change what a person sees or hears, with no markup to change.
+  - A `.cp-search` keeps 10em of room for typed text beside its glass and clear button, or the whole row when narrower, so in a wrapping row what follows it wraps under it.
+  - Tokens take a paste and a drop as they take Enter and a comma, split at each comma and line break. The words they refuse stay in the field. A value already there is said with the new `already` words, by default "{value} is already chosen".
+  - Rules say a removed rule with the new `ruleRemoved` words, by default "Rule {when} removed".
+  - Copy makes its `<code>` a tab stop only while it overflows, and gives back the `tabindex`, `role` and name the page set.
+  - An upload row is a `role="group"` named by its file and its state, and takes focus when its Retry leaves.
+  - Roving focus makes the row of a pressed or focused control, such as its checkbox, the one Tab returns to.
+  - A `.cp-stepper-value` keeps its visible value as its name. The page gives its tip, such as `data-cp-tip="Reset to 100%"`.
+  - An outcome's new `retryable` option defaults to true, so every failure keeps Retry, as before.
+  - A roll's width glides over a fixed 300ms, the approved glide, not over `--cp-dur-long`.
+- **Why.** Each fixes a gap found in the element's review: a field too narrow to type in, a refusal lost, a stop with no name, a focus lost, a step out of time.
+- **Search for.** `words:` in `enhanceTokens` or `enhanceRules`, where an app gives its own words. Tests that count tab stops in a `.cp-code` or a list, and tests that read an upload row's name. A `.cp-stepper-value` with no `data-cp-tip`, and CSS that sets `--cp-dur-long` for a `.cp-roll`.
+- **Left alone.** A localized app says the English default for the two new words until it passes its own. A `.cp-stepper-value` with no tip has no description. A `--cp-dur-long` override no longer times a roll's width. The rest needs nothing.
+- **Apps affected.** None known. grelot's draft uses roll but sets no duration for it, and uses none of the others.
+- **Check.** Paste "dub, seasonal" into a tokens field. Two chips are added, and the field is empty.
 - **Page templates.** None changed.
 
 ## The account screens on @cplieger/access 1.0.0-dev.20
