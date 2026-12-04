@@ -256,7 +256,8 @@ describe("enhanceProposal: Undo and Discard", () => {
     expect(part(card, "apply")).toBe(apply);
     expect(apply.nextElementSibling).toBe(part(card, "discard"));
     expect(document.activeElement).toBe(apply);
-    await until(() => said("polite").endsWith("Change undone"));
+    await until(() => said("polite").includes("Change undone"));
+    expect(said("polite")).toBe("Applied: +1.250 s with drift corrected. Change undone");
   });
 
   it("puts back on Undo the words that showed when Apply ran", async () => {

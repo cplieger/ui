@@ -90,8 +90,8 @@ export function roll(host: HTMLElement, text: string, options: RollOptions = {})
   const sign = options.down === true ? -1 : 1;
   let enter: Animation;
   if (host.dataset["kind"] === "number") {
-    // A whole window's height in whole pixels, so the digits never rest
-    // between two pixel rows mid-roll; the window's clip hides the line out.
+    // The travel is the window's height rounded to whole pixels, so the
+    // digits come to rest on a pixel row; the window's clip hides the line out.
     const d = host.offsetHeight * sign;
     const timing = { duration: 260, easing: EASE_OUT };
     from.animate([{ translate: "0 0" }, { translate: `0 ${String(-d)}px` }], {

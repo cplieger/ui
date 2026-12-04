@@ -44,10 +44,9 @@ These adopted criteria are not fully met yet, and one item is a default the bar 
 
 - [1.4.6 Contrast (enhanced)](#146-contrast-enhanced): Secondary text and ink on a solid hold 7:1 only when the operating system asks for more contrast, and not every platform offers that setting. The bar requires a contrast choice in the page, beside the theme choice, with three values: follow the system, more and standard. More applies what `prefers-contrast: more` applies, and standard overrides a system that asks for more. Owed by `foundations/colour` and `core/theme`.
 - [1.4.8 Visual presentation](#148-visual-presentation): The criterion is met through its Note 1, since the person's own paragraph spacing applies. The bar asks more of ui's default: prose paragraphs are 33.7px top to top at the 14px body size, 2.41 times the font size, and the bar requires at least 2.5 times, a paragraph gap of at least 0.95em. Owed by `content/prose`.
-- [2.5.5 Target size (enhanced)](#255-target-size-enhanced): A mouse user gets 32px controls and 24px targets and cannot ask for 44px. The bar requires a stored choice of larger targets, with the values follow the device and larger, that gives every control the touch sizes while hover keeps working. On the touch sizes each icon segment stays 36px wide, the wordmark at a phone's width is 24px wide, and a table's title link is 18px tall, and the bar requires 44px. Owed by `core/theme`, `core/pointer`, `forms/segmented`, `navigation/wordmark`, `data/table` and `data/list-row`.
-- [2.3.3 Animation from interactions](#233-animation-from-interactions): Under reduced motion a filter chip's check still grows for 220ms and the drop zone's icon still moves for 300ms. The bar requires every glide to take the short duration. Owed by `buttons/filter-chip` and `forms/file`.
+- [2.5.5 Target size (enhanced)](#255-target-size-enhanced): A mouse user gets 32px controls and 24px targets and cannot ask for 44px. The bar requires a stored choice of larger targets, with the values follow the device and larger, that gives every control the touch sizes while hover keeps working. On the touch sizes the wordmark at a phone's width is 24px wide and a table's title link is 18px tall, and the bar requires 44px. Owed by `core/theme`, `core/pointer`, `navigation/wordmark`, `data/table` and `data/list-row`.
 - [4.1.3 Status messages](#413-status-messages): WebKit announces a live region again each time a relative time inside it rewrites its words, since it ignores the time's `aria-live="off"`, so a banner reading "Last seen 40 minutes ago" is said every minute. The bar requires a region to be said only when its own message changes, never at a relative time's rewrite. Owed by `data/relative-time`.
-- [2.5.8 Target size (minimum)](#258-target-size-minimum): When a feed row wraps its lines, its summary is one line tall and under 24px from the row's other targets. In a context panel's list, links one word long sit on consecutive lines under 24px apart. The bar requires each target to be 24px, or to keep 24px of spacing from the next. Owed by `data/feed` and `layout/context-panel`.
+- [2.5.8 Target size (minimum)](#258-target-size-minimum): When a feed row wraps its lines, its summary is one line tall and under 24px from the row's other targets. The bar requires each target to be 24px, or to keep 24px of spacing from the next. Owed by `data/feed`.
 - [2.5.3 Label in name](#253-label-in-name): The account button is named Account while it shows the person's initials, so a voice user who says the initials reaches nothing. WCAG 3 2.3.5.5 asks the same. The bar requires the name to contain the visible words, or the initials to be hidden from the name as a picture of the person. Owed by `navigation/account`.
 - [4.1.2 Name, role, value](#412-name-role-value): A list row's cut line takes focus so a keyboard and a tap reach its full text, but it is a `span` with no role, which a screen reader announces as nothing. WCAG 3 2.3.5.6 and 2.12.1.1 ask the same. An info glyph and a step track's compact form also take focus as a `span` to toggle their tip, the glyph with the role of a picture and the compact track with no role, so neither says a press shows or hides its words. The bar requires each focus stop to have a role and a name: the cut line becomes a button named by the whole line, and an info glyph and a compact track become buttons named by their words. Owed by `data/list-row`, `feedback/track` and `overlays/tooltip`.
 - [2.4.3 Focus order](#243-focus-order): The header status panel's Stop drops focus to the page once its question is answered, because the question's dialog closes the panel. A tab panel that holds no control is not a Tab stop, so Tab from its tab passes the words just chosen. The bar requires the panel to open again with focus on the row's button, and such a tab panel to be a Tab stop. Owed by `navigation/header-status` and `navigation/tabs`.
@@ -424,9 +423,9 @@ As 2.3.1, with no threshold allowance.
 
 ### 2.3.3 Animation from interactions
 
-Level AAA. Adopted, partly met, owed by `buttons/filter-chip` and `forms/file`. Met by ui. [Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)
+Level AAA. Adopted. Met by ui. [Understanding 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)
 
-Under `prefers-reduced-motion: reduce` presses do not scale, springs ease out at the short duration, added rows only fade and reordered items move at once ([Motion](design.md#motion)). Fades are not motion animation under this criterion. A choice's pill lands at once, and a confirming button held at one width keeps its width and its neighbours still in both settings. A dialog and a sheet only fade, and a chosen value typed again rings in place of its shake. A filter chip's check and the drop zone's icon keep their full length under reduced motion, as [Where ui falls short](#where-ui-falls-short) records.
+Under `prefers-reduced-motion: reduce` presses do not scale, springs ease out at the short duration, added rows only fade and reordered items move at once ([Motion](design.md#motion)). Fades are not motion animation under this criterion. A choice's pill lands at once, and a confirming button held at one width keeps its width and its neighbours still in both settings. A dialog and a sheet only fade, and a chosen value typed again rings in place of its shake. A filter chip's check and the drop zone's icon glide for the short duration.
 
 - Unit: reduced-motion tests in src/system.
 - Manual: reduced motion per gallery card.
@@ -579,9 +578,9 @@ No ui element responds to device or body motion.
 
 ### 2.5.5 Target size (enhanced)
 
-Level AAA. Adopted, partly met, owed by `core/theme`, `core/pointer`, `forms/segmented`, `navigation/wordmark`, `data/table` and `data/list-row`. Met by ui. [Understanding 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
+Level AAA. Adopted, partly met, owed by `core/theme`, `core/pointer`, `navigation/wordmark`, `data/table` and `data/list-row`. Met by ui. [Understanding 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
 
-On the coarse tier targets are 44px at least, except an icon segment, which stays 36px wide. A table's title link falls short, as [Where ui falls short](#where-ui-falls-short) records. On the fine tier controls are 32px and targets 24px at least. The tier follows the last real pointer, so a mouse user with a tremor gets 32px. The person's own choice of large targets is in [Where ui falls short](#where-ui-falls-short).
+On the coarse tier targets are 44px at least, an icon segment included. A table's title link falls short, as [Where ui falls short](#where-ui-falls-short) records. On the fine tier controls are 32px and targets 24px at least. The tier follows the last real pointer, so a mouse user with a tremor gets 32px. The person's own choice of large targets is in [Where ui falls short](#where-ui-falls-short).
 
 - Unit: hit-area tests in src/system/system-css.test.ts.
 - Manual: every target on both tiers.
@@ -605,9 +604,9 @@ Every drag has a single-pointer alternative: reorder's Move up and Move down, a 
 
 ### 2.5.8 Target size (minimum)
 
-Level AA. Adopted, partly met, owed by `data/feed` and `layout/context-panel`. Met by ui. [Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
+Level AA. Adopted, partly met, owed by `data/feed`. Met by ui. [Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
 
-Every target is 24px at least on the fine tier, and links inside a line of text keep the inline exception. A feed row's summary when the row wraps its lines and the links of a context panel's list fall short, as [Where ui falls short](#where-ui-falls-short) records.
+Every target is 24px at least on the fine tier, and links inside a line of text keep the inline exception. The links of a context panel's list sit the tier's hit height apart. A feed row's summary when the row wraps its lines falls short, as [Where ui falls short](#where-ui-falls-short) records.
 
 - Unit: hit-area tests.
 - axe: `target-size` at 1440 and 390.

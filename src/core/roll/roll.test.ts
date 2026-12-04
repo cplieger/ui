@@ -111,7 +111,7 @@ describe("roll", () => {
     }
   });
 
-  it("rolls a number a whole window's height in whole pixels for 260ms, with no fade", () => {
+  it("rolls a number the window's height rounded to whole pixels for 260ms, with no fade", () => {
     const host = windowOf("100%", true);
     host.style.font = "13px/1.5 sans-serif";
     roll(host, "110%");

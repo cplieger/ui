@@ -373,8 +373,8 @@ export function uploadFile(
   const settle = (result: UploadResult): void => {
     if (result.ok) {
       line.textContent = fileSize(file.size);
-      dropRetry();
       show("done", words.uploaded);
+      dropRetry();
       announce(words.saidUploaded(file.name));
       return;
     }

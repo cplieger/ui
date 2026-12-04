@@ -337,11 +337,14 @@ describe("uploadFile", () => {
     answer({ ok: false, message: "The server did not answer." });
     await expect.poll(() => group("Frieren.S01E05.en.ass Not uploaded")).toBe(row);
     const retry = row.querySelector(":scope > button") as HTMLButtonElement;
+    // The name the row has as it takes focus is the one a reader says.
+    const named: (HTMLElement | null)[] = [];
+    row.addEventListener("focus", () => named.push(group("Frieren.S01E05.en.ass Uploaded")));
     retry.focus();
     retry.click();
     answer({ ok: true });
     await expect.poll(() => document.activeElement).toBe(row);
-    expect(group("Frieren.S01E05.en.ass Uploaded")).toBe(row);
+    expect(named).toEqual([row]);
   });
 
   it("puts a second failure's reason in place with Retry back at rest", async () => {
