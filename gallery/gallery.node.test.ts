@@ -194,11 +194,14 @@ interface Probe {
   /** Gathers one-action row `i`'s parts other than its action that are
    *  focusable or carry a tip; returns whether each toggles on a tap. */
   parts(i: number): boolean[];
-  /** Scrolls part `j` into view; the point to hover it at, its centre. */
-  aimPart(j: number): Point;
+  /** Scrolls part `j` into view; the point to hover it at, its centre.
+   *  The press's click is caught unless `tap`, whose click the tip
+   *  toggles at. */
+  aimPart(j: number, tap?: boolean): Point;
   /** What part `j` did wrong under the mouse resting on it, the mouse
-   *  held down on it, a press on it, or a tap on it. */
-  checkPart(j: number, step: "rest" | "down" | "press" | "tap"): Promise<string[]>;
+   *  held down on it or a press on it; or, in a page with a touchscreen,
+   *  after a finger's tap on it ("tap") and a second tap ("untap"). */
+  checkPart(j: number, step: "rest" | "down" | "press" | "tap" | "untap"): Promise<string[]>;
 }
 
 /**
@@ -644,7 +647,7 @@ function installProbe(): void {
         .map((part) => ({ part, row: r, at: { x: 0, y: 0 }, idle: [] }));
       return parts.map(({ part }) => part.matches("[data-cp-tip-toggle]"));
     },
-    aimPart(j) {
+    aimPart(j, tap = false) {
       const p = parts[j];
       if (p === undefined) {
         return { x: 0, y: 0 };
@@ -654,7 +657,7 @@ function installProbe(): void {
       p.at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       p.idle = fills(p.row.row);
       pressed = null;
-      catching = true;
+      catching = !tap;
       return p.at;
     },
     async checkPart(j, step) {
@@ -694,26 +697,17 @@ function installProbe(): void {
         }
         return [];
       }
-      // A finger's tap acts at its lift, so the tap sends both events.
-      const tap = () => {
-        const hit = document.elementFromPoint(at.x, at.y);
-        for (const type of ["pointerdown", "pointerup"]) {
-          hit?.dispatchEvent(
-            new PointerEvent(type, {
-              bubbles: true,
-              composed: true,
-              pointerType: "touch",
-              isPrimary: true,
-              clientX: at.x,
-              clientY: at.y,
-            }),
-          );
-        }
-      };
-      tap();
-      const shows = tipSays() === words;
-      tap();
-      return shows ? [] : [`${said} shows no tip on a tap`];
+      // The tip toggles at the browser's click for the tap, which in
+      // Chromium comes a task after the lift, so both steps poll.
+      if (step === "tap") {
+        return words !== undefined && (await tipFor(words))
+          ? []
+          : [`${said} shows no tip on a tap`];
+      }
+      for (let n = 0; n < 40 && tipSays() !== null; n++) {
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      return tipSays() === null ? [] : [`${said} keeps its tip through a second tap`];
     },
   };
   (globalThis as unknown as { cpProbe: () => Probe }).cpProbe = () => probe;
@@ -1178,6 +1172,54 @@ describe.each(browsers)("the gallery in %s", (name) => {
     300_000,
   );
 
+  /** What each tip toggle among one-action rows' parts on `page` did wrong
+   *  under a finger's taps, in a page with a touchscreen: the engine makes
+   *  the click a tip toggles at. That page matches `(hover: none)`, so the
+   *  mouse checks run in a page of their own. */
+  const taps = async (page: string): Promise<string[]> => {
+    const tab = await (browser as Browser).newPage({
+      viewport: { width: 1440, height: 900 },
+      hasTouch: true,
+    });
+    await tab.goto(`${origin}/${page}.html`);
+    await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+    await tab.evaluate(installProbe);
+    const wrong: string[] = [];
+    const layers = await tab.evaluate(() => cpProbe().layers());
+    for (const layer of [null, ...Array.from({ length: layers }, (_, k) => k)]) {
+      if (layer !== null && !(await tab.evaluate((l) => cpProbe().open(l), layer))) {
+        continue;
+      }
+      const kinds = await tab.evaluate((l) => cpProbe().rows(l), layer);
+      for (const [i] of kinds.entries()) {
+        const toggles = await tab.evaluate((k) => cpProbe().parts(k), i);
+        for (const [j, toggle] of toggles.entries()) {
+          if (!toggle) {
+            continue;
+          }
+          const at = await tab.evaluate((p) => cpProbe().aimPart(p, true), j);
+          const url = tab.url();
+          await tab.touchscreen.tap(at.x, at.y);
+          wrong.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "tap"), j)));
+          await tab.touchscreen.tap(at.x, at.y);
+          wrong.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "untap"), j)));
+          if (tab.url() !== url) {
+            wrong.push(`${page}: a tap on a tip toggle left for ${tab.url()}`);
+            await tab.close();
+            return wrong;
+          }
+        }
+      }
+      if (layer !== null) {
+        await tab.evaluate((l) => {
+          cpProbe().close(l);
+        }, layer);
+      }
+    }
+    await tab.close();
+    return wrong;
+  };
+
   it.each([...pageNames, ...frameNames, ...templateNames])(
     "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
     async (page) => {
@@ -1212,7 +1254,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
           await tab.keyboard.press("Shift");
           out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "ring"), i)));
           const toggles = await tab.evaluate((k) => cpProbe().parts(k), i);
-          for (const [j, toggle] of toggles.entries()) {
+          for (const j of toggles.keys()) {
             await tab.mouse.move(park.x, park.y);
             const part = await tab.evaluate((p) => cpProbe().aimPart(p), j);
             await tab.mouse.move(part.x, part.y);
@@ -1221,10 +1263,6 @@ describe.each(browsers)("the gallery in %s", (name) => {
             out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "down"), j)));
             await tab.mouse.up();
             out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "press"), j)));
-            if (toggle) {
-              await tab.mouse.move(park.x, park.y);
-              out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "tap"), j)));
-            }
           }
           return out;
         };
@@ -1244,6 +1282,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
         }
       }
       await tab.close();
+      wrong.push(...(await taps(page)));
       expect(wrong).toEqual([]);
     },
     300_000,

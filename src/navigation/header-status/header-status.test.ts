@@ -1598,16 +1598,6 @@ describe("the starts", () => {
       installTooltips({ signal: life.signal, delay: 10 });
     });
 
-    /** A finger's whole tap at `el`'s centre: a tip toggles as it lifts. */
-    const tap = (el: HTMLElement) => {
-      const b = el.getBoundingClientRect();
-      const at = { clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 };
-      for (const type of ["pointerdown", "pointerup"]) {
-        el.dispatchEvent(
-          new PointerEvent(type, { bubbles: true, pointerType: "touch", isPrimary: true, ...at }),
-        );
-      }
-    };
     /** Opens `panel` from its header button, which anchors it in view as
      *  a tap on the button does, and waits out its fade-in from opacity 0,
      *  during which its controls show no tip. WebKit can list no transition
@@ -1617,7 +1607,7 @@ describe("the starts", () => {
       await expect.poll(() => getComputedStyle(panel).opacity).toBe("1");
     };
 
-    it("shows an unavailable start's reason as its tip to a mouse, the keys and a tap", async () => {
+    it("shows an unavailable start's reason as its tip to a mouse and the keys", async () => {
       const { panel, status } = mount();
       status.update(moving(1));
       await open(panel);
@@ -1638,36 +1628,6 @@ describe("the starts", () => {
       expect(tip().matches(":popover-open")).toBe(true);
       expect(tip().textContent).toBe(reason);
       r.blur();
-      expect(tip().matches(":popover-open")).toBe(false);
-      tap(r);
-      expect(tip().matches(":popover-open")).toBe(true);
-      expect(tip().textContent).toBe(reason);
-      tap(r);
-      expect(tip().matches(":popover-open")).toBe(false);
-    });
-
-    it("keeps an unavailable start's tapped tip on it across an update", async () => {
-      const { panel, status } = mount();
-      status.update(moving(1));
-      await open(panel);
-      const r = startButton(panel, "r");
-      const own = r.getAttribute("aria-describedby");
-      tap(r);
-      expect(tip().matches(":popover-open")).toBe(true);
-      const at = anchor(r);
-      expect(at).not.toBe("");
-      status.update(moving(2));
-      expect(startButton(panel, "r")).toBe(r);
-      expect(anchor(r)).toBe(at);
-      expect(r.getAttribute("aria-describedby")).toBe(own);
-      expect(tip().matches(":popover-open")).toBe(true);
-    });
-
-    it("leaves a tap on a start that can run to the start", async () => {
-      const { panel, status } = mount();
-      status.update(moving(1));
-      await open(panel);
-      tap(startButton(panel, "q"));
       expect(tip().matches(":popover-open")).toBe(false);
     });
 
