@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { toast } from "../../feedback/toast/toast.js";
+import { dialogOpening } from "./top-modal.js";
 
 const life = new AbortController();
 
@@ -59,5 +60,26 @@ describe("the top modal with focus in no modal", () => {
     announce("Saved");
     await wait(300);
     expect([polite(a), polite(b)]).toEqual(["", "Saved"]);
+  });
+});
+
+describe("a dialog the page closes and opens again in one task", () => {
+  it("ends the old opening at the reopen, and the new one lives past the queued close event until its own close", async () => {
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    d.showModal();
+    const old = dialogOpening(d);
+    d.close();
+    d.showModal();
+    const now = dialogOpening(d);
+    expect(old.live()).toBe(false);
+    expect(old.signal.aborted).toBe(true);
+    expect(now.live()).toBe(true);
+    await wait(50);
+    expect(now.signal.aborted).toBe(false);
+    expect(dialogOpening(d).signal).toBe(now.signal);
+    d.close();
+    await wait(50);
+    expect(now.signal.aborted).toBe(true);
   });
 });

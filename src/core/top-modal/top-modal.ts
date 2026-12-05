@@ -43,14 +43,26 @@ export function dialogOpening(dialog: HTMLDialogElement): Opening {
     if (showing(dialog)) {
       openings.set(dialog, ends);
       const mine = ends;
+      // The close event is queued, so a close and reopen in one task ends
+      // the old opening at the reopen, and that close event finds the
+      // dialog open and ends nothing.
       dialog.addEventListener(
-        "close",
-        () => {
-          if (openings.get(dialog) === mine) {
+        "beforetoggle",
+        (e) => {
+          if (e.newState === "open" && openings.get(dialog) === mine) {
             endOpening(dialog);
           }
         },
-        { once: true, signal: mine.signal },
+        { signal: mine.signal },
+      );
+      dialog.addEventListener(
+        "close",
+        () => {
+          if (openings.get(dialog) === mine && !showing(dialog)) {
+            endOpening(dialog);
+          }
+        },
+        { signal: mine.signal },
       );
     } else {
       ends.abort();
