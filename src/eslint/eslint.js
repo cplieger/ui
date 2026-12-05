@@ -6,7 +6,7 @@
 
 /** @import { ESLint, Linter, Rule, Scope, SourceCode } from "eslint" */
 
-import { ICONS, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
+import { ICONS, STYLE_PROPERTIES, SYSTEM_CLASSES } from "../testing/lists.gen.js";
 
 /** @typedef {Rule.Node} Node */
 
@@ -315,15 +315,10 @@ function stylesTarget(/** @type {Node} */ node) {
 }
 
 /** Whether `setProperty` or `removeProperty` names a custom property ui
- *  documents for an app to set; a glyph's image comes from its data-cp-icon. */
+ *  leaves for an app to set. */
 function documented(/** @type {Node | undefined} */ name) {
   const text = staticText(name);
-  return (
-    text !== undefined &&
-    text.startsWith("--") &&
-    text !== "--cp-icon-image" &&
-    STYLE_PROPERTIES.has(text)
-  );
+  return text !== undefined && STYLE_PROPERTIES.get(text) === "app";
 }
 
 /** @type {Rule.RuleModule} */

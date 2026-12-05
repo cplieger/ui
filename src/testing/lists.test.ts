@@ -7,17 +7,17 @@ describe("the generated lists", () => {
   it("hold the root class, the layout classes and the documented app properties", () => {
     expect(SYSTEM_CLASSES.has("cp")).toBe(true);
     expect(SYSTEM_CLASSES.has("cp-stack")).toBe(true);
-    for (const name of [
-      "--cp-track-at",
-      "--cp-sticky-top",
-      "--cp-list-h",
-      "--cp-qr-size",
-      "inset",
-    ]) {
-      expect(STYLE_PROPERTIES.has(name), name).toBe(true);
+    for (const name of ["--cp-track-at", "--cp-sticky-top", "--cp-list-h", "--cp-qr-size"]) {
+      expect(STYLE_PROPERTIES.get(name), name).toBe("app");
     }
     expect(STYLE_PROPERTIES.has("all")).toBe(false);
     expect(ELEMENTS.size).toBe(0);
+  });
+
+  it("mark each property ui's own modules write as ui's", () => {
+    for (const name of ["--cp-pill-x", "--cp-icon-image", "inset", "position"]) {
+      expect(STYLE_PROPERTIES.get(name), name).toBe("ui");
+    }
   });
 
   it("give an app the twelve seeds design-colour.md lists", () => {

@@ -48,9 +48,9 @@ function inlineProperties(doc: Document): ReadonlySet<string> {
   if (known !== undefined) {
     return known;
   }
-  const names = new Set(STYLE_PROPERTIES);
+  const names = new Set(STYLE_PROPERTIES.keys());
   const probe = doc.createElement("div").style;
-  for (const name of STYLE_PROPERTIES) {
+  for (const name of STYLE_PROPERTIES.keys()) {
     probe.setProperty(name, "initial");
   }
   for (const name of probe) {

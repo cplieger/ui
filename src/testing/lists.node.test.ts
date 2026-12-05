@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   elements,
   generate,
-  generatePlugin,
   icons,
   seedDefaults,
   seedProperties,
@@ -15,27 +14,16 @@ import {
 } from "./test-helpers/lists.js";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const GEN = join(ROOT, "src", "testing", "lists.gen.ts");
-const PLUGIN_GEN = join(ROOT, "src", "eslint", "lists.gen.js");
+const GEN = join(ROOT, "src", "testing", "lists.gen.js");
 const SYNC = process.env["npm_lifecycle_event"] === "testing:sync";
 
-describe("lists.gen.ts", () => {
+describe("lists.gen.js", () => {
   it("matches what the stylesheet, the seeds, the sources and the icons generate", async () => {
     const generated = await generate(ROOT);
     if (SYNC) {
       await writeFile(GEN, generated);
     }
     expect(await readFile(GEN, "utf8"), "run npm run testing:sync").toBe(generated);
-  }, 30_000);
-});
-
-describe("the eslint plugin's lists.gen.js", () => {
-  it("matches what the stylesheet, the sources and the icons generate", async () => {
-    const generated = await generatePlugin(ROOT);
-    if (SYNC) {
-      await writeFile(PLUGIN_GEN, generated);
-    }
-    expect(await readFile(PLUGIN_GEN, "utf8"), "run npm run testing:sync").toBe(generated);
   }, 30_000);
 });
 
@@ -67,7 +55,8 @@ describe("systemClasses", () => {
 });
 
 describe("styleProperties", () => {
-  const one = (text: string, css = "") => styleProperties([{ path: "src/a.ts", text }], css);
+  const all = (text: string, css = "") => styleProperties([{ path: "src/a.ts", text }], css);
+  const one = (text: string, css = "") => all(text, css).map(([name]) => name);
 
   it("names each property a setProperty, removeProperty, assignment or Object.assign writes", () => {
     const text = [
@@ -80,9 +69,11 @@ describe("styleProperties", () => {
       "  insetInlineStart: `${x}px`,",
       "  blockSize: `${y}px`,",
       "});",
+      'g.style!["--cp-pill-y"] = "0";',
     ].join("\n");
     expect(one(text)).toEqual([
       "--cp-pill-x",
+      "--cp-pill-y",
       "block-size",
       "flex-grow",
       "inline-size",
@@ -93,7 +84,7 @@ describe("styleProperties", () => {
     ]);
   });
 
-  it("resolves a same-file string constant and a loop over string literals", () => {
+  it("resolves a same-module const and a loop over string literals", () => {
     const text = [
       'const INSET = "--cp-keyboard-inset";',
       "f.style.setProperty(INSET, v);",
@@ -102,6 +93,20 @@ describe("styleProperties", () => {
       "}",
     ].join("\n");
     expect(one(text)).toEqual(["--cp-keyboard-inset", "inset", "margin"]);
+  });
+
+  it("resolves each const in its own scope", () => {
+    const text = [
+      "function a(el: HTMLElement) {",
+      '  const p = "inset";',
+      '  el.style.setProperty(p, "0");',
+      "}",
+      "function b(el: HTMLElement) {",
+      '  const p = "margin";',
+      "  el.style.removeProperty(p);",
+      "}",
+    ].join("\n");
+    expect(one(text)).toEqual(["inset", "margin"]);
   });
 
   it("skips a copy of another element's own declarations", () => {
@@ -122,6 +127,7 @@ describe("styleProperties", () => {
     expect(() => one('h.style.setProperty("color", v);\nh.style.setProperty(pick(), v);')).toThrow(
       "src/a.ts:2",
     );
+    expect(() => one('let p = "inset";\nh.style.setProperty(p, v);')).toThrow("src/a.ts:2");
   });
 
   it("ignores a read, a comparison, a comment and a style option", () => {
@@ -129,12 +135,13 @@ describe("styleProperties", () => {
       "const a = s.style.overflowAnchor;",
       'if (r.style.display === "none") {}',
       '// x.style.color = "red";',
+      '/* y.style.setProperty("top", "0"); */',
       'new Intl.NumberFormat(l, { style: "percent" });',
     ].join("\n");
     expect(one(text)).toEqual([]);
   });
 
-  it("adds each custom property the sheet reads and never declares", () => {
+  it("marks what the sheet reads and nothing declares or writes as the app's to set", () => {
     const css = [
       ".a { inline-size: var(--cp-w); --cp-d: 1; color: var(--cp-d); }",
       ".b { top: var(--cp-top, var(--cp-fallback)); }",
@@ -142,7 +149,12 @@ describe("styleProperties", () => {
       ".c { left: var(--cp-p); }",
       '.d { content: "/*"; top: var(--cp-x); } /* end */',
     ].join("\n");
-    expect(one("", css)).toEqual(["--cp-fallback", "--cp-top", "--cp-w", "--cp-x"]);
+    expect(all('n.style.setProperty("--cp-x", "1px");', css)).toEqual([
+      ["--cp-fallback", "app"],
+      ["--cp-top", "app"],
+      ["--cp-w", "app"],
+      ["--cp-x", "ui"],
+    ]);
   });
 });
 

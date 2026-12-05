@@ -70,7 +70,7 @@ expect(checkSeeds(css)).toEqual([]);
 ## The lists
 
 - `SYSTEM_CLASSES`: every class a selector of `css/system.css` names.
-- `STYLE_PROPERTIES`: every property ui's modules write inline, and the custom properties the stylesheet reads and never declares, for an app to set.
+- `STYLE_PROPERTIES`: each property ui's modules write inline, marked `"ui"`, and each custom property the stylesheet reads and nothing in ui declares or writes, marked `"app"`: the ones an app may set.
 - `SEED_PROPERTIES`: the seeds an app may set on `:root`.
 - `ELEMENTS`: the custom elements ui defines, none today.
 - `ICONS`: every glyph `icons/svg/` holds.
