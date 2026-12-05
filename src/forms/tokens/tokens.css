@@ -52,8 +52,10 @@
   font-size: max(16px, var(--cp-text-ui));
 }
 
-:root[data-pointer="fine"] .cp-tokens > input {
-  font-size: var(--cp-text-ui);
+@media (pointer: fine) {
+  .cp-tokens > input {
+    font-size: var(--cp-text-ui);
+  }
 }
 
 /* A chip: its words and a remove button inside its end, popping in as it
@@ -95,14 +97,16 @@
 }
 
 /* A finger's target reaches past the round button. */
-:root[data-pointer="coarse"] .cp-token > button::after {
-  content: "";
-  position: absolute;
-  inset: -0.5rem;
+@media (pointer: coarse) {
+  .cp-token > button::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem;
+  }
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-token > button:hover {
       background: oklch(from var(--cp-accent-9) l c h / 18%);
     }

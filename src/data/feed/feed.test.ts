@@ -34,7 +34,6 @@ afterEach(() => {
     Object.defineProperty(window, "visualViewport", viewport);
   }
   sheet.remove();
-  delete document.documentElement.dataset["pointer"];
   document.documentElement.classList.remove("cp");
   document.body.replaceChildren();
   document.documentElement.scrollTop = 0;

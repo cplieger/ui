@@ -62,7 +62,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-feed-entry > header > a:not(.cp-filter-chip):hover {
       color: var(--cp-accent-ink);
     }

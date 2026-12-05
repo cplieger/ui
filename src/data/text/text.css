@@ -469,7 +469,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-meta[data-part="about"] a:hover {
       color: var(--cp-accent-ink);
     }
@@ -492,7 +492,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-cell-stack > a:first-child:hover {
       color: var(--cp-accent-ink);
     }

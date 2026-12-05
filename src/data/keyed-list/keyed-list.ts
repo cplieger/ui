@@ -229,7 +229,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       });
     }
   };
-  // A drawn row or the list resizing, such as at a pointer tier change,
+  // A drawn row or the list resizing, such as at a pointer media change,
   // moves the slots. Drawing inside the observer's own callback resizes
   // what it observes and raises "ResizeObserver loop completed", so it
   // waits a frame.
@@ -305,8 +305,8 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // it leaves the window. Once its key leaves the list it is retired but
   // still shapes them, until a row of the new keys is drawn. A data-row
   // shape is not kept: a loaded row replaces it. `shape` is the skeleton
-  // every one not loaded clones, taken at `shapedAt`'s width, text size and
-  // pointer tier; `unmeasured` while taken from a model out of the document.
+  // every one not loaded clones, taken at `shapedAt`'s width and text size;
+  // `unmeasured` while taken from a model out of the document.
   let model: { readonly key: string; readonly el: HTMLElement; retired: boolean } | undefined;
   let shape: HTMLElement | undefined;
   let shapedAt = "";
@@ -410,12 +410,11 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   /** Takes the skeletons' shape anew, and draws every one again, once the
    *  model's lines, parts or drawn height or the table around a body has
    *  changed. A model out of the window keeps the shape it last gave until
-   *  the width, text size or tier changes, which moves the drawn height it
+   *  the width or text size changes, which moves the drawn height it
    *  cannot give again: its shape alone stands then. */
   const reshape = (): void => {
     const text = getComputedStyle(document.documentElement).fontSize;
-    const tier = getComputedStyle(container).getPropertyValue("--cp-control-h-sm");
-    const now = `${text} ${tier} ${String(container.clientWidth)}`;
+    const now = `${text} ${String(container.clientWidth)}`;
     const away = model !== undefined && (!owned() || !model.el.isConnected);
     if (shape !== undefined && away && now === shapedAt) {
       return;

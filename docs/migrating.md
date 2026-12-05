@@ -16,16 +16,16 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Give a button `style="anchor-name: --tip"`, rest the mouse on it until its tip shows, then move away: the button's `anchor-name` is still `--tip`.
 - **Page templates.** None changed.
 
-## The coarse pointer tier follows a finger's press once it ends
+## The stylesheet sizes controls from the primary pointer, with no script
 
-### `installPointerTier` sets `coarse` after the press
+### `@cplieger/ui/pointer` and `@cplieger/ui/pointer/follow` are gone
 
-- **Before and now.** A finger's or a pen's `pointerdown` set `data-pointer="coarse"` at once. Now a finger's or a pen's press sets it once the press ends: at its `click` or its `pointercancel`; a lift that makes no click sets nothing until the next click, whatever made it, or the next finger's or pen's `pointercancel`, and a mouse's move or press drops it. A mouse's or a trackpad's press still sets `fine` at its `pointerdown`.
-- **Why.** The coarse layout moved the control under the finger mid-press, so the first tap after mouse use clicked another element, or in Safari nothing, on every control the coarse tier moves.
-- **Search for.** `data-pointer` or `dataset.pointer` read inside a `pointerdown` or `pointerup` listener, or right after a dispatched `pointerdown`, in TypeScript, JavaScript and tests. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
-- **Left alone.** Code reading the tier during the first finger's press after mouse use sees `fine`, and sees `coarse` once that press ends. A test that dispatches a lone touch `pointerdown` and checks for `coarse` fails until it also sends the `pointerup` and `click`, or a `pointercancel`.
-- **Apps affected.** Every app that calls `installPointerTier`, at the first tap after mouse use only.
-- **Check.** On a touchscreen laptop, move the mouse, then tap a row's link: the link opens, and the controls grow to their finger size as the finger lifts.
+- **Before and now.** `applyPointerTier` in the pre-paint script and `installPointerTier` at startup wrote `data-pointer="fine"` or `"coarse"` on `<html>`, and the stylesheet sized controls from that attribute. Now the stylesheet reads the `(pointer: coarse)` media query, which the browser keeps up to date, and the two subpaths, the two functions, their option types and the `data-pointer` attribute are gone.
+- **Why.** The browser already reports the primary pointer and updates the query when it changes, so the two scripts, their storage key and their listeners only repeated it.
+- **Search for.** `@cplieger/ui/pointer`, `applyPointerTier`, `installPointerTier`, `PointerTierOptions` and `PointerTierFollowOptions` in TypeScript and JavaScript; `data-pointer` and `dataset.pointer` in TypeScript, JavaScript, CSS and tests; and `@cplieger/ui/pointer` in a bundler's allow list for the pre-paint script. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** An import of either subpath fails to resolve: delete the import and the call. A `data-pointer` an app still writes changes nothing, and app CSS keyed on it no longer matches: key it on `@media (pointer: coarse)` instead. A test that set `data-pointer` to measure the coarse sizes runs in a browser context with a touchscreen (Playwright's `hasTouch`) instead.
+- **Apps affected.** Every app whose pre-paint script calls `applyPointerTier` or whose startup calls `installPointerTier`.
+- **Check.** On a phone, open any screen: buttons and rows are 44px tall. On a desktop with a mouse, the same screen shows 32px buttons.
 - **Page templates.** None changed.
 
 ## A tip toggles at the browser's click for a tap

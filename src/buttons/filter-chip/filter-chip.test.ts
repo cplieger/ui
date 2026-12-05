@@ -115,12 +115,6 @@ describe("filter chip", () => {
     expect(box(a).height).toBe(26);
   });
 
-  it("is 44px tall under a finger, as the button is", () => {
-    root.setAttribute("data-pointer", "coarse");
-    const host = build(button() + link());
-    expect([box(q(host, "button")).height, box(q(host, "a")).height]).toEqual([44, 44]);
-  });
-
   it("draws a chevron after an in-app link's words, 4px after them, in the muted ink", async () => {
     const host = build(button() + link());
     const a = q(host, "a");
@@ -173,27 +167,7 @@ describe("filter chip", () => {
     expect([icon.width, icon.height, icon.opacity]).toEqual(["14px", "14px", "1"]);
   });
 
-  it("fills a link, strengthens its edge and inks its mark under a mouse, not a finger", async () => {
-    root.setAttribute("data-pointer", "fine");
-    const a = q(build(STILL + link()), "a");
-    await userEvent.hover(a);
-    const cs = getComputedStyle(a);
-    expect([cs.borderTopColor, cs.backgroundColor, mark(a).backgroundColor]).toEqual([
-      resolved("var(--cp-border-strong)"),
-      resolved("var(--cp-fill)"),
-      resolved("var(--cp-ink)"),
-    ]);
-    root.setAttribute("data-pointer", "coarse");
-    expect([cs.borderTopColor, cs.backgroundColor, mark(a).backgroundColor]).toEqual([
-      resolved("var(--cp-line)"),
-      "rgba(0, 0, 0, 0)",
-      resolved("var(--cp-ink-muted)"),
-    ]);
-    await userEvent.unhover(a);
-  });
-
   it("paints a toned link in its tone's wash and ink, with no edge, a deeper wash under a mouse", async () => {
-    root.setAttribute("data-pointer", "fine");
     const host = build(STILL + link(' data-tone="success"') + '<span data-tone="success"></span>');
     const a = q(host, "a");
     const tone = q(host, "span[data-tone]");
@@ -261,7 +235,6 @@ describe("filter chip", () => {
     "draws a link's edge and mark in LinkText in forced colours, hovered too",
     async () => {
       await media("forced-colors", "active");
-      root.setAttribute("data-pointer", "fine");
       const host = build(STILL + button() + link());
       const a = q(host, "a");
       expect(getComputedStyle(q(host, "button")).borderTopColor).toBe(resolved("ButtonText"));

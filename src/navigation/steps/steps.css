@@ -95,7 +95,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-steps > li > a:hover {
       color: var(--cp-ink);
     }

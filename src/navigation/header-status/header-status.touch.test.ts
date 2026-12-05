@@ -104,3 +104,35 @@ describe("the starts with a real touchscreen", () => {
     expect(tip()?.matches(":popover-open") ?? false).toBe(false);
   });
 });
+
+describe("the panel's rows under a finger", () => {
+  it("gives the foot's history link and a one-line row a finger's 44px, a row a menu item tall", async () => {
+    const { panel, status } = await opened([]);
+    status.update({
+      conditions: [
+        { id: "full", level: "problem", title: "full failed", since: Date.now() - 60_000 },
+        { id: "slow", level: "warning", title: "slow slow", reasons: ["Sonarr took 9 s"] },
+      ],
+      work: [],
+      recent: [{ id: "r", words: "Check finished", at: Date.now() - 60_000 }],
+      history: { href: "/activity", label: "Open activity" },
+    });
+    const menu = document.createElement("div");
+    menu.className = "cp-menu";
+    menu.innerHTML = '<button type="button" role="menuitem">Rename</button>';
+    document.body.append(menu);
+    const option = menu.firstElementChild as HTMLElement;
+    // offsetHeight, since the panel's entry scales its box.
+    expect(option.offsetHeight).toBeGreaterThanOrEqual(44);
+    expect((panel.querySelector("footer > a") as HTMLElement).offsetHeight).toBeGreaterThanOrEqual(
+      44,
+    );
+    const one = panel.querySelectorAll<HTMLElement>(
+      '[data-cp-status="conditions"] li:first-child .cp-list-row, [data-cp-status="recent"] .cp-list-row',
+    );
+    expect(one).toHaveLength(2);
+    for (const r of one) {
+      expect(r.offsetHeight, r.textContent ?? "").toBe(option.offsetHeight);
+    }
+  });
+});

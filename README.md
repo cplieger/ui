@@ -11,7 +11,7 @@ The stylesheet styles the browser's own elements and a set of `.cp-*` classes, i
 ## Why use it
 
 - Dialogs, popovers and disclosures are the browser's own `<dialog>`, `popover` and `<details>`, so focus, Escape, a press outside a popover and the top layer work with no script.
-- Every control is one height and sizes itself for a mouse or a finger from the last real pointer, so a row of fields and buttons lines up on a desktop and under a thumb.
+- Every control is one height and sizes itself for a mouse or a finger from the device's primary pointer, so a row of fields and buttons lines up on a desktop and under a thumb.
 - The stylesheet computes every colour step, both themes and the harmony colours from an accent hue and a neutral hue, and a test holds each pair of text and fill to its contrast.
 - Each component starts from a call you make and touches nothing as it loads, so a bundler drops what you do not import. One that stays on the page takes an `AbortSignal` for its lifetime.
 
@@ -74,11 +74,10 @@ toast({ kind: "success", title: "Source added" });
 | `@cplieger/ui/icons` | Lucide's lines in the package's own stroke, a few drawings of its own, and the factory that paints them |
 | `@cplieger/ui/templates/*` | whole screens in plain HTML on the stylesheet, each region named, on npm only: see [Page templates](templates/README.md) |
 | `@cplieger/ui/<module>` | one component's script |
-| `@cplieger/ui/pointer/follow` | the pointer tier's listeners, kept apart so the pre-paint script loads `@cplieger/ui/pointer` alone |
 
 ## API
 
-Each module is one subpath, and [pointer](docs/core/pointer.md) two, grouped here by what it is for:
+Each module is one subpath, grouped here by what it is for:
 
 - Overlays: [dialog](docs/overlays/dialog.md), [ask](docs/overlays/ask.md), [anchor](docs/overlays/anchor.md), [menu](docs/overlays/menu.md), [palette](docs/overlays/palette.md), [panel](docs/overlays/panel.md), [popconfirm](docs/overlays/popconfirm.md), [select-panel](docs/overlays/select-panel.md) and [tooltip](docs/overlays/tooltip.md).
 - Feedback: [toast](docs/feedback/toast.md), [announce](docs/feedback/announce.md), [skeleton](docs/feedback/skeleton.md), [loading-region](docs/feedback/loading-region.md), [proposal](docs/feedback/proposal.md), [batch-report](docs/feedback/batch-report.md), [jobs](docs/feedback/jobs.md), [outcome](docs/feedback/outcome.md) and [chip](docs/feedback/chip.md).
@@ -90,7 +89,7 @@ Each module is one subpath, and [pointer](docs/core/pointer.md) two, grouped her
 - Data: [list-row](docs/data/list-row.md), [table](docs/data/table.md), [active-filters](docs/data/active-filters.md), [state-history](docs/data/state-history.md), [share-bar](docs/data/share-bar.md), [sparkline](docs/data/sparkline.md), [chart](docs/data/chart.md), [frame](docs/data/frame.md), [meter](docs/data/meter.md), [ranked-bars](docs/data/ranked-bars.md), [relative-time](docs/data/relative-time.md), [reorder](docs/data/reorder.md), [held-list](docs/data/held-list.md), [keyed-list](docs/data/keyed-list.md), [load-more](docs/data/load-more.md) and [feed](docs/data/feed.md).
 - Media: [qr](docs/media/qr.md) and [video](docs/media/video.md).
 - Screens: [account](docs/screens/account.md).
-- Behaviour every page shares: [press](docs/core/press.md), [pointer](docs/core/pointer.md), [radio-focus](docs/core/radio-focus.md), [roving-focus](docs/core/roving-focus.md), [roll](docs/core/roll.md), [pill](docs/core/pill.md), [theme](docs/core/theme.md) and [view-transition](docs/core/view-transition.md).
+- Behaviour every page shares: [press](docs/core/press.md), [radio-focus](docs/core/radio-focus.md), [roving-focus](docs/core/roving-focus.md), [roll](docs/core/roll.md), [pill](docs/core/pill.md), [theme](docs/core/theme.md) and [view-transition](docs/core/view-transition.md).
 - [icons](docs/foundations/icons.md): `createIcons`, `iconNames` and `ownIconNames`, and the glyphs the stylesheet paints [with no script](docs/foundations/icons.md#with-no-script).
 
 The full reference, generated from the doc comments, is on [JSR](https://jsr.io/@cplieger/ui/doc). For signals, keyed DOM rendering, requests and server actions, use [`@cplieger/reactive`](https://github.com/cplieger/reactive). An app on it passes its owner's `signal` to each component here.

@@ -28,28 +28,8 @@ const reduced = () =>
   root.dataset.motion === "reduced" ||
   (root.dataset.motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-// Pointer tier: a copy of @cplieger/ui/pointer and @cplieger/ui/pointer/follow.
-// A hovering fine pointer beside a touchscreen (an iPad on a Magic Keyboard)
-// wins the first guess, a press sets its pointer's tier, and a mouse or
-// trackpad that only moves sets fine.
-const mq = (q) => matchMedia(q).matches;
-root.dataset.pointer =
-  mq("(any-pointer: fine)") && mq("(any-hover: hover)") ? "fine" : mq("(any-pointer: coarse)") || navigator.maxTouchPoints > 0 ? "coarse" : "fine";
-addEventListener(
-  "pointerdown",
-  (e) => {
-    if (e.pointerType) root.dataset.pointer = e.pointerType === "mouse" ? "fine" : "coarse";
-  },
-  { capture: true, passive: true },
-);
-addEventListener(
-  "pointermove",
-  (e) => {
-    if (e.pointerType === "mouse" && root.dataset.pointer !== "fine") root.dataset.pointer = "fine";
-  },
-  { capture: true, passive: true },
-);
-const coarse = () => root.dataset.pointer === "coarse";
+// The system CSS sizes controls for a finger where the primary pointer is coarse.
+const coarse = () => matchMedia("(pointer: coarse)").matches;
 
 // Press: a copy of @cplieger/ui/press's installPress. One data-cp-pressed
 // attribute that a mouse, a finger and a key set the same way. :active cannot

@@ -87,7 +87,8 @@ function engines() {
 }
 
 // The same engines with a touchscreen, which also makes `(pointer: coarse)`
-// and `(hover: none)` match, so only the `*.touch.test.ts` files run there.
+// and `(hover: none)` match. The `*.touch.test.ts` files run only there and
+// the `*.tier.test.ts` files run there and under a mouse.
 function touchscreens() {
   const base = chromium();
   return {
@@ -203,7 +204,10 @@ export default defineConfig({
           name: "touch",
           isolate: true,
           exclude: EXCLUDE,
-          include: CATEGORIES.map((c) => `src/${c}/**/*.touch.test.ts`),
+          include: CATEGORIES.flatMap((c) => [
+            `src/${c}/**/*.touch.test.ts`,
+            `src/${c}/**/*.tier.test.ts`,
+          ]),
           browser: touchscreens(),
         },
       },
@@ -216,6 +220,17 @@ export default defineConfig({
           isolate: true,
           exclude: [...EXCLUDE, "src/**/*.node.test.ts"],
           browser: engines(),
+        },
+      },
+      {
+        plugins: [shippedFiles()],
+        test: {
+          ...strict,
+          name: "system-touch",
+          include: ["src/system/**/*.tier.test.ts"],
+          isolate: true,
+          exclude: EXCLUDE,
+          browser: touchscreens(),
         },
       },
       {

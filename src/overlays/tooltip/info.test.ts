@@ -105,21 +105,6 @@ describe("info glyph", () => {
     expect(getComputedStyle(glyph).outlineStyle).toBe("none");
   });
 
-  for (const [tier, hit] of [
-    ["fine", 24],
-    ["coarse", 44],
-  ] as const) {
-    it(`keeps the text's size and gives a ${tier} pointer a ${String(hit)}px target`, () => {
-      document.documentElement.dataset["pointer"] = tier;
-      const el = build(`<p>Seeders${GLYPH}</p>`);
-      const glyph = q(el, ".cp-info");
-      const size = glyph.getBoundingClientRect().width;
-      expect(size).toBeCloseTo(Number.parseFloat(getComputedStyle(glyph).fontSize), 1);
-      const reach = size - 2 * Number.parseFloat(getComputedStyle(glyph, "::after").left);
-      expect(reach).toBeCloseTo(hit, 1);
-    });
-  }
-
   for (const theme of ["light", "dark"] as const) {
     it(`keeps the glyph at 4.5:1 and its ring at 3:1 on every surface in ${theme}`, async () => {
       const el = build(`<p>Seeders${GLYPH}</p>`, theme);

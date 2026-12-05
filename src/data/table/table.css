@@ -293,7 +293,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     th:not([aria-sort]) > .cp-sort:hover::after {
       opacity: 0.4;
     }

@@ -174,7 +174,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-context-panel > summary:hover {
       background: var(--cp-fill);
     }

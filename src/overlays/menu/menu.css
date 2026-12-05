@@ -12,8 +12,10 @@
   --cp-option-gap: calc(var(--cp-space-1) / 2);
 }
 
-:root[data-pointer="coarse"] :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
-  --cp-option-h: var(--cp-control-h);
+@media (pointer: coarse) {
+  :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
+    --cp-option-h: var(--cp-control-h);
+  }
 }
 
 /* What holds the rows lays them out with a gap, not margins, so two lit
@@ -75,7 +77,7 @@
  * hover: a scoped rule beats an unscoped one of equal specificity
  * (https://drafts.csswg.org/css-cascade-6/#cascade-proximity). */
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     :where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
       :is([role^="menuitem"], [role="option"]):hover {
       background: var(--cp-fill);
@@ -125,10 +127,12 @@
 
 /* A zone enhanceContextMenu opens a menu in: under a finger a hold opens it,
  * so the hold selects no text and raises no callout. A mouse still selects. */
-:root[data-pointer="coarse"] [data-cp-context] {
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
+@media (pointer: coarse) {
+  [data-cp-context] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 /* The gap on each side plus this margin keep the line --cp-space-1 clear. */

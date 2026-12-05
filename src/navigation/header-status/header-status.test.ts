@@ -479,22 +479,16 @@ describe("the panel's sections", () => {
     }
   });
 
-  it("gives the foot's history link the hit size under a mouse and a finger", () => {
+  it("gives the foot's history link the hit size under a mouse", () => {
     const { panel, status } = mount();
     status.update(full());
     panel.showPopover();
     const link = panel.querySelector("footer > a") as HTMLElement;
     // offsetHeight, since the panel's entry scales its box.
     expect(link.offsetHeight).toBeGreaterThanOrEqual(24);
-    document.documentElement.dataset["pointer"] = "coarse";
-    try {
-      expect(link.offsetHeight).toBeGreaterThanOrEqual(44);
-    } finally {
-      delete document.documentElement.dataset["pointer"];
-    }
   });
 
-  it("draws a one-line row a menu item tall under a mouse, a finger's under touch", () => {
+  it("draws a one-line row a menu item tall under a mouse", () => {
     const { panel, status } = mount();
     status.update(
       model({
@@ -523,20 +517,11 @@ describe("the panel's sections", () => {
     expect(two.textContent).toContain("Sonarr took 9 s");
     const inset = () => Number.parseFloat(getComputedStyle(two).paddingBlockStart);
     // offsetHeight, since the panel's entry scales its box.
-    try {
-      for (const tier of ["fine", "coarse"] as const) {
-        document.documentElement.dataset["pointer"] = tier;
-        for (const r of one) {
-          expect(r.offsetHeight, `${tier} ${r.textContent ?? ""}`).toBe(option.offsetHeight);
-        }
-        expect(inset(), tier).toBeGreaterThan(0);
-      }
-      expect(option.offsetHeight).toBeGreaterThanOrEqual(44);
-      document.documentElement.dataset["pointer"] = "fine";
-      expect(option.offsetHeight).toBeLessThan(44);
-    } finally {
-      delete document.documentElement.dataset["pointer"];
+    for (const r of one) {
+      expect(r.offsetHeight, r.textContent ?? "").toBe(option.offsetHeight);
     }
+    expect(inset()).toBeGreaterThan(0);
+    expect(option.offsetHeight).toBeLessThan(44);
   });
 
   it("leaves out every empty section", () => {
