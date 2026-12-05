@@ -3,7 +3,15 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
+import {
+  chromium,
+  firefox,
+  webkit,
+  type Browser,
+  type BrowserType,
+  type ElementHandle,
+  type Page,
+} from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { frameNames, pageNames, templateNames } from "./build.js";
@@ -3675,32 +3683,50 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
-  it.each([
-    ["navigation", "[data-disclosures] details"],
-    ["navigation", ".cp-list-row > details"],
-    ["data", ".cp-list-row > details"],
-    ["navigation", "details[open] .cp-state-history details"],
-    ["data", ".cp-state-history details"],
-  ])(
-    "opens and shuts each of %s's %s on one press of its summary",
-    async (page, selector) => {
+  it.each([...pageNames, ...frameNames, ...templateNames])(
+    "glides each shown section on %s open, then shut, on one press of its summary each",
+    async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/${page}.html`);
-      const sections = tab.locator(selector);
-      const count = await sections.count();
-      // Each section whose open state did not flip on a press, once its glide ends.
-      const stuck: string[] = [];
-      for (let i = 0; i < count; i++) {
-        const section = sections.nth(i);
+      await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+      // Handles, not indexes: a virtual list drops a row a press scrolls away.
+      const sections = (await tab
+        .locator("details:has(> summary)")
+        .elementHandles()) as ElementHandle<HTMLDetailsElement>[];
+      // Each shown section a press did not flip once its glide ended, or shut
+      // with no glide: enhanceDisclosure alone marks a section it glides shut.
+      const wrong: string[] = [];
+      for (const [i, section] of sections.entries()) {
+        const summary = await section.$(":scope > summary");
+        if (
+          summary === null ||
+          !(await section.evaluate((d) => d.isConnected)) ||
+          !(await summary.isVisible())
+        ) {
+          continue;
+        }
         for (let press = 0; press < 2; press++) {
-          const before = await section.evaluate((d: HTMLDetailsElement) => d.open);
-          await section.locator(":scope > summary").click();
-          await section.evaluate(
+          const before = await section.evaluate((d) => {
+            const seen = { closing: false };
+            const watch = new MutationObserver(() => {
+              seen.closing ||= d.hasAttribute("data-cp-closing");
+            });
+            watch.observe(d, { attributeFilter: ["data-cp-closing"] });
+            Object.assign(window, { seen, watch });
+            return d.open;
+          });
+          await summary.click();
+          const after = await section.evaluate(
             (d) =>
-              new Promise<void>((done) => {
+              new Promise<{ open: boolean; closing: boolean }>((done) => {
                 const check = (): void => {
                   if (d.getAnimations().length === 0 && !d.hasAttribute("data-cp-closing")) {
-                    done();
+                    const w = window as unknown as {
+                      seen: { closing: boolean };
+                      watch: MutationObserver;
+                    };
+                    w.watch.disconnect();
+                    done({ open: d.open, closing: w.seen.closing });
                   } else {
                     requestAnimationFrame(check);
                   }
@@ -3708,16 +3734,18 @@ describe.each(browsers)("the gallery in %s", (name) => {
                 requestAnimationFrame(check);
               }),
           );
-          if ((await section.evaluate((d: HTMLDetailsElement) => d.open)) === before) {
-            stuck.push(`section ${String(i)}, press ${String(press + 1)}`);
+          const said = `section ${String(i)}, press ${String(press + 1)}`;
+          if (after.open === before) {
+            wrong.push(`${said}: stayed ${before ? "open" : "shut"}`);
+          } else if (before && !after.closing) {
+            wrong.push(`${said}: shut with no glide`);
           }
         }
       }
       await tab.close();
-      expect(count).toBeGreaterThan(0);
-      expect(stuck).toEqual([]);
+      expect(wrong).toEqual([]);
     },
-    60_000,
+    120_000,
   );
 
   it("rolls the buttons page's zoom up, down and back to 100% on a press", async () => {

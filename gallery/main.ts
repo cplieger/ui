@@ -10,7 +10,6 @@ import { enhanceSelectAll } from "@cplieger/ui/checkbox";
 import { enhanceChoiceFields } from "@cplieger/ui/choice";
 import { enhanceCopy } from "@cplieger/ui/copy";
 import { enhanceDateRange } from "@cplieger/ui/date-range";
-import { enhanceDisclosure } from "@cplieger/ui/disclosure";
 import { createIcons } from "@cplieger/ui/icons";
 import { enhanceRange } from "@cplieger/ui/range";
 import { enhanceSearch } from "@cplieger/ui/search";
@@ -235,10 +234,5 @@ for (const rules of all<HTMLElement>("[data-sentences]")) {
 for (const box of all<HTMLElement>("[data-pairs]")) {
   enhancePairs(box);
 }
-// Last of the wiring: enhanceDisclosure skips a details already enhanced.
-for (const details of all<HTMLDetailsElement>("details")) {
-  enhanceDisclosure(details);
-}
-
 // Last, once every card is wired: it only reads the page.
 markCards();
