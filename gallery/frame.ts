@@ -2,8 +2,8 @@
  * frame.ts — the script of a gallery frame, a page shown in an `<iframe>` on
  * a card so the library's narrow-width rules apply inside it. It runs the
  * library as an app does and takes the gallery's theme, hue and motion from
- * the card's page by message, since a page opened from a file cannot reach a
- * frame's document.
+ * the card's page by message, since a sandboxed frame sits at an opaque
+ * origin and the card's page cannot reach its document.
  */
 
 import { installAnchors } from "@cplieger/ui/anchor";

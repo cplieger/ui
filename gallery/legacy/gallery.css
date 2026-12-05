@@ -657,8 +657,7 @@ input.cp-input::-webkit-calendar-picker-indicator {
  * the library's looks do; a word roll changes at once, as roll() does. */
 @media (prefers-reduced-motion: reduce) {
   .roll,
-  .roll > span,
-  .g-refused {
+  .roll > span {
     transition: none;
     animation: none;
   }

@@ -3675,6 +3675,49 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  it.each([
+    ["navigation", "[data-disclosures] details"],
+    ["navigation", ".cp-list-row > details"],
+    ["data", ".cp-list-row > details"],
+  ])(
+    "opens and shuts each of %s's %s on one press of its summary",
+    async (page, selector) => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/${page}.html`);
+      const sections = tab.locator(selector);
+      const count = await sections.count();
+      // Each section whose open state did not flip on a press, once its glide ends.
+      const stuck: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const section = sections.nth(i);
+        for (let press = 0; press < 2; press++) {
+          const before = await section.evaluate((d: HTMLDetailsElement) => d.open);
+          await section.locator(":scope > summary").click();
+          await section.evaluate(
+            (d) =>
+              new Promise<void>((done) => {
+                const check = (): void => {
+                  if (d.getAnimations().length === 0 && !d.hasAttribute("data-cp-closing")) {
+                    done();
+                  } else {
+                    requestAnimationFrame(check);
+                  }
+                };
+                requestAnimationFrame(check);
+              }),
+          );
+          if ((await section.evaluate((d: HTMLDetailsElement) => d.open)) === before) {
+            stuck.push(`section ${String(i)}, press ${String(press + 1)}`);
+          }
+        }
+      }
+      await tab.close();
+      expect(count).toBeGreaterThan(0);
+      expect(stuck).toEqual([]);
+    },
+    60_000,
+  );
+
   it("rolls the buttons page's zoom up, down and back to 100% on a press", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/buttons.html`);
