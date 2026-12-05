@@ -57,7 +57,7 @@ import {
   type Policy,
   type Slot,
 } from "./screen.js";
-import { send as dispatch, sendable, watched } from "./send.js";
+import { send as dispatch, sendable, watched } from "./credential/index.js";
 import type { AccountWords } from "./words.js";
 
 interface PendingContext<C extends PendingClient> {

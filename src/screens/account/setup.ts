@@ -64,7 +64,7 @@ import {
   ingest,
   readState,
 } from "./screen.js";
-import { send, watched } from "./send.js";
+import { send, watched } from "./credential/index.js";
 import { pageHost, wordsOf } from "./words.js";
 
 export interface SetupOptions<C extends SetupClient> extends ScreenOptions {

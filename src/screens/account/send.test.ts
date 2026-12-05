@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import type { StateResponse, UserView } from "./client.js";
 import { ingest, type Policy } from "./screen.js";
-import { send, Withheld, type Gate, type Route } from "./send.js";
+import { send, Withheld, type Gate, type Route } from "./credential/index.js";
 import { stepUp } from "./step-up.js";
 import { ALICE_USER, everyMethod, Fake, meWith, ok, refuse, SESSION } from "./test-helpers/fake.js";
 import {
@@ -140,6 +140,39 @@ const cases: readonly Case[] = [
   },
 ];
 
+/** The client method each route must call, from access's client API. */
+const CALLS: Readonly<Record<Route, string>> = {
+  "sign-in": "loginPassword",
+  "temporary-sign-in": "loginPassword",
+  "fresh-sign-in": "loginPassword",
+  "step-up-password": "stepUpPassword",
+  "step-up-code": "stepUpCode",
+  "step-up-passkey": "stepUpPasskeyFinish",
+  "set-password": "setPassword",
+  "remove-password": "removePassword",
+  "set-credential": "loginSetPassword",
+  "recovery-code": "loginRecoveryCode",
+  "admin-link": "oidcLinkByAdmin",
+  "invite-accept": "inviteAcceptPassword",
+  setup: "setupPassword",
+};
+
+/** The arguments access's client takes for `route`'s request. */
+function argsOf(route: Route, request: unknown): readonly unknown[] {
+  const q = request as Readonly<Record<string, unknown>>;
+  switch (route) {
+    case "set-credential":
+      return [q["ticket"], q["password"]];
+    case "recovery-code":
+      return [q["ticket"], q["code"]];
+    case "step-up-code":
+    case "step-up-passkey":
+      return request as readonly unknown[];
+    default:
+      return [request];
+  }
+}
+
 describe("send", () => {
   it.each(cases)(
     "sends $route when the state the runner sees allows it",
@@ -153,7 +186,7 @@ describe("send", () => {
         request as never,
       );
       await expect(work()).resolves.toEqual({ ok: true, data: undefined });
-      expect(calls).toHaveLength(1);
+      expect(calls).toEqual([`${CALLS[route]}(${JSON.stringify(argsOf(route, request))})`]);
     },
   );
 

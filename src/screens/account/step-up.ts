@@ -42,7 +42,7 @@ import {
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
-import { send, stepUpRoute, type Gate, type Why } from "./send.js";
+import { send, stepUpRoute, type Gate, type Why } from "./credential/index.js";
 import { wordsOf } from "./words.js";
 
 export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOptions, "search"> {
