@@ -7,6 +7,7 @@ import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { recordNotices } from "./test-helpers/notices.js";
 import {
   button,
   drawn,
@@ -230,12 +231,13 @@ describe("mountSignIn: the second factor", () => {
       refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
     );
     const { panel } = await stepped(fake);
+    const shown = recordNotices(panel);
     await userEvent.fill(input(panel, "code"), "111111");
     await userEvent.click(submit(panel));
     await vi.waitFor(() => {
       expect(submit(panel).getAttribute("aria-disabled")).toBe("true");
     });
-    expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
+    expect(shown()[0]).toBe("Too many attempts. Try again in 0:30.");
     submit(panel).click();
     expect(fake.named("loginCode")).toHaveLength(1);
   });

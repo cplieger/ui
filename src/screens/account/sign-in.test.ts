@@ -6,6 +6,7 @@ import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noAnswer, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { recordNotices } from "./test-helpers/notices.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
   button,
@@ -1583,9 +1584,10 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     const fake = new Fake().answer("loginPassword", WAIT);
     const { panel, pick } = picking(fake);
     await drawn(panel);
+    const shown = recordNotices(panel);
     await signIn(panel);
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
+      expect(shown()[0]).toBe("Too many attempts. Try again in 0:30.");
     });
     await pick();
     expect(noticeOf(panel)).toBeNull();
@@ -1598,6 +1600,7 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     const fake = new Fake().answer("loginPassword", CODE_STEP).answer("loginCode", WAIT);
     const { panel, pick } = picking(fake);
     await drawn(panel);
+    const shown = recordNotices(panel);
     await signIn(panel);
     await vi.waitFor(() => {
       expect(input(panel, "code")).not.toBeNull();
@@ -1605,7 +1608,7 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     await userEvent.fill(input(panel, "code"), "123456");
     await userEvent.click(submit(panel));
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
+      expect(shown()[0]).toBe("Too many attempts. Try again in 0:30.");
     });
     await pick();
     expect(noticeOf(panel)).toBeNull();
