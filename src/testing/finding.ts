@@ -6,12 +6,20 @@ export interface Finding {
   readonly detail: string;
 }
 
+const LOCAL = "http://local.invalid/";
+
 /** The path inside `@cplieger/ui` that `target` names, by the bare package
  *  specifier or a relative or rooted path through `node_modules`; never one
- *  on another origin. */
+ *  on another origin. The target is resolved as a URL parser reads it, so
+ *  padding or a scheme cannot move it off the page's own origin. */
 export function uiFile(target: string): string | undefined {
-  if (/^[a-z][\w+.-]*:|^\/\//i.test(target)) {
+  const bare = /^@cplieger\/ui\/([^?#]*)$/.exec(target)?.[1];
+  if (bare !== undefined) {
+    return bare;
+  }
+  const url = URL.parse(target, LOCAL);
+  if (url?.origin !== new URL(LOCAL).origin) {
     return undefined;
   }
-  return /^(?:@cplieger\/ui|(?:[^?#]*\/)?node_modules\/@cplieger\/ui)\/([^?#]*)$/.exec(target)?.[1];
+  return /^(?:.*\/)?node_modules\/@cplieger\/ui\/(.*)$/.exec(url.pathname)?.[1];
 }

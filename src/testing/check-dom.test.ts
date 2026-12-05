@@ -52,7 +52,7 @@ function sheetURL(css: string): string {
 }
 
 const check = (root: ParentNode, styles: readonly string[] = []): readonly Finding[] =>
-  checkDOM(root, { styles: [...harness, ...styles] });
+  checkDOM(root, { styles: [...harness, ...styles], icons: { base: "/icons/" } });
 const said = (fs: readonly Finding[]) => fs.map((f) => `${f.rule}: ${f.detail}`);
 
 describe("checkDOM on an app's rendered page", () => {
@@ -157,12 +157,28 @@ describe("checkDOM, inline styles", () => {
 });
 
 describe("checkDOM, glyphs", () => {
-  it("passes ui's glyph with its file, hashed by a bundler too", () => {
-    const span = icons.icon("zap");
-    span.style.setProperty("--cp-icon-image", 'url("/assets/zap-Bq3x_9Az.svg")');
+  it("passes ui's glyph at the URL the app's createIcons resolves", () => {
+    const hashed = { url: (n: string) => `/assets/${n}-Bq3x_9Az.svg` };
     const box = host();
-    box.append(icons.icon("circle-x"), span);
-    expect(check(box)).toEqual([]);
+    box.append(createIcons(hashed).icon("bell"));
+    expect(checkDOM(box, { styles: harness, icons: hashed })).toEqual([]);
+  });
+
+  it("reports a glyph's file the app's createIcons does not resolve", () => {
+    const box = host();
+    box.append(icons.icon("bell"));
+    const hashed = { url: (n: string) => `/assets/${String(n.length)}.svg` };
+    expect(said(checkDOM(box, { styles: harness, icons: hashed }))).toEqual([
+      'icon: --cp-icon-image is not glyph "bell"\'s file',
+    ]);
+  });
+
+  it("reports a glyph's file when no icons option says where glyphs are served", () => {
+    const box = host();
+    box.append(icons.icon("bell"));
+    expect(said(checkDOM(box, { styles: harness }))).toEqual([
+      "icon: --cp-icon-image with no icons option to check it against",
+    ]);
   });
 
   it.each([
@@ -173,6 +189,7 @@ describe("checkDOM, glyphs", () => {
       'icon: --cp-icon-image is not glyph "circle-x"\'s file',
     ],
     ["zap", 'url("/icons/zap-off.svg")', 'icon: --cp-icon-image is not glyph "zap"\'s file'],
+    ["zap", 'url("/icons/%E0%A4%A.svg")', 'icon: --cp-icon-image is not glyph "zap"\'s file'],
     [null, 'url("/icons/zap.svg")', "icon: --cp-icon-image with no data-cp-icon"],
   ])("reports glyph %s drawn from %s", (glyph, image, want) => {
     const span = document.createElement("span");
@@ -233,5 +250,102 @@ describe("checkDOM, sheets", () => {
       "css: a sheet the app constructed",
       "css: a sheet the app constructed",
     ]);
+  });
+});
+
+describe("checkDOM, sheets outside the root", () => {
+  function headStyle(id: string): void {
+    const style = document.createElement("style");
+    style.dataset["viteDevId"] = id;
+    style.dataset["fixture"] = "";
+    style.textContent = ".cp {}";
+    document.head.append(style);
+  }
+
+  it("reports a sheet linked before the screen renders, outside the entries", async () => {
+    const entry = sheetURL(".cp {}");
+    await link(sheetURL(".app-extra {}"));
+    await link(entry);
+    const screen = host(SEEDS_AND_LOGO.html);
+    expect(said(check(screen, [entry]))).toEqual(["css: a linked sheet outside the bundle"]);
+  });
+
+  it("passes the <style> Vite injects for an entry and reports one it injects for another file", () => {
+    headStyle("/home/app/src/app.css");
+    headStyle("/home/app/src/extra.css");
+    const out = check(host(SEEDS_AND_LOGO.html), ["/src/app.css"]);
+    expect(said(out)).toEqual(["css: a <style> element"]);
+    expect(document.querySelector(out[0]?.where ?? "")?.getAttribute("data-vite-dev-id")).toBe(
+      "/home/app/src/extra.css",
+    );
+  });
+});
+
+describe("checkDOM, authored markup", () => {
+  const page = (html: string) => new DOMParser().parseFromString(html, "text/html");
+
+  it("passes only what an app may set inline in its page, before any script runs", () => {
+    const doc = page(
+      '<ol class="cp-steps"><li style="--cp-track-at: 60%"></li></ol>' +
+        '<div class="cp-stack" style="position: fixed"></div>',
+    );
+    expect(said(checkDOM(doc, { authored: true }))).toEqual(["style: inline position"]);
+    expect(checkDOM(doc)).toEqual([]);
+  });
+
+  it("reports a sheet the page links outside the entries", () => {
+    const doc = page(
+      '<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/x.css">',
+    );
+    expect(checkDOM(doc, { authored: true, styles: ["/app.css"] })).toEqual([
+      {
+        rule: "css",
+        where: new URL("/x.css", doc.baseURI).href,
+        detail: "a linked sheet outside the bundle",
+      },
+    ]);
+  });
+});
+
+describe("checkDOM, roots of another realm", () => {
+  function tab(): Document {
+    const frame = document.createElement("iframe");
+    frame.dataset["fixture"] = "";
+    document.body.append(frame);
+    const doc = frame.contentDocument;
+    if (doc === null) {
+      throw new Error("no frame document");
+    }
+    doc.body.setHTMLUnsafe('<p class="sx-card"></p><style>p{}</style>');
+    return doc;
+  }
+
+  it("reads a tab's document and its sheets, never the runner's", () => {
+    expect(said(checkDOM(tab()))).toEqual([
+      'class: class "sx-card" is not in the stylesheet',
+      "css: a <style> element",
+    ]);
+  });
+
+  it("reads a tab's element root itself", () => {
+    const body = tab().body;
+    body.className = "app-root";
+    expect(said(checkDOM(body))).toEqual([
+      'class: class "app-root" is not in the stylesheet',
+      'class: class "sx-card" is not in the stylesheet',
+      "css: a <style> element",
+    ]);
+  });
+
+  it("reads a shadow root given as the root, with its adopted sheets", () => {
+    const shadow = host().attachShadow({ mode: "open" });
+    shadow.setHTMLUnsafe('<p class="sx-card"></p>');
+    shadow.adoptedStyleSheets = [new CSSStyleSheet()];
+    const out = check(shadow);
+    expect(said(out)).toEqual([
+      'class: class "sx-card" is not in the stylesheet',
+      "css: a sheet the app constructed",
+    ]);
+    expect(out[1]?.where).toMatch(/ >>> adoptedStyleSheets\[0\]$/);
   });
 });

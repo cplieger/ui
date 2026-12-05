@@ -64,6 +64,15 @@ describe("checkSeeds on an app's colour seeds", () => {
     );
   });
 
+  it("reads one tone however its selector is spelt, the last value set", () => {
+    const css =
+      '[data-tone=ops] { --cp-tone-h: 30; --cp-tone-c: 0.4; }\n[data-tone = "ops"] { --cp-tone-c: 0.09; }';
+    expect(checkSeeds(css)).toEqual([]);
+    expect(wheres(`${css}\n[data-tone='ops'] { --cp-tone-c: 0.4; }`)).toEqual([
+      '[data-tone="ops"]',
+    ]);
+  });
+
   it("leaves a seed that is no bare number to checkCSS, and ui's defaults stand", () => {
     expect(checkSeeds(":root { --cp-accent-c: var(--x); --cp-accent-h: 200deg; }")).toEqual([]);
   });

@@ -1,8 +1,8 @@
 import { type Finding, uiFile } from "./finding.js";
-import { SEED_PROPERTIES } from "./lists.gen.js";
+import { ICONS, SEED_PROPERTIES } from "./lists.gen.js";
 
 export interface CheckCSSOptions {
-  /** The glyphs the app declares, each allowed one `[data-cp-icon]` rule. */
+  /** The glyphs of ui's the app declares, each allowed one `[data-cp-icon]` rule. */
   readonly glyphs?: readonly string[];
 }
 
@@ -86,6 +86,15 @@ export function declarations(body: string): [string, string][] | undefined {
   });
 }
 
+/** The value of the one attribute selector `[<name>=<value>]` that `prelude`
+ *  is, quoted or not and spaced or not, as the browser reads it. */
+export function selects(prelude: string, name: string): string | undefined {
+  const m = new RegExp(
+    `^\\[\\s*${name}\\s*=\\s*(?:"([\\w-]+)"|'([\\w-]+)'|([\\w-]+))\\s*\\]$`,
+  ).exec(prelude);
+  return m?.[1] ?? m?.[2] ?? m?.[3];
+}
+
 const UI_TONES = new Set(["accent", "neutral", "danger", "warning", "success"]);
 export const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 const URL = /^url\(\s*(["']?)([^"')]*)\1\s*\)$/;
@@ -126,8 +135,8 @@ export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding
       refuse(where, "a rule outside a selector and its declarations");
       continue;
     }
-    const tone = /^\[data-tone=(["']?)([\w-]+)\1\]$/.exec(prelude)?.[2];
-    const glyph = /^\[data-cp-icon=(["']?)([\w-]+)\1\]$/.exec(prelude)?.[2];
+    const tone = selects(prelude, "data-tone");
+    const glyph = selects(prelude, "data-cp-icon");
     let check: Check | undefined;
     if (prelude === ":root") {
       check = (name, value) => (seeds.has(name) ? bareNumber(name, value) : `${name} is no seed`);
@@ -136,7 +145,7 @@ export function checkCSS(css: string, o: CheckCSSOptions = {}): readonly Finding
         name === "--cp-tone-h" || name === "--cp-tone-c"
           ? bareNumber(name, value)
           : `a tone sets only --cp-tone-h and --cp-tone-c, not ${name}`;
-    } else if (glyph !== undefined && glyphs.has(glyph)) {
+    } else if (glyph !== undefined && glyphs.has(glyph) && ICONS.has(glyph)) {
       check = (name, value) =>
         name !== "--cp-icon-image"
           ? `a glyph sets only --cp-icon-image, not ${name}`

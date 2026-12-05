@@ -4,7 +4,7 @@ import {
   failures,
   type Shape,
 } from "../foundations/colour/contrast.js";
-import { blocks, declarations, mask, NUMBER } from "./check-css.js";
+import { blocks, declarations, mask, NUMBER, selects } from "./check-css.js";
 import type { Finding } from "./finding.js";
 import { SEED_DEFAULTS } from "./lists.gen.js";
 
@@ -26,12 +26,13 @@ export function checkSeeds(css: string): readonly Finding[] {
   const tones = new Map<string, Map<string, number>>();
   const { text, code } = mask(css);
   for (const { prelude, body } of blocks(text, code)) {
+    const tone = selects(prelude, "data-tone");
     const target =
       prelude === ":root"
         ? root
-        : /^\[data-tone=(["']?)[\w-]+\1\]$/.test(prelude)
-          ? (tones.get(prelude) ?? tones.set(prelude, new Map()).get(prelude))
-          : undefined;
+        : tone === undefined
+          ? undefined
+          : (tones.get(tone) ?? tones.set(tone, new Map()).get(tone));
     for (const [name, value] of (body === undefined ? undefined : declarations(body)) ?? []) {
       if (target !== undefined && NUMBER.test(value)) {
         target.set(name, Number(value));
@@ -56,10 +57,10 @@ export function checkSeeds(css: string): readonly Finding[] {
   const brandH = root.get("--cp-brand-h") ?? seed("--cp-accent-h");
   const brandC = root.get("--cp-brand-c") ?? seed("--cp-accent-c");
   report("--cp-brand-h, --cp-brand-c", headerFailures(brandH, brandC));
-  for (const [prelude, set] of tones) {
+  for (const [tone, set] of tones) {
     const h = set.get("--cp-tone-h") ?? seed("--cp-accent-h");
     const c = set.get("--cp-tone-c") ?? seed("--cp-accent-c");
-    report(prelude.replace(/\s+/g, " "), ladderFailures("accent", h, c));
+    report(`[data-tone="${tone}"]`, ladderFailures("accent", h, c));
   }
   return out;
 }

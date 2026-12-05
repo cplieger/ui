@@ -1,14 +1,23 @@
+import { createIcons, type IconsOptions } from "../foundations/icons/icons.js";
 import type { Finding } from "./finding.js";
 import { ELEMENTS, ICONS, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
 
 export interface CheckDOMOptions {
-  /** The bundle's style entry URLs; a linked sheet outside them is reported. */
+  /** The app's style entries, as the build names them: a linked sheet or a
+   *  dev server's injected `<style>` of any other file is reported. */
   readonly styles?: readonly string[];
+  /** Where the app serves ui's glyphs, as it passes it to `createIcons`. */
+  readonly icons?: IconsOptions<string>;
+  /** `root` is the served page before any script runs: only the properties
+   *  an app may set inline pass, not the ones ui's modules write. */
+  readonly authored?: boolean;
 }
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const EMBEDS = new Set(["iframe", "frame", "object", "embed", "fencedframe"]);
+const SHEET_NODES = 'style, link[rel~="stylesheet" i]';
+const BUILD_SHEETS = 'style[data-vite-dev-id], link[rel~="stylesheet" i]';
 
 /** The hosts whose `<svg>` ui draws, and the app's mark, which draws its logo. */
 const DRAWINGS = ".cp-mark, .cp-qr, .cp-sparkline, .cp-state-history, .cp-chart";
@@ -18,17 +27,13 @@ const DRAWINGS = ".cp-mark, .cp-qr, .cp-sparkline, .cp-state-history, .cp-chart"
  *  https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element */
 const CODE_LANGUAGE = /^language-[A-Za-z0-9_+.#-]{1,32}$/;
 
-/** A bundler's content hash after a file name: Vite and Rollup write 8
- *  base64url characters, webpack's `[contenthash]` 20 hex. */
-const HASH = /^[A-Za-z0-9_-]{8,}$/;
-
 /** The selector of `el` from its tree's root, each step `tag:nth-child(n)`,
  *  and from each open shadow root's host joined by ` >>> `. */
 function selector(el: Element): string {
   const steps: string[] = [];
   for (let at: Element | null = el; at !== null; at = at.parentElement) {
     const parent = at.parentElement ?? at.parentNode;
-    if (parent === null || parent instanceof Document) {
+    if (parent === null || parent.nodeType === Node.DOCUMENT_NODE) {
       steps.unshift(at.localName);
       break;
     }
@@ -36,10 +41,18 @@ function selector(el: Element): string {
   }
   const root = el.getRootNode();
   const path = steps.join(" > ");
-  return root instanceof ShadowRoot ? `${selector(root.host)} >>> ${path}` : path;
+  return isShadow(root) ? `${selector(root.host)} >>> ${path}` : path;
+}
+
+// By node type, not instanceof: a tab's nodes belong to another realm.
+function isShadow(node: Node): node is ShadowRoot {
+  return node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && "host" in node;
 }
 
 const longhandsOf = new WeakMap<Document, ReadonlySet<string>>();
+const APP_PROPERTIES: ReadonlySet<string> = new Set(
+  [...STYLE_PROPERTIES].flatMap(([name, by]) => (by === "app" ? [name] : [])),
+);
 
 /** `STYLE_PROPERTIES` with each shorthand's longhands as `doc`'s engine
  *  expands them, since an inline declaration lists longhands only. */
@@ -60,43 +73,36 @@ function inlineProperties(doc: Document): ReadonlySet<string> {
   return names;
 }
 
-/** The file name `value`, one `url()`, points at, or undefined. */
-function imageFile(value: string, base: string): string | undefined {
+/** The URL `value`, one `url()`, points at, or undefined. */
+function imageURL(value: string, base: string): string | undefined {
   const raw = /^url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]*))\s*\)$/.exec(value.trim());
-  const url = URL.parse(raw?.[1] ?? raw?.[2] ?? raw?.[3] ?? "", base);
-  if (url === null || url.protocol === "data:") {
-    return undefined;
-  }
-  return decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf("/") + 1));
+  return URL.parse(raw?.[1] ?? raw?.[2] ?? raw?.[3] ?? "", base)?.href;
 }
 
-/** Whether `file` is `<glyph>.svg` or `<glyph>-<hash>.svg`. A hash may hold
- *  `-`, so a file of a longer glyph such as `zap-off` is never `zap` hashed. */
-function isGlyphFile(file: string, glyph: string): boolean {
-  const stem = file.endsWith(".svg") ? file.slice(0, -".svg".length) : undefined;
-  if (stem === glyph) {
-    return true;
-  }
-  const prefix = `${glyph}-`;
-  return (
-    stem !== undefined &&
-    stem.startsWith(prefix) &&
-    HASH.test(stem.slice(prefix.length)) &&
-    ![...ICONS].some((o) => o.startsWith(prefix) && (stem === o || stem.startsWith(`${o}-`)))
-  );
+/** Whether a dev server's `<style>` holds one of `entries`: Vite names the
+ *  file it injected by its path on disk, which ends in the entry's path. */
+function isEntryStyle(style: Element, entries: ReadonlySet<string>): boolean {
+  const file = style.getAttribute("data-vite-dev-id");
+  return file !== null && [...entries].some((e) => file.endsWith(new URL(e).pathname));
 }
 
 /** Reports every class, inline property, element, glyph, `<svg>` and sheet
  *  under `root` and its open shadow roots that the design language does not
- *  own, and every linked or adopted sheet of the document and those shadow
- *  roots outside `o.styles`. An `<svg>` is read as one drawing, never
- *  walked into, and an embedded document is reported, never walked into.
- *  A closed shadow root and a node off the page are out of its reach. */
+ *  own, and every `<style>`, linked or adopted sheet of `root`'s document
+ *  and those shadow roots outside `o.styles`. An `<svg>` is read as one
+ *  drawing, never walked into, and an embedded document is reported, never
+ *  walked into. A closed shadow root is out of its reach. */
 export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Finding[] {
-  const doc = root instanceof Document ? root : (root.ownerDocument ?? document);
-  const allowed = inlineProperties(doc);
+  const doc =
+    root.nodeType === Node.DOCUMENT_NODE ? (root as Document) : (root as Node).ownerDocument;
+  if (doc === null) {
+    throw new TypeError("checkDOM: root is no document, element or shadow root");
+  }
+  const allowed = o.authored === true ? APP_PROPERTIES : inlineProperties(doc);
+  const icons = o.icons === undefined ? undefined : createIcons(o.icons);
   const out: Finding[] = [];
-  const shadows: ShadowRoot[] = [];
+  const shadows: ShadowRoot[] = isShadow(root) ? [root] : [];
+  const sheetNodes = new Set<Element>();
   const visit = (el: Element) => {
     const report = (rule: Finding["rule"], detail: string) =>
       out.push({ rule, where: selector(el), detail });
@@ -121,8 +127,8 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
         report("element", `<${name}> is not a ui element`);
       }
     }
-    if (el.localName === "style") {
-      report("css", "a <style> element");
+    if (el.matches(SHEET_NODES)) {
+      sheetNodes.add(el);
     }
     const glyph = el.getAttribute("data-cp-icon");
     if (glyph !== null && !ICONS.has(glyph)) {
@@ -131,12 +137,14 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
     const image = style?.getPropertyValue("--cp-icon-image") ?? "";
     if (image !== "" && glyph === null) {
       report("icon", "--cp-icon-image with no data-cp-icon");
-    } else if (
-      image !== "" &&
-      glyph !== null &&
-      !isGlyphFile(imageFile(image, doc.baseURI) ?? "", glyph)
-    ) {
-      report("icon", `--cp-icon-image is not glyph "${glyph}"'s file`);
+    } else if (image !== "" && icons === undefined) {
+      report("icon", "--cp-icon-image with no icons option to check it against");
+    } else if (image !== "" && glyph !== null && icons !== undefined) {
+      const want = icons.icon(glyph).style.getPropertyValue("--cp-icon-image");
+      const at = imageURL(image, doc.baseURI);
+      if (at === undefined || at !== imageURL(want, doc.baseURI)) {
+        report("icon", `--cp-icon-image is not glyph "${glyph}"'s file`);
+      }
     }
     if (html && EMBEDS.has(el.localName)) {
       report("element", `<${el.localName}> embeds a document`);
@@ -154,19 +162,27 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
     }
     [...el.children].forEach(visit);
   };
-  if (root instanceof Element) {
-    visit(root);
+  if (root.nodeType === Node.ELEMENT_NODE) {
+    visit(root as Element);
   } else {
     [...root.children].forEach(visit);
   }
 
   const entries = new Set((o.styles ?? []).map((s) => new URL(s, doc.baseURI).href));
-  const sheets = (of: Document | ShadowRoot, at: string) => {
-    for (const sheet of of.styleSheets) {
-      if (sheet.href !== null && !entries.has(sheet.href)) {
-        out.push({ rule: "css", where: sheet.href, detail: "a linked sheet outside the bundle" });
-      }
+  // Outside the walked tree only what a build injects is read: a test
+  // runner's own `<style>` sits in the same head and carries no file.
+  for (const of of [doc, ...shadows]) {
+    of.querySelectorAll(BUILD_SHEETS).forEach((n) => sheetNodes.add(n));
+  }
+  for (const node of sheetNodes) {
+    const href = node.localName === "link" ? (node as HTMLLinkElement).href : undefined;
+    if (href === undefined && !isEntryStyle(node, entries)) {
+      out.push({ rule: "css", where: selector(node), detail: "a <style> element" });
+    } else if (href !== undefined && !entries.has(href)) {
+      out.push({ rule: "css", where: href, detail: "a linked sheet outside the bundle" });
     }
+  }
+  const sheets = (of: Document | ShadowRoot, at: string) => {
     of.adoptedStyleSheets.forEach((_, i) => {
       out.push({
         rule: "css",

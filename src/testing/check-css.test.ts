@@ -24,6 +24,7 @@ describe("checkCSS on an app's stylesheet", () => {
     "@import url(../node_modules/@cplieger/ui/css/system.css);\n:root { --cp-brand-h: -20; }",
     ":root { --cp-accent-h: 200; }\n/* a } in a comment, and .app-x { } */\n:root { --cp-danger-c: 0.2 }",
     '[data-tone="best"] {\n  --cp-tone-h: 162;\n  --cp-tone-c: 0.11;\n}',
+    '[data-tone = "best"] { --cp-tone-h: 162; }\n[ data-tone=best ] { --cp-tone-c: 0.11; }',
   ])("passes %s", (css) => {
     expect(details(css)).toEqual([]);
   });
@@ -38,6 +39,10 @@ describe("checkCSS on an app's stylesheet", () => {
     ['@import "./mine.css";', "@import: only the system stylesheet's @import is an app's at-rule"],
     [
       '@import url("https://cdn.example/@cplieger/ui/css/system.css");',
+      "@import: only the system stylesheet's @import is an app's at-rule",
+    ],
+    [
+      '@import " https://example.org/node_modules/@cplieger/ui/css/system.css";',
       "@import: only the system stylesheet's @import is an app's at-rule",
     ],
     [
@@ -84,11 +89,23 @@ describe("checkCSS on an app's stylesheet", () => {
         '[data-cp-icon="circle-x"]: --cp-icon-image is not ui\'s icons/svg/circle-x.svg',
       ],
       [
+        '[data-cp-icon="circle-x"] {\n  --cp-icon-image: url(" https://example.org/node_modules/@cplieger/ui/icons/svg/circle-x.svg");\n}\n',
+        '[data-cp-icon="circle-x"]: --cp-icon-image is not ui\'s icons/svg/circle-x.svg',
+      ],
+      [
         '[data-cp-icon="settings"] {\n  --cp-icon-image: url("@cplieger/ui/icons/svg/settings.svg");\n}\n',
         '[data-cp-icon="settings"]: a rule of the app\'s own',
       ],
     ])("fails %s", (css, want) => {
       expect(details(css, glyphs)).toEqual([want]);
+    });
+
+    it("fails a declared glyph ui does not ship", () => {
+      const css =
+        '[data-cp-icon="made-up"] { --cp-icon-image: url("@cplieger/ui/icons/svg/made-up.svg"); }';
+      expect(details(css, ["made-up"])).toEqual([
+        '[data-cp-icon="made-up"]: a rule of the app\'s own',
+      ]);
     });
   });
 });
