@@ -50,6 +50,306 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20
 - **Check.** Open the sign-in page over plain HTTP on an app that allows a password sign-in there and requires a second factor. Sign in is enabled with no "Needs HTTPS." under it, and pressing it with an admin's temporary password shows "This looks like a temporary password, which works only…" and sends nothing.
 - **Page templates.** None changed.
 
+## The header status's starts and the row fill, in 1.3.0-dev.58
+
+### `StatusModel.startsInfo` is removed
+
+- **Before and now.** `StatusModel.startsInfo`, `{ label, tip }`, drew an "i" button after the header status's starts, whose tip a tap opened. It is gone, and the two kinds of start each say their own words. An enabled start's `tip` is its tooltip, shown to a mouse or the keys, and a tap on it runs the start. A start with `unavailable` is `aria-disabled`, its reason is its tooltip and its description, and a tap shows that reason and runs nothing.
+- **Why.** The info button repeated the starts' tips for a finger. A start that cannot run now shows its own reason to a tap, and one that can run does what its tap asks.
+- **Search for.** `startsInfo` in TypeScript and JavaScript, in the model an app passes to `createHeaderStatus` or `update()`. Move words a finger needs before pressing an enabled start into the panel's text, since its tip opens only to a mouse or the keys. No CSS, `querySelector` string or Go template names it.
+- **Left alone.** A typed model with `startsInfo` fails to compile. In JavaScript the panel ignores it and draws no info button.
+- **Apps affected.** None known.
+- **Check.** Open the header status's panel by touch. Tap a start that cannot run: its reason shows as its tooltip, and nothing starts. Tap an enabled start: it reads "Starting…". No "i" button follows the starts.
+- **Page templates.** None changed.
+
+### The info button is a `span.cp-info`
+
+- **Before and now.** An info glyph was a quiet small `.cp-button` holding the info icon, with `data-cp-tip-toggle`. It is now a `<span>` inside the text it explains, as [tooltip](overlays/tooltip.md) shows: `<span class="cp-info" tabindex="0" role="img" aria-label="About seeders" data-cp-tip="People sharing the release right now" data-cp-tip-toggle></span>`. The `aria-label` names what it explains, `tabindex="0"` lets the keys reach its tip, and `data-cp-tip-toggle` lets a tap open it. A compact track, `.cp-track-compact`, is a `<span tabindex="0">` rather than a `<button>`, with the same class, and keeps its `data-cp-tip` and `data-cp-tip-toggle`.
+- **Why.** The glyph explains its text and does nothing when pressed, so it is no button, and a bare glyph inside the words sits on their cap band.
+- **Search for.** `data-cp-tip-toggle` and the info icon's name inside a `.cp-button`, in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript and JavaScript. Search for `button.cp-track-compact` in CSS and `querySelector` strings too.
+- **Left alone.** The old button still draws as a quiet button with its tip, a 24px control beside the words in place of the glyph in them. A selector `button.cp-track-compact` matches nothing the library draws. A span missing `role="img"` and `aria-label` is a Tab stop a screen reader cannot name, and one missing `data-cp-tip-toggle` shows nothing to a tap.
+- **Apps affected.** None known.
+- **Check.** Beside a setting's label, the info glyph is a bare glyph on the words' line, with no button fill under the mouse. Tap it: its tip opens, and a second tap hides it. Tab to it: its tip opens, and the accessibility tree names it as an image, "About seeders". Tap a compact track: its steps' tip opens.
+- **Page templates.** None changed.
+
+### A row takes a fill under a mouse only once `installRowActions()` runs
+
+- **Before and now.** Every `div.cp-list-row`, `.cp-table` body row and `.cp-feed-entry` took the row fill under a mouse. Now one takes it only when it holds exactly one native link or button, which `installRowActions()` from `@cplieger/ui/list-row` marks with `data-cp-row-action` on the row and `data-cp-stretch` on its action. That action then covers the row: a press anywhere in it follows the action, and its focus ring is drawn round the row. It stays the one Tab stop. A row of two actions, or whose one control is a checkbox, is not marked.
+- **Why.** A row of two actions or none gave a fill that promised a press the row does not take.
+- **Search for.** `cp-list-row`, `cp-table` and `cp-feed-entry` in HTML, Go templates and TypeScript, on any page that has a row of one action, and the app's page setup, where `installRowActions()` belongs once.
+- **Left alone.** Without the call, no such row takes a fill under a mouse, a press on its blank space does nothing, and its action's focus ring stays round the action. `<a>` and `<button>` rows, which are one action by their element, keep their fill.
+- **Apps affected.** None known.
+- **Check.** In a `div` row whose only action is its title link, point at it: it takes the row fill. Press its blank space: the link opens. Tab to it: the focus ring goes round the row. A row with a ⋯ menu beside its link takes no fill, and Tab stops at each of its two actions.
+- **Page templates.** None changed.
+
+### Header status panel rows follow the pointer
+
+- **Before and now.** A one-line row of the header status's panel was 52px tall. It is now 26px under a mouse and 44px under a finger, as `data-pointer` says.
+- **Why.** A row is a control tall at each pointer tier, as the panel's other controls are.
+- **Search for.** Fixed heights or offsets that count the panel's rows, in CSS and tests.
+- **Left alone.** The panel draws its rows at the new heights, so a test that counts 52px per row measures them wrong.
+- **Apps affected.** None known.
+- **Check.** Open the panel under a mouse: a one-line row is 26px tall. Touch the screen and open it again: the row is 44px.
+- **Page templates.** None changed.
+
+## Chart category names, in 1.3.0-dev.56
+
+### A category name above its marks sits 4px inside the plot
+
+- **Before and now.** Under 30rem, where a bar, point or box chart writes each category's name above its marks, the name started on the plot's edge. It now starts 4px inside it, the gap between a bar's end and its value label, on a reversed axis too, and a long name is cut 4px sooner. `applyEvent` in `@cplieger/ui/frame` is new and changes nothing that exists.
+- **Why.** A name keeps the same room from the plot's edge that a value label keeps from its bar's end.
+- **Search for.** Tests that assert a category name's `x` or its cut length in a narrow chart, in TypeScript and JavaScript.
+- **Left alone.** The chart draws the names 4px in, so such a test reads a position 4px off.
+- **Apps affected.** None known.
+- **Check.** At 320px wide, a bar chart's first category name starts 4px right of the plot's left edge, and 4px left of its right edge on a reversed axis.
+- **Page templates.** None changed.
+
+## `@cplieger/ui/format`, in 1.3.0-dev.55
+
+### `formatRelative` is `relative` from `@cplieger/ui/format`
+
+- **Before and now.** `formatRelative(date, options)` from `@cplieger/ui/relative-time`, with its `FormatRelativeOptions` and `RelativeStyle` types, is now `relative(at, options)` from `@cplieger/ui/format`, with `RelativeOptions` and `RelativeStyle`. `enhanceRelativeTime` stays in `@cplieger/ui/relative-time`.
+- **Why.** One subpath writes every number, size, duration and date in the page's language, so relative time's words moved there with no copy left behind.
+- **Search for.** `formatRelative`, `FormatRelativeOptions` and `RelativeStyle` in imports from `@cplieger/ui/relative-time`, in TypeScript, JavaScript and tests, and tests comparing the words of `relative` or an enhanced `<time>`. No CSS or Go template names them.
+- **Left alone.** The import fails to compile, and a bundler fails to resolve it.
+- **Also changed.** The words are written in the page's language, no longer the browser's. With no `locale`, `relative` writes in the `<html>` element's `lang`, read at each call, and `enhanceRelativeTime` in the `lang` of the time or its nearest ancestor, then the page's. An empty `lang`, or one that is not a BCP 47 tag such as `en_US`, means the browser's language, while an invalid `locale` passed in the options still throws a `RangeError`. A no-break space binds the number to its unit, and the enhanced time's exact time, its hidden span and `data-cp-tip`, joins the medium date and the short time with no-break spaces too.
+- **Apps affected.** None known.
+- **Check.** In a browser set to French, open a page with `lang="en"`. A time four minutes old with `style: "long"` reads "4 minutes ago", in English, and a test comparing it sees `"4\u00a0minutes ago"`, U+00A0 after the 4. Its tooltip's exact time has no plain space in it.
+- **Page templates.** None changed.
+
+## The routed list and detail, in 1.3.0-dev.54
+
+### `open()` and `close()` are `show(key)` and `show(null)`
+
+- **Before and now.** `enhanceListDetail` returned `open(options)` and `close()`, and `OpenOptions` typed the options. It now returns `show(key, options)`, with `show(null)` to hide the detail, and `ShowOptions`. `onDismiss` defaults to `show(null)`.
+- **Why.** The route names the entry the detail shows, so one call takes its key, and Back and Forward show the entry the URL names.
+- **Search for.** `enhanceListDetail`, `.open(`, `.close(` and `OpenOptions` near it, in TypeScript and JavaScript. No CSS or Go template names them.
+- **Left alone.** A typed call to `open` or `close` fails to compile. In JavaScript it throws `TypeError` at the call, and the detail stays as it was.
+- **Upgrading.** Let the URL decide what shows, as [list-detail](layout/list-detail.md) shows: `const detail = enhanceListDetail(root, { onDismiss: backToList, entry: rowLink })`, where `backToList` leaves the entry by one Back or a navigation to the list's address and `rowLink` returns an entry's row link. Every route change calls `detail.show(key)` with the key the URL names, or `detail.show(null)`. Fill the detail in a `detailopen` listener from `event.detail.key`, and look its heading up by its `id` each time. With the default `onDismiss`, Close hides the sheet while the URL still names the entry, so Back then does nothing visible.
+- **Apps affected.** None known.
+- **Check.** On a narrow window, open an entry: the URL names it and the sheet shows it. Press Close: the URL returns to the list's and the sheet closes, with focus on that entry's row link. Press Back, then Forward: the sheet closes, then shows the same entry again, each time as the URL names.
+- **Page templates.** None changed.
+
+## Steppers and confirm widths, in 1.3.0-dev.53
+
+### `.cp-stepper[data-variant="nudge"]` is removed
+
+- **Before and now.** A signed stepper with steps of several sizes was `.cp-stepper[data-variant="nudge"]`. It is now a plain `.cp-stepper` bar with quiet buttons: a text `<input>` with `data-min`, `data-max` and `data-step`, as [stepper](forms/stepper.md#signed-steps-of-several-sizes) shows. Its field no longer takes `.cp-input`: any `<input>` child of `.cp-stepper` is the bar's value cell.
+- **Why.** Every stepper is one bar, one control tall, so the signed one needs no look of its own.
+- **Search for.** `data-variant="nudge"` and `cp-stepper` with `cp-input` inside it, in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript and CSS selectors.
+- **Left alone.** `data-variant="nudge"` is ignored and the stepper draws as the plain bar. A field that keeps `.cp-input` takes the bar's border and fill, which the stepper's rule sets, but keeps the field's padding, which crowds the value in its cell.
+- **Apps affected.** subflux's planned Timing tab offset control, in its UI ledger. No built app.
+- **Check.** At 320px wide, the signed stepper wraps inside its own edge, and its value keeps one width as it changes sign.
+- **Page templates.** None changed.
+
+### A stepper's Reset sits beside the bar
+
+- **Before and now.** A `data-reset` button inside the `.cp-stepper` reset that stepper's field. A Reset now sits beside the bar and names its field through `aria-controls`, so the field needs an `id`. The stepper finds it at the click, so a Reset rendered after the stepper works too. It sets the field to the Reset button's own `data-reset` value, or to the field's value in the markup when that attribute is empty.
+- **Why.** The bar holds only the minus, the value and the plus, and `aria-controls` says which field a Reset sets.
+- **Search for.** `data-reset` in HTML, Go templates, TypeScript and JavaScript.
+- **Left alone.** A Reset whose `aria-controls` does not name the field's `id` does nothing when pressed.
+- **Apps affected.** subflux's planned Timing tab, in its UI ledger. No built app.
+- **Check.** Change a stepper's value, then press its Reset beside the bar. The value returns to the Reset's `data-reset` value, or to the field's first value when `data-reset` is empty.
+- **Page templates.** None changed.
+
+### `ConfirmWidth` `"footprint"` is removed
+
+- **Before and now.** `enhanceConfirm`'s `width: "footprint"`, and `data-cp-confirm="footprint"`, held a button at a measured footprint. It is gone. Pass `width: "fixed"`, which a table's actions cell now takes by default.
+- **Why.** `"fixed"` sizes the button from a hidden cell holding every state's icon and words, so it holds its width through every frame with no measuring, and two ways to do that were one too many.
+- **Search for.** `footprint` in `enhanceConfirm` options in TypeScript and JavaScript, and `data-cp-confirm="footprint"` in HTML and Go templates.
+- **Left alone.** `enhanceConfirm` writes `data-cp-confirm` itself, from `width` or its default, so a stale `data-cp-confirm="footprint"` in the markup is overwritten: the button is `"fixed"` in a table's actions cell or a `.cp-split`, and `"glide"` elsewhere, where what sits beside it moves during the cycle. A typed `width: "footprint"` fails to compile. In JavaScript the button glides to each word's width, as `"glide"` does, so pass `"fixed"` or drop the option.
+- **Apps affected.** None known.
+- **Check.** Press a table row's action. The other columns do not move while it shows its busy and done words.
+- **Page templates.** None changed.
+
+### A two-line cell's title is an element
+
+- **Before and now.** A title written as bare text in a two-line `.cp-cell-stack`, as `Christophe<small>Owner</small>`, took the two-line spacing. It no longer does. Wrap the title in a `<span>`, or write it as an `<a>`, `<code>` or `<h2>` to `<h4>`.
+- **Why.** The two lines are trimmed to their text and set `--cp-space-1` apart, which needs the title to be an element.
+- **Search for.** `cp-cell-stack` in HTML, Go templates and TypeScript, where text comes straight before its `<small>`.
+- **Left alone.** The row draws its two lines at their own line heights, a little further apart than the rows beside it.
+- **Apps affected.** None known.
+- **Check.** In a compact list, a two-line row's title and muted line sit as close as those of the row above.
+- **Page templates.** `templates/app.html` and `templates/list-detail.html` wrap their titles.
+
+### A split button keeps its width after a cycle
+
+- **Before and now.** A split button grew 36px after its first confirm cycle, and its caret moved with it. It now fits its content through every cycle.
+- **Why.** The button holds its widest state's width from the start, so nothing beside it moves.
+- **Search for.** Offsets or widths an app set to make room for the grown split button, in CSS and tests.
+- **Left alone.** That room stays as empty space after the button.
+- **Apps affected.** None known.
+- **Check.** Press a split button's action and wait for it to settle. Its caret stays where it was.
+- **Page templates.** None changed.
+
+## Video captions, in 1.3.0-dev.52
+
+### A caption the browser places sits above the picture's edge
+
+- **Before and now.** With the browser's own controls off, a caption the browser placed sat on the video's bottom edge. The pane now lifts it `--cp-space-3` above the edge, at rest, after a resize and in full screen. A caption the app gives a `line`, such as `line = 0` for the top, stays where the app put it.
+- **Why.** A browser puts a caption it places right on the picture's bottom edge, with no room under it.
+- **Search for.** Code that moves a cue's `line` to lift it off the edge, in TypeScript and JavaScript.
+- **Left alone.** Such a cue is one the app places, so it stays where the app's own `line` puts it, and the pane does not lift it.
+- **Apps affected.** None known.
+- **Check.** Play a video with captions. A browser-placed cue sits above the picture's bottom edge, after a resize and in full screen too, and a cue with `line = 0` stays at the top.
+- **Page templates.** None changed.
+
+## The Notify me bell, in 1.3.0-dev.51
+
+### A bell toggle rings with `data-motion="ring"`
+
+- **Before and now.** A bell toggle took `data-motion="beat"`, the heart's, and beat when turned on. `data-motion="ring"` now swings the bell once from its crown, its clapper against it, and draws the on bell without its sound lines. A toggle that keeps `data-motion="beat"` keeps beating, and every toggle pads 1px top and bottom, so its icon sits on a whole pixel in WebKit.
+- **Why.** A bell rings where a heart beats.
+- **Search for.** `data-motion="beat"` on a bell toggle, in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript. Change the bell's to `ring` and leave the heart's as `beat`.
+- **Left alone.** The bell beats as before.
+- **Apps affected.** None known.
+- **Check.** Turn the Notify me bell on: it swings once and settles. Turn it off: it stays still. Under reduced motion, turning it on plays no motion.
+- **Page templates.** None changed.
+
+## Option list rows, in 1.3.0-dev.50
+
+### Option rows stand 2px apart
+
+- **Before and now.** The rows of a menu, a context menu, a combobox or token suggestion list, a select panel and the command palette touched. They now stand `--cp-option-gap`, 2px, apart, and a menu's separator keeps 4px clear on each side. Each row stays 26px under a mouse and 44px under a finger.
+- **Why.** The row the keys reach and the row under the pointer no longer touch.
+- **Search for.** Tests or scripts that place a popup's row by counting row heights, such as `index * 26`, in TypeScript and JavaScript.
+- **Left alone.** Such an offset falls 2px short per row above it.
+- **Apps affected.** None known.
+- **Check.** Open a menu and press Down through every row at both pointer tiers. Each row the keys reach shows whole, 2px from the next.
+- **Page templates.** None changed.
+
+## `installPointerTier` moves, in 1.3.0-dev.49
+
+### `installPointerTier` is imported from `@cplieger/ui/pointer/follow`
+
+- **Before and now.** `installPointerTier` and `PointerTierFollowOptions` came from `@cplieger/ui/pointer`. They now come from `@cplieger/ui/pointer/follow`. `applyPointerTier`, `PointerTier` and `PointerTierOptions` stay in `@cplieger/ui/pointer`.
+- **Why.** `@cplieger/ui/pointer` imports nothing, like `@cplieger/ui/theme`, so a pre-paint script's bundler can allow exactly those two and bound what it pulls in. `installPointerTier` needs the shared listeners, so it lives apart.
+- **Search for.** `installPointerTier` and `PointerTierFollowOptions` in imports from `@cplieger/ui/pointer`, in TypeScript and JavaScript.
+- **Left alone.** The import fails to compile, and a bundler fails to resolve it, so the app does not boot.
+- **Apps affected.** subflux, in its UI ledger. No built app.
+- **Check.** On a touch laptop, load the page by touch: `<html>` has `data-pointer="coarse"`. Move or click the mouse: it turns `"fine"`, and a small `.cp-button` shrinks from 44px to 24px tall without a reload. Touch the screen again: it turns `"coarse"`. Plugging in a mouse alone changes nothing until it moves.
+- **Page templates.** None changed.
+
+## Batch reports and outcomes, in 1.3.0-dev.45
+
+### A batch report lists its items in a `dl.cp-facts`
+
+- **Before and now.** An app wrote its batch report by hand: a `<p>` with the sum, then a `<ul>` of each item that did not go, each `<li>` holding its name beside a `.cp-state` word, styled by `.cp-batch-report > ul` and `> ul > li`, with `tabindex="-1"` on the report. The library now styles a `dl.cp-facts[data-variant="compare"]` in it: each name a `<dt>`, each reason a `<dd>` holding `<span class="cp-state" data-cp-state="failed">`, as [batch-report](feedback/batch-report.md) shows. `enhanceBatchedAction`, new in this release, writes that markup and moves focus itself, so the report needs no `tabindex="-1"`.
+- **Why.** Each item pairs a name with its reason, which a description list says to a screen reader, and the state line gives the reason its glyph.
+- **Search for.** `cp-batch-report` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript, CSS selectors, `querySelector` strings and tests, where a `ul` or `li` follows it. Replace the hand-written `ul` with the `dl`, or let `enhanceBatchedAction` write the report.
+- **Left alone.** A hand-written `ul` still matches the app's own selectors but loses the library's columns and spacing, and draws as a plain bulleted list. A stray `tabindex="-1"` does no harm.
+- **Apps affected.** None known.
+- **Check.** Finish a batch with a failed item. The report lists its name beside a failed state line with its reason, in aligned columns that stack under 40rem.
+- **Page templates.** None changed.
+
+### An outcome's failure is a `.cp-state`
+
+- **Before and now.** An app wrote a row action's failed result by hand as `.cp-outcome > .cp-field-error` beside Retry. The library now styles `.cp-outcome > .cp-state[data-cp-state="failed"]` there, with Retry's `aria-describedby` naming it, as [outcome](feedback/outcome.md) shows. `enhanceOutcome`, new in this release, writes that markup.
+- **Why.** A failure is a state with its glyph, as every other failed line in the library is.
+- **Search for.** `cp-outcome` with `cp-field-error` in HTML, Go templates, TypeScript, CSS selectors, `querySelector` strings and tests.
+- **Left alone.** A hand-written `.cp-field-error` still matches the app's own selectors but loses the outcome's alignment beside Retry.
+- **Apps affected.** None known.
+- **Check.** Make an outcome's work fail. Its failed state line shows beside Retry. Retry takes focus only when focus was still on the pressed button or had dropped to the page, and a reader who moved on keeps their place.
+- **Page templates.** None changed.
+
+### A list row's controls sit at the top
+
+- **Before and now.** A list row holding a bar, a track, a disclosure or actions stretched its lead, end and action to the lines beside them, so a small Stop drew about 40px tall under a mouse. They now sit at the top at their own height, 26px under a mouse and 44px under a finger.
+- **Why.** A small button is the same height in every row.
+- **Search for.** CSS an app wrote to undo the stretch, such as `align-self: start` on a row's end or action.
+- **Left alone.** That CSS repeats what the row does now.
+- **Apps affected.** None known.
+- **Check.** In a job row with its bar and Stop, Stop is 26px tall under a mouse, at the top of the row.
+- **Page templates.** None changed.
+
+## Page templates and code blocks, in 1.3.0-dev.44
+
+### The app frame keeps clear of the bottom bar with `--cp-nav-inset`
+
+- **Before and now.** Under 40rem the app frame's bottom padding was the phone's bottom bar's height. It is now `--cp-nav-inset`, which adds the bar's top line, and the settings save bar and the toasts keep clear of it too. A code block with no bar, its `pre` alone, now selects its whole command at one click. `@cplieger/ui/templates/*`, the logo in `.cp-mark` and the about line are new.
+- **Why.** The frame clears the whole bar, its line included, so the last item never sits under it.
+- **Search for.** Bottom padding or margins an app added under 40rem to clear the bottom bar, in CSS, and code that selects a command for the reader on click, in TypeScript and JavaScript.
+- **Left alone.** The app's own padding adds to the frame's, leaving a gap above the bar, and its own selection repeats the block's.
+- **Apps affected.** None known.
+- **Check.** At 390px wide, scroll to the page's end: the last item ends just above the bottom bar's line. Click a code block with no bar: its whole command is selected.
+- **Page templates.** None changed.
+
+## Charts, in 1.3.0-dev.43
+
+### A page of many charts loads fast in Chromium
+
+- **Before and now.** In Chromium, a page with many charts took far longer to load, because each insertion restyled the whole page. It loads in seconds again, and its charts share one font re-measure per font load.
+- **Why.** The choices row rule and the save bar's scroll clearance no longer make Chromium restyle every element.
+- **Search for.** Nothing to change: the API is the same.
+- **Left alone.** The page loads faster.
+- **Apps affected.** None known.
+- **Check.** In Chromium, load a page with many charts. It is ready in seconds.
+- **Page templates.** None changed.
+
+## Settings, in 1.3.0-dev.42
+
+### `.cp-secret-source` is `.cp-set-elsewhere`
+
+- **Before and now.** `.cp-secret-source` showed a secret the server takes from its environment: `<strong>` with its name, then its source, then a `.cp-state` word such as Set. It is now `.cp-set-elsewhere`, the line for any value set outside the page. For a secret it keeps the same parts in a new order: `<strong>` with its name, its `.cp-state` word in place of its value, then a neutral `.cp-chip` naming where it is set, such as "from `SONARR_API_KEY`", as [secret](forms/secret.md) shows. Only a setting that is not a secret shows its value there, as text or a `.cp-mono`.
+- **Why.** A config file, the environment or an administrator sets more than secrets, so one line serves them all, and a secret's state stands where another setting's value would.
+- **Search for.** `cp-secret-source` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript and CSS. Move the source's words into the `.cp-chip` and keep the `.cp-state`. Never put the secret's value in the line.
+- **Left alone.** The line has no look: plain text where the setting's control would be.
+- **Apps affected.** None known. subflux's UI ledger already writes `.cp-set-elsewhere`.
+- **Check.** A key set by `SONARR_API_KEY` shows its name, a Set state and a "from `SONARR_API_KEY`" chip in the control's place. Search the page's DOM for the key itself: it is absent.
+- **Page templates.** None changed.
+
+### The save bar is a named group
+
+- **Before and now.** The save bar was `<section class="cp-savebar" aria-label="Unsaved changes">`, a named region. It is now `<div class="cp-savebar" role="group" aria-label="Unsaved changes">`, a named group.
+- **Why.** A named `section` is a region landmark, so each form added one to the page's landmarks.
+- **Search for.** `cp-savebar` in HTML, Go templates and TypeScript.
+- **Left alone.** The bar draws the same, and a screen reader lists one more region per form.
+- **Apps affected.** None known.
+- **Check.** Change a setting. The save bar shows, and the browser's accessibility tree lists it as the group "Unsaved changes", with no region of that name among the page's landmarks.
+- **Page templates.** None changed.
+
+### The categories are a select below 48rem
+
+- **Before and now.** Below 48rem, a settings page's categories were a row of links. With `@cplieger/ui/settings`, new in this release, the script appends a select labelled "Category" to the nav, and a changed category's option reads "Checks, unsaved changes". Choosing an option presses its link, so the router and the unsaved-changes guard treat it as that link. Without script the links stay and scroll sideways.
+- **Why.** A phone's width holds one category's name, not a row of them.
+- **Search for.** A select or menu an app built over its settings links for narrow windows, in HTML, Go templates and TypeScript.
+- **Left alone.** The app's own control shows beside the library's select.
+- **Apps affected.** None known.
+- **Check.** At 390px wide, open Settings. A "Category" select stands in place of the links, and choosing another category opens it.
+- **Page templates.** None changed.
+
+## Tables, relative time and quiet buttons, in 1.3.0-dev.41
+
+### A table's caption has no look
+
+- **Before and now.** `.cp-table > caption` drew the table's name. It has no look now. Name a table with a heading outside it, through `aria-labelledby`.
+- **Why.** A table sits under its section's heading, which names it, so a visible caption said it twice.
+- **Search for.** `<caption` inside a `cp-table` in HTML, Go templates and TypeScript.
+- **Left alone.** The caption shows in the browser's own style, centred over the table.
+- **Apps affected.** None known.
+- **Check.** A table under its heading shows no caption, and a screen reader names it by that heading.
+- **Page templates.** None changed.
+
+### Relative time defaults to narrow words
+
+- **Before and now.** `enhanceRelativeTime` and `formatRelative`, both from `@cplieger/ui/relative-time`, wrote "4 minutes ago" by default. They default to `style: "narrow"`, "4m ago". Pass `style: "long"` to either for the old words, as for a time inside a sentence. `formatRelative` became `relative` in `@cplieger/ui/format` in 1.3.0-dev.55.
+- **Why.** The narrow words fit a row's end column, and a time inside a sentence asks for `"long"`.
+- **Search for.** `enhanceRelativeTime` and `formatRelative` calls with no `style`, in TypeScript and JavaScript, and tests comparing their words.
+- **Left alone.** The time writes the narrow words.
+- **Apps affected.** None known.
+- **Check.** A list row's time reads "4m ago".
+- **Page templates.** None changed.
+
+### A quiet button no longer reads `--cp-quiet-hover`
+
+- **Before and now.** A quiet button took its hover wash from `--cp-quiet-hover`. Its wash now adapts to the surface under it, and the property is gone.
+- **Why.** One wash reads on every surface, so no surface sets its own.
+- **Search for.** `--cp-quiet-hover` in CSS and inline styles.
+- **Left alone.** Setting it does nothing.
+- **Apps affected.** None known.
+- **Check.** Point at a quiet button on a raised panel. Its wash shows against the panel.
+- **Page templates.** None changed.
+
 ## Moving from the earlier subpaths
 
 `@cplieger/ui` is the cplieger design language and the components built on it. Its earlier releases also carried a general foundation for signals, DOM rendering, requests and actions, and a set of widgets built on that foundation. The foundation now lives in `@cplieger/reactive`, and each widget has a replacement here, often the browser's own element. This part is for code that imports one of them.
