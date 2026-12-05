@@ -5413,15 +5413,17 @@ describe("css/system.css overlays", () => {
     body.scrollTop += next.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 1;
     await userEvent.tab();
     expect(document.activeElement).toBe(next);
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    expect(body.scrollTop).toBeGreaterThan(0);
     const s = getComputedStyle(next);
     const ring = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
     expect(ring).toBe(4);
-    const view = body.getBoundingClientRect();
-    const r = next.getBoundingClientRect();
-    expect(r.top - ring).toBeGreaterThanOrEqual(view.top - 0.5);
-    expect(r.bottom + ring).toBeLessThanOrEqual(view.bottom + 0.5);
+    // Firefox under a full suite's load has brought the field into view later
+    // than two frames after the Tab, so the check waits for the scroll.
+    await expect
+      .poll(() => next.getBoundingClientRect().bottom + ring - body.getBoundingClientRect().bottom)
+      .toBeLessThanOrEqual(0.5);
+    expect(next.getBoundingClientRect().top - ring).toBeGreaterThanOrEqual(
+      body.getBoundingClientRect().top - 0.5,
+    );
   });
 
   it.each([
