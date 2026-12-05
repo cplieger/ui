@@ -216,6 +216,35 @@ describe("toast", () => {
     expect(document.activeElement).toBe(el.querySelector(".cp-toast-close"));
   });
 
+  it("keeps focus on an action an update moves along the row, by label and occurrence", () => {
+    const t = toast({ title: "Removed 3 rows", actions: [{ label: "Undo" }] });
+    const el = toasts()[0] as HTMLElement;
+    (el.querySelector(".cp-toast-actions button") as HTMLButtonElement).focus();
+    t.update({ title: "Removed 3 rows", actions: [{ label: "Delete" }, { label: "Undo" }] });
+    const row = () => [...el.querySelectorAll(".cp-toast-actions button")];
+    expect(row().indexOf(document.activeElement as Element)).toBe(1);
+    t.update({ title: "Removed 3 rows", actions: [{ label: "Open" }, { label: "Open" }] });
+    (row()[1] as HTMLButtonElement).focus();
+    t.update({
+      title: "Removed 3 rows",
+      actions: [{ label: "Open" }, { label: "Keep" }, { label: "Open" }],
+    });
+    expect(row().indexOf(document.activeElement as Element)).toBe(2);
+  });
+
+  it("drops a toast's waiting words from the politeness an update moved it off, keeping another source's", async () => {
+    await wait(250);
+    const polite = writes();
+    const t = toast({ title: "Checking" });
+    await wait(20);
+    t.update({ kind: "danger", title: "Failed" });
+    await wait(60);
+    announce("Saved");
+    expect(await heard("assertive")).toBe("Failed");
+    polite.stop();
+    expect(polite.written).toEqual(["Saved"]);
+  });
+
   it("leaves focus where an action moved it when the action updates its toast", async () => {
     const elsewhere = document.createElement("button");
     elsewhere.textContent = "Elsewhere";

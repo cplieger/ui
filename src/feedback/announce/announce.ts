@@ -24,8 +24,9 @@ export interface AnnouncerOptions {
 export interface AnnounceOptions {
   /** What says the message, such as the element whose state it reads. A
    *  message from the same source within the pause replaces the waiting
-   *  one, so a held key reads only its last stop; one from another source
-   *  joins it. Without it, each message is its own source. */
+   *  one at either politeness, so a held key reads only its last stop; one
+   *  from another source joins it. Without it, each message is its own
+   *  source. */
   readonly from?: unknown;
 }
 
@@ -91,6 +92,29 @@ const queues: Record<Politeness, Queue> = {
  *  form), before the modal state changes. */
 let settling = false;
 
+const waiting: (() => void)[] = [];
+
+/** Resolves everything `announced()` handed out once no words wait. */
+function quiet(): void {
+  if (queues.polite.parts.size === 0 && queues.assertive.parts.size === 0) {
+    for (const resolve of waiting.splice(0)) {
+      resolve();
+    }
+  }
+}
+
+/**
+ * Resolves once no words wait in either pause: each written to its region,
+ * or dropped because no region could take it.
+ * @internal
+ */
+export function announced(): Promise<void> {
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+    quiet();
+  });
+}
+
 /** Empties where the words will be read and starts the pause again. */
 function wait(politeness: Politeness): void {
   const q = queues[politeness];
@@ -100,6 +124,7 @@ function wait(politeness: Politeness): void {
   if (to === null) {
     q.parts.clear();
     q.region = null;
+    quiet();
     return;
   }
   to.textContent = "";
@@ -129,14 +154,16 @@ function deliver(politeness: Politeness): void {
   }
   q.parts.clear();
   q.region = null;
+  quiet();
 }
 
 /**
  * Says `message` from the topmost modal dialog's regions, else the page's.
  * A message said again is read again. Within 100ms at the same politeness,
  * a message from another source is read after the first, in one update;
- * the same words, or a message from the same source, replace it. With no
- * announcer installed and no dialog open, it does nothing.
+ * the same words replace it, and a message from the same source replaces
+ * its waiting words at either politeness. With no announcer installed and
+ * no dialog open, it does nothing.
  */
 export function announce(
   message: string,
@@ -148,7 +175,9 @@ export function announce(
   }
   const q = queues[politeness];
   const from = options.from === undefined ? Symbol() : options.from;
-  q.parts.delete(from);
+  for (const p of POLITENESS) {
+    queues[p].parts.delete(from);
+  }
   q.parts.set(from, message);
   if (settling) {
     clearTimeout(q.timer);
@@ -213,6 +242,7 @@ const page = shared((signal) => {
         q.parts.clear();
         q.region = null;
       }
+      quiet();
       for (const pair of document.querySelectorAll(`[${PAIR}]`)) {
         pair.remove();
       }

@@ -27,4 +27,32 @@ describe("toast and the page's announcer", () => {
     life.abort();
     expect(pairs()).toBe(0);
   });
+
+  it("holds the regions until its words are written, however long modals keep moving them", async () => {
+    const written: string[] = [];
+    const watch = new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (target instanceof Element && target.matches("[data-cp-politeness]")) {
+          written.push(target.textContent ?? "");
+        }
+      }
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    const d = document.createElement("dialog");
+    document.body.append(d);
+    toast({ title: "Removed" }).dismiss();
+    for (let i = 0; i < 20; i++) {
+      await wait(60);
+      if (d.open) {
+        d.close();
+      } else {
+        d.showModal();
+      }
+    }
+    await expect.poll(() => written.includes("Removed")).toBe(true);
+    await wait(1200);
+    watch.disconnect();
+    d.remove();
+    expect(pairs()).toBe(0);
+  });
 });

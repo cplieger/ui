@@ -8,7 +8,7 @@
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
-import { announce, installAnnouncer } from "../announce/announce.js";
+import { announce, announced, installAnnouncer } from "../announce/announce.js";
 import { sentences } from "../announce/region.js";
 import { dialogOpening, topModal } from "../../core/top-modal/top-modal.js";
 import { glyph } from "../../foundations/icons/glyph.js";
@@ -117,8 +117,8 @@ let following = false;
 let hold: AbortController | null = null;
 let letGo: ReturnType<typeof setTimeout> | undefined;
 
-/** Longer than a delivery's pause plus a second one in a region a modal's
- *  opening or closing chose instead. */
+/** How long the regions stay after their last words are written, so a
+ *  reader takes them before the regions go. */
 const LET_GO_MS = 300;
 
 function keep(): void {
@@ -131,12 +131,24 @@ function keep(): void {
 
 function release(): void {
   clearTimeout(letGo);
-  letGo = setTimeout(() => {
-    if (stack?.querySelector(".cp-toast-slot") == null) {
-      hold?.abort();
-      hold = null;
+  const held = hold;
+  void announced().then(() => {
+    if (hold !== held) {
+      return;
     }
-  }, LET_GO_MS);
+    clearTimeout(letGo);
+    letGo = setTimeout(() => {
+      if (hold !== held || stack?.querySelector(".cp-toast-slot") != null) {
+        return;
+      }
+      void announced().then(() => {
+        if (hold === held && stack?.querySelector(".cp-toast-slot") == null) {
+          hold?.abort();
+          hold = null;
+        }
+      });
+    }, LET_GO_MS);
+  });
 }
 
 /** The glyph a toast of each kind leads with. */
@@ -149,7 +161,9 @@ const LEAD: Record<ToastKind, IconName> = {
 
 function theStack(): HTMLElement {
   if (stack?.isConnected !== true) {
-    const s = node("section", "cp-toaster");
+    // Its own .cp scope, since under body it can sit outside the subtree
+    // that adopted the language, whose rules draw its glyphs.
+    const s = node("section", "cp cp-toaster");
     s.popover = "manual";
     s.setAttribute("aria-label", "Notifications");
     before = null;
@@ -314,6 +328,14 @@ export function toast(options: ToastOptions): ToastHandle {
   // that installed no announcer too.
   keep();
   const s = theStack();
+  // The theme of the subtree the toast was raised from, which the stack
+  // leaves when it sits under body.
+  const theme = document.activeElement?.closest(".cp[data-theme]")?.getAttribute("data-theme");
+  if (theme == null) {
+    s.removeAttribute("data-theme");
+  } else {
+    s.dataset["theme"] = theme;
+  }
   const el = node("div", "cp-toast");
   const lead = node("span", "cp-toast-lead");
   lead.setAttribute("aria-hidden", "true");
@@ -374,10 +396,13 @@ export function toast(options: ToastOptions): ToastHandle {
       JSON.stringify(list.map((a) => a.label));
     const next = o.actions ?? [];
     if (row === null || labels(next) !== labels(actions)) {
-      // Focus on a button that goes moves to the one in its place, else to
-      // Dismiss, never to the page.
+      // Focus stays on the button with the same label and occurrence; on one
+      // that goes it moves to the button in its place, else to Dismiss,
+      // never to the page.
       const focused =
         row === null ? -1 : [...row.children].findIndex((b) => b === document.activeElement);
+      const label = actions[focused]?.label;
+      const occurrence = actions.slice(0, focused).filter((a) => a.label === label).length;
       row?.remove();
       row = null;
       if (next.length > 0) {
@@ -399,7 +424,13 @@ export function toast(options: ToastOptions): ToastHandle {
         text.append(row);
       }
       if (focused >= 0) {
-        (row?.children[focused] instanceof HTMLElement ? row.children[focused] : close).focus();
+        const same = next.findIndex(
+          (a, i) =>
+            a.label === label &&
+            next.slice(0, i).filter((b) => b.label === label).length === occurrence,
+        );
+        const to = row?.children[same >= 0 ? same : focused];
+        (to instanceof HTMLElement ? to : close).focus();
       }
     }
     actions = next;
