@@ -82,9 +82,16 @@ function arms(/** @type {Node} */ node) {
   return out;
 }
 
-/** A literal's text with each `${…}` kept as its code, or undefined for any
- *  other expression. */
-function literalText(/** @type {SourceCode} */ source, /** @type {Node} */ node) {
+/** Stands for a template's expression `i` in its text. It holds no
+ *  whitespace, quote or HTML delimiter, so a token or attribute value that
+ *  touches the expression keeps it, and a nested template stays out of the
+ *  outer one's text. */
+const hole = (/** @type {number} */ i) => `\uE000${i}\uE001`;
+const HOLE = /\uE000(\d+)\uE001/g;
+
+/** A literal's text with each `${…}` as its hole, or undefined for any other
+ *  expression. */
+function literalText(/** @type {Node} */ node) {
   if (node.type === "Literal") {
     return typeof node.value === "string" ? node.value : undefined;
   }
@@ -92,13 +99,7 @@ function literalText(/** @type {SourceCode} */ source, /** @type {Node} */ node)
     return undefined;
   }
   return node.quasis
-    .map((q, i) => {
-      const e = node.expressions[i];
-      return (
-        (q.value.cooked ?? "") +
-        (e === undefined ? "" : `\${${code(source, /** @type {Node} */ (e))}}`)
-      );
-    })
+    .map((q, i) => (q.value.cooked ?? "") + (i < node.expressions.length ? hole(i) : ""))
     .join("");
 }
 
@@ -124,29 +125,44 @@ function reader(
   /** @type {(text: string) => string[]} */ split,
 ) {
   const source = context.sourceCode;
+  const computed = (/** @type {Node} */ node) => {
+    context.report({ node, messageId: "computed", data: { code: code(source, node) } });
+  };
+  /** An expression standing as a whole token is read as a value; one that
+   *  touches static text makes the token computed. */
   const tokens = (/** @type {Node} */ node, /** @type {string} */ text) => {
+    const expressions = node.type === "TemplateLiteral" ? node.expressions : [];
+    const at = (/** @type {RegExpMatchArray} */ h) =>
+      /** @type {Node} */ (expressions[Number(h[1])] ?? node);
     for (const t of split(text)) {
-      if (t.includes("${")) {
-        context.report({ node, messageId: "computed", data: { code: t } });
-      } else if (!known.has(t)) {
-        context.report({ node, messageId: "unknown", data: { name: t } });
+      const holes = [...t.matchAll(HOLE)];
+      if (holes.length === 0) {
+        if (!known.has(t)) {
+          context.report({ node, messageId: "unknown", data: { name: t } });
+        }
+      } else if (holes.length === 1 && holes[0]?.[0] === t) {
+        value(at(holes[0]));
+      } else {
+        for (const h of holes) {
+          computed(at(h));
+        }
+      }
+    }
+  };
+  const value = (/** @type {Node} */ node) => {
+    for (const arm of arms(node)) {
+      const text = literalText(arm);
+      if (text === undefined) {
+        computed(arm);
+      } else {
+        tokens(arm, text);
       }
     }
   };
   return {
-    value(/** @type {Node} */ node) {
-      for (const arm of arms(node)) {
-        const text = literalText(source, arm);
-        if (text === undefined) {
-          context.report({ node: arm, messageId: "computed", data: { code: code(source, arm) } });
-        } else {
-          tokens(arm, text);
-        }
-      }
-    },
+    value,
     html(/** @type {Node} */ node, /** @type {string} */ attribute) {
-      const text = literalText(source, node);
-      for (const v of htmlAttributes(text ?? "", attribute)) {
+      for (const v of htmlAttributes(literalText(node) ?? "", attribute)) {
         tokens(node, v);
       }
     },
@@ -270,9 +286,29 @@ const FORMAT_STYLES = new Set([
 
 const isStyle = (/** @type {Node | null | undefined} */ node) => memberName(node) === "style";
 
-/** Whether an assignment or update target is `x.style` or one of its members. */
-const stylesTarget = (/** @type {Node} */ node) =>
-  isStyle(node) || (node.type === "MemberExpression" && isStyle(/** @type {Node} */ (node.object)));
+/** Whether an assignment or update target, or a leaf of its destructuring
+ *  pattern, is `x.style` or one of its members.
+ *  @returns {boolean} */
+function stylesTarget(/** @type {Node} */ node) {
+  if (node.type === "ObjectPattern") {
+    return node.properties.some((p) =>
+      stylesTarget(/** @type {Node} */ (p.type === "Property" ? p.value : p)),
+    );
+  }
+  if (node.type === "ArrayPattern") {
+    return node.elements.some((e) => e !== null && stylesTarget(/** @type {Node} */ (e)));
+  }
+  if (node.type === "RestElement") {
+    return stylesTarget(/** @type {Node} */ (node.argument));
+  }
+  if (node.type === "AssignmentPattern") {
+    return stylesTarget(/** @type {Node} */ (node.left));
+  }
+  return (
+    isStyle(node) ||
+    (node.type === "MemberExpression" && isStyle(/** @type {Node} */ (node.object)))
+  );
+}
 
 /** Whether `setProperty` or `removeProperty` names a custom property ui
  *  documents for an app to set; a glyph's image comes from its data-cp-icon. */
@@ -299,6 +335,11 @@ const noInlineStyle = {
     const report = (/** @type {Node} */ node) => {
       context.report({ node, messageId: "inline", data: { code: code(source, node) } });
     };
+    const loopTarget = (/** @type {Node} */ left) => {
+      if (left.type !== "VariableDeclaration" && stylesTarget(left)) {
+        report(left);
+      }
+    };
     return {
       AssignmentExpression(node) {
         if (stylesTarget(/** @type {Node} */ (node.left))) {
@@ -309,6 +350,12 @@ const noInlineStyle = {
         if (stylesTarget(/** @type {Node} */ (node.argument))) {
           report(node);
         }
+      },
+      ForInStatement(node) {
+        loopTarget(/** @type {Node} */ (node.left));
+      },
+      ForOfStatement(node) {
+        loopTarget(/** @type {Node} */ (node.left));
       },
       CallExpression(node) {
         const m = method(node);
@@ -347,7 +394,7 @@ const noInlineStyle = {
         }
       },
       TemplateLiteral(node) {
-        if (htmlAttributes(literalText(source, node) ?? "", "style").length > 0) {
+        if (htmlAttributes(literalText(node) ?? "", "style").length > 0) {
           report(node);
         }
       },
@@ -369,7 +416,6 @@ const noOwnSheet = {
     },
   },
   create(context) {
-    const source = context.sourceCode;
     const styleTag = (/** @type {Node} */ node, /** @type {string | undefined} */ text) => {
       if (text !== undefined && /<style[\s>/]/i.test(text)) {
         context.report({ node, messageId: "element" });
@@ -377,7 +423,9 @@ const noOwnSheet = {
     };
     return {
       NewExpression(node) {
-        if (node.callee.type === "Identifier" && node.callee.name === "CSSStyleSheet") {
+        const callee = /** @type {Node} */ (node.callee);
+        const name = callee.type === "Identifier" ? callee.name : memberName(callee);
+        if (name === "CSSStyleSheet") {
           context.report({ node, messageId: "construct" });
         }
       },
@@ -407,7 +455,7 @@ const noOwnSheet = {
         styleTag(node, staticText(node));
       },
       TemplateLiteral(node) {
-        styleTag(node, literalText(source, node));
+        styleTag(node, literalText(node));
       },
     };
   },

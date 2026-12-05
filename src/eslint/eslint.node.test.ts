@@ -80,6 +80,9 @@ tester.run("known-class", rule("known-class"), {
     'node.classList?.toggle("cp-mono", on);',
     'node.setAttribute("class", "cp");',
     "node.className = `cp-stack`;",
+    'node.className = `cp-chip ${on ? "cp-mono" : ""}`;',
+    'host.innerHTML = `<div class="cp ${a ? "cp-mono" : "cp-app"}">`;',
+    'host.innerHTML = `<ul>${items.map((i) => `<li class="cp-list-row">${i}</li>`).join("")}</ul>`;',
     'el("div", { className: wide ? "cp-app" : "cp-stack" });',
     'el("div", { class: "cp-app" });',
     "host.innerHTML = `<div class=\"cp-stack\"><p class='cp-mono'>x</p></div>`;",
@@ -90,9 +93,19 @@ tester.run("known-class", rule("known-class"), {
     { code: 'el("div", { className: "frame" });', errors: [unknown("frame")] },
     {
       code: "node.className = `cp-chip ${tone} wide`;",
-      errors: [computed("${tone}"), unknown("wide")],
+      errors: [unknown("wide"), computed("tone")],
     },
-    { code: "node.className = `cp-chip-${tone}`;", errors: [computed("cp-chip-${tone}")] },
+    { code: "node.className = `cp-chip-${tone}`;", errors: [computed("tone")] },
+    { code: "node.className = `cp-${a}${b}`;", errors: [computed("a"), computed("b")] },
+    { code: "node.className = `cp ${fn(x, y)}`;", errors: [computed("fn(x, y)")] },
+    {
+      code: 'node.className = `cp-chip ${on ? "cp-mono" : "wide"}`;',
+      errors: [unknown("wide")],
+    },
+    {
+      code: 'node.className = `cp-chip ${on ? `cp-${kind}` : ""}`;',
+      errors: [computed("kind")],
+    },
     { code: 'node.className += " wide";', errors: [unknown("wide")] },
     { code: 'const c = "wide";\nnode.className = c;', errors: [computed("c")] },
     { code: 'node["className"] = "wide";', errors: [unknown("wide")] },
@@ -121,7 +134,15 @@ tester.run("known-class", rule("known-class"), {
     { code: 'host.innerHTML = `<div class="layout">`;', errors: [unknown("layout")] },
     { code: "host.innerHTML = '<div CLASS=\"layout\">';", errors: [unknown("layout")] },
     { code: 'host.innerHTML = "<div class=layout>";', errors: [unknown("layout")] },
-    { code: 'host.innerHTML = `<div class="cp-${kind}">`;', errors: [computed("cp-${kind}")] },
+    { code: 'host.innerHTML = `<div class="cp-${kind}">`;', errors: [computed("kind")] },
+    {
+      code: 'host.innerHTML = `<div class="cp ${a ? "cp-mono" : "wide"}">`;',
+      errors: [unknown("wide")],
+    },
+    {
+      code: 'host.innerHTML = `<ul>${items.map((i) => `<li class="bad">${i}</li>`).join("")}</ul>`;',
+      errors: [unknown("bad")],
+    },
     {
       code: 'const r = /\\/\\//;\nnode.className = "frame";',
       errors: [{ ...unknown("frame"), line: 2 }],
@@ -158,7 +179,7 @@ tester.run("known-icon", rule("known-icon"), {
     },
     {
       code: 'host.innerHTML = `<span data-cp-icon="${name}"></span>`;',
-      errors: [computed("${name}")],
+      errors: [computed("name")],
     },
   ],
 });
@@ -177,6 +198,8 @@ tester.run("no-inline-style", rule("no-inline-style"), {
     "const w = node.style.width;",
     'if (opts.style === "narrow") {}',
     "use(node.style);",
+    "({ color } = node.style);",
+    "for (const { color } of node.style) {}",
     "const m = { style() { return 1; } };",
     'node.removeAttribute("style");',
     "host.innerHTML = '<p class=\"cp\">x</p>';",
@@ -189,6 +212,16 @@ tester.run("no-inline-style", rule("no-inline-style"), {
     { code: 'node.style = "color: red";', errors: one("inline") },
     { code: 'node.style["color"] = "red";', errors: one("inline") },
     { code: "node.style.zIndex++;", errors: one("inline") },
+    { code: "({ color: node.style.color } = theme);", errors: one("inline") },
+    { code: '[node.style.left] = ["0px"];', errors: one("inline") },
+    { code: "[a, ...node.style.x] = xs;", errors: one("inline") },
+    { code: "for (node.style.left of xs) {}", errors: one("inline") },
+    { code: "for ({ color: node.style.color } of themes) {}", errors: one("inline") },
+    { code: '({ c: node.style.color = "red" } = theme);', errors: one("inline") },
+    {
+      code: 'host.innerHTML = `<ul>${items.map((i) => `<li style="x">${i}</li>`).join("")}</ul>`;',
+      errors: one("inline"),
+    },
     { code: 'node.style.cssText = "";', errors: one("inline") },
     { code: "to.style.cssText = from.style.cssText;", errors: one("inline") },
     { code: 'node.style.setProperty("--gap", "4px");', errors: one("inline") },
@@ -237,6 +270,11 @@ tester.run("no-own-sheet", rule("no-own-sheet"), {
   invalid: [
     { code: "sheet.insertRule(`.x { gap: 0 }`);", errors: one("rule") },
     { code: "const sheet = new CSSStyleSheet();", errors: one("construct") },
+    { code: "const sheet = new window.CSSStyleSheet();", errors: one("construct") },
+    {
+      code: "host.innerHTML = `<div>${parts.map((p) => `<style>${p}</style>`)}</div>`;",
+      errors: one("element"),
+    },
     { code: "document.adoptedStyleSheets = [sheet];", errors: one("adopt") },
     { code: "document.adoptedStyleSheets.push(sheet);", errors: one("adopt") },
     {
