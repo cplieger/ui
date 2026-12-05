@@ -3679,6 +3679,8 @@ describe.each(browsers)("the gallery in %s", (name) => {
     ["navigation", "[data-disclosures] details"],
     ["navigation", ".cp-list-row > details"],
     ["data", ".cp-list-row > details"],
+    ["navigation", "details[open] .cp-state-history details"],
+    ["data", ".cp-state-history details"],
   ])(
     "opens and shuts each of %s's %s on one press of its summary",
     async (page, selector) => {

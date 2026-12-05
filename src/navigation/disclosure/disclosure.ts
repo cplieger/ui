@@ -65,7 +65,8 @@ function shut(d: HTMLDetailsElement): void {
  * Glides `details` open and shut on a press of its summary. A `name` it
  * shares with other sections makes them one at a time: the browser's own
  * group would force shut the section just opened while a sibling is still
- * gliding, so the group is kept here under `data-cp-group`.
+ * gliding, so the group is kept here under `data-cp-group`. A second call
+ * on an enhanced `details` does nothing until its signal aborts.
  */
 export function enhanceDisclosure(
   details: HTMLDetailsElement,
@@ -73,7 +74,7 @@ export function enhanceDisclosure(
 ): void {
   const { signal } = options;
   const summary = summaryOf(details);
-  if (summary === null || signal?.aborted === true) {
+  if (summary === null || signal?.aborted === true || enhanced.has(details)) {
     return;
   }
   const name = details.getAttribute("name");

@@ -71,6 +71,19 @@ describe("enhanceDisclosure", () => {
     expect(d.hasAttribute("data-cp-closing")).toBe(false);
   });
 
+  it("opens on one press and shuts on the next when enhanced twice", async () => {
+    const d = section("What changed");
+    enhanceDisclosure(d, { signal: life.signal });
+    enhanceDisclosure(d, { signal: life.signal });
+    const summary = d.querySelector("summary") as HTMLElement;
+    await userEvent.click(summary);
+    await settle();
+    expect(d.open).toBe(true);
+    await userEvent.click(summary);
+    await settle();
+    expect(d.open).toBe(false);
+  });
+
   it("opens a section that shares a name and glides the open one shut, one at a time", async () => {
     const a = section("Sources", "settings");
     const b = section("Languages", "settings");

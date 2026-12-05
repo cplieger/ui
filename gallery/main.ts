@@ -235,11 +235,8 @@ for (const rules of all<HTMLElement>("[data-sentences]")) {
 for (const box of all<HTMLElement>("[data-pairs]")) {
   enhancePairs(box);
 }
-// The accordions, context panels, histories, the Disclosure card's sections
-// and a list row's details glide by their own wiring.
-for (const details of all<HTMLDetailsElement>(
-  'details:not(.cp-accordion details, .cp-context-panel, .cp-list[data-variant="timeline"] details, [data-disclosures] details, .cp-list-row > details)',
-)) {
+// Last of the wiring: enhanceDisclosure skips a details already enhanced.
+for (const details of all<HTMLDetailsElement>("details")) {
   enhanceDisclosure(details);
 }
 
