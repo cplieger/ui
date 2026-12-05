@@ -213,9 +213,8 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // A skeleton takes its rows' shape, so until one is measured its slot is
   // theirs.
   let blank: number | undefined;
-  let seed = 3 * (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+  const seed = 3 * (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
   let gap = 0;
-  let fitted = "";
   let sums = new Float64Array(1);
   let stale = true;
   let asked = "";
@@ -306,8 +305,8 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // it leaves the window. Once its key leaves the list it is retired but
   // still shapes them, until a row of the new keys is drawn. A data-row
   // shape is not kept: a loaded row replaces it. `shape` is the skeleton
-  // every one not loaded clones, taken at `shapedAt`'s width, text size and
-  // pointer tier; `unmeasured` while taken from a model out of the document.
+  // every one not loaded clones, taken at `shapedAt`'s width; `unmeasured`
+  // while taken from a model out of the document.
   let model: { readonly key: string; readonly el: HTMLElement; retired: boolean } | undefined;
   let shape: HTMLElement | undefined;
   let shapedAt = "";
@@ -374,25 +373,6 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     return sums;
   };
 
-  /** A new gap, text size or pointer tier moves every row, so the slots
-   *  kept are dropped. A new width keeps them: a row it wraps anew takes
-   *  its slot again when it is drawn. */
-  const fit = (): void => {
-    const style = getComputedStyle(container);
-    const g = Number.parseFloat(style.rowGap) || 0;
-    const now = `${getComputedStyle(document.documentElement).fontSize} ${style.getPropertyValue("--cp-control-h-sm")}`;
-    if (g !== gap || now !== fitted) {
-      gap = g;
-      fitted = now;
-      seed = guess();
-      blank = undefined;
-      slots.clear();
-      pool.clear();
-      sum = 0;
-      stale = true;
-    }
-  };
-
   const rowFor = (key: string, i: number): HTMLElement => {
     let el = drawn.get(key);
     if (el === undefined) {
@@ -430,10 +410,10 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   /** Takes the skeletons' shape anew, and draws every one again, once the
    *  model's lines, parts or drawn height or the table around a body has
    *  changed. A model out of the window keeps the shape it last gave until
-   *  the width, text size or tier changes, which moves the drawn height it
+   *  the width changes, which moves the drawn height it
    *  cannot give again: its shape alone stands then. */
   const reshape = (): void => {
-    const now = `${fitted} ${String(container.clientWidth)}`;
+    const now = String(container.clientWidth);
     const away = model !== undefined && (!owned() || !model.el.isConnected);
     if (shape !== undefined && away && now === shapedAt) {
       return;
@@ -818,7 +798,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     scroller.style.overflowAnchor = "none";
     let rows: readonly { readonly el: HTMLElement; readonly i: number }[] = [];
     try {
-      fit();
+      // A slot kept through a new gap, width or text size is taken again
+      // when its row is drawn.
+      gap = Number.parseFloat(getComputedStyle(container).rowGap) || 0;
       // With no scroll since the last draw, a row that moved moved because
       // one above it changed height, so it goes back to where it was.
       const still =
@@ -956,9 +938,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       pool: [...pool],
       sum,
       blank,
-      seed,
       gap,
-      fitted,
       asked,
       last,
       model: model === undefined ? undefined : { ...model },
@@ -997,7 +977,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
           map.set(k, v);
         }
       };
-      ({ keys, at, of, sum, blank, seed, gap, fitted, asked, last } = was);
+      ({ keys, at, of, sum, blank, gap, asked, last } = was);
       ({ model, shape, shapedAt, unmeasured, copy } = was);
       refill(drawn, was.drawn);
       refill(keyOf, was.keyOf);
