@@ -939,20 +939,21 @@ describe.each(browsers)("the gallery in %s", (name) => {
         }
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
+    await tab.clock.install();
     await tab.goto(`${origin}/data.html`);
     const jobs = tab.locator("[data-jobs]");
     const bars = () =>
       jobs.evaluate((list) => [...list.querySelectorAll("progress")].map((bar) => bar.value));
     await expect.poll(() => jobs.locator("progress").count(), { timeout: 10_000 }).toBe(2);
     const before = await bars();
-    // The demo steps every 700ms once it runs.
-    await tab.waitForTimeout(2_000);
+    // Running, the demo steps every 700ms and its first job ends at 4.2s;
+    // controlled time goes past both seeded endings.
+    await tab.clock.runFor(30_000);
     expect(await bars()).toEqual(before);
     expect(await tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard)).toEqual([]);
     await tab.getByRole("button", { name: "Run the jobs" }).click();
-    await expect
-      .poll(async () => (await bars())[0] ?? 0, { timeout: 5_000 })
-      .toBeGreaterThan(before[0] ?? 0);
+    await tab.clock.runFor(1_400);
+    expect((await bars())[0] ?? 0).toBeGreaterThan(before[0] ?? 0);
     await tab.close();
   }, 60_000);
 

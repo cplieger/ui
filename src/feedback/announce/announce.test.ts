@@ -120,8 +120,17 @@ describe("announce", () => {
     installAnnouncer({ signal: life.signal });
     const polite = region(document.body, "polite");
     const writes: { at: number; words: string }[] = [];
-    const watch = new MutationObserver(() => {
-      writes.push({ at: performance.now(), words: polite.textContent });
+    // Each record's added text, so two writes in one task are two writes.
+    const watch = new MutationObserver((records) => {
+      for (const record of records) {
+        const added =
+          record.type === "characterData"
+            ? [record.target.textContent ?? ""]
+            : [...record.addedNodes].map((node) => node.textContent ?? "");
+        for (const words of added) {
+          writes.push({ at: performance.now(), words });
+        }
+      }
     });
     watch.observe(polite, { childList: true, characterData: true, subtree: true });
     announce("Fixing timing finished");
