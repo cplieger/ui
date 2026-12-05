@@ -29,7 +29,6 @@
   }
 
   type Command =
-    | { readonly t: "close"; readonly tab: number }
     | {
         readonly t: "hold";
         readonly hold: number;
@@ -63,6 +62,8 @@
   const scope = globalThis as unknown as Scope;
   /** The script a tab without SharedWorker runs before its own scripts. */
   const NO_SHARED = "/__cp-tabs/no-shared-worker.js";
+  /** The statuses whose response has no body: https://fetch.spec.whatwg.org/#null-body-status */
+  const NULL_BODY = new Set([101, 103, 204, 205, 304]);
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
@@ -136,9 +137,6 @@
 
   function command(c: Command): void {
     switch (c.t) {
-      case "close":
-        open.delete(c.tab);
-        return;
       case "hold":
         holds.set(c.hold, { tab: c.tab, method: c.method, path: c.path });
         return;
@@ -230,7 +228,18 @@
         }
         allOpen = [];
       }
-      event.respondWith(answer(event.request, [tab.tab]));
+      const client = event.resultingClientId;
+      event.respondWith(
+        answer(event.request, [tab.tab]).then((response) => {
+          // The browser follows a navigation's redirect as a new navigation,
+          // which then opens the tab.
+          if (response.type === "opaqueredirect") {
+            tabOf.delete(client);
+            pending.unshift(tab);
+          }
+          return response;
+        }),
+      );
       return;
     }
     const tab = tabOf.get(event.clientId);
@@ -262,7 +271,15 @@
     // reader is cancelled, and six of them exhaust the origin's pool.
     const abort = new AbortController();
     let response: Response;
-    post({ t: "req", id, tabs, method: request.method, url: url.href, headers: sent });
+    post({
+      t: "req",
+      id,
+      tabs,
+      method: request.method,
+      url: url.href,
+      headers: sent,
+      navigate: request.mode === "navigate",
+    });
     try {
       response = await fetch(request, { signal: abort.signal });
     } catch (error) {
@@ -290,21 +307,60 @@
       post({ t: "held", hold: key, id });
       await released;
     }
+    if (
+      response.body === null ||
+      response.type.startsWith("opaque") ||
+      NULL_BODY.has(response.status)
+    ) {
+      post({ t: "body", id, body: "" });
+      return response;
+    }
+    const rewrite =
+      request.mode === "navigate" &&
+      tabs.some((tab) => noShared.has(tab)) &&
+      (response.headers.get("content-type") ?? "").startsWith("text/html");
+    if (!rewrite) {
+      return passThrough(response, id);
+    }
     const body = await response.text();
     post({ t: "body", id, body });
-    const page =
-      request.mode === "navigate" && tabs.some((tab) => noShared.has(tab))
-        ? withoutSharedWorker(body)
-        : body;
-    // The body is decoded and may have grown, so its length and encoding
-    // headers no longer describe it.
+    // The body is decoded and has grown, so its length and encoding headers
+    // no longer describe it.
     const headersOut = new Headers(response.headers);
     headersOut.delete("content-length");
     headersOut.delete("content-encoding");
-    return new Response(page, {
+    return new Response(withoutSharedWorker(body), {
       status: response.status,
       statusText: response.statusText,
       headers: headersOut,
+    });
+  }
+
+  // The tab reads the server's bytes unchanged, and the request stays in
+  // flight until the tab has read the last of them, so settle waits for it.
+  function passThrough(response: Response, id: number): Response {
+    const text = new TextDecoder();
+    let body = "";
+    const relay = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        body += text.decode(chunk, { stream: true });
+        controller.enqueue(chunk);
+      },
+      flush() {
+        post({ t: "body", id, body: body + text.decode() });
+      },
+    });
+    response.body?.pipeTo(relay.writable).catch((error: unknown) => {
+      post({ t: "fail", id, error: String(error) });
+    });
+    // The fetch decoded the body, so its encoding header no longer describes it.
+    const headers = new Headers(response.headers);
+    headers.delete("content-encoding");
+    headers.delete("content-length");
+    return new Response(relay.readable, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
     });
   }
 

@@ -6,20 +6,7 @@ import {
 } from "../foundations/colour/contrast.js";
 import { blocks, declarations, mask, NUMBER } from "./check-css.js";
 import type { Finding } from "./finding.js";
-
-// ui's own seeds, as src/foundations/colour/seeds.css sets them.
-const DEFAULTS: Readonly<Record<string, number>> = {
-  "--cp-neutral-h": 260,
-  "--cp-neutral-c": 0.008,
-  "--cp-accent-h": 255,
-  "--cp-accent-c": 0.13,
-  "--cp-danger-h": 27,
-  "--cp-danger-c": 0.15,
-  "--cp-warning-h": 75,
-  "--cp-warning-c": 0.12,
-  "--cp-success-h": 150,
-  "--cp-success-c": 0.12,
-};
+import { SEED_DEFAULTS } from "./lists.gen.js";
 
 const LADDERS: readonly (readonly [string, Shape])[] = [
   ["neutral", "neutral"],
@@ -51,7 +38,7 @@ export function checkSeeds(css: string): readonly Finding[] {
       }
     }
   }
-  const seed = (name: string): number => root.get(name) ?? DEFAULTS[name] ?? 0;
+  const seed = (name: string): number => root.get(name) ?? SEED_DEFAULTS.get(name) ?? 0;
   const out: Finding[] = [];
   const report = (where: string, found: readonly string[]) => {
     for (const detail of found) {

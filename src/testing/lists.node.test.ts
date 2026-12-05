@@ -7,6 +7,7 @@ import {
   elements,
   generate,
   icons,
+  seedDefaults,
   seedProperties,
   styleProperties,
   systemClasses,
@@ -140,6 +141,21 @@ describe("seedProperties", () => {
       ".a { --cp-y-h: 1; }",
     ].join("\n");
     expect(seedProperties(seeds)).toEqual(["--cp-x-h", "--cp-x-c"]);
+  });
+});
+
+describe("seedDefaults", () => {
+  it("takes each number :root sets, and no var() or other rule's value", () => {
+    const seeds = [
+      ":root { --cp-x-h: 260; --cp-x-c: 0.008; --cp-y-h: var(--cp-x-h); --cp-tone-c: 0.1; }",
+      ".a { --cp-z-h: 1; }",
+    ].join("\n");
+    expect(seedDefaults(seeds)).toEqual(
+      new Map([
+        ["--cp-x-h", 260],
+        ["--cp-x-c", 0.008],
+      ]),
+    );
   });
 });
 

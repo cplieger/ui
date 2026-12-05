@@ -124,9 +124,11 @@ function literalAt(code: string, at: number): Literal | undefined {
 }
 
 /** Whether the expression ends right after `end`, so a literal is the whole
- *  value and no `+`, `?:` or `||` computes another. */
+ *  value and no `+`, `?:` or `||` computes another. A newline ends it unless
+ *  the next line opens with an operator, which continues it:
+ *  https://tc39.es/ecma262/#sec-automatic-semicolon-insertion */
 function endsAt(code: string, end: number): boolean {
-  return /^[ \t]*(?:[,;)}\]\n>]|$)/.test(code.slice(end));
+  return /^[ \t]*(?:[,;)}\]>]|\n(?!\s*[-+*/%?:|&.=<([`])|$)/.test(code.slice(end));
 }
 
 const skipSpace = (code: string, at: number): number =>
@@ -163,19 +165,55 @@ function literalArgs(code: string, at: number, count: number): string[] | undefi
   return out;
 }
 
+/** The bracket that encloses `at`, or undefined at the top level. */
+function enclosing(code: string, at: number): string | undefined {
+  let depth = 0;
+  for (let k = at - 1; k >= 0; k--) {
+    const c = code[k] ?? "";
+    if (")]}".includes(c)) {
+      depth++;
+    } else if ("([{".includes(c)) {
+      if (depth === 0) {
+        return c;
+      }
+      depth--;
+    }
+  }
+  return undefined;
+}
+
+/** How many arguments the call whose arguments start at `from` passes. */
+function argumentCount(code: string, from: number): number {
+  let depth = 0;
+  let count = 0;
+  for (let k = from; k < code.length; k++) {
+    const c = code[k] ?? "";
+    const lit = literalAt(code, k);
+    if (lit !== undefined) {
+      count = Math.max(count, 1);
+      k = lit.end - 1;
+    } else if ("([{".includes(c)) {
+      depth++;
+    } else if (")]}".includes(c)) {
+      if (depth-- === 0) {
+        return count;
+      }
+    } else if (c === "," && depth === 0) {
+      count++;
+    } else if (!/\s/.test(c)) {
+      count = Math.max(count, 1);
+    }
+  }
+  return count;
+}
+
 /** The words `Intl`'s formats and ui's relative time take as a `style`
  *  option, which is no inline style. */
 const FORMAT_STYLE = /^\s*["'](?:long|short|narrow|decimal|percent|unit|currency)["']/;
 
-/** Reports every class outside the system stylesheet, inline style write,
- *  sheet, custom element and glyph outside ui's icons that an app's source
- *  writes in its plain forms: `class=`, `className`, `classList`,
- *  `setAttribute`, `.style`, `cssText`, `insertRule`, `new CSSStyleSheet`
- *  and `data-cp-icon`. `path` ending in `.html` is read as a page. A value
- *  that is no literal is a finding, as the check cannot read it; a class
- *  computed elsewhere is left to `checkDOM` when its screen renders. A style
- *  write passes only for a custom property in `STYLE_PROPERTIES` but
- *  `--cp-icon-image`. */
+/** Reports each plain-form write in an app's source that steps outside the
+ *  design language, as docs/testing/testing.md lists them; `path` ending in
+ *  `.html` is read as a page. A value that is no literal is a finding. */
 export function checkSource(path: string, text: string): readonly Finding[] {
   const code = path.endsWith(".html")
     ? text.replace(/<!--[\s\S]*?(?:-->|$)/g, (s) => s.replace(/[^\n]/g, " "))
@@ -221,7 +259,9 @@ export function checkSource(path: string, text: string): readonly Finding[] {
       classes(m.index, lit.value);
     }
   }
-  for (const m of code.matchAll(/\bclassName\s*(?::|\+?=(?!=))\s*/g)) {
+  for (const m of code.matchAll(
+    /\bclassName\s*(?::|\+?=(?!=))\s*|(?<![\w$.-])(?:class|(["'])class\1)\s*:(?!:)\s*/g,
+  )) {
     value(m.index, m.index + m[0].length, "class", (v) => {
       classes(m.index, v);
     });
@@ -233,7 +273,7 @@ export function checkSource(path: string, text: string): readonly Finding[] {
       read(m.index, v);
     });
   }
-  for (const m of code.matchAll(/\bclassList\s*\.\s*(add|remove|toggle|replace)\s*\(/g)) {
+  for (const m of code.matchAll(/\bclassList\s*\??\.\s*(add|remove|toggle|replace)\s*\(/g)) {
     const args = literalArgs(code, m.index + m[0].length - 1, m[1] === "toggle" ? 1 : Infinity);
     if (args === undefined) {
       report(m.index, "class", `a class the check cannot read: ${snippet(code, m.index)}`);
@@ -252,14 +292,14 @@ export function checkSource(path: string, text: string): readonly Finding[] {
     }
   }
   for (const m of code.matchAll(
-    /\bdataset\s*(?:\.\s*cpIcon|\[\s*(["'])cpIcon\1\s*\])\s*=(?!=)\s*/g,
+    /\bdataset\s*(?:\.\s*cpIcon|\[\s*(["'])cpIcon\1\s*\])\s*=(?!=)\s*|(["'])data-cp-icon\2\s*:\s*/g,
   )) {
     value(m.index, m.index + m[0].length, "glyph", (v) => {
       icon(m.index, v);
     });
   }
 
-  for (const m of code.matchAll(/\.\s*style\b(?:\s*\.\s*(\w+)\s*\(\s*)?/g)) {
+  for (const m of code.matchAll(/\.\s*style\b(?:\s*\??\.\s*(\w+)\s*\(\s*)?/g)) {
     const name = m[1] === undefined ? undefined : literalAt(code, m.index + m[0].length)?.value;
     const allowed =
       m[1] === "getPropertyValue" ||
@@ -272,8 +312,18 @@ export function checkSource(path: string, text: string): readonly Finding[] {
       report(m.index, "style", `an inline style write: ${snippet(code, m.index)}`);
     }
   }
-  for (const m of code.matchAll(/(?<![\w$-])style\s*:(?!:)/g)) {
+  for (const m of code.matchAll(/(?<![\w$-])(?:style|(["'])style\1)\s*:(?!:)/g)) {
     if (!FORMAT_STYLE.test(code.slice(m.index + m[0].length))) {
+      report(m.index, "style", `an inline style write: ${snippet(code, m.index)}`);
+    }
+  }
+  // A shorthand `{ style }` in an object writes the name's value; one in a
+  // destructuring or a parameter list reads one.
+  for (const m of code.matchAll(/(?<=[{,]\s*)style\s*(?=[,}])/g)) {
+    if (
+      enclosing(code, m.index) === "{" &&
+      !/^[^{}]*\}\s*(?:=(?![=>])|:|\)\s*(?:=>|:|\{))/.test(code.slice(m.index))
+    ) {
       report(m.index, "style", `an inline style write: ${snippet(code, m.index)}`);
     }
   }
@@ -300,6 +350,29 @@ export function checkSource(path: string, text: string): readonly Finding[] {
   }
   for (const m of code.matchAll(/\bcustomElements\s*\.\s*define\s*\(/g)) {
     report(m.index, "element", "defines a custom element");
+  }
+  const windows = new Set<number>();
+  for (const re of [
+    /(?<![\w$])(?:window|self|globalThis|defaultView)\s*\??\.\s*(parent|top|opener|frameElement|open)\b/dg,
+    /(?<![\w$])(?:window|self|globalThis)\s*\[\s*["'](parent|top|opener|frameElement|open)["']\s*\]/dg,
+    /(?<![\w$]|\.\s*)(frameElement)\b(?!\s*:)/dg,
+    /\{[^{}]*?(?<![\w$])(parent|top|opener|frameElement|open)\b[^{}]*\}\s*=\s*(?:window|self|globalThis)\b/dg,
+  ]) {
+    for (const m of code.matchAll(re)) {
+      const name = m[1] ?? "";
+      const at = m.indices?.[1]?.[0] ?? m.index;
+      if (!windows.has(at)) {
+        windows.add(at);
+        report(at, "window", `reaches another window: ${name}`);
+      }
+    }
+  }
+  // Document.open with three arguments opens a window; with fewer it reopens
+  // this document: https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-document-open-window
+  for (const m of code.matchAll(/\bdocument\s*\.\s*open\s*\(/g)) {
+    if (argumentCount(code, m.index + m[0].length) >= 3) {
+      report(m.index, "window", "reaches another window: open");
+    }
   }
   return found.sort((a, b) => a.at - b.at).map((f) => f.finding);
 }

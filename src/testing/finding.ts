@@ -1,6 +1,6 @@
 /** One way a screen, source or sheet steps outside the design language. */
 export interface Finding {
-  readonly rule: "class" | "style" | "element" | "css" | "icon" | "seed";
+  readonly rule: "class" | "style" | "element" | "css" | "icon" | "seed" | "window";
   /** The node's selector, the source's `path:line`, or the sheet's rule. */
   readonly where: string;
   readonly detail: string;

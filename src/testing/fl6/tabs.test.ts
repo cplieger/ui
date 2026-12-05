@@ -10,6 +10,7 @@ import {
   type OpenTabs,
   type Tab,
 } from "../testing.js";
+import { PIXEL } from "../test-helpers/fl6-server.js";
 
 const PAGE = "/fl6/page.html";
 
@@ -137,6 +138,50 @@ describe("openTabs", () => {
     expect((await state()).lastEventIds).toEqual([null, null]);
   });
 
+  test("hands a tab a binary body and a 204 answer as the server sent them", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    const bytes = await (await a.window.fetch("/fl6/pixel.bin")).arrayBuffer();
+    expect([...new Uint8Array(bytes)]).toEqual(PIXEL);
+    const ping = await a.window.fetch("/fl6/api/ping", { method: "POST" });
+    expect(ping.status).toBe(204);
+    await settle(tabs);
+    expect(a.requests().find((each) => each.path === "/fl6/api/ping")).toMatchObject({
+      method: "POST",
+      status: 204,
+      inFlight: false,
+    });
+  });
+
+  test.each([true, false])(
+    "follows a redirected navigation to its page (sharedWorker %s)",
+    async (sharedWorker) => {
+      tabs = await openTabs(2, "/fl6/go", { sharedWorker });
+      await settle(tabs);
+      for (const tab of tabs) {
+        expect(tab.window.location.pathname).toBe(PAGE);
+        expect((tab.window as Window & { streamMode?: string }).streamMode).toBe(
+          sharedWorker ? "shared" : "tab",
+        );
+        expect(rows(tab)).toEqual(["a=Alpha", "b=Bravo"]);
+        expect(tab.requests().map((each) => each.path)).toEqual(
+          expect.arrayContaining(["/fl6/go", PAGE]),
+        );
+      }
+    },
+  );
+
+  test("fails when a tab's page answers an error", async () => {
+    await expect(openTabs(1, "/fl6/broken")).rejects.toThrow(
+      "openTabs: tab 0 failed to load /fl6/broken: 500",
+    );
+    expect(document.querySelectorAll("iframe[src='/fl6/broken']")).toHaveLength(0);
+  });
+
   test("closes its tabs, and a second openTabs closes the first one's", async () => {
     const first = await openTabs(2, PAGE);
     const frames = first.map((tab) => tab.frame);
@@ -204,6 +249,25 @@ describe("heldRead", () => {
         .filter((each) => each.kind === "frame")
         .map((each) => each.kind === "frame" && each.event),
     ).toEqual(["listening", "changed"]);
+  });
+
+  test("delivers the held answer when during throws", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    const held = heldRead(a, { method: "GET", path: "/fl6/api/items" }, () => {
+      throw new Error("during failed");
+    });
+    void a.window.fetch("/fl6/api/items?held=2");
+    await expect(held).rejects.toThrow("during failed");
+    await settle(tabs, { timeoutMs: 3000 });
+    expect(a.requests().find((each) => each.query === "?held=2")).toMatchObject({
+      status: 200,
+      inFlight: false,
+    });
   });
 
   test("fails when no request matches within 5 s", async () => {
@@ -302,6 +366,22 @@ describe("expectRowsEqualFreshRead", () => {
     await expect(failure).rejects.toThrow(/missing keys: a/);
     await expect(failure).rejects.toThrow(/extra keys: z/);
     await expect(failure).rejects.toThrow(/b: shown "Beta", read "Bravo"/);
+  });
+
+  test("fails on a row the tab shows twice", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    const twice = a.document.createElement("li");
+    twice.dataset["key"] = "a";
+    twice.textContent = "Alpha";
+    a.document.querySelector("[data-collection=items]")?.append(twice);
+    await expect(expectRowsEqualFreshRead(a, "items", readItems)).rejects.toThrow(
+      /duplicate keys: a/,
+    );
   });
 
   test("reads with the tab's cookies, uncached, and expects no rows when refused", async () => {

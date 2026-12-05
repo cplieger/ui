@@ -80,6 +80,9 @@ onconnect = (event) => { ports.push(event.ports[0]); };
 connect((frame) => { for (const port of ports) port.postMessage(frame); });
 `;
 
+/** The body of /fl6/pixel.bin: bytes that are no UTF-8. */
+export const PIXEL: readonly number[] = [0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80];
+
 const SEED: readonly (readonly [string, string])[] = [
   ["a", "Alpha"],
   ["b", "Bravo"],
@@ -131,6 +134,18 @@ export function fl6Server(): Plugin {
       },
       "GET /shared.js": (_req, res) => {
         res.writeHead(200, { "content-type": "text/javascript" }).end(SHARED_JS);
+      },
+      "GET /go": (_req, res) => {
+        res.writeHead(302, { location: "/fl6/page.html" }).end();
+      },
+      "GET /broken": (_req, res) => {
+        res.writeHead(500, { "content-type": "text/html" }).end("<!doctype html><p>broken</p>");
+      },
+      "GET /pixel.bin": (_req, res) => {
+        res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(PIXEL));
+      },
+      "POST /api/ping": (_req, res) => {
+        res.writeHead(204).end();
       },
       "GET /api/items": (req, res) => {
         store.itemsCacheControl.push(req.headers["cache-control"] ?? null);

@@ -158,6 +158,18 @@ export function seedProperties(seeds: string): string[] {
     .filter((name) => name !== "--cp-tone-h" && name !== "--cp-tone-c");
 }
 
+/** Each seed of `seedProperties` that the `:root` rule of `seeds` sets to a
+ *  bare number, with that number, in declaration order. */
+export function seedDefaults(seeds: string): Map<string, number> {
+  const root = /(?:^|\})\s*:root\s*\{([^}]*)\}/.exec(bare(seeds))?.[1] ?? "";
+  const names = new Set(seedProperties(seeds));
+  return new Map(
+    [...root.matchAll(/(--cp-[\w-]+)\s*:\s*(-?[\d.]+)\s*(?:;|$)/g)]
+      .filter((m) => names.has(m[1] ?? ""))
+      .map((m) => [m[1] ?? "", Number(m[2])] as const),
+  );
+}
+
 /** The glyph name of each `.svg` file in `files`, sorted. */
 export function icons(files: readonly string[]): string[] {
   return sorted(files.flatMap((f) => (f.endsWith(".svg") ? [f.slice(0, -".svg".length)] : [])));
@@ -198,6 +210,9 @@ const set = (names: readonly string[]): string =>
 const list = (names: readonly string[]): string =>
   names.length === 0 ? "[]" : `[\n${names.map((n) => `  "${n}",\n`).join("")}]`;
 
+const map = (entries: ReadonlyMap<string, number>): string =>
+  `new Map([\n${[...entries].map(([k, v]) => `  ["${k}", ${String(v)}],\n`).join("")}])`;
+
 /** `src/testing/lists.gen.ts` as the package under `root` generates it. */
 export async function generate(root: string): Promise<string> {
   const css = await readFile(join(root, "css", "system.css"), "utf8");
@@ -216,6 +231,9 @@ export async function generate(root: string): Promise<string> {
     "",
     "/** The seeds an app may set on `:root`. */",
     `export const SEED_PROPERTIES: readonly string[] = ${list(seedProperties(seeds))};`,
+    "",
+    "/** The number ui sets each seed to, where it sets one. */",
+    `export const SEED_DEFAULTS: ReadonlyMap<string, number> = ${map(seedDefaults(seeds))};`,
     "",
     "/** The custom elements ui defines. */",
     `export const ELEMENTS: ReadonlySet<string> = ${set(elements(sources))};`,

@@ -94,6 +94,7 @@ type Down =
       readonly method: string;
       readonly url: string;
       readonly headers: Entry["requestHeaders"];
+      readonly navigate: boolean;
     }
   | {
       readonly t: "res";
@@ -129,6 +130,8 @@ interface Session {
   readonly records: Map<number, Entry>;
   readonly tabRecords: TabRequest[][];
   readonly tabFrames: TabFrame[][];
+  /** Each tab's latest navigation, the page it shows once loaded. */
+  readonly navigations: (Entry | undefined)[];
   lastActivity: number;
   readonly waiters: Set<(message: Down) => void>;
   /** Removes the tabs, then resolves once the tabs' workers are gone. */
@@ -186,6 +189,9 @@ function record(s: Session, message: Down): void {
       s.records.set(message.id, rec);
       for (const tab of message.tabs) {
         s.tabRecords[tab]?.push(rec);
+        if (message.navigate) {
+          s.navigations[tab] = rec;
+        }
       }
       return;
     }
@@ -295,8 +301,8 @@ async function poll(
 /** Opens `count` tabs of `url` as same-origin iframes of the test page, on
  *  its cookie jar, and closes the tabs a previous call opened. The test
  *  server must answer `Service-Worker-Allowed: /`, since the recording
- *  service worker is registered on the whole origin. Rejects when a tab
- *  fails to load. */
+ *  service worker is registered on the whole origin. Rejects, closing the
+ *  tabs, when a tab's page answers an error status or fails to arrive. */
 export async function openTabs(
   count: number,
   url: string,
@@ -315,6 +321,7 @@ export async function openTabs(
     records: new Map(),
     tabRecords: Array.from({ length: count }, () => []),
     tabFrames: Array.from({ length: count }, () => []),
+    navigations: [],
     lastActivity: performance.now(),
     waiters: new Set(),
     end: async () => {
@@ -353,10 +360,13 @@ export async function openTabs(
     () => new Error("openTabs: the service worker did not acknowledge the session"),
   );
 
+  // An iframe fires load for an error page too and never fires error
+  // (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#iframe-load-event-steps),
+  // so the recorded navigation tells whether the page arrived.
   for (let index = 0; index < count; index++) {
     const frame = document.createElement("iframe");
     frame.src = url;
-    const loaded = new Promise<void>((resolve, reject) => {
+    const loaded = new Promise<void>((resolve) => {
       frame.addEventListener(
         "load",
         () => {
@@ -364,17 +374,15 @@ export async function openTabs(
         },
         { once: true },
       );
-      frame.addEventListener(
-        "error",
-        () => {
-          reject(new Error(`openTabs: tab ${String(index)} failed to load ${url}`));
-        },
-        { once: true },
-      );
     });
     document.body.append(frame);
     s.iframes.push(frame);
     await loaded;
+    const failure = await navigationFailure(s, index);
+    if (failure !== undefined) {
+      await s.end();
+      throw new Error(`openTabs: tab ${String(index)} failed to load ${url}: ${failure}`);
+    }
   }
 
   const tabs: Tab[] = s.iframes.map((frame, index) => {
@@ -395,6 +403,24 @@ export async function openTabs(
   const handle = tabs as Tab[] & { close(): Promise<void> };
   handle.close = s.end;
   return handle;
+}
+
+/** Why tab `index`'s page did not arrive, or undefined when it did. */
+async function navigationFailure(s: Session, index: number): Promise<string | undefined> {
+  const arrived = (): Entry | undefined => {
+    const nav = s.navigations[index];
+    return nav?.error !== undefined || (nav?.status ?? 0) >= 200 ? nav : undefined;
+  };
+  await poll(
+    () => arrived() !== undefined,
+    5000,
+    () => new Error(`openTabs: tab ${String(index)} recorded no navigation`),
+  );
+  const nav = arrived();
+  if (nav?.error !== undefined) {
+    return nav.error;
+  }
+  return (nav?.status ?? 0) >= 400 ? String(nav?.status) : undefined;
 }
 
 function portOf(tab: Tab): Session {
@@ -471,8 +497,11 @@ export async function heldRead(
     s.port.postMessage({ t: "release", hold });
     throw error;
   }
-  await during();
-  s.port.postMessage({ t: "release", hold });
+  try {
+    await during();
+  } finally {
+    s.port.postMessage({ t: "release", hold });
+  }
   await poll(
     () => s.records.get(held.id)?.inFlight === false,
     5000,
@@ -530,8 +559,9 @@ export async function missFrame(
 /** Calls `read` with a `fetch` that carries the test page's cookies, which
  *  are the tabs', and `cache: "no-store"`, then compares its rows with the
  *  `[data-key]` rows `tab` shows under `[data-collection="<collection>"]`,
- *  each row's value its text. Rejects listing the missing keys, the extra
- *  keys and every value that differs; a refused read expects no rows. */
+ *  each row's value its `textContent`. Rejects listing the duplicate, missing
+ *  and extra keys and every value that differs; a refused read expects no
+ *  rows. */
 export async function expectRowsEqualFreshRead(
   tab: Tab,
   collection: string,
@@ -547,13 +577,19 @@ export async function expectRowsEqualFreshRead(
     globalThis.fetch(input, { credentials: "same-origin", ...init, cache: "no-store" });
   const result = await read(fresh);
   const shown = new Map<string, string>();
-  for (const row of list.querySelectorAll("[data-key]")) {
-    shown.set(row.getAttribute("data-key") ?? "", row.textContent);
+  const duplicate = new Set<string>();
+  const rows = list.querySelectorAll("[data-key]");
+  for (const row of rows) {
+    const key = row.getAttribute("data-key") ?? "";
+    if (shown.has(key)) {
+      duplicate.add(key);
+    }
+    shown.set(key, row.textContent);
   }
   if ("refused" in result) {
-    if (shown.size > 0) {
+    if (rows.length > 0) {
       throw new Error(
-        `expectRowsEqualFreshRead: the read refused ${String(result.refused)}, but the tab shows ${String(shown.size)} rows`,
+        `expectRowsEqualFreshRead: the read refused ${String(result.refused)}, but the tab shows ${String(rows.length)} rows`,
       );
     }
     return;
@@ -565,8 +601,9 @@ export async function expectRowsEqualFreshRead(
     const got = shown.get(key);
     return got !== undefined && got !== value ? [`${key}: shown "${got}", read "${value}"`] : [];
   });
-  if (missing.length > 0 || extra.length > 0 || differ.length > 0) {
+  if (duplicate.size > 0 || missing.length > 0 || extra.length > 0 || differ.length > 0) {
     const parts = [
+      duplicate.size > 0 ? `duplicate keys: ${[...duplicate].join(", ")}` : "",
       missing.length > 0 ? `missing keys: ${missing.join(", ")}` : "",
       extra.length > 0 ? `extra keys: ${extra.join(", ")}` : "",
       ...differ,

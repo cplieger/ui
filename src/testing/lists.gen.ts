@@ -240,6 +240,20 @@ export const SEED_PROPERTIES: readonly string[] = [
   "--cp-success-c",
 ];
 
+/** The number ui sets each seed to, where it sets one. */
+export const SEED_DEFAULTS: ReadonlyMap<string, number> = new Map([
+  ["--cp-neutral-h", 260],
+  ["--cp-neutral-c", 0.008],
+  ["--cp-accent-h", 255],
+  ["--cp-accent-c", 0.13],
+  ["--cp-danger-h", 27],
+  ["--cp-danger-c", 0.15],
+  ["--cp-warning-h", 75],
+  ["--cp-warning-c", 0.12],
+  ["--cp-success-h", 150],
+  ["--cp-success-c", 0.12],
+]);
+
 /** The custom elements ui defines. */
 export const ELEMENTS: ReadonlySet<string> = new Set([]);
 

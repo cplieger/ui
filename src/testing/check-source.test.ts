@@ -29,6 +29,10 @@ describe("checkSource on an app's code", () => {
       'const re = /className = "x"/;',
       'const url = "https://example.org/?class=wide";',
       "class Screen {}",
+      'node.classList?.toggle("cp-mono", on);',
+      'list.style?.setProperty("--cp-track-at", "40%");',
+      'node.className = "cp-app"\nconst next = 1;',
+      "const { style } = node;",
     ].join("\n");
     expect(details(src)).toEqual([]);
   });
@@ -94,8 +98,71 @@ describe("checkSource on an app's code", () => {
     ['span.dataset["cpIcon"] = "sparkle-cat";', 'glyph "sparkle-cat" is not one of ui\'s icons'],
     ["span.dataset.cpIcon = name;", "a glyph the check cannot read: dataset.cpIcon = name"],
     ['node.setAttribute("data-cp-icon", "my-logo");', 'glyph "my-logo" is not one of ui\'s icons'],
+    ['el("div", { class: "layout" });', 'class "layout" is not in the stylesheet'],
+    ['el("div", { "class": "layout" });', 'class "layout" is not in the stylesheet'],
+    ['el("span", { "data-cp-icon": "made-up" });', 'glyph "made-up" is not one of ui\'s icons'],
+    ['el("p", { "style": "color: red" });', 'an inline style write: "style": "color: red" })'],
+    ['const style = "color: red";\nel("p", { style });', "an inline style write: style })"],
+    ['node.classList?.add("layout");', 'class "layout" is not in the stylesheet'],
+    [
+      'node.style?.setProperty("--gap", "4px");',
+      'an inline style write: .style?.setProperty("--gap", "4px")',
+    ],
+    [
+      'node.className = "cp-app"\n  + " layout";',
+      'a class the check cannot read: className = "cp-app"',
+    ],
+    [
+      'node.className = "cp-app"\n  ? a : b;',
+      'a class the check cannot read: className = "cp-app"',
+    ],
   ])("refuses %s", (src, want) => {
     expect(details(src)).toContain(want);
+  });
+
+  // seadex-scout's other-window cases in their plain forms; an alias, a
+  // destructured rename and a bare `top`, `parent` or `open` wait for a
+  // tokenizer, which tells a global from a local of that name.
+  it.each([
+    ["void window.parent;", "parent"],
+    ["void self.top;", "top"],
+    ["void globalThis.parent;", "parent"],
+    ["void document.defaultView?.opener;", "opener"],
+    ["void frameElement;", "frameElement"],
+    ['void window["parent"];', "parent"],
+    ["const { top } = window;", "top"],
+    ["const { opener: o } = window;", "opener"],
+    ["window.parent.document.body.append(el);", "parent"],
+    ['void window.open("");', "open"],
+    ['void self.open("");', "open"],
+    ["const { open: o } = window;", "open"],
+    ['void document.open("", "x", "");', "open"],
+    ['document.open(url, "_blank", features());', "open"],
+  ])("refuses %s, a reach into another window", (src, name) => {
+    expect(checkSource("src/a.ts", src)).toEqual([
+      { rule: "window", where: "src/a.ts:1", detail: `reaches another window: ${name}` },
+    ]);
+  });
+
+  it("passes the own window and every other parent, top and open", () => {
+    const src = [
+      "const tree = { parent: 1, top: 2 }; void tree.parent; void tree.top;",
+      "const { top } = { top: 1 };",
+      "void rect.top;",
+      "void n.parentNode; void n.parentElement;",
+      "const lowest = (top: number) => top;",
+      "window.addEventListener('load', () => undefined); void document.body;",
+      "void document.open();",
+      'void document.open("text/html", "replace");',
+      'void document.open(type(a, b), "replace");',
+      "const o = document.open.bind(document);",
+      'x.open("GET", "/api/");',
+      'void indexedDB.open("db");',
+      'void caches.open("v3");',
+      "void d.open;",
+      "function open(): number { return 1; } void open();",
+    ].join("\n");
+    expect(details(src)).toEqual([]);
   });
 
   it("names the line of each finding", () => {
