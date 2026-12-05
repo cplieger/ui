@@ -26,7 +26,7 @@ import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
 
 installDialogs({ signal: page.signal });
 const palette = enhancePalette(dialog, { onRun: (option) => run(option.dataset.value), signal: page.signal });
-enhanceShortcuts([{ id: "palette", keys: "Mod+K", label: "Command palette", group: "Anywhere", run: () => palette.open() }], { list, signal: page.signal });
+enhanceShortcuts([{ keys: "Mod+K", label: "Command palette", group: "Anywhere", run: () => palette.open() }], { list, signal: page.signal });
 ```
 
 - `onRun(option)` runs after Enter on the active action or a press on one, as the palette closes. Focus goes back to where it was before the palette opened.

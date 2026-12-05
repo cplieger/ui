@@ -3,7 +3,7 @@
  * plays one turn of the icon, speeding up and slowing down; `turnWhile()`
  * repeats it while work runs, for five turns at most, and lets the turn in
  * progress finish, so the icon always comes to rest upright. Under reduced
- * motion the icon pulses instead of turning.
+ * motion the icon pulses instead of turning, twice at most while work runs.
  * @module
  */
 
@@ -21,9 +21,10 @@ export interface TurnOptions {
 const TURN: KeyframeAnimationOptions = { duration: 900, easing: "cubic-bezier(0.55, 0, 0.3, 1)" };
 const PULSE: KeyframeAnimationOptions = { duration: 2000 };
 const NOTCH: KeyframeAnimationOptions = { duration: 600, easing: SPRING };
-// Five turns end in 4.5 s: motion stops within 5 seconds (WCAG 2.2.2,
-// https://www.w3.org/TR/WCAG22/#pause-stop-hide).
+// Five turns end in 4.5 s and two pulses in 4 s: motion stops within 5
+// seconds (WCAG 2.2.2, https://www.w3.org/TR/WCAG22/#pause-stop-hide).
 const TURNS = 5;
+const PULSES = 2;
 
 function icon(button: Element): HTMLElement | null {
   return button.querySelector<HTMLElement>(":scope > .cp-icon");
@@ -56,9 +57,9 @@ export function turn(button: Element, options: TurnOptions = {}): void {
 const latest = new WeakMap<Element, object>();
 
 /**
- * Turns `button`'s icon while `work` runs, five turns at most, and marks
- * the button `aria-busy="true"` until it settles, then finishes the turn in
- * progress. A later call on the same button takes over its busy mark and
+ * Turns `button`'s icon while `work` runs, five turns or two pulses at
+ * most, and marks the button `aria-busy="true"` until it settles, then
+ * finishes the turn in progress. A later call on the same button takes over its busy mark and
  * its turn, so only the latest call's settling clears them. Resolves or
  * rejects as `work` does.
  */
@@ -69,7 +70,7 @@ export async function turnWhile<T>(button: Element, work: Promise<T>): Promise<T
   for (const a of target?.getAnimations() ?? []) {
     a.cancel();
   }
-  const anim = target === null ? null : play(target, reducedMotion() ? Infinity : TURNS);
+  const anim = target === null ? null : play(target, reducedMotion() ? PULSES : TURNS);
   button.setAttribute("aria-busy", "true");
   try {
     return await work;

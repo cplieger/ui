@@ -107,14 +107,19 @@ describe("turnWhile", () => {
     expect(button.getAttribute("aria-busy")).toBe("true");
   });
 
-  it("pulses instead of turning under reduced motion", () => {
+  it("pulses instead of turning under reduced motion, resting within 5 seconds, still busy", () => {
     vi.stubGlobal(
       "matchMedia",
       (q: string) => ({ matches: q.includes("reduce") }) as MediaQueryList,
     );
     const { button, icon } = refresh();
     void turnWhile(button, Promise.withResolvers<never>().promise);
-    const keys = (icon.getAnimations()[0]?.effect as KeyframeEffect).getKeyframes();
+    const [a] = icon.getAnimations() as [Animation];
+    const keys = (a.effect as KeyframeEffect).getKeyframes();
     expect(keys.map((k) => k["opacity"])).toEqual(["1", "0.45", "1"]);
+    expect(Number(a.effect?.getComputedTiming().endTime)).toBeLessThanOrEqual(5000);
+    a.currentTime = 6000;
+    expect(icon.getAnimations().filter((x) => x.playState === "running")).toEqual([]);
+    expect(button.getAttribute("aria-busy")).toBe("true");
   });
 });

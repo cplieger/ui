@@ -36,29 +36,26 @@ function page(options: Partial<ShortcutsOptions> = {}): {
   const ran: string[] = [];
   const list = listDialog();
   const map: Shortcut[] = [
-    { id: "search", keys: "/", label: "Search", group: "Anywhere", run: () => ran.push("search") },
+    { keys: "/", label: "Search", group: "Anywhere", run: () => ran.push("search") },
     {
-      id: "palette",
       keys: "Mod+K",
       label: "Command palette",
       group: "Anywhere",
       run: () => ran.push("palette"),
     },
     {
-      id: "overview",
       keys: "g o",
       label: "Go to the overview",
       group: "Go to",
       run: () => ran.push("overview"),
     },
     {
-      id: "library",
       keys: "g l",
       label: "Go to the library",
       group: "Go to",
       run: () => ran.push("library"),
     },
-    { id: "next", keys: "j", label: "Next row", group: "Library", run: () => ran.push("next") },
+    { keys: "j", label: "Next row", group: "Library", run: () => ran.push("next") },
   ];
   const keys = enhanceShortcuts(map, { list, signal: life.signal, ...options });
   return { ran, list, keys };
@@ -164,7 +161,6 @@ describe("enhanceShortcuts", () => {
   it("runs a letter named with Shift only on Shift, and the same letter beside it only without", async () => {
     const ran: string[] = [];
     const entry = (keys: string): Shortcut => ({
-      id: keys,
       keys,
       label: keys,
       group: "Anywhere",
@@ -187,7 +183,6 @@ describe("enhanceShortcuts", () => {
   it("runs a sequence's second letter named with Shift only on Shift, and the same letter beside it only without", async () => {
     const ran: string[] = [];
     const entry = (keys: string): Shortcut => ({
-      id: keys,
       keys,
       label: keys,
       group: "Go to",
@@ -207,7 +202,7 @@ describe("enhanceShortcuts", () => {
   function mapOf(keys: readonly string[]): string[] {
     const ran: string[] = [];
     enhanceShortcuts(
-      keys.map((k) => ({ id: k, keys: k, label: k, group: "Go to", run: () => ran.push(k) })),
+      keys.map((k) => ({ keys: k, label: k, group: "Go to", run: () => ran.push(k) })),
       { list: listDialog(), signal: life.signal },
     );
     return ran;
@@ -312,7 +307,6 @@ describe("enhanceShortcuts", () => {
   it("binds the named keys and F1 to F24", async () => {
     const ran: string[] = [];
     const entry = (keys: string): Shortcut => ({
-      id: keys,
       keys,
       label: keys,
       group: "Anywhere",
@@ -333,7 +327,6 @@ describe("enhanceShortcuts", () => {
     enhanceShortcuts(
       [
         {
-          id: "play",
           keys: "Space",
           label: "Play or pause",
           group: "Player",
@@ -477,16 +470,14 @@ describe("enhanceShortcuts", () => {
     });
     enhanceShortcuts(
       [
-        { id: "next", keys: "j", label: "Next row", group: "Library", run: () => roving.move(1) },
+        { keys: "j", label: "Next row", group: "Library", run: () => roving.move(1) },
         {
-          id: "previous",
           keys: "k",
           label: "Previous row",
           group: "Library",
           run: () => roving.move(-1),
         },
         {
-          id: "select",
           keys: "x",
           label: "Select the row",
           group: "Library",
@@ -558,8 +549,7 @@ describe("enhanceShortcuts", () => {
     [[{ keys: "?" }], "given twice"],
     [[{ keys: "g" }, { keys: "g o" }], "also starts a sequence"],
   ])("throws for %j", (given, says) => {
-    const map = given.map((g, i) => ({
-      id: String(i),
+    const map = given.map((g) => ({
       ...g,
       label: "Thing",
       group: "Anywhere",
@@ -570,21 +560,19 @@ describe("enhanceShortcuts", () => {
     );
   });
 
-  it.each([
-    [["a", "b", "a"], 'id "a" is given twice'],
-    [["a", "shortcuts-list"], 'id "shortcuts-list" is given twice'],
-    [["a", ""], "an entry has no id"],
-  ])("throws for the ids %j, since the person's own keys are kept by id", (ids, says) => {
-    const map = ids.map((id, i) => ({
-      id,
-      keys: ["j", "k", "l"][i] ?? "m",
+  it("takes entries with no name but their keys, and throws only when keys repeat", () => {
+    const entry = (keys: string): Shortcut => ({
+      keys,
       label: "Thing",
       group: "Anywhere",
       run: () => undefined,
-    }));
-    expect(() => enhanceShortcuts(map, { list: listDialog(), signal: life.signal })).toThrow(
-      new RegExp(says),
-    );
+    });
+    expect(() =>
+      enhanceShortcuts([entry("j"), entry("k")], { list: listDialog(), signal: life.signal }),
+    ).not.toThrow();
+    expect(() =>
+      enhanceShortcuts([entry("j"), entry("j")], { list: listDialog(), signal: life.signal }),
+    ).toThrow(/given twice/);
   });
 
   it("throws for a list with no .cp-keys", () => {

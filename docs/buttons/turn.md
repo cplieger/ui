@@ -2,7 +2,7 @@
 
 `@cplieger/ui/turn`
 
-A button whose icon acts out its word, such as Refresh. Its icon turns once per press, speeding up and slowing down. While work runs, it keeps turning, five turns at most so it stops moving within 5 seconds, and finishes the turn in progress when the work ends, so the icon always comes to rest upright. The button stays marked busy until the work ends. Under reduced motion the icon pulses instead.
+A button whose icon acts out its word, such as Refresh. Its icon turns once per press, speeding up and slowing down. While work runs, it keeps turning, five turns at most so it stops moving within 5 seconds, and finishes the turn in progress when the work ends, so the icon always comes to rest upright. The button stays marked busy until the work ends. Under reduced motion the icon pulses instead, twice at most, and rests at full opacity while the button stays busy.
 
 ```ts
 import { turn, turnWhile } from "@cplieger/ui/turn";

@@ -9,9 +9,6 @@ import { until } from "../../core/lifetime/lifetime.js";
 import { onApple } from "../../core/platform/platform.js";
 
 export interface Shortcut {
-  /** The entry's stable name, unique in the map, under which the person's
-   *  own keys for it are kept; the list's own row is `"shortcuts-list"`. */
-  readonly id: string;
   /** One key as `KeyboardEvent.key` names it (`"/"`, `"j"`, `"Escape"`),
    *  or `"Space"`; two plain keys pressed in turn within a second
    *  (`"g o"`); or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod`
@@ -268,8 +265,7 @@ function caps(s: Step, apple: boolean): HTMLElement {
 /**
  * Answers each key in `map` across the page and opens `list` on `?`, as
  * docs/overlays/shortcuts.md "When a key answers" says. Throws a
- * `TypeError` for an empty or repeated id, keys it cannot read, keys given
- * twice, a key that starts a sequence and also stands alone, or a list with
+ * `TypeError` for keys it cannot read, keys given twice, a key that starts a sequence and also stands alone, or a list with
  * no `.cp-keys`.
  */
 export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOptions): Shortcuts {
@@ -285,22 +281,11 @@ export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOpt
     }
   };
   const help: Shortcut = {
-    id: "shortcuts-list",
     keys: "?",
     label: words.list ?? "This list",
     group: map[0]?.group ?? "",
     run: open,
   };
-  const ids = new Set<string>();
-  for (const { id } of [...map, help]) {
-    if (id === "") {
-      throw new TypeError("enhanceShortcuts: an entry has no id");
-    }
-    if (ids.has(id)) {
-      throw new TypeError(`enhanceShortcuts: id "${id}" is given twice`);
-    }
-    ids.add(id);
-  }
   const entries: Entry[] = [...map, help].map((s) => {
     const steps = parse(s.keys);
     return {
