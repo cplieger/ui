@@ -76,9 +76,9 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
   /** Set from a Close's Back until the page arrives, so a second Close leaves no further. */
   let leaving = false;
   const marks = loadMarks();
-  /** Whether the entry the fragment navigation under way commits was entered
-   *  from the list; null leaves its mark as it is, as a replace keeps the key. */
-  let made: boolean | null = null;
+  /** The fragment navigation under way, and whether the entry it commits was
+   *  entered from the list; none leaves the mark as it is. */
+  let pending: { from: string; type: NavigationType; url: string; made: boolean } | null = null;
   // Where the navigation API has no entries, as at an opaque origin
   // (https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigation-has-entries-and-events-disabled),
   // the mark lives in memory: the address and history length of the entry a
@@ -124,30 +124,46 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
   // (https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigate-event-firing),
   // and a fragment navigation commits, firing currententrychange, in the same
   // task. A traversal and the app's own pushState and replaceState make no mark.
+  // An updateCurrentEntry, even from a later navigate listener, commits nothing
+  // (its navigationType is null), so only the commit matching the navigation is marked.
   navigation.addEventListener("navigate", (e) => {
-    made = null;
-    if (!e.hashChange || e.navigationType === "traverse") {
+    pending = null;
+    const from = navigation.currentEntry?.key;
+    if (!e.hashChange || e.navigationType === "traverse" || from === undefined) {
       return;
     }
     const ours = owned(e.destination.url);
-    if (e.navigationType === "push") {
-      made = ours && !names(location.hash);
-    } else if (!ours) {
-      made = false;
+    const made = e.navigationType === "push" ? ours && !names(location.hash) : ours ? null : false;
+    if (made !== null) {
+      pending = { from, type: e.navigationType, url: e.destination.url, made };
     }
   });
-  navigation.addEventListener("currententrychange", () => {
-    const key = navigation.currentEntry?.key;
-    if (made !== null && key !== undefined && made !== marks.has(key)) {
-      if (made) {
-        marks.add(key);
+  navigation.addEventListener("navigateerror", () => {
+    pending = null;
+  });
+  navigation.addEventListener("currententrychange", (e) => {
+    if (e.navigationType === null) {
+      return;
+    }
+    const p = pending;
+    pending = null;
+    const entry = navigation.currentEntry;
+    if (
+      p !== null &&
+      entry !== null &&
+      e.from.key === p.from &&
+      e.navigationType === p.type &&
+      entry.url === p.url &&
+      p.made !== marks.has(entry.key)
+    ) {
+      if (p.made) {
+        marks.add(entry.key);
       } else {
-        marks.delete(key);
+        marks.delete(entry.key);
       }
       saveMarks(marks);
     }
-    made = null;
-    watch(navigation.currentEntry);
+    watch(entry);
   });
 
   const arrive = (): void => {

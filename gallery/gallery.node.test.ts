@@ -2440,6 +2440,43 @@ describe.each(browsers)("the gallery in %s", (name) => {
       }
     }, 60_000);
 
+    it("closes with one Back to the list when the app writes the list's draft as a row press leaves it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => {
+          navigation.addEventListener(
+            "navigate",
+            () => navigation.updateCurrentEntry({ state: { draft: 17 } }),
+            { once: true },
+          );
+          return history.length;
+        });
+        await press(tab, "#md/frieren");
+        const pressed = await at(tab, `${N}#md/frieren`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/frieren`);
+        const after = await tab.evaluate(() => ({
+          length: history.length,
+          draft: navigation.currentEntry?.getState(),
+        }));
+        expect({
+          pressed: pressed.shows,
+          closed: [closed.address, closed.shows],
+          ...after,
+        }).toEqual({
+          pressed: "Frieren: Beyond Journey's End",
+          closed: [N, "nothing"],
+          length: before + 1,
+          draft: { draft: 17 },
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
     it("pushes the list's address on Close when the host moved the list's entry to a row before a fragment navigation", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
       try {
