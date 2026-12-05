@@ -143,6 +143,18 @@ describe("installPointerTier", () => {
     expect(root.dataset["pointer"]).toBe("coarse");
   });
 
+  it("sets coarse at a key's click after a finger's lift that makes no click", () => {
+    installPointerTier({ signal: follow.signal });
+    down("mouse");
+    down("touch");
+    document.body.dispatchEvent(
+      new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }),
+    );
+    expect(root.dataset["pointer"]).toBe("fine");
+    document.body.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "" }));
+    expect(root.dataset["pointer"]).toBe("coarse");
+  });
+
   it("drops a finger's lift with no click once a mouse moves", () => {
     installPointerTier({ signal: follow.signal });
     down("mouse");

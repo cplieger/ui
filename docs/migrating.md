@@ -20,7 +20,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ### `installPointerTier` sets `coarse` after the press
 
-- **Before and now.** A finger's or a pen's `pointerdown` set `data-pointer="coarse"` at once. Now a finger's or a pen's press sets it once the press ends: at its `click` or its `pointercancel`; a lift that makes no click sets nothing until the next finger's or pen's press ends. A mouse's or a trackpad's press still sets `fine` at its `pointerdown`.
+- **Before and now.** A finger's or a pen's `pointerdown` set `data-pointer="coarse"` at once. Now a finger's or a pen's press sets it once the press ends: at its `click` or its `pointercancel`; a lift that makes no click sets nothing until the next click, whatever made it, or the next finger's or pen's `pointercancel`, and a mouse's move or press drops it. A mouse's or a trackpad's press still sets `fine` at its `pointerdown`.
 - **Why.** The coarse layout moved the control under the finger mid-press, so the first tap after mouse use clicked another element, or in Safari nothing, on every control the coarse tier moves.
 - **Search for.** `data-pointer` or `dataset.pointer` read inside a `pointerdown` or `pointerup` listener, or right after a dispatched `pointerdown`, in TypeScript, JavaScript and tests. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
 - **Left alone.** Code reading the tier during the first finger's press after mouse use sees `fine`, and sees `coarse` once that press ends. A test that dispatches a lone touch `pointerdown` and checks for `coarse` fails until it also sends the `pointerup` and `click`, or a `pointercancel`.
