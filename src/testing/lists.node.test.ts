@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   elements,
   generate,
+  generatePlugin,
   icons,
   seedDefaults,
   seedProperties,
@@ -15,6 +16,7 @@ import {
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const GEN = join(ROOT, "src", "testing", "lists.gen.ts");
+const PLUGIN_GEN = join(ROOT, "src", "eslint", "lists.gen.js");
 const SYNC = process.env["npm_lifecycle_event"] === "testing:sync";
 
 describe("lists.gen.ts", () => {
@@ -24,6 +26,16 @@ describe("lists.gen.ts", () => {
       await writeFile(GEN, generated);
     }
     expect(await readFile(GEN, "utf8"), "run npm run testing:sync").toBe(generated);
+  }, 30_000);
+});
+
+describe("the eslint plugin's lists.gen.js", () => {
+  it("matches what the stylesheet, the sources and the icons generate", async () => {
+    const generated = await generatePlugin(ROOT);
+    if (SYNC) {
+      await writeFile(PLUGIN_GEN, generated);
+    }
+    expect(await readFile(PLUGIN_GEN, "utf8"), "run npm run testing:sync").toBe(generated);
   }, 30_000);
 });
 

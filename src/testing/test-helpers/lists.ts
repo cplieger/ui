@@ -243,3 +243,24 @@ export async function generate(root: string): Promise<string> {
     "",
   ].join("\n");
 }
+
+/** `src/eslint/lists.gen.js`, the lists the eslint plugin reads, as the
+ *  package under `root` generates them. */
+export async function generatePlugin(root: string): Promise<string> {
+  const css = await readFile(join(root, "css", "system.css"), "utf8");
+  const sources = await shipped(root);
+  const svg = await readdir(join(root, "icons", "svg"));
+  return [
+    "// Written by `npm run testing:sync`; never edit.",
+    "",
+    "/** @type {ReadonlySet<string>} */",
+    `export const SYSTEM_CLASSES = ${set(systemClasses(css))};`,
+    "",
+    "/** @type {ReadonlySet<string>} */",
+    `export const STYLE_PROPERTIES = ${set(styleProperties(sources, css))};`,
+    "",
+    "/** @type {ReadonlySet<string>} */",
+    `export const ICONS = ${set(icons(svg))};`,
+    "",
+  ].join("\n");
+}

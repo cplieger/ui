@@ -4,13 +4,13 @@
 
 Checks for an app's own tests that its screens are drawn with the design language only, and browser helpers for a screen that a live feed keeps current across tabs.
 
-An app keeps only its colour seeds, its own tones and glyphs, and its logo; every element, class and rule a screen needs is ui's. Each check answers a list of findings, empty when the page, source or sheet passes, so a test asserts it equals `[]`:
+An app keeps only its colour seeds, its own tones and glyphs, and its logo; every element, class and rule a screen needs is ui's. Each check answers a list of findings, empty when the page or sheet passes, so a test asserts it equals `[]`:
 
 ```ts
-import { checkCSS, checkDOM, checkSeeds, checkSource } from "@cplieger/ui/testing";
+import { checkCSS, checkDOM, checkSeeds } from "@cplieger/ui/testing";
 ```
 
-A finding is `{ rule, where, detail }`. `rule` is `class`, `style`, `element`, `css`, `icon`, `seed` or `window`. `where` is a node's selector, a source's `path:line`, a sheet's URL or a rule's selector, and `detail` says what was found.
+A finding is `{ rule, where, detail }`. `rule` is `class`, `style`, `element`, `css`, `icon` or `seed`. `where` is a node's selector, a sheet's URL or a rule's selector, and `detail` says what was found.
 
 ## checkDOM, on a rendered screen
 
@@ -34,38 +34,17 @@ it("draws the library screen with the design language only", () => {
 });
 ```
 
-## checkSource, over every source
+## The eslint plugin, over every source
 
-`checkSource(path, text)` reads one source as text, with its comments and regex bodies blanked, so it finds a class in a branch no screen test renders. A `path` ending in `.html` is read as a page, with its HTML comments blanked. It reports the plain write forms:
+The checks above read what runs. An app's sources are read by [`@cplieger/ui/eslint`](../eslint/eslint.md), which reports a class, glyph, inline style, sheet, custom element or reach into another window in a branch no screen test renders. An app adds its preset to `eslint.config.js`:
 
-- `class`: a class outside the stylesheet in a `class=` attribute, a `className` write or key, a `class` key such as `el()`'s attributes take, `classList.add`, `remove`, `toggle` or `replace`, and `setAttribute("class", …)`.
-- `icon`: a glyph outside `ICONS` in a `data-cp-icon=` attribute or key, `setAttribute("data-cp-icon", …)` and a `dataset.cpIcon` write.
-- `style`: every `.style` write, `style=` attribute, `style` key, quoted or shorthand, `setAttribute("style", …)`, `cssText` and `attributeStyleMap`. `style.setProperty` and `style.removeProperty` of a custom property in `STYLE_PROPERTIES` pass, such as the `--cp-track-at` a [track](../design-components.md) reads, but never `--cp-icon-image`, a glyph's image coming from its `data-cp-icon`. `style.getPropertyValue` passes, and so does a `style` option of `Intl`'s formats and of [relative-time](../data/relative-time.md) set to one of their words. A `style` member of a type and a shorthand `style` in a destructuring pattern or a parameter list write nothing and pass.
-- `css`: `insertRule`, `new CSSStyleSheet`, `adoptedStyleSheets`, a `<style>` element and `createElement("style")`.
-- `element`: a `customElements.define` call.
-- `window`: a reach into another window, `parent`, `top`, `opener`, `frameElement` or `open` read off `window`, `self`, `globalThis` or a `defaultView`, a bare `frameElement`, and `document.open` with three arguments, which opens a window. A local name such as `top` or an alias of `window` waits for a check that reads names.
+```js
+import ui from "@cplieger/ui/eslint";
 
-A value must be one whole string or template literal: a computed one, such as `"cp-" + kind`, a name or a template's `${…}`, is a finding, as the check cannot read it. Render such a screen and leave its classes to `checkDOM`.
-
-Run it in a Node test over the app's shipped sources and its page, leaving its tests and test helpers out:
-
-```ts
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
-
-import { checkSource } from "@cplieger/ui/testing";
-
-it("writes no class or style of its own", async () => {
-  const root = "static-src";
-  const sources = (await readdir(join(root, "src"), { recursive: true }))
-    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.includes("test-helpers"))
-    .map((f) => join("src", f));
-  const found = await Promise.all(
-    [...sources, "index.html"].map(async (f) => checkSource(f, await readFile(join(root, f), "utf8"))),
-  );
-  expect(found.flat()).toEqual([]);
-});
+export default [{ ...ui.configs.recommended, files: ["src/**/*.ts"], ignores: ["**/*.test.ts"] }];
 ```
+
+The app's page, `index.html`, is read by `checkDOM` once rendered.
 
 ## checkCSS, on the app's stylesheet
 

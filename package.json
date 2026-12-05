@@ -25,6 +25,7 @@
     "./dialog": "./src/overlays/dialog/dialog.ts",
     "./disclosure": "./src/navigation/disclosure/disclosure.ts",
     "./feed": "./src/data/feed/feed.ts",
+    "./eslint": "./src/eslint/eslint.js",
     "./file": "./src/forms/file/file.ts",
     "./form": "./src/forms/form/form.ts",
     "./format": "./src/core/format/format.ts",
@@ -134,6 +135,14 @@
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "eslint": ">=9"
+  },
+  "peerDependenciesMeta": {
+    "eslint": {
+      "optional": true
+    }
   },
   "overrides": {
     "qs": "^6.15.2",
