@@ -41,6 +41,24 @@ describe("checkSource on an app's code", () => {
       'import { style } from "./x";',
       "export { style };",
       "function f({ style }, b) {}",
+      "const g = ({ style }: Props) => style;",
+      "function h({ style }): void {}",
+      "const m = { draw({ style }): Node { return use(style); } };",
+      'el("div", { title: "{ style }" });',
+      'const label = "style: none";',
+      "interface Props { style: string }",
+      "interface Card extends Base { readonly style: Style }",
+      "type P = { readonly style: Style };",
+      "type Q = Base & { style: Style };",
+      "type R = { part: { style: Style } };",
+      "function k({ style }: { style: string }) {}",
+      "function n(o?: { style: Style }) {}",
+      "function r(): { style: Style } { return make(); }",
+      "const s: { style: Style } = make();",
+      "const { a }: { style: Style } = make();",
+      "class Screen2 { style: Style; part: { style: Style } }",
+      "const t = make<{ style: Style }>();",
+      "const u = make() as { style: Style };",
     ].join("\n");
     expect(details(src)).toEqual([]);
   });
@@ -113,6 +131,27 @@ describe("checkSource on an app's code", () => {
     ['const style = "color: red";\nel("p", { style });', "an inline style write: style })"],
     ["f(a, { style });", "an inline style write: style })"],
     ["const attrs = { style };", "an inline style write: style }"],
+    ['const n = open ? el("div", { style }) : null;', "an inline style write: style }) : null"],
+    [
+      'const n = open ? el("div", { style }) : el("p", { className: "cp" });',
+      'an inline style write: style }) : el("p", { className: "cp" })',
+    ],
+    ['const n = open\n  ? el("div", { style })\n  : null;', "an inline style write: style })"],
+    [
+      "const n = a + (open ? f({ style }) : g({ id }));",
+      "an inline style write: style }) : g({ id }))",
+    ],
+    ['el("div", { title: "1)", style });', "an inline style write: style })"],
+    ["export default { style };", "an inline style write: style }"],
+    [
+      'const n = open ? f() : { style: "color: red" };',
+      'an inline style write: style: "color: red" }',
+    ],
+    ['f(open ? a : { style: "color: red" });', 'an inline style write: style: "color: red" })'],
+    [
+      'const o = { part: { style: "color: red" } };',
+      'an inline style write: style: "color: red" } }',
+    ],
     ['node.classList?.add("layout");', 'class "layout" is not in the stylesheet'],
     [
       'node.style?.setProperty("--gap", "4px");',

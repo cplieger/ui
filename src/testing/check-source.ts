@@ -33,8 +33,9 @@ function opensRegex(out: string): boolean {
 
 /** `src` with each comment and regex body blanked, newlines kept, so every
  *  offset and line stays where it was. Strings and templates are kept, so a
- *  `//` inside one is no comment. */
-function blankCode(src: string): string {
+ *  `//` inside one is no comment; `strings` blanks their text too, keeping
+ *  the quotes and each `${…}`'s code. */
+function blankCode(src: string, strings = false): string {
   let out = "";
   let k = 0;
   let depth = 0;
@@ -53,6 +54,7 @@ function blankCode(src: string): string {
     while (j < src.length && src[j] !== "`" && !(src[j] === "$" && src[j + 1] === "{")) {
       j += src[j] === "\\" ? 2 : 1;
     }
+    (strings ? blank : take)(Math.min(j, src.length));
     if (src[j] === "`") {
       take(j + 1);
     } else {
@@ -73,6 +75,10 @@ function blankCode(src: string): string {
       let j = k + 1;
       while (j < src.length && src[j] !== c && src[j] !== "\n") {
         j += src[j] === "\\" ? 2 : 1;
+      }
+      if (strings) {
+        take(k + 1);
+        blank(Math.min(j, src.length));
       }
       take(Math.min(j + 1, src.length));
     } else if (c === "`") {
@@ -165,7 +171,8 @@ function literalArgs(code: string, at: number, count: number): string[] | undefi
   return out;
 }
 
-/** The index of the bracket that encloses `at`, or -1 at the top level. */
+/** The index of the bracket that encloses `at`, or -1 at the top level, in
+ *  code whose literals' text is blanked, so a bracket in a string counts none. */
 function opener(code: string, at: number): number {
   let depth = 0;
   for (let k = at - 1; k >= 0; k--) {
@@ -182,14 +189,12 @@ function opener(code: string, at: number): number {
   return -1;
 }
 
-/** The index of the bracket that closes the one at `open`, or the text's end. */
+/** The index of the bracket that closes the one at `open`, or the text's end,
+ *  in code whose literals' text is blanked. */
 function closing(code: string, open: number): number {
   let depth = 0;
   for (let k = open; k < code.length; k++) {
-    const lit = literalAt(code, k);
-    if (lit !== undefined) {
-      k = lit.end - 1;
-    } else if ("([{".includes(code[k] ?? "")) {
+    if ("([{".includes(code[k] ?? "")) {
       depth++;
     } else if (")]}".includes(code[k] ?? "") && --depth === 0) {
       return k;
@@ -217,9 +222,68 @@ function inPattern(code: string, open: number): boolean {
     return false;
   }
   if (code[outer] === "(") {
-    return /^\s*(?:=>|\{|:)/.test(code.slice(closing(code, outer) + 1));
+    return (
+      !inConditional(code, outer) &&
+      /^\s*(?:=>|\{|:[^;\n?]*?(?:=>|\{))/.test(code.slice(closing(code, outer) + 1))
+    );
   }
   return inPattern(code, outer);
+}
+
+/** Whether the `?` at `k` is a conditional's, not `?.`, `??`, `??=` or an
+ *  optional name's `?:`, `?,` or `?)`. */
+const isConditional = (code: string, k: number): boolean =>
+  code[k] === "?" && code[k - 1] !== "?" && !/^\?\s*(?:\.(?!\d)|[?:,)=])/.test(code.slice(k));
+
+/** Whether `at` sits in a conditional's arm: a `?` that no `:` has closed
+ *  stands between it and the bracket that encloses it. */
+function inConditional(code: string, at: number): boolean {
+  let open = 0;
+  let depth = 0;
+  for (let k = opener(code, at) + 1; k < at; k++) {
+    const c = code[k] ?? "";
+    if ("([{".includes(c)) {
+      depth++;
+    } else if (")]}".includes(c)) {
+      depth--;
+    } else if (depth === 0 && c === ";") {
+      open = 0;
+    } else if (depth === 0 && isConditional(code, k)) {
+      open++;
+    } else if (depth === 0 && c === ":" && open > 0) {
+      open--;
+    }
+  }
+  return open > 0;
+}
+
+/** Whether the `{` at `open` is a type rather than an object: an interface's
+ *  or class's body, a type alias, a type argument, an `as` or `satisfies`
+ *  type, a member of one of those, or an annotation's type. */
+function isType(code: string, open: number): boolean {
+  const before = code.slice(0, open);
+  if (
+    /\b(?:interface\s+[\w$]+|class\b(?:\s+[\w$]+)?)[^{};()]*$/.test(before) ||
+    /\btype\s+[\w$]+\s*(?:<[^<>]*>\s*)?=\s*$/.test(before) ||
+    /(?:<|(?<![|&])[|&]|\b(?:as|satisfies|extends|keyof)|=>)\s*$/.test(before)
+  ) {
+    return true;
+  }
+  const colon = before.trimEnd().length - 1;
+  if (code[colon] !== ":" || inConditional(code, colon)) {
+    return false;
+  }
+  // A colon after `)` opens a return type, and one in a declaration's binding
+  // or a parameter list opens an annotation.
+  const outer = opener(code, colon);
+  if (
+    /\)\s*$/.test(before.slice(0, colon)) ||
+    /\b(?:const|let|var)\s+(?:[\w$]+|\{[^{}]*\}|\[[^[\]]*\])\s*$/.test(before.slice(0, colon)) ||
+    code[outer] !== "{"
+  ) {
+    return true;
+  }
+  return isType(code, outer);
 }
 
 /** How many arguments the call whose arguments start at `from` passes. */
@@ -255,9 +319,12 @@ const FORMAT_STYLE = /^\s*["'](?:long|short|narrow|decimal|percent|unit|currency
  *  design language, as docs/testing/testing.md lists them; `path` ending in
  *  `.html` is read as a page. A value that is no literal is a finding. */
 export function checkSource(path: string, text: string): readonly Finding[] {
-  const code = path.endsWith(".html")
+  const page = path.endsWith(".html");
+  const code = page
     ? text.replace(/<!--[\s\S]*?(?:-->|$)/g, (s) => s.replace(/[^\n]/g, " "))
     : blankCode(text);
+  // The brackets and keys of the code, with no literal's text among them.
+  const bare = page ? code : blankCode(text, true);
   const found: { at: number; finding: Finding }[] = [];
   const report = (at: number, rule: Finding["rule"], detail: string) => {
     const line = code.slice(0, at).split("\n").length;
@@ -353,18 +420,23 @@ export function checkSource(path: string, text: string): readonly Finding[] {
     }
   }
   for (const m of code.matchAll(/(?<![\w$-])(?:style|(["'])style\1)\s*:(?!:)/g)) {
-    if (!FORMAT_STYLE.test(code.slice(m.index + m[0].length))) {
+    const open = opener(bare, m.index);
+    if (
+      bare[m.index] !== " " &&
+      !(bare[open] === "{" && isType(bare, open)) &&
+      !FORMAT_STYLE.test(code.slice(m.index + m[0].length))
+    ) {
       report(m.index, "style", `an inline style write: ${snippet(code, m.index)}`);
     }
   }
   // A shorthand `{ style }` in an object literal writes the name's value; one
   // in a block, a body or a destructuring pattern writes none.
-  for (const m of code.matchAll(/(?<=[{,]\s*)style\s*(?=[,}])/g)) {
-    const open = opener(code, m.index);
+  for (const m of bare.matchAll(/(?<=[{,]\s*)style\s*(?=[,}])/g)) {
+    const open = opener(bare, m.index);
     if (
-      code[open] === "{" &&
-      /^(?:[(,=:[?|&!]|\.\.\.|return|yield|await)$/.test(tokenBefore(code, open)) &&
-      !inPattern(code, open)
+      bare[open] === "{" &&
+      /^(?:[(,=:[?|&!]|\.\.\.|return|yield|await|default)$/.test(tokenBefore(bare, open)) &&
+      !inPattern(bare, open)
     ) {
       report(m.index, "style", `an inline style write: ${snippet(code, m.index)}`);
     }
