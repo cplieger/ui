@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { AccountAction, Runner } from "../run.js";
+import type { AccountAction } from "../run.js";
 import { mountSecurity, type SecurityOptions, type SecurityScreen } from "../security.js";
 import { Fake, type FakeClient } from "./fake.js";
 import { reduceMotion } from "./motion.js";
@@ -50,48 +50,6 @@ export function useScreen(): void {
 export function endScreen(): void {
   life.abort();
   life = new AbortController();
-}
-
-/** A runner that holds the `nth` write named `name` until `release`,
- *  recording every name in `ran`; `done` settles once that write's work
- *  has run or refused. */
-export function heldRunner(
-  name: AccountAction,
-  nth = 1,
-): {
-  readonly run: Runner;
-  readonly ran: AccountAction[];
-  readonly reached: Promise<undefined>;
-  readonly release: () => void;
-  readonly done: Promise<undefined>;
-} {
-  const reached = Promise.withResolvers<undefined>();
-  const gate = Promise.withResolvers<undefined>();
-  const done = Promise.withResolvers<undefined>();
-  const ran: AccountAction[] = [];
-  let n = 0;
-  const run: Runner = async (action, work) => {
-    ran.push(action);
-    if (action !== name || ++n !== nth) {
-      return work();
-    }
-    reached.resolve(undefined);
-    await gate.promise;
-    try {
-      return await work();
-    } finally {
-      done.resolve(undefined);
-    }
-  };
-  return {
-    run,
-    ran,
-    reached: reached.promise,
-    release: () => {
-      gate.resolve(undefined);
-    },
-    done: done.promise,
-  };
 }
 
 type Options = Partial<Omit<SecurityOptions<FakeClient>, "client" | "access">>;

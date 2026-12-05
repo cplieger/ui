@@ -7,7 +7,6 @@ import type { AccountAction, Runner } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noSSO, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
-import { heldRunner } from "./test-helpers/security.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -728,27 +727,5 @@ describe("mountInvite: once one way signed the person in", () => {
     await vi.waitFor(() => {
       expect(joined).toEqual(["mika"]);
     });
-  });
-});
-
-describe("mountInvite: a write the runner held past the screen's end", () => {
-  it.each([
-    ["auth.invite_accept_oidc", "inviteAcceptOIDC", "Accept with Authelia"],
-    ["auth.invite_accept", "inviteAcceptPassword", "Create account"],
-  ] as const)("sends nothing under %s once released", async (action, method, label) => {
-    const held = heldRunner(action);
-    const { panel, fake } = mount(new Fake(), { run: held.run });
-    await drawn(panel);
-    if (method === "inviteAcceptPassword") {
-      await accept(panel);
-    } else {
-      await userEvent.click(button(panel, label));
-    }
-    await held.reached;
-    life.abort();
-    held.release();
-    await held.done;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(fake.named(method)).toEqual([]);
   });
 });

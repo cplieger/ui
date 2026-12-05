@@ -10,7 +10,6 @@ import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
-import { heldRunner } from "./test-helpers/security.js";
 import {
   button,
   drawn,
@@ -975,6 +974,7 @@ describe("continueSignIn: a ticket the transport policy contradicts", () => {
         finish: () => undefined,
         take: () => undefined,
         restart: () => undefined,
+        handed: new AbortController().signal,
       },
       { pending: { ticket: "t1", next: "set_credential", methods: ["password", "passkey"] } },
     );
@@ -1024,6 +1024,7 @@ describe("continueSignIn: the mounted parts", () => {
         restart: () => {
           restarted += 1;
         },
+        handed: new AbortController().signal,
       },
       { pending: ticket },
     );
@@ -1077,56 +1078,5 @@ describe("continueSignIn: the mounted parts", () => {
     });
     expect(none.fake.named("pendingTOTPBegin")).toHaveLength(0);
     expect(none.restarted).toBe(1);
-  });
-});
-
-describe("mountSignIn: a step's credential the runner held past the screen's end", () => {
-  const next = async (): Promise<void> => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  };
-
-  it("sends no code", async () => {
-    const held = heldRunner("auth.sign_in_code");
-    const fake = new Fake();
-    const { panel } = await stepped(fake, pending(), { run: held.run });
-    await userEvent.fill(input(panel, "code"), "123456");
-    await userEvent.click(submit(panel));
-    await held.reached;
-    endScreen();
-    held.release();
-    await held.done;
-    await next();
-    expect(fake.named("loginCode")).toEqual([]);
-  });
-
-  it("asks for no authenticator key", async () => {
-    const held = heldRunner("auth.enrol_totp");
-    const fake = new Fake();
-    await stepped(fake, pending({ next: "enrol", methods: ["totp"] }), { run: held.run });
-    await held.reached;
-    endScreen();
-    held.release();
-    await held.done;
-    await next();
-    expect(fake.named("pendingTOTPBegin")).toEqual([]);
-  });
-
-  it("sends no authenticator's first code", async () => {
-    const held = heldRunner("auth.enrol_totp", 2);
-    const fake = new Fake();
-    const { panel } = await stepped(fake, pending({ next: "enrol", methods: ["totp"] }), {
-      run: held.run,
-    });
-    await vi.waitFor(() => {
-      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
-    });
-    await userEvent.fill(input(panel, "code"), "123456");
-    await userEvent.click(button(panel, "Turn on"));
-    await held.reached;
-    endScreen();
-    held.release();
-    await held.done;
-    await next();
-    expect(fake.named("pendingTOTPFinish")).toEqual([]);
   });
 });

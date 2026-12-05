@@ -89,9 +89,9 @@ interface PendingContext<C extends PendingClient> {
   readonly restart: (said?: Said) => void;
   /** Ends when the screen takes `body` back to draw in it. */
   readonly loan?: AbortSignal;
-  /** Aborts once the screen took a sign-in by another way: the step then
-   *  sends nothing and draws nothing. */
-  readonly handed?: AbortSignal;
+  /** Aborts once the screen took a sign-in, by this step or another way:
+   *  the step then sends nothing and draws nothing. */
+  readonly handed: AbortSignal;
   /** The screen's own life. */
   readonly signal?: AbortSignal;
 }
@@ -130,17 +130,7 @@ export function continueSignIn<C extends PendingClient>(
     [over.signal, x.loan, x.signal].filter((s): s is AbortSignal => s !== undefined),
   );
   const life = { signal };
-  // Aborts the moment an answer of this step signs in, before anything it
-  // awaits, or once another way did.
-  const taken = new AbortController();
-  const take = (): void => {
-    taken.abort();
-    x.take();
-  };
-  let handed = false;
-  const handedOn = AbortSignal.any(
-    [taken.signal, x.handed].filter((s): s is AbortSignal => s !== undefined),
-  );
+  const { take, finish: hand, handed: handedOn } = x;
   const stop = AbortSignal.any([signal, handedOn]);
   let current: Pending | undefined;
   let hold: Hold | undefined;
@@ -150,15 +140,6 @@ export function continueSignIn<C extends PendingClient>(
   const restart = (said?: Said): void => {
     over.abort();
     x.restart(said);
-  };
-  /** Hands this step's sign-in on, once; `x.finish` keeps the screen's
-   *  own once, across every way that signs in. */
-  const hand = (s: SignedIn): void => {
-    if (handed) {
-      return;
-    }
-    handed = true;
-    x.finish(s);
   };
 
   const can = (p: Pending, m: PendingMethod): boolean => {
