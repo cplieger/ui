@@ -1694,7 +1694,7 @@ describe("enhanceKeyedList", () => {
   );
 
   it.each([true, false])(
-    "forgets a press a context menu ended, so its release judges no record, window %s",
+    "judges a release after a context menu against the record its press began on, window %s",
     async (window) => {
       const ul = virtualList();
       const li = document.createElement("li");
@@ -1720,7 +1720,38 @@ describe("enhanceKeyedList", () => {
       title.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
       list.update(["b"]);
       await server.commands.press(at, "up");
-      expect(opened).toEqual(["b"]);
+      expect(opened).toEqual([]);
+    },
+  );
+
+  it.each([true, false])(
+    "judges a release after a key pressed mid-press against the record its press began on, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = "Frieren";
+      li.append(title);
+      let bound = "";
+      const opened: string[] = [];
+      title.addEventListener("click", () => {
+        opened.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      const box = title.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+      list.update(["b"]);
+      await server.commands.press(at, "up");
+      expect(opened).toEqual([]);
     },
   );
 
