@@ -10,6 +10,7 @@ import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { heldRunner } from "./test-helpers/security.js";
 import {
   button,
   drawn,
@@ -1076,5 +1077,121 @@ describe("continueSignIn: the mounted parts", () => {
     });
     expect(none.fake.named("pendingTOTPBegin")).toHaveLength(0);
     expect(none.restarted).toBe(1);
+  });
+});
+
+describe("mountSignIn: a step's credential the runner held past the screen's end", () => {
+  const next = async (): Promise<void> => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  it("sends no code", async () => {
+    const held = heldRunner("auth.sign_in_code");
+    const fake = new Fake();
+    const { panel } = await stepped(fake, pending(), { run: held.run });
+    await userEvent.fill(input(panel, "code"), "123456");
+    await userEvent.click(submit(panel));
+    await held.reached;
+    endScreen();
+    held.release();
+    await held.done;
+    await next();
+    expect(fake.named("loginCode")).toEqual([]);
+  });
+
+  it("asks for no authenticator key", async () => {
+    const held = heldRunner("auth.enrol_totp");
+    const fake = new Fake();
+    await stepped(fake, pending({ next: "enrol", methods: ["totp"] }), { run: held.run });
+    await held.reached;
+    endScreen();
+    held.release();
+    await held.done;
+    await next();
+    expect(fake.named("pendingTOTPBegin")).toEqual([]);
+  });
+
+  it("sends no authenticator's first code", async () => {
+    const held = heldRunner("auth.enrol_totp", 2);
+    const fake = new Fake();
+    const { panel } = await stepped(fake, pending({ next: "enrol", methods: ["totp"] }), {
+      run: held.run,
+    });
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    await userEvent.fill(input(panel, "code"), "123456");
+    await userEvent.click(button(panel, "Turn on"));
+    await held.reached;
+    endScreen();
+    held.release();
+    await held.done;
+    await next();
+    expect(fake.named("pendingTOTPFinish")).toEqual([]);
+  });
+});
+
+describe("mountSignIn: a step's passkey ceremony", () => {
+  it.each([
+    ["loginSecondPasskey", pending({ methods: ["passkey"] }), "Use a passkey"],
+    [
+      "loginSetPasskey",
+      pending({ next: "set_credential", methods: ["passkey"] }),
+      "Register a passkey",
+    ],
+    ["pendingPasskey", pending({ next: "enrol", methods: ["passkey"] }), "Register a passkey"],
+  ] as const)("hands %s only its own two calls", async (fn, first, label) => {
+    const fake = new Fake();
+    const { panel } = await stepped(fake, first);
+    await userEvent.click(button(panel, label));
+    await vi.waitFor(() => {
+      expect(fake.named(fn)).toHaveLength(1);
+    });
+    const given = fake.named(fn)[0]?.args[0] as object;
+    expect(Object.getPrototypeOf(given)).toBeNull();
+    expect(Object.keys(given).sort()).toEqual([`${fn}Begin`, `${fn}Finish`].sort());
+  });
+
+  it("sends neither half once the screen ended", async () => {
+    const fake = new Fake().answer("loginSecondPasskey", { kind: "timeout" });
+    const { panel } = await stepped(fake, pending({ methods: ["passkey"] }));
+    await userEvent.click(button(panel, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(fake.named("loginSecondPasskey")).toHaveLength(1);
+    });
+    const given = fake.named("loginSecondPasskey")[0]?.args[0] as Record<
+      string,
+      (...a: unknown[]) => Promise<unknown>
+    >;
+    endScreen();
+    await expect(given["loginSecondPasskeyBegin"]?.({ ticket: "t1" })).rejects.toMatchObject({
+      why: "ended",
+    });
+    await expect(given["loginSecondPasskeyFinish"]?.("c", {})).rejects.toMatchObject({
+      why: "ended",
+    });
+  });
+
+  it("sends no half of a ceremony whose ticket a newer step replaced", async () => {
+    const fake = new Fake()
+      .answer("loginSecondPasskey", { kind: "timeout" })
+      .answer("loginCode", pending({ ticket: "t2", next: "enrol", methods: ["passkey"] }));
+    const { panel } = await stepped(fake, pending({ methods: ["totp", "passkey"] }));
+    await userEvent.click(button(panel, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(fake.named("loginSecondPasskey")).toHaveLength(1);
+    });
+    const given = fake.named("loginSecondPasskey")[0]?.args[0] as Record<
+      string,
+      (...a: unknown[]) => Promise<unknown>
+    >;
+    await userEvent.fill(input(panel, "code"), "123456");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(panel.querySelector("h2")?.textContent).toBe("Set up a second factor");
+    });
+    await expect(given["loginSecondPasskeyFinish"]?.("c", {})).rejects.toMatchObject({
+      why: "ended",
+    });
   });
 });

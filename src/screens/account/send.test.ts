@@ -162,7 +162,30 @@ const CALLS: Readonly<Record<Route, string>> = {
   "invite-accept": "inviteAcceptPassword",
   "invite-oidc": "inviteAcceptOIDC",
   setup: "setupPassword",
+  "pending-code": "loginCode",
+  "pending-totp-begin": "pendingTOTPBegin",
+  "pending-totp-finish": "pendingTOTPFinish",
+  "second-passkey-begin": "loginSecondPasskeyBegin",
+  "second-passkey-finish": "loginSecondPasskeyFinish",
+  "set-passkey-begin": "loginSetPasskeyBegin",
+  "set-passkey-finish": "loginSetPasskeyFinish",
+  "enrol-passkey-begin": "pendingPasskeyBegin",
+  "enrol-passkey-finish": "pendingPasskeyFinish",
 };
+
+/** A pending step's routes: the ticket alone gates them, so any state
+ *  sends them. */
+const TICKETED: readonly (readonly [Route, unknown])[] = [
+  ["pending-code", { ticket: "t", code: "123456" }],
+  ["pending-totp-begin", { ticket: "t" }],
+  ["pending-totp-finish", { ticket: "t", code: "123456" }],
+  ["second-passkey-begin", { ticket: "t" }],
+  ["second-passkey-finish", ["c", {}]],
+  ["set-passkey-begin", { ticket: "t" }],
+  ["set-passkey-finish", ["c", {}]],
+  ["enrol-passkey-begin", { ticket: "t" }],
+  ["enrol-passkey-finish", ["c", {}]],
+];
 
 /** The arguments access's client takes for `route`'s request. */
 function argsOf(route: Route, request: unknown): readonly unknown[] {
@@ -171,9 +194,14 @@ function argsOf(route: Route, request: unknown): readonly unknown[] {
     case "set-credential":
       return [q["ticket"], q["password"]];
     case "recovery-code":
+    case "pending-code":
+    case "pending-totp-finish":
       return [q["ticket"], q["code"]];
     case "step-up-code":
     case "step-up-passkey":
+    case "second-passkey-finish":
+    case "set-passkey-finish":
+    case "enrol-passkey-finish":
       return request as readonly unknown[];
     default:
       return [request];
@@ -196,6 +224,14 @@ describe("send", () => {
       expect(calls).toEqual([`${CALLS[route]}(${JSON.stringify(argsOf(route, request))})`]);
     },
   );
+
+  it.each(TICKETED)("sends %s as access's client takes it", async (route, request) => {
+    const { client, calls } = counting();
+    const policy = ingest(STRICT);
+    const work = send({ policy: () => policy }, route, client as never, request as never);
+    await expect(work()).resolves.toEqual({ ok: true, data: undefined });
+    expect(calls).toEqual([`${CALLS[route]}(${JSON.stringify(argsOf(route, request))})`]);
+  });
 
   it.each(cases)(
     "sends no $route the state forbids by the time the runner calls it",

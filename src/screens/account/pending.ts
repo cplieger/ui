@@ -57,7 +57,14 @@ import {
   type Policy,
   type Slot,
 } from "./screen.js";
-import { send as dispatch, sendable, watched } from "./credential/index.js";
+import {
+  ceremony,
+  send as dispatch,
+  sendable,
+  watched,
+  type Ceremony,
+  type Gate,
+} from "./credential/index.js";
 import type { AccountWords } from "./words.js";
 
 interface PendingContext<C extends PendingClient> {
@@ -147,6 +154,17 @@ export function continueSignIn<C extends PendingClient>(
   const held = (): boolean => handedOn.aborted || hold?.active() === true;
   const gate = watched({ policy: x.policy, alive: () => !stop.aborted });
   const ended = (): boolean => stop.aborted;
+  /** `gate`, ended too once a newer answer replaced `ticket`. */
+  const on = (ticket: string): Gate => ({
+    ...gate,
+    alive: () => !stop.aborted && current?.ticket === ticket,
+  });
+  /** `access`'s ceremony `kind` for `ticket`, given only its own calls.
+   *  It calls nothing else on the client it is given (webauthn.ts). */
+  const passkeyOf =
+    (kind: Ceremony, run: ((c: C, ticket: string) => Promise<PendingPasskeyOutcome>) | undefined) =>
+    (ticket: string): (() => Promise<PendingPasskeyOutcome>) | undefined =>
+      run === undefined ? undefined : () => run(ceremony(on(ticket), kind, client) as C, ticket);
   const restart = (said?: Said): void => {
     over.abort();
     x.restart(said);
@@ -168,7 +186,7 @@ export function continueSignIn<C extends PendingClient>(
     switch (p.next) {
       case "second_factor":
         return m === "totp"
-          ? client.loginCode !== undefined
+          ? sendable(client, "pending-code")
           : m === "recovery_code"
             ? sendable(client, "recovery-code")
             : m === "passkey" && x.webauthn && access.loginSecondPasskey !== undefined;
@@ -178,7 +196,7 @@ export function continueSignIn<C extends PendingClient>(
           : m === "passkey" && x.webauthn && access.loginSetPasskey !== undefined;
       case "enrol":
         return m === "totp"
-          ? client.pendingTOTPBegin !== undefined && client.pendingTOTPFinish !== undefined
+          ? sendable(client, "pending-totp-begin") && sendable(client, "pending-totp-finish")
           : m === "passkey" && x.webauthn && access.pendingPasskey !== undefined;
     }
   };
@@ -495,7 +513,7 @@ export function continueSignIn<C extends PendingClient>(
     return { form, submit };
   };
 
-  const codeForm = (run: (code: string) => Promise<Result<Answer>>): HTMLElement => {
+  const codeForm = (run: (code: string) => () => Promise<Result<Answer>>): HTMLElement => {
     const f = codeField({ label: w["pending.code"], help: w["pending.codeHelp"] });
     const { form } = oneField(
       f,
@@ -506,7 +524,7 @@ export function continueSignIn<C extends PendingClient>(
           mark(f.input, w["stepUp.codeFormat"], "danger");
           return;
         }
-        void send(confirm, "auth.sign_in_code", () => run(code), {
+        void send(confirm, "auth.sign_in_code", run(code), {
           method: "totp",
           input: f.input,
           format: w["stepUp.codeFormat"],
@@ -522,15 +540,17 @@ export function continueSignIn<C extends PendingClient>(
     methods: readonly PendingMethod[],
     use?: PendingMethod,
   ): void => {
-    const loginCode = client.loginCode?.bind(client);
+    const totp = sendable(client, "pending-code");
     const recovery = sendable(client, "recovery-code");
-    const second = access.loginSecondPasskey;
+    const second = passkeyOf("second", access.loginSecondPasskey)(p.ticket);
     const chosen =
       use ?? (["totp", "passkey", "recovery_code"] as const).find((m) => methods.includes(m));
     const nodes: Node[] = [];
     let focus: HTMLElement | undefined;
-    if (chosen === "totp" && loginCode !== undefined) {
-      const form = codeForm((code) => loginCode(p.ticket, code));
+    if (chosen === "totp" && totp) {
+      const form = codeForm((code) =>
+        dispatch(on(p.ticket), "pending-code", client, { ticket: p.ticket, code }),
+      );
       nodes.push(form);
       focus = form.querySelector("input") ?? undefined;
     } else if (chosen === "recovery_code" && recovery) {
@@ -550,7 +570,7 @@ export function continueSignIn<C extends PendingClient>(
           void send(
             confirm,
             "auth.sign_in_recovery_code",
-            dispatch(gate, "recovery-code", client, { ticket: p.ticket, code }),
+            dispatch(on(p.ticket), "recovery-code", client, { ticket: p.ticket, code }),
             {
               method: "recovery_code",
               input: f.input,
@@ -567,7 +587,7 @@ export function continueSignIn<C extends PendingClient>(
         w["pending.usePasskey"],
         true,
         "auth.sign_in_second_passkey",
-        () => second(client, p.ticket),
+        second,
       );
       nodes.push(el("p", undefined, w["pending.passkeyLine"]), button);
       focus = button;
@@ -578,8 +598,11 @@ export function continueSignIn<C extends PendingClient>(
         continue;
       }
       if (m === "passkey" && second !== undefined) {
-        const b = passkeyButton(w["pending.usePasskey"], false, "auth.sign_in_second_passkey", () =>
-          second(client, p.ticket),
+        const b = passkeyButton(
+          w["pending.usePasskey"],
+          false,
+          "auth.sign_in_second_passkey",
+          second,
         );
         b.dataset["variant"] = "quiet";
         others.append(b);
@@ -605,7 +628,7 @@ export function continueSignIn<C extends PendingClient>(
   };
 
   const setCredential = (p: Pending, methods: readonly PendingMethod[]): void => {
-    const setPasskey = access.loginSetPasskey;
+    const setPasskey = passkeyOf("set", access.loginSetPasskey)(p.ticket);
     const title = heading(2, w["pending.choose"]);
     const nodes: Node[] = [title, el("p", undefined, w["pending.chooseLine"])];
     let focus: HTMLElement | undefined;
@@ -642,7 +665,7 @@ export function continueSignIn<C extends PendingClient>(
           void send(
             confirm,
             "auth.sign_in_set_password",
-            dispatch(gate, "set-credential", client, { ticket: p.ticket, password }),
+            dispatch(on(p.ticket), "set-credential", client, { ticket: p.ticket, password }),
             { method: "password", input: f.input, hold: [submit] },
             () => access.storePasswordCredential(x.username, password),
           );
@@ -660,7 +683,7 @@ export function continueSignIn<C extends PendingClient>(
         alone ? w["pending.registerPasskey"] : w["pending.registerInstead"],
         alone,
         "auth.sign_in_set_passkey",
-        () => setPasskey(client, p.ticket),
+        setPasskey,
       );
       nodes.push(button);
       focus ??= button;
@@ -672,14 +695,13 @@ export function continueSignIn<C extends PendingClient>(
   };
 
   const enrol = (p: Pending, methods: readonly PendingMethod[]): void => {
-    const begin = client.pendingTOTPBegin?.bind(client);
-    const finishTotp = client.pendingTOTPFinish?.bind(client);
-    const enrolPasskey = access.pendingPasskey;
+    const totp = sendable(client, "pending-totp-begin") && sendable(client, "pending-totp-finish");
+    const enrolPasskey = passkeyOf("enrol", access.pendingPasskey)(p.ticket);
     const title = heading(2, p.recovered === true ? w["pending.recovered"] : w["pending.enrol"]);
     title.tabIndex = -1;
     const nodes: Node[] = [title, el("p", undefined, w["pending.enrolLine"])];
     let slotForKey: HTMLElement | undefined;
-    if (methods.includes("totp") && begin !== undefined && finishTotp !== undefined) {
+    if (methods.includes("totp") && totp) {
       slotForKey = el("div", "cp-stack");
       slotForKey.append(sketch());
       nodes.push(slotForKey);
@@ -690,8 +712,11 @@ export function continueSignIn<C extends PendingClient>(
       if (!alone) {
         nodes.push(el("hr"));
       }
-      passkey = passkeyButton(w["pending.registerPasskey"], alone, "auth.enrol_passkey", () =>
-        enrolPasskey(client, p.ticket),
+      passkey = passkeyButton(
+        w["pending.registerPasskey"],
+        alone,
+        "auth.enrol_passkey",
+        enrolPasskey,
       );
       nodes.push(passkey);
     }
@@ -699,12 +724,13 @@ export function continueSignIn<C extends PendingClient>(
     foot.append(startAgain());
     nodes.push(foot);
     draw(nodes, slotForKey === undefined ? passkey : title);
-    if (slotForKey === undefined || begin === undefined || finishTotp === undefined) {
+    if (slotForKey === undefined) {
       return;
     }
     const into = slotForKey;
     into.setAttribute("aria-busy", "true");
-    void attempt("auth.enrol_totp", () => read(() => begin({ ticket: p.ticket }))).then((begun) => {
+    const begin = dispatch(on(p.ticket), "pending-totp-begin", client, { ticket: p.ticket });
+    void attempt("auth.enrol_totp", () => read(begin)).then((begun) => {
       // A method dropped meanwhile redraws this attempt without `into`.
       if (ended() || current !== p) {
         return;
@@ -730,12 +756,17 @@ export function continueSignIn<C extends PendingClient>(
             mark(f.input, w["stepUp.codeFormat"], "danger");
             return;
           }
-          void send(confirm, "auth.enrol_totp", () => finishTotp(p.ticket, code), {
-            method: "totp",
-            input: f.input,
-            format: w["stepUp.codeFormat"],
-            hold: [submit],
-          });
+          void send(
+            confirm,
+            "auth.enrol_totp",
+            dispatch(on(p.ticket), "pending-totp-finish", client, { ticket: p.ticket, code }),
+            {
+              method: "totp",
+              input: f.input,
+              format: w["stepUp.codeFormat"],
+              hold: [submit],
+            },
+          );
         },
       );
       into.replaceChildren(

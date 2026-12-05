@@ -10,6 +10,7 @@
 
 import type { Policy } from "../screen.js";
 import {
+  CEREMONY,
   METHOD,
   ROUTES,
   type AnswerOf,
@@ -58,6 +59,23 @@ export function watched(gate: Omit<Gate, "withheld">): Gate & {
       why = undefined;
     },
   };
+}
+
+/** A pending passkey ceremony `@cplieger/access` runs. */
+export type Ceremony = keyof typeof CEREMONY;
+
+/**
+ * The client to hand `@cplieger/access`'s function for `kind`: a
+ * null-prototype object with only that ceremony's begin and finish, each
+ * sent through `send` on `gate` as access calls it.
+ */
+export function ceremony(gate: Gate, kind: Ceremony, client: object): object {
+  const scoped = Object.create(null) as Record<string, (...a: unknown[]) => Promise<unknown>>;
+  const [begin, finish] = CEREMONY[kind];
+  scoped[METHOD[begin]] = (q) => send(gate, begin, client, q as RequestOf<typeof begin>)();
+  scoped[METHOD[finish]] = (c, credential) =>
+    send(gate, finish, client, [c as string, credential])();
+  return Object.freeze(scoped);
 }
 
 /** True when `client` has the method `route` calls. */
