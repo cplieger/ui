@@ -1,8 +1,8 @@
 /**
  * frame.ts — the script of a gallery frame, a page shown in an `<iframe>` on
  * a card so the library's narrow-width rules apply inside it. It runs the
- * library as an app does and takes the gallery's theme and hue from the
- * card's page by message, since a page opened from a file cannot reach a
+ * library as an app does and takes the gallery's theme, hue and motion from
+ * the card's page by message, since a page opened from a file cannot reach a
  * frame's document.
  */
 
@@ -16,6 +16,8 @@ import { enhancePill } from "@cplieger/ui/pill";
 import { applyPointerTier } from "@cplieger/ui/pointer";
 import { installPointerTier } from "@cplieger/ui/pointer/follow";
 import { enhanceSettings } from "@cplieger/ui/settings";
+
+import { emulateMotion } from "./motion.js";
 
 applyPointerTier();
 installPointerTier();
@@ -45,9 +47,12 @@ addEventListener("message", (e: MessageEvent<unknown>) => {
   if (e.source !== parent || typeof look !== "object" || look === null) {
     return;
   }
-  const { theme, accent, neutral } = look as Record<string, unknown>;
+  const { theme, accent, neutral, motion } = look as Record<string, unknown>;
   if (theme === "light" || theme === "dark") {
     root.dataset["theme"] = theme;
+  }
+  if (motion === "reduced" || motion === "full") {
+    emulateMotion(motion === "reduced");
   }
   setHue("--cp-accent-h", accent);
   setHue("--cp-neutral-h", neutral);

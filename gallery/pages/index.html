@@ -14,7 +14,7 @@
     <div class="g-grid">
       <div class="card g-wide">
         <h2>Ladders</h2>
-        <div class="g-ladders" data-ladder="accent neutral danger warning success"></div>
+        <div class="g-ladders" role="region" tabindex="0" aria-label="Colour ladders" data-ladder="accent neutral danger warning success"></div>
         <footer>Each square is one step, numbered; the last column is the solid's ink.</footer>
       </div>
     </div>
@@ -36,13 +36,17 @@
       </div>
       <div class="card" data-new>
         <h2>In use: a series</h2>
-        <div class="g-bars" aria-label="Checks per week, by source" role="img">
-          <span style="--v: 72%; background: var(--cp-harmony-1)"></span>
-          <span style="--v: 48%; background: var(--cp-harmony-2)"></span>
-          <span style="--v: 88%; background: var(--cp-harmony-3)"></span>
-          <span style="--v: 35%; background: var(--cp-harmony-4)"></span>
-        </div>
-        <footer>A thin mark on its own also needs a label or an outline, since a yellow partner sits close to the page.</footer>
+        <table class="cp-table" data-ranked>
+          <caption class="cp-visually-hidden">Checks per week, by source</caption>
+          <thead><tr><th scope="col">Source</th><th scope="col" data-bar="checks">Checks</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Plex</th><td data-bar="checks" data-series="1"><data value="88">88</data></td></tr>
+            <tr><th scope="row">Sonarr</th><td data-bar="checks" data-series="2"><data value="72">72</data></td></tr>
+            <tr><th scope="row">Radarr</th><td data-bar="checks" data-series="3"><data value="48">48</data></td></tr>
+            <tr><th scope="row">Disk scan</th><td data-bar="checks" data-series="4"><data value="35">35</data></td></tr>
+          </tbody>
+        </table>
+        <footer>Ranked bars, each source on the next series slot: slots 1 to 3 take the harmony colours' hues. A thin mark on its own also needs a label or an outline, since a yellow partner sits close to the page, so each bar keeps its number beside it.</footer>
       </div>
     </div>
   </section>
@@ -86,9 +90,9 @@
         </div>
         <footer>Only overlays cast a shadow.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Focus</h2>
-        <div class="stage">
+        <div class="stage" inert>
           <button class="cp-button g-focus-demo" type="button">Focused</button>
           <input class="cp-input g-focus-demo" value="Focused field" aria-label="Focused field">
         </div>
@@ -104,9 +108,9 @@
       <div class="card g-wide" data-new>
         <div class="g-icons" data-icon-grid></div>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Icons with no script</h2>
-        <iframe class="g-frame" src="frame-icons.html" title="The glyphs the stylesheet paints on a page with no script"></iframe>
+        <iframe class="g-frame" src="frame-icons.html" tabindex="-1" title="The glyphs the stylesheet paints on a page with no script"></iframe>
         <footer>The stylesheet paints every glyph the library's own markup and stylesheet use from its <code>data-cp-icon</code> alone, so a page under a strict content policy that runs no script writes only the span. The frame is such a page, in both themes. Any other glyph takes <code>createIcons</code> or a rule of the app's own, and both win over these.</footer>
       </div>
     </div>

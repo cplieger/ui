@@ -10,6 +10,8 @@ import { enhanceSelectAll } from "@cplieger/ui/checkbox";
 import { enhanceChoiceFields } from "@cplieger/ui/choice";
 import { enhanceCopy } from "@cplieger/ui/copy";
 import { enhanceDateRange } from "@cplieger/ui/date-range";
+import { enhanceDisclosure } from "@cplieger/ui/disclosure";
+import { createIcons } from "@cplieger/ui/icons";
 import { enhanceRange } from "@cplieger/ui/range";
 import { enhanceSearch } from "@cplieger/ui/search";
 import { enhancePairs } from "@cplieger/ui/pairs";
@@ -17,6 +19,9 @@ import { installRowActions } from "@cplieger/ui/list-row";
 import { enhanceRules } from "@cplieger/ui/rules";
 import { enhanceReveal, enhanceSecret } from "@cplieger/ui/secret";
 import { enhancePanel } from "@cplieger/ui/panel";
+import { applyPointerTier } from "@cplieger/ui/pointer";
+import { installPointerTier } from "@cplieger/ui/pointer/follow";
+import { installPress } from "@cplieger/ui/press";
 import { installRadioFocus } from "@cplieger/ui/radio-focus";
 import { enhanceStepper } from "@cplieger/ui/stepper";
 import { enhanceTextarea } from "@cplieger/ui/textarea";
@@ -31,6 +36,7 @@ import "./wire/conversations.js";
 import { markCards } from "./review.js";
 import "./wire/account.js";
 import "./wire/charts.js";
+import "./wire/chrome.js";
 import "./wire/content.js";
 import "./wire/controls.js";
 import "./wire/data-figures.js";
@@ -50,10 +56,38 @@ const all = <E extends Element>(selector: string): E[] => [
   ...document.querySelectorAll<E>(selector),
 ];
 
+applyPointerTier();
+installPointerTier();
+installPress();
 installAnnouncer();
 installRadioFocus();
 installTooltips();
 installRowActions();
+
+// The pages write glyphs outside the stylesheet's list, and the cards swap a
+// span's name as they run, so each span takes createIcons' drawing in place:
+// a wiring that holds the span keeps it.
+const icons = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
+const paint = (node: Node): void => {
+  if (node instanceof HTMLElement && node.dataset["cpIcon"] !== undefined) {
+    const image = icons.icon(node.dataset["cpIcon"]).style.getPropertyValue("--cp-icon-image");
+    node.style.setProperty("--cp-icon-image", image);
+  }
+};
+for (const span of all<HTMLElement>("[data-cp-icon]")) {
+  paint(span);
+}
+new MutationObserver((records) => {
+  for (const record of records) {
+    paint(record.target);
+    for (const node of record.addedNodes) {
+      paint(node);
+      if (node instanceof Element) {
+        node.querySelectorAll("[data-cp-icon]").forEach(paint);
+      }
+    }
+  }
+}).observe(document.body, { subtree: true, childList: true, attributeFilter: ["data-cp-icon"] });
 
 // The gallery names a group's boxes by data-group and its select-all box by
 // data-select-all.
@@ -200,6 +234,12 @@ for (const rules of all<HTMLElement>("[data-sentences]")) {
 }
 for (const box of all<HTMLElement>("[data-pairs]")) {
   enhancePairs(box);
+}
+// The accordions, context panels and histories glide by their own wiring.
+for (const details of all<HTMLDetailsElement>(
+  'details:not(.cp-accordion details, .cp-context-panel, .cp-list[data-variant="timeline"] details)',
+)) {
+  enhanceDisclosure(details);
 }
 
 // Last, once every card is wired: it only reads the page.

@@ -110,10 +110,44 @@ async function drawnIcons(): Promise<string> {
   return `<div class="cp-cluster">${cells}</div>`;
 }
 
-/** The `g-` classes the gallery's own stylesheet draws, for review.ts. */
+/** Every class a selector in `css` names, the library's own `cp-` classes
+ *  aside, sorted. Comments, strings and attribute selectors name none. */
+export function drawnClasses(css: string): string[] {
+  const names = new Set<string>();
+  const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [, prelude = ""] of code.matchAll(/([^{};]*)\{/g)) {
+    const selector = prelude.replace(/\[[^\]]*\]|"[^"]*"|'[^']*'/g, "");
+    for (const [, name = ""] of selector.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) {
+      if (!name.startsWith("cp-")) {
+        names.add(name);
+      }
+    }
+  }
+  return [...names].sort();
+}
+
+/** The classes the gallery's own stylesheet draws, for review.ts. */
 async function galleryClasses(): Promise<string> {
-  const css = await readFile(join(HERE, "legacy", "gallery.css"), "utf8");
-  return [...new Set([...css.matchAll(/\.(g-[\w-]+)/g)].map((m) => m[1] ?? ""))].sort().join(" ");
+  return drawnClasses(await readFile(join(HERE, "legacy", "gallery.css"), "utf8")).join(" ");
+}
+
+/** `body` with its `<main>` named by its first `<h1>`, given an id when it
+ *  has none: a screen reader lists a frame's landmarks with the page's, so
+ *  an unnamed main would read as the framed page's own. A main with no
+ *  `<h1>` is a screen a module heads, named by `wire/chrome.ts` once drawn. */
+export function nameMain(body: string): string {
+  if (!/<main\b/.test(body)) {
+    throw new TypeError("a gallery page needs a <main>");
+  }
+  const heading = /<h1\b([^>]*)>/.exec(body);
+  if (heading === null) {
+    return body;
+  }
+  const own = /(?:^|\s)id="([^"]+)"/.exec(heading[1] ?? "")?.[1];
+  const id = own ?? "g-title";
+  const named =
+    own === undefined ? body.replace(heading[0], `<h1 id="${id}"${heading[1] ?? ""}>`) : body;
+  return named.replace(/<main\b/, `<main aria-labelledby="${id}"`);
 }
 
 function frame(title: string, page: string, body: string, classes: string): string {
@@ -125,24 +159,24 @@ function frame(title: string, page: string, body: string, classes: string): stri
 <meta name="marotte-preview" content="desktop">
 <title>${title}: cplieger gallery</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/system.css">
-<link rel="stylesheet" href="gallery.css">
+<link rel="stylesheet" href="css/system.css" crossorigin>
+<link rel="stylesheet" href="gallery.css" crossorigin>
 <meta name="gallery-classes" content="${classes}">
 </head>
 <body data-page="${page}">
-<header class="cp-header g-header">
+<header class="cp-header g-header" aria-label="Gallery">
   <a class="cp-wordmark" href="index.html"><span class="cp-mark" aria-hidden="true">C</span><span class="cp-hidden-narrow">Gallery</span></a>
   <nav class="cp-nav g-nav" aria-label="Gallery">
 ${nav(page)}
   </nav>
 </header>
-${body}
-<div class="controls" role="group" aria-label="Gallery controls">
-  <label>Theme <select name="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
-  <label>Hue <input name="hue" type="range" min="0" max="359" value="255"></label>
-  <label><input name="motion" type="checkbox"> Reduced motion</label>
-  <label>Show <select name="show"><option value="all">Every card</option><option value="review">To review</option><option value="mockup">Mockups</option><option value="built">Built</option></select></label>
-</div>
+${nameMain(body)}
+<aside class="controls" aria-label="Gallery controls">
+  <label>Theme <span class="cp-select"><select class="cp-input" name="theme"><option value="light">Light</option><option value="dark">Dark</option></select></span></label>
+  <label>Hue <input class="cp-range" name="hue" type="range" min="0" max="359" value="255"></label>
+  <label><input class="cp-switch" name="motion" type="checkbox" role="switch"> Reduced motion</label>
+  <label>Show <span class="cp-select"><select class="cp-input" name="show"><option value="all">Every card</option><option value="review">To review</option><option value="mockup">Mockups</option><option value="built">Built</option></select></span></label>
+</aside>
 <script type="module" src="gallery.js"></script>
 </body>
 </html>
@@ -158,7 +192,7 @@ function bare(title: string, body: string, script: boolean): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}: cplieger gallery</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/system.css">
+<link rel="stylesheet" href="css/system.css" crossorigin>
 </head>
 <body>
 ${body}
@@ -189,11 +223,14 @@ export async function buildGallery(out = join(HERE, "dist")): Promise<void> {
   await mkdir(join(out, "templates"));
   for (const [name, script] of TEMPLATES) {
     // A template links no icon, the app's to choose; with none a browser
-    // asks the server for /favicon.ico, which the gallery has not.
-    const page = (await readFile(join(ROOT, "templates", `${name}.html`), "utf8")).replace(
-      "  </head>",
-      '    <link rel="icon" href="data:,">\n  </head>',
-    );
+    // asks the server for /favicon.ico, which the gallery has not. Its
+    // stylesheet is linked crossorigin, as the gallery's are (motion.ts).
+    const page = (await readFile(join(ROOT, "templates", `${name}.html`), "utf8"))
+      .replace("  </head>", '    <link rel="icon" href="data:,">\n  </head>')
+      .replaceAll(
+        '<link rel="stylesheet" href="../css/system.css">',
+        '<link rel="stylesheet" href="../css/system.css" crossorigin>',
+      );
     const tag = '    <script type="module" src="../frame.js"></script>\n  </body>';
     await writeFile(
       join(out, "templates", `${name}.html`),

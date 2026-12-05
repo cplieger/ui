@@ -97,7 +97,7 @@
       <div class="card" data-new>
         <h2>Panel</h2>
         <div class="stage">
-          <button class="cp-button" type="button" popovertarget="p-filters"><span class="cp-icon" data-cp-icon="funnel" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="funnel-filled" data-part="on" aria-hidden="true"></span>Filters<span class="cp-badge">2</span></button>
+          <button class="cp-button" type="button" popovertarget="p-filters"><span class="cp-icon" data-cp-icon="funnel" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="funnel-filled" data-part="on" aria-hidden="true"></span>Filters<span class="cp-badge"><span class="cp-visually-hidden">, </span>2<span class="cp-visually-hidden"> on</span></span></button>
           <div class="cp-popover" data-variant="panel" id="p-filters" popover aria-label="Filters" data-filter-panel>
             <fieldset class="cp-choices"><legend class="cp-label">Verdict</legend>
               <label class="cp-choice"><input class="cp-checkbox" type="checkbox" checked><span>Not the best</span></label>
@@ -116,7 +116,7 @@
     <h2>Dialogs and sheets</h2>
     <p>On a phone, the dialogs in the middle rise from the bottom instead.</p>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>Dialog</h2>
         <div class="stage"><button class="cp-button" type="button" commandfor="d-rename" command="show-modal">Rename the instance…</button></div>
         <dialog class="cp-dialog" id="d-rename" data-keep-typed data-says="Renamed" aria-labelledby="d-rename-title">
@@ -152,7 +152,7 @@
         </dialog>
         <footer>Write something, then press Escape, Cancel or Close: it asks "Discard this message?", and Keep writing keeps every word. A press outside shakes instead of asking. Send closes it with no question, and with nothing written it closes at once.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Confirmation</h2>
         <div class="stage"><button class="cp-button" data-variant="primary" data-tone="danger" type="button" commandfor="d-delete" command="show-modal"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove 3 entries…</button></div>
         <dialog class="cp-dialog" data-variant="confirm" id="d-delete" data-says="3 entries removed" role="alertdialog" aria-labelledby="d-delete-title" aria-describedby="d-delete-body">
@@ -163,12 +163,12 @@
         </dialog>
         <footer>Its buttons say what they do. Focus starts on the safe one, and only Escape or a button closes it.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Questions from script</h2>
         <div class="stage"><div class="cp-cluster"><button class="cp-button" data-tone="danger" type="button" data-ask="danger">Revoke the key…</button><button class="cp-button" type="button" data-ask="unchecked">Apply anyway…</button><button class="cp-button" type="button" data-ask="value">Rename the passkey…</button></div></div>
         <footer>Asked by <code>ask()</code>. A danger answer is red and focus starts on declining. An unchecked change is neither: its answer stays the plain primary and focus still starts on declining. A value question focuses its field, and Enter answers.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Sheet</h2>
         <div class="stage"><button class="cp-button" type="button" commandfor="d-sheet" command="show-modal"><span class="cp-icon" data-cp-icon="panel-right" aria-hidden="true"></span>Episode details</button></div>
         <dialog class="cp-dialog" data-variant="sheet" id="d-sheet" aria-labelledby="d-sheet-title" closedby="any" data-says="Grabbing the best release">
@@ -255,7 +255,7 @@
   <section class="g-section" id="grouped">
     <h2>Confirmation with groups</h2>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>Delete in groups</h2>
         <div class="stage"><button class="cp-button" data-variant="primary" data-tone="danger" type="button" data-ask="grouped"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Delete subtitles…</button></div>
         <footer>Asked by <code>ask()</code> with <code>choices</code>. No group is chosen for you. The button counts the files the chosen groups hold, and stays disabled until something is chosen. Escape or Keep them deletes nothing.</footer>

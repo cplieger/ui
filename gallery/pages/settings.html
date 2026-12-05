@@ -15,25 +15,9 @@
         <div class="cp-notice" data-tone="danger" role="alert" id="st-summary" tabindex="-1" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span><div><strong>1 setting needs a fix before this saves</strong><ul><li><a href="#st-name">Account and security: Display name</a></li></ul></div></div>
         <section class="cp-panel cp-stack" id="st-appearance" aria-labelledby="st-appearance-h">
           <h2 id="st-appearance-h">Appearance</h2>
-          <fieldset class="cp-choices"><legend class="cp-label">Theme</legend>
-            <div class="g-themes">
-              <label class="g-theme"><input type="radio" name="g-theme" value="system"><span class="g-shot" data-look="system" aria-hidden="true"></span>System</label>
-              <label class="g-theme"><input type="radio" name="g-theme" value="light" checked><span class="g-shot" data-look="light" aria-hidden="true"></span>Light</label>
-              <label class="g-theme"><input type="radio" name="g-theme" value="dark"><span class="g-shot" data-look="dark" aria-hidden="true"></span>Dark</label>
-            </div>
-          </fieldset>
-          <fieldset class="cp-choices"><legend class="cp-label">Accent colour</legend>
-            <div class="g-swatches">
-              <label data-hue="255"><input type="radio" name="g-accent" value="255" checked><span class="cp-visually-hidden">Blue</span></label>
-              <label data-hue="162"><input type="radio" name="g-accent" value="162"><span class="cp-visually-hidden">Green</span></label>
-              <label data-hue="27"><input type="radio" name="g-accent" value="27"><span class="cp-visually-hidden">Terracotta</span></label>
-              <label data-hue="300"><input type="radio" name="g-accent" value="300"><span class="cp-visually-hidden">Violet</span></label>
-              <label data-hue="350"><input type="radio" name="g-accent" value="350"><span class="cp-visually-hidden">Pink</span></label>
-              <label data-hue="200"><input type="radio" name="g-accent" value="200"><span class="cp-visually-hidden">Teal</span></label>
-            </div>
-            <div class="g-row-inline"><span class="g-note">Its harmony colours</span><div class="g-harmony"><span data-h="1">1</span><span data-h="2">2</span><span data-h="3">3</span><span data-h="4">4</span></div></div>
-          </fieldset>
-          <p class="g-note">The theme and the accent apply at once and stay on this device; they never wait for Save.</p>
+          <div class="cp-setting"><div><span class="cp-label" id="st-theme-l">Theme</span></div><div class="cp-segmented" role="radiogroup" aria-labelledby="st-theme-l" data-demo-theme><label><input type="radio" name="g-theme" value="system"><span class="cp-icon" data-cp-icon="monitor" aria-hidden="true"></span><span data-demo-system>System</span></label><label><input type="radio" name="g-theme" value="light" checked><span class="cp-icon" data-cp-icon="sun" aria-hidden="true"></span>Light</label><label><input type="radio" name="g-theme" value="dark"><span class="cp-icon" data-cp-icon="moon" aria-hidden="true"></span>Dark</label></div></div>
+          <div class="cp-setting"><div><span class="cp-label" id="st-accent-l">Accent colour</span></div><div class="cp-segmented" data-variant="icons" role="radiogroup" aria-labelledby="st-accent-l" data-demo-accent><label data-cp-tip="Blue"><input type="radio" name="g-accent" value="255" data-chroma="0.13" checked><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Blue</span></label><label data-cp-tip="Teal"><input type="radio" name="g-accent" value="200" data-chroma="0.09"><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Teal</span></label><label data-cp-tip="Violet"><input type="radio" name="g-accent" value="300" data-chroma="0.13"><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Violet</span></label><label data-cp-tip="Pink"><input type="radio" name="g-accent" value="350" data-chroma="0.13"><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Pink</span></label></div></div>
+          <p class="cp-help">The theme and the accent apply at once and stay on this device; they never wait for Save.</p>
         </section>
 
         <section class="cp-stack" id="st-checks" aria-labelledby="st-checks-h">

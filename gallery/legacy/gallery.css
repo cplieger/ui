@@ -1,6 +1,6 @@
 /* Motion and personality for the gallery's cards. Everything reads the
- * system's tokens; every effect stops under
- * prefers-reduced-motion or the page's "Reduced motion" switch.
+ * system's tokens; under prefers-reduced-motion, which the page's "Reduced
+ * motion" switch stands in for (motion.ts), only the fades stay.
  *
  * Every effect starts from a press, a change or a selection, so a finger,
  * a mouse and a key all get it. Hover only ever adds to a mouse; nothing
@@ -16,14 +16,6 @@
   --ease-spring: linear(0, 0.052, 0.18, 0.347, 0.526, 0.694, 0.839, 0.954, 1.038, 1.091, 1.119, 1.126, 1.119, 1.103, 1.081, 1.059, 1.038, 1.019, 1.005, 0.995, 0.988, 0.985, 0.984, 0.985, 0.987, 0.99, 0.993, 0.995, 0.998, 0.999, 1.001, 1.002, 1);
   --ease-bounce: linear(0, 0.048, 0.174, 0.349, 0.546, 0.742, 0.919, 1.065, 1.173, 1.241, 1.272, 1.271, 1.245, 1.202, 1.15, 1.095, 1.043, 0.999, 0.964, 0.941, 0.928, 0.924, 0.929, 0.939, 0.952, 0.967, 0.982, 0.995, 1.006, 1.014, 1.019, 1.021, 1.02, 1.018, 1.015, 1.011, 1.007, 1.003, 1, 0.997, 1);
   --dur-spring: 520ms;
-
-  /* Surprise colours are css/system's harmony colours: the two partners of
-   * the accent's split complement first, so the twirl takes a partner, then
-   * the accent and a lighter accent. */
-  --pop-1: var(--cp-harmony-2);
-  --pop-2: var(--cp-harmony-3);
-  --pop-3: var(--cp-harmony-1);
-  --pop-4: var(--cp-harmony-4);
 
   /* A green dark enough for white words in both themes: about 5:1. */
   --done-bg: oklch(from var(--cp-success-9) min(l, 0.52) c h);
@@ -48,12 +40,6 @@
   max-inline-size: 60ch;
   font-size: var(--cp-text-md);
   line-height: var(--cp-leading-body);
-}
-
-.board {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-  gap: var(--cp-space-5);
 }
 
 .card {
@@ -114,7 +100,7 @@
   gap: var(--cp-space-2) var(--cp-space-4);
   align-items: center;
   padding: var(--cp-space-2) var(--cp-space-4);
-  border-radius: var(--cp-radius-round);
+  border-radius: var(--cp-radius-overlay);
   background: var(--cp-surface-overlay);
   border: var(--cp-line-w) solid var(--cp-line);
   box-shadow: var(--cp-shadow-overlay);
@@ -126,6 +112,18 @@
   display: inline-flex;
   align-items: center;
   gap: var(--cp-space-2);
+}
+
+/* A range fills its container, which a shrink-to-fit bar does not size. */
+.controls .cp-range {
+  inline-size: 8rem;
+}
+
+/* Under 40rem the header's nav is the 3.5rem bottom bar (nav.css). */
+@media (width < 40rem) {
+  .controls {
+    inset-block-end: calc(3.5rem + env(safe-area-inset-bottom) + var(--cp-space-3));
+  }
 }
 
 /* A fast second tap never zooms, and a long press neither selects a
@@ -166,13 +164,6 @@
   /* the flash is quick; the margin keeps the words' 300ms so a row action's
    * footprint holds all the way through */
   transition-duration: 160ms, 160ms, var(--cp-dur-micro), 300ms;
-}
-
-/* Every busy control turns its spinner-arc, as the library's
- * .cp-icon[data-cp-icon="spinner-arc"] does; the gallery names icons by
- * data-cp-icon, so it needs its own copy of that rule. */
-.cp-icon[data-cp-icon="spinner-arc"] {
-  animation: cp-spin 0.8s linear infinite;
 }
 
 /* The check draws and the words roll: the label is a two-line column that
@@ -250,9 +241,6 @@
   /* a four-point sparkle */
   clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
 }
-
-/* Done: the fill fades to green and a check pops in at its end. The check's
- * place is kept while it is hidden, so nothing moves when it appears. */
 
 /* A loader for work of unknown length, at about the size of a 24px icon, so
  * it sits beside words or alone in a panel. */
@@ -340,12 +328,20 @@
   background: var(--cp-surface-page);
 }
 
-/* The preview opened over the whole window. */
+/* The preview opened over the whole window, in its modal dialog. */
+.g-full-screen {
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100%;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--cp-surface-page);
+}
+
 .screen.is-full {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  block-size: auto;
+  block-size: 100%;
   border: 0;
   border-radius: 0;
 }
@@ -489,39 +485,23 @@
   }
 }
 
-/* Reduced motion: from the OS, or from the page's switch. */
-
+/* Reduced motion, from the OS or the gallery's switch (motion.ts): these
+ * cards' own moves stop, and a loader pulses slowly so it still reads as
+ * busy. */
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) *,
-  :root:not([data-motion="full"]) *::before,
-  :root:not([data-motion="full"]) *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
-    transition-delay: 0s !important;
+  .cog-turn.turning .cp-icon,
+  [data-five-press] > .cp-mark.flip,
+  .float .cp-icon,
+  .float::after,
+  .boot-status,
+  .load-twirl > span,
+  .boot-trio > span {
+    animation: none;
   }
 
-  /* a loader still has to read as busy, so it pulses slowly instead */
-  :root:not([data-motion="full"]) :is(.loader, .boot-shape) {
-    animation: loop-pulse 2s ease-in-out infinite !important;
+  :is(.loader, .boot-shape) {
+    animation: loop-pulse 2s ease-in-out infinite;
   }
-}
-
-:root[data-motion="reduced"] *,
-:root[data-motion="reduced"] *::before,
-:root[data-motion="reduced"] *::after {
-  animation-duration: 1ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 1ms !important;
-  transition-delay: 0s !important;
-}
-
-:root[data-motion="reduced"] .cp-button:is(:active, [data-cp-pressed]) {
-  transform: none;
-}
-
-:root[data-motion="reduced"] :is(.loader, .boot-shape) {
-  animation: loop-pulse 2s ease-in-out infinite !important;
 }
 
 @keyframes loop-pulse {
@@ -616,111 +596,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
   gap: var(--cp-space-2);
 }
 
-/* Popovers: a menu or a panel anchored to its button with CSS anchor
- * positioning, in the top layer, so no z-index decides it. It grows out of
- * the corner nearest its button. */
-
-/* Dialogs: a modal in the middle, a confirmation, a sheet from the inline
- * end, and a full-screen one. All are native <dialog>, so focus moves in,
- * the page goes inert and Escape closes. They fade and settle in and fade
- * out; on a phone the middle ones rise from the bottom instead. */
-
-.g-dialog {
-  overflow: hidden;
-  inline-size: min(32rem, calc(100vw - 2rem));
-  max-block-size: calc(100dvh - 4rem);
-  margin: auto;
-  padding: 0;
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-overlay);
-  background: var(--cp-surface-overlay);
-  color: var(--cp-ink);
-  box-shadow: var(--cp-shadow-overlay);
-  opacity: 0;
-  scale: 0.96;
-  transition:
-    opacity 160ms var(--cp-ease-out),
-    scale 160ms var(--cp-ease-out),
-    translate 160ms var(--cp-ease-out),
-    overlay 160ms allow-discrete,
-    display 160ms allow-discrete;
-}
-
-.g-dialog[open] {
-  opacity: 1;
-  scale: 1;
-  transition-duration: 240ms;
-  transition-timing-function: var(--ease-spring);
-}
-
-@starting-style {
-  .g-dialog[open] {
-    opacity: 0;
-    scale: 0.96;
-  }
-}
-
-.g-dialog::backdrop {
-  background: oklch(from var(--cp-neutral-12) 15% c h / 0%);
-  transition:
-    background-color 200ms var(--cp-ease-out),
-    overlay 200ms allow-discrete,
-    display 200ms allow-discrete;
-}
-
-.g-dialog[open]::backdrop {
-  background: oklch(from var(--cp-neutral-12) 15% c h / 45%);
-}
-
-@starting-style {
-  .g-dialog[open]::backdrop {
-    background: oklch(from var(--cp-neutral-12) 15% c h / 0%);
-  }
-}
-
-.g-dialog > form {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  max-block-size: inherit;
-}
-
-.g-dialog header,
-.g-dialog footer {
-  display: flex;
-  align-items: center;
-  gap: var(--cp-space-2);
-  padding: var(--cp-space-4) var(--cp-space-5);
-}
-
-.g-dialog header > h2 {
-  flex: 1;
-  font-size: var(--cp-text-lg);
-}
-
-.g-dialog footer {
-  flex-wrap: wrap;
-  justify-content: end;
-  border-block-start: var(--cp-line-w) solid var(--cp-line);
-}
-
-/* The body scrolls, so it keeps 4px above its first control for a focus
- * ring, which its overflow would clip; the header gives those 4px back. */
-.g-dialog .g-body {
-  display: grid;
-  gap: var(--cp-space-4);
-  padding: var(--cp-space-1) var(--cp-space-5) var(--cp-space-5);
-  overflow: auto;
-  line-height: var(--cp-leading-body);
-}
-
-.g-dialog header {
-  padding-block-end: calc(var(--cp-space-4) - var(--cp-space-1));
-}
-
-.g-dialog .g-body > :is(button, .cp-button) {
-  justify-self: start;
-}
-
 /* What a screen reader heard, and from where: the demo's only window on it. */
 .g-heard {
   display: grid;
@@ -744,56 +619,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
   font-weight: var(--cp-weight-medium);
 }
 
-/* The confirmation leads with its icon and keeps its words short. */
-.g-confirm {
-  inline-size: min(26rem, calc(100vw - 2rem));
-}
-
-.g-confirm .g-body {
-  grid-template-columns: auto 1fr;
-  align-items: start;
-  padding-block-start: var(--cp-space-5);
-}
-
-.g-confirm .g-body > .cp-icon {
-  --cp-icon-size: 1.5rem;
-
-  color: var(--cp-danger-9);
-}
-
-.g-confirm .g-body h2 {
-  font-size: var(--cp-text-lg);
-}
-
-.g-confirm .g-body p {
-  margin: var(--cp-space-1) 0 0;
-  color: var(--cp-ink-muted);
-}
-
-@media (width < 40rem) {
-  .g-dialog {
-    inline-size: 100vw;
-    max-inline-size: 100vw;
-    margin: auto 0 0;
-    border-radius: var(--cp-radius-overlay) var(--cp-radius-overlay) 0 0;
-    scale: 1;
-    translate: 0 100%;
-    opacity: 1;
-  }
-
-  .g-dialog[open] {
-    translate: 0 0;
-  }
-
-  @starting-style {
-    .g-dialog[open] {
-      translate: 0 100%;
-      opacity: 1;
-      scale: 1;
-    }
-  }
-}
-
 /* Backspace in an empty field marks the last token first, then removes it. */
 
 @keyframes token-in {
@@ -804,97 +629,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
 }
 
 /* Layouts */
-
-/* Theme choice as three pictures of a screen. */
-.g-themes {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--cp-space-3);
-  max-inline-size: 30rem;
-}
-
-.g-theme {
-  display: grid;
-  gap: var(--cp-space-2);
-  justify-items: center;
-  cursor: pointer;
-  font-size: var(--cp-text-sm);
-}
-
-.g-theme > input {
-  position: absolute;
-  opacity: 0;
-}
-
-.g-theme > .g-shot {
-  inline-size: 100%;
-  aspect-ratio: 4 / 3;
-  border-radius: var(--cp-radius-control);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-line);
-  transition: box-shadow 160ms var(--cp-ease-out), scale var(--press-dur, var(--dur-spring)) var(--press-ease, var(--ease-bounce));
-}
-
-.g-theme:has(:checked) > .g-shot {
-  box-shadow: inset 0 0 0 2px var(--cp-accent), 0 0 0 3px var(--cp-selected);
-}
-
-.g-theme:has(:focus-visible) > .g-shot {
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
-}
-
-[data-cp-pressed].g-theme > .g-shot {
-  scale: 0.96;
-}
-
-.g-shot[data-look="light"] {
-  background: linear-gradient(var(--sky, oklch(55% 0.13 var(--cp-accent-h))) 0 18%, oklch(99% 0.003 260deg) 18% 100%);
-}
-
-.g-shot[data-look="dark"] {
-  background: linear-gradient(oklch(34% 0.09 var(--cp-accent-h)) 0 18%, oklch(19% 0.008 260deg) 18% 100%);
-}
-
-.g-shot[data-look="system"] {
-  background:
-    linear-gradient(90deg, transparent 50%, oklch(19% 0.008 260deg) 50%) 0 0 / 100% 100% no-repeat,
-    linear-gradient(oklch(55% 0.13 var(--cp-accent-h)) 0 18%, oklch(99% 0.003 260deg) 18% 100%);
-}
-
-.g-swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cp-space-2);
-}
-
-.g-swatches > label {
-  display: grid;
-  place-items: center;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border-radius: 50%;
-  background: oklch(56% 0.14 var(--h));
-  cursor: pointer;
-  transition: scale var(--press-dur, var(--dur-spring)) var(--press-ease, var(--ease-bounce));
-}
-
-.g-swatches > label > input {
-  position: absolute;
-  opacity: 0;
-}
-
-.g-swatches > label:has(:checked) {
-  box-shadow: 0 0 0 2px var(--cp-surface-raised), 0 0 0 4px oklch(56% 0.14 var(--h));
-}
-
-.g-swatches > label:has(:focus-visible) {
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: 6px;
-}
-
-.g-swatches > label[data-cp-pressed] {
-  scale: 0.9;
-}
 
 .g-harmony {
   display: flex;
@@ -919,10 +653,20 @@ input.cp-input::-webkit-calendar-picker-indicator {
   mix-blend-mode: normal;
 }
 
+/* Reduced motion keeps the gallery's own fades and drops its movement, as
+ * the library's looks do; a word roll changes at once, as roll() does. */
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) :is(.g-dialog, .cp-tooltip) {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
+  .roll,
+  .roll > span,
+  .g-refused {
+    transition: none;
+    animation: none;
+  }
+
+  .btn-done {
+    transition:
+      background-color 600ms var(--cp-ease-out),
+      color 600ms var(--cp-ease-out);
   }
 }
 
@@ -973,21 +717,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
   block-size: 2.25rem;
   border-radius: var(--cp-radius-control);
   font-variant-numeric: tabular-nums;
-}
-
-.g-bars {
-  display: flex;
-  align-items: end;
-  gap: var(--cp-space-3);
-  block-size: 8rem;
-  padding-block-end: 1px;
-  border-block-end: var(--cp-line-w) solid var(--cp-line);
-}
-
-.g-bars > span {
-  flex: 1;
-  block-size: var(--v);
-  border-radius: var(--cp-radius-control) var(--cp-radius-control) 0 0;
 }
 
 .g-type {
@@ -1066,17 +795,10 @@ input.cp-input::-webkit-calendar-picker-indicator {
   align-self: flex-start;
 }
 
-/* Focus and scrolling stop below the sticky header and above the controls
- * bar fixed at the window's foot, which wraps to two lines on a phone, so
- * neither covers what they bring into view. */
+/* Focus and scrolling stop below the sticky header; wire/chrome.ts keeps
+ * them above the controls bar, whose height follows its wrapping. */
 html:has(.g-header) {
-  scroll-padding-block: 4.5rem 6.5rem;
-}
-
-@media (width >= 48rem) {
-  html:has(.g-header) {
-    scroll-padding-block-end: 4.5rem;
-  }
+  scroll-padding-block-start: 4.5rem;
 }
 
 /* The gallery's own nav scrolls sideways on a phone rather than widening
@@ -1092,6 +814,11 @@ html:has(.g-header) {
 
 .g-nav > .cp-nav-item {
   flex: none;
+}
+
+/* The scroller clips at its padding box, so the ring is drawn inside the link. */
+.g-nav > .cp-nav-item:focus-visible {
+  outline-offset: calc(-1 * var(--cp-focus-w));
 }
 
 /* ===== Shared app pieces ===== */
@@ -1143,8 +870,13 @@ html:has(.g-header) {
   animation: token-in 300ms var(--ease-bounce);
 }
 
-/* ===== Layouts and the rest of the scope ===== */
+@media (prefers-reduced-motion: reduce) {
+  .cp-settings-nav a[data-dirty]::after {
+    animation-name: cp-fade-in;
+  }
+}
 
+/* ===== Layouts and the rest of the scope ===== */
 
 /* Avatars and covers take their harmony colour from an attribute. */
 [data-h="1"] {
@@ -1313,18 +1045,6 @@ html:has(.g-header) {
   min-inline-size: 12rem;
 }
 
-/* A number that rolls: the old and the new value in one window. */
-.g-roll {
-  display: inline-grid;
-  block-size: 1lh;
-  overflow: hidden;
-  vertical-align: top;
-}
-
-.g-roll > span {
-  grid-area: 1 / 1;
-}
-
 /* The batch bar sticks under the gallery's own header. */
 :root {
   --cp-sticky-top: 3.5rem;
@@ -1409,6 +1129,8 @@ html:has(.g-header) {
   gap: var(--cp-space-2);
 }
 
+/* The review badges are the owner's marks, not the card's words: an empty
+ * alternative keeps them out of every name taken from the heading. */
 :root:not([data-capture]) .card > h2::before,
 :root:not([data-capture]) .card > h2::after {
   order: 2;
@@ -1421,19 +1143,19 @@ html:has(.g-header) {
 }
 
 :root:not([data-capture]) .card[data-build="built"] > h2::after {
-  content: "Built";
+  content: "Built" / "";
   background: var(--cp-success-3);
   color: var(--cp-success-11);
 }
 
 :root:not([data-capture]) .card[data-build="mockup"] > h2::after {
-  content: "Mockup";
+  content: "Mockup" / "";
   background: var(--cp-fill);
   color: var(--cp-ink-muted);
 }
 
 :root:not([data-capture]) .card[data-new] > h2::before {
-  content: "To review";
+  content: "To review" / "";
   background: var(--cp-accent-3);
   color: var(--cp-accent-11);
 }
@@ -1446,19 +1168,19 @@ html:has(.g-header) {
 }
 
 :root:not([data-capture]) body[data-build="built"] .controls::before {
-  content: "Built screen";
+  content: "Built screen" / "";
   background: var(--cp-success-3);
   color: var(--cp-success-11);
 }
 
 :root:not([data-capture]) body[data-build="mockup"] .controls::before {
-  content: "Mockup screen";
+  content: "Mockup screen" / "";
   background: var(--cp-fill);
   color: var(--cp-ink-muted);
 }
 
 :root:not([data-capture]) body:has(> main[data-new]) .controls::after {
-  content: "To review";
+  content: "To review" / "";
   padding: 0.0625rem var(--cp-space-2);
   border-radius: var(--cp-radius-chip);
   background: var(--cp-accent-3);
