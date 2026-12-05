@@ -394,7 +394,7 @@ export function mountSetup<C extends SetupClient>(
     const request = { ...tokenOf(f), username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const gate = watched({ policy: () => ingest(stated) });
+    const gate = watched({ policy: ingest(stated) });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -430,9 +430,10 @@ export function mountSetup<C extends SetupClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (gate.why() !== undefined) {
-      // The state changed since this form was drawn: draw it again.
-      void load();
+    if (gate.why() !== undefined && stated !== undefined) {
+      // The state read this page's requests as secure, but the page is
+      // plain HTTP, where this state keeps a password home.
+      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
     } else if (answer === null) {
       notices.show("danger", w["generic.server"], resubmit(f));
     } else if (!answer.ok) {

@@ -274,6 +274,21 @@ describe("mountSetup: over plain HTTP", () => {
   });
 });
 
+describe("mountSetup: a plain page whose state reads it as secure", () => {
+  it("sends no password where setup needs HTTPS, and asks for HTTPS", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer("state", ok({ ...SETUP, https_required: ["setup"] }));
+    const { region } = mount(fake);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
+    });
+    expect(region.querySelector("form")).toBeNull();
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+});
+
 describe("mountSetup: creating the account", () => {
   it("creates it with the token, stores the password, and opens the app", async () => {
     const { region, fake, went } = mount(undefined, {

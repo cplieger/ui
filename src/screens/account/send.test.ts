@@ -1,23 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { StateResponse, UserView } from "./client.js";
-import { ingest, type Policy } from "./screen.js";
+import type { StateResponse } from "./client.js";
+import { ingest } from "./screen.js";
 import { send, Withheld, type Gate, type Route } from "./send.js";
 import { stepUp } from "./step-up.js";
-import { ALICE_USER, everyMethod, Fake, meWith, ok, refuse, SESSION } from "./test-helpers/fake.js";
-import {
-  button,
-  dialogOf,
-  field,
-  heldRunner,
-  mount as mountAccount,
-  press,
-  ready,
-  rowOf,
-  useScreen,
-} from "./test-helpers/security.js";
-import { mountUsers } from "./users.js";
+import { everyMethod, Fake, ok, refuse } from "./test-helpers/fake.js";
+import { button, dialogOf, field, useScreen } from "./test-helpers/security.js";
 import { defaultAccountWords } from "./words.js";
 
 useScreen();
@@ -49,6 +38,12 @@ const OPEN: StateResponse = { ...SECURE, secure: false, https_required: [] };
 
 const TEMPORARY = "abcd-efgh-ijkl-mnop";
 
+/** Serves this test's page over HTTPS or plain HTTP, as `isSecureContext`
+ *  reads it: vitest's own page, on localhost, reads as secure. */
+const served = (secure: boolean): void => {
+  vi.stubGlobal("isSecureContext", secure);
+};
+
 /** A client whose every method answers ok and counts its calls. */
 function counting(): { readonly client: Record<string, unknown>; readonly calls: string[] } {
   const calls: string[] = [];
@@ -71,7 +66,8 @@ const recognise = (v: string): boolean => /^[a-z]{4}(?:-[a-z]{4}){3}$/.test(v);
 interface Case {
   readonly route: Route;
   readonly request: unknown;
-  /** A state that lets the call go, and one that forbids it. */
+  /** A drawn state that lets the call go from a plain page, and one that
+   *  forbids it. */
   readonly allows: StateResponse | undefined;
   readonly forbids: StateResponse;
 }
@@ -92,12 +88,6 @@ const cases: readonly Case[] = [
     request: { username: "mika", password: TEMPORARY },
     allows: SECURE,
     forbids: FLAGGED,
-  },
-  {
-    route: "fresh-sign-in",
-    request: ordinary,
-    allows: SECURE,
-    forbids: { ...SECURE, password_login: false },
   },
   {
     route: "step-up-password",
@@ -131,19 +121,7 @@ const cases: readonly Case[] = [
     allows: SECURE,
     forbids: OPEN,
   },
-  {
-    route: "invite-oidc",
-    request: { token: "t" },
-    allows: { ...SECURE, oidc_provider: "Authelia" },
-    forbids: { ...SECURE, oidc_provider: "Authelia", https_required: ["oidc"] },
-  },
   { route: "setup", request: { username: "mika", password: "p" }, allows: SECURE, forbids: STRICT },
-  {
-    route: "setup",
-    request: { username: "mika", password: "p" },
-    allows: SECURE,
-    forbids: { ...SECURE, setup_required: false },
-  },
 ];
 
 /** The client method each route must call, from access's client API. */
@@ -167,9 +145,10 @@ const CALLS: Readonly<Record<Route, string>> = {
   "pending-totp-finish": "pendingTOTPFinish",
 };
 
-/** A pending step's code routes: no state rule holds them, so any state
- *  sends them. */
+/** The routes that carry no password: no state holds them, so a plain page
+ *  sends them on any state. */
 const CODES: readonly (readonly [Route, unknown])[] = [
+  ["invite-oidc", { token: "t" }],
   ["pending-code", { ticket: "t", code: "123456" }],
   ["pending-totp-begin", { ticket: "t" }],
   ["pending-totp-finish", { ticket: "t", code: "123456" }],
@@ -195,12 +174,12 @@ function argsOf(route: Route, request: unknown): readonly unknown[] {
 
 describe("send", () => {
   it.each(cases)(
-    "sends $route when the state the runner sees allows it",
-    async ({ route, request, allows }) => {
+    "sends $route from an HTTPS page whatever its drawn state says",
+    async ({ route, request, forbids }) => {
+      served(true);
       const { client, calls } = counting();
-      const policy = ingest(allows);
       const work = send(
-        { policy: () => policy, recognise },
+        { policy: ingest(forbids), recognise },
         route,
         client as never,
         request as never,
@@ -210,41 +189,76 @@ describe("send", () => {
     },
   );
 
-  it.each(CODES)("sends %s as access's client takes it", async (route, request) => {
-    const { client, calls } = counting();
-    const policy = ingest(STRICT);
-    const work = send({ policy: () => policy }, route, client as never, request as never);
-    await expect(work()).resolves.toEqual({ ok: true, data: undefined });
-    expect(calls).toEqual([`${CALLS[route]}(${JSON.stringify(argsOf(route, request))})`]);
-  });
+  it.each(cases.filter((c) => c.route !== "invite-accept"))(
+    "sends $route from a plain page whose drawn state allows it",
+    async ({ route, request, allows }) => {
+      served(false);
+      const { client, calls } = counting();
+      const work = send(
+        { policy: ingest(allows), recognise },
+        route,
+        client as never,
+        request as never,
+      );
+      await expect(work()).resolves.toEqual({ ok: true, data: undefined });
+      expect(calls).toEqual([`${CALLS[route]}(${JSON.stringify(argsOf(route, request))})`]);
+    },
+  );
+
+  it.each(CODES)(
+    "sends %s from a plain page as access's client takes it",
+    async (route, request) => {
+      served(false);
+      const { client, calls } = counting();
+      const work = send({ policy: ingest(STRICT) }, route, client as never, request as never);
+      await expect(work()).resolves.toEqual({ ok: true, data: undefined });
+      expect(calls).toEqual([`${CALLS[route]}(${JSON.stringify(argsOf(route, request))})`]);
+    },
+  );
 
   it.each(cases)(
-    "sends no $route the state forbids by the time the runner calls it",
-    async ({ route, request, allows, forbids }) => {
+    "sends no $route from a plain page whose drawn state forbids it",
+    async ({ route, request, forbids }) => {
+      served(false);
       const { client, calls } = counting();
-      let policy: Policy = ingest(allows);
       const told: string[] = [];
       const gate: Gate = {
-        policy: () => policy,
+        policy: ingest(forbids),
         recognise,
         withheld: (why) => {
           told.push(why);
         },
       };
-      const work = send(gate, route, client as never, request as never);
-      policy = ingest(forbids);
-      await expect(work()).rejects.toBeInstanceOf(Withheld);
+      await expect(send(gate, route, client as never, request as never)()).rejects.toBeInstanceOf(
+        Withheld,
+      );
       expect(calls).toEqual([]);
       expect(told).toHaveLength(1);
+    },
+  );
+
+  it.each(cases.filter((c) => c.forbids === STRICT || c.route === "invite-accept"))(
+    "sends no $route from a plain page whose state reads its requests as secure",
+    async ({ route, request, forbids }) => {
+      served(false);
+      const { client, calls } = counting();
+      const work = send(
+        { policy: ingest({ ...forbids, secure: true }), recognise },
+        route,
+        client as never,
+        request as never,
+      );
+      await expect(work()).rejects.toEqual(new Withheld("https"));
+      expect(calls).toEqual([]);
     },
   );
 
   it.each(["sign-in", "step-up-password", "fresh-sign-in"] as const)(
     "sends no %s password on flagged plain HTTP when nothing can tell a temporary one",
     async (route) => {
+      served(false);
       const { client, calls } = counting();
-      const policy = ingest(FLAGGED);
-      const work = send({ policy: () => policy }, route, client as never, ordinary as never);
+      const work = send({ policy: ingest(FLAGGED) }, route, client as never, ordinary as never);
       await expect(work()).rejects.toEqual(new Withheld("temporary"));
       expect(calls).toEqual([]);
     },
@@ -255,9 +269,8 @@ describe("send", () => {
     async (route) => {
       const { client, calls } = counting();
       let on = true;
-      const policy = ingest(SECURE);
       const work = send(
-        { policy: () => policy, alive: () => on },
+        { policy: ingest(SECURE), alive: () => on },
         route,
         client as never,
         (route === "step-up-code"
@@ -279,10 +292,10 @@ describe("send", () => {
   ])(
     "with no state, a step-up password recognised $recognised on plain $plain is sent $sent times",
     async ({ recognised, plain, sent }) => {
+      served(!plain);
       const { client, calls } = counting();
-      const policy = ingest(undefined);
       const work = send(
-        { policy: () => policy, recognise: () => recognised, plain: () => plain },
+        { policy: ingest(undefined), recognise: () => recognised },
         "step-up-password",
         client as never,
         { password: TEMPORARY },
@@ -296,10 +309,10 @@ describe("send", () => {
     },
   );
 
-  it("sends no password from an invalid state", async () => {
+  it("sends no password from an invalid state on a plain page", async () => {
+    served(false);
     const { client, calls } = counting();
-    const policy = ingest(null);
-    const work = send({ policy: () => policy, recognise }, "step-up-password", client as never, {
+    const work = send({ policy: ingest(null), recognise }, "step-up-password", client as never, {
       password: "lantern harbour",
     });
     await expect(work()).rejects.toEqual(new Withheld("https"));
@@ -311,70 +324,9 @@ const recent = refuse(403, "auth_recent_auth_required");
 /** Lets every queued continuation run before calls are counted. */
 const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50));
 
-// Each test here makes up to seven driver round trips, which a loaded host
-// stretches past vitest's 15 s default.
-describe("a credential the state forbids once the runner starts it", { timeout: 60_000 }, () => {
-  it("Users sends no step-up password after a refresh reads a stricter state", async () => {
-    const owner = meWith({}, { owner: true, single_user: false });
-    const me: UserView = { ...ALICE_USER, id: 1, username: "mika", role: "admin", owner: true };
-    const fake = new Fake()
-      .always("me", ok(owner))
-      .always("adminUsers", ok([me, ALICE_USER]))
-      .always("state", ok(SECURE))
-      .answer("adminTemporaryPassword", recent);
-    const held = heldRunner("auth.step_up");
-    const region = document.createElement("div");
-    document.body.append(region);
-    const screen = mountUsers(region, {
-      client: fake.client,
-      access: fake.access(),
-      app: "Release tracker",
-      run: held.run,
-      navigate: () => undefined,
-      signal: life.signal,
-    });
-    const row = await vi.waitFor(() => {
-      const r = [...region.querySelectorAll<HTMLTableRowElement>("tbody tr")].find(
-        (x) => x.cells[0]?.querySelector("span span")?.textContent === "alice",
-      );
-      expect(r).toBeDefined();
-      return r!;
-    });
-    await press(row, "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const up = await dialogOf("Confirm it is you");
-    await userEvent.fill(field(up, "password"), "lantern harbour");
-    await userEvent.click(button(up, "Confirm"));
-    await held.reached;
-    fake.always("state", ok(STRICT));
-    await screen.refresh();
-    held.release();
-    await held.done.catch(() => undefined);
-    await drain();
-    expect(fake.named("stepUpPassword")).toHaveLength(0);
-  });
-
-  it("Account and security sends no new password after a refresh reads a stricter state", async () => {
-    const plainMe = ok(meWith({}, { session: { ...SESSION, secure: false } }));
-    const fake = new Fake().always("state", ok(OPEN)).always("me", plainMe);
-    const held = heldRunner("auth.password_set");
-    const { region, screen } = mountAccount(fake, { run: held.run });
-    await ready(region);
-    await press(rowOf(region, "Password"), "Change password…");
-    const d = await dialogOf("Change password");
-    await userEvent.fill(field(d, "current_password"), "old words here");
-    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
-    await userEvent.click(button(d, "Save password"));
-    await held.reached;
-    fake.always("state", ok(STRICT));
-    await screen.refresh();
-    held.release();
-    await held.done.catch(() => undefined);
-    await drain();
-    expect(fake.named("setPassword")).toHaveLength(0);
-  });
-
+describe("a step-up's password on the page's transport", () => {
   it("a step-up sends no temporary password on plain HTTP that refuses one", async () => {
+    served(false);
     const fake = new Fake();
     const opener = document.createElement("button");
     document.body.append(opener);
@@ -398,8 +350,30 @@ describe("a credential the state forbids once the runner starts it", { timeout: 
     await answer;
   });
 
+  it("a step-up on an HTTPS page sends the password a state reading plain would hold", async () => {
+    served(true);
+    const fake = new Fake();
+    let n = 0;
+    const answer = stepUp(() => Promise.resolve(++n === 1 ? recent : ok("revoked")), {
+      client: fake.client,
+      access: fake.access(),
+      reason: "Revoking a key needs a recent sign-in.",
+      state: { ...everyMethod, ...FLAGGED, oidc_provider: "Authelia" },
+      navigate: () => undefined,
+      signal: life.signal,
+    });
+    const up = await dialogOf("Confirm it is you");
+    await userEvent.fill(field(up, "password"), TEMPORARY);
+    await userEvent.click(button(up, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("stepUpPassword")).toHaveLength(1);
+    });
+    life.abort();
+    await answer;
+  });
+
   it("a step-up with no state sends no temporary password from a plain HTTP page", async () => {
-    expect(location.protocol).toBe("http:");
+    served(false);
     const fake = new Fake();
     let n = 0;
     const answer = stepUp(() => Promise.resolve(++n === 1 ? recent : ok("revoked")), {

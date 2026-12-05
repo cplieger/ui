@@ -1365,6 +1365,7 @@ describe("stepUp: each password route's transport policy", () => {
   });
 
   it("sends no password an access module asks for where the policy withholds it", async () => {
+    vi.stubGlobal("isSecureContext", false);
     const fake = new Fake();
     const access = {
       ...fake.access(),

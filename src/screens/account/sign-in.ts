@@ -792,7 +792,7 @@ export function mountSignIn<C extends SignInClient>(
     const temporary = f.temporary();
     let kept: Exclude<Why, "ended"> | undefined;
     const gate: Gate = {
-      policy,
+      policy: policy(),
       recognise: (v) => access.looksLikeTemporaryPassword(v),
       withheld: (why) => {
         kept = why;
@@ -835,9 +835,11 @@ export function mountSignIn<C extends SignInClient>(
     if (kept === "temporary") {
       notices.show("warning", w["signIn.looksTemporary"](transport.httpsOrigin));
       f.password.focus();
-    } else if (kept !== undefined) {
-      // The state changed since this form was drawn: draw it again.
-      void load();
+    } else if (kept !== undefined && stated !== undefined) {
+      // The state read this page's requests as secure, but the page is
+      // plain HTTP, where this state keeps a password home.
+      holdable = [];
+      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
       return;
     } else if (answer === null) {
       notices.show("danger", w["generic.server"]);

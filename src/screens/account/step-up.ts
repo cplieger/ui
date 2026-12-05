@@ -290,7 +290,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
       ? w["signIn.looksTemporary"](httpsOriginOf(stated()?.https_origin))
       : w["stepUp.https"];
   const gate = (withheld: (why: Exclude<Why, "ended">) => void): Gate => ({
-    policy,
+    policy: policy(),
     alive: () => !blocked(),
     ...(recognise === undefined ? {} : { recognise }),
     withheld,
@@ -511,10 +511,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
         continue;
       }
       if (kept !== undefined) {
-        ended = {
-          kind: "failed",
-          words: kept === "https" ? w["stepUp.https"] : w["stepUp.signInPage"],
-        };
+        ended = { kind: "failed", words: w["stepUp.https"] };
         return false;
       }
       if (answer === null) {

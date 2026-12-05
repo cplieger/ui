@@ -190,6 +190,21 @@ describe("mountInvite: the panel", () => {
   });
 });
 
+describe("mountInvite: a plain page whose state reads it as secure", () => {
+  it("sends no password and asks for HTTPS", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer("state", ok(EVERY));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(emptyOf(panel)).toContain("This app needs HTTPS");
+    });
+    expect(panel.querySelector("form")).toBeNull();
+    expect(fake.named("inviteAcceptPassword")).toHaveLength(0);
+  });
+});
+
 describe("mountInvite: the token", () => {
   it("reads the link's token and sends it with the account", async () => {
     const fake = new Fake();

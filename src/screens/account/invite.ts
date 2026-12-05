@@ -341,7 +341,7 @@ export function mountInvite<C extends InviteClient>(
     const request = { token, username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const gate = watched({ policy: () => ingest(stated), alive: () => !until.aborted });
+    const gate = watched({ policy: ingest(stated), alive: () => !until.aborted });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -369,9 +369,11 @@ export function mountInvite<C extends InviteClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (gate.why() !== undefined) {
-      // The state changed since this form was drawn: draw it again.
-      void load();
+    if (gate.why() !== undefined && stated !== undefined) {
+      // The state read this page's requests as secure, but the page is
+      // plain HTTP, where access refuses an invite's acceptance.
+      holdable = [];
+      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
     } else if (answer === null) {
       notices.show("danger", w["generic.server"]);
     } else if (!answer.ok) {
@@ -511,12 +513,9 @@ export function mountInvite<C extends InviteClient>(
           () =>
             attempt(
               "auth.invite_accept_oidc",
-              send(
-                { policy: () => ingest(stated), alive: () => !until.aborted },
-                "invite-oidc",
-                client,
-                { token },
-              ),
+              send({ policy: ingest(stated), alive: () => !until.aborted }, "invite-oidc", client, {
+                token,
+              }),
             ),
           (answer) => answer?.ok === true,
           () => {

@@ -145,7 +145,7 @@ export function continueSignIn<C extends PendingClient>(
   let current: Pending | undefined;
   let hold: Hold | undefined;
   const held = (): boolean => handedOn.aborted || hold?.active() === true;
-  const gate = watched({ policy: x.policy, alive: () => !stop.aborted });
+  const gate = watched({ policy: x.policy(), alive: () => !stop.aborted });
   const ended = (): boolean => stop.aborted;
   const restart = (said?: Said): void => {
     over.abort();

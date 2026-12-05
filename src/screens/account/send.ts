@@ -2,10 +2,9 @@
  * The one way out for a password, a temporary password, a setup or
  * recovery credential, a sign-in step's code, an invite, and a step-up's
  * proof. `send` hands the runner a closure that decides, as the runner
- * calls it, whether the call may still go: the flow is on, and the state
- * the screen holds at that moment lets the credential cross. A runner that
- * holds work therefore sends nothing the state has since forbidden. No
- * other file calls these client methods.
+ * calls it, whether the call may go: the flow is on, and on a plain page
+ * the state the form was drawn from lets the password cross. No other
+ * file calls these client methods.
  * @module
  */
 
@@ -18,7 +17,7 @@ import type {
   SignInOutcome,
   SignedIn,
 } from "./client.js";
-import { passwordNeedsHttps, passwordSendable, ssoOffered, type Policy } from "./screen.js";
+import type { Policy } from "./screen.js";
 
 type Login = (r: {
   readonly username: string;
@@ -125,10 +124,10 @@ export type ClientOf<R extends Route> = Parameters<(typeof ROUTES)[R]>[0];
 export type RequestOf<R extends Route> = Parameters<(typeof ROUTES)[R]>[1];
 export type AnswerOf<R extends Route> = Awaited<ReturnType<(typeof ROUTES)[R]>>;
 
-/** Why a call stayed home: its flow ended, the transport no longer lets
- *  its credential cross, the value reads as a temporary password on a
- *  plain request that forbids one, or the state no longer offers it. */
-export type Why = "ended" | "https" | "temporary" | "changed";
+/** Why a call stayed home: its flow ended, the state the form was drawn
+ *  from keeps its password off a plain page, or the value reads as a
+ *  temporary password where one must not cross in clear. */
+export type Why = "ended" | "https" | "temporary";
 
 /** The rejection of a call `send` kept home. */
 export class Withheld extends Error {
@@ -137,16 +136,14 @@ export class Withheld extends Error {
   }
 }
 
-/** What `send` checks a call against, each read as the runner calls. */
+/** What `send` checks a call against. */
 export interface Gate {
-  readonly policy: () => Policy;
+  /** The state the form was drawn from. */
+  readonly policy: Policy;
   /** False once the flow the call belongs to ended. Default: always on. */
   readonly alive?: () => boolean;
   /** `@cplieger/access`'s `looksLikeTemporaryPassword`. */
   readonly recognise?: (value: string) => boolean;
-  /** True when this page is served over plain HTTP. Default: reads
-   *  `location.protocol`. */
-  readonly plain?: () => boolean;
   /** Told why a call stayed home, before its closure rejects, so the
    *  screen can say so rather than show a failure. */
   readonly withheld?: (why: Exclude<Why, "ended">) => void;
@@ -191,76 +188,77 @@ export function stepUpRoute(
   }
 }
 
-/** A plain request that refuses a temporary password and `value` reads as
- *  one, or there is nothing to tell whether it does. */
-function looksTemporary(gate: Gate, s: Policy, value: string): boolean {
-  if (s.kind !== "valid" || s.state.secure || s.state.temporary_password_https_only !== true) {
-    return false;
-  }
-  return gate.recognise === undefined || gate.recognise(value);
-}
+/** The routes that carry a password, the only ones a plain page holds. */
+const PASSWORDS: ReadonlySet<Route> = new Set<Route>([
+  "sign-in",
+  "temporary-sign-in",
+  "fresh-sign-in",
+  "step-up-password",
+  "set-password",
+  "remove-password",
+  "set-credential",
+  "admin-link",
+  "invite-accept",
+  "setup",
+]);
 
-/** Why `route` may not send `q` on the state `p`, or undefined. */
+/** The routes whose password may be one an admin issued, which the
+ *  recogniser reads. */
+const RECOGNISED: ReadonlySet<Route> = new Set<Route>([
+  "sign-in",
+  "fresh-sign-in",
+  "step-up-password",
+]);
+
+/** Why `route` may not send `q` from this page, or undefined. The page's
+ *  transport cannot change while it lives, so only a plain page holds
+ *  anything, and only a password. */
 function refusal<R extends Route>(
   gate: Gate,
   route: R,
-  p: Policy,
   q: RequestOf<R>,
 ): Exclude<Why, "ended"> | undefined {
-  const s = p.kind === "valid" ? p.state : undefined;
-  const ordinary = (): "https" | undefined =>
-    s !== undefined && passwordSendable(s, "ordinary") ? undefined : "https";
-  const password = (q as { readonly password?: string }).password ?? "";
-  switch (route) {
-    case "sign-in":
-      return ordinary() ?? (looksTemporary(gate, p, password) ? "temporary" : undefined);
-    case "step-up-password":
-      if (p.kind === "omitted") {
-        // No state says nothing of the transport, so the server decides,
-        // except for a value the recogniser reads as temporary on plain HTTP.
-        const plain = gate.plain?.() ?? location.protocol === "http:";
-        return plain && gate.recognise?.(password) === true ? "temporary" : undefined;
-      }
-      return ordinary() ?? (looksTemporary(gate, p, password) ? "temporary" : undefined);
-    case "fresh-sign-in":
-      if (s === undefined || passwordNeedsHttps(s)) {
-        return "https";
-      }
-      if (!s.password_login) {
-        return "changed";
-      }
-      return looksTemporary(gate, p, password) ? "temporary" : undefined;
-    case "temporary-sign-in":
-    case "admin-link":
-      return s !== undefined && passwordSendable(s, "temporary") ? undefined : "https";
-    case "set-password":
-    case "remove-password":
-    case "set-credential":
-      return ordinary();
-    case "invite-accept":
-      return s?.secure === true ? undefined : "https";
-    case "invite-oidc":
-      return s !== undefined && ssoOffered(s) ? undefined : "changed";
-    case "setup":
-      if (s === undefined) {
-        return "https";
-      }
-      if (!s.setup_required) {
-        return "changed";
-      }
-      return !s.secure &&
-        (s.https_required.includes("setup") || s.https_required.includes("password"))
-        ? "https"
-        : undefined;
-    default:
-      return undefined;
+  if (globalThis.isSecureContext || !PASSWORDS.has(route)) {
+    return undefined;
   }
+  const p = gate.policy;
+  const password = (q as { readonly password?: string }).password ?? "";
+  const recognised = (): boolean => gate.recognise === undefined || gate.recognise(password);
+  if (p.kind !== "valid") {
+    // Only a step-up runs with no state: the server decides, except for a
+    // value the recogniser reads as temporary.
+    return route !== "step-up-password" || p.kind === "invalid"
+      ? "https"
+      : gate.recognise?.(password) === true
+        ? "temporary"
+        : undefined;
+  }
+  const s = p.state;
+  if (
+    route === "invite-accept" ||
+    s.https_required.includes("password") ||
+    (route === "setup" && s.https_required.includes("setup"))
+  ) {
+    return "https";
+  }
+  if (s.temporary_password_https_only !== true) {
+    return undefined;
+  }
+  if (route === "temporary-sign-in" || route === "admin-link") {
+    return "https";
+  }
+  if (route === "fresh-sign-in" && !s.password_login) {
+    // Only a temporary password could sign in here.
+    return "https";
+  }
+  return RECOGNISED.has(route) && recognised() ? "temporary" : undefined;
 }
 
 /**
  * The work to hand the runner for `route`: as the runner calls it, it
- * checks the flow and the state the gate reads then, and sends `q` on
- * `client` only when both allow it; otherwise it rejects with `Withheld`.
+ * checks that the flow is on and, on a plain page, that the gate's state
+ * lets the password cross, and sends `q` on `client` only then; otherwise
+ * it rejects with `Withheld`.
  */
 export function send<R extends Route>(
   gate: Gate,
@@ -272,7 +270,7 @@ export function send<R extends Route>(
     if (gate.alive?.() === false) {
       return Promise.reject(new Withheld("ended"));
     }
-    const why = refusal(gate, route, gate.policy(), q);
+    const why = refusal(gate, route, q);
     if (why !== undefined) {
       gate.withheld?.(why);
       return Promise.reject(new Withheld(why));

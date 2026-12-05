@@ -1105,6 +1105,22 @@ describe("mountSignIn: over plain HTTP", () => {
     expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
   });
 
+  it("sends no password from a plain page whose state reads it as secure, and asks for HTTPS", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer(
+      "state",
+      ok({ ...plain, secure: true, https_required: ["password"] }),
+    );
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(panel.querySelector("form")).toBeNull();
+    expect(fake.named("loginPassword")).toHaveLength(0);
+  });
+
   it("points to HTTPS when the next step needs it", async () => {
     const fake = new Fake()
       .answer("state", ok(plain))

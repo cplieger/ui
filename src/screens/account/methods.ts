@@ -458,7 +458,7 @@ export function drawMethods<C extends SecurityClient>(
   function withheldIn(d: FormDialog): Gate & { readonly held: boolean } {
     let held = false;
     return {
-      policy: ctx.policy,
+      policy: ctx.policy(),
       withheld: () => {
         held = true;
         d.notices.show("warning", w["security.needsHttps"]);
