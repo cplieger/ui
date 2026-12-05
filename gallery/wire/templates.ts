@@ -168,7 +168,10 @@ function wireSetup(panel: HTMLElement): void {
     });
     const label = `Step ${String(i + 1)} of ${String(steps.length)}`;
     title.textContent = `${label}: ${steps[i]?.dataset["setupStep"] ?? ""}`;
-    compact.textContent = label;
+    const named = names.map((name, k) =>
+      k < i ? `${name}, done` : k === i ? `${name}, current step` : name,
+    );
+    compact.replaceChildren(label, hidden(`: ${named.join("; ")}`));
     title.focus();
   };
   panel.addEventListener("click", (event) => {

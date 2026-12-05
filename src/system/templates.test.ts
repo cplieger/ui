@@ -455,7 +455,17 @@ describe("the page templates", () => {
       expect(hidden).toBe({ done: ", done", current: " (current step)", todo: undefined }[state]);
     });
     const counted = `Step ${at + 1} of ${steps.length}`;
-    expect(doc.querySelector(".cp-steps-compact")?.textContent).toBe(counted);
+    // The compact line's hidden words name every step and its state, since
+    // the list leaves the tree under 24rem.
+    const compact = doc.querySelector(".cp-steps-compact");
+    expect(compact?.firstChild?.textContent).toBe(counted);
+    const named = steps.map((li, k) => {
+      const name = li.firstChild?.textContent ?? "";
+      return k < at ? `${name}, done` : k === at ? `${name}, current step` : name;
+    });
+    expect(compact?.querySelector(":scope > .cp-visually-hidden")?.textContent).toBe(
+      `: ${named.join("; ")}`,
+    );
     const h1 = doc.querySelector(".cp-panel h1");
     expect(h1?.textContent?.startsWith(`${counted}: `)).toBe(true);
     expect(doc.querySelector(".cp-panel")?.getAttribute("aria-labelledby")).toBe(h1?.id);
@@ -476,11 +486,13 @@ describe("the page templates", () => {
       const el = doc.querySelector(sel);
       return el !== null && view.getComputedStyle(el).display !== "none";
     };
-    // Narrow, the count stands in on screen and the named steps stay in the tree.
-    const list = doc.querySelector(".cp-steps");
-    expect(shown(".cp-steps")).toBe(true);
-    expect(list !== null && list.getBoundingClientRect().width > 1).toBe(width >= 640);
+    // Narrow, the count and its hidden step names stand in, and a done
+    // step's link takes no focus.
+    expect(shown(".cp-steps")).toBe(width >= 640);
     expect(shown(".cp-steps-compact")).toBe(width < 640);
+    const link = doc.querySelector<HTMLAnchorElement>(".cp-steps a[href]");
+    link?.focus();
+    expect(doc.activeElement === link).toBe(width >= 640);
     const back = doc.querySelector('[data-part="actions"] > a')?.getBoundingClientRect();
     const next = doc.querySelector('[data-part="actions"] > button')?.getBoundingClientRect();
     const panel = doc.querySelector(".cp-panel")?.getBoundingClientRect();

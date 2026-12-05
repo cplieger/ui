@@ -15,13 +15,13 @@
       <!-- region: panel: one step of the setup; each step is its own address, so the page needs no script -->
       <section class="cp-panel" aria-labelledby="step-title">
         <div class="cp-stack">
-          <!-- slot: steps: a done step a link back to its address, the current one aria-current="step"; each says its state in hidden words -->
+          <!-- slot: steps: a done step a link back to its address, the current one aria-current="step"; each says its state in hidden words; the compact line, shown under 24rem, names every step and its state in hidden words -->
           <ol class="cp-steps" role="list" aria-label="Setup steps">
             <li data-state="done"><a href="#">Account</a><span class="cp-visually-hidden">, done</span></li>
             <li data-state="current" aria-current="step">Sonarr<span class="cp-visually-hidden"> (current step)</span></li>
             <li data-state="todo">Check</li>
           </ol>
-          <p class="cp-steps-compact">Step 2 of 3</p>
+          <p class="cp-steps-compact">Step 2 of 3<span class="cp-visually-hidden">: Account, done; Sonarr, current step; Check</span></p>
           <!-- slot: heading: the step's number and its task -->
           <h1 id="step-title" tabindex="-1">Step 2 of 3: Connect Sonarr</h1>
           <!-- slot: notices: a .cp-notice for the step as a whole -->

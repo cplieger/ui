@@ -115,7 +115,7 @@ This page lists the classes in `@cplieger/ui/css/system`. [Design language](desi
 | `.cp-toaster`, `.cp-toast` | the toast stack and a toast, as [toast](feedback/toast.md) describes |
 | `.cp-tooltip` | a control's tip, as [tooltip](overlays/tooltip.md) describes |
 | `.cp-info` | an info glyph: a `<button type="button">` inside the text it explains, named by its visually hidden words, centred on its cap band, bare in the secondary ink, its tip in `data-cp-tip`, as [tooltip](overlays/tooltip.md) describes |
-| `.cp-steps`, `.cp-steps-compact` | a multi-step flow's progress: an `<ol>` of steps, each with `data-state` of `"done"`, `"current"` or `"todo"` and a visually hidden word for it, a done step holding an `<a href>` back to it, and "Step 2 of 3" in a box under 24rem |
+| `.cp-steps`, `.cp-steps-compact` | a multi-step flow's progress: an `<ol>` of steps, each with `data-state` of `"done"`, `"current"` or `"todo"` and a visually hidden word for it, a done step holding an `<a href>` back to it, and "Step 2 of 3" in a box under 24rem, its visually hidden words naming every step and its state |
 | `.cp-visually-hidden` | text a screen reader reads and the eye does not see |
 | `.cp-mono`, `.cp-truncate`, `.cp-cell-stack` | machine text, one line cut with an ellipsis, and a title over a muted line. `data-cut="start"` cuts a `.cp-truncate` at its start, so a path's leaf stays in view |
 

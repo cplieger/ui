@@ -382,7 +382,7 @@ No loop over 5 seconds runs beside other content. A spinner turns six times in 4
 
 ### 2.2.3 No timing
 
-Level AAA. Adopted, with a product exception. Met by ui and the app. [Understanding 2.2.3](https://www.w3.org/WAI/WCAG22/Understanding/no-timing.html)
+Level AAA. Adopted, with a product exception. Met by ui and the app, apart from the product exception below. [Understanding 2.2.3](https://www.w3.org/WAI/WCAG22/Understanding/no-timing.html)
 
 No ui element sets a time limit on an activity. The account flows' recovery page (15 minutes) and passkey ceremony expiry are the server's security limits. A recovery link that never expires is a standing credential that harms every account holder, so those two steps keep their limits as a product exception. 2.2.3 excepts only non-interactive synchronized media and real-time events, so the two steps do not meet it. Each says how to start again with nothing typed lost.
 
@@ -1440,9 +1440,9 @@ Stricter than 2.4.2, which titles pages: each view of a single-page app has its 
 
 A core requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#all-steps-listed)
 
-A multi-step process lists all its steps at each step in the step track (`.cp-steps`, an ordered list), unless the steps depend on the person's choices. In a box under 24rem the count, "Step 2 of 3", shows in its place and the named steps stay in the tree, so a screen reader still reads every step.
+A multi-step process lists all its steps at each step in the step track (`.cp-steps`, an ordered list), unless the steps depend on the person's choices. In a box under 24rem the list leaves the page and the compact line (`.cp-steps-compact`) shows the count, "Step 2 of 3", with visually hidden words that name every step and its state, so a screen reader still reads every step and no done step's link stays a Tab stop that shows nothing.
 
-- Unit: src/system/templates.test.ts, "gate-steps.html shows the steps or their count", at 1280 and 390.
+- Unit: src/system/templates.test.ts, "gate-steps.html shows the steps or their count", at 1280 and 390, and "gate-steps.html marks each step's state in words and holds one step"; src/system/system-css.test.ts, "under 24rem takes the steps out of the Tab order and leaves the compact line".
 - Manual: the card and step cards (Step track), the sign-in, set-up and settings screens (set-up).
 
 ### 2.7.2.4 Current step indicated

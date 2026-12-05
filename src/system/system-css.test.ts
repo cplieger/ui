@@ -5274,6 +5274,22 @@ describe("css/system.css feedback and steps", () => {
     delete root.dataset["pointer"];
   });
 
+  it("under 24rem takes the steps out of the Tab order and leaves the compact line", async () => {
+    theme("light");
+    const el = build(
+      '<div style="container-type: inline-size; inline-size: 20rem"><button type="button">Before</button><ol class="cp-steps"><li data-state="done"><a href="#a">Account</a><span class="cp-visually-hidden">, done</span></li><li data-state="current" aria-current="step">Sonarr</li></ol><p class="cp-steps-compact">Step 2 of 2<span class="cp-visually-hidden">: Account, done; Sonarr, current step</span></p><button type="button">After</button></div>',
+    );
+    const [before, after] = [...el.querySelectorAll("button")];
+    before?.focus();
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(after);
+    expect(getComputedStyle(el.querySelector(".cp-steps") as Element).display).toBe("none");
+    expect(getComputedStyle(el.querySelector(".cp-steps-compact") as Element).display).toBe(
+      "block",
+    );
+    el.remove();
+  });
+
   it("widens a steps gate, makes its panel the steps' container, and puts the primary at the row's end", () => {
     theme("light");
     const el = build(
