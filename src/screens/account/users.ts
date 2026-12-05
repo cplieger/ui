@@ -1156,7 +1156,9 @@ export function mountUsers<C extends UsersClient>(
    *  since a person signs in only once given one. */
   function addUser(opener: HTMLElement): void {
     notices.clear();
-    const issue = client.adminTemporaryPassword?.bind(client);
+    const issue = has("temporary-password")
+      ? client.adminTemporaryPassword?.bind(client)
+      : undefined;
     const d = formDialog({
       title: w["users.addTitle"],
       ...(issue === undefined ? {} : { sentence: w["users.addSentence"] }),

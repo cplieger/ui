@@ -717,6 +717,21 @@ describe("mountUsers", () => {
     });
   });
 
+  it("adds a user with no lifetime and no temporary password without the temporary-password part", async () => {
+    const fake = people(ME);
+    const { region, ran } = mount(fake, { parts: ["password", "invites", "admin-keys"] });
+    await userEvent.click(await vi.waitFor(() => button(region, "Add user…")));
+    const d = await dialogOf("Add a user");
+    expect(d.querySelector("select[name='ttl_hours']")).toBeNull();
+    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
+    await userEvent.click(button(d, "Add user"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("noor is added.");
+    });
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(0);
+    expect(ran).toEqual(["auth.admin_user_create"]);
+  });
+
   it("makes an invite link and shows it once, its token in the fragment", async () => {
     const fake = people(ME);
     const { region, ran } = mount(fake, { invitePath: "/join" });
