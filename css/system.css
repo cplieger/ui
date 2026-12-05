@@ -3528,7 +3528,8 @@ a.cp-wordmark {
 
 /* A fixed-colour logo comes as a light and a dark image. The one shown
  * follows the nearest data-theme pin, else the system: scope proximity
- * lets the innermost pin win at any depth. */
+ * lets the innermost pin win at any depth. A forced palette is the
+ * system's, whatever the page pins, so there the system decides. */
 .cp-mark > [data-cp-scheme="dark"] {
   display: none;
 }
@@ -3543,23 +3544,25 @@ a.cp-wordmark {
   }
 }
 
-@scope (.cp[data-theme="light"]) {
-  .cp-mark > [data-cp-scheme="light"] {
-    display: block;
+@media (forced-colors: none) {
+  @scope (.cp[data-theme="light"]) {
+    .cp-mark > [data-cp-scheme="light"] {
+      display: block;
+    }
+
+    .cp-mark > [data-cp-scheme="dark"] {
+      display: none;
+    }
   }
 
-  .cp-mark > [data-cp-scheme="dark"] {
-    display: none;
-  }
-}
+  @scope (.cp[data-theme="dark"]) {
+    .cp-mark > [data-cp-scheme="dark"] {
+      display: block;
+    }
 
-@scope (.cp[data-theme="dark"]) {
-  .cp-mark > [data-cp-scheme="dark"] {
-    display: block;
-  }
-
-  .cp-mark > [data-cp-scheme="light"] {
-    display: none;
+    .cp-mark > [data-cp-scheme="light"] {
+      display: none;
+    }
   }
 }
 
@@ -11191,6 +11194,15 @@ button.cp-figure[aria-expanded="true"]::after {
   border-radius: 50%;
 }
 
+/* A harmony fill can sit under 3:1 on the page, a grey one at 1.6:1, so
+ * each shape keeps a control's edge (WCAG 1.4.11). */
+.cp-loader > span::before,
+.cp-loader > span::after,
+.cp-loader:not([data-variant])::before,
+.cp-loader:not([data-variant])::after {
+  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
+}
+
 /* A turn shows harmony 2 as a square, 3 as a circle, 1 as a square and 4
  * as a circle, a quarter turn each, one spring per quarter. Circle 4 takes
  * over from circle 3 at the half, while square 1 covers both. Two turns end
@@ -11320,6 +11332,7 @@ button.cp-figure[aria-expanded="true"]::after {
 
 .cp-loader:is([data-variant], [data-cp-random]) > span {
   border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
   background: color-mix(in oklch shorter hue, var(--cp-loader-from), var(--cp-loader-to));
 }
 

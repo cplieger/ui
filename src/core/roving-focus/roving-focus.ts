@@ -68,7 +68,7 @@ export function enhanceRovingFocus(
   const wrap = options.wrap ?? true;
   const items = (): HTMLElement[] =>
     [...group.querySelectorAll<HTMLElement>(selector)].filter(
-      (i) => !i.hidden && !(i as HTMLButtonElement).disabled,
+      (i) => i.closest("[hidden], [inert]") === null && !i.matches(":disabled"),
     );
   const listen = until(signal);
 
@@ -76,7 +76,7 @@ export function enhanceRovingFocus(
   const settle = (current?: HTMLElement): void => {
     const list = items();
     const keep = current ?? list.find((i) => i.tabIndex === 0) ?? list[0];
-    for (const i of list) {
+    for (const i of group.querySelectorAll<HTMLElement>(selector)) {
       i.tabIndex = i === keep ? 0 : -1;
     }
   };
@@ -99,7 +99,7 @@ export function enhanceRovingFocus(
 
   // An item added later, such as a list's next page or a live row, would be
   // a Tab stop of its own, and one put back after it left with the stop
-  // would be a second; one that leaves with the stop hands it on.
+  // would be a second; one that leaves, or is hidden, with the stop hands it on.
   const added = new MutationObserver((records) => {
     for (const record of records) {
       for (const node of record.addedNodes) {
@@ -118,7 +118,11 @@ export function enhanceRovingFocus(
       settle(stops.find((i) => i === document.activeElement) ?? stops[0]);
     }
   });
-  added.observe(group, { childList: true, subtree: true });
+  added.observe(group, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["hidden", "inert", "disabled"],
+  });
 
   const back = new Set(
     orientation === "vertical"

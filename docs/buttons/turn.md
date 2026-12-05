@@ -13,4 +13,4 @@ button.addEventListener("click", () => {
 ```
 
 - `turn(button, { by })` plays one turn of the button's `.cp-icon`. A turn already playing keeps going. `by` is the share of a full turn, 1 by default; a part turn lands on a spring. A settings cog with six teeth takes `{ by: 1 / 6 }` and rests looking as it started.
-- `turnWhile(button, work)` turns the icon, for 4.5 seconds at most, and marks the button `aria-busy="true"` until `work` settles, then resolves or rejects as `work` does. A later call on the same button takes over its busy mark and its turn: an earlier call's settling leaves both to the latest.
+- `turnWhile(button, work)` turns the icon, for 4.5 seconds at most, and marks the button `aria-busy="true"` until `work` settles, then resolves or rejects as `work` does. A later call on a busy button keeps its turn or pulse playing, so one busy stretch still stops moving within 5 seconds, and takes over its busy mark: an earlier call's settling leaves both to the latest.

@@ -7,6 +7,29 @@ import { enhanceLoader } from "@cplieger/ui/loader";
 import { turn } from "@cplieger/ui/turn";
 import { enhanceWordmark } from "@cplieger/ui/wordmark";
 
+// A load slower than 1.5 seconds says what runs in the status line, which
+// stays one node so each change of its words is announced.
+const slow = new Map<Element, number>();
+const say = (card: Element): void => {
+  for (const status of card.querySelectorAll<HTMLElement>("[role='status'][data-slow]")) {
+    clearTimeout(slow.get(status));
+    status.textContent = "";
+    for (const a of status.getAnimations()) {
+      a.cancel();
+      a.play();
+    }
+    slow.set(
+      status,
+      window.setTimeout(() => {
+        status.textContent = status.dataset["slow"] ?? "";
+      }, 1500),
+    );
+  }
+};
+for (const card of document.querySelectorAll(".card:has([role='status'][data-slow])")) {
+  say(card);
+}
+
 // A loader rests within 5 seconds, so Play again, or opening a screen full
 // size, puts back each loader of its card as it was before it moved.
 const replays = new Map<Element, () => void>();
@@ -28,6 +51,7 @@ for (const button of document.querySelectorAll("[data-replay], [data-full]")) {
         }
         return next;
       });
+      say(card);
     };
     replays.set(card, replay);
   }

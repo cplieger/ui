@@ -2988,6 +2988,18 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await expect.poll(moving, { timeout: 10_000, interval: 250 }).toEqual([[0, 0, 0], [0]]);
     await tab.waitForTimeout(1500);
     const rested = await moving();
+    // The gate's one status node stays through replays; its words change.
+    await tab.evaluate(() => {
+      const status = document.querySelector("#progress .cp-gate [role='status']") as Element;
+      const texts: string[] = [];
+      // window.status is the browser's own string, so the node goes by another name.
+      Object.assign(window, { gate: status, texts });
+      new MutationObserver(() => texts.push(status.textContent)).observe(status, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
     await tab.locator("#progress [data-full]").click();
     await expect.poll(async () => (await moving())[1]?.[0]).toBeGreaterThan(0);
     await tab.keyboard.press("Escape");
@@ -2996,9 +3008,71 @@ describe.each(browsers)("the gallery in %s", (name) => {
     }
     await expect.poll(async () => (await moving()).flat().every((n) => n > 0)).toBe(true);
     const replayed = await moving();
+    await tab.waitForTimeout(1700);
+    const status = await tab.evaluate(() => {
+      const w = window as unknown as { gate: Element; texts: string[] };
+      return {
+        same: document.querySelector("#progress .cp-gate [role='status']") === w.gate,
+        texts: w.texts.filter((t, i, all) => t !== all[i - 1]),
+      };
+    });
     await tab.close();
+    expect(status).toEqual({
+      same: true,
+      texts: ["", "Connecting to Sonarr…"],
+    });
     expect(rested).toEqual([[0, 0, 0], [0]]);
     expect(replayed.map((card) => card.length)).toEqual([3, 1]);
+  }, 60_000);
+
+  it("stops the scripted demos on the Reduced motion switch, and plays them reduced after", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/feedback.html`);
+    const scripted = (): Promise<number> =>
+      tab.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(
+              (a) =>
+                !(a instanceof CSSAnimation || a instanceof CSSTransition) &&
+                a.playState === "running",
+            ).length,
+      );
+    await tab.locator("#progress [data-replay]").first().click();
+    await expect.poll(scripted).toBeGreaterThan(0);
+    await tab.locator('.controls [name="motion"]').check();
+    const stopped = await scripted();
+    for (const button of await tab.locator("#progress [data-replay]").all()) {
+      await button.click();
+    }
+    const replayed = await scripted();
+    const pulses = await tab.evaluate(() =>
+      [...document.querySelectorAll("#progress .cp-loader[data-random]")].map(
+        (l) => getComputedStyle(l).animationName,
+      ),
+    );
+    await tab.goto(`${origin}/navigation.html`);
+    await tab.locator('.controls [name="motion"]').check();
+    const wordmark = tab
+      .locator(".card", { hasText: "Skip to the content" })
+      .first()
+      .locator(".cp-wordmark");
+    await wordmark.evaluate((w) => {
+      for (let i = 0; i < 5; i++) {
+        (w as HTMLElement).click();
+      }
+    });
+    const stars = await tab.evaluate(() => document.querySelectorAll(".cp-sparkle").length);
+    const flipped = await scripted();
+    await tab.close();
+    expect({ stopped, replayed, pulses, stars, flipped }).toEqual({
+      stopped: 0,
+      replayed: 0,
+      pulses: ["cp-loader-pulse", "cp-loader-pulse", "cp-loader-pulse"],
+      stars: 0,
+      flipped: 0,
+    });
   }, 60_000);
 
   it.each(pageNames)(

@@ -53,30 +53,34 @@ export function turn(button: Element, options: TurnOptions = {}): void {
   play(target, 1, options.by);
 }
 
-/** The latest `turnWhile` call on each button. */
-const latest = new WeakMap<Element, object>();
+/** Each busy button's latest `turnWhile` call and the one animation its
+ *  busy stretch plays. */
+const busy = new WeakMap<Element, { readonly token: object; readonly anim: Animation | null }>();
 
 /**
  * Turns `button`'s icon while `work` runs, five turns or two pulses at
  * most, and marks the button `aria-busy="true"` until it settles, then
- * finishes the turn in progress. A later call on the same button takes over its busy mark and
- * its turn, so only the latest call's settling clears them. Resolves or
- * rejects as `work` does.
+ * finishes the turn in progress. A later call on a busy button keeps its
+ * turn or pulse playing and takes over its busy mark, so only the latest
+ * call's settling clears them. Resolves or rejects as `work` does.
  */
 export async function turnWhile<T>(button: Element, work: Promise<T>): Promise<T> {
   const token = {};
-  latest.set(button, token);
-  const target = icon(button);
-  for (const a of target?.getAnimations() ?? []) {
-    a.cancel();
+  let anim = busy.get(button)?.anim;
+  if (anim === undefined) {
+    const target = icon(button);
+    for (const a of target?.getAnimations() ?? []) {
+      a.cancel();
+    }
+    anim = target === null ? null : play(target, reducedMotion() ? PULSES : TURNS);
   }
-  const anim = target === null ? null : play(target, reducedMotion() ? PULSES : TURNS);
+  busy.set(button, { token, anim });
   button.setAttribute("aria-busy", "true");
   try {
     return await work;
   } finally {
-    if (latest.get(button) === token) {
-      latest.delete(button);
+    if (busy.get(button)?.token === token) {
+      busy.delete(button);
       button.removeAttribute("aria-busy");
       if (anim !== null) {
         const length = Number(anim.effect?.getTiming().duration ?? 1);

@@ -78,6 +78,18 @@ describe("enhanceWordmark", () => {
     expect(stars()).toBe(0);
   });
 
+  it("cancels only its own flip on a replay, leaving the app's own animation on the mark", () => {
+    const { link, mark } = wordmark();
+    enhanceWordmark(link);
+    const own = mark.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 10_000 });
+    press(link, 5);
+    const [, first] = flips(mark);
+    press(link, 5);
+    expect(own.playState).toBe("running");
+    expect(first?.playState).toBe("idle");
+    expect(flips(mark)).toHaveLength(2);
+  });
+
   it("stops listening when the signal aborts", () => {
     const { link, mark } = wordmark();
     const stop = new AbortController();
@@ -127,6 +139,27 @@ it.each([
     expect(mark.left).toBeCloseTo(box.left, 0);
   },
 );
+
+it.each([
+  [308, "a letter beside a narrow screen's hidden name"],
+  [1280, "a letter beside the name"],
+] as const)("names the link home by its words at %i px, %s", async (width, _what) => {
+  await page.viewport(width, 560);
+  onTestFinished(() => page.viewport(1280, 720));
+  build(header('<span class="cp-mark" aria-hidden="true">R</span>'));
+  await expect
+    .element(page.getByRole("link", { name: "Release tracker", exact: true }))
+    .toBeInTheDocument();
+});
+
+it("names a mark-only link home by its hidden svg's label", async () => {
+  build(
+    `<header class="cp-header"><a class="cp-wordmark" href="#" aria-label="Release tracker"><span class="cp-mark">${SVG}</span></a></header>`,
+  );
+  await expect
+    .element(page.getByRole("link", { name: "Release tracker", exact: true }))
+    .toBeInTheDocument();
+});
 
 it("keeps the letter's fill when the mark holds a letter", () => {
   const mark = q(build(header('<span class="cp-mark" aria-hidden="true">R</span>')), ".cp-mark");
@@ -190,6 +223,40 @@ it("follows the nearest pin when a pinned part sits in a page pinned the other w
     "light",
   );
   expect(shown(deep)).toEqual(["light"]);
+});
+
+it("follows the system's scheme in forced colours, whatever the page pins", () => {
+  // A forced palette is the system's, so in every engine the sheet's blocks
+  // are switched in place: forced colours on, a light system.
+  const sheet = [...document.styleSheets].find((s) => s.href?.endsWith("css/system.css"));
+  const changed: [CSSMediaRule, string][] = [];
+  const flip = (rules: CSSRuleList): void => {
+    for (const rule of rules) {
+      if (rule instanceof CSSMediaRule) {
+        const was = rule.media.mediaText;
+        const now = was
+          .replaceAll(/\(forced-colors:\s*active\)/g, "(min-width: 0px)")
+          .replaceAll(
+            /\(forced-colors:\s*none\)|\(prefers-color-scheme:\s*dark\)/g,
+            "(max-width: -1px)",
+          );
+        if (now !== was) {
+          changed.push([rule, was]);
+          rule.media.mediaText = now;
+        }
+      }
+      if ("cssRules" in rule) {
+        flip(rule.cssRules as CSSRuleList);
+      }
+    }
+  };
+  flip((sheet as CSSStyleSheet).cssRules);
+  onTestFinished(() => {
+    for (const [rule, was] of changed) {
+      rule.media.mediaText = was;
+    }
+  });
+  expect(shown(build(header(PAIR), "dark"))).toEqual(["light"]);
 });
 
 // Media emulation goes through the Chrome DevTools Protocol, which only

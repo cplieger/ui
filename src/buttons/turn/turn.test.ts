@@ -107,19 +107,51 @@ describe("turnWhile", () => {
     expect(button.getAttribute("aria-busy")).toBe("true");
   });
 
-  it("pulses instead of turning under reduced motion, resting within 5 seconds, still busy", () => {
+  it("pulses instead of turning under reduced motion, twice, at rest after, busy until the work settles", async () => {
     vi.stubGlobal(
       "matchMedia",
       (q: string) => ({ matches: q.includes("reduce") }) as MediaQueryList,
     );
     const { button, icon } = refresh();
-    void turnWhile(button, Promise.withResolvers<never>().promise);
+    const work = Promise.withResolvers<number>();
+    const done = turnWhile(button, work.promise);
     const [a] = icon.getAnimations() as [Animation];
     const keys = (a.effect as KeyframeEffect).getKeyframes();
     expect(keys.map((k) => k["opacity"])).toEqual(["1", "0.45", "1"]);
-    expect(Number(a.effect?.getComputedTiming().endTime)).toBeLessThanOrEqual(5000);
+    const timing = a.effect?.getComputedTiming();
+    expect([timing?.iterations, timing?.duration]).toEqual([2, 2000]);
     a.currentTime = 6000;
     expect(icon.getAnimations().filter((x) => x.playState === "running")).toEqual([]);
+    expect(getComputedStyle(icon).opacity).toBe("1");
     expect(button.getAttribute("aria-busy")).toBe("true");
+    work.resolve(1);
+    await expect(done).resolves.toBe(1);
+    expect(button.hasAttribute("aria-busy")).toBe(false);
   });
+
+  it.each([[false], [true]])(
+    "keeps one turn or pulse for one busy stretch when later work replaces the work, reduced motion %s",
+    async (reduce) => {
+      vi.stubGlobal(
+        "matchMedia",
+        (q: string) => ({ matches: reduce && q.includes("reduce") }) as MediaQueryList,
+      );
+      const { button, icon } = refresh();
+      const first = Promise.withResolvers<number>();
+      void turnWhile(button, first.promise);
+      const [a] = icon.getAnimations() as [Animation];
+      a.currentTime = 1000;
+      const second = Promise.withResolvers<number>();
+      const two = turnWhile(button, second.promise);
+      expect(icon.getAnimations()).toEqual([a]);
+      expect(icon.getAnimations()[0]).toBe(a);
+      a.currentTime = 4800;
+      void turnWhile(button, Promise.withResolvers<never>().promise);
+      expect(icon.getAnimations().filter((x) => x.playState === "running")).toEqual([]);
+      first.resolve(1);
+      second.resolve(2);
+      await two;
+      expect(button.getAttribute("aria-busy")).toBe("true");
+    },
+  );
 });

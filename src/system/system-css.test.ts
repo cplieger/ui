@@ -5201,6 +5201,47 @@ describe("css/system.css feedback and steps", () => {
     expect(loader.top + loader.height / 2).toBeCloseTo(box.top + box.height / 2, 0);
   });
 
+  it.each(["light", "dark"] as const)(
+    "edges each of a loader's shapes at 3:1 on every surface, grey harmony included, in %s",
+    (t) => {
+      theme(t);
+      root.style.setProperty("--cp-accent-h", "305");
+      root.style.setProperty("--cp-accent-c", "0");
+      root.style.setProperty("--cp-neutral-c", "0");
+      const el = build(
+        '<span class="cp-loader" aria-hidden="true"><span></span></span><span class="cp-loader" data-variant="trio"><span></span><span></span><span></span></span>',
+      );
+      const [single, trio] = [...el.querySelectorAll<HTMLElement>(".cp-loader")] as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      const shape = single.firstElementChild as HTMLElement;
+      const layers: [Element, string | undefined][] = [
+        [shape, "::before"],
+        [shape, "::after"],
+        [single, "::before"],
+        [single, "::after"],
+        [trio.firstElementChild as Element, undefined],
+        [trio.firstElementChild as Element, "::before"],
+      ];
+      for (const [e, p] of layers) {
+        const edge = /^(.+?) 0px 0px 0px (\S+) inset$/.exec(getComputedStyle(e, p).boxShadow);
+        expect(edge, `${p ?? "span"} edge`).not.toBeNull();
+        for (const surface of ["page", "raised", "sunken", "overlay"]) {
+          const probe = host("");
+          probe.style.color = `var(--cp-surface-${surface})`;
+          expect(
+            contrast(edge?.[1] ?? "", getComputedStyle(probe).color),
+            `${p ?? "span"} on ${surface}`,
+          ).toBeGreaterThanOrEqual(3);
+        }
+      }
+      root.style.removeProperty("--cp-accent-h");
+      root.style.removeProperty("--cp-accent-c");
+      root.style.removeProperty("--cp-neutral-c");
+    },
+  );
+
   it("twirls a loader through the harmony colours", () => {
     theme("light");
     const el = build('<span class="cp-loader" aria-hidden="true"><span></span></span>');

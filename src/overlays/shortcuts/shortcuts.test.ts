@@ -88,6 +88,18 @@ function field(html: string): HTMLElement {
   return holder.firstElementChild as HTMLElement;
 }
 
+const press = (init: KeyboardEventInit, at: Element = document.body): KeyboardEvent => {
+  // A real key press is composed, so it leaves a shadow root.
+  const e = new KeyboardEvent("keydown", {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    ...init,
+  });
+  at.dispatchEvent(e);
+  return e;
+};
+
 const wait = (ms: number): Promise<void> =>
   new Promise((done) => {
     setTimeout(done, ms);
@@ -116,8 +128,49 @@ describe("enhanceShortcuts", () => {
     await userEvent.keyboard("/j{Control>}k{/Control}");
     expect(ran).toEqual(["search", "next", "palette"]);
     await userEvent.keyboard("go");
-    await userEvent.keyboard("{Meta>}k{/Meta}");
-    expect(ran).toEqual(["search", "next", "palette", "overview", "palette"]);
+    expect(ran).toEqual(["search", "next", "palette", "overview"]);
+  });
+
+  it("runs Mod as Ctrl off a Mac, never on Meta or on Ctrl with Meta", async () => {
+    const { ran } = page();
+    await userEvent.keyboard("{Meta>}k{/Meta}{Control>}{Meta>}k{/Meta}{/Control}");
+    expect(ran).toEqual([]);
+    press({ key: "k", ctrlKey: true });
+    expect(ran).toEqual(["palette"]);
+  });
+
+  it("runs Ctrl with a character that carries its own Shift", () => {
+    const ran = mapOf(["Ctrl+?", "Ctrl++"]);
+    press({ key: "?", code: "Slash", ctrlKey: true, shiftKey: true });
+    press({ key: "+", code: "Equal", ctrlKey: true, shiftKey: true });
+    expect(ran).toEqual(["Ctrl+?", "Ctrl++"]);
+  });
+
+  it("takes any one character as a key, past the first plane too, in either case", () => {
+    const ran: string[] = [];
+    const list = listDialog();
+    enhanceShortcuts(
+      [{ keys: "𐐀", label: "Deseret", group: "Anywhere", run: () => ran.push("𐐀") }],
+      {
+        list,
+        signal: life.signal,
+      },
+    );
+    expect(drawn(list)[0]).toBe("Anywhere | Deseret: 𐐀 | This list: ?");
+    press({ key: "𐐨" });
+    press({ key: "𐐀", shiftKey: true });
+    expect(ran).toEqual(["𐐀", "𐐀"]);
+  });
+
+  it("neither starts nor ends a sequence on a held key's repeat", () => {
+    const ran = mapOf(["g g"]);
+    press({ key: "g" });
+    press({ key: "g", repeat: true });
+    press({ key: "g", repeat: true });
+    expect(ran).toEqual([]);
+    press({ key: "g" });
+    press({ key: "g" });
+    expect(ran).toEqual(["g g"]);
   });
 
   it("does nothing on a sequence's first key alone, nor on its second after a second, and takes that key alone", async () => {
@@ -255,9 +308,6 @@ describe("enhanceShortcuts", () => {
       Reflect.deleteProperty(navigator, "userAgentData");
     });
 
-    const press = (init: KeyboardEventInit): void => {
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
-    };
     const apple = (): void => {
       Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
       Object.defineProperty(navigator, "userAgentData", { value: undefined, configurable: true });
@@ -295,6 +345,35 @@ describe("enhanceShortcuts", () => {
       expect(ran).toEqual(["Alt+E", "Alt+5"]);
     });
 
+    it("runs Mod as Command on a Mac, never on Ctrl, and lists it as ⌘", () => {
+      apple();
+      const { ran, list } = page();
+      expect(drawn(list)[0]).toContain("Command palette: [⌘ K]");
+      press({ key: "k", ctrlKey: true });
+      press({ key: "k", ctrlKey: true, metaKey: true });
+      expect(ran).toEqual([]);
+      press({ key: "k", metaKey: true });
+      expect(ran).toEqual(["palette"]);
+    });
+
+    it("leaves a character Option types to a field that takes text, and drops a pending sequence on it", () => {
+      apple();
+      const ran = mapOf(["Alt+å", "g o"]);
+      const area = field("<textarea></textarea>");
+      area.focus();
+      expect(press({ key: "å", code: "KeyA", altKey: true }, area).defaultPrevented).toBe(false);
+      expect(ran).toEqual([]);
+      area.blur();
+      press({ key: "g" });
+      area.focus();
+      press({ key: "å", code: "KeyA", altKey: true }, area);
+      area.blur();
+      press({ key: "o" });
+      expect(ran).toEqual([]);
+      press({ key: "å", code: "KeyA", altKey: true });
+      expect(ran).toEqual(["Alt+å"]);
+    });
+
     it("matches by the typed character only, off a Mac", () => {
       const ran = mapOf(["Alt+K"]);
       press({ key: "˚", code: "KeyK", altKey: true });
@@ -312,13 +391,38 @@ describe("enhanceShortcuts", () => {
       group: "Anywhere",
       run: () => ran.push(keys),
     });
-    enhanceShortcuts([entry("PageDown"), entry("F24"), entry("Shift+Tab")], {
+    enhanceShortcuts([entry("PageDown"), entry("F24"), entry("Ctrl+Tab")], {
       list: listDialog(),
       signal: life.signal,
     });
-    await userEvent.keyboard("{PageDown}{Shift>}{Tab}{/Shift}");
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F24", bubbles: true }));
-    expect(ran).toEqual(["PageDown", "Shift+Tab", "F24"]);
+    await userEvent.keyboard("{PageDown}");
+    press({ key: "F24" });
+    press({ key: "Tab", ctrlKey: true });
+    expect(ran).toEqual(["PageDown", "F24", "Ctrl+Tab"]);
+  });
+
+  it("leaves Enter to a focused link or button, and an arrow to a range, and runs them elsewhere", async () => {
+    const ran = mapOf(["Enter", "ArrowRight"]);
+    const clicked: string[] = [];
+    const b = field('<button type="button">Own</button>');
+    const a = field('<a href="#own">Own</a>');
+    for (const el of [a, b]) {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        clicked.push(el.tagName);
+      });
+    }
+    const range = field('<input type="range" min="0" max="10" value="5" aria-label="Volume">');
+    b.focus();
+    await userEvent.keyboard("{Enter}");
+    a.focus();
+    await userEvent.keyboard("{Enter}");
+    range.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect([ran, clicked, (range as HTMLInputElement).value]).toEqual([[], ["BUTTON", "A"], "6"]);
+    range.blur();
+    await userEvent.keyboard("{Enter}{ArrowRight}");
+    expect(ran).toEqual(["Enter", "ArrowRight"]);
   });
 
   it("names Space as Space, and leaves Space to a focused control it presses", async () => {
@@ -408,12 +512,70 @@ describe("enhanceShortcuts", () => {
     expect(pop.matches(":popover-open")).toBe(false);
   });
 
+  it("answers nothing while focus is in a modal dialog or an open popover inside a shadow root", () => {
+    const { ran } = page();
+    const host = field("<div></div>");
+    const root = host.attachShadow({ mode: "open" });
+    // Static test markup, never caller text.
+    root.setHTMLUnsafe(
+      '<dialog><button type="button">In</button></dialog><div popover><button type="button">Pop</button></div>',
+    );
+    const dialog = root.querySelector("dialog") as HTMLDialogElement;
+    dialog.showModal();
+    const inDialog = dialog.querySelector("button") as HTMLButtonElement;
+    inDialog.focus();
+    press({ key: "j" }, inDialog);
+    press({ key: "k", ctrlKey: true }, inDialog);
+    dialog.close();
+    const pop = root.querySelector("[popover]") as HTMLElement;
+    pop.showPopover();
+    const inPop = pop.querySelector("button") as HTMLButtonElement;
+    inPop.focus();
+    press({ key: "j" }, inPop);
+    press({ key: "k", ctrlKey: true }, inPop);
+    expect(ran).toEqual([]);
+  });
+
+  it("answers nothing while focus is in a popover held by a shadow host inside it", () => {
+    const { ran } = page();
+    const pop = field("<div popover><div></div></div>");
+    const host = pop.firstElementChild as HTMLElement;
+    // Static test markup, never caller text.
+    host.attachShadow({ mode: "open" }).setHTMLUnsafe('<button type="button">In</button>');
+    pop.showPopover();
+    const b = host.shadowRoot?.querySelector("button") as HTMLButtonElement;
+    b.focus();
+    press({ key: "j" }, b);
+    expect(ran).toEqual([]);
+  });
+
   it("answers nothing during an input method's composition", () => {
     const { ran } = page();
     document.body.dispatchEvent(
       new KeyboardEvent("keydown", { key: "j", isComposing: true, bubbles: true }),
     );
     expect(ran).toEqual([]);
+  });
+
+  it("answers nothing on an input method's own key, and drops a pending sequence on it", () => {
+    const { ran } = page();
+    press({ key: "g" });
+    // WebKit's commit after compositionend: isComposing false, keyCode 229.
+    expect(press({ key: "o", keyCode: 229 }).defaultPrevented).toBe(false);
+    press({ key: "o" });
+    expect(ran).toEqual([]);
+  });
+
+  it("leaves a character AltGr types to a field that takes text", () => {
+    const ran = mapOf(["Ctrl+Alt+@"]);
+    const input = field('<input type="text" aria-label="Mail">');
+    input.focus();
+    const init = { key: "@", code: "KeyQ", ctrlKey: true, altKey: true, modifierAltGraph: true };
+    expect(press(init, input).defaultPrevented).toBe(false);
+    expect(ran).toEqual([]);
+    input.blur();
+    press(init);
+    expect(ran).toEqual(["Ctrl+Alt+@"]);
   });
 
   it("leaves a key a focused element already took", async () => {
@@ -517,6 +679,42 @@ describe("enhanceShortcuts", () => {
     expect(document.activeElement).toBe(links[1]);
   });
 
+  it("leaves the list and the keys to a map already there when its signal is already aborted", () => {
+    const { ran, list } = page();
+    const before = drawn(list);
+    const gone = AbortSignal.abort();
+    const late = enhanceShortcuts(
+      [{ keys: "z", label: "Zoom", group: "Other", run: () => ran.push("zoom") }],
+      { list, signal: gone },
+    );
+    late.setEnabled(false);
+    late.open();
+    press({ key: "z" });
+    press({ key: "j" });
+    expect([drawn(list), list.open, ran]).toEqual([before, false, ["next"]]);
+  });
+
+  it("leaves the list to the map that replaced it once its signal aborts", () => {
+    const list = listDialog();
+    const old = new AbortController();
+    const first = enhanceShortcuts(
+      [{ keys: "a", label: "Old", group: "Old", run: () => undefined }],
+      { list, signal: old.signal },
+    );
+    old.abort();
+    const ran: string[] = [];
+    enhanceShortcuts([{ keys: "b", label: "New", group: "New", run: () => ran.push("b") }], {
+      list,
+      signal: life.signal,
+    });
+    const now = drawn(list);
+    first.setEnabled(false);
+    first.open();
+    press({ key: "b" });
+    expect([drawn(list), list.open, ran]).toEqual([now, false, ["b"]]);
+    expect(now[0]).toBe("New | New: B | This list: ?");
+  });
+
   it("stops listening once its signal aborts", async () => {
     const { ran } = page();
     life.abort();
@@ -543,6 +741,9 @@ describe("enhanceShortcuts", () => {
     [[{ keys: "Arrowup" }], "not a key's name"],
     [[{ keys: "SPACE" }], "not a key's name"],
     [[{ keys: "F25" }], "not a key's name"],
+    [[{ keys: "Tab" }], "moves focus"],
+    [[{ keys: "Shift+Tab" }], "moves focus"],
+    [[{ keys: "g Tab" }], "moves focus"],
     [[{ keys: "Shift+/" }], "Shift on a typed character"],
     [[{ keys: "Shift+?" }], "Shift on a typed character"],
     [[{ keys: "Shift+1" }], "Shift on a typed character"],

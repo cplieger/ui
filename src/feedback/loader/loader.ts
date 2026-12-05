@@ -104,13 +104,14 @@ const moves = (size: number, [lo, hi]: readonly [number, number]): Move[] => [
 /**
  * Plays random moves on each shape of `loader`, a `.cp-loader` or a
  * `.cp-loader[data-variant="trio"]`, marking it `data-cp-random`. A shape
- * rests between moves and makes none while the loader is hidden or pulsing
- * for reduced motion. The moves end at rest within 5 seconds of the loader
- * starting to move, its stylesheet's turns counted. A loader off the page
- * when a move is due stops and gets the stylesheet's twirl back.
+ * rests between moves and waits, with no timer, while the loader is hidden.
+ * Under reduced motion it leaves the loader to the stylesheet's pulse. The
+ * moves end at rest within 5 seconds of the loader starting to move, its
+ * stylesheet's turns counted, and then let go of the signal. A loader off
+ * the page when a move is due stops and gets the stylesheet's twirl back.
  */
 export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}): void {
-  if (options.signal?.aborted === true || loader.hasAttribute(RANDOM)) {
+  if (options.signal?.aborted === true || loader.hasAttribute(RANDOM) || reducedMotion()) {
     return;
   }
   const trio = loader.dataset["variant"] === "trio";
@@ -127,7 +128,7 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
   // 5 seconds are spent and it rests in the colour they left it in.
   const sheet = loader.getAnimations({ subtree: true });
   const begun = sheet.flatMap((a) => (typeof a.startTime === "number" ? [a.startTime] : []));
-  const spent = sheet.length === 0 && loader.offsetHeight > 0 && !reducedMotion();
+  const spent = sheet.length === 0 && loader.offsetHeight > 0;
   let since = begun.length > 0 ? Math.min(...begun) : spent ? performance.now() - LIMIT : undefined;
   const later = (fn: () => void, ms: number): void => {
     const id = window.setTimeout(() => {
@@ -141,7 +142,36 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
     shape.style.setProperty("--cp-loader-to", to);
   };
 
-  const stop = (): void => {
+  let stopped = false;
+  let live = shapes.length;
+  // A hidden loader's shapes wait for one notice that it shows.
+  const waiting = new Set<() => void>();
+  const shown = new ResizeObserver(() => {
+    if (loader.offsetHeight > 0) {
+      shown.disconnect();
+      const due = [...waiting];
+      waiting.clear();
+      for (const step of due) {
+        step();
+      }
+    }
+  });
+  const release = (): void => {
+    shown.disconnect();
+    options.signal?.removeEventListener("abort", stop);
+  };
+  /** One shape's moves are over; the last lets go of everything. */
+  const expire = (): void => {
+    live -= 1;
+    if (live === 0) {
+      release();
+    }
+  };
+
+  function stop(): void {
+    stopped = true;
+    release();
+    waiting.clear();
     for (const id of timers) {
       clearTimeout(id);
     }
@@ -155,8 +185,15 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
       shape.style.removeProperty("--cp-loader-to");
     }
     loader.removeAttribute(RANDOM);
-    options.signal?.removeEventListener("abort", stop);
-  };
+    // The stylesheet's turns go on from the same point, so motion still
+    // stops within 5 seconds of starting.
+    if (since !== undefined) {
+      const at = performance.now() - since;
+      for (const a of loader.getAnimations({ subtree: true })) {
+        a.currentTime = at;
+      }
+    }
+  }
 
   loader.setAttribute(RANDOM, "");
   shapes.forEach((shape, n) => {
@@ -170,11 +207,14 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
       const left = since === undefined ? LIMIT : since + LIMIT - performance.now();
       const size = shape.offsetHeight;
       const fits = moves(size, reach).filter((m) => m.ms * PACE * SPREAD[1] <= left);
-      if (fits.length === 0) {
+      // Reduced motion asked for since: the stylesheet pulses the loader.
+      if (fits.length === 0 || reducedMotion()) {
+        expire();
         return;
       }
-      if (size === 0 || getComputedStyle(loader).animationName !== "none") {
-        later(step, 600);
+      if (size === 0) {
+        waiting.add(step);
+        shown.observe(loader);
         return;
       }
       since ??= performance.now();
@@ -212,6 +252,9 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
       }
       void Promise.all(plays.map((a) => a.finished)).then(
         () => {
+          if (stopped) {
+            return;
+          }
           colour = next;
           paint(shape, colour, colour);
           for (const a of plays) {

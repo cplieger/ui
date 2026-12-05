@@ -14,7 +14,7 @@ export interface Shortcut {
    *  (`"g o"`); or a key held with `Ctrl`, `Alt`, `Shift`, `Meta` or `Mod`
    *  (Ctrl, or ⌘ on a Mac) joined by `+` (`"Mod+K"`). Shift joins only a
    *  letter or a named key; a letter answers in either case unless the map
-   *  also names it with Shift. */
+   *  also names it with Shift. Tab and Shift+Tab move focus and throw. */
   readonly keys: string;
   /** What the key does, as the list says it. */
   readonly label: string;
@@ -94,13 +94,23 @@ const NAMED = new Set([
   "Space",
   ...Array.from({ length: 24 }, (_, i) => `F${String(i + 1)}`),
 ]);
-/** Where a letter types or moves among options (a field, an open menu, a
- *  listbox), or a media player's own controls take Space and the arrows. */
-const TYPES =
-  'textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"], [role="menu"], [role="menubar"], [role="listbox"], video[controls], audio[controls]';
-/** Where Space presses the focused control. */
-const PRESSES =
-  'button, summary, input, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]';
+/** Where a letter types, beside an `input` that takes text. */
+const TEXT = 'textarea, [role="textbox"], [role="searchbox"], [role="combobox"]';
+/** Where a letter moves among options (an open menu, a listbox), or a media
+ *  player's own controls take Space and the arrows. */
+const PICKS =
+  'select, [role="menu"], [role="menubar"], [role="listbox"], video[controls], audio[controls]';
+/** The focused controls that act on a key themselves, after `keydown`. */
+const NATIVE = new Map<string, string>([
+  [
+    " ",
+    'button, summary, input, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]',
+  ],
+  ["Enter", "a[href], area[href], button, summary, input"],
+  ...["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].map(
+    (k) => [k, 'input[type="range"], input[type="radio"]'] as const,
+  ),
+]);
 /** Inputs a letter does not type in. */
 const KEYLESS = new Set([
   "checkbox",
@@ -122,20 +132,28 @@ const NAMES: Readonly<Record<string, string>> = {
   " ": "Space",
 };
 
+/** One code point, which is one character a key can type. */
+const char = (k: string): boolean =>
+  k !== "" && String.fromCodePoint(k.codePointAt(0) ?? 0).length === k.length;
+const caseless = (k: string): boolean => k.toLowerCase() === k.toUpperCase();
+
 function parse(keys: string): readonly [Step] | readonly [Step, Step] {
   const parts = keys.split(" ").filter((p) => p !== "");
   const steps = parts.map((p): Step => {
     const m = STEP.exec(p);
     const key = m?.[2] ?? "";
     const mods = m?.[1] ?? "";
-    if (key.length > 1 && key.includes("+")) {
+    if (!char(key) && key.includes("+")) {
       throw new TypeError(`enhanceShortcuts: "${keys}" names an unknown modifier`);
     }
-    if (key.length > 1 && !NAMED.has(key)) {
+    if (!char(key) && !NAMED.has(key)) {
       throw new TypeError(`enhanceShortcuts: "${key}" in "${keys}" is not a key's name`);
     }
+    if (key === "Tab" && !/Ctrl|Alt|Meta|Mod/.test(mods)) {
+      throw new TypeError(`enhanceShortcuts: "${keys}" binds Tab, which moves focus`);
+    }
     // "Shift+/" never runs: the press's key is "?", which carries the Shift.
-    if (mods.includes("Shift+") && key.length === 1 && key.toLowerCase() === key.toUpperCase()) {
+    if (mods.includes("Shift+") && char(key) && caseless(key)) {
       throw new TypeError(
         `enhanceShortcuts: "${keys}" names Shift on a typed character, which carries its own`,
       );
@@ -166,7 +184,7 @@ function parse(keys: string): readonly [Step] | readonly [Step, Step] {
 
 /** The same keys, written one way, to find two entries that collide. */
 const canon = (s: Step): string =>
-  `${s.ctrl ? "C" : ""}${s.alt ? "A" : ""}${s.shift ? "S" : ""}${s.meta ? "M" : ""}${s.mod ? "D" : ""}+${s.key.length === 1 ? s.key.toLowerCase() : s.key}`;
+  `${s.ctrl ? "C" : ""}${s.alt ? "A" : ""}${s.shift ? "S" : ""}${s.meta ? "M" : ""}${s.mod ? "D" : ""}+${char(s.key) ? s.key.toLowerCase() : s.key}`;
 
 /** Each press a step answers, written as `canon` writes it: `Mod` is Ctrl
  *  or Meta, so it collides with either. */
@@ -175,8 +193,8 @@ const presses = (s: Step): string[] =>
     ? [canon({ ...s, mod: false, ctrl: true }), canon({ ...s, mod: false, meta: true })]
     : [canon(s)];
 
-function keyHits(s: Step, e: KeyboardEvent): boolean {
-  if (s.key.length === 1 ? e.key.toLowerCase() === s.key.toLowerCase() : e.key === s.key) {
+function keyHits(s: Step, e: KeyboardEvent, apple: boolean): boolean {
+  if (char(s.key) ? e.key.toLowerCase() === s.key.toLowerCase() : e.key === s.key) {
     return true;
   }
   // On a Mac, Option types another character (Option+K is "˚", Option+E a
@@ -187,21 +205,29 @@ function keyHits(s: Step, e: KeyboardEvent): boolean {
     s.alt &&
     e.altKey &&
     /^[a-z0-9]$/i.test(s.key) &&
-    onApple() &&
+    apple &&
     !typing(e) &&
     e.code === (/\d/.test(s.key) ? `Digit${s.key}` : `Key${s.key.toUpperCase()}`)
   );
 }
 
-function hits(s: Step, e: KeyboardEvent): boolean {
-  if (!keyHits(s, e)) {
+/** The press holds exactly the step's modifiers, `Mod` as ⌘ on a Mac and
+ *  as Ctrl elsewhere. */
+function hits(s: Step, e: KeyboardEvent, apple: boolean): boolean {
+  if (!keyHits(s, e, apple)) {
     return false;
   }
-  const one = s.key.length === 1;
-  const command = s.mod ? e.ctrlKey || e.metaKey : e.ctrlKey === s.ctrl && e.metaKey === s.meta;
-  // A typed character carries its Shift already, as "?" does.
-  const typed = one && !(s.ctrl || s.alt || s.meta || s.mod || s.shift);
-  return command && e.altKey === s.alt && (typed || e.shiftKey === s.shift);
+  const ctrl = s.ctrl || (s.mod && !apple);
+  const meta = s.meta || (s.mod && apple);
+  // A typed mark or digit carries its Shift already, as "?" does; so does a
+  // plain letter, which answers in either case.
+  const carries = char(s.key) && (caseless(s.key) || !(ctrl || s.alt || meta || s.shift));
+  return (
+    e.ctrlKey === ctrl &&
+    e.metaKey === meta &&
+    e.altKey === s.alt &&
+    (carries || e.shiftKey === s.shift)
+  );
 }
 
 /** Of the entries one press hits, the one whose step names Shift as the
@@ -214,29 +240,50 @@ function exact(
   return hit.find((e) => step(e)?.shift === event.shiftKey) ?? hit[0];
 }
 
-/** Focus is where a letter types or picks, or the key is part of an input
- *  method's composition. */
+/** `t` takes typed text. */
+function editing(t: EventTarget | undefined): boolean {
+  if (t instanceof HTMLInputElement) {
+    return !KEYLESS.has(t.type);
+  }
+  return (
+    t instanceof Element &&
+    ((t instanceof HTMLElement && t.isContentEditable) || t.closest(TEXT) !== null)
+  );
+}
+
+/** Focus is where a letter types or picks, or on a control that acts on
+ *  the key itself. */
 function typing(e: KeyboardEvent): boolean {
   const t = e.composedPath()[0];
   if (!(t instanceof Element)) {
     return false;
   }
-  if (e.key === " " && t.closest(PRESSES) !== null) {
+  const native = NATIVE.get(e.key);
+  return (
+    (native !== undefined && t.closest(native) !== null) || editing(t) || t.closest(PICKS) !== null
+  );
+}
+
+/** The press types a character rather than naming a key: an input method's
+ *  (WebKit commits after compositionend with isComposing false and keyCode
+ *  229, https://bugs.webkit.org/show_bug.cgi?id=165004), or Option or AltGr
+ *  typing into a field. */
+function typesText(e: KeyboardEvent, apple: boolean): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- WebKit's only IME mark.
+  if (e.isComposing || e.keyCode === 229) {
     return true;
   }
-  if (t instanceof HTMLInputElement) {
-    return !KEYLESS.has(t.type);
-  }
-  return (t instanceof HTMLElement && t.isContentEditable) || t.closest(TYPES) !== null;
+  const option = apple && e.altKey && !e.ctrlKey && !e.metaKey;
+  return char(e.key) && (option || e.getModifierState("AltGraph")) && editing(e.composedPath()[0]);
 }
 
 /** An overlay keeps its keys, Escape among them: a modal dialog makes the
- *  page under it inert, and focus in an open popover belongs to it. */
+ *  page under it inert, and focus in an open popover belongs to it. The
+ *  composed path reaches one inside a shadow root, or holding its host. */
 function overlaid(e: KeyboardEvent): boolean {
-  const t = e.composedPath()[0];
   return (
     document.querySelector("dialog:modal") !== null ||
-    (t instanceof Element && t.closest(":popover-open") !== null)
+    e.composedPath().some((n) => n instanceof Element && n.matches("dialog:modal, :popover-open"))
   );
 }
 
@@ -247,7 +294,7 @@ function caps(s: Step, apple: boolean): HTMLElement {
     ...(s.alt ? [apple ? "⌥" : "Alt"] : []),
     ...(s.shift ? ["Shift"] : []),
     ...(s.meta ? [apple ? "⌘" : "Meta"] : []),
-    NAMES[s.key] ?? (s.key.length === 1 ? s.key.toUpperCase() : s.key),
+    NAMES[s.key] ?? (char(s.key) ? s.key.toUpperCase() : s.key),
   ];
   const outer = document.createElement("kbd");
   if (names.length === 1) {
@@ -315,10 +362,14 @@ export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOpt
       throw new TypeError(`enhanceShortcuts: "${e.keys}" also starts a sequence`);
     }
   }
+  // An aborted map never draws, so the list stays the live map's.
+  if (signal?.aborted === true) {
+    return { setEnabled: () => undefined, open: () => undefined };
+  }
   let enabled = options.enabled ?? true;
+  const apple = onApple();
 
   const draw = (): void => {
-    const apple = onApple();
     const groups = new Map<string, HTMLDListElement>();
     for (const e of entries) {
       if (e.single && !enabled) {
@@ -356,54 +407,61 @@ export function enhanceShortcuts(map: readonly Shortcut[], options: ShortcutsOpt
   let pending: { readonly from: readonly Entry[]; readonly at: number } | null = null;
   const answers = (e: Entry, event: KeyboardEvent): boolean =>
     !e.single || (enabled && !typing(event));
-  if (signal?.aborted !== true) {
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        // A lone modifier key is half of a chord still being pressed.
-        if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
-          return;
-        }
-        // A key the layer leaves to another still comes between a sequence's two.
-        if (event.defaultPrevented || event.isComposing || overlaid(event)) {
-          pending = null;
-          return;
-        }
-        const now = performance.now();
-        const before = pending !== null && now - pending.at <= WITHIN ? pending.from : [];
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      // A lone modifier key is half of a chord still being pressed.
+      if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
+        return;
+      }
+      // A key the layer leaves to another still comes between a sequence's two.
+      if (event.defaultPrevented || typesText(event, apple) || overlaid(event)) {
         pending = null;
-        const seconds = before.filter(
-          (e) => e.then !== undefined && hits(e.then, event) && answers(e, event),
+        return;
+      }
+      const now = performance.now();
+      // A held key's repeat is not a second press.
+      const fresh = !event.repeat;
+      const before = fresh && pending !== null && now - pending.at <= WITHIN ? pending.from : [];
+      pending = null;
+      const seconds = before.filter(
+        (e) => e.then !== undefined && hits(e.then, event, apple) && answers(e, event),
+      );
+      const hit = entries.filter((e) => hits(e.first, event, apple) && answers(e, event));
+      // A first key named with Shift as the press holds it wins over the
+      // same letter named either way, as `exact` does for one key.
+      const near = hit.filter((e) => e.first.shift === event.shiftKey);
+      const first = near.length > 0 ? near : hit;
+      const done =
+        exact(seconds, (e) => e.then, event) ??
+        exact(
+          first.filter((e) => e.then === undefined),
+          (e) => e.first,
+          event,
         );
-        const hit = entries.filter((e) => hits(e.first, event) && answers(e, event));
-        // A first key named with Shift as the press holds it wins over the
-        // same letter named either way, as `exact` does for one key.
-        const near = hit.filter((e) => e.first.shift === event.shiftKey);
-        const first = near.length > 0 ? near : hit;
-        const done =
-          exact(seconds, (e) => e.then, event) ??
-          exact(
-            first.filter((e) => e.then === undefined),
-            (e) => e.first,
-            event,
-          );
-        if (done !== undefined) {
-          event.preventDefault();
-          done.run(event);
-        } else if (first.length > 0) {
-          event.preventDefault();
-          pending = { from: first, at: now };
-        }
-      },
-      until(signal),
-    );
-  }
+      if (done !== undefined) {
+        event.preventDefault();
+        done.run(event);
+      } else if (first.length > 0 && fresh) {
+        event.preventDefault();
+        pending = { from: first, at: now };
+      }
+    },
+    until(signal),
+  );
   return {
     setEnabled: (on) => {
+      if (signal?.aborted === true) {
+        return;
+      }
       enabled = on;
       pending = null;
       draw();
     },
-    open,
+    open: () => {
+      if (signal?.aborted !== true) {
+        open();
+      }
+    },
   };
 }

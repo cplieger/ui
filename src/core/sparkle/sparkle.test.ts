@@ -191,6 +191,64 @@ describe("sparkle", () => {
     }
   });
 
+  it("flies as under a finger on a touch-only screen with no pointer tier set, and as under a mouse once the tier says fine", () => {
+    const real = matchMedia.bind(window);
+    vi.stubGlobal("matchMedia", (q: string) =>
+      q === "(pointer: coarse)" ? ({ matches: true, media: q } as MediaQueryList) : real(q),
+    );
+    const reach = (): number[] =>
+      stars().map((s) => {
+        const end = (s.getAnimations()[0]?.effect as KeyframeEffect).getKeyframes()[1];
+        const [x, y] = String(end?.["transform"])
+          .match(/translate\(([-\d.e]+)px, ([-\d.e]+)px\)/)
+          ?.slice(1)
+          .map(Number) ?? [NaN, NaN];
+        return Math.hypot(x ?? 0, y ?? 0);
+      });
+    sparkle(target(), { count: 12 });
+    expect(Math.min(...reach())).toBeGreaterThanOrEqual(44);
+    document.body.replaceChildren();
+    document.documentElement.dataset["pointer"] = "fine";
+    sparkle(target(), { count: 12 });
+    expect(Math.max(...reach())).toBeLessThan(44);
+  });
+
+  it.each([
+    [{ count: Infinity }],
+    [{ count: -1 }],
+    [{ count: 2.5 }],
+    [{ count: 1000 }],
+    [{ duration: -201 }],
+    [{ duration: Number.NaN }],
+    [{ duration: Infinity }],
+  ])("throws for %j before it adds anything", (options) => {
+    const d = document.createElement("dialog");
+    const b = document.createElement("button");
+    d.append(b);
+    document.body.append(d);
+    d.showModal();
+    expect(() => {
+      sparkle(b, options);
+    }).toThrow(RangeError);
+    expect([stars(), document.querySelector(".cp-sparkles")]).toEqual([[], null]);
+  });
+
+  it("takes its stars and holder back off the page when a flight cannot start", () => {
+    const d = document.createElement("dialog");
+    const b = document.createElement("button");
+    d.append(b);
+    document.body.append(d);
+    d.showModal();
+    vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(() => {
+      throw new Error("no animation");
+    });
+    expect(() => {
+      sparkle(b, { count: 3 });
+    }).toThrow("no animation");
+    vi.restoreAllMocks();
+    expect([stars(), document.querySelector(".cp-sparkles")]).toEqual([[], null]);
+  });
+
   it("plays nothing under reduced motion", () => {
     vi.stubGlobal(
       "matchMedia",

@@ -46,6 +46,15 @@
   border-radius: 50%;
 }
 
+/* A harmony fill can sit under 3:1 on the page, a grey one at 1.6:1, so
+ * each shape keeps a control's edge (WCAG 1.4.11). */
+.cp-loader > span::before,
+.cp-loader > span::after,
+.cp-loader:not([data-variant])::before,
+.cp-loader:not([data-variant])::after {
+  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
+}
+
 /* A turn shows harmony 2 as a square, 3 as a circle, 1 as a square and 4
  * as a circle, a quarter turn each, one spring per quarter. Circle 4 takes
  * over from circle 3 at the half, while square 1 covers both. Two turns end
@@ -175,6 +184,7 @@
 
 .cp-loader:is([data-variant], [data-cp-random]) > span {
   border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
   background: color-mix(in oklch shorter hue, var(--cp-loader-from), var(--cp-loader-to));
 }
 

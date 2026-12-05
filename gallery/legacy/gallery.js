@@ -24,9 +24,14 @@ document.addEventListener("visibilitychange", () => {
     a.currentTime = t;
   }
 });
+const systemMatch = window.matchMedia.bind(window);
 const reduced = () =>
   root.dataset.motion === "reduced" ||
-  (root.dataset.motion !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  (root.dataset.motion !== "full" && systemMatch("(prefers-reduced-motion: reduce)").matches);
+// The page's Reduced motion switch answers the library's reduced-motion
+// query, so the scripted demos follow it as an app's follow the system.
+window.matchMedia = (q) =>
+  /prefers-reduced-motion:\s*reduce/.test(q) ? systemMatch(reduced() ? "all" : "not all") : systemMatch(q);
 
 // Pointer tier: a copy of @cplieger/ui/pointer and @cplieger/ui/pointer/follow.
 // A hovering fine pointer beside a touchscreen (an iPad on a Magic Keyboard)
@@ -162,7 +167,7 @@ for (const b of document.querySelectorAll(".btn-done[data-demo-save]")) {
 
 
 // Full-screen previews: the button opens its frame over the window, and
-// Escape or a click closes it. Reopening replays the status line's delay.
+// Escape or a click closes it.
 for (const b of document.querySelectorAll("[data-full]")) {
   const screen = b.parentElement.querySelector(".screen");
   const close = () => {
@@ -171,8 +176,6 @@ for (const b of document.querySelectorAll("[data-full]")) {
   };
   b.addEventListener("click", () => {
     screen.classList.add("is-full");
-    const status = screen.querySelector('[role="status"]');
-    status.replaceWith(status.cloneNode(true));
     screen.focus();
   });
   screen.addEventListener("click", () => screen.classList.contains("is-full") && close());
@@ -185,10 +188,18 @@ const control = (name) => controls.querySelector(`[name="${name}"]`);
 controls.addEventListener("input", () => {
   root.dataset.theme = control("theme").value;
   root.dataset.motion = control("motion").checked ? "reduced" : "full";
+  // A scripted effect already playing stops, as it would never have started.
+  if (reduced()) {
+    for (const a of document.getAnimations()) {
+      if (!(a instanceof CSSAnimation || a instanceof CSSTransition)) a.cancel();
+    }
+    for (const n of document.querySelectorAll(".cp-sparkle, .cp-sparkles")) n.remove();
+  }
   root.style.setProperty("--cp-accent-h", control("hue").value);
   root.style.setProperty("--cp-neutral-h", control("hue").value);
 });
-root.dataset.motion = "full";
+control("motion").checked = systemMatch("(prefers-reduced-motion: reduce)").matches;
+root.dataset.motion = control("motion").checked ? "reduced" : "full";
 
 // Gallery behaviour: what the platform lacks, one small enhancer each, with
 // no dependency. The code above runs first and provides paintIcon

@@ -21,6 +21,7 @@ const WITHIN = 1500;
 /** Flips `wordmark`'s mark after five presses within 1.5 seconds. */
 export function enhanceWordmark(wordmark: HTMLElement, options: WordmarkOptions = {}): void {
   let presses: number[] = [];
+  let flip: Animation | undefined;
   wordmark.addEventListener(
     "click",
     () => {
@@ -34,10 +35,8 @@ export function enhanceWordmark(wordmark: HTMLElement, options: WordmarkOptions 
       if (reducedMotion()) {
         return;
       }
-      for (const a of mark.getAnimations()) {
-        a.cancel();
-      }
-      mark.animate([{ rotate: "y 0deg" }, { rotate: "y 1turn" }], {
+      flip?.cancel();
+      flip = mark.animate([{ rotate: "y 0deg" }, { rotate: "y 1turn" }], {
         duration: 900,
         easing: SPRING,
       });

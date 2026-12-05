@@ -125,6 +125,24 @@ describe("enhanceLoader", () => {
     await expect.poll(() => shapes.map((s) => scripted(s).length)).toEqual([3, 3, 3]);
   });
 
+  it("waits for a hidden loader with no timer, and moves once it shows", async () => {
+    const el = loader(single);
+    const host = el.parentElement as HTMLElement;
+    host.hidden = true;
+    const real = window.setTimeout.bind(window);
+    const sleep = (ms: number) => new Promise((r) => real(r, ms));
+    const timers = vi.spyOn(window, "setTimeout");
+    enhanceLoader(el);
+    // Past its first move's wait (700 ms at most), then over two 600 ms checks.
+    await sleep(800);
+    const queued = timers.mock.calls.length;
+    await sleep(1300);
+    expect([scripted(el), timers.mock.calls.length - queued]).toEqual([[], 0]);
+    timers.mockRestore();
+    host.hidden = false;
+    await expect.poll(() => scripted(el).length, { timeout: 1500 }).toBe(3);
+  });
+
   it("makes no move while the loader is hidden", async () => {
     const el = loader(single);
     const host = el.parentElement as HTMLElement;
@@ -149,6 +167,18 @@ describe("enhanceLoader", () => {
       expect(getComputedStyle(el).animationName).toBe("cp-loader-pulse");
     },
   );
+
+  it("leaves a loader to the stylesheet under reduced motion, setting no timer", () => {
+    vi.stubGlobal(
+      "matchMedia",
+      (q: string) => ({ matches: q.includes("reduce") }) as MediaQueryList,
+    );
+    const timers = vi.spyOn(window, "setTimeout");
+    const el = loader(single);
+    enhanceLoader(el);
+    vi.unstubAllGlobals();
+    expect([el.hasAttribute("data-cp-random"), timers.mock.calls.length]).toEqual([false, 0]);
+  });
 
   it("ends its moves once the loader leaves the page", async () => {
     const el = loader(single);
@@ -220,9 +250,13 @@ describe("enhanceLoader", () => {
         )
         .toBe(true);
       await new Promise((r) => setTimeout(r, 5500));
-      enhanceLoader(el);
+      const page = new AbortController();
+      enhanceLoader(el, { signal: page.signal });
       const { first } = await seen(el, performance.now() + 5000);
       expect(first).toBeNaN();
+      // Spent, it lets go of the signal and stays at rest.
+      page.abort();
+      expect(el.hasAttribute("data-cp-random")).toBe(true);
       const rest = harmonies.map((n) => {
         const probe = document.createElement("span");
         probe.style.backgroundColor = `var(--cp-harmony-${String(n)})`;
@@ -256,6 +290,35 @@ describe("enhanceLoader", () => {
     expect(getComputedStyle(shape).animationName).toBe("cp-twirl-loop");
     await new Promise((r) => setTimeout(r, 900));
     expect(scripted(el)).toEqual([]);
+  });
+
+  it("gives a loader aborted late back to the stylesheet at the same point, so it still rests within 5 seconds", async () => {
+    const el = loader(single);
+    const stop = new AbortController();
+    const from = performance.now();
+    enhanceLoader(el, { signal: stop.signal });
+    await new Promise((r) => setTimeout(r, 4000));
+    stop.abort();
+    const ends = el
+      .getAnimations({ subtree: true })
+      .map((a) => Number(a.effect?.getComputedTiming().endTime) - Number(a.currentTime ?? 0));
+    expect(ends.length).toBeGreaterThan(0);
+    expect(Math.max(...ends) + (performance.now() - from)).toBeLessThan(5500);
+  }, 10_000);
+
+  it("stops for good on an abort right after a move ends", async () => {
+    const el = loader(single);
+    const shape = el.firstElementChild as HTMLElement;
+    const stop = new AbortController();
+    enhanceLoader(el, { signal: stop.signal });
+    await expect.poll(() => scripted(el).length).toBe(3);
+    for (const a of scripted(el)) {
+      a.finish();
+    }
+    stop.abort();
+    await new Promise((r) => setTimeout(r, 900));
+    expect(scripted(el)).toEqual([]);
+    expect(shape.style.getPropertyValue("--cp-loader-from")).toBe("");
   });
 
   it("does nothing for a signal already aborted, or a second time", async () => {
