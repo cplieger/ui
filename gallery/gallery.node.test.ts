@@ -2170,6 +2170,22 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.close();
       expect({ listed, forward }).toEqual({ listed: "list", forward: "marotte" });
     }, 60_000);
+
+    it("keeps the list a wide Close showed closed through a reload", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: W, height: 800 } });
+      await tab.goto(`${origin}/index.html`);
+      await tab.goto(`${origin}${M}`);
+      await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
+      await tab.locator(".cp-detail [data-detail-close]").click();
+      await tab.waitForFunction(() => location.hash === "");
+      const length = await tab.evaluate(() => history.length);
+      await tab.reload();
+      // The router starts before the gallery marks the page built.
+      await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
+      const left = await broken(tab, { address: M, length });
+      await tab.close();
+      expect(left).toEqual([]);
+    }, 60_000);
   });
 
   describe("the master and detail's address", () => {

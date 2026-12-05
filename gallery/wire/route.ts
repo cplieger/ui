@@ -65,8 +65,9 @@ interface ListRoute {
   /** The list-detail's `onDismiss`. */
   readonly close: () => void;
   /** Rewrites the address of the entry the page loaded on to `url` when
-   *  given, renders it, and follows Back, Forward, a fragment's change and a
-   *  restore. */
+   *  given and a new navigation made that entry, so a reload or a traversal
+   *  shows the entry as it was left; renders it, and follows Back, Forward,
+   *  a fragment's change and a restore. */
   start(detail: ListDetail, url?: string): void;
 }
 
@@ -185,7 +186,11 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
       sync(false);
     },
     start(detail, url) {
-      if (url !== undefined) {
+      const load = performance.getEntriesByType("navigation")[0];
+      if (
+        url !== undefined &&
+        (!(load instanceof PerformanceNavigationTiming) || load.type === "navigate")
+      ) {
         history.replaceState(history.state, "", url);
       }
       for (const entry of navigation.entries()) {
