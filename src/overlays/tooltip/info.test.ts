@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { cdp, server, userEvent } from "vitest/browser";
 
 import {
   build,
@@ -20,6 +20,19 @@ afterEach(() => {
   life.abort();
   life = new AbortController();
 });
+
+// The forced palette exists only under Chromium's media emulation, which
+// goes through the Chrome DevTools Protocol; Firefox and WebKit skip it.
+const emulates = server.browser === "chromium";
+
+async function forceColours(): Promise<void> {
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "forced-colors", value: "active" }],
+  });
+  onTestFinished(async () => {
+    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+  });
+}
 
 const WORDS = "People sharing the release right now";
 const GLYPH = `<button type="button" class="cp-info" data-cp-tip="${WORDS}" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button>`;
@@ -56,10 +69,13 @@ function chrome(el: Element): string[] {
 
 const BARE = ["rgba(0, 0, 0, 0)", "none", "none", "none", "none", "none", "none"];
 
+/** A tap on `el`: its press, its lift and its click. */
 const touch = (el: Element): void => {
-  el.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
-  );
+  for (const type of ["pointerdown", "pointerup", "click"]) {
+    el.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
+    );
+  }
 };
 
 describe("info glyph", () => {
@@ -128,6 +144,15 @@ describe("info glyph", () => {
     await userEvent.keyboard("{Enter}");
     expect(tip.matches(":popover-open")).toBe(false);
     expect(glyph.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it.skipIf(!emulates)("paints the glyph in CanvasText in forced colours", async () => {
+    await forceColours();
+    const glyph = q(build(`<p>Seeders${GLYPH}</p>`), ".cp-info");
+    // The glyph is the ::before's background seen through its mask, so that
+    // background is what the forced palette must leave visible.
+    expect(getComputedStyle(glyph, "::before").backgroundColor).toBe(resolved("CanvasText"));
+    expect(await drawing(maskUrl(glyph, "::before"))).toBe(await shipped("info"));
   });
 
   it("draws no ring when a mouse press focuses it", async () => {

@@ -234,24 +234,19 @@ describe("filter chip", () => {
     await userEvent.unhover(a);
   });
 
-  it("moves nothing for longer than the short duration on a press under reduced motion", async () => {
+  it("shows the check at once on a press under reduced motion, moving nothing", async () => {
     await reduceMotion();
     const chip = q(build(button()), "button");
     const check = q(chip, ".cp-icon");
     // Reading the style at rest makes the press a change the browser transitions.
     expect(getComputedStyle(check).width).toBe("0px");
     chip.setAttribute("aria-pressed", "true");
-    chip.setAttribute("data-cp-pressed", "");
-    const running = [chip, check].flatMap((el) => el.getAnimations());
-    expect(running.length, "the press starts transitions").toBeGreaterThan(0);
-    // The check's inline-size and margin use --cp-dur-medium, which
-    // motion.css sets to --cp-dur-short under reduced motion.
-    const short = Number.parseFloat(getComputedStyle(root).getPropertyValue("--cp-dur-short"));
-    expect(short).toBe(160);
-    for (const a of running) {
-      const name = a instanceof CSSTransition ? a.transitionProperty : a.id;
-      expect(Number(a.effect?.getTiming().duration), name).toBeLessThanOrEqual(short);
-    }
+    const moving = check
+      .getAnimations()
+      .filter((a) => a instanceof CSSTransition && a.transitionProperty !== "opacity");
+    expect(moving.map((a) => (a as CSSTransition).transitionProperty)).toEqual([]);
+    const cs = getComputedStyle(check);
+    expect([cs.width, cs.marginInlineEnd]).toEqual(["14px", "4px"]);
   });
 
   it("presses a link as it presses the button", () => {
@@ -285,7 +280,10 @@ describe("filter chip", () => {
         resolved("LinkText"),
       ]);
       await userEvent.hover(a);
-      expect(mark(a).backgroundColor, at).toBe(resolved("LinkText"));
+      expect([getComputedStyle(a).borderTopColor, mark(a).backgroundColor], at).toEqual([
+        resolved("LinkText"),
+        resolved("LinkText"),
+      ]);
       await userEvent.unhover(a);
     }
   });

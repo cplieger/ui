@@ -12,7 +12,7 @@ A file field with its limits and its list. A file of a type the field does not a
     <span>or <u>choose files</u>, .ass or .srt</span>
     <input type="file" multiple accept=".ass,.srt">
   </label>
-  <ul class="cp-list" data-density="compact" aria-label="Files chosen"></ul>
+  <ul class="cp-list" role="list" data-density="compact" aria-label="Files chosen"></ul>
 </div>
 ```
 

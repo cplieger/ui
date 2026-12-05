@@ -7358,6 +7358,24 @@ th[aria-sort="descending"] > .cp-sort::after {
   white-space: nowrap;
 }
 
+/* A cut line that is a tip toggle is a button drawn as the text it holds:
+ * a button sets its own font, spacing, alignment and box. :where keeps it
+ * under any rule that styles the line, such as .cp-mono's font. */
+:where(button.cp-truncate) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+  text-align: inherit;
+  text-indent: inherit;
+  text-transform: inherit;
+}
+
 /* Cut at its start, so a path's leaf stays in view: the line runs against
  * the text's own direction, where the ellipsis falls at the start. The
  * marks keep the text's direction for a leading or trailing "/" or ")",
@@ -11397,8 +11415,8 @@ button.cp-figure[aria-expanded="true"]::after {
  * filled and ringed with aria-current="step", the done ones ticked and each
  * a link back, a line joining them. Each step carries data-state ("done",
  * "current" or "todo") and a visually hidden word for it, so the state is
- * never the glyph alone. In a box under 24rem the list gives way to
- * .cp-steps-compact, "Step 2 of 3". */
+ * never the glyph alone. In a box under 24rem .cp-steps-compact, "Step 2
+ * of 3", stands in on screen and the list stays in the tree. */
 .cp-steps {
   display: flex;
   gap: var(--cp-space-2);
@@ -11505,7 +11523,13 @@ button.cp-figure[aria-expanded="true"]::after {
 
 @container (width < 24rem) {
   .cp-steps {
-    display: none;
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    white-space: nowrap;
   }
 
   .cp-steps-compact {
@@ -12616,8 +12640,10 @@ button.cp-figure[aria-expanded="true"]::after {
     border: var(--cp-line-w) solid CanvasText;
   }
 
-  .cp-info {
-    color: CanvasText;
+  /* The glyph is the ::before's background seen through its mask, and a
+   * forced palette can paint a currentcolor background as Canvas. */
+  .cp-info::before {
+    background: CanvasText;
   }
 }
 
@@ -13392,18 +13418,24 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 @media (any-hover: hover) {
   @scope (:root:not([data-pointer="coarse"])) {
     :where(a).cp-filter-chip:hover {
-      border-color: var(--cp-border-strong);
       background: var(--cp-fill);
     }
 
     :where(a).cp-filter-chip[data-tone]:hover {
-      border-color: transparent;
       background: var(--cp-tone-4);
     }
 
-    /* Forced colours would paint this ink as Canvas, so the mark keeps
-     * its system colour there. */
+    /* Forced colours keep a link's edge and mark in LinkText, which this
+     * edge and ink would outrank, so they apply only outside them. */
     @media (forced-colors: none) {
+      :where(a).cp-filter-chip:hover {
+        border-color: var(--cp-border-strong);
+      }
+
+      :where(a).cp-filter-chip[data-tone]:hover {
+        border-color: transparent;
+      }
+
       :where(a).cp-filter-chip:hover::after {
         background: var(--cp-ink);
       }
@@ -13412,6 +13444,14 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
         background: currentcolor;
       }
     }
+  }
+}
+
+/* Under reduced motion the check appears at its width at once and only
+ * fades in, so the words move without a glide. */
+@media (prefers-reduced-motion: reduce) {
+  .cp-filter-chip:where(:not(a)) > .cp-icon {
+    transition: opacity 160ms var(--cp-ease-out);
   }
 }
 

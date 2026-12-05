@@ -102,7 +102,9 @@
     border: var(--cp-line-w) solid CanvasText;
   }
 
-  .cp-info {
-    color: CanvasText;
+  /* The glyph is the ::before's background seen through its mask, and a
+   * forced palette can paint a currentcolor background as Canvas. */
+  .cp-info::before {
+    background: CanvasText;
   }
 }

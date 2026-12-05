@@ -429,7 +429,11 @@ function installProbe(): void {
     if (row.matches("a[href], button")) {
       return { row, kind: "self", action: row as HTMLElement };
     }
+    // A tip toggle keeps its own target and never counts, as list-row.ts rules.
     const actions = [...row.querySelectorAll<HTMLElement>(ACTION)].filter((a) => {
+      if (a.matches("[data-cp-tip-toggle]")) {
+        return false;
+      }
       const layer = a.parentElement?.closest("[popover]");
       return layer == null || layer.contains(row);
     });
@@ -694,18 +698,23 @@ function installProbe(): void {
         }
         return [];
       }
-      const tap = () =>
-        document.elementFromPoint(at.x, at.y)?.dispatchEvent(
-          new PointerEvent("pointerdown", {
-            bubbles: true,
-            composed: true,
-            pointerType: "touch",
-          }),
-        );
+      // A tap's press, lift and click on what lies at the part's centre. The
+      // first tap moves the page to the coarse tier, which can move the part.
+      const tap = () => {
+        const box = part.getBoundingClientRect();
+        const t = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        for (const type of ["pointerdown", "pointerup", "click"]) {
+          t?.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
+          );
+        }
+      };
+      // The press step pinned the tip, so a tap toggles it from wherever it is.
       tap();
-      const shows = tipSays() === words;
+      const first = tipSays() === words;
       tap();
-      return shows ? [] : [`${said} shows no tip on a tap`];
+      const second = tipSays() === words;
+      return first !== second ? [] : [`${said} shows no tip on a tap`];
     },
   };
   (globalThis as unknown as { cpProbe: () => Probe }).cpProbe = () => probe;
@@ -995,7 +1004,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
   );
 
   it.each([...pageNames, ...frameNames, ...templateNames])(
-    "keeps %s's tip toggles in the keyboard's reach, each info glyph and compact track a button, the glyph bare on its text's cap band",
+    "keeps %s's tip toggles named buttons, any under aria-hidden out of the keyboard's reach, each info glyph bare on its text's cap band",
     async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/${page}.html`);
@@ -1015,21 +1024,21 @@ describe.each(browsers)("the gallery in %s", (name) => {
             found.push(`an icon button in place of an info glyph: ${name(b)}`);
           }
         }
+        // A press toggles a tip, and HTML-AAM names a button by its content,
+        // so an exposed toggle is a plain button holding its own words; one
+        // under aria-hidden only repeats exposed words, so it takes no focus.
         for (const t of document.querySelectorAll<HTMLElement>("[data-cp-tip-toggle]")) {
-          if (t.closest('[aria-hidden="true"]') === null && t.tabIndex !== 0) {
-            found.push(`a tip toggle the keyboard cannot reach: ${name(t)}`);
-          }
-        }
-        // A press toggles their tips, and HTML-AAM names a button by its
-        // content, so either is a plain button holding its own words.
-        for (const b of document.querySelectorAll<HTMLElement>(".cp-info, .cp-track-compact")) {
-          if (
-            !b.matches('button[type="button"]') ||
-            b.hasAttribute("role") ||
-            b.hasAttribute("aria-label") ||
-            b.textContent.trim() === ""
+          if (t.closest('[aria-hidden="true"]') !== null) {
+            if (t.tabIndex >= 0) {
+              found.push(`a hidden tip toggle the keyboard reaches: ${name(t)}`);
+            }
+          } else if (
+            !t.matches('button[type="button"]') ||
+            t.hasAttribute("role") ||
+            t.hasAttribute("aria-label") ||
+            t.textContent.trim() === ""
           ) {
-            found.push(`a tip toggle that is not a button named by its words: ${name(b)}`);
+            found.push(`a tip toggle that is not a button named by its words: ${name(t)}`);
           }
         }
         for (const g of document.querySelectorAll<HTMLElement>(".cp-info")) {
@@ -1082,27 +1091,43 @@ describe.each(browsers)("the gallery in %s", (name) => {
   );
 
   it.each([...pageNames, ...frameNames, ...templateNames])(
-    "keeps %s's reorder lists a list in Safari and each avatar beside its name out of the name",
+    "keeps %s's markerless lists a list in Safari, and each avatar out of the name beside it or an image named alone",
     async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/${page}.html`);
       const wrong = await tab.evaluate(() => {
         const found: string[] = [];
+        const label = (el: Element): string =>
+          el.getAttribute("aria-label") ?? el.outerHTML.slice(0, 160);
         // WebKit reads a list that draws no marker as a group unless its
         // role says list.
-        for (const list of document.querySelectorAll(".cp-reorder")) {
-          if (list.getAttribute("role") !== "list") {
-            found.push(
-              `a reorder list with no list role: ${list.getAttribute("aria-label") ?? ""}`,
-            );
+        for (const list of document.querySelectorAll("ul, ol")) {
+          const items = [...list.children].filter((c) => c instanceof HTMLLIElement);
+          const bare = items.every((li) => {
+            const cs = getComputedStyle(li);
+            return cs.display !== "list-item" || cs.listStyleType === "none";
+          });
+          if (items.length > 0 && bare && !list.hasAttribute("role")) {
+            found.push(`a markerless list with no list role: ${label(list)}`);
           }
         }
         // Beside the name it stands for, an avatar's letters would be said
-        // before the name.
-        for (const avatar of document.querySelectorAll(".cp-list-row > .cp-avatar")) {
-          const name = avatar.parentElement?.querySelector(":scope > .cp-cell-stack") ?? null;
-          if (name !== null && avatar.getAttribute("aria-hidden") !== "true") {
-            found.push(`an avatar read beside its name: ${avatar.textContent.trim()}`);
+        // before the name; alone, it is an image the whole name names. A
+        // control its own label names reads no avatar inside it.
+        for (const avatar of document.querySelectorAll(".cp-avatar")) {
+          if (
+            avatar.closest('[aria-hidden="true"]') !== null ||
+            avatar.parentElement?.closest("[aria-label], [aria-labelledby]") != null
+          ) {
+            continue;
+          }
+          if (
+            avatar.getAttribute("role") !== "img" ||
+            (avatar.getAttribute("aria-label") ?? "") === ""
+          ) {
+            found.push(
+              `an avatar neither hidden beside its name nor a named image: ${avatar.textContent.trim()}`,
+            );
           }
         }
         return found;

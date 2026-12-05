@@ -117,13 +117,24 @@ function percent(share: number, locale: string | undefined): string {
   return out;
 }
 
-// No copy keeps an id, so the page holds each id once, on the table's node.
-function copy(node: Node): Node {
-  const out = node.cloneNode(true);
-  if (out instanceof Element) {
-    out.removeAttribute("id");
-    for (const el of out.querySelectorAll("[id]")) {
-      el.removeAttribute("id");
+const UNWRAP = "a, button, label, details, summary";
+const DROP = "input, select, textarea, iframe, embed, object, audio, video";
+const OWN = ["id", "tabindex", "contenteditable", "usemap"];
+
+// A chip is one control, so a control in the label comes as its words, and
+// no copy keeps an id, so the page holds each id once, on the table's node.
+function copy(nodes: Iterable<Node>): DocumentFragment {
+  const out = document.createDocumentFragment();
+  out.append(...[...nodes].map((n) => n.cloneNode(true)));
+  for (const el of out.querySelectorAll(DROP)) {
+    el.remove();
+  }
+  for (const el of [...out.querySelectorAll(UNWRAP)].reverse()) {
+    el.replaceWith(...el.childNodes);
+  }
+  for (const el of out.querySelectorAll("*")) {
+    for (const name of OWN) {
+      el.removeAttribute(name);
     }
   }
   return out;
@@ -161,9 +172,34 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   // What each chip took from the last draw, the only names a redraw removes:
   // the tip writes the chip's style (its anchor) and aria-describedby.
   const written = new WeakMap<Element, readonly string[]>();
+  let drawn: readonly Share[] = [];
 
-  const draw = (): void => {
-    const all = shares(table);
+  // Chips are reused by place and one that changes kind is a new element,
+  // so focus follows its row: to the row's chip, else the nearest chip that
+  // is a control, else the legend, never to the body or another row.
+  const refocus = (row: HTMLTableRowElement, at: number, visible: boolean): void => {
+    const now = drawn.findIndex((s) => s.row === row);
+    const start = now === -1 ? at : now;
+    const chips = [...legend.children]
+      .map((item, i) => ({
+        chip: item.firstElementChild,
+        far: Math.abs(i - start) * 2 + (i < start ? 1 : 0),
+      }))
+      .sort((x, y) => x.far - y.far)
+      .map(({ chip }) => chip);
+    const target =
+      chips.find((c): c is HTMLElement => c instanceof HTMLElement && c.localName !== "span") ??
+      legend;
+    if (target === document.activeElement) {
+      return;
+    }
+    if (target === legend) {
+      legend.tabIndex = -1;
+    }
+    target.focus({ focusVisible: visible });
+  };
+
+  const paint = (all: readonly Share[]): void => {
     const total = all.reduce((sum, s) => sum + s.value, 0);
     const shown = all.filter((s) => s.value > 0);
     const locale = localeOf(share);
@@ -220,8 +256,12 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
             written.set(chip, [...attrs.keys()]);
             const swatch = document.createElement("span");
             swatch.className = "cp-swatch";
-            const label = [...(s.link ?? s.label).childNodes].map(copy);
-            chip.replaceChildren(swatch, ...label, " ", copy(s.count));
+            chip.replaceChildren(
+              swatch,
+              copy((s.link ?? s.label).childNodes),
+              " ",
+              copy([s.count]),
+            );
             if (total > 0) {
               const hidden = document.createElement("span");
               hidden.className = "cp-visually-hidden";
@@ -232,6 +272,18 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
         );
       },
     );
+  };
+
+  const draw = (): void => {
+    const had = document.activeElement;
+    const at = [...legend.children].findIndex((item) => item.contains(had));
+    const visible = had?.matches(":focus-visible") === true;
+    const row = drawn[at]?.row;
+    drawn = shares(table);
+    paint(drawn);
+    if (row !== undefined) {
+      refocus(row, at, visible);
+    }
   };
 
   const show = (tableView: boolean): void => {

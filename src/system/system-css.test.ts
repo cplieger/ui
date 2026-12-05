@@ -13,6 +13,13 @@ import { enhanceMenu } from "../overlays/menu/menu.js";
 import { enhancePalette } from "../overlays/palette/palette.js";
 import { enhanceSelectPanel } from "../overlays/select-panel/select-panel.js";
 
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    /** vitest.config.ts owns it. */
+    move: (at: { x: number; y: number }) => Promise<void>;
+  }
+}
+
 const root = document.documentElement;
 let sheet: HTMLLinkElement;
 const hosts: HTMLElement[] = [];
@@ -832,6 +839,49 @@ describe("css/system.css figure", () => {
     expect(getComputedStyle(neutral, "::before").content).toBe("none");
   });
 
+  /** The names Chromium's own accessibility tree gives every link and button
+   *  in the test frame, each run of white space read as one space. */
+  async function exposedNames(): Promise<string[]> {
+    const session = cdp();
+    await session.send("Accessibility.enable");
+    const { frameTree } = (await session.send("Page.getFrameTree")) as {
+      frameTree: { frame: { id: string }; childFrames?: { frame: { id: string } }[] };
+    };
+    const names: string[] = [];
+    for (const { frame } of [frameTree, ...(frameTree.childFrames ?? [])]) {
+      const { nodes } = (await session.send("Accessibility.getFullAXTree", {
+        frameId: frame.id,
+      })) as { nodes: { role?: { value: string }; name?: { value: string } }[] };
+      for (const n of nodes) {
+        if (n.role?.value === "link" || n.role?.value === "button") {
+          names.push((n.name?.value ?? "").replace(/\s+/g, " "));
+        }
+      }
+    }
+    return names;
+  }
+
+  it.skipIf(!emulates)(
+    "names a figure link and button by each part and badge apart, the value as it changes",
+    async () => {
+      const badges =
+        '<span class="cp-cluster" data-gap="tight"><span class="cp-chip">3 new</span><span class="cp-chip">Kept from 03:00</span></span>';
+      const link = figure("", "a", badges);
+      const button = figure("", "button", badges);
+      expect(await exposedNames()).toEqual([
+        "Store used 85 % 3 new Kept from 03:00",
+        "Store used 85 % 3 new Kept from 03:00",
+      ]);
+      for (const fig of [link, button]) {
+        (fig.querySelector("data") as HTMLElement).textContent = "86";
+      }
+      expect(await exposedNames()).toEqual([
+        "Store used 86 % 3 new Kept from 03:00",
+        "Store used 86 % 3 new Kept from 03:00",
+      ]);
+    },
+  );
+
   it("draws a state tone's glyph and the chevron in CanvasText in forced colours", async () => {
     await forceColours();
     const probe = host("");
@@ -921,15 +971,16 @@ describe("css/system.css figure", () => {
 
   it("presses a figure that is a button, borders it under a mouse, and rings it on focus", async () => {
     root.setAttribute("data-pointer", "fine");
-    // vitest 5.1.0's locator reads the spoken space's `"" / " "` as words of
-    // the name, so it cannot find the button by role; it finds the test id.
-    const fig = figure('data-cp-pressed data-testid="fig"', "button");
+    const fig = figure("data-cp-pressed", "button");
     fig.style.transition = "none";
     // Firefox keeps the scale as a float32, 0.9700000286.
     expect(new DOMMatrix(getComputedStyle(fig).transform).a).toBeCloseTo(0.97, 6);
     fig.removeAttribute("data-cp-pressed");
     expect(getComputedStyle(fig).borderColor).toBe(ink("--cp-line"));
-    await userEvent.hover(fig);
+    // A real mouse over the button's middle: vitest 5.1's userEvent finds an
+    // element by a role and name it computes itself, which reads the spoken
+    // space's `"" / " "` as words.
+    await server.commands.move({ x: box(fig).left + 10, y: box(fig).top + 10 });
     expect(getComputedStyle(fig).borderColor).toBe(ink("--cp-border-strong"));
     fig.focus({ focusVisible: true });
     expect(getComputedStyle(fig).outlineStyle).toBe("solid");
@@ -6072,6 +6123,60 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(shown(char(hebrew, 0), box)).toBe(false);
   });
 
+  it("draws a cut line that is a tip toggle button as the same text, cut at either end", () => {
+    theme("light");
+    const path = "/workspace/grelot/internal/server/webui";
+    const el = build(
+      `<span class="cp-truncate cp-mono" data-cut="start">${path}</span>` +
+        `<button type="button" class="cp-truncate cp-mono" data-cut="start">${path}</button>` +
+        `<span class="cp-truncate">${path}</span>` +
+        `<button type="button" class="cp-truncate">${path}</button>`,
+    );
+    el.style.setProperty("--cp-truncate-w", "8rem");
+    const [startSpan, startButton, endSpan, endButton] = [
+      ...el.querySelectorAll<HTMLElement>(".cp-truncate"),
+    ] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    for (const [span, button] of [
+      [startSpan, startButton],
+      [endSpan, endButton],
+    ] as const) {
+      const s = getComputedStyle(span);
+      const b = getComputedStyle(button);
+      for (const p of [
+        "fontFamily",
+        "fontSize",
+        "fontWeight",
+        "lineHeight",
+        "color",
+        "textAlign",
+        "textOverflow",
+        "paddingInlineStart",
+        "paddingBlockStart",
+        "borderInlineStartWidth",
+        "backgroundColor",
+      ] as const) {
+        expect(b[p], p).toBe(s[p]);
+      }
+      expect(button.getBoundingClientRect().width).toBeCloseTo(
+        span.getBoundingClientRect().width,
+        0,
+      );
+    }
+    const leaf = (line: HTMLElement, at: number) => {
+      const text = line.firstChild as Text;
+      const range = document.createRange();
+      const i = at < 0 ? text.length + at : at;
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      return range.getBoundingClientRect();
+    };
+    const box = startButton.getBoundingClientRect();
+    expect(Math.abs(leaf(startButton, -1).right - box.right)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(leaf(endButton, 0).left - endButton.getBoundingClientRect().left),
+    ).toBeLessThanOrEqual(1);
+  });
+
   it("scrolls a virtual list inside its own 22rem, its rows in flow at the density's height", () => {
     theme("light");
     const item = (i: number) =>
@@ -7399,21 +7504,53 @@ describe("css/system.css data tables", () => {
     expect(decodeURIComponent(clock.maskImage)).toContain("M12 6v6l4 2");
   });
 
-  it("keeps each step's name inside its own column at a phone's width and with wider text spacing", () => {
-    theme("light");
-    const el = build(
-      '<ol class="cp-track" role="list"><li data-state="done">Found</li><li data-state="done">Sent</li>' +
-        '<li data-state="current">Downloading</li><li data-state="todo">Imported</li></ol>',
-    );
-    const list = el.querySelector(".cp-track") as HTMLElement;
-    list.style.inlineSize = "14rem";
-    const fits = () =>
-      [...list.children].map((li) => [li.textContent, li.scrollWidth <= li.clientWidth]);
-    const all = [...list.children].map((li) => [li.textContent, true]);
-    expect(fits()).toEqual(all);
-    list.style.cssText += "; line-height: 1.5; letter-spacing: 0.12em; word-spacing: 0.16em";
-    list.style.inlineSize = "24rem";
-    expect(fits()).toEqual(all);
+  it("keeps each step's name inside its own column under WCAG text spacing, at every width", async () => {
+    const spacing = document.createElement("style");
+    spacing.textContent =
+      ".cp-track, .cp-track * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important }";
+    onTestFinished(() => {
+      spacing.remove();
+    });
+    // Each name's line boxes and its column's edges, beside its neighbours'.
+    const overlaps = (list: Element) =>
+      [...list.children].flatMap((li, i, all) => {
+        const range = document.createRange();
+        range.selectNodeContents(li);
+        const own = li.getBoundingClientRect();
+        const next = all[i + 1]?.getBoundingClientRect();
+        return [...range.getClientRects()]
+          .filter(
+            (r) =>
+              r.width > 0 &&
+              (r.left < own.left - 0.5 ||
+                r.right > own.right + 0.5 ||
+                (next !== undefined && r.right > next.left + 0.5)),
+          )
+          .map(() => li.textContent);
+      });
+    for (const [width, height] of [
+      [320, 700],
+      [768, 1024],
+      [1280, 720],
+    ] as const) {
+      await page.viewport(width, height);
+      for (const t of ["light", "dark"] as const) {
+        theme(t);
+        const el = build(
+          '<div style="inline-size: 14rem"><ol class="cp-track" role="list"><li data-state="done">Found</li><li data-state="done">Sent</li>' +
+            '<li data-state="current">Downloading</li><li data-state="todo">Imported</li></ol></div>',
+        );
+        const list = el.querySelector(".cp-track") as HTMLElement;
+        const at = `${String(width)} ${t}`;
+        const before = list.getBoundingClientRect().width;
+        expect(overlaps(list), at).toEqual([]);
+        document.head.append(spacing);
+        expect(list.getBoundingClientRect().width, at).toBe(before);
+        expect(overlaps(list), at).toEqual([]);
+        spacing.remove();
+        el.remove();
+      }
+    }
   });
 
   it("edges a compact track's button in ButtonBorder in forced colours, at the tier's height", async () => {

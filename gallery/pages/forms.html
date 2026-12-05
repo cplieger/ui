@@ -170,20 +170,20 @@
         <h2>Drop zone</h2>
         <div class="cp-field">
           <label class="cp-drop"><span class="cp-icon" data-cp-icon="cloud-upload" aria-hidden="true"></span><strong>Drop subtitle files here</strong><span>or <u>choose files</u>, .ass or .srt</span><input type="file" multiple accept=".ass,.srt" data-files="f-files" data-max-size="10485760"></label>
-          <ul class="cp-list" data-density="compact" id="f-files" aria-label="Files chosen"><li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack">Frieren.S01E05.en.ass</span><span data-part="end">42&nbsp;KB</span></div></li><li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack">Frieren.S01E06.en.ass</span><span data-part="end">39&nbsp;KB</span></div></li></ul>
+          <ul class="cp-list" role="list" data-density="compact" id="f-files" aria-label="Files chosen"><li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack">Frieren.S01E05.en.ass</span><span data-part="end">42&nbsp;KB</span></div></li><li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack">Frieren.S01E06.en.ass</span><span data-part="end">39&nbsp;KB</span></div></li></ul>
         </div>
         <footer>The whole area is the file input's label, so a press anywhere opens the picker; a drag over it lifts the icon. The files taken are a compact list, each row its glyph, its name and its size.</footer>
       </div>
       <div class="card">
         <h2>Upload with limits</h2>
         <button class="cp-button" type="button" commandfor="d-upload" command="show-modal"><span class="cp-icon" data-cp-icon="upload" aria-hidden="true"></span>Add a file…</button>
-        <ul class="cp-list" data-density="compact" id="up-list" aria-label="Uploaded files"></ul>
+        <ul class="cp-list" role="list" data-density="compact" id="up-list" aria-label="Uploaded files"></ul>
         <dialog class="cp-dialog" id="d-upload" data-upload="up-list" data-keep-typed aria-labelledby="d-upload-title">
           <form>
             <header><h2 id="d-upload-title">Add a subtitle file</h2><button class="cp-button" data-variant="quiet" type="button" commandfor="d-upload" command="close" aria-label="Close"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></header>
             <div class="cp-dialog-body">
               <div class="cp-notice" data-tone="danger" data-summary hidden></div>
-              <div class="cp-field"><label class="cp-label" for="up-file">File, .ass, .srt or .vtt</label><input class="cp-input" id="up-file" type="file" accept=".ass,.srt,.vtt" data-files="up-file-list" data-max-size="10485760" aria-describedby="up-file-error"><ul class="cp-list" data-density="compact" id="up-file-list" aria-label="File chosen"></ul><span class="cp-field-error" id="up-file-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span></span></div>
+              <div class="cp-field"><label class="cp-label" for="up-file">File, .ass, .srt or .vtt</label><input class="cp-input" id="up-file" type="file" accept=".ass,.srt,.vtt" data-files="up-file-list" data-max-size="10485760" aria-describedby="up-file-error"><ul class="cp-list" role="list" data-density="compact" id="up-file-list" aria-label="File chosen"></ul><span class="cp-field-error" id="up-file-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span></span></div>
               <div class="cp-field"><label class="cp-label" for="up-lang">Language</label><div class="cp-select"><select class="cp-input" id="up-lang"><option>English</option><option>French</option></select></div></div>
               <div class="cp-field"><label class="cp-label" for="up-kind">Kind</label><div class="cp-select"><select class="cp-input" id="up-kind"><option>Full</option><option>Signs and songs</option></select></div></div>
             </div>
@@ -285,7 +285,7 @@
       <div class="card g-wide">
         <h2>Sentence editor</h2>
         <div class="cp-rules" data-sentences>
-          <ol>
+          <ol role="list">
             <li data-when="by default" data-fixed><span data-part="when">By default,</span><span data-part="verb">fetch</span><span data-part="targets"><span class="cp-rule-target"><span class="cp-select"><select class="cp-input" aria-label="Language by default"><option>English</option><option>English (signs and songs)</option><option>French</option><option>nothing</option></select></span></span></span></li>
           </ol>
           <div><button class="cp-button" type="button" data-add-rule><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a rule for an audio language</button></div>
@@ -314,7 +314,7 @@
         <h2>Pairs of fields</h2>
         <div data-pairs>
           <span class="cp-label" id="pm-l">Path mappings</span>
-          <ul class="cp-pairs" aria-labelledby="pm-l">
+          <ul class="cp-pairs" role="list" aria-labelledby="pm-l">
             <li><div class="cp-field"><input class="cp-input" id="pm-from-1" aria-label="Sonarr's path" placeholder="Sonarr's path" value="/tv"><span class="cp-field-error" id="pm-from-1-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Start with /</span></div><span class="cp-icon" data-cp-icon="arrow-right" aria-hidden="true"></span><div class="cp-field"><input class="cp-input" id="pm-to-1" aria-label="This app's path" placeholder="This app's path" value="/media/tv"><span class="cp-field-error" id="pm-to-1-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Start with /</span></div><button class="cp-button" data-variant="quiet" type="button" data-remove-pair aria-label="Remove this mapping" data-cp-tip="Remove this mapping"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></li>
           </ul>
           <div class="g-gap-top"><button class="cp-button" data-size="sm" type="button" data-add-pair><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a mapping</button></div>
@@ -349,7 +349,7 @@
         <h2>Categories and unsaved changes</h2>
         <div class="cp-settings">
           <nav class="cp-settings-nav" aria-label="Settings">
-            <ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">
+            <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact">
               <li><a class="cp-list-row" href="#sc-connections"><span class="cp-cell-stack">Connections</span></a></li>
               <li><a class="cp-list-row" href="#sc-checks"><span class="cp-cell-stack">Checks</span></a></li>
               <li><a class="cp-list-row" href="#sc-display"><span class="cp-cell-stack">Display</span></a></li>
@@ -386,7 +386,7 @@
         <h2>Errors across sections</h2>
         <div class="cp-settings" data-categories>
           <nav class="cp-settings-nav" aria-label="Settings with errors">
-            <ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">
+            <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact">
               <li><a class="cp-list-row" href="#se-account" aria-current="page"><span class="cp-cell-stack">Account and security</span></a></li>
               <li><a class="cp-list-row" href="#se-sources"><span class="cp-cell-stack">Sources</span></a></li>
             </ul>

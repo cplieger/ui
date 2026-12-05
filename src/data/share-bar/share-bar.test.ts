@@ -167,9 +167,11 @@ describe("enhanceShareBar", () => {
     enhanceShareBar(box, { signal: life.signal });
     const withheld = chips(box)[2] as HTMLElement;
     const tap = () => {
-      withheld.dispatchEvent(
-        new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
-      );
+      for (const type of ["pointerdown", "pointerup", "click"]) {
+        withheld.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
+        );
+      }
     };
     const tip = () => document.querySelector(".cp-tooltip") as HTMLElement;
     tap();
@@ -282,6 +284,75 @@ describe("enhanceShareBar", () => {
     table.tBodies[0]?.rows[0]?.remove();
     await expect.poll(() => chips(box)).toHaveLength(3);
     expect(segments(box)).toHaveLength(2);
+  });
+
+  it("keeps focus on a row's chip as it turns from a link to a button and back", async () => {
+    const { box, table } = share();
+    enhanceShareBar(box, { signal: life.signal });
+    (chips(box)[0] as HTMLElement).focus({ focusVisible: true });
+    const label = table.tBodies[0]?.rows[0]?.cells[0] as HTMLTableCellElement;
+    const link = label.querySelector("a") as HTMLAnchorElement;
+    link.replaceWith(...link.childNodes);
+    await expect.poll(() => chips(box)[0]?.localName).toBe("button");
+    expect(document.activeElement).toBe(chips(box)[0]);
+    expect(chips(box)[0]?.matches(":focus-visible")).toBe(true);
+    const again = document.createElement("a");
+    again.href = "/library?verdict=best";
+    again.append(...label.childNodes);
+    label.append(again);
+    await expect.poll(() => chips(box)[0]?.localName).toBe("a");
+    expect(document.activeElement).toBe(chips(box)[0]);
+  });
+
+  it("keeps focus on its row as rows before it go, and moves it to the nearest control when its row goes", async () => {
+    const { box, table } = share();
+    enhanceShareBar(box, { signal: life.signal });
+    (chips(box)[2] as HTMLElement).focus();
+    table.tBodies[0]?.rows[0]?.remove();
+    await expect.poll(() => chips(box)).toHaveLength(3);
+    expect(document.activeElement?.textContent).toMatch(/^Withheld /);
+    table.tBodies[0]?.rows[1]?.remove();
+    await expect.poll(() => chips(box)).toHaveLength(2);
+    expect(document.activeElement?.textContent).toMatch(/^No file /);
+  });
+
+  it("moves focus off a chip a whole of zero makes plain, to the nearest link or else the legend", async () => {
+    const zero = (table: HTMLTableElement) => {
+      for (const count of table.querySelectorAll("data")) {
+        count.value = "0";
+      }
+    };
+    const linked = share();
+    enhanceShareBar(linked.box, { signal: life.signal });
+    (chips(linked.box)[2] as HTMLElement).focus();
+    zero(linked.table);
+    await expect.poll(() => chips(linked.box)[2]?.localName).toBe("span");
+    expect(document.activeElement).toBe(chips(linked.box)[1]);
+    document.body.replaceChildren();
+
+    const { box, table } = share(
+      '<tr><th>Withheld</th><td><data value="9">9</data></td></tr>' +
+        '<tr><th>No file</th><td><data value="3">3</data></td></tr>',
+    );
+    enhanceShareBar(box, { signal: life.signal });
+    (chips(box)[0] as HTMLElement).focus();
+    zero(table);
+    await expect.poll(() => chips(box)[0]?.localName).toBe("span");
+    const legend = box.querySelector(".cp-share-legend") as HTMLElement;
+    expect(document.activeElement).toBe(legend);
+    expect(legend.tabIndex).toBe(-1);
+  });
+
+  it("copies a control in a row's label as its words, so a chip holds no other control", () => {
+    const { box } = share(
+      '<tr><th><button type="button" id="b">Withheld</button> <span tabindex="0">for now</span><input aria-label="Pick"></th>' +
+        '<td><data value="9">9</data></td></tr>',
+    );
+    enhanceShareBar(box, { signal: life.signal });
+    const chip = chips(box)[0] as HTMLElement;
+    expect(chip.localName).toBe("button");
+    expect(chip.querySelector("button, input, [tabindex]")).toBeNull();
+    expect(chip.textContent).toBe("Withheld for now 9, 100%");
   });
 
   it("puts the page's markup back, the table shown and the toggle hidden, when its signal aborts", async () => {

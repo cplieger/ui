@@ -83,12 +83,12 @@
           <div class="cp-field"><span class="cp-label" id="ls-divider-l">Dividers</span><div class="cp-segmented" role="radiogroup" aria-labelledby="ls-divider-l"><label><input type="radio" name="ls-divider" value="" checked>Lines</label><label><input type="radio" name="ls-divider" value="none">None</label></div></div>
         </div>
         <h3 class="cp-list-heading g-gap-top">Library</h3>
-        <ul class="cp-list" id="ls-sample" aria-label="Library"></ul>
+        <ul class="cp-list" role="list" id="ls-sample" aria-label="Library"></ul>
         <footer>Every list is this one element, and its attributes set what all its rows look like: the height (compact as a rail's filters, regular, or tall for posters, each sizing the row's image), surface, dividers and lines. A row is one link or one toggle, or it holds a title link and one worded action or a ⋯ menu at its end. A link row that is open, a toggle that is on and a chosen option share one selected look, the wash in the accent's darkest ink, and a quiet count turns solid with it. Click a link to open it, or a toggle to turn it on or off.</footer>
       </div>
       <div class="card" data-new>
         <h2>People</h2>
-        <ul class="cp-list">
+        <ul class="cp-list" role="list">
           <li><a class="cp-list-row" href="#lists" aria-current="true"><span class="cp-avatar" aria-hidden="true" data-harmony="1">CP</span><span class="cp-cell-stack"><span>Christophe</span><small>Owner, signed in now</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
           <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" aria-hidden="true" data-harmony="2">AM</span><span class="cp-cell-stack"><span>Amélie</span><small>Member, last seen <time data-ago="7200"></time></small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
           <li><a class="cp-list-row" href="#lists"><span class="cp-avatar" aria-hidden="true" data-harmony="3">JN</span><span class="cp-cell-stack"><span>Jonas</span><small>Invited, not joined yet</small></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
@@ -97,15 +97,15 @@
       </div>
       <div class="card" data-new>
         <h2>Long names</h2>
-        <ul class="cp-list">
-          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="folder" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-truncate" tabindex="0" data-cp-tip-toggle data-cp-tip="/media/anime/Frieren Beyond Journey's End (2023) [tvdb-424536]/Season 01">/media/anime/Frieren Beyond Journey's End (2023) [tvdb-424536]/Season 01</span><small>28 files</small></span></div></li>
-          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="folder" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-truncate cp-mono" data-cut="start" dir="ltr" tabindex="0" data-cp-tip-toggle data-cp-tip="/workspace/grelot/internal/server/webui/static-src">/workspace/grelot/internal/server/webui/static-src</span><small>Cut at its start, so the folder's own name stays</small></span></div></li>
+        <ul class="cp-list" role="list">
+          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="folder" aria-hidden="true"></span><span class="cp-cell-stack"><button type="button" class="cp-truncate" data-cp-tip-toggle data-cp-tip="/media/anime/Frieren Beyond Journey's End (2023) [tvdb-424536]/Season 01">/media/anime/Frieren Beyond Journey's End (2023) [tvdb-424536]/Season 01</button><small>28 files</small></span></div></li>
+          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="folder" aria-hidden="true"></span><span class="cp-cell-stack"><button type="button" class="cp-truncate cp-mono" data-cut="start" dir="ltr" data-cp-tip-toggle data-cp-tip="/workspace/grelot/internal/server/webui/static-src">/workspace/grelot/internal/server/webui/static-src</button><small>Cut at its start, so the folder's own name stays</small></span></div></li>
         </ul>
-        <footer>One line cut with an ellipsis at the row's edge, as <code>.cp-truncate</code> does in a row, or at its start with <code>data-cut="start"</code> when the end of a path names it; the whole text is a focusable tooltip, so it reaches a keyboard and a finger as well as a mouse.</footer>
+        <footer>One line cut with an ellipsis at the row's edge, as <code>.cp-truncate</code> does in a row, or at its start with <code>data-cut="start"</code> when the end of a path names it; the whole text is a button that toggles its tooltip, so it reaches a keyboard and a finger as well as a mouse.</footer>
       </div>
       <div class="card" data-new>
         <h2>Files</h2>
-        <ul class="cp-list">
+        <ul class="cp-list" role="list">
           <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><code class="cp-mono">Frieren.S01E04.en.ass</code><small>English · ASS · 48 KB · added <time data-ago="7200"></time></small></span><a class="cp-button" data-size="sm" href="media/sample.vtt" download aria-label="Download Frieren.S01E04.en.ass"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Download</a></div></li>
           <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><code class="cp-mono">Frieren.S01E04.fr.srt</code><small>French · SRT · 31 KB · added <time data-ago="90000"></time></small></span><a class="cp-button" data-size="sm" href="media/sample.vtt" download aria-label="Download Frieren.S01E04.fr.srt"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>Download</a></div></li>
         </ul>
@@ -152,7 +152,7 @@
       </div>
       <div class="card" data-new>
         <h2>A list that holds its place</h2>
-        <ul class="cp-list" id="hold-log" aria-label="Recent activity">
+        <ul class="cp-list" role="list" id="hold-log" aria-label="Recent activity">
           <li class="cp-since">Since your last visit, Sat 21:40</li>
           <li><a class="cp-list-row" href="#lists"><span class="cp-icon" data-cp-icon="refresh-cw" data-tone="success" aria-hidden="true"></span><span class="cp-cell-stack"><span>Quick check</span><small>4 s · 2 entries judged · 1 state changed</small></span><span data-part="end"><time data-ago="240"></time></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
           <li><a class="cp-list-row" href="#lists"><span class="cp-icon" data-cp-icon="download" data-tone="success" aria-hidden="true"></span><span class="cp-cell-stack"><span>Imported: Dandadan</span><small>Sonarr S1 · grabbed from the feed</small></span><span data-part="end"><time data-ago="1560"></time></span><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></li>
@@ -183,7 +183,7 @@
       </div>
       <div class="card" data-new>
         <h2>A log that grows at its end</h2>
-        <ol class="cp-list" id="hold-steps" data-density="compact" aria-label="Full checks, oldest first">
+        <ol class="cp-list" role="list" id="hold-steps" data-density="compact" aria-label="Full checks, oldest first">
           <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span><span class="cp-cell-stack">Full check started</span><span data-part="end"><time data-ago="10930"></time></span></div></li>
           <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="globe" aria-hidden="true"></span><span class="cp-cell-stack">Read SeaDex: 1,204 entries</span><span data-part="end"><time data-ago="10920"></time></span></div></li>
           <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span><span class="cp-cell-stack">Read Sonarr: 412 series</span><span data-part="end"><time data-ago="10905"></time></span></div></li>
@@ -199,12 +199,12 @@
         <div class="card g-wide" data-new>
           <h2>A long list</h2>
         <div class="g-row-inline"><div class="cp-search g-grow"><input class="cp-input" id="v-filter" type="search" placeholder="Filter titles" aria-label="Filter titles"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear"></button></div><span id="v-count"></span><button class="cp-button" type="button" data-live-update="v-list">Live update</button></div>
-        <ul class="cp-list g-gap-top" id="v-list" data-virtual aria-label="Titles"></ul>
+        <ul class="cp-list g-gap-top" role="list" id="v-list" data-virtual aria-label="Titles"></ul>
         <footer>20,000 titles the server sends 100 at a time, of which only those in view are drawn, each keyed by its id. A page that has not come yet shows as skeleton rows until it does. A live update changes rows in place and keeps the scroll and the focus. A row's one interactive part is its title link. The count reads “20,000 of 20,000 titles”; once a filter leaves some, it reads how many, such as “2,000 of 20,000 titles” for Frieren, and is said once typing stops.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>A long log of mixed heights</h2>
-        <ol class="cp-list" id="k-log" data-variant="timeline" data-surface="plain" data-virtual aria-label="Activity, newest first"></ol>
+        <ol class="cp-list" role="list" id="k-log" data-variant="timeline" data-surface="plain" data-virtual aria-label="Activity, newest first"></ol>
         <div class="cp-cluster g-gap-top"><button class="cp-button" data-size="sm" type="button" data-keyed-newer>Add a newer event</button></div>
         <footer>A year of activity, about 8,500 events under a heading for each day, newest first, of which only those in view are drawn. Rows differ in height: a grab says its release on a second line, a full check opens its phases in place, and each day starts with its heading, which is a row of the same list. Each drawn row is measured, so the log scrolls end to end without a jump and ends on its oldest day. Open a check's phases, scroll on and back, and it is still open. Add a newer event while scrolled down the log: it goes in at the top of today and the rows you are reading stay still.</footer>
       </div>
@@ -224,12 +224,12 @@
         <h2>History</h2>
         <div id="history-frieren">
           <h3 class="cp-list-heading">Today</h3>
-          <ol class="cp-list" data-variant="timeline" data-surface="plain">
+          <ol class="cp-list" role="list" data-variant="timeline" data-surface="plain">
             <li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="success"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span></span><div><p><strong>Grabbed</strong> Arid's BD release</p><details><summary><span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span>What changed</summary><p>Replaced the web release by Arid's BD remux: 24 episodes, dual audio.</p></details></div><span data-part="end"><time data-ago="1800"></time></span></div></li>
             <li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span></span><div><p><strong>Older revision</strong> found on the check</p></div><span data-part="end"><time data-ago="5400"></time></span></div></li>
           </ol>
           <h3 class="cp-list-heading">Last week</h3>
-          <ol class="cp-list" data-variant="timeline" data-surface="plain">
+          <ol class="cp-list" role="list" data-variant="timeline" data-surface="plain">
             <li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="neutral"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span></span><div><p><strong>Checked</strong> against SeaDex</p></div><span data-part="end"><time data-ago="604800"></time></span></div></li>
           </ol>
         </div>
@@ -388,7 +388,7 @@
       </div>
       <div class="card g-wide">
         <h2>Media cards</h2>
-        <ul class="cp-list" data-layout="grid" aria-label="Library">
+        <ul class="cp-list" role="list" data-layout="grid" aria-label="Library">
           <li><a class="cp-list-row" href="#cards"><span class="cp-cover" data-harmony="2"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Best</span></span><span class="cp-cell-stack"><strong>Frieren: Beyond Journey's End</strong><small>2023, 28 episodes</small></span></a></li>
           <li><a class="cp-list-row" href="#cards"><span class="cp-cover" data-harmony="3"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span><span class="cp-chip" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Not best</span></span><span class="cp-cell-stack"><strong>Delicious in Dungeon</strong><small>2024, 24 episodes</small></span></a></li>
           <li><a class="cp-list-row" href="#cards"><span class="cp-cover" data-harmony="1"><span class="cp-icon" data-cp-icon="film" aria-hidden="true"></span></span><span class="cp-cell-stack"><strong>The Boy and the Heron</strong><small>2023, film</small></span></a></li>
@@ -435,7 +435,7 @@
       </div>
       <div class="card" data-new>
         <h2>Jobs</h2>
-        <ul class="cp-list" aria-label="Running jobs" data-jobs>
+        <ul class="cp-list" role="list" aria-label="Running jobs" data-jobs>
           <li><div class="cp-list-row"><span class="cp-cell-stack"><strong data-part="kind">Finding subtitles</strong><a href="#steps">Frieren, Season 1</a></span><button class="cp-button" data-size="sm" type="button" data-part="stop">Stop</button><progress max="40" value="12" aria-label="Finding subtitles, Frieren Season 1"></progress><small><span data-part="count">12 of 40</span> · <span data-part="phase">Searching providers</span></small></div></li>
           <li><div class="cp-list-row"><span class="cp-cell-stack"><strong data-part="kind">Fixing timing</strong><a href="#steps">Mushishi, Season 1</a></span><button class="cp-button" data-size="sm" type="button" data-part="stop">Stop</button><progress max="26" value="20" aria-label="Fixing timing, Mushishi Season 1"></progress><small><span data-part="count">20 of 26</span> · <span data-part="phase">Matching cues to the audio</span></small></div></li>
           <li class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Show all 5 running</button></li>
@@ -444,7 +444,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>Problems</h2>
-        <ul class="cp-list">
+        <ul class="cp-list" role="list">
           <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>OpenSubtitles refused the API key, so 18 episodes are waiting.</p><time data-ago="5400"></time></div><a href="#steps">Fix the key</a></div></li>
           <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The disk with /media/anime is full.</p><p>New subtitles cannot be saved until there is room.</p><time data-ago="600"></time></div><a href="#steps">Open storage</a></div></li>
           <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The post to /workspace/ui was refused: the inbox of @codex is full.</p><time data-ago="1500"></time></div><span data-part="end"><span class="cp-state" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Refused post</span></span></div></li>
@@ -453,7 +453,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>A row that stands alone</h2>
-        <ul class="cp-list" aria-label="Subtitle providers">
+        <ul class="cp-list" role="list" aria-label="Subtitle providers">
           <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="captions" aria-hidden="true"></span><div class="cp-cell-stack"><h3 id="ls-opensubtitles" tabindex="-1">OpenSubtitles</h3><small>The API key was refused, since <time data-ago="5400"></time></small></div><span data-part="end"><span class="cp-state" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Failing</span></span><div class="cp-cluster" data-part="actions"><a class="cp-button" data-size="sm" href="#steps">Replace the key</a><button class="cp-button" data-size="sm" type="button" data-status-test="OpenSubtitles"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Test again</span></button></div><details open><summary>Show details</summary><dl class="cp-facts"><dt>Last answer</dt><dd>401 Unauthorized</dd><dt>Checked</dt><dd>Every 15 minutes</dd><dt>Episodes waiting</dt><dd>18</dd></dl></details></div></li>
         </ul>
         <footer>A row that stands alone, or one of a few that each need more than one action, such as a provider's status: its title is a heading a link elsewhere lands on, its remedies sit on a line of their own under its words, and its details stay open while it is failing. A list of many rows keeps one action or a ⋯ menu at each row's end. Test again fails here, as the key is still refused.</footer>

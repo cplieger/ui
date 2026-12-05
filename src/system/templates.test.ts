@@ -476,7 +476,10 @@ describe("the page templates", () => {
       const el = doc.querySelector(sel);
       return el !== null && view.getComputedStyle(el).display !== "none";
     };
-    expect(shown(".cp-steps")).toBe(width >= 640);
+    // Narrow, the count stands in on screen and the named steps stay in the tree.
+    const list = doc.querySelector(".cp-steps");
+    expect(shown(".cp-steps")).toBe(true);
+    expect(list !== null && list.getBoundingClientRect().width > 1).toBe(width >= 640);
     expect(shown(".cp-steps-compact")).toBe(width < 640);
     const back = doc.querySelector('[data-part="actions"] > a')?.getBoundingClientRect();
     const next = doc.querySelector('[data-part="actions"] > button')?.getBoundingClientRect();
