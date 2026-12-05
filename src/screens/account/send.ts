@@ -91,7 +91,7 @@ const ROUTES = {
   ) => call(c.pendingTOTPFinish?.bind(c), q.ticket, q.code),
 } as const;
 
-/** The method each route calls, for `sendable` and the step-up proxy. */
+/** The method each route calls, for `sendable`. */
 const METHOD = {
   "sign-in": "loginPassword",
   "temporary-sign-in": "loginPassword",
