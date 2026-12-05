@@ -130,19 +130,32 @@ describe("installPointerTier", () => {
     expect(root.dataset["pointer"]).toBe("coarse");
   });
 
-  it("sets coarse in the frame after a finger's lift that makes no click", async () => {
+  it("keeps the tier through a finger's lift that makes no click, and sets coarse at the next tap's click", async () => {
     installPointerTier({ signal: follow.signal });
     down("mouse");
     down("pen");
     document.body.dispatchEvent(
       new PointerEvent("pointerup", { bubbles: true, pointerType: "pen" }),
     );
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     expect(root.dataset["pointer"]).toBe("fine");
-    await new Promise((r) => requestAnimationFrame(r));
+    press("touch");
     expect(root.dataset["pointer"]).toBe("coarse");
   });
 
-  it("drops a finger's press a mouse press comes after, and one still pending as its signal aborts", async () => {
+  it("drops a finger's lift with no click once a mouse moves", () => {
+    installPointerTier({ signal: follow.signal });
+    down("mouse");
+    down("touch");
+    document.body.dispatchEvent(
+      new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }),
+    );
+    move("mouse");
+    document.body.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "" }));
+    expect(root.dataset["pointer"]).toBe("fine");
+  });
+
+  it("drops a finger's press a mouse press comes after, and one still pending as its signal aborts", () => {
     installPointerTier({ signal: follow.signal });
     down("touch");
     down("mouse");
@@ -153,7 +166,7 @@ describe("installPointerTier", () => {
       new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }),
     );
     follow.abort();
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    document.body.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "touch" }));
     expect(root.dataset["pointer"]).toBe("fine");
   });
 });
