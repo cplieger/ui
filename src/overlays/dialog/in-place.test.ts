@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
-import { closeDialog } from "./dialog.js";
+import { closeDialog, installDialogs } from "./dialog.js";
 
 useSystemSheet();
 
@@ -168,6 +168,72 @@ describe("closing a dialog drawn in place", () => {
       return expect.poll(() => closed.mock.calls.length).toBe(1);
     },
   );
+});
+
+/** Closed at once: hidden, with no transition or animation left running, now and a frame later. */
+async function closedAtOnce(dialog: HTMLDialogElement): Promise<void> {
+  expect(dialog.open).toBe(false);
+  expect(getComputedStyle(dialog).display).toBe("none");
+  expect(dialog.getAnimations()).toEqual([]);
+  await new Promise(requestAnimationFrame);
+  expect(getComputedStyle(dialog).display).toBe("none");
+  expect(dialog.getAnimations()).toEqual([]);
+}
+
+describe("closing a dialog drawn in place, as the engine runs", () => {
+  // Each case reads the open dialog's style first, so a close that changes
+  // it starts the stylesheet's transitions if anything lets them run.
+  it.each(["dialog", "sheet"] as const)("closeDialog closes the %s at once", async (variant) => {
+    const { dialog } = inPlace(variant);
+    expect(getComputedStyle(dialog).opacity).toBe("1");
+    closeDialog(dialog, "kept");
+    expect(dialog.returnValue).toBe("kept");
+    await closedAtOnce(dialog);
+  });
+
+  it.each(["dialog", "sheet"] as const)("dialog.close() closes the %s at once", async (variant) => {
+    const life = new AbortController();
+    installDialogs({ signal: life.signal });
+    try {
+      const { dialog } = inPlace(variant);
+      expect(getComputedStyle(dialog).opacity).toBe("1");
+      dialog.close("kept");
+      await closedAtOnce(dialog);
+    } finally {
+      life.abort();
+    }
+  });
+
+  it("a dialog form's submit closes it at once", async () => {
+    const life = new AbortController();
+    installDialogs({ signal: life.signal });
+    try {
+      const { host, dialog } = inPlace("dialog");
+      const button = document.createElement("button");
+      button.value = "done";
+      q(host, "form").append(button);
+      expect(getComputedStyle(dialog).opacity).toBe("1");
+      (q(host, "form") as HTMLFormElement).requestSubmit(button);
+      await expect.poll(() => dialog.open).toBe(false);
+      expect(dialog.returnValue).toBe("done");
+      await closedAtOnce(dialog);
+    } finally {
+      life.abort();
+    }
+  });
+
+  it("leaves a modal dialog's exit to the engine that animates it", () => {
+    const { dialog } = inPlace("dialog");
+    dialog.close();
+    dialog.setAttribute("data-cp-still", "");
+    dialog.showModal();
+    expect(getComputedStyle(dialog).opacity).toBe("1");
+    dialog.removeAttribute("data-cp-still");
+    expect(getComputedStyle(dialog).opacity).toBe("1");
+    dialog.close();
+    const animating = dialog.getAnimations().length > 0;
+    expect(animating).toBe(CSS.supports("overlay", "auto"));
+  });
 });
 
 /** Opens the in-place dialog as a modal with no entrance, and closes it after `check`. */

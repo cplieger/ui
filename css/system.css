@@ -11566,9 +11566,12 @@ button.cp-figure[aria-expanded="true"]::after {
 .cp-dialog {
   --cp-chart-surface: var(--cp-surface-overlay);
 
+  /* Internal: the dialog's height cap, which its form and detail read. */
+  --cp-dialog-cap: calc(100dvh - 4rem);
+
   overflow: hidden;
   inline-size: min(32rem, calc(100vw - 2rem));
-  max-block-size: calc(100dvh - 4rem);
+  max-block-size: var(--cp-dialog-cap);
   margin: auto;
   padding: 0;
   border: var(--cp-line-w) solid var(--cp-line);
@@ -11600,8 +11603,9 @@ button.cp-figure[aria-expanded="true"]::after {
   }
 }
 
-/* Opened without its entrance, as on a page that loads with it open. */
-.cp-dialog[data-cp-still],
+/* Opened without its entrance, as on a page that loads with it open, or
+ * closing where it was drawn in place, with no exit. */
+.cp-dialog:is([data-cp-still], [data-cp-shut]),
 .cp-dialog[data-cp-still]::backdrop {
   transition: none;
 }
@@ -11630,7 +11634,7 @@ button.cp-figure[aria-expanded="true"]::after {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  max-block-size: calc(100dvh - 4rem - 2 * var(--cp-line-w));
+  max-block-size: calc(var(--cp-dialog-cap) - 2 * var(--cp-line-w));
 }
 
 .cp-dialog :is(form, .cp-detail) > :is(header, footer) {

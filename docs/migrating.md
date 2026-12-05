@@ -4,6 +4,28 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Dialogs drawn in place and stretched stacks
+
+### A dialog opened with `show()` or `open` is drawn in the page's flow
+
+- **Before and now.** A `.cp-dialog` opened with `show()` or the `open` attribute, rather than `showModal()`, kept its modal look out of the top layer: placed absolutely over the content after it, faded and scaled in, and on a phone squared at its lower corners and raised from the bottom edge. It is now drawn in the page's flow, under what precedes it and above what follows, at its variant's width or its box's when narrower, with no entrance and every corner rounded. A sheet drawn in place takes its content's height and is outlined on every side, with no slide. It closes at once, through `closeDialog()` in every engine and through `dialog.close()` or a `<form method="dialog">` once `installDialogs()` has run. A dialog opened with `showModal()` is unchanged.
+- **Why.** A page that shows a dialog's look without opening one, as a reference page or a settings preview does, drew it over the content it explains.
+- **Search for.** `.show()` on a dialog and `<dialog class="cp-dialog" open` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript and JavaScript. Use `showModal()` for a dialog the person opens to answer.
+- **Left alone.** Such a dialog now pushes the content after it down by its height, rather than covering it.
+- **Apps affected.** None known.
+- **Check.** Open a page that shows a `.cp-dialog` with `open`: it sits under the heading before it, and the text after it starts below its footer. Close it: it goes at once, with no fade.
+- **Page templates.** None changed.
+
+### A stretched `.cp-stack` keeps its rows at their own heights
+
+- **Before and now.** A `.cp-stack` made taller than its rows, as a grid item in a taller row or a flex item given a height is, spread the extra height across its rows, so each row grew and the gaps between their contents widened. Its rows now keep their own heights from the top, and the extra height stays below the last row.
+- **Why.** A stack's rows are its content's lines, and a list of states or sources beside a taller neighbour read as loosely spaced.
+- **Search for.** `cp-stack` in HTML, Go templates and TypeScript, where the stack sits in a grid row or flex container taller than it, and CSS or tests that measure its rows.
+- **Left alone.** Nothing else changes: a stack no taller than its rows draws as before.
+- **Apps affected.** None known.
+- **Check.** Put a `.cp-stack` of two short lines beside a taller panel in one grid row: its two lines sit together at the top, one gap apart.
+- **Page templates.** None changed.
+
 ## The account screens on @cplieger/access 1.0.0-dev.20
 
 The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.20".

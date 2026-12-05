@@ -9,7 +9,8 @@ const ROOT = resolve(import.meta.dirname, "..");
 // that reads a custom property, so it assigns cssText whole.
 const COPIER = "src/core/inline-style/inline-style.ts";
 
-const WRITE = /\.cssText\s*\+?=(?!=)|\.setAttribute(?:NS)?\([^,)]*?["']style["']/i;
+const WRITE =
+  /\.cssText\s*\+?=(?!=)|\.style\s*=(?!=)|\.setAttribute\(\s*["']style["']|\.setAttributeNS\([^,]*,\s*["']style["']/i;
 
 /** Each `path:line` of `sources` that writes a style through cssText or a
  *  style attribute, which a strict `style-src` refuses, outside the copier. */
@@ -58,7 +59,8 @@ describe("ui's sources", () => {
           path: "src/b.ts",
           text: 'n.style.setProperty("--cp-x", v);\nif (a.style.cssText == "") {}',
         },
+        { path: "src/c.ts", text: 'b.setAttributeNS(null, "style", v);\nb.style = "color: red";' },
       ]),
-    ).toEqual(["src/core/other/other.ts:1", "src/a.ts:1"]);
+    ).toEqual(["src/core/other/other.ts:1", "src/a.ts:1", "src/c.ts:1", "src/c.ts:2"]);
   });
 });
