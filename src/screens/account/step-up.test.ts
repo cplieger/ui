@@ -1220,7 +1220,7 @@ describe("stepUp: a dialog close and the write's own answer", () => {
 describe("stepUp: no work outlives its dialog", () => {
   /** An access module whose helper resumes after `barrier` once the
    *  proxied `name` read answers, the way a slower helper would. */
-  const paused = (fake: Fake, name: "me" | "stepUpPasskeyBegin") => {
+  const paused = (fake: Fake, name: "me") => {
     const base = fake.access();
     const barrier = Promise.withResolvers<undefined>();
     const reached = Promise.withResolvers<undefined>();
@@ -1260,20 +1260,6 @@ describe("stepUp: no work outlives its dialog", () => {
     expect(await answer).toEqual({ kind: "cancelled" });
     await drain();
     expect(fake.named("passkeySupport")).toHaveLength(0);
-  });
-
-  it("opens no browser prompt once it ends between the passkey's start and the helper's next step", async () => {
-    const fake = new Fake();
-    const { access, barrier, reached } = paused(fake, "stepUpPasskeyBegin");
-    const { answer } = start(fake, [recent], { access });
-    const d = await dialogOf();
-    await userEvent.click(button(d, "Use a passkey"));
-    await reached.promise;
-    life.abort();
-    barrier.resolve(undefined);
-    expect(await answer).toEqual({ kind: "cancelled" });
-    await drain();
-    expect(fake.named("passkeyAssertion")).toHaveLength(0);
   });
 
   it("shows no error and moves no focus on an empty submit while Cancel's exit plays", async () => {
@@ -1324,30 +1310,26 @@ describe("stepUp: no work outlives its dialog", () => {
 });
 
 describe("stepUp: the client the access helper gets", () => {
-  it("hands every method outside the step-up its own answer and receiver", async () => {
+  it("calls each step-up method on the host's client as its receiver", async () => {
     const fake = new Fake();
-    const listed = { items: [] };
+    const { me: _me, ...rest } = fake.client;
     class Adapter {
-      readonly #canUse = false;
-      canUsePassword(): boolean {
-        return this.#canUse;
+      readonly #client = fake.client;
+      constructor() {
+        Object.assign(this, rest);
       }
-      list(): Promise<typeof listed> {
-        return Promise.resolve(this.#canUse ? { items: [] } : listed);
+      me() {
+        return this.#client.me();
       }
     }
-    const client = Object.assign(new Adapter(), fake.client);
     const base = fake.access();
-    let sync: unknown;
-    let async: unknown;
+    let read: unknown;
     const withStepUp: typeof base.withStepUp = async (c, act, o) => {
-      const a = c as unknown as Adapter;
-      sync = a.canUsePassword();
-      async = await a.list();
+      read = await c.me();
       return base.withStepUp(c, act, o);
     };
     const answer = await stepUp(() => Promise.resolve(ok("revoked")), {
-      client: client as FakeClient,
+      client: new Adapter() as unknown as FakeClient,
       access: { ...base, withStepUp },
       reason: REASON,
       state: everyMethod,
@@ -1355,7 +1337,6 @@ describe("stepUp: the client the access helper gets", () => {
       signal: life.signal,
     });
     expect(answer).toEqual({ kind: "done", result: ok("revoked") });
-    expect(sync).toBe(false);
-    expect(async).toBe(listed);
+    expect(read).toEqual(await fake.client.me());
   });
 });

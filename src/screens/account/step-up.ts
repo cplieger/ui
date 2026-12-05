@@ -42,7 +42,7 @@ import {
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
-import { send, stepUpRoute, type Gate, type Why } from "./send.js";
+import { send, type Gate, type Why } from "./send.js";
 import { wordsOf } from "./words.js";
 
 export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOptions, "search"> {
@@ -85,65 +85,40 @@ type Offer = readonly Method[];
 
 const ENDED = { ok: false, status: 0, error: "step-up ended" } as const;
 
-/** The reads `withStepUp` makes on its way to a step-up write. */
-const READS: ReadonlySet<string | symbol> = new Set([
-  "me",
-  "stepUpPasskeyBegin",
-  "oidcStartStepUp",
-]);
-
-/** `client` with its step-up writes run through `run` and `send`'s gate,
- *  for `withStepUp`, which calls them on the client it is given. A step-up
- *  call `blocked` answers true for, when its turn comes, rejects unsent; so
- *  does a read's answer, and an answer read after that reads as ended, so a
- *  helper resuming late opens no browser prompt. Every other method is the
- *  client's own, bound to it. */
-function throughRun<C extends object>(
+/** The client `withStepUp` is handed: the calls `@cplieger/access`'s
+ *  `withStepUp` makes, each on `client` itself. Its step-up writes go
+ *  through `run` and `send`'s gate; a read made or answered once `blocked`
+ *  answers true rejects, so no write or browser prompt follows it. */
+function stepUpCalls<C extends object>(
   client: C,
   run: Runner,
   blocked: () => boolean,
   gate: Gate,
 ): C {
+  const host = client as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
   const stop = (): Promise<never> => Promise.reject(new Error("step-up ended"));
-  return new Proxy(client, {
-    get(target, prop) {
-      const value: unknown = Reflect.get(target, prop);
-      if (typeof value !== "function") {
-        return value;
+  const read =
+    (name: string) =>
+    async (...args: unknown[]): Promise<unknown> => {
+      if (blocked()) {
+        return stop();
       }
-      const route = stepUpRoute(prop);
-      const call = value as (...args: unknown[]) => unknown;
-      if (route === undefined && !READS.has(prop)) {
-        return call.bind(target);
-      }
-      if (route === undefined) {
-        return (...args: unknown[]) =>
-          blocked()
-            ? stop()
-            : Promise.resolve(call.apply(target, args)).then((v) =>
-                blocked() ? stop() : typeof v === "object" && v !== null ? live(v, blocked) : v,
-              );
-      }
-      const name = route === "step-up-code" ? "auth.step_up_code" : "auth.step_up";
-      return (...args: unknown[]) =>
-        run(
-          name,
-          send(
-            gate,
-            route,
-            target as never,
-            (route === "step-up-password" ? args[0] : args) as never,
-          ),
-        );
-    },
-  });
-}
-
-/** `answer`, reading as `ENDED` once `blocked` answers true. */
-function live(answer: object, blocked: () => boolean): object {
-  return new Proxy(answer, {
-    get: (target, prop): unknown => Reflect.get(blocked() ? ENDED : target, prop),
-  });
+      const answer = await host[name]?.(...args);
+      return blocked() ? stop() : answer;
+    };
+  const calls = {
+    me: read("me"),
+    stepUpPasskeyBegin: read("stepUpPasskeyBegin"),
+    oidcStartStepUp: read("oidcStartStepUp"),
+    stepUpPassword: (r: unknown) =>
+      run("auth.step_up", send(gate, "step-up-password", client as never, r as never)),
+    stepUpCode: (...args: unknown[]) =>
+      run("auth.step_up_code", send(gate, "step-up-code", client as never, args as never)),
+    stepUpPasskeyFinish: (...args: unknown[]) =>
+      run("auth.step_up", send(gate, "step-up-passkey", client as never, args as never)),
+  };
+  // withStepUp calls only these six on the client it is given.
+  return calls as unknown as C;
 }
 
 interface Dialog {
@@ -274,7 +249,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     ...(recognise === undefined ? {} : { recognise }),
     withheld,
   });
-  const through = throughRun(
+  const through = stepUpCalls(
     client,
     run,
     blocked,

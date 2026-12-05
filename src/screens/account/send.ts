@@ -172,22 +172,6 @@ export function sendable(client: object, route: Route): boolean {
   return typeof (client as Record<string, unknown>)[METHOD[route]] === "function";
 }
 
-/** The step-up write `withStepUp` calls as `prop`, if `prop` is one. */
-export function stepUpRoute(
-  prop: string | symbol,
-): "step-up-password" | "step-up-code" | "step-up-passkey" | undefined {
-  switch (prop) {
-    case METHOD["step-up-password"]:
-      return "step-up-password";
-    case METHOD["step-up-code"]:
-      return "step-up-code";
-    case METHOD["step-up-passkey"]:
-      return "step-up-passkey";
-    default:
-      return undefined;
-  }
-}
-
 /** The routes that carry a password, the only ones a plain page holds. */
 const PASSWORDS: ReadonlySet<Route> = new Set<Route>([
   "sign-in",
