@@ -428,6 +428,20 @@ describe("enhanceTokens", () => {
     expect(g.suggestions?.querySelector("[data-cp-new]")).toBeNull();
   });
 
+  it("with suggestions, refuses typed free text on Enter as it does without, and leaves the refused part inactive", async () => {
+    installAnnouncer({ signal: life.signal });
+    const f = field(["winter"], ["spring"]);
+    const { t } = make(f, { allowNew: true });
+    f.input.focus();
+    await userEvent.keyboard("winter{Enter}");
+    expect([t.values, f.input.value]).toEqual([["winter"], "winter, "]);
+    expect(f.box.querySelector(".cp-token")?.hasAttribute("data-cp-again")).toBe(true);
+    await expect.poll(polite).toBe("winter is already chosen");
+    expect(f.input.hasAttribute("aria-activedescendant")).toBe(false);
+    await userEvent.keyboard("{Enter}");
+    expect([t.values, f.input.value]).toEqual([["winter"], "winter, "]);
+  });
+
   it("needs a text input, and removes its note and its listeners once its signal aborts", async () => {
     const empty = document.createElement("div");
     expect(() => enhanceTokens(empty)).toThrow(TypeError);
@@ -615,6 +629,24 @@ describe("enhanceTokens", () => {
       installAnnouncer({ signal: life.signal });
       const f = field(r.chips);
       const { t } = make(f, r.max === undefined ? {} : { max: r.max });
+      f.input.focus();
+      await p.go(f, r.text, r.tail);
+      expect([t.values, f.input.value]).toEqual([r.values, r.left]);
+      await expect.poll(polite).toBe(r.said);
+    },
+  );
+  it.each(
+    rows.flatMap((r) =>
+      paths
+        .filter((p) => r.tail === "" || p.whole !== true)
+        .map((p) => [r.name, p.name, r, p] as const),
+    ),
+  )(
+    "with suggestions, commits %s through %s to the same chips, field text and one announcement",
+    async (_row, _path, r, p) => {
+      installAnnouncer({ signal: life.signal });
+      const f = field(r.chips, ["spring"]);
+      const { t } = make(f, { allowNew: true, ...(r.max === undefined ? {} : { max: r.max }) });
       f.input.focus();
       await p.go(f, r.text, r.tail);
       expect([t.values, f.input.value]).toEqual([r.values, r.left]);

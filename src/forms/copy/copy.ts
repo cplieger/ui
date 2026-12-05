@@ -42,27 +42,45 @@ function copyKeys(): string {
 
 /** The attributes `watchOverflow` writes; it puts back the source's own. */
 const STOP = ["tabindex", "role", "aria-labelledby", "aria-label"] as const;
+type Stop = (typeof STOP)[number];
 
 /**
  * While `code` overflows `box` it is a region the arrow keys scroll, named
  * by its own label or else by the box's; a text that fits is no stop and
  * keeps the attributes the page gave it. Written rather than left to the
  * engine: a scroller an engine makes a stop has no role or name. Follows the
- * box's size and name and the text's changes.
+ * box's size and name and the text's changes. A value the page writes later
+ * becomes its own, so a rename or a role it sets is never rewound.
  */
 function watchOverflow(code: HTMLElement, box: Element, signal: AbortSignal | undefined): void {
-  const own = new Map(STOP.map((name) => [name, code.getAttribute(name)] as const));
-  const named = own.get("aria-labelledby") !== null || own.get("aria-label") !== null;
-  const put = (name: (typeof STOP)[number], value: string | null | undefined): void => {
+  const own = new Map<Stop, string | null>(STOP.map((name) => [name, code.getAttribute(name)]));
+  // The values this call wrote in place of the page's; any other is the page's.
+  const wrote = new Map<Stop, string | null>();
+  const adopt = (): void => {
+    for (const name of STOP) {
+      const now = code.getAttribute(name);
+      if (!wrote.has(name) || wrote.get(name) !== now) {
+        own.set(name, now);
+        wrote.delete(name);
+      }
+    }
+  };
+  const put = (name: Stop, value: string | null | undefined, mine: boolean): void => {
     if (value === null || value === undefined) {
       code.removeAttribute(name);
     } else {
       code.setAttribute(name, value);
     }
+    if (mine) {
+      wrote.set(name, value ?? null);
+    } else {
+      wrote.delete(name);
+    }
   };
   const restore = (): void => {
+    adopt();
     for (const [name, value] of own) {
-      put(name, value);
+      put(name, value, false);
     }
   };
   const sync = (): void => {
@@ -70,10 +88,16 @@ function watchOverflow(code: HTMLElement, box: Element, signal: AbortSignal | un
       restore();
       return;
     }
-    put("tabindex", "0");
-    put("role", "region");
+    adopt();
+    put("tabindex", "0", true);
+    put("role", "region", true);
+    const named = own.get("aria-labelledby") !== null || own.get("aria-label") !== null;
     for (const name of ["aria-labelledby", "aria-label"] as const) {
-      put(name, named ? own.get(name) : box.getAttribute(name));
+      if (named) {
+        put(name, own.get(name), false);
+      } else {
+        put(name, box.getAttribute(name), true);
+      }
     }
   };
   const resized = new ResizeObserver(sync);

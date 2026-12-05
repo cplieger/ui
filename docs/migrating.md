@@ -42,7 +42,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Unnamed busy and Copy spans.** The stylesheet no longer draws a load-more busy span or a code block Copy's spans that have no `data-cp-icon`. `enhanceLoadMore` names its busy span `spinner-arc`, and `renderMarkdown` writes `copy` and `check` on the Copy spans it makes.
 - **Why.** These buttons now draw their glyph as every other icon button does, so the glyph follows the icon size, its tone and forced colours like the rest.
 - **Search for.** `.cp-search`, `.cp-token`, `.cp-active-filters` and `.cp-rules`, and a `data-part="busy"` or `.cp-copy` icon span with no `data-cp-icon`. Look in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and in TypeScript or JavaScript that builds them, where the page never calls that element's `enhance` function.
-- **Left alone.** A page that calls the element's `enhance` function sees no change. One that writes the markup and never calls it shows those buttons empty.
+- **Left alone.** A page that calls the element's `enhance` function sees no change. One that writes the markup and never calls it shows those buttons empty. Markdown rendered before the upgrade and kept as HTML, such as a cached message body, keeps its unnamed Copy spans, and `enhanceCopy` does not name them. Render it again, or give the first span `data-cp-icon="copy"` and the `data-part="done"` one `data-cp-icon="check"`.
 - **Apps affected.** None known. grelot's draft uses none of these elements, nor rules, load-more or markdown.
 - **Check.** Type in a search field. The clear button shows its cross, and pressing it empties the field.
 - **Page templates.** None changed.
@@ -114,7 +114,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Search for.** `words:` in `enhanceTokens` or `enhanceRules`, where an app gives its own words. Tests that count tab stops in a `.cp-code` or a list, and tests that read an upload row's name. A `.cp-stepper-value` with no `data-cp-tip`, and CSS that sets `--cp-dur-long` for a `.cp-roll`.
 - **Left alone.** A localized app says the English default for the two new words until it passes its own. A `.cp-stepper-value` with no tip has no description. A `--cp-dur-long` override no longer times a roll's width. The rest needs nothing.
 - **Apps affected.** None known. grelot's draft uses roll but sets no duration for it, and uses none of the others.
-- **Check.** Paste "dub, seasonal" into a tokens field. Two chips are added, and the field is empty.
+- **Check.** Paste "dub, seasonal" into a tokens field and press Enter. Two chips are added, and the field is empty.
 - **Page templates.** None changed.
 
 ## The account screens on @cplieger/access 1.0.0-dev.20

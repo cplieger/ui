@@ -553,7 +553,9 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     combo = enhanceCombobox(input, suggestions, {
       anchor: box,
       openOnFocus: true,
-      autoActivate: true,
+      // Only a part being typed takes the best match, so Enter after a
+      // refused part tries the field again rather than an option.
+      autoActivate: (whole) => cut(whole)[1] !== "",
       onQuery: (whole) => {
         const text = cut(whole)[1];
         const q = text.toLowerCase();
@@ -583,7 +585,13 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         }
         combo?.refresh();
       },
-      onText: () => undefined,
+      // Free text goes the way Enter takes it with no suggestions.
+      onText: (text) => {
+        if (allowNew) {
+          input.value = commit(text, true);
+          combo?.refresh();
+        }
+      },
       ...(signal === undefined ? {} : { signal }),
     });
     signal?.addEventListener(

@@ -200,6 +200,45 @@ describe("enhanceCopy", () => {
     expect(own()).toEqual(before);
   });
 
+  it("keeps a name the page gives the source later, through overflow, a fit and teardown", async () => {
+    const box = document.createElement("div");
+    box.className = "cp-code";
+    box.style.inlineSize = "12rem";
+    // Static test markup, never caller text.
+    box.setHTMLUnsafe(
+      '<code aria-label="Key A">x</code><button class="cp-button cp-copy" type="button">Copy</button>',
+    );
+    document.body.append(box);
+    const code = box.querySelector("code") as HTMLElement;
+    enhanceCopy(box.querySelector("button") as HTMLButtonElement, {
+      source: code,
+      signal: life.signal,
+    });
+    code.textContent = "x".repeat(400);
+    await expect.poll(() => code.tabIndex).toBe(0);
+    code.setAttribute("aria-label", "Key B");
+    code.textContent = "y".repeat(400);
+    await expect.element(code).toHaveAccessibleName("Key B");
+    expect(code.getAttribute("aria-label")).toBe("Key B");
+    code.textContent = "y";
+    await expect.poll(() => code.hasAttribute("tabindex")).toBe(false);
+    expect(code.getAttribute("aria-label")).toBe("Key B");
+    code.textContent = "y".repeat(400);
+    await expect.poll(() => code.tabIndex).toBe(0);
+    await expect.element(code).toHaveAccessibleName("Key B");
+    life.abort();
+    expect([...code.attributes].map((a) => `${a.name}=${a.value}`)).toEqual(["aria-label=Key B"]);
+  });
+
+  it("keeps a stop and role the page gives a source that fits, when its signal aborts at once", () => {
+    const { code, button } = key();
+    enhanceCopy(button, { source: code, signal: life.signal });
+    code.setAttribute("tabindex", "-1");
+    code.setAttribute("role", "log");
+    life.abort();
+    expect([code.getAttribute("tabindex"), code.getAttribute("role")]).toEqual(["-1", "log"]);
+  });
+
   it("follows its box's name while the text overflows", async () => {
     const box = document.createElement("div");
     box.className = "cp-code";
