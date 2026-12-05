@@ -62,7 +62,7 @@ import {
   ingest,
   readState,
 } from "./screen.js";
-import { send, watched } from "./credential/index.js";
+import { send, sendable, watched } from "./credential/index.js";
 import { wordsOf } from "./words.js";
 
 export interface InviteOptions<C extends InviteClient> extends ScreenOptions {
@@ -223,7 +223,7 @@ export function mountInvite<C extends InviteClient>(
       webauthn = can;
       const password = s.password_login && has("password") && (s.sso ?? "alongside") !== "only";
       provider = s.oidc_provider ?? w.provider;
-      const sso = ssoOffered(s) && has("single-sign-on") && client.inviteAcceptOIDC !== undefined;
+      const sso = ssoOffered(s) && has("single-sign-on") && sendable(client, "invite-oidc");
       draw(password, sso);
       if (words !== undefined) {
         notices.show(words.tone, words.text);
@@ -341,7 +341,7 @@ export function mountInvite<C extends InviteClient>(
     const request = { token, username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const gate = watched({ policy: () => ingest(stated) });
+    const gate = watched({ policy: () => ingest(stated), alive: () => !until.aborted });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -511,8 +511,12 @@ export function mountInvite<C extends InviteClient>(
           () =>
             attempt(
               "auth.invite_accept_oidc",
-              (): Promise<Result<{ readonly url: string }>> =>
-                client.inviteAcceptOIDC?.({ token }) ?? Promise.reject(new Error("no call")),
+              send(
+                { policy: () => ingest(stated), alive: () => !until.aborted },
+                "invite-oidc",
+                client,
+                { token },
+              ),
             ),
           (answer) => answer?.ok === true,
           () => {

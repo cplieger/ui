@@ -131,6 +131,12 @@ const cases: readonly Case[] = [
     allows: SECURE,
     forbids: OPEN,
   },
+  {
+    route: "invite-oidc",
+    request: { token: "t" },
+    allows: { ...SECURE, oidc_provider: "Authelia" },
+    forbids: { ...SECURE, oidc_provider: "Authelia", https_required: ["oidc"] },
+  },
   { route: "setup", request: { username: "mika", password: "p" }, allows: SECURE, forbids: STRICT },
   {
     route: "setup",
@@ -154,6 +160,7 @@ const CALLS: Readonly<Record<Route, string>> = {
   "recovery-code": "loginRecoveryCode",
   "admin-link": "oidcLinkByAdmin",
   "invite-accept": "inviteAcceptPassword",
+  "invite-oidc": "inviteAcceptOIDC",
   setup: "setupPassword",
 };
 

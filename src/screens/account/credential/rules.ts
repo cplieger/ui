@@ -3,7 +3,7 @@
  * @module
  */
 
-import { passwordNeedsHttps, passwordSendable, type Policy } from "../screen.js";
+import { passwordNeedsHttps, passwordSendable, ssoOffered, type Policy } from "../screen.js";
 import type { Route, RequestOf } from "./raw.js";
 
 /** Why the state keeps a call home: the transport no longer lets its
@@ -68,6 +68,8 @@ export function refusal<R extends Route>(
       return ordinary();
     case "invite-accept":
       return s?.secure === true ? undefined : "https";
+    case "invite-oidc":
+      return s !== undefined && ssoOffered(s) ? undefined : "changed";
     case "setup":
       if (s === undefined) {
         return "https";

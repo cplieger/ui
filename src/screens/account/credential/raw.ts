@@ -67,6 +67,8 @@ export const ROUTES = {
     c: Pick<InviteClient, "inviteAcceptPassword">,
     q: Parameters<InviteClient["inviteAcceptPassword"]>[0],
   ) => c.inviteAcceptPassword(q),
+  "invite-oidc": (c: Pick<InviteClient, "inviteAcceptOIDC">, q: { readonly token: string }) =>
+    call(c.inviteAcceptOIDC?.bind(c), q),
   setup: (c: Pick<SetupClient, "setupPassword">, q: Parameters<SetupClient["setupPassword"]>[0]) =>
     c.setupPassword(q),
 } as const;
@@ -85,6 +87,7 @@ export const METHOD = {
   "recovery-code": "loginRecoveryCode",
   "admin-link": "oidcLinkByAdmin",
   "invite-accept": "inviteAcceptPassword",
+  "invite-oidc": "inviteAcceptOIDC",
   setup: "setupPassword",
 } as const satisfies Record<keyof typeof ROUTES, string>;
 
