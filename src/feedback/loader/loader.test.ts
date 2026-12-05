@@ -277,6 +277,15 @@ describe("enhanceLoader", () => {
     15_000,
   );
 
+  it("moves a zero-size shape in a shown loader with its siblings rather than waiting for it to show", async () => {
+    const el = loader(
+      '<span class="cp-loader" data-variant="trio" role="progressbar" aria-label="Loading"><span></span><span></span><span style="block-size: 0"></span></span>',
+    );
+    const shapes = [...el.children] as HTMLElement[];
+    enhanceLoader(el);
+    await expect.poll(() => shapes.map((s) => scripted(s).length)).toEqual([3, 3, 3]);
+  });
+
   it("gives the loader back to the stylesheet when the signal aborts", async () => {
     const el = loader(single);
     const shape = el.firstElementChild as HTMLElement;

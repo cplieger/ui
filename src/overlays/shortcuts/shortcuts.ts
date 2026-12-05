@@ -106,7 +106,10 @@ const NATIVE = new Map<string, string>([
     " ",
     'button, summary, input, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]',
   ],
-  ["Enter", "a[href], area[href], button, summary, input"],
+  [
+    "Enter",
+    'a[href], area[href], button, summary, input, [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]',
+  ],
   ...["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].map(
     (k) => [k, 'input[type="range"], input[type="radio"]'] as const,
   ),
@@ -220,8 +223,10 @@ function hits(s: Step, e: KeyboardEvent, apple: boolean): boolean {
   const ctrl = s.ctrl || (s.mod && !apple);
   const meta = s.meta || (s.mod && apple);
   // A typed mark or digit carries its Shift already, as "?" does; so does a
-  // plain letter, which answers in either case.
-  const carries = char(s.key) && (caseless(s.key) || !(ctrl || s.alt || meta || s.shift));
+  // plain letter, which answers in either case. The space bar types " "
+  // with Shift or without, so its Shift is the entry's to name.
+  const carries =
+    s.key !== " " && char(s.key) && (caseless(s.key) || !(ctrl || s.alt || meta || s.shift));
   return (
     e.ctrlKey === ctrl &&
     e.metaKey === meta &&

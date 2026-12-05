@@ -425,6 +425,34 @@ describe("enhanceShortcuts", () => {
     expect(ran).toEqual(["Enter", "ArrowRight"]);
   });
 
+  it("leaves Enter to a focused ARIA button", () => {
+    const ran = mapOf(["Enter"]);
+    const b = field('<div role="button" tabindex="0">Own</div>');
+    b.focus();
+    press({ key: "Enter" }, b);
+    expect(ran).toEqual([]);
+  });
+
+  it("runs Shift+Space and Ctrl+Space only on exactly those modifiers", () => {
+    const ran = mapOf(["Shift+Space", "Ctrl+Space"]);
+    press({ key: " " });
+    press({ key: " ", ctrlKey: true, shiftKey: true });
+    expect(ran).toEqual([]);
+    press({ key: " ", shiftKey: true });
+    press({ key: " ", ctrlKey: true });
+    expect(ran).toEqual(["Shift+Space", "Ctrl+Space"]);
+  });
+
+  it.each([[["Space", "Shift+Space"]], [["Shift+Space", "Space"]]])(
+    "tells Space from Shift+Space in a map holding both (%j)",
+    (keys) => {
+      const ran = mapOf(keys);
+      press({ key: " " });
+      press({ key: " ", shiftKey: true });
+      expect(ran).toEqual(["Space", "Shift+Space"]);
+    },
+  );
+
   it("names Space as Space, and leaves Space to a focused control it presses", async () => {
     const ran: string[] = [];
     const list = listDialog();

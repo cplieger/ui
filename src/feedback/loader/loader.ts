@@ -212,7 +212,7 @@ export function enhanceLoader(loader: HTMLElement, options: LoaderOptions = {}):
         expire();
         return;
       }
-      if (size === 0) {
+      if (loader.offsetHeight === 0) {
         waiting.add(step);
         shown.observe(loader);
         return;
