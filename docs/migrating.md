@@ -60,7 +60,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 ### A dialog's close keeps the result the standard gives
 
 - **Before and now.** Escape closed a `.cp-dialog` with `returnValue` `"cancel"`, and a close command with `""`, where the engine played no exit in CSS. Each close now keeps the standard's result. Escape, a press outside and a close command with no `value` keep the `returnValue` the dialog had.
-- **Vetoes and reduced motion.** A page's `submit` listener or a `command` listener on the dialog that calls `preventDefault()` keeps it open. A `request-close` command is held and guarded as Escape is. A dialog marked `data-cp-own-close` leaves each close request to its own `cancel` listener.
+- **Vetoes.** A page's `submit` listener or a `command` listener on the dialog that calls `preventDefault()` keeps it open. A `request-close` command is held and guarded as Escape is. A dialog marked `data-cp-own-close` leaves each close request to its own `cancel` listener.
 - **Why.** Every engine now gives the result a dialog closed by the engine itself gives, and keeps an app's own veto as the engine keeps it.
 - **Search for.** `returnValue` and `"cancel"` in TypeScript and JavaScript that reads a `.cp-dialog`'s result, and a `close` listener that reads the dialog's state in the same task as `closeDialog()`, tests included. No Go template names them.
 - **Left alone.** A dialog reopened after a confirmed close and then dismissed with Escape reads the earlier result, such as `"sent"`, and acts on it again. Reset `returnValue` to `""` after each close, and act only on an explicit result.
@@ -72,9 +72,9 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 - **Before and now.** In Firefox and Safari, `closeDialog()` and the closes `installDialogs()` runs played the dialog's exit in script and closed it once the exit ended. Each now closes the dialog in the same task. The exit plays only where the stylesheet can animate a dialog out of the top layer, as in Chromium.
 - **Why.** The scripted exit kept a closing dialog open and modal for up to 280 ms, so focus, the inert page and a reopen in that time each needed their own handling. Firefox and Safari get the exit back once they support `overlay`.
-- **Search for.** `stopDialogExit`, which is removed, and code or tests that read the `data-cp-leaving` attribute on a `.cp-dialog`. No Go template names them.
+- **Search for.** Code or tests that read the `data-cp-leaving` attribute on a `.cp-dialog`. No Go template names it.
 - **Left alone.** A test that waits for the `close` event still passes, since the event now comes sooner.
-- **Apps affected.** None known. No app reads the leaving mark or calls `stopDialogExit`.
+- **Apps affected.** None known. No app reads the leaving mark.
 - **Check.** In Firefox, open a dialog and press Escape. It closes at once and focus returns to the control that opened it.
 - **Page templates.** None changed.
 

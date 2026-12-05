@@ -139,7 +139,7 @@ let passing: Element | null = null;
  */
 export function leavePage(to?: string | URL): Promise<boolean> {
   const url = to === undefined ? null : new URL(to, location.href);
-  return askThenDrop([...live].filter((g) => g.waiting() && (url === null || !g.within(url))));
+  return askThenDrop([...live].filter((g) => url === null || !g.within(url)));
 }
 
 /** Where following `link` in this tab goes, or null when it stays on the
@@ -189,13 +189,13 @@ const links = shared((signal) => {
         return;
       }
       const to = leavingTo(link);
-      const waiting = to === null ? [] : [...live].filter((g) => g.waiting() && !g.within(to));
-      if (waiting.length === 0) {
+      const guards = to === null ? [] : [...live].filter((g) => !g.within(to));
+      if (!guards.some((g) => g.waiting())) {
         return;
       }
       e.preventDefault();
       e.stopImmediatePropagation();
-      void askThenDrop(waiting).then((go) => {
+      void askThenDrop(guards).then((go) => {
         if (go) {
           passing = link;
           link.click();

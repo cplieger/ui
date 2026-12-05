@@ -5622,6 +5622,27 @@ describe("css/system.css feedback and steps", () => {
     });
   }
 
+  for (const t of ["light", "dark"] as const) {
+    it(`draws a toast raised with focus on the body in the ${t} theme the page's .cp subtree pins`, () => {
+      const app = host("cp", { "data-theme": t });
+      const probe = document.createElement("span");
+      probe.style.color = "var(--cp-danger-9)";
+      app.append(probe);
+      (document.activeElement as HTMLElement | null)?.blur();
+      expect(document.activeElement).toBe(document.body);
+      toast({ kind: "danger", title: "Not saved" });
+      const stack = document.querySelector(".cp-toaster") as HTMLElement;
+      onTestFinished(() => {
+        stack.remove();
+      });
+      const lead = getComputedStyle(stack.querySelector(".cp-toast-lead") as Element);
+      expect([stack.getAttribute("data-theme"), lead.backgroundColor]).toEqual([
+        t,
+        getComputedStyle(probe).color,
+      ]);
+    });
+  }
+
   it("flashes a chip's solid at 110% and fades it back to its wash from the first fifth", () => {
     theme("light");
     const el = build('<span class="cp-chip" data-tone="danger" data-cp-flash="">Down</span>');

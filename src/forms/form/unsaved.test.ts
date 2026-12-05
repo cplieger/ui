@@ -1068,6 +1068,52 @@ describe("guardChanges: in a dialog", () => {
     await expect.poll(() => [subject.value, cc.value]).toEqual(["", ""]);
   });
 
+  it("asks about a form changed during another's question before the dialog closes", async () => {
+    const { d, f, g } = twoForms();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    const cc = get<HTMLInputElement>(g, "#cc");
+    d.showModal();
+    await userEvent.type(subject, "Hello");
+    await userEvent.keyboard("{Escape}");
+    expect(title()).toBe("Discard this message?");
+    cc.value = "@otto";
+    cc.dispatchEvent(new Event("input", { bubbles: true }));
+    await answer("Discard");
+    expect([d.open, title()]).toEqual([true, "Drop the copy list?"]);
+    await answer("Keep editing");
+    expect([d.open, subject.value, cc.value]).toEqual([true, "Hello", "@otto"]);
+  });
+
+  it("drops only the forms whose question had its yes, keeping one changed again once its turn passed", async () => {
+    const { d, f, g } = twoForms();
+    const h = document.createElement("form");
+    // Static test markup, never caller text.
+    h.setHTMLUnsafe('<input id="bcc" name="bcc" aria-label="Blind copy to">');
+    d.append(h);
+    guardChanges(h, { words: { question: "Drop the blind copy list?" }, signal: life.signal });
+    const subject = get<HTMLInputElement>(f, "#subject");
+    const cc = get<HTMLInputElement>(g, "#cc");
+    const bcc = get<HTMLInputElement>(h, "#bcc");
+    d.showModal();
+    await userEvent.type(subject, "Hello");
+    await userEvent.type(cc, "@otto");
+    await userEvent.type(bcc, "@ada");
+    await userEvent.keyboard("{Escape}");
+    expect(title()).toBe("Discard this message?");
+    const write = (value: string): void => {
+      cc.value = value;
+      cc.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    write("");
+    await answer("Discard");
+    expect(title()).toBe("Drop the blind copy list?");
+    write("@otto");
+    await answer("Discard 1 change");
+    await expect.poll(() => [subject.value, bcc.value]).toEqual(["", ""]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect([d.open, cc.value, question()]).toEqual([true, "@otto", null]);
+  });
+
   it("asks only about the guarded form that holds a change, and shakes on a press outside", async () => {
     const { d, f } = twoForms();
     d.showModal();
@@ -1113,11 +1159,7 @@ describe("guardChanges: in a dialog", () => {
     await answer("Discard");
     await reset;
     await new Promise((r) => setTimeout(r, 0));
-    expect([
-      d.open,
-      d.hasAttribute("data-cp-leaving"),
-      get<HTMLInputElement>(f, "#subject").value,
-    ]).toEqual([true, false, "Hello"]);
+    expect([d.open, get<HTMLInputElement>(f, "#subject").value]).toEqual([true, "Hello"]);
   });
 
   it("asks on a close command though the guard came once the dialog was open, and discards on the answer", async () => {

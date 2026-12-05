@@ -36,7 +36,7 @@ form.addEventListener("submit", async (e) => {
 import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
 
 installDialogs({ signal: page.signal }); // at startup
-closeDialog(dialog, "saved"); // from your code, with its guard and hold rules
+closeDialog(dialog, "saved"); // from your code; it closes at once and ends the opening
 ```
 
 `installDialogs()` adds what some engines lack:

@@ -49,7 +49,7 @@ export function dialogOpening(dialog: HTMLDialogElement): Opening {
       dialog.addEventListener(
         "beforetoggle",
         (e) => {
-          if (e.newState === "open" && openings.get(dialog) === mine) {
+          if (e.newState === "open") {
             endOpening(dialog);
           }
         },
@@ -58,7 +58,7 @@ export function dialogOpening(dialog: HTMLDialogElement): Opening {
       dialog.addEventListener(
         "close",
         () => {
-          if (openings.get(dialog) === mine && !showing(dialog)) {
+          if (!showing(dialog)) {
             endOpening(dialog);
           }
         },

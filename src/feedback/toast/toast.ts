@@ -291,8 +291,12 @@ export function toast(options: ToastOptions): ToastHandle {
   keep();
   const s = theStack();
   // The theme of the subtree the toast was raised from, which the stack
-  // leaves when it sits under body.
-  const theme = document.activeElement?.closest(".cp[data-theme]")?.getAttribute("data-theme");
+  // leaves when it sits under body, else the page's own, as when focus is
+  // on body after a timer or a removed button.
+  const theme = (
+    document.activeElement?.closest(".cp[data-theme]") ??
+    document.querySelector(".cp[data-theme]:not(.cp-toaster)")
+  )?.getAttribute("data-theme");
   if (theme == null) {
     s.removeAttribute("data-theme");
   } else {

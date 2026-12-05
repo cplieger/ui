@@ -135,8 +135,8 @@ function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefin
     refuse(dialog, KEPT);
     return true;
   }
-  const askers = how === "submit" ? [] : askersOf(dialog).filter((a) => a.waiting());
-  if (askers.length === 0) {
+  const askers = how === "submit" ? [] : askersOf(dialog);
+  if (!askers.some((a) => a.waiting())) {
     return false;
   }
   // Every yes discards its form before the close, so close listeners see
