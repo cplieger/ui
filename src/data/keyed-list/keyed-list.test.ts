@@ -1252,6 +1252,65 @@ describe("enhanceKeyedList", () => {
     },
   );
 
+  it.each(["coarse", "fine"] as const)(
+    "draws skeletons measured before a %s pointer took over at the new tier's row height",
+    async (tier) => {
+      document.documentElement.dataset["pointer"] = tier === "coarse" ? "fine" : "coarse";
+      try {
+        const ul = virtualList();
+        ul.dataset["density"] = "compact";
+        enhance(ul, { keys: [...keysOf(3), ...Array<undefined>(997)] });
+        await frames();
+        const skeletons = () =>
+          [...ul.querySelectorAll<HTMLElement>(":scope > li:has(> [data-skeleton])")].map(
+            (li) => li.getBoundingClientRect().height,
+          );
+        const was = skeletons()[0];
+        expect(was).toBeDefined();
+        const pitch = pitchOf(ul);
+        await scrollTo(ul, 600 * pitch);
+        expect(rows(ul)).toHaveLength(0);
+        document.documentElement.dataset["pointer"] = tier;
+        await scrollTo(ul, ul.scrollTop + 1);
+        const heights = skeletons();
+        expect(heights.length).toBeGreaterThan(0);
+        await scrollTo(ul, 0);
+        const loaded = rows(ul)[1]?.getBoundingClientRect().height;
+        expect(loaded).not.toBe(was);
+        expect(heights).toEqual(heights.map(() => loaded));
+      } finally {
+        document.documentElement.removeAttribute("data-pointer");
+      }
+    },
+  );
+
+  it("draws skeletons measured before a smaller text size at its row height", async () => {
+    const root = document.documentElement;
+    try {
+      const ul = virtualList();
+      enhance(ul, { keys: [...keysOf(3), ...Array<undefined>(997)] });
+      await frames();
+      const skeletons = () =>
+        [...ul.querySelectorAll<HTMLElement>(":scope > li:has(> [data-skeleton])")].map(
+          (li) => li.getBoundingClientRect().height,
+        );
+      const was = skeletons()[0];
+      expect(was).toBeDefined();
+      await scrollTo(ul, 600 * pitchOf(ul));
+      expect(rows(ul)).toHaveLength(0);
+      root.style.fontSize = "12px";
+      await scrollTo(ul, ul.scrollTop + 1);
+      const heights = skeletons();
+      expect(heights.length).toBeGreaterThan(0);
+      await scrollTo(ul, 0);
+      const loaded = rows(ul)[1]?.getBoundingClientRect().height;
+      expect(loaded).not.toBe(was);
+      expect(heights).toEqual(heights.map(() => loaded));
+    } finally {
+      root.style.removeProperty("font-size");
+    }
+  });
+
   it("draws a table's skeleton in its rows' shape, under the head's columns", () => {
     const table = document.createElement("table");
     table.className = "cp-table";
