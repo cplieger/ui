@@ -459,6 +459,7 @@ export function drawMethods<C extends SecurityClient>(
     let held = false;
     return {
       policy: ctx.policy(),
+      signal: ctx.signal,
       withheld: () => {
         held = true;
         d.notices.show("warning", w["security.needsHttps"]);

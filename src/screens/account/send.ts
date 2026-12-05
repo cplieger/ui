@@ -140,8 +140,8 @@ export class Withheld extends Error {
 export interface Gate {
   /** The state the form was drawn from. */
   readonly policy: Policy;
-  /** False once the flow the call belongs to ended. Default: always on. */
-  readonly alive?: () => boolean;
+  /** Aborts once the flow the call belongs to ends. Default: never. */
+  readonly signal?: AbortSignal | undefined;
   /** `@cplieger/access`'s `looksLikeTemporaryPassword`. */
   readonly recognise?: (value: string) => boolean;
   /** Told why a call stayed home, before its closure rejects, so the
@@ -267,7 +267,7 @@ export function send<R extends Route>(
   q: RequestOf<R>,
 ): () => Promise<AnswerOf<R>> {
   return () => {
-    if (gate.alive?.() === false) {
+    if (gate.signal?.aborted === true) {
       return Promise.reject(new Withheld("ended"));
     }
     const why = refusal(gate, route, q);

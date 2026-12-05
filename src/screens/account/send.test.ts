@@ -268,9 +268,9 @@ describe("send", () => {
     "sends no %s once its flow ended",
     async (route) => {
       const { client, calls } = counting();
-      let on = true;
+      const flow = new AbortController();
       const work = send(
-        { policy: ingest(SECURE), alive: () => on },
+        { policy: ingest(SECURE), signal: flow.signal },
         route,
         client as never,
         (route === "step-up-code"
@@ -279,7 +279,7 @@ describe("send", () => {
             ? ["c", {}]
             : ordinary) as never,
       );
-      on = false;
+      flow.abort();
       await expect(work()).rejects.toEqual(new Withheld("ended"));
       expect(calls).toEqual([]);
     },

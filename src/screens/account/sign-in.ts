@@ -793,6 +793,7 @@ export function mountSignIn<C extends SignInClient>(
     let kept: Exclude<Why, "ended"> | undefined;
     const gate: Gate = {
       policy: policy(),
+      signal: until,
       recognise: (v) => access.looksLikeTemporaryPassword(v),
       withheld: (why) => {
         kept = why;

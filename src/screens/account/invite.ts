@@ -341,7 +341,7 @@ export function mountInvite<C extends InviteClient>(
     const request = { token, username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const gate = watched({ policy: ingest(stated), alive: () => !until.aborted });
+    const gate = watched({ policy: ingest(stated), signal: until });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -513,7 +513,7 @@ export function mountInvite<C extends InviteClient>(
           () =>
             attempt(
               "auth.invite_accept_oidc",
-              send({ policy: ingest(stated), alive: () => !until.aborted }, "invite-oidc", client, {
+              send({ policy: ingest(stated), signal: until }, "invite-oidc", client, {
                 token,
               }),
             ),

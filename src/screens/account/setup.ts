@@ -394,7 +394,7 @@ export function mountSetup<C extends SetupClient>(
     const request = { ...tokenOf(f), username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const gate = watched({ policy: ingest(stated) });
+    const gate = watched({ policy: ingest(stated), signal: until });
     const got = await cycle(
       f.confirm,
       async () => {

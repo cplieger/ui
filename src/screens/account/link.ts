@@ -149,7 +149,10 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       https();
       return;
     }
-    const gate = watched({ policy: p });
+    const gate = watched({
+      policy: p,
+      signal: x.signal === undefined ? x.taken : AbortSignal.any([x.signal, x.taken]),
+    });
     const request = { username: username.input.value, temporary_password: secret.input.value };
     const got = await cycle(
       confirm,

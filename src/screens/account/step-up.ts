@@ -270,7 +270,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
       : w["stepUp.https"];
   const gate = (withheld: (why: Exclude<Why, "ended">) => void): Gate => ({
     policy: policy(),
-    alive: () => !blocked(),
+    signal: latch.signal,
     ...(recognise === undefined ? {} : { recognise }),
     withheld,
   });
