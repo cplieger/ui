@@ -1546,6 +1546,61 @@ describe("css/system.css", () => {
     }
   });
 
+  it("gives every coarse-tier rule the same twin for the media query's guess", () => {
+    const tiered: CSSStyleRule[] = [];
+    const guessed = new Map<string, string>();
+    const walk = (rules: CSSRuleList, coarse: boolean) => {
+      for (const rule of rules) {
+        if (rule instanceof CSSStyleRule) {
+          if (coarse) {
+            guessed.set(rule.selectorText, rule.style.cssText);
+          } else if (rule.selectorText.includes('[data-pointer="coarse"]')) {
+            tiered.push(rule);
+          }
+        } else if (rule instanceof CSSMediaRule) {
+          walk(rule.cssRules, coarse || rule.conditionText === "(pointer: coarse)");
+        } else if ("cssRules" in rule) {
+          walk(rule.cssRules as CSSRuleList, coarse);
+        }
+      }
+    };
+    walk((sheet.sheet as CSSStyleSheet).cssRules, false);
+    expect(tiered.length).toBeGreaterThan(1);
+    const missing = tiered
+      .filter((r) => {
+        const twin = r.selectorText.replaceAll('[data-pointer="coarse"]', ":not([data-pointer])");
+        return guessed.get(twin) !== r.style.cssText;
+      })
+      .map((r) => r.selectorText);
+    expect(missing).toEqual([]);
+  });
+
+  it("gives a chip's remove button and a toast's Dismiss a finger's target when the media query guesses coarse", () => {
+    theme("light");
+    switchOn(/\(pointer:\s*coarse\)/g, /\(pointer:\s*fine\)/g);
+    const el = build(
+      '<div style="padding: 40px"><span class="cp-token" style="animation: none"><span>i</span><button type="button" aria-label="Remove i"></button></span></div>' +
+        '<div style="padding: 40px"><button class="cp-button cp-toast-close" type="button" aria-label="Dismiss"></button></div>',
+    );
+    expect(root.hasAttribute("data-pointer")).toBe(false);
+    for (const b of el.querySelectorAll("button")) {
+      b.style.transition = "none";
+      const label = b.getAttribute("aria-label") ?? "";
+      const target = getComputedStyle(b, "::after");
+      expect([target.width, target.height], label).toEqual(["44px", "44px"]);
+      const box = b.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const reach = (44 - box.height) / 2 - 1;
+      expect(
+        [
+          document.elementFromPoint(x, box.top - reach),
+          document.elementFromPoint(x, box.bottom + reach),
+        ].map((hit) => hit === b),
+        label,
+      ).toEqual([true, true]);
+    }
+  });
+
   it("keeps its forced-colour rules for a range's track and thumb in every engine", () => {
     // A selector list naming another engine's pseudo-element drops the whole
     // rule, so each engine must keep at least its own thumb rule.
@@ -4772,7 +4827,38 @@ describe("css/system.css buttons and arrangements", () => {
     }
   });
 
-  it("lifts a drop zone's icon over a medium move, and a short one under reduced motion", async () => {
+  it("keeps the press targets of wrapped lines of icon segments apart", () => {
+    theme("light");
+    for (const tier of ["fine", "coarse"]) {
+      root.dataset["pointer"] = tier;
+      const choices = ["List", "Grid", "Table", "Cards"]
+        .map(
+          (v) =>
+            `<label><input type="radio" name="wv" aria-label="${v}"><span class="cp-icon"></span></label>`,
+        )
+        .join("");
+      const el = build(
+        `<div style="padding: 40px; inline-size: 6rem"><div class="cp-segmented" data-variant="icons" role="radiogroup" aria-label="View">${choices}</div></div>`,
+      );
+      const labels = [...el.querySelectorAll("label")];
+      const above = labels[0] as HTMLElement;
+      const a = above.getBoundingClientRect();
+      const below = labels.find((l) => l.getBoundingClientRect().top >= a.bottom);
+      expect(below, tier).toBeDefined();
+      const b = (below as HTMLElement).getBoundingClientRect();
+      // The two lines' targets meet halfway across the gap between them.
+      const mid = (a.bottom + b.top) / 2;
+      expect(document.elementFromPoint(a.left + a.width / 2, mid - 1), tier).toBe(
+        above.querySelector("input"),
+      );
+      expect(document.elementFromPoint(b.left + b.width / 2, mid + 1), tier).toBe(
+        (below as HTMLElement).querySelector("input"),
+      );
+      el.remove();
+    }
+  });
+
+  it("lifts a drop zone's icon over a medium move, and holds it still under reduced motion", async () => {
     theme("light");
     const lift = () => {
       const el = build(
@@ -4781,18 +4867,26 @@ describe("css/system.css buttons and arrangements", () => {
       const zone = el.querySelector(".cp-drop") as HTMLElement;
       const icon = zone.querySelector(".cp-icon") as HTMLElement;
       void getComputedStyle(icon).translate;
+      const rest = getComputedStyle(zone).borderTopColor;
       zone.toggleAttribute("data-cp-over", true);
-      void getComputedStyle(icon).translate;
       const moves = icon
         .getAnimations()
         .filter((a) => a instanceof CSSTransition && a.transitionProperty === "translate");
       const timing = moves.map((a) => a.effect?.getTiming().duration);
+      for (const a of moves) {
+        a.finish();
+      }
+      const look = {
+        timing,
+        translate: getComputedStyle(icon).translate,
+        edged: getComputedStyle(zone).borderTopColor !== rest,
+      };
       el.remove();
-      return timing;
+      return look;
     };
-    expect(lift()).toEqual([240]);
+    expect(lift()).toEqual({ timing: [240], translate: "0px -4px", edged: true });
     await reduceMotion();
-    expect(lift()).toEqual([160]);
+    expect(lift()).toEqual({ timing: [], translate: "none", edged: true });
   });
 
   it("shakes a chip added again, and rings it once, still, under reduced motion", async () => {

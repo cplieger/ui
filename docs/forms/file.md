@@ -23,7 +23,7 @@ const subs = enhanceFiles(input, { maxSize: 10 * 1024 * 1024, list, onChange: qu
 subs.files; // the files the field holds
 ```
 
-- A `.cp-drop` is the field's label as a dashed area, so a press anywhere in it opens the picker, and the field inside it keeps focus, which rings the whole area. A drag of files over it fills it and lifts its icon, and a drop takes them as a choice would, then fires `input` and `change` on the field.
+- A `.cp-drop` is the field's label as a dashed area, so a press anywhere in it opens the picker, and the field inside it keeps focus, which rings the whole area. A drag of files over it fills it and lifts its icon, which stays still under reduced motion, and a drop takes them as a choice would, then fires `input` and `change` on the field.
 - `accept` on the field lists the types taken, as extensions such as `.srt` or MIME types such as `image/*`. A file the picker or a drop offers outside them is refused, since a drop and a picker's "All files" both pass any type.
 - `maxSize` is the largest file taken, in bytes.
 - A refused file leaves the field, so a form sends only the files taken. Its sentence goes on the field as [form](form.md)'s `reportErrors` shows errors, and clears with the next choice that takes everything. The field clears only its own error, and `reportErrors` leaves it.

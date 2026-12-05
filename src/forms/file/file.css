@@ -57,6 +57,13 @@
   translate: 0 -0.25rem;
 }
 
+/* Under reduced motion the edge and the fill show the drag alone. */
+@media (prefers-reduced-motion: reduce) {
+  .cp-drop[data-cp-over] > .cp-icon {
+    translate: none;
+  }
+}
+
 /* The field stays in the page, so it keeps focus and its form, but out of
  * sight: the zone draws its ring. */
 .cp-drop > input[type="file"] {

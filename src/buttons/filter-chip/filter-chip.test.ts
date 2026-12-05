@@ -218,7 +218,7 @@ describe("filter chip", () => {
     await userEvent.unhover(a);
   });
 
-  it("moves nothing for longer than the short duration on a press under reduced motion", async () => {
+  it("shows a pressed chip's check at its width at once under reduced motion, fading it in", async () => {
     await reduceMotion();
     const chip = q(build(button()), "button");
     const check = q(chip, ".cp-icon");
@@ -227,14 +227,14 @@ describe("filter chip", () => {
     chip.setAttribute("aria-pressed", "true");
     chip.setAttribute("data-cp-pressed", "");
     const running = [chip, check].flatMap((el) => el.getAnimations());
-    expect(running.length, "the press starts transitions").toBeGreaterThan(0);
-    // The check's inline-size and margin use --cp-dur-medium, which
-    // motion.css sets to --cp-dur-short under reduced motion.
+    const name = (a: Animation) => (a instanceof CSSTransition ? a.transitionProperty : a.id);
+    expect(running.map(name).filter((p) => /^(inline-size|width|margin)/.test(p))).toEqual([]);
+    expect(getComputedStyle(check).width).toBe("14px");
+    expect(check.getAnimations().map(name)).toContain("opacity");
     const short = Number.parseFloat(getComputedStyle(root).getPropertyValue("--cp-dur-short"));
     expect(short).toBe(160);
     for (const a of running) {
-      const name = a instanceof CSSTransition ? a.transitionProperty : a.id;
-      expect(Number(a.effect?.getTiming().duration), name).toBeLessThanOrEqual(short);
+      expect(Number(a.effect?.getTiming().duration), name(a)).toBeLessThanOrEqual(short);
     }
   });
 

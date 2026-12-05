@@ -8,6 +8,9 @@
   /* One control height overall, so a segmented sits level with inputs and
    * buttons in a row; the pill track is this height less its padding. */
   min-block-size: var(--cp-control-h);
+  /* A wrapped line's radios reach the track's padding above and below their
+   * labels, so two lines sit twice that apart and their targets meet. */
+  row-gap: calc(2 * var(--cp-space-1));
 }
 
 .cp-segmented > label {
@@ -18,8 +21,7 @@
 
 /* The radio reaches over the track's padding above and below its label, so
  * a segment's target is the control's whole height, a finger's under a
- * coarse pointer. A wrapped line's gap is that padding, so a target reaches
- * the next line's label and never covers it. */
+ * coarse pointer. */
 .cp-segmented > label > input {
   position: absolute;
   inset: calc(-1 * var(--cp-space-1)) 0;

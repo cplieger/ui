@@ -3110,6 +3110,13 @@
   --cp-switch-h: 1.875rem;
 }
 
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-switch {
+    --cp-switch-w: 3.25rem;
+    --cp-switch-h: 1.875rem;
+  }
+}
+
 .cp-switch:dir(rtl) {
   --cp-switch-dir: -1;
 }
@@ -3416,6 +3423,13 @@ form:has(.cp-savebar:not([hidden])) {
   translate: 0 -0.25rem;
 }
 
+/* Under reduced motion the edge and the fill show the drag alone. */
+@media (prefers-reduced-motion: reduce) {
+  .cp-drop[data-cp-over] > .cp-icon {
+    translate: none;
+  }
+}
+
 /* The field stays in the page, so it keeps focus and its form, but out of
  * sight: the zone draws its ring. */
 .cp-drop > input[type="file"] {
@@ -3473,6 +3487,14 @@ form:has(.cp-savebar:not([hidden])) {
   content: "";
   position: absolute;
   inset: calc((100% - var(--cp-hit-min)) / 2);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-input-wrap > .cp-button::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
 }
 
 /* The app's name and its mark, in the header and on a gate page. */
@@ -4258,6 +4280,12 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   --cp-checkbox-size: 1.625rem;
 }
 
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-checkbox {
+    --cp-checkbox-size: 1.625rem;
+  }
+}
+
 /* A press goes down fast and comes back on the spring. */
 [data-cp-pressed] > .cp-checkbox:enabled {
   --cp-checkbox-press-dur: var(--cp-dur-press);
@@ -4389,6 +4417,13 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 :root[data-pointer="coarse"] .cp-radio {
   --cp-radio-size: 1.625rem;
   --cp-radio-dot: 0.75rem;
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-radio {
+    --cp-radio-size: 1.625rem;
+    --cp-radio-dot: 0.75rem;
+  }
 }
 
 [data-cp-pressed] > .cp-radio:enabled {
@@ -4779,6 +4814,15 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   inset-inline: 0;
 }
 
+@media (pointer: coarse) {
+  :where(:root:not([data-pointer])) .cp-secret > [data-part="saved"] > .cp-button::after {
+    content: "";
+    position: absolute;
+    inset-block: calc((100% - var(--cp-hit-min)) / 2);
+    inset-inline: 0;
+  }
+}
+
 .cp-secret > [data-part="edit"] {
   display: grid;
   gap: var(--cp-space-2);
@@ -4855,6 +4899,14 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   content: "";
   position: absolute;
   inset: calc((100% - var(--cp-hit-min)) / 2);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-code > .cp-copy::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
 }
 
 /* Copy keeps its word: a written copy turns it green with a check, then it
@@ -5027,6 +5079,14 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
   content: "";
   position: absolute;
   inset: calc((100% - var(--cp-hit-min)) / 2);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-search > .cp-button::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
 }
 
 /* A text area grows with its text up to ten lines, then scrolls. Where the
@@ -5287,8 +5347,21 @@ textarea.cp-input {
   padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
 }
 
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-tokens {
+    gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
+    padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
+  }
+}
+
 :root[data-pointer="coarse"] .cp-tokens > input {
   min-block-size: 1.5rem;
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-tokens > input {
+    min-block-size: 1.5rem;
+  }
 }
 
 /* A chip: its words and a remove button inside its end, popping in as it
@@ -5331,6 +5404,14 @@ textarea.cp-input {
   content: "";
   position: absolute;
   inset: calc((100% - var(--cp-hit-min)) / 2);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-token > button::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
 }
 
 @media (any-hover: hover) {
@@ -6405,6 +6486,12 @@ th[aria-sort="descending"] > .cp-sort::after {
  * targets, the tier's hit size around a 1.5rem button, never overlap. */
 :root[data-pointer="coarse"] .cp-active-filters {
   row-gap: calc(var(--cp-hit-min) - 1.5rem);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-active-filters {
+    row-gap: calc(var(--cp-hit-min) - 1.5rem);
+  }
 }
 
 /* A filter's chip arrives with the page's results, not under a press here,
@@ -9859,6 +9946,9 @@ div.cp-list-foot {
   /* One control height overall, so a segmented sits level with inputs and
    * buttons in a row; the pill track is this height less its padding. */
   min-block-size: var(--cp-control-h);
+  /* A wrapped line's radios reach the track's padding above and below their
+   * labels, so two lines sit twice that apart and their targets meet. */
+  row-gap: calc(2 * var(--cp-space-1));
 }
 
 .cp-segmented > label {
@@ -9869,8 +9959,7 @@ div.cp-list-foot {
 
 /* The radio reaches over the track's padding above and below its label, so
  * a segment's target is the control's whole height, a finger's under a
- * coarse pointer. A wrapped line's gap is that padding, so a target reaches
- * the next line's label and never covers it. */
+ * coarse pointer. */
 .cp-segmented > label > input {
   position: absolute;
   inset: calc(-1 * var(--cp-space-1)) 0;
@@ -11249,6 +11338,14 @@ button.cp-figure[aria-expanded="true"]::after {
   inset: calc((100% - var(--cp-hit-min)) / 2);
 }
 
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-toast-close::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
+}
+
 /* The draining line: a scale, so it runs on the compositor. */
 .cp-toast-time {
   position: absolute;
@@ -12186,6 +12283,12 @@ button.cp-figure[aria-expanded="true"]::after {
   --cp-option-h: var(--cp-control-h);
 }
 
+@media (pointer: coarse) {
+  :root:not([data-pointer]) :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
+    --cp-option-h: var(--cp-control-h);
+  }
+}
+
 /* What holds the rows lays them out with a gap, not margins, so two lit
  * rows never touch and each row's hit area stays its own height. */
 .cp-menu,
@@ -12299,6 +12402,14 @@ button.cp-figure[aria-expanded="true"]::after {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) [data-cp-context] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 /* The gap on each side plus this margin keep the line --cp-space-1 clear. */
@@ -13268,6 +13379,13 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   inline-size: 0.875rem;
   margin-inline-end: var(--cp-space-1);
   opacity: 1;
+}
+
+/* Under reduced motion the check takes its width at once and only fades. */
+@media (prefers-reduced-motion: reduce) {
+  .cp-filter-chip:where(:not(a)) > .cp-icon {
+    transition: opacity 160ms var(--cp-ease-out);
+  }
 }
 
 .cp-filter-chip:active,
