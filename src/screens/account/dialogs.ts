@@ -46,9 +46,7 @@ export interface FormDialog {
   /** Whether a request is running or the dialog is closed or closing,
    *  however its close began. */
   busy(): boolean;
-  /** Closes the dialog; settles once it has closed. Where the engine plays
-   *  the exit in script the page stays inert until then, so focus moved
-   *  outside the dialog waits for it. */
+  /** Closes the dialog; settles once it has closed. */
   close(): Promise<void>;
   /** Settles once the dialog has closed, by any way. */
   readonly closed: Promise<void>;
@@ -89,8 +87,8 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
   dialog.append(form);
 
   let running = 0;
-  // Its exit, by Cancel, Escape or close(), ends it at once: a submit
-  // during the exit would write.
+  // Its close, by Cancel, Escape or close(), ends it: a submit during the
+  // exit the stylesheet plays would write.
   let opening: Opening | null = null;
   const busy = (): boolean => running > 0 || opening?.live() !== true;
   holdDialog(dialog, () => running > 0, life);

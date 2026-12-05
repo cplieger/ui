@@ -324,8 +324,7 @@ describe("mountUsers", () => {
     await press(await rowOf(region, "alice"), "Issue a temporary password…");
     const d = await dialogOf("Issue a temporary password for alice");
     const form = d.querySelector("form")!;
-    // The first change to the dialog after the write is its close starting:
-    // the leaving mark where the exit plays in script, else open removed.
+    // The first change to the dialog after the write is its close.
     const again = new MutationObserver(() => {
       again.disconnect();
       form.requestSubmit();
@@ -334,7 +333,7 @@ describe("mountUsers", () => {
     await vi.waitFor(() => {
       expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
     });
-    again.observe(d, { attributes: true, attributeFilter: ["open", "data-cp-leaving"] });
+    again.observe(d, { attributes: true, attributeFilter: ["open"] });
     const shown = await dialogOf("Temporary password for alice");
     await new Promise((r) => setTimeout(r, 300));
     expect(fake.named("adminTemporaryPassword")).toHaveLength(1);

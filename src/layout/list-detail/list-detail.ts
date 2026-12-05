@@ -8,7 +8,7 @@
  */
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
-import { closeDialog, installDialogs, stopDialogExit } from "../../overlays/dialog/dialog.js";
+import { closeDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 
 export interface ListDetailOptions {
   /** Closes the detail and removes the listeners and the sheet. Default:
@@ -58,9 +58,8 @@ export type DetailOpenEvent = CustomEvent<{
   readonly previous: string | null;
 }>;
 
-/** On the root once per hide of `key`, for reacting to it: after focus has
- *  moved, or, when a `show()` keeps the leaving sheet open, just before that
- *  show's `detailopen`. */
+/** On the root once per hide of `key`, for reacting to it, after focus has
+ *  moved. */
 export type DetailCloseEvent = CustomEvent<{ readonly key: string }>;
 
 const DOCKED = "data-cp-docked";
@@ -216,8 +215,7 @@ interface Nav {
   held: Part | null;
 }
 
-/** What a hide hands `focusOnHide`, read at the hide: a modal sheet keeps
- *  focus until it closes, so the decision runs then. */
+/** What a hide hands `focusOnHide`, read before the sheet closes. */
 interface Hidden {
   readonly key: string;
   /** What a link target navigation in progress at the hide went to. */
@@ -272,9 +270,6 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
    *  right after it, as from a route that hides while it fetches, records
    *  no opener. */
   let returned: { readonly key: string; readonly el: Element | null } | null = null;
-  /** The hide whose focus and `detailclose` wait for the sheet's exit in
-   *  script to end: the page stays inert until the dialog closes. */
-  let pending: Hidden | null = null;
   /** The navigation in progress, or null. */
   let current: Nav | null = null;
   /** The type of the last navigation recorded here that committed. A task
@@ -321,7 +316,6 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
       if (at === "dialog") {
         at = null;
         root.append(detail);
-        stopDialogExit(dialog);
         dialog.close();
       }
       return;
@@ -356,9 +350,6 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
       if (detail.parentElement !== dialog) {
         dialog.append(detail);
       }
-      // closeDialog's exit in script can outlive a sheet the engine already
-      // closed, and its end would close the sheet opened again here.
-      stopDialogExit(dialog);
       if (!dialog.open) {
         dialog.showModal();
       }
@@ -501,12 +492,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
     } else if (dialog.open) {
       dialog.close();
     }
-    if (dialog.open) {
-      // The modal sheet refuses focus outside it until it closes.
-      pending = h;
-    } else {
-      focusOnHide(h);
-    }
+    focusOnHide(h);
     // getAnimations() flushes style, so it holds the exit Chromium has
     // just started in CSS.
     const exit = was === "dialog" && animate ? dialog.getAnimations() : [];
@@ -536,20 +522,11 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
       // or not, so whatever focus is on did not show it, a part a link
       // reached included.
       const traversing = current?.type === "traverse" || lastType === "traverse";
-      let was = document.activeElement;
-      let placed = returned;
+      const was = document.activeElement;
+      const placed = returned;
       returned = null;
       if (previous === null) {
         turn += 1;
-        const leaving = pending;
-        pending = null;
-        if (leaving !== null) {
-          // A show during the sheet's exit stands where that hide would
-          // have put focus.
-          was = focusTarget(leaving)?.el ?? null;
-          placed = { key: leaving.key, el: was };
-          fireClose(leaving.key);
-        }
         detail.hidden = false;
         detail.toggleAttribute(STILL, opts.still === true);
         if (opts.still === true) {
@@ -627,13 +604,7 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
   dialog.addEventListener(
     "close",
     () => {
-      if (shown === null) {
-        const h = pending;
-        pending = null;
-        if (h !== null) {
-          focusOnHide(h);
-        }
-      } else if (at === "dialog" && !dialog.open) {
+      if (shown !== null && at === "dialog" && !dialog.open) {
         // The engine closed it itself, as Chromium does on a second Escape
         // with no user activation between, so the route has to follow
         // (https://html.spec.whatwg.org/multipage/interaction.html#close-requests-and-close-watchers).
@@ -847,15 +818,6 @@ export function enhanceListDetail(root: HTMLElement, options: ListDetailOptions 
     cancelAnimationFrame(frame);
     cancelAnimationFrame(still);
     hide(false);
-    // An exit still playing ends here, with the detail back in the box.
-    if (dialog.open) {
-      dialog.close();
-    }
-    const h = pending;
-    pending = null;
-    if (h !== null) {
-      focusOnHide(h);
-    }
     turn += 1;
     stow();
     dialog.remove();

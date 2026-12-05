@@ -6,15 +6,11 @@
  * @internal
  */
 
-/** The mark `../../overlays/dialog`'s `closeDialog` sets while an exit
- *  plays in script: the opening ends as its exit starts. */
-const LEAVING = "data-cp-leaving";
-
 /** One opening of a dialog, from its `showModal()` or `show()` until it
- *  closes, starts its exit or leaves the page. */
+ *  closes or leaves the page. */
 export interface Opening {
-  /** Aborts at the opening's close or exit start; a removal aborts it when
-   *  `live()` next reads it. */
+  /** Aborts at the opening's close; a removal aborts it when `live()` next
+   *  reads it. */
   readonly signal: AbortSignal;
   /** Whether the opening has not ended, read now. */
   readonly live: () => boolean;
@@ -28,12 +24,11 @@ export function endOpening(dialog: HTMLDialogElement): void {
   openings.delete(dialog);
 }
 
-const showing = (d: HTMLDialogElement): boolean =>
-  d.open && d.isConnected && !d.hasAttribute(LEAVING);
+const showing = (d: HTMLDialogElement): boolean => d.open && d.isConnected;
 
 /**
  * `dialog`'s current opening, the same one for every caller until it ends;
- * an ended one for a dialog closed, leaving or out of the page. Whatever an
+ * an ended one for a dialog closed or out of the page. Whatever an
  * opening starts (a question, a consent, a request) holds it and does
  * nothing for a later one.
  */

@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { cdp, page, server, userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { cdp, server, userEvent } from "vitest/browser";
 
-import { closeDialog, holdDialog, installDialogs, stopDialogExit } from "./dialog.js";
+import { closeDialog, holdDialog, installDialogs } from "./dialog.js";
 
 let life = new AbortController();
 
@@ -176,7 +176,7 @@ describe("installDialogs", () => {
     expect([d.open, refused()]).toEqual([true, 1]);
   });
 
-  it("leaves Escape on a dialog marked data-cp-own-close to its own script, which closes it with its exit", async () => {
+  it("leaves Escape on a dialog marked data-cp-own-close to its own script, which closes it", async () => {
     installDialogs({ signal: life.signal });
     const d = dialog({ "data-cp-own-close": "" }, '<button type="button">Keep</button>');
     let asked = 0;
@@ -249,22 +249,20 @@ describe("installDialogs", () => {
     };
   }
 
-  it("closes a marked dialog with its exit once its cancel listener closes it, from a close command and a dialog form", async () => {
+  it("closes a marked dialog once its cancel listener closes it, from a close command and a dialog form", async () => {
     installDialogs({ signal: life.signal });
     const { d, command, submit, asked, go } = owned();
-    const leaving = sets(d, "data-cp-leaving");
-    const exits = CSS.supports("overlay", "auto") ? 0 : 1;
     go(true);
     d.showModal();
     let shut = closing(d);
     await userEvent.click(command);
     expect(await shut).toBe(false);
-    expect([asked(), d.returnValue, leaving()]).toEqual([1, "route", exits]);
+    expect([asked(), d.returnValue]).toEqual([1, "route"]);
     d.showModal();
     shut = closing(d);
     await userEvent.click(submit);
     expect(await shut).toBe(false);
-    expect([asked(), d.returnValue, leaving()]).toEqual([2, "route", 2 * exits]);
+    expect([asked(), d.returnValue]).toEqual([2, "route"]);
   });
 
   it.each([
@@ -395,7 +393,7 @@ describe("installDialogs", () => {
     await userEvent.type(input, "Ada");
     await userEvent.click(d.querySelector("button") as HTMLButtonElement);
     await settled();
-    expect([d.open, d.hasAttribute("data-cp-leaving"), input.value]).toEqual([true, false, "Ada"]);
+    expect([d.open, input.value]).toEqual([true, "Ada"]);
   });
 
   it("keeps a dialog open when a page's submit listener on the window refuses its dialog form, a typed change kept", async () => {
@@ -416,7 +414,7 @@ describe("installDialogs", () => {
     await userEvent.type(input, "Ada");
     await userEvent.click(d.querySelector("button") as HTMLButtonElement);
     await settled();
-    expect([d.open, d.hasAttribute("data-cp-leaving"), input.value]).toEqual([true, false, "Ada"]);
+    expect([d.open, input.value]).toEqual([true, "Ada"]);
   });
 
   // Form submission reads the method and the result after its submit event:
@@ -429,7 +427,6 @@ describe("installDialogs", () => {
         '<form method="dialog" action="about:blank" target="cp-sink">' +
         '<button value="sent">Send</button></form>',
     );
-    const leaving = sets(d, "data-cp-leaving");
     let submit: Event | undefined;
     addEventListener(
       "submit",
@@ -442,7 +439,7 @@ describe("installDialogs", () => {
     d.showModal();
     await userEvent.click(d.querySelector("button") as HTMLButtonElement);
     await settled();
-    expect([submit?.defaultPrevented, d.open, leaving()]).toEqual([false, true, 0]);
+    expect([submit?.defaultPrevented, d.open]).toEqual([false, true]);
   });
 
   it("asks a marked dialog's cancel listener when a window submit listener turns a post into a dialog form", async () => {
@@ -486,10 +483,9 @@ describe("installDialogs", () => {
     expect(d.returnValue).toBe("changed");
   });
 
-  it("leaves a close command or a dialog form a listener stops unprevented to the engine, asking nothing and playing no exit", async () => {
+  it("leaves a close command or a dialog form a listener stops unprevented to the engine, asking nothing", async () => {
     installDialogs({ signal: life.signal });
     const { d, command, submit, asked } = owned();
-    const leaving = sets(d, "data-cp-leaving");
     d.addEventListener("command", (e) => {
       e.stopImmediatePropagation();
     });
@@ -504,7 +500,7 @@ describe("installDialogs", () => {
     shut = closing(d);
     await userEvent.click(submit);
     expect(await shut).toBe(false);
-    expect([asked(), leaving(), d.returnValue]).toEqual([0, 0, "sent"]);
+    expect([asked(), d.returnValue]).toEqual([0, "sent"]);
   });
 
   it("measures the scrollbar the page lock pads by, and forgets it once its signals abort", () => {
@@ -575,7 +571,7 @@ describe("every way a dialog closes", () => {
   // a command or a submit button gives its optional value, an image button
   // its selected coordinate from its picture's top left corner, 0,0 from the
   // keyboard or with no picture, and requestClose(value) and close(value)
-  // their value. An exit plays for every close the library runs.
+  // their value. A close the library runs closes in the task that asks.
   const rows: readonly [string, Record<string, string>, Act, Asks, string, boolean][] = [
     [
       "Escape",
@@ -719,131 +715,33 @@ describe("every way a dialog closes", () => {
           e.preventDefault();
         }
       });
-      const leaving = sets(d, "data-cp-leaving");
       d.returnValue = "earlier";
       d.showModal();
       const shut = closing(d);
       await act(d);
       if (open) {
         await settled();
-        expect([d.open, heard, leaving()]).toEqual([true, asked, 0]);
+        expect([d.open, heard]).toEqual([true, asked]);
         return;
       }
+      if (exit) {
+        expect(d.open, "closed in the act's task").toBe(false);
+      }
       expect(await shut).toBe(false);
-      const exits = exit && !CSS.supports("overlay", "auto") ? 1 : 0;
-      expect([heard, d.returnValue, leaving()]).toEqual([asked, value, exits]);
+      expect([heard, d.returnValue]).toEqual([asked, value]);
     },
   );
 });
 
 describe("closeDialog", () => {
-  it("closes with its return value, after the exit where the engine needs one", async () => {
+  it("closes in the task that asks, with its return value, in every engine", () => {
     installDialogs({ signal: life.signal });
     const d = dialog();
     d.showModal();
-    const shut = closing(d);
     closeDialog(d, "saved");
     closeDialog(d, "twice");
-    expect(await shut).toBe(false);
-    expect(d.returnValue).toBe("saved");
+    expect([d.open, d.returnValue]).toEqual([false, "saved"]);
   });
-
-  // Chromium plays dialog.css's own exit, so only the script's is checked here.
-  const fade = [{ opacity: "1" }, { opacity: "0" }];
-  it.skipIf(CSS.supports("overlay", "auto")).each([
-    [
-      "a dialog",
-      {},
-      1280,
-      false,
-      [
-        { opacity: "1", scale: "1" },
-        { opacity: "0", scale: "0.96" },
-      ],
-      160,
-    ],
-    ["a dialog on a phone", {}, 390, false, [{ translate: "0 0" }, { translate: "0 100%" }], 160],
-    [
-      "a sheet",
-      { "data-variant": "sheet" },
-      1280,
-      false,
-      [{ translate: "0 0" }, { translate: "100% 0" }],
-      280,
-    ],
-    [
-      "a sheet right to left",
-      { "data-variant": "sheet", dir: "rtl" },
-      1280,
-      false,
-      [{ translate: "0 0" }, { translate: "-100% 0" }],
-      280,
-    ],
-    ["a dialog under reduced motion", {}, 1280, true, fade, 160],
-    ["a dialog on a phone under reduced motion", {}, 390, true, fade, 160],
-    ["a sheet under reduced motion", { "data-variant": "sheet" }, 1280, true, fade, 280],
-  ])("leaves as dialog.css draws %s leaving", async (_, attrs, width, reduce, frames, duration) => {
-    await page.viewport(width, 720);
-    if (reduce) {
-      const real = matchMedia.bind(window);
-      vi.spyOn(window, "matchMedia").mockImplementation((q) =>
-        q === "(prefers-reduced-motion: reduce)" ? ({ matches: true } as MediaQueryList) : real(q),
-      );
-    }
-    try {
-      installDialogs({ signal: life.signal });
-      const d = dialog(attrs);
-      d.showModal();
-      const shut = closing(d);
-      closeDialog(d, "x");
-      const effect = d.getAnimations()[0]?.effect as KeyframeEffect;
-      // Each engine writes a keyframe's value its own way ("0 0" or "0px"), so
-      // both sides go through one element's style first.
-      const probe = document.createElement("i").style;
-      const meta = new Set(["offset", "computedOffset", "easing", "composite"]);
-      const norm = (k: object) =>
-        Object.fromEntries(
-          Object.entries(k)
-            .filter(([p]) => !meta.has(p))
-            .map(([p, v]) => {
-              probe.setProperty(p, String(v));
-              return [p, probe.getPropertyValue(p)];
-            }),
-        );
-      expect(effect.getKeyframes().map(norm)).toEqual(frames.map(norm));
-      expect(effect.getTiming().duration).toBe(duration);
-      expect(await shut).toBe(false);
-    } finally {
-      vi.restoreAllMocks();
-      await page.viewport(1280, 720);
-    }
-  });
-
-  // An exit cancelled from outside closeDialog, as an engine cutting it short,
-  // settles a microtask late, after a close in the same task set a fresh mark.
-  it.skipIf(CSS.supports("overlay", "auto"))(
-    "keeps a fresh exit's leaving mark when an exit cancelled before it settles",
-    async () => {
-      installDialogs({ signal: life.signal });
-      const d = dialog();
-      d.showModal();
-      closeDialog(d, "first");
-      for (const a of d.getAnimations()) {
-        a.cancel();
-      }
-      d.removeAttribute("data-cp-leaving");
-      closeDialog(d, "second");
-      const [exit] = d.getAnimations();
-      exit?.pause();
-      await new Promise((r) => setTimeout(r, 0));
-      closeDialog(d, "third");
-      expect([d.getAnimations().length, d.hasAttribute("data-cp-leaving")]).toEqual([1, true]);
-      const shut = closing(d);
-      exit?.play();
-      expect(await shut).toBe(false);
-      expect(d.returnValue).toBe("second");
-    },
-  );
 
   it("leaves a closed dialog alone", () => {
     const d = dialog();
@@ -851,71 +749,6 @@ describe("closeDialog", () => {
       closeDialog(d, "x");
     }).not.toThrow();
     expect(d.returnValue).toBe("");
-  });
-});
-
-describe("closeDialog: an exit outlived by its opening", () => {
-  it("keeps a dialog the page closed and opened again under its exit, which closes with its own result", async () => {
-    installDialogs({ signal: life.signal });
-    const d = dialog();
-    d.showModal();
-    closeDialog(d, "old");
-    d.close();
-    d.showModal();
-    await settled();
-    await new Promise((r) => setTimeout(r, 200));
-    expect([d.open, d.hasAttribute("data-cp-leaving")]).toEqual([true, false]);
-    const shut = closing(d);
-    closeDialog(d, "new");
-    expect(await shut).toBe(false);
-    expect(d.returnValue).toBe("new");
-  });
-});
-
-describe("stopDialogExit", () => {
-  // A script keeping a closing dialog open, as list-detail reopening its sheet.
-  it.skipIf(CSS.supports("overlay", "auto"))(
-    "keeps a leaving dialog open once its exit's late settle has run",
-    async () => {
-      installDialogs({ signal: life.signal });
-      const d = dialog({ "data-variant": "sheet", "data-cp-own-close": "" });
-      d.showModal();
-      closeDialog(d, "gone");
-      stopDialogExit(d);
-      expect([d.getAnimations().length, d.hasAttribute("data-cp-leaving")]).toEqual([0, false]);
-      await settled();
-      expect(d.open).toBe(true);
-    },
-  );
-
-  // A route closing the sheet inside its dismiss handler, in the same task.
-  it.skipIf(CSS.supports("overlay", "auto"))(
-    "lets a close in the same task play a fresh exit and close with its value",
-    async () => {
-      installDialogs({ signal: life.signal });
-      const d = dialog({ "data-variant": "sheet", "data-cp-own-close": "" });
-      d.showModal();
-      closeDialog(d, "first");
-      const [first] = d.getAnimations();
-      stopDialogExit(d);
-      closeDialog(d, "route");
-      const [fresh] = d.getAnimations();
-      expect([fresh !== undefined && fresh !== first, d.hasAttribute("data-cp-leaving")]).toEqual([
-        true,
-        true,
-      ]);
-      const shut = closing(d);
-      expect(await shut).toBe(false);
-      expect(d.returnValue).toBe("route");
-    },
-  );
-
-  it("does nothing to a dialog with no exit playing", () => {
-    installDialogs({ signal: life.signal });
-    const d = dialog();
-    d.showModal();
-    stopDialogExit(d);
-    expect([d.open, d.hasAttribute("data-cp-leaving")]).toEqual([true, false]);
   });
 });
 

@@ -2,12 +2,12 @@
  * dialog.ts — what a native `<dialog class="cp-dialog">` lacks in some
  * engines: a press outside closing a `closedby="any"` dialog, a shake in
  * place of closing for `data-keep-typed` or `holdDialog`, said to a screen
- * reader, the question `./form`'s unsaved-changes guard asks before a close
- * drops a change, and the exit animation out of the top layer.
+ * reader, and the question `./form`'s unsaved-changes guard asks before a
+ * close drops a change.
  * @module
  */
 
-import { reducedMotion, shared } from "../../core/lifetime/lifetime.js";
+import { shared } from "../../core/lifetime/lifetime.js";
 import { dialogOpening, endOpening } from "../../core/top-modal/top-modal.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { changesIn } from "../../forms/form/changed.js";
@@ -20,7 +20,6 @@ export interface DialogOptions {
 }
 
 const KEEP = "data-keep-typed";
-const LEAVING = "data-cp-leaving";
 const REFUSED = "data-cp-refused";
 /** On a dialog whose own script decides whether a close request closes it,
  *  such as a detail sheet whose route decides. */
@@ -28,9 +27,6 @@ const OWN_CLOSE = "data-cp-own-close";
 const KEPT = "Your changes are still here. Save them, or cancel to drop them.";
 
 const nativeClosedBy = (): boolean => "closedBy" in HTMLDialogElement.prototype;
-/** Chromium animates a dialog out of the top layer in CSS; Firefox and
- *  WebKit drop it at once, so the exit runs in script there. */
-const cssExit = (): boolean => CSS.supports("overlay", "auto");
 
 function dialogOf(e: Event): HTMLDialogElement | null {
   const t = e.composedPath()[0];
@@ -117,7 +113,7 @@ function cancelled(dialog: HTMLDialogElement): boolean {
  *  marked `data-cp-own-close`, and may refuse it. */
 function finish(dialog: HTMLDialogElement, how: Source, value: string | undefined): void {
   // A guard's question can outlast the dialog.
-  if (!dialog.open || dialog.hasAttribute(LEAVING)) {
+  if (!dialog.open) {
     return;
   }
   if ((CANCELS.has(how) || dialog.hasAttribute(OWN_CLOSE)) && !cancelled(dialog)) {
@@ -155,13 +151,13 @@ function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefin
 }
 
 /**
- * Every close the library runs, in one order: a closed or leaving dialog is
- * left alone, then `stopped`, then `finish` with `value` as the result, or
+ * Every close the library runs, in one order: a closed dialog is left
+ * alone, then `stopped`, then `finish` with `value` as the result, or
  * keeping `returnValue` with none. False only for an `engine` close nothing
  * stopped, which the engine itself closes.
  */
 function runClose(dialog: HTMLDialogElement, how: Source, value?: string): boolean {
-  if (!dialog.open || dialog.hasAttribute(LEAVING)) {
+  if (!dialog.open) {
     return true;
   }
   if (stopped(dialog, how, value)) {
@@ -195,93 +191,14 @@ const refuseHeld = (dialog: HTMLDialogElement): void => {
   refuse(dialog, holds.get(dialog)?.say);
 };
 
-/** The exit dialog.css draws for a closing dialog: a sheet slides back to its
- *  edge, a dialog on a phone (under dialog.css's 40rem) back down, any other
- *  fades as it shrinks; under reduced motion each only fades. */
-function exitFrames(dialog: HTMLDialogElement, sheet: boolean): Keyframe[] {
-  if (reducedMotion()) {
-    return [{ opacity: 1 }, { opacity: 0 }];
-  }
-  if (sheet) {
-    const rtl = getComputedStyle(dialog).direction === "rtl";
-    return [{ translate: "0 0" }, { translate: rtl ? "-100% 0" : "100% 0" }];
-  }
-  if (matchMedia("(width < 40rem)").matches) {
-    return [{ translate: "0 0" }, { translate: "0 100%" }];
-  }
-  return [
-    { opacity: 1, scale: 1 },
-    { opacity: 0, scale: 0.96 },
-  ];
-}
-
-/** Each dialog's exit playing in script. A cancelled exit settles a
- *  microtask late, after a fresh one may have set the leaving mark. */
-const exits = new WeakMap<HTMLDialogElement, Animation>();
-
 /**
- * Closes `dialog` with `value` as its `returnValue`, playing its exit first
- * where the engine cannot animate it in CSS. A dialog already leaving or
- * closed is left alone.
+ * Closes `dialog` at once with `value` as its `returnValue`, ending its
+ * opening; a closed dialog is left alone. dialog.css plays the exit where
+ * the engine animates `overlay`; elsewhere the dialog closes with none.
  */
 export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
-  if (!dialog.open || dialog.hasAttribute(LEAVING)) {
-    return;
-  }
-  if (cssExit() || !dialog.isConnected) {
-    dialog.close(value);
-    return;
-  }
-  dialog.setAttribute(LEAVING, "");
   endOpening(dialog);
-  const sheet = dialog.dataset["variant"] === "sheet";
-  const exit = dialog.animate(exitFrames(dialog, sheet), {
-    duration: sheet ? 280 : 160,
-    easing: "cubic-bezier(0.4, 0, 1, 1)",
-    fill: "forwards",
-  });
-  exits.set(dialog, exit);
-  // A page's own close, and any reopening after it, ends this opening:
-  // the exit stops there, so its end closes nothing.
-  dialog.addEventListener(
-    "close",
-    () => {
-      if (exits.get(dialog) === exit) {
-        stopDialogExit(dialog);
-      }
-    },
-    { once: true },
-  );
-  const settle = (): boolean => {
-    if (exits.get(dialog) !== exit) {
-      return false;
-    }
-    exits.delete(dialog);
-    dialog.removeAttribute(LEAVING);
-    return true;
-  };
-  void exit.finished.then(() => {
-    if (settle()) {
-      dialog.close(value);
-    }
-    exit.cancel();
-  }, settle);
-}
-
-/**
- * Stops the exit `closeDialog` plays in script, keeping `dialog` open with
- * no leaving mark, so a `closeDialog` in the same task plays a fresh exit.
- * The one way for a script that keeps a closing dialog open, such as a
- * reopened sheet, to stop its exit. Does nothing when no exit plays.
- */
-export function stopDialogExit(dialog: HTMLDialogElement): void {
-  const exit = exits.get(dialog);
-  if (exit === undefined) {
-    return;
-  }
-  exits.delete(dialog);
-  dialog.removeAttribute(LEAVING);
-  exit.cancel();
+  dialog.close(value);
 }
 
 /** The root scrollbar's width, which the stylesheet pads the page by while a
