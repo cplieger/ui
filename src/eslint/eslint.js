@@ -88,18 +88,22 @@ function arms(/** @type {Node} */ node) {
  *  outer one's text. */
 const hole = (/** @type {number} */ i) => `\uE000${i}\uE001`;
 const HOLE = /\uE000(\d+)\uE001/g;
+/** Static text may hold U+E000 (icon fonts map glyphs there); it is replaced
+ *  so that text never spells a hole, which would read the literal as its own
+ *  expression and recurse without end. */
+const unhole = (/** @type {string} */ text) => text.replaceAll("\uE000", "\uFFFD");
 
 /** A literal's text with each `${…}` as its hole, or undefined for any other
  *  expression. */
 function literalText(/** @type {Node} */ node) {
   if (node.type === "Literal") {
-    return typeof node.value === "string" ? node.value : undefined;
+    return typeof node.value === "string" ? unhole(node.value) : undefined;
   }
   if (node.type !== "TemplateLiteral") {
     return undefined;
   }
   return node.quasis
-    .map((q, i) => (q.value.cooked ?? "") + (i < node.expressions.length ? hole(i) : ""))
+    .map((q, i) => unhole(q.value.cooked ?? "") + (i < node.expressions.length ? hole(i) : ""))
     .join("");
 }
 
@@ -133,7 +137,7 @@ function reader(
   const tokens = (/** @type {Node} */ node, /** @type {string} */ text) => {
     const expressions = node.type === "TemplateLiteral" ? node.expressions : [];
     const at = (/** @type {RegExpMatchArray} */ h) =>
-      /** @type {Node} */ (expressions[Number(h[1])] ?? node);
+      /** @type {Node} */ (expressions[Number(h[1])]);
     for (const t of split(text)) {
       const holes = [...t.matchAll(HOLE)];
       if (holes.length === 0) {

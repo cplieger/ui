@@ -135,6 +135,16 @@ tester.run("known-class", rule("known-class"), {
     { code: "host.innerHTML = '<div CLASS=\"layout\">';", errors: [unknown("layout")] },
     { code: 'host.innerHTML = "<div class=layout>";', errors: [unknown("layout")] },
     { code: 'host.innerHTML = `<div class="cp-${kind}">`;', errors: [computed("kind")] },
+    // U+E000 starts the Private Use Area icon fonts map glyphs into.
+    { code: 'node.className = "\\uE0000\\uE001";', errors: [unknown("\uFFFD0\uE001")] },
+    {
+      code: "node.className = `\\uE0003\\uE001 ${x}`;",
+      errors: [unknown("\uFFFD3\uE001"), computed("x")],
+    },
+    {
+      code: "host.innerHTML = '<div class=\"\\uE0000\\uE001\">';",
+      errors: [unknown("\uFFFD0\uE001")],
+    },
     {
       code: 'host.innerHTML = `<div class="cp ${a ? "cp-mono" : "wide"}">`;',
       errors: [unknown("wide")],
@@ -180,6 +190,10 @@ tester.run("known-icon", rule("known-icon"), {
     {
       code: 'host.innerHTML = `<span data-cp-icon="${name}"></span>`;',
       errors: [computed("name")],
+    },
+    {
+      code: 'node.setAttribute("data-cp-icon", "\\uE0000\\uE001");',
+      errors: [unknown("\uFFFD0\uE001")],
     },
   ],
 });
