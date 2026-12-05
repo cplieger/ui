@@ -1,0 +1,44 @@
+/* The region is the list's box: a boxed list's overflow: hidden would hold
+ * a sticky foot in place, so the list in it is data-surface="plain". */
+.cp-list-scroll {
+  max-block-size: var(--cp-list-h, 100dvh);
+  overflow-y: auto;
+  overscroll-behavior-block: contain;
+  border: var(--cp-line-w) solid var(--cp-line);
+  border-radius: var(--cp-radius-surface);
+  scrollbar-width: thin;
+}
+
+/* A row brought into view at the end edge, as focus does, stops above the
+ * foot's one small action, its padding and line, and the focus ring. */
+.cp-list-scroll:has(.cp-list-foot) {
+  scroll-padding-block-end: calc(
+    var(--cp-control-h-sm) + 2 * var(--cp-space-2) + var(--cp-line-w) + var(--cp-focus-w) +
+      var(--cp-focus-offset)
+  );
+}
+
+/* A windowed list in the box is as tall as its rows, so the box alone
+ * scrolls it with its foot; @cplieger/ui/keyed-list then windows by the
+ * box's view. */
+.cp-list-scroll > .cp-list[data-virtual] {
+  block-size: auto;
+  overflow: visible;
+  contain: none;
+}
+
+.cp-list-scroll > .cp-list-foot,
+.cp-list-scroll > .cp-list > .cp-list-foot:last-child {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin: 0;
+  padding: var(--cp-space-2);
+  border-block-start: var(--cp-line-w) solid var(--cp-line);
+  background: var(--cp-chart-surface);
+}
+
+/* A grid list's foot is a row of its own, its fill the box's width. */
+.cp-list-scroll > .cp-list > .cp-list-foot:last-child {
+  grid-column: 1 / -1;
+}

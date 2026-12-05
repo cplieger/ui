@@ -130,14 +130,15 @@ const refuseHeld = (dialog: HTMLDialogElement): void => {
 
 /**
  * Closes `dialog` with `value` as its `returnValue`, playing its exit first
- * where the engine cannot animate it in CSS. A dialog already leaving or
- * closed is left alone.
+ * where the engine cannot animate it in CSS. A dialog drawn in place, opened
+ * without showModal(), has no exit and closes at once. A dialog already
+ * leaving or closed is left alone.
  */
 export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
   if (!dialog.open || dialog.hasAttribute(LEAVING)) {
     return;
   }
-  if (cssExit() || reducedMotion() || !dialog.isConnected) {
+  if (cssExit() || reducedMotion() || !dialog.isConnected || !dialog.matches(":modal")) {
     dialog.close(value);
     return;
   }
