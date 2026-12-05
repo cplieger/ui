@@ -1024,9 +1024,9 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.close();
   }, 60_000);
 
-  // RFC 5892 Appendix A.1 and A.2, as access applies them: a joiner passes right
-  // after a virama, and U+200C also between letters that join across it.
-  it("saves a joiner in its RFC 5892 context and refuses one outside it on the account page's demo server", async () => {
+  // The demo server's fixed rules: any joiner and the sample name "invalid" are
+  // refused; access owns the real username rules.
+  it("refuses a joiner and the sample name on the account page's demo server", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/account.html`);
     const whole = tab
@@ -1034,41 +1034,28 @@ describe.each(browsers)("the gallery in %s", (name) => {
       .filter({ has: tab.locator("h2", { hasText: /^The whole screen$/ }) });
     const name = whole.getByLabel("Display name");
     const save = whole.getByRole("button", { name: "Save profile" });
-    const refused = whole.getByText("Some characters cannot be used in a name");
     await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
-    await name.fill("Auth\u200Delia");
-    await save.click();
-    await expect.poll(() => refused.count(), { timeout: 10_000 }).toBe(1);
-    expect(await name.getAttribute("aria-invalid")).toBe("true");
     // A saved name becomes the field's default value; a refusal leaves it alone.
-    // Each refusal follows a save, so its aria-invalid is its own.
-    const cases: readonly (readonly [string, boolean])[] = [
-      ["\u0915\u094D\u200D\u0937", true],
-      ["Auth\u200Celia", false],
-      ["\u0915\u094D\u200C\u0937", true],
-      ["\u0627\u200C\u0628", false],
-      ["\u0628\u200C\u0628", true],
-      ["\u0628\u200C\u200C\u0628", false],
-      ["\u0628\u064E\u200C\u0651\u0628", true],
-    ];
-    let saved = "Mika Laine";
-    for (const [joined, passes] of cases) {
-      await name.fill(joined);
+    // Each refusal follows the save of a name of its own, so the save it waits
+    // for has landed and its aria-invalid is the refusal's.
+    const refusals = ["\u0915\u094D\u200D\u0937", "invalid", "Auth\u200Celia"];
+    for (const [i, refused] of refusals.entries()) {
+      const good = `Noor ${String(i + 1)}`;
+      await name.fill(good);
       await save.click();
-      if (passes) {
-        saved = joined;
-        await expect
-          .poll(() => name.evaluate((i) => (i as HTMLInputElement).defaultValue), {
-            timeout: 10_000,
-          })
-          .toBe(joined);
-        expect(await name.getAttribute("aria-invalid")).toBeNull();
-      } else {
-        await expect
-          .poll(() => name.getAttribute("aria-invalid"), { timeout: 10_000 })
-          .toBe("true");
-        expect(await name.evaluate((i) => (i as HTMLInputElement).defaultValue)).toBe(saved);
-      }
+      await expect
+        .poll(() => name.evaluate((n) => (n as HTMLInputElement).defaultValue), {
+          timeout: 10_000,
+        })
+        .toBe(good);
+      expect(await name.getAttribute("aria-invalid")).toBeNull();
+      await name.fill(refused);
+      await save.click();
+      await expect
+        .poll(() => name.getAttribute("aria-invalid"), { timeout: 10_000, message: refused })
+        .toBe("true");
+      expect(await whole.getByText("Some characters cannot be used in a name").count()).toBe(1);
+      expect(await name.evaluate((n) => (n as HTMLInputElement).defaultValue)).toBe(good);
     }
     await tab.close();
   }, 60_000);
