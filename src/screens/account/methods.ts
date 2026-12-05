@@ -490,7 +490,7 @@ export function drawMethods<C extends SecurityClient>(
    *  on. */
   async function issuedCode(code: string | undefined): Promise<void> {
     if (code !== undefined) {
-      await showRecoveryCode(code, w, ctx.signal);
+      await showRecoveryCode(code, w);
     }
   }
 
@@ -977,7 +977,7 @@ export function drawMethods<C extends SecurityClient>(
           ),
       );
       if (a.kind === "done" && a.result.ok) {
-        await showRecoveryCode(a.result.data.recovery_code, w, ctx.signal);
+        await showRecoveryCode(a.result.data.recovery_code, w);
         void ctx.refresh("recovery-code-replace");
         return;
       }

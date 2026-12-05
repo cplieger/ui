@@ -191,7 +191,7 @@ export function continueSignIn<C extends PendingClient>(
     if ("signed_in" in a) {
       take();
       if (code !== undefined) {
-        await showRecoveryCode(code, w, x.signal);
+        await showRecoveryCode(code, w);
       }
       if (x.signal?.aborted !== true) {
         hand(a.signed_in);
@@ -200,7 +200,7 @@ export function continueSignIn<C extends PendingClient>(
     }
     if (ended()) {
       if (code !== undefined) {
-        await showRecoveryCode(code, w, x.signal);
+        await showRecoveryCode(code, w);
       }
       return;
     }
@@ -210,7 +210,7 @@ export function continueSignIn<C extends PendingClient>(
       return;
     }
     if (code !== undefined) {
-      await showRecoveryCode(code, w, signal);
+      await showRecoveryCode(code, w);
     }
     if (!ended()) {
       restart({ tone: "neutral", text: w["pending.waiting"] });

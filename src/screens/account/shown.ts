@@ -34,14 +34,11 @@ interface ShownSpec {
   readonly done?: string;
 }
 
-/** Shows `spec.secret` once; resolves when the dialog has closed. An
- *  aborted `signal` closes it, and one already aborted shows nothing. */
-export function showSecret(spec: ShownSpec, w: AccountWords, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted === true) {
-    return Promise.resolve();
-  }
-  const life = signal === undefined ? {} : { signal };
-  installDialogs(life);
+/** Shows `spec.secret` once; resolves when the dialog has closed. It
+ *  takes no signal: the answer that issued the secret is its one showing,
+ *  so only the person closes it, even after the screen that asked ended. */
+export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
+  installDialogs();
   const dialog = el("dialog", "cp-dialog");
   const h = heading(2, spec.title);
   dialog.setAttribute("aria-labelledby", h.id);
@@ -70,7 +67,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords, signal?: AbortSigna
   box.append(label, code);
   stack.append(box);
 
-  const kept = shownOnce(text, { ...(spec.saved === undefined ? { dialog } : {}), ...life });
+  const kept = shownOnce(text, spec.saved === undefined ? { dialog } : {});
   enhanceCopy(copy, {
     source: text,
     copied: w["shown.copied"],
@@ -81,7 +78,6 @@ export function showSecret(spec: ShownSpec, w: AccountWords, signal?: AbortSigna
           },
         }
       : {}),
-    ...life,
   });
 
   let url: string | undefined;
@@ -110,18 +106,14 @@ export function showSecret(spec: ShownSpec, w: AccountWords, signal?: AbortSigna
     choice.append(check, el("span", undefined, saved.label));
     stack.append(choice);
     done.setAttribute("aria-disabled", "true");
-    check.addEventListener(
-      "change",
-      () => {
-        if (check.checked) {
-          done.removeAttribute("aria-disabled");
-        } else {
-          done.setAttribute("aria-disabled", "true");
-        }
-      },
-      life,
-    );
-    holdDialog(dialog, () => !check.checked, { say: saved.first, ...life });
+    check.addEventListener("change", () => {
+      if (check.checked) {
+        done.removeAttribute("aria-disabled");
+      } else {
+        done.setAttribute("aria-disabled", "true");
+      }
+    });
+    holdDialog(dialog, () => !check.checked, { say: saved.first });
     dialog.addEventListener(
       "close",
       () => {
@@ -129,25 +121,17 @@ export function showSecret(spec: ShownSpec, w: AccountWords, signal?: AbortSigna
       },
       { once: true },
     );
-    done.addEventListener(
-      "click",
-      () => {
-        if (isHeld(done)) {
-          announce(saved.first);
-        }
-      },
-      life,
-    );
-  }
-  done.addEventListener(
-    "click",
-    () => {
-      if (!isHeld(done)) {
-        closeDialog(dialog, "done");
+    done.addEventListener("click", () => {
+      if (isHeld(done)) {
+        announce(saved.first);
       }
-    },
-    life,
-  );
+    });
+  }
+  done.addEventListener("click", () => {
+    if (!isHeld(done)) {
+      closeDialog(dialog, "done");
+    }
+  });
 
   const body = el("div", "cp-dialog-body");
   body.append(stack);
@@ -171,13 +155,6 @@ export function showSecret(spec: ShownSpec, w: AccountWords, signal?: AbortSigna
         }
         dialog.remove();
         resolve();
-      },
-      { once: true },
-    );
-    signal?.addEventListener(
-      "abort",
-      () => {
-        closeDialog(dialog, "cancel");
       },
       { once: true },
     );

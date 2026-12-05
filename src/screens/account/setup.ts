@@ -652,7 +652,7 @@ export function mountSetup<C extends SetupClient>(
           () => attempt("auth.passkey_add", () => access.registerPasskey(client)),
           (outcome) => outcome?.kind === "registered",
         ).then((got) => {
-          if (got === undefined || signal?.aborted === true) {
+          if (got === undefined) {
             return;
           }
           const outcome: RegisterOutcome | null = got.answer;
@@ -663,7 +663,7 @@ export function mountSetup<C extends SetupClient>(
                 done();
               }
             } else {
-              void showRecoveryCode(outcome.recovery_code, w, signal).then(() => {
+              void showRecoveryCode(outcome.recovery_code, w).then(() => {
                 if (!left()) {
                   done();
                 }

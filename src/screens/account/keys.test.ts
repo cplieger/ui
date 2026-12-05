@@ -9,6 +9,7 @@ import {
   answerQuestion,
   button,
   dialogOf,
+  endScreen,
   errorOf,
   field,
   mount,
@@ -625,6 +626,27 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     expect(shown.querySelector("code")?.textContent).toBe("rt_new_secret");
     expect(fake.named("rotateKey")).toHaveLength(2);
     expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+    await userEvent.click(button(shown, "Done"));
+  });
+
+  it("shows a rotated secret once when the screen ends while the rotation is in flight", async () => {
+    const fake = new Fake()
+      .answer("keys", ok([BACKUP]))
+      .answer(
+        "rotateKey",
+        ok({ key: "rt_late_secret", details: { ...BACKUP, previous_until: null } }),
+      );
+    const { region } = mount(fake, { parts: [...KEY_PARTS] });
+    await press(await keyRow(region, "backup script"), "Rotate…");
+    const release = fake.hold("rotateKey");
+    await userEvent.click(button(await dialogOf("Rotate backup script?"), "Rotate key"));
+    await vi.waitFor(() => {
+      expect(fake.named("rotateKey")).toHaveLength(1);
+    });
+    endScreen();
+    release();
+    const shown = await dialogOf("New secret for backup script");
+    expect(shown.querySelector("code")?.textContent).toBe("rt_late_secret");
     await userEvent.click(button(shown, "Done"));
   });
 

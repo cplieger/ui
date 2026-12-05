@@ -1153,6 +1153,26 @@ describe("mountSecurity: the authenticator app", () => {
       { ceremony: "cer-2", assertion: {} },
     ]);
   });
+  it("shows a replaced recovery code once when the screen ends while the replace is in flight", async () => {
+    const fake = offered({
+      recovery_code: true,
+      totp: { enrolled: true, usable: false, removable: true },
+    });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const d = await dialogOf("Confirm with your second factor");
+    const release = fake.hold("regenerateRecoveryCode");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(fake.named("regenerateRecoveryCode")).toHaveLength(1);
+    });
+    endScreen();
+    release();
+    const code = await dialogOf("Your recovery code");
+    expect(code.querySelector(".cp-code code")?.textContent).toBe("WXYZ-2345-EFGH-6789");
+  });
 });
 
 describe("mountSecurity: locks and single sign-on", () => {

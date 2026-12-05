@@ -1148,7 +1148,6 @@ export function mountUsers<C extends UsersClient>(
         ...(more.length === 0 ? {} : { help: more.join(" ") }),
       },
       w,
-      signal,
     );
     await refresh(`user-edit-${String(u.id)}`);
   }
@@ -1313,7 +1312,6 @@ export function mountUsers<C extends UsersClient>(
               secret: link.href,
             },
             w,
-            signal,
           );
           notices.show("success", w["users.invited"]);
           await refresh("user-invite");

@@ -664,7 +664,6 @@ export function drawKeys(
                 ...noted("create", made.details),
               },
               w,
-              ctx.signal,
             );
             notices.show("success", w["keys.created"](made.details.label));
             await refresh(`key-rename-${String(made.details.id)}`);
@@ -891,7 +890,6 @@ export function drawKeys(
           ...noted("rotate", made.details),
         },
         w,
-        ctx.signal,
       );
       await refresh(`key-rotate-${String(k.id)}`);
       return;

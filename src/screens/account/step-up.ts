@@ -1024,12 +1024,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
     for (;;) {
       const out = await round();
       const end: StepUpAnswer<T> | undefined = blocked() ? { kind: "cancelled" } : ended;
-      if (
-        end?.kind === "cancelled" &&
-        out?.kind === "done" &&
-        out.result.ok &&
-        signal?.aborted !== true
-      ) {
+      // A write that went through answers done even after the abort: its
+      // answer may carry a secret shown nowhere else.
+      if (end?.kind === "cancelled" && out?.kind === "done" && out.result.ok) {
         return settle(out);
       }
       if (end !== undefined) {

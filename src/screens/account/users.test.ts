@@ -734,6 +734,45 @@ describe("mountUsers", () => {
     expect(fake.named("adminTokens").length).toBeGreaterThan(0);
   });
 
+  it.each([
+    [
+      "a temporary password",
+      "adminTemporaryPassword",
+      "Temporary password for alice",
+      TEMPORARY.password,
+    ],
+    [
+      "an invite link",
+      "adminInvite",
+      "Invite link",
+      `${location.origin}/join#token=inv-test-token`,
+    ],
+  ])(
+    "shows %s once when the screen ends while issuing it is in flight",
+    async (_, name, title, secret) => {
+      const fake = people(ME, ALICE_USER);
+      const { region } = mount(fake, { invitePath: "/join" });
+      if (name === "adminInvite") {
+        await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
+      } else {
+        await press(await rowOf(region, "alice"), "Issue a temporary password…");
+      }
+      const d = await dialogOf(
+        name === "adminInvite" ? "Invite someone" : "Issue a temporary password for alice",
+      );
+      const release = fake.hold(name);
+      await userEvent.click(button(d, name === "adminInvite" ? "Make the link" : "Issue"));
+      await vi.waitFor(() => {
+        expect(fake.named(name)).toHaveLength(1);
+      });
+      life.abort();
+      release();
+      const shown = await dialogOf(title);
+      expect(shown.querySelector("code")?.textContent).toBe(secret);
+      await userEvent.click(button(shown, "Done"));
+    },
+  );
+
   it("refuses an invite path that reads as no URL before it reads or issues anything", () => {
     const fake = people(ME);
     expect(() => mount(fake, { invitePath: "https://[" })).toThrow(RangeError);
