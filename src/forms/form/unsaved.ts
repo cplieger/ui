@@ -674,10 +674,10 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
   };
 
   // One question is shown at a time and every caller shares it. It is for
-  // this guard and, in a dialog, this opening of it: once either ends no one
-  // could answer it, and a yes given before no longer holds.
-  let pending: Promise<(() => boolean) | null> | null = null;
-  const question = (): Promise<(() => boolean) | null> => {
+  // this guard and, in a dialog, this opening of it: once either ends it is
+  // taken down, and a yes given before no longer holds.
+  let pending: Promise<() => boolean> | null = null;
+  const question = (): Promise<() => boolean> => {
     if (pending !== null) {
       return pending;
     }
@@ -697,7 +697,7 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
         ? ask(words.question, opts)
         : ask(words.detail, { ...opts, title: words.question })
     )
-      .then((yes) => (yes && holds() ? holds : null))
+      .then((yes) => () => yes && holds())
       .finally(() => {
         pending = null;
       });

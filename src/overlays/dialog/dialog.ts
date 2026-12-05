@@ -8,7 +8,7 @@
  */
 
 import { reducedMotion, shared } from "../../core/lifetime/lifetime.js";
-import { dialogOpening, watchModals } from "../../core/top-modal/top-modal.js";
+import { dialogOpening, endOpening } from "../../core/top-modal/top-modal.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { changesIn } from "../../forms/form/changed.js";
 import { askThenDrop, askersOf } from "./asker.js";
@@ -102,8 +102,6 @@ type Source = "escape" | "outside" | "request" | "engine" | "close" | "submit";
  *  refuse: https://html.spec.whatwg.org/multipage/interaction.html#close-requests */
 const CANCELS: ReadonlySet<Source> = new Set(["escape", "outside", "request", "engine"]);
 
-const asking = new WeakSet<HTMLDialogElement>();
-
 /** The library's own `cancel` events, which its listener lets past. */
 const sent = new WeakSet<Event>();
 
@@ -145,19 +143,14 @@ function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefin
   if (askers.length === 0) {
     return false;
   }
-  if (!asking.has(dialog)) {
-    asking.add(dialog);
-    // Each guard's question is for this opening and goes as it ends; every
-    // yes discards its form before the close, so close listeners see the
-    // form discarded, and a reset a listener cancels keeps the dialog open.
-    const opening = dialogOpening(dialog);
-    void askThenDrop(askers).then((go) => {
-      asking.delete(dialog);
-      if (go && opening.live()) {
-        finish(dialog, how, value);
-      }
-    });
-  }
+  // Every yes discards its form before the close, so close listeners see
+  // the form discarded, and a reset a listener cancels keeps it open.
+  const opening = dialogOpening(dialog);
+  void askThenDrop(askers).then((go) => {
+    if (go && opening.live()) {
+      finish(dialog, how, value);
+    }
+  });
   return true;
 }
 
@@ -240,6 +233,7 @@ export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
     return;
   }
   dialog.setAttribute(LEAVING, "");
+  endOpening(dialog);
   const sheet = dialog.dataset["variant"] === "sheet";
   const exit = dialog.animate(exitFrames(dialog, sheet), {
     duration: sheet ? 280 : 160,
@@ -342,7 +336,6 @@ function afterPage(e: Event, at: EventTarget, then: () => void): void {
 
 function listen(signal: AbortSignal): void {
   const on = { capture: true, signal };
-  watchModals();
   measureScrollbar();
   addEventListener("resize", measureScrollbar, { signal });
   signal.addEventListener(

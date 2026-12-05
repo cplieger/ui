@@ -10,10 +10,10 @@
 export interface Asker {
   /** Whether going on would drop something now. */
   readonly waiting: () => boolean;
-  /** Asks; resolves null at a no or once the question went down, else
-   *  whether that yes still holds when read, which it stops doing once
-   *  what it was asked for, such as its dialog's opening, has ended. */
-  readonly ask: () => Promise<(() => boolean) | null>;
+  /** Asks; resolves whether the yes still holds when read, which it stops
+   *  doing once what it was asked for, such as its dialog's opening, has
+   *  ended. A no, or a question taken down, is false. */
+  readonly ask: () => Promise<() => boolean>;
   /** Drops what waits, once every question has had its yes. */
   readonly dropped: () => void;
 }
@@ -50,27 +50,19 @@ export function askersOf(dialog: HTMLDialogElement): readonly Asker[] {
  * yes that no longer holds, or when a listener cancelled a drop's reset.
  */
 export async function askThenDrop(askers: readonly Asker[]): Promise<boolean> {
-  const yes: { readonly asker: Asker; readonly holds: () => boolean }[] = [];
+  const holds: (() => boolean)[] = [];
   for (const asker of askers) {
     if (asker.waiting()) {
-      const holds = await asker.ask();
-      if (holds === null) {
-        return false;
-      }
-      yes.push({ asker, holds });
+      holds.push(await asker.ask());
     }
   }
-  if (!yes.every((y) => y.holds())) {
+  if (!holds.every((h) => h())) {
     return false;
   }
-  // A drop's reset listeners may end what a later yes was for.
-  for (const { asker, holds } of yes) {
-    if (!holds()) {
-      return false;
-    }
+  for (const asker of askers) {
     if (asker.waiting()) {
       asker.dropped();
     }
   }
-  return yes.every((y) => !y.asker.waiting());
+  return askers.every((a) => !a.waiting());
 }

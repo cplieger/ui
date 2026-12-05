@@ -18,7 +18,7 @@ const polite = (host: Element) =>
   host.querySelector(':scope > [data-cp-live-regions] > [aria-live="polite"]')?.textContent;
 
 describe("the top modal of a dialog opened from another's opening beforetoggle", () => {
-  it("says two messages 20 ms apart in the dialog that entered the top layer last, whose toast action takes focus", async () => {
+  it("is the one holding focus: two messages 20 ms apart are said there, and its toast action takes focus", async () => {
     installAnnouncer({ signal: life.signal });
     const a = document.createElement("dialog");
     const b = document.createElement("dialog");
@@ -30,6 +30,7 @@ describe("the top modal of a dialog opened from another's opening beforetoggle",
     document.body.append(a, b);
     a.showModal();
     expect(b.matches(":modal")).toBe(true);
+    expect(a.contains(document.activeElement)).toBe(true);
     announce("Saved");
     await wait(20);
     announce("Copied");
@@ -41,5 +42,22 @@ describe("the top modal of a dialog opened from another's opening beforetoggle",
     expect(undo).not.toBeNull();
     undo?.focus();
     expect(document.activeElement).toBe(undo);
+  });
+});
+
+describe("the top modal with focus in no modal", () => {
+  it("is the last open modal in DOM order", async () => {
+    // The last test's toast words are still in their pause.
+    await wait(300);
+    installAnnouncer({ signal: life.signal });
+    const a = document.createElement("dialog");
+    const b = document.createElement("dialog");
+    document.body.append(a, b);
+    a.showModal();
+    b.showModal();
+    (document.activeElement as HTMLElement | null)?.blur();
+    announce("Saved");
+    await wait(300);
+    expect([polite(a), polite(b)]).toEqual(["", "Saved"]);
   });
 });

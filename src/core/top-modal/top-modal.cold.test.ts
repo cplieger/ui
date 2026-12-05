@@ -21,12 +21,13 @@ const polite = (host: Element) =>
   host.querySelector(':scope > [data-cp-live-regions] > [aria-live="polite"]')?.textContent;
 
 describe("the top modal of siblings opened in reverse before the page watched", () => {
-  it("says two messages 20 ms apart in the modal opened last, whose toast action takes focus", async () => {
+  it("is the one holding focus: two messages 20 ms apart are said there, and its toast action takes focus", async () => {
     const a = document.createElement("dialog");
     const b = document.createElement("dialog");
     document.body.append(a, b);
     b.showModal();
     a.showModal();
+    expect(a.contains(document.activeElement)).toBe(true);
     installAnnouncer({ signal: life.signal });
     announce("Saved");
     await wait(20);
