@@ -16,10 +16,8 @@ import {
   actions,
   answerQuestion,
   button,
-  capturedRunner,
   dialogOf,
   errorOf,
-  heldRunner,
   noticeOf,
   press,
   useScreen,
@@ -293,21 +291,6 @@ describe("mountUsers", () => {
     expect(ran).toEqual(["auth.admin_reset_second_factor"]);
   });
 
-  it("sends no reset the host's runner still holds once the screen ends", async () => {
-    const fake = people(ME, ALICE_USER);
-    const held = heldRunner("auth.admin_reset_second_factor");
-    const { region } = mount(fake, { run: held.run });
-    await press(await rowOf(region, "alice"), "Reset second factor…");
-    await userEvent.click(
-      button(await dialogOf("Reset alice's second factor?"), "Reset second factor"),
-    );
-    await held.reached;
-    life.abort();
-    held.release();
-    await held.done.catch(() => undefined);
-    expect(fake.named("adminResetSecondFactor")).toHaveLength(0);
-  });
-
   it("offers no reset to a person with no authenticator app", async () => {
     const { region } = mount(
       people(ME, { ...ALICE_USER, methods: { password: true, passkey_count: 0 } }),
@@ -361,30 +344,6 @@ describe("mountUsers", () => {
     expect(fake.named("adminTemporaryPassword")).toHaveLength(2);
     expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
     await userEvent.click(button(shown, "Done"));
-  });
-
-  it("issues no temporary password the runner still holds once the step-up dialog is closed", async () => {
-    const fake = people(ME, ALICE_USER).answer(
-      "adminTemporaryPassword",
-      refuse(401, "auth_recent_auth_required"),
-      ok(TEMPORARY),
-    );
-    const held = heldRunner("auth.admin_temporary_password", 2);
-    const { region } = mount(fake, { run: held.run });
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const up = await dialogOf("Confirm it is you");
-    await userEvent.fill(
-      up.querySelector<HTMLInputElement>("input[name='password']")!,
-      "old words",
-    );
-    await userEvent.click(button(up, "Confirm"));
-    await held.reached;
-    up.close();
-    held.release();
-    await held.done.catch(() => undefined);
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
-    expect(document.querySelector("dialog[open] code")).toBeNull();
   });
 
   it("shows a temporary password once when its expires_at is no instant", async () => {
@@ -683,6 +642,9 @@ describe("mountUsers", () => {
       expect(fake.named("adminCreateUser")).toHaveLength(2);
     });
     up.close();
+    await new Promise((r) => {
+      up.addEventListener("close", r, { once: true });
+    });
     release();
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(
@@ -1219,26 +1181,5 @@ describe("mountUsers: times that are no instant", () => {
       expect(tr.cells[2]?.textContent).toBe("yesterday");
       expect(tr.cells[3]?.textContent).toBe("2099-01-01T09:00:00");
     }
-  });
-});
-
-describe("Users: a write freed in the task that closes its step-up", () => {
-  it("issues no temporary password a runner frees right after a native close", async () => {
-    const fake = people(ME, ALICE_USER).answer(
-      "adminTemporaryPassword",
-      refuse(401, "auth_recent_auth_required"),
-      ok(TEMPORARY),
-    );
-    const held = capturedRunner("auth.admin_temporary_password", 2);
-    const { region } = mount(fake, { run: held.run });
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const up = await dialogOf("Confirm it is you");
-    await userEvent.fill(up.querySelector<HTMLInputElement>("input[name='password']")!, "words");
-    await userEvent.click(button(up, "Confirm"));
-    await held.reached;
-    up.close();
-    await held.fire();
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
   });
 });

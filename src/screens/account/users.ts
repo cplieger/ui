@@ -66,7 +66,7 @@ import {
   readState,
 } from "./screen.js";
 import { showSecret } from "./shown.js";
-import { stepUpOn, type Guard, type StepUpAnswer } from "./step-up.js";
+import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf } from "./words.js";
 
 export interface UsersOptions<C extends UsersClient> extends ScreenOptions, SignedOutOptions {
@@ -278,16 +278,12 @@ export function mountUsers<C extends UsersClient>(
 
   const write = <T>(
     name: AccountAction,
-    work: (guard: Guard) => Promise<Result<T>>,
+    work: () => Promise<Result<T>>,
     reason = w["users.recent"],
     operation?: AbortController,
   ): Promise<StepUpAnswer<T>> =>
     stepUpOn(
-      (_cancelled, guard) =>
-        attempt(
-          name,
-          guard(() => work(guard)),
-        ),
+      () => attempt(name, work),
       {
         client,
         access,

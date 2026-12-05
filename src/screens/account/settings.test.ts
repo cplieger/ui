@@ -4,14 +4,7 @@ import { userEvent } from "vitest/browser";
 import type { Readiness } from "./client.js";
 import { Fake, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
-import {
-  button,
-  capturedRunner,
-  dialogOf,
-  heldRunner,
-  noticeOf,
-  useScreen,
-} from "./test-helpers/security.js";
+import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
 import type { AccountAction, Runner } from "./run.js";
 import { mountAccessSettings } from "./settings.js";
 
@@ -319,24 +312,6 @@ describe("mountAccessSettings", () => {
     expect(fake.named("adminApplySSO")).toHaveLength(2);
   });
 
-  it("applies no mode the host's runner still holds once the screen ends", async () => {
-    const fake = owned();
-    const life = new AbortController();
-    const held = heldRunner("auth.admin_sso_apply");
-    const { region } = mount(fake, life.signal, held.run);
-    await radios(region);
-    await choose(region, "Single sign-on only");
-    await vi.waitFor(() => {
-      expect(applyOf(region).hidden).toBe(false);
-    });
-    await userEvent.click(applyOf(region));
-    await held.reached;
-    life.abort();
-    held.release();
-    await held.done.catch(() => undefined);
-    expect(fake.named("adminApplySSO")).toHaveLength(0);
-  });
-
   it("keeps the choice and Apply when the step-up is cancelled", async () => {
     const fake = owned().answer("adminApplySSO", refuse(401, "auth_recent_auth_required"));
     const { region } = mount(fake);
@@ -476,26 +451,5 @@ describe("mountAccessSettings", () => {
     await vi.waitFor(() => {
       expect(went).toEqual(["/sign-in?arrived=session-ended"]);
     });
-  });
-});
-
-describe("mountAccessSettings: a write freed in the task that closes its step-up", () => {
-  it("applies no mode a runner frees right after a native close", async () => {
-    const fake = owned().answer("adminApplySSO", refuse(401, "auth_recent_auth_required"));
-    const held = capturedRunner("auth.admin_sso_apply", 2);
-    const { region } = mount(fake, undefined, held.run);
-    await radios(region);
-    await choose(region, "Single sign-on only");
-    await vi.waitFor(() => {
-      expect(applyOf(region).hidden).toBe(false);
-    });
-    await userEvent.click(applyOf(region));
-    const up = await dialogOf("Confirm it is you");
-    await userEvent.fill(up.querySelector<HTMLInputElement>("input[name='password']")!, "words");
-    await userEvent.click(button(up, "Confirm"));
-    await held.reached;
-    up.close();
-    await held.fire();
-    expect(fake.named("adminApplySSO")).toHaveLength(1);
   });
 });

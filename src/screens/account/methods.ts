@@ -49,7 +49,7 @@ import { nameRefused } from "./rename.js";
 import { cycle, holdFor, isHeld, question, retryButton, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 import { send, type Gate } from "./send.js";
-import type { Guard, StepUpAnswer } from "./step-up.js";
+import type { StepUpAnswer } from "./step-up.js";
 
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
 
@@ -743,12 +743,11 @@ export function drawMethods<C extends SecurityClient>(
       confirm,
       () =>
         proved(needsProof, w["proof.add"], (proof) =>
-          ctx.write("auth.passkey_add", w["passkeys.recentAdd"], async (guard) => {
-            const through = finishThrough(client, guard);
+          ctx.write("auth.passkey_add", w["passkeys.recentAdd"], async () => {
             const outcome =
               proof === undefined
-                ? await access.registerPasskey(through)
-                : await access.registerPasskey(through, proof);
+                ? await access.registerPasskey(client)
+                : await access.registerPasskey(client, proof);
             return outcome.kind === "failed" && typeof outcome.error !== "string"
               ? outcome.error
               : { ok: true as const, data: outcome };
@@ -773,23 +772,6 @@ export function drawMethods<C extends SecurityClient>(
       } else if (said !== undefined) {
         notices.show(said.tone, said.text);
       }
-    });
-  }
-
-  /** `client` whose passkey registration finish goes out through `guard`,
-   *  so a step-up cancelled during the browser prompt sends none. */
-  function finishThrough<K extends object>(target: K, guard: Guard): K {
-    return new Proxy(target, {
-      get(t, prop) {
-        const value: unknown = Reflect.get(t, prop);
-        if (typeof value !== "function") {
-          return value;
-        }
-        const call = value as (...args: unknown[]) => unknown;
-        return prop === "passkeyRegisterFinish"
-          ? (...args: unknown[]) => guard(() => Promise.resolve(call.apply(t, args)))()
-          : call.bind(t);
-      },
     });
   }
 

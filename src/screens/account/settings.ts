@@ -142,9 +142,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     name: AccountAction,
   ): Promise<StepUpAnswer<T>> =>
     stepUpOn(
-      async (_cancelled, guard) => {
+      async () => {
         try {
-          return await run(name, guard(work));
+          return await run(name, work);
         } catch {
           return NOT_RUN;
         }
