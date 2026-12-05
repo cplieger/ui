@@ -457,12 +457,19 @@ export function drawMethods<C extends SecurityClient>(
    *  lets cross keeps `d` open, saying so; `held` is then true. */
   function withheldIn(d: FormDialog): Gate & { readonly held: boolean } {
     let held = false;
+    const recognise = (access as Partial<typeof access>).looksLikeTemporaryPassword;
     return {
       policy: ctx.policy(),
       signal: ctx.signal,
-      withheld: () => {
+      ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
+      withheld: (why) => {
         held = true;
-        d.notices.show("warning", w["security.needsHttps"]);
+        d.notices.show(
+          "warning",
+          why === "temporary" && recognise !== undefined
+            ? w["signIn.looksTemporary"](ctx.httpsOrigin)
+            : w["security.needsHttps"],
+        );
       },
       get held() {
         return held;

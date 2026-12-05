@@ -50,6 +50,7 @@ import type { AccountAction, Runner } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsOriginOf,
   passwordSendable,
   read,
   type AccountPart,
@@ -135,7 +136,12 @@ export function continueSignIn<C extends PendingClient>(
   let current: Pending | undefined;
   let hold: Hold | undefined;
   const held = (): boolean => handedOn.aborted || hold?.active() === true;
-  const gate = watched({ policy: x.policy(), signal: stop });
+  const recognise = access.looksLikeTemporaryPassword;
+  const gate = watched({
+    policy: x.policy(),
+    signal: stop,
+    ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
+  });
   const ended = (): boolean => stop.aborted;
   const restart = (said?: Said): void => {
     over.abort();
@@ -350,6 +356,11 @@ export function continueSignIn<C extends PendingClient>(
       await took(a.data);
     } else if (ended()) {
       return;
+    } else if (gate.why() === "temporary" && recognise !== undefined) {
+      const p = x.policy();
+      const origin = p.kind === "valid" ? httpsOriginOf(p.state.https_origin) : undefined;
+      notices.show("warning", w["signIn.looksTemporary"](origin));
+      at.input?.focus();
     } else if (gate.why() !== undefined) {
       notices.show("warning", w["signIn.nextNeedsHttps"]);
     } else if (a === null) {

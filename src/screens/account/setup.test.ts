@@ -289,6 +289,40 @@ describe("mountSetup: a plain page whose state reads it as secure", () => {
   });
 });
 
+describe("mountSetup: a temporary-looking password on flagged plain HTTP", () => {
+  it("sends no new password that reads as temporary", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer(
+      "state",
+      ok({ ...SETUP, secure: false, https_required: [], temporary_password_https_only: true }),
+    );
+    const { region } = mount(fake);
+    await drawn(region);
+    await fillIn(region, "abcd-efgh-ijkl-mnop");
+    await userEvent.click(button(region, "Create account"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)?.textContent).toContain("This looks like a temporary password");
+    });
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+
+  it("sends no password and asks for HTTPS when the access module cannot tell one", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer(
+      "state",
+      ok({ ...SETUP, secure: false, https_required: [], temporary_password_https_only: true }),
+    );
+    const { looksLikeTemporaryPassword: _, ...blind } = fake.access();
+    const { region } = mount(fake, { access: blind } as Options);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
+    });
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+});
+
 describe("mountSetup: creating the account", () => {
   it("creates it with the token, stores the password, and opens the app", async () => {
     const { region, fake, went } = mount(undefined, {

@@ -186,12 +186,16 @@ const PASSWORDS: ReadonlySet<Route> = new Set<Route>([
   "setup",
 ]);
 
-/** The routes whose password may be one an admin issued, which the
- *  recogniser reads. */
+/** The routes whose passwords the recogniser reads, every field the
+ *  no-temporary-password promise covers. */
 const RECOGNISED: ReadonlySet<Route> = new Set<Route>([
   "sign-in",
   "fresh-sign-in",
   "step-up-password",
+  "set-password",
+  "remove-password",
+  "set-credential",
+  "setup",
 ]);
 
 /** Why `route` may not send `q` from this page, or undefined. The page's
@@ -206,14 +210,16 @@ function refusal<R extends Route>(
     return undefined;
   }
   const p = gate.policy;
-  const password = (q as { readonly password?: string }).password ?? "";
-  const recognised = (): boolean => gate.recognise === undefined || gate.recognise(password);
+  const r = q as { readonly password?: string; readonly current_password?: string };
+  const passwords = [r.password, r.current_password].filter((v) => v !== undefined);
+  const recognised = (): boolean =>
+    gate.recognise === undefined || passwords.some((v) => gate.recognise?.(v) === true);
   if (p.kind !== "valid") {
     // Only a step-up runs with no state: the server decides, except for a
     // value the recogniser reads as temporary.
     return route !== "step-up-password" || p.kind === "invalid"
       ? "https"
-      : gate.recognise?.(password) === true
+      : gate.recognise !== undefined && recognised()
         ? "temporary"
         : undefined;
   }

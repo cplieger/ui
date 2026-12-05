@@ -193,6 +193,9 @@ export interface InviteClient extends PendingClient {
  *  the host's client type `C`; the passkey steps are optional. */
 export interface PendingAccess<C> {
   storePasswordCredential(username: string, password: string): Promise<void>;
+  /** True when `value` reads as a temporary password. Without it, flagged
+   *  plain HTTP sends no new password. */
+  readonly looksLikeTemporaryPassword?: (value: string) => boolean;
   /** A passkey as the second step. */
   readonly loginSecondPasskey?: (c: C, ticket: string) => Promise<PendingPasskeyOutcome>;
   /** A passkey in place of a password, after a temporary password. */

@@ -52,6 +52,7 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsOriginOf,
   needsHttps,
   partsOf,
   plainLines,
@@ -394,7 +395,12 @@ export function mountSetup<C extends SetupClient>(
     const request = { ...tokenOf(f), username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const gate = watched({ policy: ingest(stated), signal: until });
+    const recognise = access.looksLikeTemporaryPassword;
+    const gate = watched({
+      policy: ingest(stated),
+      signal: until,
+      ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
+    });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -430,9 +436,12 @@ export function mountSetup<C extends SetupClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (gate.why() !== undefined && stated !== undefined) {
-      // The state read this page's requests as secure, but the page is
-      // plain HTTP, where this state keeps a password home.
+    if (gate.why() === "temporary" && recognise !== undefined) {
+      notices.show("warning", w["signIn.looksTemporary"](httpsOriginOf(stated?.https_origin)));
+      f.password.focus();
+    } else if (gate.why() !== undefined && stated !== undefined) {
+      // This plain page's state keeps the password home, whatever its
+      // `secure` said.
       body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
     } else if (answer === null) {
       notices.show("danger", w["generic.server"], resubmit(f));

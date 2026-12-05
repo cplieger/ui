@@ -987,6 +987,57 @@ describe("continueSignIn: a ticket the transport policy contradicts", () => {
   });
 });
 
+describe("continueSignIn: a temporary-looking new password on flagged plain HTTP", () => {
+  it("sends no new password that reads as temporary", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake();
+    const body = document.createElement("div");
+    const box = document.createElement("div");
+    document.body.append(body, box);
+    continueSignIn(
+      {
+        client: fake.client,
+        access: fake.access(),
+        words: wordsOf(),
+        run: (_name, work) => work(),
+        body,
+        notices: slot(box),
+        webauthn: true,
+        username: "mika",
+        passwordLength: { min: 8, max: 64 },
+        policy: () =>
+          ingest({
+            setup_required: false,
+            password_login: true,
+            passkeys: true,
+            secure: false,
+            https_required: [],
+            temporary_password_https_only: true,
+          }),
+        has: () => true,
+        finish: () => undefined,
+        take: () => undefined,
+        restart: () => undefined,
+        handed: new AbortController().signal,
+      },
+      { pending: { ticket: "t1", next: "set_credential", methods: ["password"] } },
+    );
+    const fresh = await vi.waitFor(() => {
+      const i = body.querySelector<HTMLInputElement>("input[name='new_password']");
+      expect(i).not.toBeNull();
+      return i as HTMLInputElement;
+    });
+    await userEvent.fill(fresh, "abcd-efgh-ijkl-mnop");
+    fresh.form?.requestSubmit();
+    await vi.waitFor(() => {
+      expect(box.textContent).toContain("This looks like a temporary password");
+    });
+    expect(fake.named("loginSetPassword")).toHaveLength(0);
+    body.remove();
+    box.remove();
+  });
+});
+
 describe("continueSignIn: the mounted parts", () => {
   /** Draws `ticket` with every client method present, under `parts`. */
   const under = async (

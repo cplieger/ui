@@ -309,6 +309,35 @@ describe("send", () => {
     },
   );
 
+  it.each([
+    { route: "set-password", field: "current_password", request: { password: "lantern harbour" } },
+    { route: "set-password", field: "password", request: { current_password: "lantern harbour" } },
+    { route: "remove-password", field: "current_password", request: {} },
+    { route: "set-credential", field: "password", request: { ticket: "t" } },
+    { route: "setup", field: "password", request: { username: "mika" } },
+  ] as const)(
+    "sends no temporary-looking $field on $route from flagged plain HTTP",
+    async ({ route, field, request }) => {
+      served(false);
+      for (const recogniser of [recognise, undefined]) {
+        const { client, calls } = counting();
+        const sent = { ...request, [field]: TEMPORARY };
+        const gate: Gate = {
+          policy: ingest(FLAGGED),
+          ...(recogniser === undefined ? {} : { recognise: recogniser }),
+        };
+        await expect(send(gate, route, client as never, sent as never)()).rejects.toEqual(
+          new Withheld("temporary"),
+        );
+        expect(calls).toEqual([]);
+      }
+      const { client, calls } = counting();
+      const plain = { ...request, [field]: "lantern harbour" };
+      await send({ policy: ingest(FLAGGED), recognise }, route, client as never, plain as never)();
+      expect(calls).toHaveLength(1);
+    },
+  );
+
   it("sends no password from an invalid state on a plain page", async () => {
     served(false);
     const { client, calls } = counting();

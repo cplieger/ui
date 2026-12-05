@@ -712,6 +712,7 @@ function setupFake(script: SetupScript): {
     ...ENROL,
   };
   const access: SetupAccess<SetupClient> = {
+    looksLikeTemporaryPassword,
     async setupWithPasskey() {
       await wait(900);
       return { kind: "signed-in", result: SIGNED_IN };
@@ -870,6 +871,7 @@ function inviteFake(
     ...ENROL,
   };
   const access: InviteAccess<InviteClient> = {
+    looksLikeTemporaryPassword,
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
     storePasswordCredential: () => Promise.resolve(),
     takeFragmentToken: () => undefined,

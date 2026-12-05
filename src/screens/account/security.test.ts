@@ -248,6 +248,33 @@ describe("mountSecurity: a plain session whose password needs HTTPS", () => {
   });
 });
 
+describe("mountSecurity: a temporary-looking password on flagged plain HTTP", () => {
+  it("sends no current password that reads as temporary", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const flagged = ok({
+      setup_required: false,
+      password_login: true,
+      passkeys: false,
+      secure: false,
+      https_required: [],
+      temporary_password_https_only: true,
+    });
+    const plainMe = ok(meWith({}, { session: { ...SESSION, secure: false } }));
+    const fake = new Fake().always("state", flagged).always("me", plainMe);
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "abcd-efgh-ijkl-mnop");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toContain("This looks like a temporary password");
+    });
+    expect(fake.named("setPassword")).toHaveLength(0);
+  });
+});
+
 describe("mountSecurity: the profile", () => {
   const namedMe = (display_name?: string): AccountView =>
     display_name === undefined
