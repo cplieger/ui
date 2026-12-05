@@ -12,6 +12,7 @@ A list whose rows are keyed. The app gives the rows' keys in order and makes eac
 ```ts
 import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
 
+let searches = 0; // declared first: the first draw calls need() at once
 const titles = enhanceKeyedList(list, {
   keys: page.ids, // undefined where a page has not come yet
   of: page.total,
@@ -31,7 +32,6 @@ events.on("title", (t) => {
   if (row !== undefined) patchTitle(row, t); // only this row changes
   titles.update(store.ids());
 });
-let searches = 0;
 search.addEventListener("input", () => {
   searches += 1;
   titles.reset(store.matching(search.value), store.total);
