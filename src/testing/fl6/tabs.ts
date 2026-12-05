@@ -292,6 +292,11 @@ async function poll(
   }
 }
 
+/** Opens `count` tabs of `url` as same-origin iframes of the test page, on
+ *  its cookie jar, and closes the tabs a previous call opened. The test
+ *  server must answer `Service-Worker-Allowed: /`, since the recording
+ *  service worker is registered on the whole origin. Rejects when a tab
+ *  fails to load. */
 export async function openTabs(
   count: number,
   url: string,
@@ -399,6 +404,9 @@ function portOf(tab: Tab): Session {
   return session;
 }
 
+/** Resolves once none of `tabs` has a request in flight and no request or
+ *  frame has arrived for `quietMs` (200). Rejects after `timeoutMs` (10000),
+ *  naming each tab's in-flight requests and its last three frames. */
 export async function settle(tabs: readonly Tab[], options: SettleOptions = {}): Promise<void> {
   const quietMs = options.quietMs ?? 200;
   const timeoutMs = options.timeoutMs ?? 10000;
@@ -436,6 +444,10 @@ function describe(tabs: readonly Tab[]): string {
     .join("\n");
 }
 
+/** Holds the answer to `tab`'s next request matching `match`, after the
+ *  server has answered it, runs `during`, then delivers it and resolves once
+ *  the tab has it. Stream frames keep flowing while it is held. Rejects when
+ *  no request matches within 5 s. */
 export async function heldRead(
   tab: Tab,
   match: RequestMatch,
@@ -471,6 +483,11 @@ export async function heldRead(
   );
 }
 
+/** Stops delivering stream frames to `tabs`, runs `during`, then drops the
+ *  stream at the network layer, so each tab's page sees a network error and
+ *  reconnects with its own cursor. Resolves after each tab's new connection
+ *  delivers `listening` and the tabs settle. Rejects when no frame was
+ *  missed or no reconnect comes within 10 s. */
 export async function missFrame(
   tabs: readonly Tab[],
   during: () => void | Promise<void>,
@@ -510,6 +527,11 @@ export async function missFrame(
   await settle(tabs);
 }
 
+/** Calls `read` with a `fetch` that carries the test page's cookies, which
+ *  are the tabs', and `cache: "no-store"`, then compares its rows with the
+ *  `[data-key]` rows `tab` shows under `[data-collection="<collection>"]`,
+ *  each row's value its text. Rejects listing the missing keys, the extra
+ *  keys and every value that differs; a refused read expects no rows. */
 export async function expectRowsEqualFreshRead(
   tab: Tab,
   collection: string,

@@ -72,6 +72,7 @@ toast({ kind: "success", title: "Source added" });
 | `@cplieger/ui/fonts/*` | its two fonts, on npm only |
 | `@cplieger/ui/frame` | the types of the chart data frames a Go service sends with chartdata, and `applyEvent`, which applies its events to a drawn frame |
 | `@cplieger/ui/icons` | Lucide's lines in the package's own stroke, a few drawings of its own, and the factory that paints them |
+| `@cplieger/ui/testing` | checks for an app's tests that its screens, sources and stylesheet use the design language only, and browser helpers for a live screen in several tabs: see [testing](docs/testing/testing.md) |
 | `@cplieger/ui/templates/*` | whole screens in plain HTML on the stylesheet, each region named, on npm only: see [Page templates](templates/README.md) |
 | `@cplieger/ui/<module>` | one component's script |
 | `@cplieger/ui/pointer/follow` | the pointer tier's listeners, kept apart so the pre-paint script loads `@cplieger/ui/pointer` alone |
@@ -91,6 +92,7 @@ Each module is one subpath, and [pointer](docs/core/pointer.md) two, grouped her
 - Media: [qr](docs/media/qr.md) and [video](docs/media/video.md).
 - Screens: [account](docs/screens/account.md).
 - Behaviour every page shares: [press](docs/core/press.md), [pointer](docs/core/pointer.md), [radio-focus](docs/core/radio-focus.md), [roving-focus](docs/core/roving-focus.md), [roll](docs/core/roll.md), [pill](docs/core/pill.md), [theme](docs/core/theme.md) and [view-transition](docs/core/view-transition.md).
+- Tests: [testing](docs/testing/testing.md), the checks that an app draws with the design language only and the tabs of a live screen.
 - [icons](docs/foundations/icons.md): `createIcons`, `iconNames` and `ownIconNames`, and the glyphs the stylesheet paints [with no script](docs/foundations/icons.md#with-no-script).
 
 The full reference, generated from the doc comments, is on [JSR](https://jsr.io/@cplieger/ui/doc). For signals, keyed DOM rendering, requests and server actions, use [`@cplieger/reactive`](https://github.com/cplieger/reactive). An app on it passes its owner's `signal` to each component here.
