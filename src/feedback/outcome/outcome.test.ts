@@ -507,6 +507,22 @@ describe("enhanceOutcome", () => {
     await until(() => said("assertive") === "Download failed: the job ended.");
   });
 
+  it("says a final failure assertively when its row was hidden and the sentence cannot take focus", async () => {
+    const { cell, button } = row();
+    const calls = wire(button, {
+      retryable: () => false,
+      words: { busy: "Downloading…", failedSaid: () => "Download failed: the job ended." },
+    });
+    button.focus();
+    button.click();
+    (cell.closest("tr") as HTMLTableRowElement).hidden = true;
+    calls[0]?.reject(new Error("The job ended: Interrupted."));
+    await until(() => cell.querySelector(".cp-outcome > .cp-state") !== null);
+    const state = cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+    expect(document.activeElement).not.toBe(state);
+    await until(() => said("assertive") === "Download failed: the job ended.");
+  });
+
   it("ends on a final failure after a Retry, its sentence in place of the first", async () => {
     const spent = new Error("The job ended: Failed.");
     const { cell, button } = row();

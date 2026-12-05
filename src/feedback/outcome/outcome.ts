@@ -94,7 +94,8 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   let link: HTMLAnchorElement | undefined;
 
   // Focus follows only when it was in the cell, or had dropped to the page;
-  // a reader who moved on keeps their place.
+  // a reader who moved on keeps their place. Answers whether focus landed:
+  // a hidden row refuses it.
   const settle = (to: HTMLElement): boolean => {
     const follow =
       outcome.contains(document.activeElement) || document.activeElement === document.body;
@@ -104,7 +105,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     if (follow) {
       to.focus();
     }
-    return follow;
+    return document.activeElement === to;
   };
 
   const succeed = (result: OutcomeResult): void => {
