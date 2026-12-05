@@ -48,7 +48,7 @@ import type { Part } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { cycle, holdFor, isHeld, question, retryButton, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
-import { send, type Gate } from "./credential/index.js";
+import { send, type Gate } from "./send.js";
 import type { Guard, StepUpAnswer } from "./step-up.js";
 
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };

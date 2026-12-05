@@ -13,7 +13,7 @@ import type { PendingLinkView, Refusal, Result, SignInClient, SignedIn } from ".
 import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
 import type { AccountAction } from "./run.js";
 import { cycle, passwordSendable, readState, type Policy, type Slot } from "./screen.js";
-import { send as dispatch, sendable, watched } from "./credential/index.js";
+import { send as dispatch, sendable, watched } from "./send.js";
 import type { AccountWords } from "./words.js";
 
 export interface LinkContext {

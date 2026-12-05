@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import type { StateResponse, UserView } from "./client.js";
 import { ingest, type Policy } from "./screen.js";
-import { send, Withheld, type Gate, type Route } from "./credential/index.js";
+import { send, Withheld, type Gate, type Route } from "./send.js";
 import { stepUp } from "./step-up.js";
 import { ALICE_USER, everyMethod, Fake, meWith, ok, refuse, SESSION } from "./test-helpers/fake.js";
 import {
@@ -165,26 +165,14 @@ const CALLS: Readonly<Record<Route, string>> = {
   "pending-code": "loginCode",
   "pending-totp-begin": "pendingTOTPBegin",
   "pending-totp-finish": "pendingTOTPFinish",
-  "second-passkey-begin": "loginSecondPasskeyBegin",
-  "second-passkey-finish": "loginSecondPasskeyFinish",
-  "set-passkey-begin": "loginSetPasskeyBegin",
-  "set-passkey-finish": "loginSetPasskeyFinish",
-  "enrol-passkey-begin": "pendingPasskeyBegin",
-  "enrol-passkey-finish": "pendingPasskeyFinish",
 };
 
-/** A pending step's routes: the ticket alone gates them, so any state
+/** A pending step's code routes: no state rule holds them, so any state
  *  sends them. */
-const TICKETED: readonly (readonly [Route, unknown])[] = [
+const CODES: readonly (readonly [Route, unknown])[] = [
   ["pending-code", { ticket: "t", code: "123456" }],
   ["pending-totp-begin", { ticket: "t" }],
   ["pending-totp-finish", { ticket: "t", code: "123456" }],
-  ["second-passkey-begin", { ticket: "t" }],
-  ["second-passkey-finish", ["c", {}]],
-  ["set-passkey-begin", { ticket: "t" }],
-  ["set-passkey-finish", ["c", {}]],
-  ["enrol-passkey-begin", { ticket: "t" }],
-  ["enrol-passkey-finish", ["c", {}]],
 ];
 
 /** The arguments access's client takes for `route`'s request. */
@@ -199,9 +187,6 @@ function argsOf(route: Route, request: unknown): readonly unknown[] {
       return [q["ticket"], q["code"]];
     case "step-up-code":
     case "step-up-passkey":
-    case "second-passkey-finish":
-    case "set-passkey-finish":
-    case "enrol-passkey-finish":
       return request as readonly unknown[];
     default:
       return [request];
@@ -225,7 +210,7 @@ describe("send", () => {
     },
   );
 
-  it.each(TICKETED)("sends %s as access's client takes it", async (route, request) => {
+  it.each(CODES)("sends %s as access's client takes it", async (route, request) => {
     const { client, calls } = counting();
     const policy = ingest(STRICT);
     const work = send({ policy: () => policy }, route, client as never, request as never);

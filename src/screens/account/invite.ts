@@ -62,7 +62,7 @@ import {
   ingest,
   readState,
 } from "./screen.js";
-import { send, sendable, watched } from "./credential/index.js";
+import { send, sendable, watched } from "./send.js";
 import { wordsOf } from "./words.js";
 
 export interface InviteOptions<C extends InviteClient> extends ScreenOptions {

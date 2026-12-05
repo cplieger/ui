@@ -79,7 +79,7 @@ import {
   ingest,
   type Policy,
 } from "./screen.js";
-import { send, sendable, type Gate, type Why } from "./credential/index.js";
+import { send, sendable, type Gate, type Why } from "./send.js";
 import { wordsOf } from "./words.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
