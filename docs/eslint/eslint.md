@@ -2,16 +2,25 @@
 
 `@cplieger/ui/eslint`
 
-An [ESLint](https://eslint.org) plugin that reports where an app's source draws outside the design language: a class the stylesheet lacks, a glyph ui does not ship, an inline style, a stylesheet or custom element of the app's own, and a reach into another window. It reads ESLint's syntax tree, so a comment, a string that is no attribute, a destructuring pattern and a type member write nothing and pass. It finds a write in a branch no screen test renders; [checkDOM](../testing/testing.md#checkdom-on-a-rendered-screen) checks the rendered page.
+An [ESLint](https://eslint.org) plugin that reports where an app's source draws outside the design language: a class the stylesheet lacks, a glyph ui does not ship, an inline style, a stylesheet or custom element of the app's own, and a reach into another window. It reads the places a screen is built: JSX intrinsic elements, `document.createElement`, the element factory `el` imported from `@cplieger/reactive/dom` (under any local name), `className`, `classList`, `setAttribute` and `style` writes, the stylesheet APIs, and the markup given to `innerHTML`, `outerHTML`, `insertAdjacentHTML` or a tagged `html` template. Any other object or string, such as a formatter's `{ style: "short" }`, a `{ class: "economy" }` record or a `title` text, passes. It finds a write in a branch no screen test renders; [checkDOM](../testing/testing.md#checkdom-on-a-rendered-screen) checks the rendered page.
 
-ESLint 9 or later is an optional peer dependency, needed only by this subpath. The module is JavaScript, as Node loads no TypeScript from `node_modules`. Add the preset to `eslint.config.js`, over the app's shipped sources:
+ESLint 9 or later is an optional peer dependency, needed only by this subpath. The module is JavaScript, as Node loads no TypeScript from `node_modules`. Add the preset to `eslint.config.js`, over the app's shipped sources, with the TypeScript parser and JSX on:
 
 ```js
+import tseslint from "typescript-eslint";
 import ui from "@cplieger/ui/eslint";
 
 export default [
   // ...the app's own config
-  { ...ui.configs.recommended, files: ["src/**/*.ts"], ignores: ["**/*.test.ts", "**/test-helpers/**"] },
+  {
+    ...ui.configs.recommended,
+    files: ["src/**/*.{ts,tsx,js,jsx}"],
+    ignores: ["**/*.test.ts"],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+  },
 ];
 ```
 
@@ -19,15 +28,17 @@ export default [
 
 | Rule | Reports |
 | --- | --- |
-| `known-class` | a class outside the stylesheet written to `className`, a `className` or `class` key such as `el()`'s attributes take, `classList.add`, `remove`, `toggle` or `replace`, `setAttribute("class", …)` and `setAttributeNS(ns, "class", …)`, and a `class=` attribute in an HTML string |
-| `known-icon` | a glyph outside ui's icons written to `dataset.cpIcon`, a `data-cp-icon` key, `setAttribute("data-cp-icon", …)`, and a `data-cp-icon=` attribute in an HTML string |
-| `no-inline-style` | a write to `.style` or one of its members, `cssText` included, through a destructuring assignment too; `style.setProperty` and `style.removeProperty`; `Object.assign(x.style, …)`; an `attributeStyleMap` write; `setAttribute("style", …)`; a `style` key; and a `style=` attribute in an HTML string |
-| `no-own-sheet` | `insertRule`, `new CSSStyleSheet` (off `window` too), a write to `adoptedStyleSheets`, `createElement("style")` and a `<style>` in an HTML string |
-| `no-custom-element` | a `customElements.define` call |
-| `no-other-window` | the globals `parent`, `top`, `opener`, `frameElement` and `open`, the same names read off or destructured from `window`, `self`, `globalThis` or a `defaultView`, and `document.open` with three arguments, which opens a window |
+| `known-class` | a class outside the stylesheet in a `class` or `className` attribute or prop, a `className` write, `classList.add`, `remove`, `toggle` or `replace`, and `setAttribute("class", …)`; a `language-<tag>` class passes on a `<code>` element, as `checkDOM` passes it |
+| `known-icon` | a glyph outside ui's icons in a `data-cp-icon` attribute or prop, or written to `dataset.cpIcon` |
+| `no-inline-style` | a `style` attribute or prop; a write to `.style` or one of its members, through a destructuring assignment too; `style.setProperty` and `style.removeProperty`; `Object.assign(x.style, …)`; an `attributeStyleMap` write |
+| `no-own-sheet` | a `<style>` element at any site; `new CSSStyleSheet`; `insertRule`, `replace` and `replaceSync`; a write to `adoptedStyleSheets`, by index or `push` too; a stylesheet imported, re-exported or `import()`ed, other than `@cplieger/ui/css/…` and the entries named in the rule's `styles` option |
+| `no-custom-element` | a `customElements.define` call, through a `const` alias too, and a hyphenated HTML tag outside ui's elements at any site |
+| `no-other-window` | the globals `parent`, `top`, `opener`, `frameElement`, `frames` and `open`, the same names read off or destructured from `window`, `self`, `globalThis`, a `defaultView` or a `const` bound to one, and `document.open` with three arguments, which opens a window |
 
-An attribute's name matches in any case, as HTML lower-cases it. A class or glyph must be one whole string or template literal, or a conditional whose arms are. A template's `${…}` that stands as a whole class, such as `${on ? "cp-mono" : ""}`, is read the same way; one that touches other text, such as `cp-${kind}`, is reported. Any other computed value, such as `"cp-" + kind` or a name, is reported, as the rule cannot read it. Render such a screen and leave its classes to `checkDOM`.
+An attribute's name matches in any case, as HTML lower-cases it. A rule checks the values it can read without running the code: a string or template literal, a conditional's or logical operator's arms, `undefined` and `null`, and a name bound to a `const` of the same module that holds one of these. A template's `${…}` standing as a whole class is read the same way; a token that mixes text and `${…}`, such as `cp-${kind}`, or any other value, such as a spread, a parameter or a call, is left alone. Render such a screen and leave it to `checkDOM`, which reads every class and style the page ends with.
 
-`style.setProperty` and `style.removeProperty` of a custom property ui documents for an app to set pass, such as the `--cp-track-at` a [track](../design-components.md) reads, but never `--cp-icon-image`, a glyph's image coming from its `data-cp-icon`. Reading `.style` passes, and so does a `style` option of `Intl`'s formats and of [relative-time](../data/relative-time.md) set to one of their words.
+`style.setProperty` and `style.removeProperty` of a custom property ui documents for an app to set pass, such as the `--cp-track-at` a [track](../design-components.md) reads, but never `--cp-icon-image`, a glyph's image coming from its `data-cp-icon`. Reading `.style` passes.
+
+An app that imports its own stylesheet from a module, to hold its seeds and logo, names it: `"@cplieger/ui/no-own-sheet": ["error", { styles: ["./app.css"] }]`, the specifier as the import spells it.
 
 A local name that shadows a window global, such as a parameter named `top`, passes. The lists come from the stylesheet, sources and icons of each release, as [the testing lists](../testing/testing.md#the-lists) do.

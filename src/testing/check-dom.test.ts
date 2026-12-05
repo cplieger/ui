@@ -215,6 +215,11 @@ describe("checkDOM, elements and drawings", () => {
     ]);
   });
 
+  it("reports a <canvas>, a drawing ui never makes", () => {
+    const box = host('<div class="cp-chart"><canvas></canvas></div>');
+    expect(said(check(box))).toEqual(["element: a <canvas> draws what ui does not"]);
+  });
+
   it("passes ui's drawings and reports an <svg> of the app's own once", () => {
     const box = host(
       '<span class="cp-sparkline"><span><svg><path class="line"></path></svg></span></span>' +

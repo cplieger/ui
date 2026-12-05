@@ -18,7 +18,7 @@ A finding is `{ rule, where, detail }`. `rule` is `class`, `style`, `element`, `
 
 - `class`: a class outside `SYSTEM_CLASSES`. A `language-<tag>` class on a `<code>` element, the mark the [HTML spec](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element) gives a code element's language and the one [markdown](../content/markdown.md) writes, passes.
 - `style`: an inline property outside `STYLE_PROPERTIES`. A listed shorthand covers the longhands the running engine expands it to.
-- `element`: a custom element or an `is=` name outside `ELEMENTS`, and an `iframe`, `frame`, `object`, `embed` or `fencedframe`, whose document the check does not walk into.
+- `element`: a custom element or an `is=` name outside `ELEMENTS`; an `iframe`, `frame`, `object`, `embed` or `fencedframe`, whose document the check does not walk into; and a `<canvas>`, since ui draws none.
 - `icon`: a `data-cp-icon` outside `ICONS`; an inline `--cp-icon-image` on an element with no `data-cp-icon`, or whose `url()` is not the URL the app's `createIcons` resolves for that glyph; and an `<svg>` outside ui's drawings (`.cp-qr`, `.cp-sparkline`, `.cp-state-history`, `.cp-chart`) and the app's `.cp-mark`. An `<svg>` is one drawing, so its shapes are not reported again.
 - `css`: a `<style>` element under `root`, a linked sheet or a dev server's injected `<style>` anywhere in the document whose file is not in `styles`, and every adopted sheet, since ui adopts none.
 
@@ -43,11 +43,7 @@ expect(checkDOM(page, { authored: true, styles: ["/src/app.css"] })).toEqual([])
 
 The checks above read what runs. An app's sources are read by [`@cplieger/ui/eslint`](../eslint/eslint.md), which reports a class, glyph, inline style, sheet, custom element or reach into another window in a branch no screen test renders. An app adds its preset to `eslint.config.js`:
 
-```js
-import ui from "@cplieger/ui/eslint";
-
-export default [{ ...ui.configs.recommended, files: ["src/**/*.ts"], ignores: ["**/*.test.ts"] }];
-```
+The preset and its config are on that page.
 
 The app's page, `index.html`, is read by `checkDOM` with `authored: true`.
 

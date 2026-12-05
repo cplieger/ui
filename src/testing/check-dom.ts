@@ -1,4 +1,5 @@
 import { createIcons, type IconsOptions } from "../foundations/icons/icons.js";
+import { isCodeLanguage } from "./code-language.js";
 import type { Finding } from "./finding.js";
 import { ELEMENTS, ICONS, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
 
@@ -21,11 +22,6 @@ const BUILD_SHEETS = 'style[data-vite-dev-id], link[rel~="stylesheet" i]';
 
 /** The hosts whose `<svg>` ui draws, and the app's mark, which draws its logo. */
 const DRAWINGS = ".cp-mark, .cp-qr, .cp-sparkline, .cp-state-history, .cp-chart";
-
-/** The class the HTML spec gives a code element's language, which ui's
- *  markdown writes.
- *  https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element */
-const CODE_LANGUAGE = /^language-[A-Za-z0-9_+.#-]{1,32}$/;
 
 /** The selector of `el` from its tree's root, each step `tag:nth-child(n)`,
  *  and from each open shadow root's host joined by ` >>> `. */
@@ -107,8 +103,7 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
     const report = (rule: Finding["rule"], detail: string) =>
       out.push({ rule, where: selector(el), detail });
     for (const name of el.classList) {
-      const code = el.localName === "code" && CODE_LANGUAGE.test(name);
-      if (!SYSTEM_CLASSES.has(name) && !code) {
+      if (!SYSTEM_CLASSES.has(name) && !isCodeLanguage(el.localName, name)) {
         report("class", `class "${name}" is not in the stylesheet`);
       }
     }
@@ -145,6 +140,9 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
       if (at === undefined || at !== imageURL(want, doc.baseURI)) {
         report("icon", `--cp-icon-image is not glyph "${glyph}"'s file`);
       }
+    }
+    if (html && el.localName === "canvas") {
+      report("element", "a <canvas> draws what ui does not");
     }
     if (html && EMBEDS.has(el.localName)) {
       report("element", `<${el.localName}> embeds a document`);
