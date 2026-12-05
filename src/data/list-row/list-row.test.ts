@@ -271,6 +271,51 @@ describe("markKept", () => {
     },
   );
 
+  it.each(["table", "list"] as const)(
+    "keeps the focus and the selection on a stackless %s row's title link when marking wraps it",
+    (kind) => {
+      const link = document.createElement("a");
+      link.href = "#frieren";
+      link.textContent = "Frieren";
+      let row: Element;
+      if (kind === "table") {
+        const cell = document.createElement("td");
+        cell.append(link);
+        const tr = document.createElement("tr");
+        tr.append(cell);
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTBody().append(tr);
+        document.body.append(table);
+        row = tr;
+      } else {
+        const div = document.createElement("div");
+        div.className = "cp-list-row";
+        div.append(link, " 2023");
+        const li = document.createElement("li");
+        li.append(div);
+        const ul = document.createElement("ul");
+        ul.className = "cp-list";
+        ul.append(li);
+        document.body.append(ul);
+        row = li;
+      }
+      const text = link.firstChild as Text;
+      link.focus();
+      document.getSelection()?.setBaseAndExtent(text, 1, text, 4);
+      markKept(row, { from: today(3, 0), reason: "Partial" });
+      expect(link.closest(".cp-cell-stack")).not.toBeNull();
+      expect(document.activeElement).toBe(link);
+      const sel = document.getSelection();
+      expect([sel?.anchorNode, sel?.anchorOffset, sel?.focusNode, sel?.focusOffset]).toEqual([
+        text,
+        1,
+        text,
+        4,
+      ]);
+    },
+  );
+
   it("only mutes a table row whose cells are all controls", () => {
     const row = document.createElement("tr");
     row.innerHTML =

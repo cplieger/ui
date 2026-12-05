@@ -204,19 +204,22 @@ function makeStack(row: Element): Marked["made"] {
   if (first === undefined || !nodes.some(shows)) {
     return null;
   }
+  const refocus = holdFocus(row);
   const stack = document.createElement(block ? "div" : "span");
   stack.className = "cp-cell-stack";
   first.before(stack);
   const shown = nodes.filter(
     (n) => n instanceof Element || (n instanceof Text && n.data.trim() !== ""),
   );
+  let title: HTMLElement | null = null;
   if (shown.length === 1 && shown[0] instanceof Element) {
     stack.append(...nodes);
-    return { stack, title: null };
+  } else {
+    title = document.createElement("span");
+    title.append(...nodes);
+    stack.append(title);
   }
-  const title = document.createElement("span");
-  title.append(...nodes);
-  stack.append(title);
+  refocus();
   return { stack, title };
 }
 
