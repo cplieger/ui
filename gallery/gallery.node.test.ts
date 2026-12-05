@@ -2493,6 +2493,106 @@ describe.each(browsers)("the gallery in %s", (name) => {
       }
     }, 60_000);
 
+    it("closes with one Back after a reload when another same-origin frame opened a row too", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 1700 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.evaluate(async (url) => {
+          document.body.replaceChildren();
+          await Promise.all(
+            ["a", "b"].map(
+              (name) =>
+                new Promise((done) => {
+                  const f = document.createElement("iframe");
+                  f.name = name;
+                  f.style.cssText = "display:block;width:1200px;height:800px;border:0";
+                  f.addEventListener("load", done, { once: true });
+                  f.src = url;
+                  document.body.append(f);
+                }),
+            ),
+          );
+        }, N);
+        const frame = (name: string) => {
+          const f = tab.frames().find((x) => x.name() === name);
+          if (f === undefined) {
+            throw new Error(`no frame ${name}`);
+          }
+          return f;
+        };
+        await wired(frame("a"));
+        await wired(frame("b"));
+        // b's press comes first, so a's push is the tab's last entry, the one
+        // a's Close goes Back over; b's replace then clears only b's own mark.
+        await frame("b").locator('#md a.cp-list-row[href="#md/mushishi"]').press("Enter");
+        await at(frame("b"), `${N}#md/mushishi`);
+        await frame("a").locator('#md a.cp-list-row[href="#md/frieren"]').press("Enter");
+        await at(frame("a"), `${N}#md/frieren`);
+        await frame("b").evaluate(() => {
+          location.replace("#elsewhere");
+        });
+        await frame("b").waitForFunction(() => location.hash === "#elsewhere");
+        const a = frame("a");
+        await Promise.all([
+          tab.waitForEvent("framenavigated", { predicate: (f) => f === a }),
+          a.evaluate(() => {
+            location.reload();
+          }),
+        ]);
+        await wired(a);
+        await at(frame("a"), `${N}#md/frieren`);
+        const before = await frame("a").evaluate(() => history.length);
+        await closeDetail(frame("a"));
+        const closed = await leave(frame("a"), `${N}#md/frieren`);
+        const length = await frame("a").evaluate(() => history.length);
+        expect({ closed: [closed.address, closed.shows], length }).toEqual({
+          closed: [N, "nothing"],
+          length: before,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("listens once for the disposal of a row's entry however often it is traversed", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.addInitScript(() => {
+          const counts = new Map<string, number>();
+          Object.assign(window, { cpDisposeListeners: counts });
+          const add = EventTarget.prototype.addEventListener;
+          EventTarget.prototype.addEventListener = function (
+            this: EventTarget,
+            ...args: Parameters<EventTarget["addEventListener"]>
+          ) {
+            if (args[0] === "dispose" && this instanceof NavigationHistoryEntry) {
+              counts.set(this.url ?? "", (counts.get(this.url ?? "") ?? 0) + 1);
+            }
+            add.apply(this, args);
+          };
+        });
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        for (let i = 0; i < 2; i++) {
+          await tab.goBack();
+          await at(tab, N);
+          await tab.goForward();
+          await at(tab, `${N}#md/frieren`);
+        }
+        const counts = await tab.evaluate(() =>
+          Object.fromEntries(
+            (window as unknown as { cpDisposeListeners: Map<string, number> }).cpDisposeListeners,
+          ),
+        );
+        expect(counts).toEqual({ [`${origin}${N}#md/frieren`]: 1 });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
     it("pushes the list's address on Close when the host moved the list's entry to a row before a fragment navigation", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
       try {

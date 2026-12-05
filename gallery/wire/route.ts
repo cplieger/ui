@@ -1,26 +1,35 @@
 import type { ListDetail } from "@cplieger/ui/list-detail";
 
-// The entries a fragment navigation from the list made, by navigation key,
-// which a replace and a reload keep, so Close is one Back to that list or
-// else a push of the list's address: never a jump over several entries. Kept
-// apart from `history.state`, which is the app's.
-const FROM_LIST = "cp-gallery-from-list";
+// The entries a fragment navigation from the list made, one session item per
+// navigation key, which a replace and a reload keep, so Close is one Back to
+// that list or else a push of the list's address: never a jump over several
+// entries. One item per key lets same-origin frames sharing the storage keep
+// each other's marks. Kept apart from `history.state`, which is the app's.
+const FROM_LIST = "cp-gallery-from-list:";
+/** The marks where the page may not use storage. */
+const memory = new Set<string>();
 
-/** The stored keys; none where the page may not use storage, as at an opaque origin. */
-const loadMarks = (): Set<string> => {
+const marked = (key: string): boolean => {
   try {
-    const v: unknown = JSON.parse(sessionStorage.getItem(FROM_LIST) ?? "[]");
-    return new Set(Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : []);
+    return sessionStorage.getItem(FROM_LIST + key) !== null;
   } catch {
-    return new Set();
+    return memory.has(key);
   }
 };
 
-const saveMarks = (marks: ReadonlySet<string>): void => {
+const setMark = (key: string, on: boolean): void => {
   try {
-    sessionStorage.setItem(FROM_LIST, JSON.stringify([...marks]));
+    if (on) {
+      sessionStorage.setItem(FROM_LIST + key, "");
+    } else {
+      sessionStorage.removeItem(FROM_LIST + key);
+    }
   } catch {
-    // An opaque origin keeps the marks in memory only.
+    if (on) {
+      memory.add(key);
+    } else {
+      memory.delete(key);
+    }
   }
 };
 
@@ -76,7 +85,8 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
   const { names, list, sync } = options;
   /** Set from a Close's Back until the page arrives, so a second Close leaves no further. */
   let leaving = false;
-  const marks = loadMarks();
+  /** The entries whose disposal is watched, so a traversal back adds no second listener. */
+  const watched = new WeakSet<NavigationHistoryEntry>();
   /** The fragment navigation under way, and whether the entry it commits was
    *  entered from the list; none leaves the mark as it is. */
   let pending: { from: string; type: NavigationType; url: string; made: boolean } | null = null;
@@ -94,7 +104,7 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
   const mark = (): boolean => {
     const entry = navigation.currentEntry;
     if (entry !== null) {
-      return marks.has(entry.key);
+      return marked(entry.key);
     }
     return held?.href === location.href && held.length === history.length;
   };
@@ -106,15 +116,15 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
   /** Drops the entry's mark once history no longer holds its key; a replaced
    *  entry is disposed too, its successor keeping the key. */
   const watch = (entry: NavigationHistoryEntry | null): void => {
-    if (entry === null || !marks.has(entry.key)) {
+    if (entry === null || watched.has(entry) || !marked(entry.key)) {
       return;
     }
+    watched.add(entry);
     entry.addEventListener(
       "dispose",
       () => {
         if (!navigation.entries().some((e) => e.key === entry.key)) {
-          marks.delete(entry.key);
-          saveMarks(marks);
+          setMark(entry.key, false);
         }
       },
       { once: true },
@@ -155,14 +165,9 @@ export function routeListDetail(options: ListRouteOptions): ListRoute {
       e.from.key === p.from &&
       e.navigationType === p.type &&
       entry.url === p.url &&
-      p.made !== marks.has(entry.key)
+      p.made !== marked(entry.key)
     ) {
-      if (p.made) {
-        marks.add(entry.key);
-      } else {
-        marks.delete(entry.key);
-      }
-      saveMarks(marks);
+      setMark(entry.key, p.made);
     }
     watch(entry);
   });
