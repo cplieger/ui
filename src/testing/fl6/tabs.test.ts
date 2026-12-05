@@ -182,6 +182,13 @@ describe("openTabs", () => {
     expect(document.querySelectorAll("iframe[src='/fl6/broken']")).toHaveLength(0);
   });
 
+  test("fails, closing the tabs, when a tab's page does not arrive within 5 s", async () => {
+    await expect(openTabs(1, "/fl6/late")).rejects.toThrow(
+      "openTabs: tab 0 failed to load /fl6/late: no page arrived within 5 s",
+    );
+    expect(document.querySelectorAll("iframe[src='/fl6/late']")).toHaveLength(0);
+  });
+
   test("closes its tabs, and a second openTabs closes the first one's", async () => {
     const first = await openTabs(2, PAGE);
     const frames = first.map((tab) => tab.frame);

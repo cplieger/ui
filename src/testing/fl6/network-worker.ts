@@ -97,8 +97,8 @@
     reset();
     ended?.();
     // An engine stops an idle service worker and drops its state, the
-    // session's port with it; WebKit does so within a test. The session's
-    // message keeps the worker alive until the session ends.
+    // session's port with it; WebKit 27.2 did so within a tabs.test.ts test.
+    // The session's message keeps the worker alive until the session ends.
     (event as unknown as { waitUntil(p: Promise<void>): void }).waitUntil(
       new Promise<void>((resolve) => {
         ended = resolve;
@@ -197,8 +197,9 @@
     if (url.pathname === NO_SHARED) {
       event.respondWith(
         Promise.resolve(
-          // WebKit keeps SharedWorker after the delete, so it is shadowed too;
-          // the feed tests presence with typeof.
+          // WebKit 27.2 kept SharedWorker after the delete (tabs.test.ts, the
+          // SharedWorker-absent case), so it is shadowed too; the feed tests
+          // presence with typeof.
           new Response(
             'delete globalThis.SharedWorker; if (typeof SharedWorker !== "undefined") Object.defineProperty(globalThis, "SharedWorker", { value: undefined, configurable: true, writable: true });',
             {
@@ -267,8 +268,9 @@
     const id = ++next;
     const url = new URL(request.url);
     const sent = Object.fromEntries(request.headers);
-    // Firefox keeps a service worker's upstream connection open after its
-    // reader is cancelled, and six of them exhaust the origin's pool.
+    // Firefox 159 kept a service worker's upstream connection open after its
+    // reader was cancelled (tabs.test.ts, the missFrame cases), and six of
+    // them exhaust the origin's pool.
     const abort = new AbortController();
     let response: Response;
     post({

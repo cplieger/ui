@@ -141,6 +141,10 @@ export function fl6Server(): Plugin {
       "GET /broken": (_req, res) => {
         res.writeHead(500, { "content-type": "text/html" }).end("<!doctype html><p>broken</p>");
       },
+      "GET /late": (_req, res) => {
+        // Answers after openTabs's 5 s bound for a page.
+        setTimeout(() => res.writeHead(200, { "content-type": "text/html" }).end(PAGE), 6000);
+      },
       "GET /pixel.bin": (_req, res) => {
         res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(PIXEL));
       },

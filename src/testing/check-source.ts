@@ -165,8 +165,8 @@ function literalArgs(code: string, at: number, count: number): string[] | undefi
   return out;
 }
 
-/** The bracket that encloses `at`, or undefined at the top level. */
-function enclosing(code: string, at: number): string | undefined {
+/** The index of the bracket that encloses `at`, or -1 at the top level. */
+function opener(code: string, at: number): number {
   let depth = 0;
   for (let k = at - 1; k >= 0; k--) {
     const c = code[k] ?? "";
@@ -174,12 +174,52 @@ function enclosing(code: string, at: number): string | undefined {
       depth++;
     } else if ("([{".includes(c)) {
       if (depth === 0) {
-        return c;
+        return k;
       }
       depth--;
     }
   }
-  return undefined;
+  return -1;
+}
+
+/** The index of the bracket that closes the one at `open`, or the text's end. */
+function closing(code: string, open: number): number {
+  let depth = 0;
+  for (let k = open; k < code.length; k++) {
+    const lit = literalAt(code, k);
+    if (lit !== undefined) {
+      k = lit.end - 1;
+    } else if ("([{".includes(code[k] ?? "")) {
+      depth++;
+    } else if (")]}".includes(code[k] ?? "") && --depth === 0) {
+      return k;
+    }
+  }
+  return code.length;
+}
+
+/** The token that ends right before `at`: a word, `=>`, `...` or one character. */
+const tokenBefore = (code: string, at: number): string =>
+  /(?:[\w$]+|=>|\.\.\.|\S)$/.exec(code.slice(0, at).trimEnd())?.[0] ?? "";
+
+/** Whether the object or array opened at `open` is a destructuring pattern or
+ *  sits in one: a declaration, an assignment target, a for-of or for-in head,
+ *  a parameter list, or an import or export list. */
+function inPattern(code: string, open: number): boolean {
+  if (/^(?:const|let|var|import|export|type)$/.test(tokenBefore(code, open))) {
+    return true;
+  }
+  if (/^\s*(?:=(?![=>])|(?:of|in)\b)/.test(code.slice(closing(code, open) + 1))) {
+    return true;
+  }
+  const outer = opener(code, open);
+  if (outer < 0) {
+    return false;
+  }
+  if (code[outer] === "(") {
+    return /^\s*(?:=>|\{|:)/.test(code.slice(closing(code, outer) + 1));
+  }
+  return inPattern(code, outer);
 }
 
 /** How many arguments the call whose arguments start at `from` passes. */
@@ -317,12 +357,14 @@ export function checkSource(path: string, text: string): readonly Finding[] {
       report(m.index, "style", `an inline style write: ${snippet(code, m.index)}`);
     }
   }
-  // A shorthand `{ style }` in an object writes the name's value; one in a
-  // destructuring or a parameter list reads one.
+  // A shorthand `{ style }` in an object literal writes the name's value; one
+  // in a block, a body or a destructuring pattern writes none.
   for (const m of code.matchAll(/(?<=[{,]\s*)style\s*(?=[,}])/g)) {
+    const open = opener(code, m.index);
     if (
-      enclosing(code, m.index) === "{" &&
-      !/^[^{}]*\}\s*(?:=(?![=>])|:|\)\s*(?:=>|:|\{))/.test(code.slice(m.index))
+      code[open] === "{" &&
+      /^(?:[(,=:[?|&!]|\.\.\.|return|yield|await)$/.test(tokenBefore(code, open)) &&
+      !inPattern(code, open)
     ) {
       report(m.index, "style", `an inline style write: ${snippet(code, m.index)}`);
     }

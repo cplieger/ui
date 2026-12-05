@@ -366,19 +366,19 @@ export async function openTabs(
   for (let index = 0; index < count; index++) {
     const frame = document.createElement("iframe");
     frame.src = url;
-    const loaded = new Promise<void>((resolve) => {
+    const loaded = new Promise<boolean>((resolve) => {
       frame.addEventListener(
         "load",
         () => {
-          resolve();
+          resolve(true);
         },
         { once: true },
       );
     });
     document.body.append(frame);
     s.iframes.push(frame);
-    await loaded;
-    const failure = await navigationFailure(s, index);
+    const arrived = await Promise.race([loaded, sleep(5000).then(() => false)]);
+    const failure = arrived ? await navigationFailure(s, index) : "no page arrived within 5 s";
     if (failure !== undefined) {
       await s.end();
       throw new Error(`openTabs: tab ${String(index)} failed to load ${url}: ${failure}`);

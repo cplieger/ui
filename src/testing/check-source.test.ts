@@ -33,6 +33,14 @@ describe("checkSource on an app's code", () => {
       'list.style?.setProperty("--cp-track-at", "40%");',
       'node.className = "cp-app"\nconst next = 1;',
       "const { style } = node;",
+      "for (const { style } of rows) {}",
+      "for (const { style, id } in rows) use(style);",
+      "const [{ style }] = arr;",
+      "const [a, { style }] = arr;",
+      "for (const [k, { style }] of entries) {}",
+      'import { style } from "./x";',
+      "export { style };",
+      "function f({ style }, b) {}",
     ].join("\n");
     expect(details(src)).toEqual([]);
   });
@@ -103,6 +111,8 @@ describe("checkSource on an app's code", () => {
     ['el("span", { "data-cp-icon": "made-up" });', 'glyph "made-up" is not one of ui\'s icons'],
     ['el("p", { "style": "color: red" });', 'an inline style write: "style": "color: red" })'],
     ['const style = "color: red";\nel("p", { style });', "an inline style write: style })"],
+    ["f(a, { style });", "an inline style write: style })"],
+    ["const attrs = { style };", "an inline style write: style }"],
     ['node.classList?.add("layout");', 'class "layout" is not in the stylesheet'],
     [
       'node.style?.setProperty("--gap", "4px");',
