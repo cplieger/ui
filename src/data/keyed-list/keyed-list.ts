@@ -740,7 +740,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       const now = words(keys.length, of ?? keys.length);
       if (now !== said) {
         said = now;
-        announce(now);
+        announce(now, "polite", { from: container });
       }
     }, settle);
   };

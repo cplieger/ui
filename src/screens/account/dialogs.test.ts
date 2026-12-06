@@ -49,3 +49,16 @@ describe("formDialog's form", () => {
     d.close();
   });
 });
+
+describe("formDialog as it closes", () => {
+  it("counts as busy and runs no work from close() until it has closed", async () => {
+    const d = formDialog(SPEC);
+    expect(d.busy()).toBe(false);
+    void d.close();
+    expect(d.busy()).toBe(true);
+    const work = vi.fn(() => Promise.resolve(true));
+    await expect(d.run(work, () => true)).resolves.toBeUndefined();
+    await d.closed;
+    expect(work).not.toHaveBeenCalled();
+  });
+});

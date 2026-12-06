@@ -168,10 +168,8 @@ describe("suspended-renderer safety", () => {
   it("watchdog skips a transition whose finished never settles, and the queue survives", async () => {
     vi.useFakeTimers();
     // A starved renderer never resolves `finished` until skipTransition() flushes it.
-    let resolveFinished!: () => void;
-    const finished = new Promise<void>((resolve) => {
-      resolveFinished = resolve;
-    });
+    const { promise: finished, resolve: resolveFinished }: PromiseWithResolvers<void> =
+      Promise.withResolvers();
     const skipTransition = vi.fn(() => {
       resolveFinished();
     });

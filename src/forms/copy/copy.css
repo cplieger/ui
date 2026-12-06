@@ -25,6 +25,7 @@
 }
 
 .cp-code > .cp-copy {
+  position: relative;
   flex: none;
   min-block-size: 0;
   border: 0;
@@ -32,6 +33,22 @@
   border-radius: 0;
   border-start-end-radius: calc(var(--cp-radius-control) - var(--cp-line-w));
   border-end-end-radius: calc(var(--cp-radius-control) - var(--cp-line-w));
+}
+
+/* The box's border sits inside its one control height, so under a finger
+ * Copy's target reaches past it to the tier's minimum. */
+:root[data-pointer="coarse"] .cp-code > .cp-copy::after {
+  content: "";
+  position: absolute;
+  inset: calc((100% - var(--cp-hit-min)) / 2);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-code > .cp-copy::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
 }
 
 /* Copy keeps its word: a written copy turns it green with a check, then it

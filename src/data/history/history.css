@@ -1,55 +1,6 @@
-/* A timeline event with more to say holds a native <details>: its summary
- * an accent line after a chevron, its words muted under it. */
-
-/* The summary keeps its 19px line, so its hit area reaches past it, sized
- * rather than inset so it never snaps under the minimum. */
-.cp-list[data-variant="timeline"] details > summary {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--cp-accent-11);
-  list-style: none;
-  cursor: pointer;
-}
-
-.cp-list[data-variant="timeline"] details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cp-list[data-variant="timeline"] details > summary::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline: 0;
-  block-size: var(--cp-hit-min);
-  translate: 0 -50%;
-}
-
-/* The chevron turns to point down, so a mirrored one turns the other way. */
-.cp-list[data-variant="timeline"] details > summary > .cp-icon {
-  --cp-icon-size: 0.875rem;
-  --cp-timeline-turn: 90deg;
-
-  transition: rotate 160ms var(--cp-ease-out);
-}
-
-.cp-list[data-variant="timeline"] details > summary > .cp-icon:dir(rtl) {
-  --cp-timeline-turn: -90deg;
-}
-
-/* Only a timeline sets the turn, so a chevron in another row stays put. */
-.cp-list-row details[open]:not([data-cp-closing]) > summary > .cp-icon {
-  rotate: var(--cp-timeline-turn);
-}
-
+/* A timeline event with more to say holds a native <details> in the inline
+ * disclosure look (disclosure.css), its words muted under the summary. */
 .cp-list[data-variant="timeline"] details > :not(summary) {
   margin: var(--cp-space-1) 0 0;
   color: var(--cp-ink-muted);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-list[data-variant="timeline"] details > summary > .cp-icon {
-    transition: none;
-  }
 }

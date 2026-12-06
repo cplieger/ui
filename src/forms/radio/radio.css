@@ -30,6 +30,13 @@
   --cp-radio-dot: 0.75rem;
 }
 
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-radio {
+    --cp-radio-size: 1.625rem;
+    --cp-radio-dot: 0.75rem;
+  }
+}
+
 [data-cp-pressed] > .cp-radio:enabled {
   --cp-radio-press-dur: var(--cp-dur-press);
   --cp-radio-press-ease: var(--cp-ease-out);

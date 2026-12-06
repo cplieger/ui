@@ -7,6 +7,18 @@
   gap: var(--cp-space-2);
 }
 
+/* Under a finger, wrapped rows sit far enough apart that the chips' remove
+ * targets, the tier's hit size around a 1.5rem button, never overlap. */
+:root[data-pointer="coarse"] .cp-active-filters {
+  row-gap: calc(var(--cp-hit-min) - 1.5rem);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-active-filters {
+    row-gap: calc(var(--cp-hit-min) - 1.5rem);
+  }
+}
+
 /* A filter's chip arrives with the page's results, not under a press here,
  * so it does not pop in; it still shrinks away when removed. */
 .cp-active-filters > .cp-token:not([data-cp-leaving]) {

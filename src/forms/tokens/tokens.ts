@@ -1,17 +1,15 @@
 /**
  * tokens.ts — `enhanceTokens()` makes a `.cp-tokens` field hold chosen
- * values as chips, such as search terms, languages or tags. Enter or a comma
- * adds the typed words, or with suggestions the list narrows as you type and
- * a press or Enter takes an option. Left or Backspace from the field reaches
- * the chips, where Left and Right move and Backspace or Delete removes one.
- * A value already there shakes instead of doubling, and past `max` the field
- * says so and takes no more. `createTokenLimit()` gives several fields one
- * limit of distinct values.
+ * values as chips (search terms, languages, tags), taken from Enter, a comma,
+ * a paste, a drop or a suggestion. Words it refuses stay in the field, each
+ * change is said once, and arrows and Backspace reach the chips.
+ * `createTokenLimit()` gives several fields one limit of distinct values.
  * @module
  */
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
+import { dressGlyph } from "../../foundations/icons/glyph.js";
 import { enhanceCombobox } from "../combobox/combobox.js";
 import { registerPiece, touched } from "../form/pieces.js";
 
@@ -23,6 +21,9 @@ export interface TokensWords {
   readonly added?: (value: string) => string;
   /** Said when a chip is removed. Default "{value} removed". */
   readonly removed?: (value: string) => string;
+  /** Said when a value already there is added again, given the chip's
+   *  value. Default "{value} is already chosen". */
+  readonly already?: (value: string) => string;
   /** The option that adds the typed words as a new value. Default
    *  "Add “{text}”". */
   readonly addNew?: (text: string) => string;
@@ -119,6 +120,9 @@ const AGAIN = "data-cp-again";
 const NEW = "data-cp-new";
 let seq = 0;
 
+const commas = (text: string): number => text.split(",").length - 1;
+const LINES = /\r\n?|\n/g;
+
 /** An option's value: its `data-value`, else its text before any element. */
 function valueOf(option: HTMLElement): string {
   const own = option.dataset["value"];
@@ -142,6 +146,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     remove: options.words?.remove ?? ((v: string) => `Remove ${v}`),
     added: options.words?.added ?? ((v: string) => `${v} added`),
     removed: options.words?.removed ?? ((v: string) => `${v} removed`),
+    already: options.words?.already ?? ((v: string) => `${v} is already chosen`),
     addNew: options.words?.addNew ?? ((t: string) => `Add “${t}”`),
     full: options.words?.full ?? ((n: number) => `${String(n)} chosen, the most allowed.`),
     limited:
@@ -183,6 +188,37 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     touched(box);
     options.onChange?.(values());
   };
+  let heard: { parts: string[]; limits: string[] } | undefined;
+  /** Says `message` now, or with the rest of the change `once` runs, a
+   *  limit's words after the parts'. */
+  const say = (message: string, limit = false): void => {
+    if (heard === undefined) {
+      announce(message);
+      return;
+    }
+    const list = limit ? heard.limits : heard.parts;
+    if (!list.includes(message)) {
+      list.push(message);
+    }
+  };
+  /** Runs `change` and says its words in one message, since `announce`
+   *  replaces a message said within its pause: a batch would be heard as
+   *  its last part only. */
+  const once = <T>(change: () => T): T => {
+    if (heard !== undefined) {
+      return change();
+    }
+    heard = { parts: [], limits: [] };
+    try {
+      return change();
+    } finally {
+      const all = [...heard.parts, ...heard.limits];
+      heard = undefined;
+      if (all.length > 0) {
+        announce(all.join("; "));
+      }
+    }
+  };
 
   let note = options.note;
   const made = note === undefined;
@@ -218,7 +254,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       note.hidden = said === "";
     }
     if (!quiet && ((f && !wasFull) || (limited && !wasLimited))) {
-      announce(said);
+      say(said, true);
     }
     wasFull = f;
     wasLimited = limited;
@@ -247,6 +283,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     if (button !== null) {
       button.type = "button";
       button.tabIndex = -1;
+      dressGlyph(button, "x");
       if (!button.hasAttribute("aria-label")) {
         button.setAttribute("aria-label", words.remove(chip.dataset["value"] ?? ""));
       }
@@ -267,7 +304,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     dress(chip);
     return chip;
   };
-  const add = (raw: string): boolean => {
+  const attempt = (raw: string): boolean => {
     const v = raw.trim();
     if (v === "") {
       return false;
@@ -278,20 +315,33 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       // Read layout so the shake restarts.
       same.getBoundingClientRect();
       same.setAttribute(AGAIN, "");
+      say(words.already(same.dataset["value"] ?? v));
       return false;
     }
     if (!room(v)) {
       if (note !== undefined && note.textContent !== "") {
-        announce(note.textContent);
+        say(note.textContent, true);
       }
       return false;
     }
     input.before(make(v));
-    announce(words.added(v));
+    say(words.added(v));
     changed();
     tell();
     return true;
   };
+  const add = (raw: string): boolean => once(() => attempt(raw));
+  /** Every way typed, pasted or dropped text becomes chips ends here. Adds
+   *  each comma-separated part of `text`, the last only when `whole`, and
+   *  gives back what the field keeps: the parts refused, each followed by a
+   *  comma so the next word starts a part of its own, then the last part. */
+  const commit = (text: string, whole: boolean): string =>
+    once(() => {
+      const parts = text.split(",");
+      const tail = whole ? "" : (parts.pop() ?? "").trimStart();
+      const kept = parts.map((p) => p.trim()).filter((p) => p !== "" && !attempt(p));
+      return [...kept, tail].join(", ");
+    });
   const drop = (chip: HTMLElement, next: HTMLElement): void => {
     const v = chip.dataset["value"] ?? "";
     chip.setAttribute(LEAVING, "");
@@ -301,8 +351,10 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       chip.remove();
     };
     void Promise.all(chip.getAnimations({ subtree: true }).map((a) => a.finished)).then(gone, gone);
-    announce(words.removed(v));
-    changed();
+    once(() => {
+      say(words.removed(v));
+      changed();
+    });
     tell();
   };
   const buttonOf = (chip: HTMLElement | undefined): HTMLElement | undefined =>
@@ -408,7 +460,8 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         return;
       }
       const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
-      if ((e.key === "Backspace" && input.value === "") || (e.key === "ArrowLeft" && atStart)) {
+      const stuck = input.value === "" || input.readOnly;
+      if ((e.key === "Backspace" && stuck) || (e.key === "ArrowLeft" && atStart)) {
         const last = buttonOf(chips().at(-1));
         if (last !== undefined) {
           e.preventDefault();
@@ -417,25 +470,66 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       } else if (e.key === "Enter" && suggestions === undefined) {
         // Enter adds; it never submits the form around the field.
         e.preventDefault();
-        if (allowNew && add(input.value)) {
-          input.value = "";
+        if (allowNew) {
+          input.value = commit(input.value, true);
         }
       }
     },
     listen,
   );
   if (allowNew) {
+    // Engines turn the line breaks of text pasted or dropped into a text
+    // input into spaces, so lines go in with each break a comma instead.
+    const lines = (
+      e: Event,
+      text: string,
+      at: readonly [number, number],
+      inputType: "insertFromPaste" | "insertFromDrop",
+    ): void => {
+      if (e.defaultPrevented || !/[\r\n]/.test(text) || input.readOnly) {
+        return;
+      }
+      e.preventDefault();
+      input.focus();
+      input.setRangeText(text.replace(LINES, ","), ...at, "end");
+      input.dispatchEvent(new InputEvent("input", { inputType, data: text, bubbles: true }));
+    };
+    input.addEventListener(
+      "paste",
+      (e) => {
+        const end = input.value.length;
+        const at = [input.selectionStart ?? end, input.selectionEnd ?? end] as const;
+        lines(e, e.clipboardData?.getData("text/plain") ?? "", at, "insertFromPaste");
+      },
+      listen,
+    );
+    input.addEventListener(
+      "drop",
+      (e) => {
+        const p = document.caretPositionFromPoint(e.clientX, e.clientY);
+        const n = p?.offsetNode === input ? p.offset : input.value.length;
+        lines(e, e.dataTransfer?.getData("text/plain") ?? "", [n, n], "insertFromDrop");
+      },
+      listen,
+    );
+    // Pasted or dropped text splits whatever its comma count; a caret edit
+    // splits only on a comma it brings in, so editing a kept part never
+    // adds that part half typed.
+    let before = 0;
+    input.addEventListener(
+      "beforeinput",
+      () => {
+        before = commas(input.value);
+      },
+      listen,
+    );
     input.addEventListener(
       "input",
-      () => {
-        if (!input.value.includes(",")) {
-          return;
+      (e) => {
+        const pasted = e instanceof InputEvent && e.inputType.startsWith("insertFrom");
+        if (pasted || commas(input.value) > before) {
+          input.value = commit(input.value, false);
         }
-        const parts = input.value.split(",");
-        for (const part of parts.slice(0, -1)) {
-          add(part);
-        }
-        input.value = parts.at(-1) ?? "";
       },
       { ...listen, capture: true },
     );
@@ -450,12 +544,21 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
       // Last, so Enter takes a match before it makes a new value.
       suggestions.append(fresh);
     }
+    // With new values allowed, a comma ends a part, so the options match
+    // the part being typed, and the parts before it stay in the field.
+    const cut = (text: string): readonly [string, string] => {
+      const i = allowNew ? text.lastIndexOf(",") : -1;
+      return [text.slice(0, i + 1), text.slice(i + 1).trim()];
+    };
     combo = enhanceCombobox(input, suggestions, {
       anchor: box,
       openOnFocus: true,
-      autoActivate: true,
-      onQuery: (text) => {
-        const q = text.trim().toLowerCase();
+      // Only a part being typed takes the best match, so Enter after a
+      // refused part tries the field again rather than an option.
+      autoActivate: (whole) => cut(whole)[1] !== "",
+      onQuery: (whole) => {
+        const text = cut(whole)[1];
+        const q = text.toLowerCase();
         const taken = new Set(values().map((v) => v.toLowerCase()));
         let exact = false;
         for (const o of suggestions.querySelectorAll<HTMLElement>(
@@ -468,17 +571,27 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
         }
         if (fresh !== null) {
           fresh.hidden = q === "" || exact || taken.has(q) || !room(q);
-          fresh.dataset["value"] = text.trim();
-          fresh.textContent = words.addNew(text.trim());
+          fresh.dataset["value"] = text;
+          fresh.textContent = words.addNew(text);
         }
       },
       onAccept: (option) => {
         if (add(valueOf(option))) {
-          input.value = "";
+          const kept = cut(input.value)[0]
+            .split(",")
+            .map((p) => p.trim())
+            .filter((p) => p !== "");
+          input.value = kept.length === 0 ? "" : `${kept.join(", ")}, `;
         }
         combo?.refresh();
       },
-      onText: () => undefined,
+      // Free text goes the way Enter takes it with no suggestions.
+      onText: (text) => {
+        if (allowNew) {
+          input.value = commit(text, true);
+          combo?.refresh();
+        }
+      },
       ...(signal === undefined ? {} : { signal }),
     });
     signal?.addEventListener(

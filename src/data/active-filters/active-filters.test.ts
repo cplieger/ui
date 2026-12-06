@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceActiveFilters } from "./active-filters.js";
 
 let life = new AbortController();
@@ -120,6 +120,27 @@ describe("enhanceActiveFilters", () => {
     await new Promise((done) => setTimeout(done, 250));
     watch.disconnect();
     expect(heard).toEqual(["412 titles"]);
+  });
+
+  it("says only the last of counts settling 20ms apart, after another source's words", async () => {
+    installAnnouncer({ signal: life.signal });
+    const { row, count } = filters("A");
+    const active = enhanceActiveFilters(row, { count, settle: 0, signal: life.signal });
+    const region = document.querySelector('[aria-live="polite"]') as HTMLElement;
+    const heard: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (region.textContent !== "") {
+        heard.push(region.textContent);
+      }
+    });
+    watch.observe(region, { childList: true, characterData: true, subtree: true });
+    active.setCount("200 of 412");
+    await new Promise((done) => setTimeout(done, 20));
+    announce("Export finished");
+    active.setCount("412 titles");
+    await new Promise((done) => setTimeout(done, 250));
+    watch.disconnect();
+    expect(heard).toEqual(["Export finished. 412 titles"]);
   });
 
   it("names chips the app adds once it syncs", () => {

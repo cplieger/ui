@@ -38,20 +38,20 @@ describe("ask", () => {
     expect(document.querySelector("dialog")).toBeNull();
   });
 
-  it("plays its exit on the answer where the engine has no CSS exit", async () => {
+  it("closes at once on the answer where the engine has no CSS exit", async () => {
     const real = CSS.supports.bind(CSS);
     vi.spyOn(CSS, "supports").mockImplementation((...a: [string, string?]) =>
       a[0] === "overlay" ? false : a.length === 1 ? real(a[0]) : real(a[0], a[1] ?? ""),
     );
     const reply = ask("Delete 4 files?", { confirmLabel: "Delete" });
     const d = open();
-    // Read as the answer is taken: a slow click can return after the exit.
-    let taken: boolean[] = [];
+    // Read as the answer is taken, after the question's own listener.
+    let openAtAnswer: boolean | undefined;
     d.addEventListener("submit", () => {
-      taken = [d.open, d.hasAttribute("data-cp-leaving")];
+      openAtAnswer = d.open;
     });
     await userEvent.click(button("Delete"));
-    expect(taken).toEqual([true, true]);
+    expect(openAtAnswer).toBe(false);
     await expect(reply).resolves.toBe(true);
   });
 
