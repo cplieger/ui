@@ -6,6 +6,7 @@
 (() => {
   interface Port {
     postMessage(message: unknown): void;
+    close(): void;
     onmessage: ((event: { data: Command }) => void) | null;
   }
   interface FetchEvent {
@@ -20,8 +21,7 @@
   interface Scope {
     skipWaiting(): Promise<void>;
     readonly clients: {
-      get(id: string): Promise<Client | undefined>;
-      matchAll(options: { type: "all"; includeUncontrolled: boolean }): Promise<readonly Client[]>;
+      get(id: string): Promise<(Client & { readonly id: string }) | undefined>;
     };
     addEventListener(type: "install", listener: () => void): void;
     addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
@@ -35,27 +35,19 @@
         readonly tab: number;
         readonly method: string;
         readonly path: string;
+        /** The last request id the tab side had seen when it asked. */
+        readonly after: number;
       }
     | { readonly t: "release"; readonly hold: number }
-    | { readonly t: "mute"; readonly tabs: readonly number[] }
-    | { readonly t: "drop" }
     | { readonly t: "end" };
-
-  /** A stream connection: the tabs it serves, and how its bytes go on. */
-  interface Conn {
-    readonly id: number;
-    readonly tabs: readonly number[];
-    muted: boolean;
-    missed: number;
-    readonly enqueue: (bytes: Uint8Array) => void;
-    readonly drop: () => void;
-  }
 
   interface Hold {
     readonly tab: number;
     readonly method: string;
     readonly path: string;
-    /** Set once a response is held: the hold stays until its release. */
+    /** The request the hold reserved at its arrival. */
+    id?: number;
+    /** Set once the reserved response is held: the hold stays until its release. */
     release?: () => void;
   }
 
@@ -64,16 +56,24 @@
   const NO_SHARED = "/__cp-tabs/no-shared-worker.js";
   /** The statuses whose response has no body: https://fetch.spec.whatwg.org/#null-body-status */
   const NULL_BODY = new Set([101, 103, 204, 205, 304]);
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
+
+  // A session's tabs compare it with the boot a later start announces: an
+  // engine that restarts the worker drops the session's port and its records.
+  const boot = crypto.randomUUID();
+  new BroadcastChannel("cp-tabs").postMessage({ t: "started", boot });
 
   let port: Port | null = null;
+  /** Aborted when the session ends, so no upstream request outlives its tabs. */
+  let sessionAbort = new AbortController();
+  /** The workers this session's tabs started, which its end waits out. */
+  const owned = new Set<string>();
   const pending: { tab: number; noShared: boolean }[] = [];
   const tabOf = new Map<string, number>();
   const open = new Set<number>();
   const noShared = new Set<number>();
   const holds = new Map<number, Hold>();
-  const conns = new Set<Conn>();
+  /** The requests sent upstream whose response head has not arrived. */
+  const waiting = new Map<number, { tabs: readonly number[]; method: string; path: string }>();
   let next = 0;
   /** Worker requests wait here until every tab of the session has navigated. */
   let allOpen: (() => void)[] = [];
@@ -94,6 +94,10 @@
     if (given === undefined) {
       return;
     }
+    if (port !== null) {
+      port.onmessage = null;
+      port.close();
+    }
     reset();
     ended?.();
     // An engine stops an idle service worker and drops its state, the
@@ -113,16 +117,16 @@
     port.onmessage = (message) => {
       command(message.data);
     };
-    post({ t: "ready" });
+    post({ t: "ready", boot });
   });
 
   function reset(): void {
     for (const hold of holds.values()) {
       hold.release?.();
     }
-    for (const conn of conns) {
-      conn.drop();
-    }
+    sessionAbort.abort();
+    sessionAbort = new AbortController();
+    owned.clear();
     pending.length = 0;
     for (const resolve of allOpen) {
       resolve();
@@ -132,44 +136,47 @@
     open.clear();
     noShared.clear();
     holds.clear();
-    conns.clear();
+    waiting.clear();
   }
 
   function command(c: Command): void {
     switch (c.t) {
-      case "hold":
-        holds.set(c.hold, { tab: c.tab, method: c.method, path: c.path });
+      case "hold": {
+        // An engine may dispatch a tab's fetch before this message, so a
+        // request sent after the call can already be on its way upstream.
+        const hold: Hold = { tab: c.tab, method: c.method, path: c.path };
+        const sent = [...waiting].find(
+          ([id, each]) =>
+            id > c.after &&
+            each.tabs.includes(c.tab) &&
+            each.method === c.method &&
+            each.path === c.path &&
+            ![...holds.values()].some((other) => other.id === id),
+        );
+        holds.set(c.hold, hold);
+        post({ t: "armed", hold: c.hold });
+        if (sent !== undefined) {
+          hold.id = sent[0];
+          post({ t: "reserved", hold: c.hold, id: sent[0] });
+        }
         return;
+      }
       case "release": {
         const hold = holds.get(c.hold);
         holds.delete(c.hold);
         hold?.release?.();
         return;
       }
-      case "mute":
-        for (const conn of conns) {
-          if (conn.tabs.some((tab) => c.tabs.includes(tab))) {
-            conn.muted = true;
-          }
-        }
-        return;
-      case "drop": {
-        let missed = 0;
-        for (const conn of [...conns].filter((each) => each.muted)) {
-          missed += conn.missed;
-          conn.drop();
-        }
-        post({ t: "dropped", missed });
-        return;
-      }
       case "end": {
+        const mine = [...owned];
         reset();
         const ending = port;
         const release = ended;
         port = null;
         ended = null;
-        void workersGone().then((gone) => {
+        void workersGone(mine).then((gone) => {
           ending?.postMessage({ t: "ended", gone });
+          ending?.close();
           release?.();
         });
         return;
@@ -179,10 +186,10 @@
 
   // A tab's SharedWorker outlives the tab for a time each engine picks, and a
   // next session's tabs would attach to it and its open stream.
-  async function workersGone(): Promise<boolean> {
+  async function workersGone(ids: readonly string[]): Promise<boolean> {
     for (let wait = 0; wait < 100; wait++) {
-      const all = await scope.clients.matchAll({ type: "all", includeUncontrolled: true });
-      if (!all.some((client) => client.type === "sharedworker" || client.type === "worker")) {
+      const alive = await Promise.all(ids.map((id) => scope.clients.get(id)));
+      if (alive.every((client) => client === undefined)) {
         return true;
       }
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -256,6 +263,7 @@
         if (client === undefined || client.type === "window" || open.size === 0) {
           return fetch(event.request);
         }
+        owned.add(client.id);
         if (pending.length > 0) {
           await new Promise<void>((resolve) => allOpen.push(resolve));
         }
@@ -269,9 +277,9 @@
     const url = new URL(request.url);
     const sent = Object.fromEntries(request.headers);
     // Firefox 159 kept a service worker's upstream connection open after its
-    // reader was cancelled (tabs.test.ts, the missFrame cases), and six of
-    // them exhaust the origin's pool.
+    // reader was cancelled, and six of them exhaust the origin's pool.
     const abort = new AbortController();
+    const signal = AbortSignal.any([request.signal, abort.signal, sessionAbort.signal]);
     let response: Response;
     post({
       t: "req",
@@ -282,25 +290,33 @@
       headers: sent,
       navigate: request.mode === "navigate",
     });
-    try {
-      response = await fetch(request, { signal: abort.signal });
-    } catch (error) {
-      post({ t: "fail", id, error: String(error) });
-      throw error;
-    }
-    const headers = Object.fromEntries(response.headers);
-    if ((response.headers.get("content-type") ?? "").startsWith("text/event-stream")) {
-      post({ t: "stream", id });
-      return stream(response, tabs, sent, abort);
-    }
-    post({ t: "res", id, status: response.status, headers });
-    const hold = [...holds.entries()].find(
+    const reserved = [...holds.entries()].find(
       ([, each]) =>
-        each.release === undefined &&
+        each.id === undefined &&
         tabs.includes(each.tab) &&
         each.method === request.method &&
         each.path === url.pathname,
     );
+    if (reserved !== undefined) {
+      reserved[1].id = id;
+      post({ t: "reserved", hold: reserved[0], id });
+    }
+    waiting.set(id, { tabs, method: request.method, path: url.pathname });
+    try {
+      response = await fetch(request, { signal });
+    } catch (error) {
+      post({ t: "fail", id, error: String(error) });
+      throw error;
+    } finally {
+      waiting.delete(id);
+    }
+    const headers = Object.fromEntries(response.headers);
+    if ((response.headers.get("content-type") ?? "").startsWith("text/event-stream")) {
+      post({ t: "stream", id, status: response.status, headers });
+      return passThrough(response, id, abort, true);
+    }
+    post({ t: "res", id, status: response.status, headers });
+    const hold = [...holds.entries()].find(([, each]) => each.id === id);
     if (hold !== undefined) {
       const [key, held] = hold;
       const released = new Promise<void>((resolve) => {
@@ -322,7 +338,7 @@
       tabs.some((tab) => noShared.has(tab)) &&
       (response.headers.get("content-type") ?? "").startsWith("text/html");
     if (!rewrite) {
-      return passThrough(response, id);
+      return passThrough(response, id, abort, false);
     }
     const body = await response.text();
     post({ t: "body", id, body });
@@ -340,19 +356,30 @@
 
   // The tab reads the server's bytes unchanged, and the request stays in
   // flight until the tab has read the last of them, so settle waits for it.
-  function passThrough(response: Response, id: number): Response {
+  // An event stream's bytes are not kept: it is open until either side ends it.
+  function passThrough(
+    response: Response,
+    id: number,
+    abort: AbortController,
+    stream: boolean,
+  ): Response {
     const text = new TextDecoder();
     let body = "";
     const relay = new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
-        body += text.decode(chunk, { stream: true });
+        if (!stream) {
+          body += text.decode(chunk, { stream: true });
+        }
         controller.enqueue(chunk);
       },
       flush() {
-        post({ t: "body", id, body: body + text.decode() });
+        post(stream ? { t: "closed", id } : { t: "body", id, body: body + text.decode() });
       },
     });
+    // A tab that cancels its reader errors the pipe; the abort then ends the
+    // upstream request too.
     response.body?.pipeTo(relay.writable).catch((error: unknown) => {
+      abort.abort();
       post({ t: "fail", id, error: String(error) });
     });
     // The fetch decoded the body, so its encoding header no longer describes it.
@@ -376,127 +403,5 @@
     const doctype = /^\s*<!doctype[^>]*>/i.exec(page);
     const at = doctype === null ? 0 : doctype[0].length;
     return page.slice(0, at) + script + page.slice(at);
-  }
-
-  // Forwards whole frames only, so a muted connection never hands the page
-  // half a frame, and a drop looks like a network failure to the reader.
-  function stream(
-    response: Response,
-    tabs: readonly number[],
-    sent: object,
-    abort: AbortController,
-  ): Response {
-    const upstream = response.body?.getReader();
-    const id = ++next;
-    let buffer = "";
-    let out: ReadableStreamDefaultController<Uint8Array> | null = null;
-    const conn: Conn = {
-      id,
-      tabs,
-      muted: false,
-      missed: 0,
-      enqueue: (bytes) => {
-        out?.enqueue(bytes);
-      },
-      drop: () => {
-        if (!conns.delete(conn)) {
-          return;
-        }
-        abort.abort();
-        out?.error(new TypeError("network connection lost"));
-        post({ t: "close", conn: id, tabs });
-      },
-    };
-    conns.add(conn);
-    post({ t: "open", conn: id, tabs, headers: sent });
-    const pump = async (): Promise<void> => {
-      for (;;) {
-        const chunk = await upstream?.read();
-        if (chunk === undefined || chunk.done) {
-          if (conns.delete(conn)) {
-            out?.close();
-            post({ t: "close", conn: id, tabs });
-          }
-          return;
-        }
-        buffer += decoder.decode(chunk.value, { stream: true });
-        for (;;) {
-          const end = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
-          if (end === null) {
-            break;
-          }
-          const raw = buffer.slice(0, end.index + end[0].length);
-          buffer = buffer.slice(raw.length);
-          deliver(conn, raw);
-        }
-      }
-    };
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        out = controller;
-        pump().catch(() => {
-          conn.drop();
-        });
-      },
-      cancel() {
-        if (conns.delete(conn)) {
-          abort.abort();
-          post({ t: "close", conn: id, tabs });
-        }
-      },
-    });
-    return new Response(body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: response.headers,
-    });
-  }
-
-  function deliver(conn: Conn, raw: string): void {
-    const frame = parse(raw);
-    if (conn.muted) {
-      if (frame !== null) {
-        conn.missed++;
-      }
-      return;
-    }
-    if (!conns.has(conn)) {
-      return;
-    }
-    if (frame !== null) {
-      post({ t: "frame", conn: conn.id, tabs: conn.tabs, ...frame });
-    }
-    try {
-      conn.enqueue(encoder.encode(raw));
-    } catch {
-      conn.drop();
-    }
-  }
-
-  /** The frame's event, id and data, or null for a comment-only frame. */
-  function parse(raw: string): { event: string; id: string | null; data: string } | null {
-    let event = "message";
-    let id: string | null = null;
-    const data: string[] = [];
-    let any = false;
-    for (const line of raw.split(/\r\n|\n|\r/)) {
-      if (line === "" || line.startsWith(":")) {
-        continue;
-      }
-      const colon = line.indexOf(":");
-      const field = colon === -1 ? line : line.slice(0, colon);
-      const value = colon === -1 ? "" : line.slice(colon + 1).replace(/^ /, "");
-      if (field === "event") {
-        event = value;
-        any = true;
-      } else if (field === "id") {
-        id = value;
-        any = true;
-      } else if (field === "data") {
-        data.push(value);
-        any = true;
-      }
-    }
-    return any ? { event, id, data: data.join("\n") } : null;
   }
 })();

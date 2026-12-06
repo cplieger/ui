@@ -13,6 +13,7 @@ import {
 import { PIXEL } from "../test-helpers/fl6-server.js";
 
 const PAGE = "/fl6/page.html";
+const CONTROL = "/fl6/control/";
 
 let tabs: OpenTabs | null = null;
 
@@ -22,17 +23,31 @@ const control = async (path: string): Promise<void> => {
 
 interface State {
   rev: number;
-  lastEventIds: (string | null)[];
+  aborted: number;
   itemsCacheControl: (string | null)[];
 }
 
 const state = async (): Promise<State> =>
   (await (await fetch("/fl6/control/state")).json()) as State;
 
+interface Connection {
+  id: string;
+  closed: number | null;
+  lastEventId: string | null;
+}
+
+const connections = async (): Promise<Connection[]> =>
+  ((await (await fetch("/fl6/control/connections")).json()) as { connections: Connection[] })
+    .connections;
+
+const streams = (tab: Tab | undefined) => tab?.requests().filter((each) => each.stream) ?? [];
+
 const rows = (tab: Tab): string[] =>
   [...tab.document.querySelectorAll("[data-key]")].map(
     (row) => `${row.getAttribute("data-key") ?? ""}=${row.textContent}`,
   );
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const readItems: FreshRead = async (fetch) => {
   const answer = await fetch("/fl6/api/items");
@@ -98,7 +113,7 @@ describe("openTabs", () => {
       .toMatchObject({ query: "?n=1", status: 200, inFlight: true, body: null });
   });
 
-  test("lists the one shared stream's open and the frames it delivered on every tab", async () => {
+  test("keeps the one shared stream in each tab's requests, open, with its answer", async () => {
     tabs = await openTabs(2, PAGE);
     await settle(tabs);
     expect(tabs.map((tab) => (tab.window as Window & { streamMode?: string }).streamMode)).toEqual([
@@ -106,17 +121,17 @@ describe("openTabs", () => {
       "shared",
     ]);
     const [a, b] = tabs;
-    const opens = (tab: Tab | undefined) => tab?.frames().filter((each) => each.kind === "open");
-    expect(opens(a)).toHaveLength(1);
-    expect(opens(a)).toEqual(opens(b));
+    expect(streams(a)).toHaveLength(1);
+    expect(streams(a)[0]).toBe(streams(b)[0]);
+    expect(streams(a)[0]).toMatchObject({ method: "GET", path: "/fl6/events", status: 200 });
+    expect(streams(a)[0]?.inFlight).toBe(true);
+    expect(streams(a)[0]?.responseHeaders["content-type"]).toBe("text/event-stream");
     await control("commit?key=c&value=Charlie");
     await settle(tabs);
     for (const tab of tabs) {
-      const events = tab.frames().flatMap((each) => (each.kind === "frame" ? [each.event] : []));
-      expect(events).toEqual(["listening", "changed"]);
       expect(rows(tab)).toEqual(["a=Alpha", "b=Bravo", "c=Charlie"]);
     }
-    expect((await state()).lastEventIds).toEqual([null]);
+    expect(await connections()).toMatchObject([{ id: "c1", closed: null, lastEventId: null }]);
   });
 
   test("opens the tabs with SharedWorker absent, each on its own stream", async () => {
@@ -130,12 +145,58 @@ describe("openTabs", () => {
       expect((tab.window as Window & { streamMode?: string }).streamMode).toBe("tab");
       expect(rows(tab)).toEqual(["a=Alpha", "b=Bravo"]);
     }
-    const conn = (tab: Tab | undefined) =>
-      tab?.frames().flatMap((each) => (each.kind === "open" ? [each.conn] : []));
-    expect(conn(a)).toHaveLength(1);
-    expect(conn(b)).toHaveLength(1);
-    expect(conn(a)).not.toEqual(conn(b));
-    expect((await state()).lastEventIds).toEqual([null, null]);
+    expect(streams(a)).toHaveLength(1);
+    expect(streams(b)).toHaveLength(1);
+    expect(streams(a)[0]).not.toBe(streams(b)[0]);
+    expect(await connections()).toHaveLength(2);
+  });
+
+  test("cancels the server's work when the tab aborts a request", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    const abort = new AbortController();
+    void a?.window.fetch("/fl6/api/hang?n=3", { signal: abort.signal }).catch(() => undefined);
+    await expect.poll(() => a?.requests().find((each) => each.query === "?n=3")?.status).toBe(200);
+    abort.abort();
+    await expect.poll(async () => (await state()).aborted, { timeout: 1500 }).toBe(1);
+  });
+
+  test("cancels the server's work for a tab's open request when the tabs close", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    void a?.window.fetch("/fl6/api/hang?n=4").catch(() => undefined);
+    await expect.poll(() => a?.requests().find((each) => each.query === "?n=4")?.status).toBe(200);
+    await tabs.close();
+    tabs = null;
+    await expect.poll(async () => (await state()).aborted, { timeout: 1500 }).toBe(1);
+  });
+
+  test("refuses a tab of tabs that were closed", async () => {
+    const first = await openTabs(1, PAGE);
+    tabs = await openTabs(1, PAGE);
+    const [stale] = first;
+    if (stale === undefined) {
+      throw new Error("no tab");
+    }
+    await expect(
+      heldRead(stale, { method: "GET", path: "/fl6/api/items" }, () => undefined),
+    ).rejects.toThrow("tab 0 belongs to tabs that were closed");
+  });
+
+  test("fails a waiting observation when the service worker restarts", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    const held = heldRead(a, { method: "GET", path: "/fl6/api/items" }, () => undefined);
+    const starts = new BroadcastChannel("cp-tabs");
+    starts.postMessage({ t: "started", boot: "another" });
+    starts.close();
+    await expect(held).rejects.toThrow("the service worker restarted");
   });
 
   test("hands a tab a binary body and a 204 answer as the server sent them", async () => {
@@ -209,23 +270,17 @@ describe("settle", () => {
     await settle(tabs, { quietMs: 300 });
     expect(performance.now() - quietSince).toBeGreaterThanOrEqual(290);
     for (const tab of tabs) {
-      expect(tab.requests().some((each) => each.inFlight)).toBe(false);
+      expect(tab.requests().some((each) => each.inFlight && !each.stream)).toBe(false);
     }
   });
 
-  test("fails naming each tab's in-flight requests and its last three frames", async () => {
+  test("fails naming each tab's in-flight requests", async () => {
     tabs = await openTabs(2, PAGE);
-    await settle(tabs);
-    for (let n = 0; n < 3; n++) {
-      await control(`commit?key=k${String(n)}&value=v`);
-    }
     await settle(tabs);
     void tabs[1]?.window.fetch("/fl6/api/hang?n=2").catch(() => undefined);
     const failure = settle(tabs, { timeoutMs: 600 });
     await expect(failure).rejects.toThrow(/tab 1: in flight GET \/fl6\/api\/hang\?n=2/);
     await expect(failure).rejects.toThrow(/tab 0: in flight none/);
-    await expect(failure).rejects.toThrow(/changed #2.*changed #3.*changed #4/s);
-    await expect(failure).rejects.not.toThrow(/listening #1/);
   });
 });
 
@@ -250,12 +305,44 @@ describe("heldRead", () => {
     expect(heldDuring).toBe(1);
     const read = a.requests().find((each) => each.query === "?held=1");
     expect(read).toMatchObject({ status: 200, inFlight: false });
-    expect(
-      a
-        .frames()
-        .filter((each) => each.kind === "frame")
-        .map((each) => each.kind === "frame" && each.event),
-    ).toEqual(["listening", "changed"]);
+  });
+
+  test("holds the matching request sent after the call, not one sent before", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    const query = (q: string) => a.requests().find((each) => each.query === q);
+    void a.window.fetch("/fl6/api/slow?n=early");
+    await expect.poll(() => query("?n=early")).toBeDefined();
+    let late: boolean | undefined;
+    const held = heldRead(a, { method: "GET", path: "/fl6/api/slow" }, async () => {
+      await expect.poll(() => query("?n=early")?.inFlight, { timeout: 3000 }).toBe(false);
+      late = query("?n=late")?.inFlight;
+    });
+    await sleep(50);
+    void a.window.fetch("/fl6/api/slow?n=late");
+    await held;
+    expect(late).toBe(true);
+    expect(query("?n=late")).toMatchObject({ status: 200, inFlight: false });
+  });
+
+  test("fails when the held request fails", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    let ran = false;
+    const held = heldRead(a, { method: "GET", path: "/fl6/api/reset" }, () => {
+      ran = true;
+    });
+    void a.window.fetch("/fl6/api/reset").catch(() => undefined);
+    await expect(held).rejects.toThrow("heldRead: tab 0's GET /fl6/api/reset failed");
+    expect(ran).toBe(false);
   });
 
   test("delivers the held answer when during throws", async () => {
@@ -296,45 +383,57 @@ describe("heldRead", () => {
 
 describe("missFrame", () => {
   test.each([true, false])(
-    "drops the stream before the missed frames, and the page reconnects with its cursor (sharedWorker %s)",
+    "has the server end the streams before the missed frames, and each reconnects with its cursor (sharedWorker %s)",
     async (sharedWorker) => {
-      tabs = await openTabs(2, PAGE, { sharedWorker });
+      tabs = await openTabs(2, PAGE, { sharedWorker, control: CONTROL });
+      await expect.poll(async () => (await connections()).length).toBe(sharedWorker ? 1 : 2);
+      await control("commit?key=c&value=Charlie");
       await settle(tabs);
-      const before = (await state()).rev;
+      for (const tab of tabs) {
+        expect(rows(tab)).toEqual(["a=Alpha", "b=Bravo", "c=Charlie"]);
+      }
+      const before = await connections();
       await missFrame(tabs, async () => {
-        await control("commit?key=c&value=Charlie");
+        await control("commit?key=d&value=Delta");
         await control("delete?key=a");
       });
-      for (const tab of tabs) {
-        const frames = tab.frames();
-        const events = frames.flatMap((each) =>
-          each.kind === "frame" ? [`${each.event}#${each.id ?? ""}`] : [each.kind],
-        );
-        expect(events).toEqual([
-          "open",
-          `listening#${String(before)}`,
-          "close",
-          "open",
-          `listening#${String(before + 2)}`,
-        ]);
-        expect(frames.at(-2)).toMatchObject({
-          kind: "open",
-          headers: { "last-event-id": String(before) },
-        });
-        expect(rows(tab)).toEqual(["b=Bravo", "c=Charlie"]);
+      const after = await connections();
+      expect(after.slice(0, before.length).every((each) => each.closed !== null)).toBe(true);
+      const replacements = after.slice(before.length);
+      expect(replacements).toHaveLength(sharedWorker ? 1 : 2);
+      for (const each of replacements) {
+        expect(each.lastEventId).toMatch(/^[0-9a-f]{16}:1$/);
       }
-      const ids = (await state()).lastEventIds;
-      expect(ids).toEqual(
-        sharedWorker ? [null, String(before)] : [null, null, String(before), String(before)],
-      );
+      for (const tab of tabs) {
+        expect(rows(tab)).toEqual(["b=Bravo", "c=Charlie", "d=Delta"]);
+      }
     },
   );
 
+  test("ends the streams when during throws", async () => {
+    tabs = await openTabs(1, PAGE, { control: CONTROL });
+    await settle(tabs);
+    await expect(
+      missFrame(tabs, () => {
+        throw new Error("during failed");
+      }),
+    ).rejects.toThrow("during failed");
+    expect((await connections())[0]?.closed).not.toBeNull();
+  });
+
   test("fails when no frame was missed", async () => {
-    tabs = await openTabs(2, PAGE);
+    tabs = await openTabs(2, PAGE, { control: CONTROL });
     await settle(tabs);
     await expect(missFrame(tabs, () => undefined)).rejects.toThrow(
       "missFrame: no frame was missed",
+    );
+  });
+
+  test("fails when openTabs was given no control URL", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    await expect(missFrame(tabs, () => undefined)).rejects.toThrow(
+      "missFrame: openTabs was given no control URL",
     );
   });
 });

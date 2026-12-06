@@ -14,7 +14,7 @@ function connect(onFrame) {
   const open = async () => {
     try {
       const headers = last === null ? {} : { "last-event-id": last };
-      const answer = await fetch("/fl6/stream", { headers, cache: "no-store" });
+      const answer = await fetch("/fl6/events", { headers, cache: "no-store" });
       const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
       for (;;) {
@@ -115,6 +115,8 @@ interface Store {
   wired: Set<Wired>;
   connections: Connection[];
   held: boolean;
+  /** The /api/hang requests whose client went away before the answer ended. */
+  aborted: number;
   lastEventIds: (string | null)[];
   /** The cache-control header of each items read. */
   itemsCacheControl: (string | null)[];
@@ -154,6 +156,7 @@ export function fl6Server(): Plugin {
       wired: new Set(),
       connections: [],
       held: false,
+      aborted: 0,
     };
   }
   const changed = (): void => {
@@ -229,8 +232,21 @@ export function fl6Server(): Plugin {
       },
       "GET /api/hang": (_req, res) => {
         // Answers its head at once and its body after 2 s: a slow endpoint.
+        const own = store;
         res.writeHead(200, { "content-type": "application/json" }).write(" ");
-        setTimeout(() => res.end("{}"), 2000);
+        const end = setTimeout(() => res.end("{}"), 2000);
+        res.on("close", () => {
+          if (!res.writableFinished) {
+            clearTimeout(end);
+            own.aborted++;
+          }
+        });
+      },
+      "GET /api/reset": (req) => {
+        req.socket.destroy();
+      },
+      "GET /api/slow": (_req, res) => {
+        setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end("{}"), 500);
       },
       "GET /stream": (req, res) => {
         const last = req.headers["last-event-id"];
@@ -312,6 +328,7 @@ export function fl6Server(): Plugin {
         res.writeHead(200, { "content-type": "application/json" }).end(
           JSON.stringify({
             rev: store.rev,
+            aborted: store.aborted,
             lastEventIds: store.lastEventIds,
             itemsCacheControl: store.itemsCacheControl,
           }),

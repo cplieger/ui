@@ -17,6 +17,8 @@ export interface TabRequest {
   readonly body: string | null;
   /** True until the whole response has arrived; a held or slow answer stays true. */
   readonly inFlight: boolean;
+  /** True for an event stream, in flight while it is open; settle does not wait for it. */
+  readonly stream: boolean;
   readonly error?: string;
 }
 
@@ -55,6 +57,8 @@ export type OpenTabs = readonly Tab[] & { close(): Promise<void> };
 export interface OpenTabsOptions {
   /** `false` opens the tabs with SharedWorker absent, the feed's per-tab fallback. */
   readonly sharedWorker?: boolean;
+  /** The test server's stream control base URL, which missFrame drives. */
+  readonly control?: string;
 }
 
 export interface SettleOptions {
@@ -82,11 +86,12 @@ interface Entry {
   responseHeaders: Readonly<Record<string, string>>;
   body: string | null;
   inFlight: boolean;
+  stream: boolean;
   error?: string;
 }
 
 type Down =
-  | { readonly t: "ready" }
+  | { readonly t: "ready"; readonly boot: string }
   | {
       readonly t: "req";
       readonly id: number;
@@ -103,29 +108,27 @@ type Down =
       readonly headers: Entry["responseHeaders"];
     }
   | { readonly t: "body"; readonly id: number; readonly body: string }
-  | { readonly t: "stream"; readonly id: number }
+  | {
+      readonly t: "stream";
+      readonly id: number;
+      readonly status: number;
+      readonly headers: Entry["responseHeaders"];
+    }
+  | { readonly t: "closed"; readonly id: number }
   | { readonly t: "ended"; readonly gone: boolean }
+  | { readonly t: "armed"; readonly hold: number }
+  | { readonly t: "reserved"; readonly hold: number; readonly id: number }
   | { readonly t: "held"; readonly hold: number; readonly id: number }
-  | { readonly t: "fail"; readonly id: number; readonly error: string }
-  | {
-      readonly t: "open";
-      readonly conn: number;
-      readonly tabs: readonly number[];
-      readonly headers: Entry["requestHeaders"];
-    }
-  | { readonly t: "close"; readonly conn: number; readonly tabs: readonly number[] }
-  | {
-      readonly t: "frame";
-      readonly conn: number;
-      readonly tabs: readonly number[];
-      readonly event: string;
-      readonly id: string | null;
-      readonly data: string;
-    }
-  | { readonly t: "dropped"; readonly missed: number };
+  | { readonly t: "fail"; readonly id: number; readonly error: string };
 
 interface Session {
   readonly port: MessagePort;
+  readonly options: OpenTabsOptions;
+  /** Hears a service worker's start: one other than the session's own boot lost its records. */
+  readonly starts: BroadcastChannel;
+  boot: string;
+  /** Why the session's records stopped, once they have. */
+  lost?: string;
   readonly iframes: HTMLIFrameElement[];
   readonly records: Map<number, Entry>;
   readonly tabRecords: TabRequest[][];
@@ -133,7 +136,8 @@ interface Session {
   /** Each tab's latest navigation, the page it shows once loaded. */
   readonly navigations: (Entry | undefined)[];
   lastActivity: number;
-  readonly waiters: Set<(message: Down) => void>;
+  /** Each pending wait; null tells it the session's records were lost. */
+  readonly waiters: Set<(message: Down | null) => void>;
   /** Removes the tabs, then resolves once the tabs' workers are gone. */
   readonly end: () => Promise<void>;
 }
@@ -168,6 +172,12 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function check(s: Session): void {
+  if (s.lost !== undefined) {
+    throw new Error(s.lost);
+  }
+}
+
 function record(s: Session, message: Down): void {
   s.lastActivity = performance.now();
   for (const waiter of s.waiters) {
@@ -185,6 +195,7 @@ function record(s: Session, message: Down): void {
         responseHeaders: {},
         body: null,
         inFlight: true,
+        stream: false,
       };
       s.records.set(message.id, rec);
       for (const tab of message.tabs) {
@@ -205,12 +216,17 @@ function record(s: Session, message: Down): void {
     }
     case "stream": {
       const rec = s.records.get(message.id);
-      s.records.delete(message.id);
-      for (const list of s.tabRecords) {
-        const at = rec === undefined ? -1 : list.indexOf(rec);
-        if (at !== -1) {
-          list.splice(at, 1);
-        }
+      if (rec !== undefined) {
+        rec.status = message.status;
+        rec.responseHeaders = message.headers;
+        rec.stream = true;
+      }
+      return;
+    }
+    case "closed": {
+      const rec = s.records.get(message.id);
+      if (rec !== undefined) {
+        rec.inFlight = false;
       }
       return;
     }
@@ -230,31 +246,11 @@ function record(s: Session, message: Down): void {
       }
       return;
     }
-    case "open":
-      for (const tab of message.tabs) {
-        s.tabFrames[tab]?.push({ kind: "open", conn: message.conn, headers: message.headers });
-      }
-      return;
-    case "close":
-      for (const tab of message.tabs) {
-        s.tabFrames[tab]?.push({ kind: "close", conn: message.conn });
-      }
-      return;
-    case "frame":
-      for (const tab of message.tabs) {
-        s.tabFrames[tab]?.push({
-          kind: "frame",
-          conn: message.conn,
-          event: message.event,
-          id: message.id,
-          data: message.data,
-        });
-      }
-      return;
     case "ready":
     case "ended":
+    case "armed":
+    case "reserved":
     case "held":
-    case "dropped":
       return;
   }
 }
@@ -270,8 +266,12 @@ function waitFor<T extends Down>(
       s.waiters.delete(listener);
       reject(onTimeout());
     }, timeoutMs);
-    const listener = (message: Down): void => {
-      if (want(message)) {
+    const listener = (message: Down | null): void => {
+      if (message === null) {
+        clearTimeout(timer);
+        s.waiters.delete(listener);
+        reject(new Error(s.lost));
+      } else if (want(message)) {
         clearTimeout(timer);
         s.waiters.delete(listener);
         resolve(message);
@@ -282,12 +282,14 @@ function waitFor<T extends Down>(
 }
 
 async function poll(
+  s: Session,
   predicate: () => boolean,
   timeoutMs: number,
   onTimeout: () => Error,
 ): Promise<void> {
   const start = performance.now();
   for (;;) {
+    check(s);
     if (predicate()) {
       return;
     }
@@ -317,6 +319,9 @@ export async function openTabs(
   const channel = new MessageChannel();
   const s: Session = {
     port: channel.port1,
+    options,
+    starts: new BroadcastChannel("cp-tabs"),
+    boot: "",
     iframes: [],
     records: new Map(),
     tabRecords: Array.from({ length: count }, () => []),
@@ -332,17 +337,28 @@ export async function openTabs(
       for (const frame of s.iframes) {
         frame.remove();
       }
-      const ended = waitFor(
-        s,
-        (m): m is Down & { t: "ended" } => m.t === "ended",
-        10000,
-        () => new Error("openTabs: the service worker did not end the session"),
-      );
-      s.port.postMessage({ t: "end" });
-      const { gone } = await ended;
-      s.port.close();
-      if (!gone) {
-        throw new Error("openTabs: a closed tab's worker is still running after 5 s");
+      try {
+        if (s.lost !== undefined) {
+          return;
+        }
+        const ended = waitFor(
+          s,
+          (m): m is Down & { t: "ended" } => m.t === "ended",
+          10000,
+          () => new Error("openTabs: the service worker did not end the session"),
+        );
+        s.port.postMessage({ t: "end" });
+        const { gone } = await ended;
+        if (!gone) {
+          throw new Error("openTabs: a closed tab's worker is still running after 5 s");
+        }
+      } finally {
+        s.port.close();
+        s.starts.close();
+        s.lost ??= "openTabs: the tabs were closed";
+        for (const waiter of s.waiters) {
+          waiter(null);
+        }
       }
     },
   };
@@ -350,15 +366,25 @@ export async function openTabs(
   channel.port1.onmessage = (event: MessageEvent<Down>) => {
     record(s, event.data);
   };
+  s.starts.onmessage = (event: MessageEvent<{ boot?: unknown }>) => {
+    if (s.boot !== "" && event.data.boot !== s.boot && s.lost === undefined) {
+      s.lost =
+        "openTabs: the service worker restarted, so the tabs' requests are no longer recorded";
+      for (const waiter of s.waiters) {
+        waiter(null);
+      }
+    }
+  };
   // The tabs travel with the session, not on its port: a port message may
   // reach the worker after the tab's navigation does.
   active.postMessage({ tabs: count, noShared: options.sharedWorker === false }, [channel.port2]);
-  await waitFor(
+  const { boot } = await waitFor(
     s,
     (m): m is Down & { t: "ready" } => m.t === "ready",
     5000,
     () => new Error("openTabs: the service worker did not acknowledge the session"),
   );
+  s.boot = boot;
 
   // An iframe fires load for an error page too and never fires error
   // (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#iframe-load-event-steps),
@@ -400,6 +426,9 @@ export async function openTabs(
       frames: () => s.tabFrames[index] ?? [],
     };
   });
+  for (const tab of tabs) {
+    owner.set(tab, s);
+  }
   const handle = tabs as Tab[] & { close(): Promise<void> };
   handle.close = s.end;
   return handle;
@@ -412,6 +441,7 @@ async function navigationFailure(s: Session, index: number): Promise<string | un
     return nav?.error !== undefined || (nav?.status ?? 0) >= 200 ? nav : undefined;
   };
   await poll(
+    s,
     () => arrived() !== undefined,
     5000,
     () => new Error(`openTabs: tab ${String(index)} recorded no navigation`),
@@ -423,11 +453,16 @@ async function navigationFailure(s: Session, index: number): Promise<string | un
   return (nav?.status ?? 0) >= 400 ? String(nav?.status) : undefined;
 }
 
-function portOf(tab: Tab): Session {
-  if (session?.tabRecords[tab.index] === undefined) {
-    throw new Error("the tab belongs to no open session");
+const owner = new WeakMap<Tab, Session>();
+
+/** The open session `tab` belongs to; a handle from a closed one is refused. */
+function sessionOf(tab: Tab): Session {
+  const s = owner.get(tab);
+  if (s === undefined || s !== session) {
+    throw new Error(`tab ${String(tab.index)} belongs to tabs that were closed`);
   }
-  return session;
+  check(s);
+  return s;
 }
 
 /** Resolves once none of `tabs` has a request in flight and no request or
@@ -437,11 +472,13 @@ export async function settle(tabs: readonly Tab[], options: SettleOptions = {}):
   const quietMs = options.quietMs ?? 200;
   const timeoutMs = options.timeoutMs ?? 10000;
   const [first] = tabs;
-  const s = first === undefined ? session : portOf(first);
+  const s = first === undefined ? session : sessionOf(first);
   const start = performance.now();
   for (;;) {
     const now = performance.now();
-    const inFlight = tabs.some((tab) => tab.requests().some((each) => each.inFlight));
+    const inFlight = tabs.some((tab) =>
+      tab.requests().some((each) => each.inFlight && !each.stream),
+    );
     const quietFrom = Math.max(start, s?.lastActivity ?? start);
     if (!inFlight && now - quietFrom >= quietMs) {
       return;
@@ -458,7 +495,7 @@ function describe(tabs: readonly Tab[]): string {
     .map((tab) => {
       const inflight = tab
         .requests()
-        .filter((each) => each.inFlight)
+        .filter((each) => each.inFlight && !each.stream)
         .map((each) => `${each.method} ${each.path}${each.query}`);
       const last = tab
         .frames()
@@ -470,53 +507,102 @@ function describe(tabs: readonly Tab[]): string {
     .join("\n");
 }
 
-/** Holds the answer to `tab`'s next request matching `match`, after the
- *  server has answered it, runs `during`, then delivers it and resolves once
- *  the tab has it. Stream frames keep flowing while it is held. Rejects when
- *  no request matches within 5 s. */
+/** Holds the answer to the first request matching `match` that `tab` sends
+ *  after the call, once the server has answered it, runs `during`, then
+ *  delivers it and resolves once the tab has it. Stream frames keep flowing
+ *  while it is held. Rejects when no request matches within 5 s, or when the
+ *  held request fails. */
 export async function heldRead(
   tab: Tab,
   match: RequestMatch,
   during: () => void | Promise<void>,
 ): Promise<void> {
-  const s = portOf(tab);
+  const s = sessionOf(tab);
   const hold = ++holdCounter;
-  s.port.postMessage({ t: "hold", hold, tab: tab.index, method: match.method, path: match.path });
-  let held: Down & { t: "held" };
+  const what = `${match.method} ${match.path}`;
+  const armed = waitFor(
+    s,
+    (m): m is Down & { t: "armed" } => m.t === "armed" && m.hold === hold,
+    5000,
+    () => new Error("heldRead: the service worker did not arm the hold"),
+  );
+  s.port.postMessage({
+    t: "hold",
+    hold,
+    tab: tab.index,
+    method: match.method,
+    path: match.path,
+    after: Math.max(0, ...s.records.keys()),
+  });
+  let id: number | undefined;
+  let held: Down & { t: "held" | "fail" };
   try {
+    await armed;
     held = await waitFor(
       s,
-      (m): m is Down & { t: "held" } => m.t === "held" && m.hold === hold,
+      (m): m is Down & { t: "held" | "fail" } => {
+        if (m.t === "reserved" && m.hold === hold) {
+          id = m.id;
+        }
+        return (m.t === "held" && m.hold === hold) || (m.t === "fail" && m.id === id);
+      },
       5000,
       () =>
         new Error(
-          `heldRead: tab ${String(tab.index)} sent no ${match.method} ${match.path} within 5 s`,
+          id === undefined
+            ? `heldRead: tab ${String(tab.index)} sent no ${what} within 5 s`
+            : `heldRead: the server did not answer tab ${String(tab.index)}'s ${what} within 5 s`,
         ),
     );
   } catch (error) {
     s.port.postMessage({ t: "release", hold });
     throw error;
   }
+  if (held.t === "fail") {
+    s.port.postMessage({ t: "release", hold });
+    throw new Error(`heldRead: tab ${String(tab.index)}'s ${what} failed: ${held.error}`);
+  }
   try {
     await during();
   } finally {
     s.port.postMessage({ t: "release", hold });
   }
+  const rec = s.records.get(held.id);
   await poll(
-    () => s.records.get(held.id)?.inFlight === false,
+    s,
+    () => rec?.inFlight === false,
     5000,
-    () =>
-      new Error(
-        `heldRead: the held ${match.method} ${match.path} never reached tab ${String(tab.index)}`,
-      ),
+    () => new Error(`heldRead: the held ${what} never reached tab ${String(tab.index)}`),
   );
+  if (rec?.error !== undefined) {
+    throw new Error(`heldRead: the held ${what} failed: ${rec.error}`);
+  }
 }
 
-/** Stops delivering stream frames to `tabs`, runs `during`, then drops the
- *  stream at the network layer, so each tab's page sees a network error and
- *  reconnects with its own cursor. Resolves after each tab's new connection
- *  delivers `listening` and the tabs settle. Rejects when no frame was
- *  missed or no reconnect comes within 10 s. */
+interface Connection {
+  readonly id: string;
+  readonly opened: number;
+  readonly closed: number | null;
+  readonly lastEventId: string | null;
+}
+
+async function control(s: Session, path: string, method: "GET" | "POST"): Promise<Response> {
+  if (s.options.control === undefined) {
+    throw new Error("missFrame: openTabs was given no control URL");
+  }
+  const url = new URL(path, new URL(s.options.control, location.href));
+  const answer = await fetch(url, { method, cache: "no-store" });
+  if (!answer.ok) {
+    throw new Error(`missFrame: ${method} ${url.href} answered ${String(answer.status)}`);
+  }
+  return answer;
+}
+
+/** Holds the test server's stream writes, runs `during`, then has the server
+ *  end every stream response, so each feed sees the server close its stream
+ *  and reconnects on its own. Resolves once each dropped connection has a
+ *  replacement carrying a Last-Event-ID and the tabs settle. Rejects when the
+ *  server withheld no event or no replacement comes within 10 s. */
 export async function missFrame(
   tabs: readonly Tab[],
   during: () => void | Promise<void>,
@@ -525,34 +611,35 @@ export async function missFrame(
   if (first === undefined) {
     throw new Error("missFrame: no tabs");
   }
-  const s = portOf(first);
-  const baseOpens = tabs.map((tab) => tab.frames().filter((each) => each.kind === "open").length);
-  s.port.postMessage({ t: "mute", tabs: tabs.map((tab) => tab.index) });
-  await during();
-  const dropped = waitFor(
-    s,
-    (m): m is Down & { t: "dropped" } => m.t === "dropped",
-    10000,
-    () => new Error("missFrame: the stream did not drop within 10 s"),
-  );
-  s.port.postMessage({ t: "drop" });
-  const { missed } = await dropped;
-  if (missed === 0) {
+  const s = sessionOf(first);
+  await control(s, "hold", "POST");
+  let drop: { withheld: number; dropped: readonly string[] };
+  try {
+    await during();
+  } finally {
+    drop = (await (await control(s, "drop", "POST")).json()) as typeof drop;
+  }
+  if (drop.withheld === 0) {
     throw new Error("missFrame: no frame was missed");
   }
-  await poll(
-    () =>
-      tabs.every((tab, i) => {
-        const frames = tab.frames();
-        const opens = frames.filter((each) => each.kind === "open").length;
-        const last = frames
-          .filter((each): each is Extract<TabFrame, { kind: "frame" }> => each.kind === "frame")
-          .at(-1);
-        return opens > (baseOpens[i] ?? 0) && last?.event === "listening";
-      }),
-    10000,
-    () => new Error("missFrame: no reconnect within 10 s"),
-  );
+  const log = async (): Promise<readonly Connection[]> =>
+    ((await (await control(s, "connections", "GET")).json()) as { connections: Connection[] })
+      .connections;
+  const known = new Set(drop.dropped);
+  const start = performance.now();
+  for (;;) {
+    const all = await log();
+    const at = Math.max(...all.flatMap((each, i) => (known.has(each.id) ? [i] : [])));
+    const replacements = all.slice(at + 1).filter((each) => each.lastEventId !== null);
+    if (replacements.length >= known.size) {
+      break;
+    }
+    if (performance.now() - start >= 10000) {
+      throw new Error(`missFrame: no reconnect within 10 s; connections ${JSON.stringify(all)}`);
+    }
+    check(s);
+    await sleep(50);
+  }
   await settle(tabs);
 }
 
