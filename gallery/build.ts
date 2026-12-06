@@ -179,7 +179,7 @@ function frame(title: string, page: string, body: string, classes: string): stri
 <meta name="gallery-classes" content="${classes}">
 </head>
 <body data-page="${page}">
-<a class="cp-skip" href="#${main.id}">Skip to the content</a>
+<a class="cp-skip" href="#${main.id}">Skip to the page content</a>
 <header class="cp-header g-header" aria-label="Gallery">
   <a class="cp-wordmark" href="index.html"><span class="cp-mark" aria-hidden="true">C</span><span class="cp-hidden-narrow">Gallery</span></a>
   <nav class="cp-nav g-nav" aria-label="Gallery">

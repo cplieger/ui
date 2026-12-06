@@ -38,6 +38,17 @@ if (controls !== null) {
       root.dataset["show"] = changed.value;
     } else if (changed instanceof HTMLInputElement && changed.name === "motion") {
       emulateMotion(changed.checked);
+      // A scripted effect already playing stops, as it would never have started.
+      if (changed.checked) {
+        for (const a of document.getAnimations()) {
+          if (!(a instanceof CSSAnimation || a instanceof CSSTransition)) {
+            a.cancel();
+          }
+        }
+        for (const n of all(".cp-sparkle, .cp-sparkles")) {
+          n.remove();
+        }
+      }
       // The frames take it from here (wire/nav-feedback.ts).
       root.dataset["motion"] = changed.checked ? "reduced" : "full";
     } else if (changed instanceof HTMLInputElement && changed.name === "hue") {
@@ -155,9 +166,8 @@ for (const [n, host] of all<HTMLElement>(".g-shell[data-frame-name]").entries())
 
 // The button opens its screen over the window in a modal dialog named for
 // the app, the screen its one Tab stop, so focus stays in it while it
-// covers the page. Escape or a press
-// anywhere closes it, and focus goes back to the button. Reopening replays
-// the status line's delay, a CSS animation the clone starts again.
+// covers the page. Escape or a press anywhere closes it, and focus goes
+// back to the button; wire/loaders.ts moves its loaders again.
 for (const button of all<HTMLButtonElement>("[data-full]")) {
   const screen = button.parentElement?.querySelector<HTMLElement>(".screen");
   if (screen === null || screen === undefined) {
@@ -178,8 +188,6 @@ for (const button of all<HTMLButtonElement>("[data-full]")) {
   });
   button.addEventListener("click", () => {
     screen.classList.add("is-full");
-    const status = screen.querySelector('[role="status"]');
-    status?.replaceWith(status.cloneNode(true));
     screen.tabIndex = 0;
     dialog.append(screen);
     dialog.showModal();

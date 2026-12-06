@@ -10,18 +10,31 @@ import { flashChip } from "@cplieger/ui/chip";
 import { enhanceCombobox } from "@cplieger/ui/combobox";
 import { enhanceDisclosure, groupDisclosures } from "@cplieger/ui/disclosure";
 import { createHeaderStatus, type StatusModel, type StatusWork } from "@cplieger/ui/header-status";
+import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
 import { enhanceTabs } from "@cplieger/ui/tabs";
 import { toast, type ToastKind, type ToastOptions } from "@cplieger/ui/toast";
 
 installAnnouncer();
 
-// The header's search button takes the reader to the page's search, the jump
-// field.
+// The header's search button and Ctrl K take the reader to the page's
+// search, the jump field; ? lists the key.
 const jump = document.getElementById("jump-in");
-for (const button of document.querySelectorAll<HTMLButtonElement>("[data-demo-search]")) {
-  button.addEventListener("click", () => {
-    jump?.focus();
-  });
+const navKeys = document.getElementById("nav-keys");
+if (jump !== null) {
+  const search = (): void => {
+    jump.focus();
+  };
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-demo-search]")) {
+    button.addEventListener("click", search);
+  }
+  if (navKeys instanceof HTMLDialogElement) {
+    enhanceShortcuts(
+      [{ keys: "Mod+K", label: "Search the library", group: "Anywhere", run: search }],
+      {
+        list: navKeys,
+      },
+    );
+  }
 }
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-status-demo]")) {

@@ -9,10 +9,12 @@ import { enhanceConfirm, type Confirm } from "@cplieger/ui/confirm";
 import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
 import { enhanceContextMenu, enhanceMenu } from "@cplieger/ui/menu";
 import { enhanceOverflow } from "@cplieger/ui/overflow";
-import { enhancePalette } from "@cplieger/ui/palette";
+import { enhancePalette, type Palette } from "@cplieger/ui/palette";
 import { enhancePanel } from "@cplieger/ui/panel";
 import { enhancePopconfirm } from "@cplieger/ui/popconfirm";
+import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
 import { enhanceSelectPanel } from "@cplieger/ui/select-panel";
+import { enhanceShortcuts, type Shortcut } from "@cplieger/ui/shortcuts";
 import { toast } from "@cplieger/ui/toast";
 import { enhancePill } from "@cplieger/ui/pill";
 import { enhanceToggle } from "@cplieger/ui/toggle";
@@ -163,24 +165,6 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-filter-panel]"
     update();
   });
   update();
-}
-
-// The shortcut list: ? opens it anywhere outside a field and while no other
-// dialog is open.
-const keys = document.getElementById("keys");
-if (keys instanceof HTMLDialogElement) {
-  document.addEventListener("keydown", (e) => {
-    const t = e.target;
-    if (
-      e.key !== "?" ||
-      e.defaultPrevented ||
-      (t instanceof Element && t.closest("input, textarea, select, [contenteditable]") !== null) ||
-      document.querySelector("dialog:modal") !== null
-    ) {
-      return;
-    }
-    keys.showModal();
-  });
 }
 
 const DONE = "done";
@@ -336,12 +320,61 @@ for (const d of document.querySelectorAll<HTMLDialogElement>("[data-filter-sheet
 }
 
 // The palette's actions only say what they would do.
-const palette = document.getElementById("palette");
-if (palette instanceof HTMLDialogElement) {
-  enhancePalette(palette, {
-    onRun: (option) => {
-      toast({ kind: "info", title: option.querySelector("span:not(.cp-icon)")?.textContent ?? "" });
+const paletteDialog = document.getElementById("palette");
+const palette: Palette | null =
+  paletteDialog instanceof HTMLDialogElement
+    ? enhancePalette(paletteDialog, {
+        onRun: (option) => {
+          toast({
+            kind: "info",
+            title: option.querySelector("span:not(.cp-icon)")?.textContent ?? "",
+          });
+        },
+      })
+    : null;
+
+// One map holds the page's keys, and ? opens the list drawn from it.
+const keysList = document.getElementById("keys");
+const keyRows = document.querySelector<HTMLElement>("[data-demo-keys-rows]");
+if (keysList instanceof HTMLDialogElement && keyRows !== null) {
+  const rows = enhanceRovingFocus(keyRows, { items: "a", orientation: "vertical" });
+  const map: Shortcut[] = [
+    {
+      keys: "g p",
+      label: "Go to the command palette",
+      group: "Anywhere",
+      run: () => {
+        location.hash = "#palette-sec";
+      },
     },
+    { keys: "j", label: "Next row", group: "Library", run: () => rows.move(1) },
+    {
+      keys: "k",
+      label: "Previous row",
+      group: "Library",
+      run: () => rows.move(-1),
+    },
+    {
+      keys: "x",
+      label: "Select the row",
+      group: "Library",
+      run: () => {
+        rows.current()?.closest(".cp-list-row")?.querySelector("input")?.click();
+      },
+    },
+  ];
+  if (palette !== null) {
+    map.unshift({
+      keys: "Mod+K",
+      label: "Command palette",
+      group: "Anywhere",
+      run: () => palette.open(),
+    });
+  }
+  const shortcuts = enhanceShortcuts(map, { list: keysList });
+  const on = document.querySelector<HTMLInputElement>("[data-demo-keys-on]");
+  on?.addEventListener("change", () => {
+    shortcuts.setEnabled(on.checked);
   });
 }
 
