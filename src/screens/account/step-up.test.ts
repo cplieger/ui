@@ -15,7 +15,7 @@ import {
   type FakeClient,
 } from "./test-helpers/fake.js";
 import { reduceMotion } from "./test-helpers/motion.js";
-import { recordNotices } from "./test-helpers/notices.js";
+import { firstNotice } from "./test-helpers/notices.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -257,12 +257,10 @@ describe("stepUp: the password", () => {
     );
     start(fake);
     const d = await dialogOf();
-    const shown = recordNotices(d);
+    const first = firstNotice(d);
     await userEvent.fill(field(d, "password"), "lantern harbour");
     await userEvent.click(button(d, "Confirm"));
-    await vi.waitFor(() => {
-      expect(shown()[0]).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     expect(button(d, "Confirm").getAttribute("aria-disabled")).toBe("true");
     d.querySelector("form")?.requestSubmit();
     expect(fake.named("stepUpPassword")).toHaveLength(1);
@@ -527,11 +525,9 @@ describe("stepUp: a passkey and single sign-on", () => {
     );
     start(fake);
     const d = await dialogOf();
-    const shown = recordNotices(d);
+    const first = firstNotice(d);
     await userEvent.click(button(d, "Use a passkey"));
-    await vi.waitFor(() => {
-      expect(shown()[0]).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     expect(d.open).toBe(true);
     expect(fake.named("passkeyAssertion")).toHaveLength(0);
     expect(fake.named("stepUpPasskeyFinish")).toHaveLength(0);

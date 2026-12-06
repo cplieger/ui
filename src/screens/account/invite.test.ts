@@ -7,7 +7,7 @@ import type { AccountAction, Runner } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noSSO, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
-import { recordNotices } from "./test-helpers/notices.js";
+import { firstNotice } from "./test-helpers/notices.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -315,11 +315,9 @@ describe("mountInvite: the answers", () => {
     );
     const { panel } = mount(fake);
     await drawn(panel);
-    const shown = recordNotices(panel);
+    const first = firstNotice(panel);
     await accept(panel);
-    await vi.waitFor(() => {
-      expect(shown()[0]).toBe("Too many attempts. Try again in 0:42.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:42.");
     expect(button(panel, "Create account").getAttribute("aria-disabled")).toBe("true");
     expect(button(panel, "Accept with Authelia").getAttribute("aria-disabled")).toBe("true");
   });
@@ -648,12 +646,10 @@ describe("mountInvite: once one way signed the person in", () => {
     const releaseProvider = fake.hold("inviteAcceptOIDC");
     const { panel, went } = mount(fake);
     await drawn(panel);
-    const shown = recordNotices(panel);
+    const first = firstNotice(panel);
     await userEvent.click(button(panel, "Accept with Authelia"));
     await accept(panel);
-    await vi.waitFor(() => {
-      expect(shown()[0]).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     releaseProvider();
     await vi.waitFor(() => {
       expect(went).toHaveLength(1);

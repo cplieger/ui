@@ -4,7 +4,6 @@ import { userEvent } from "vitest/browser";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
-import { recordNotices } from "./test-helpers/notices.js";
 import {
   actions,
   answerQuestion,
@@ -805,10 +804,9 @@ describe("mountSecurity: the authenticator app", () => {
     );
     const { region } = mount(fake);
     await ready(region);
-    const shown = recordNotices(region);
     await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
     await vi.waitFor(() => {
-      expect(shown()[0]).toBe("Too many attempts. Try again in 0:30.");
+      expect(noticeOf(region)).toBe("Too many attempts. Try again in 0:30.");
     });
     expect(document.querySelector("dialog")).toBeNull();
     expect(fake.named("finishTOTP")).toHaveLength(0);
