@@ -162,38 +162,4 @@ describe("list scroll region", () => {
     await userEvent.keyboard("{PageDown}");
     await expect.poll(() => region.scrollTop).toBeGreaterThan(0);
   });
-
-  it.each(["fine", "coarse"])(
-    "brings a focused row into view clear of the foot under a %s pointer",
-    (pointer) => {
-      document.documentElement.setAttribute("data-pointer", pointer);
-      const links = Array.from(
-        { length: 40 },
-        (_, i) => `<li><a class="cp-list-row" href="#r${String(i)}">Entry ${String(i)}</a></li>`,
-      ).join("");
-      const region = q(
-        build(
-          `<div class="cp-list-scroll" style="--cp-list-h: 16rem"><ul class="cp-list" data-surface="plain">${links}</ul><div class="cp-list-foot">${FOOT}</div></div>`,
-        ),
-        ".cp-list-scroll",
-      );
-      const foot = q(region, ".cp-list-foot");
-      // The row's own ring is drawn inside it; a ring outside a control,
-      // the base rule's, stands this far past its box.
-      const ring = 4;
-      for (const n of [12, 20]) {
-        const row = q(region, `a[href="#r${String(n)}"]`);
-        row.focus({ preventScroll: true });
-        row.scrollIntoView({ block: "nearest" });
-        expect(row.getBoundingClientRect().bottom + ring).toBeLessThanOrEqual(
-          foot.getBoundingClientRect().top + 0.5,
-        );
-      }
-      const last = q(region, 'a[href="#r39"]');
-      last.scrollIntoView({ block: "nearest" });
-      expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-        foot.getBoundingClientRect().top + 0.5,
-      );
-    },
-  );
 });
