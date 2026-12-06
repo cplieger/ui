@@ -31,7 +31,7 @@ export default [
 | `known-class` | a class outside the stylesheet in a `class` or `className` attribute or prop, a `className` write, `classList.add`, `remove`, `toggle` or `replace`, and `setAttribute("class", …)`; a `language-<tag>` class passes on a `<code>` element, as `checkDOM` passes it |
 | `known-icon` | a glyph outside ui's icons in a `data-cp-icon` attribute or prop, or written to `dataset.cpIcon` |
 | `no-inline-style` | a `style` attribute or prop; a write to `.style` or one of its members, through a destructuring assignment too; `style.setProperty` and `style.removeProperty`; `Object.assign(x.style, …)`; an `attributeStyleMap` write |
-| `no-own-sheet` | a `<style>` element at any site; `new CSSStyleSheet`; `insertRule`, `replace` and `replaceSync`; a write to `adoptedStyleSheets`, by index or `push` too; a stylesheet imported, re-exported or `import()`ed, other than `@cplieger/ui/css/…` and the entries named in the rule's `styles` option |
+| `no-own-sheet` | a `<style>` element at any site; `new CSSStyleSheet`; `insertRule` and `replaceSync`; a write to `adoptedStyleSheets`, by index or `push` too; a stylesheet imported, re-exported or `import()`ed, other than `@cplieger/ui/css/…` and the entries named in the rule's `styles` option |
 | `no-custom-element` | a `customElements.define` call, through a `const` alias too, and a hyphenated HTML tag outside ui's elements at any site |
 | `no-other-window` | the globals `parent`, `top`, `opener`, `frameElement`, `frames` and `open`, the same names read off or destructured from `window`, `self`, `globalThis`, a `defaultView` or a `const` bound to one, and `document.open` with three arguments, which opens a window |
 

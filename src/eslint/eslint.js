@@ -875,13 +875,7 @@ const noOwnSheet = {
         },
         CallExpression(node) {
           const m = method(node);
-          // CSSStyleSheet.replace takes the text alone; a string's and a
-          // token list's replace take two arguments.
-          if (
-            m?.name === "insertRule" ||
-            m?.name === "replaceSync" ||
-            (m?.name === "replace" && node.arguments.length === 1)
-          ) {
+          if (m?.name === "insertRule" || m?.name === "replaceSync") {
             context.report({ node, messageId: "rule" });
           }
           if (
@@ -934,13 +928,17 @@ const noCustomElement = {
     const a = analysis(context.sourceCode);
     /** Whether a receiver is the custom element registry, or a `const` bound to it.
      *  @returns {boolean} */
-    const registry = (/** @type {Node} */ node) => {
+    const registry = (/** @type {Node} */ node, /** @type {Set<Node>} */ seen = new Set()) => {
       const n = unwrap(node);
+      if (seen.has(n)) {
+        return false;
+      }
+      seen.add(n);
       const init = a.constant(n);
       return (
         a.isGlobal(n, ["customElements"]) ||
         memberName(n) === "customElements" ||
-        (init !== undefined && registry(init))
+        (init !== undefined && registry(init, seen))
       );
     };
     return merge(
