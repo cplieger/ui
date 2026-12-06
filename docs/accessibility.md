@@ -65,6 +65,7 @@ These adopted criteria are not fully met yet, and one item is a default the bar 
 - [WCAG 3 2.1.5.1](#2151-captions-adjustable): The video's `::cue` rule sets the caption colour, background and font, which can override the person's caption settings. The bar requires the person's caption settings to win. Owed by `media/video`.
 - [3.3.2 Labels or instructions](#332-labels-or-instructions): A pair of fields, such as a path mapping, names each field by a hidden label and shows that name only as a placeholder, which goes once the field holds a value. WCAG 3 2.3.5.2 asks the same. The bar requires each field's name to stay on screen as its label. Owed by `forms/pairs`.
 - [WCAG 3 2.12.5.1](#21251-change-of-content-notified): Removing a rule from a sentence editor says nothing, and the save bar's count is not said when it appears or changes. The bar requires a list that loses a member and a count that changes to be said politely. Owed by `forms/rules` and `layout/settings`.
+- [WCAG 3 2.7.2.3](#2723-all-steps-listed): In a box under 24rem the step track leaves the screen and the compact line shows only the count, "Step 2 of 3", so the step names are in the tree and not on screen. The bar requires every step's name on screen at each step, at every width. Owed by `navigation/steps`.
 - [WCAG 3 2.4.1.5](#2415-no-keyboard-conflicts): The palette's Ctrl+K takes the browser's own Ctrl+K on Windows and Linux, and the person cannot change it. The bar requires a stored shortcut map in which the person can change or turn off each shortcut, with a row for each on the settings page. The palette's default stays Ctrl+K, or Command+K on a Mac. Owed by `overlays/palette` and `overlays/keys`.
 
 ## WCAG 2.2 criteria
@@ -1438,7 +1439,7 @@ Stricter than 2.4.2, which titles pages: each view of a single-page app has its 
 
 ### 2.7.2.3 All steps listed
 
-A core requirement. Adopted, stricter than WCAG 2.2. Met by ui in a box 24rem wide or wider; under 24rem the step names are in the tree only, and the screen shows the count and the current step's heading. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#all-steps-listed)
+A core requirement. Adopted, partly met, owed by `navigation/steps`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#all-steps-listed)
 
 A multi-step process lists all its steps at each step in the step track (`.cp-steps`, an ordered list), unless the steps depend on the person's choices. In a box under 24rem the list leaves the page and the compact line (`.cp-steps-compact`) shows the count, "Step 2 of 3", with visually hidden words that name every step and its state, so a screen reader still reads every step and no done step's link stays a Tab stop that shows nothing.
 
