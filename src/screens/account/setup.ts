@@ -52,17 +52,20 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsOriginOf,
   needsHttps,
   partsOf,
   plainLines,
-  read,
   retryButton,
   slot,
   transportOf,
   type Hold,
   type ScreenOptions,
   type Transport,
+  ingest,
+  readState,
 } from "./screen.js";
+import { send, watched } from "./send.js";
 import { pageHost, wordsOf } from "./words.js";
 
 export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
@@ -96,8 +99,9 @@ interface SetupForm {
   readonly summary: HTMLElement;
   readonly token: HTMLInputElement | undefined;
   readonly username: HTMLInputElement;
-  readonly password: HTMLInputElement;
-  readonly confirm: Confirm;
+  /** Absent when the host mounts no `password` part. */
+  readonly password: HTMLInputElement | undefined;
+  readonly confirm: Confirm | undefined;
 }
 
 /** Fills `region`, the gate page's panel or a host's step, with the setup
@@ -150,6 +154,8 @@ export function mountSetup<C extends SetupClient>(
   const ended = (): boolean => signal?.aborted === true || handed;
   let holdable: HTMLElement[] = [];
   let passwordLength = passwordLengthOf(undefined);
+  /** The last `state()` answer, for a further step's password route. */
+  let stated: StateResponse | undefined;
   let webauthn = false;
 
   const done = (): void => {
@@ -199,10 +205,7 @@ export function mountSetup<C extends SetupClient>(
       if (isTaken()) {
         return undefined;
       }
-      const [state, support] = await Promise.all([
-        read(() => client.state()),
-        access.passkeySupport(),
-      ]);
+      const [state, support] = await Promise.all([readState(client), access.passkeySupport()]);
       if (isTaken()) {
         return undefined;
       }
@@ -215,6 +218,7 @@ export function mountSetup<C extends SetupClient>(
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state: s, webauthn: can }) => {
+      stated = s;
       const words = said;
       said = undefined;
       notices.clear();
@@ -231,7 +235,17 @@ export function mountSetup<C extends SetupClient>(
       }
       passwordLength = passwordLengthOf(s);
       webauthn = can;
-      draw(t, has("setup-passkey") && s.passkeys && can && !t.plain);
+      const passkey = has("setup-passkey") && s.passkeys && can && !t.plain;
+      if (!has("password") && !passkey) {
+        if (t.plain && has("setup-passkey") && s.passkeys) {
+          body.replaceChildren(needsHttps(t, app, w));
+        } else {
+          body.replaceChildren();
+          notices.show("neutral", w["setup.noWay"]);
+        }
+        return;
+      }
+      draw(t, passkey);
       if (words !== undefined) {
         notices.show(words.tone, words.text);
       }
@@ -256,6 +270,7 @@ export function mountSetup<C extends SetupClient>(
   };
 
   const setupForm = (): SetupForm => {
+    const withPassword = has("password");
     const form = accountForm("cp-stack");
     const summary = notice("danger", "");
     summary.hidden = true;
@@ -283,27 +298,34 @@ export function mountSetup<C extends SetupClient>(
       autocomplete: "username",
       help: w["setup.usernameHelp"],
     });
-    const password = passwordField(
-      {
-        label: w["setup.password"],
-        name: "password",
-        autocomplete: "new-password",
-        help: w["setup.passwordHelp"](passwordLength.min, passwordLength.max),
-      },
-      w["password.show"],
-    );
-    enhanceReveal(password.reveal, password.input, life);
-    checkLength(password.input, passwordLength, w, life);
-    const submit = actionButton(w["setup.submit"], { primary: true, type: "submit" });
-    form.append(username.root, password.root, submit);
-    holdable.push(submit);
+    form.append(username.root);
+    let password: HTMLInputElement | undefined;
+    let confirm: Confirm | undefined;
+    if (withPassword) {
+      const f = passwordField(
+        {
+          label: w["setup.password"],
+          name: "password",
+          autocomplete: "new-password",
+          help: w["setup.passwordHelp"](passwordLength.min, passwordLength.max),
+        },
+        w["password.show"],
+      );
+      enhanceReveal(f.reveal, f.input, life);
+      checkLength(f.input, passwordLength, w, life);
+      const submit = actionButton(w["setup.submit"], { primary: true, type: "submit" });
+      form.append(f.root, submit);
+      holdable.push(submit);
+      password = f.input;
+      confirm = enhanceConfirm(submit, { busy: w["setup.busy"], done: w["setup.done"], ...life });
+    }
     const parts: SetupForm = {
       form,
       summary,
       token,
       username: username.input,
-      password: password.input,
-      confirm: enhanceConfirm(submit, { busy: w["setup.busy"], done: w["setup.done"], ...life }),
+      password,
+      confirm,
     };
     for (const input of [token, parts.username, parts.password]) {
       input?.addEventListener(
@@ -338,12 +360,13 @@ export function mountSetup<C extends SetupClient>(
     if (f.username.value.trim() === "") {
       empty.push({ field: f.username, message: w["setup.usernameEmpty"] });
     }
-    const misfit = password
-      ? f.password.value === ""
-        ? w["setup.passwordEmpty"]
-        : passwordMisfit(f.password.value, passwordLength, w)
-      : undefined;
-    if (misfit !== undefined) {
+    const misfit =
+      password && f.password !== undefined
+        ? f.password.value === ""
+          ? w["setup.passwordEmpty"]
+          : passwordMisfit(f.password.value, passwordLength, w)
+        : undefined;
+    if (misfit !== undefined && f.password !== undefined) {
       empty.push({ field: f.password, message: misfit });
     }
     report(f, empty);
@@ -363,18 +386,27 @@ export function mountSetup<C extends SetupClient>(
     f.token === undefined ? {} : { token: f.token.value.trim() };
 
   const setUp = async (f: SetupForm): Promise<void> => {
-    if (!filled(f, true)) {
+    // Without the password part the form sends nothing itself: Enter in
+    // its one field is no setup.
+    if (f.password === undefined || f.confirm === undefined || !filled(f, true)) {
       return;
     }
     notices.clear();
     const request = { ...tokenOf(f), username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
+    const recognise = access.looksLikeTemporaryPassword;
+    const gate = watched({
+      policy: ingest(stated),
+      signal: until,
+      ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
+    });
     const got = await cycle(
       f.confirm,
       async () => {
-        const answer: Result<PasswordAnswer> | null = await attempt("auth.setup", () =>
-          client.setupPassword(request),
+        const answer: Result<PasswordAnswer> | null = await attempt(
+          "auth.setup",
+          send(gate, "setup", client, request),
         );
         if (answer?.ok === true && !("pending" in answer.data)) {
           taken.abort();
@@ -390,7 +422,7 @@ export function mountSetup<C extends SetupClient>(
     const answer = got.answer;
     if (answer?.ok === true && !("pending" in answer.data)) {
       // No offer once another way handed on while the password was kept.
-      const offer = !handed && (await options.offerPasskey?.()) === true;
+      const offer = !handed && has("passkeys") && (await options.offerPasskey?.()) === true;
       if (ended()) {
         return;
       }
@@ -404,7 +436,14 @@ export function mountSetup<C extends SetupClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (answer === null) {
+    if (gate.why() === "temporary" && recognise !== undefined) {
+      notices.show("warning", w["signIn.looksTemporary"](httpsOriginOf(stated?.https_origin)));
+      f.password.focus();
+    } else if (gate.why() !== undefined && stated !== undefined) {
+      // This plain page's state keeps the password home, whatever its
+      // `secure` said.
+      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
+    } else if (answer === null) {
       notices.show("danger", w["generic.server"], resubmit(f));
     } else if (!answer.ok) {
       setupRefused(answer, f);
@@ -422,6 +461,8 @@ export function mountSetup<C extends SetupClient>(
           webauthn,
           username: request.username,
           passwordLength,
+          policy: () => ingest(stated),
+          has,
           finish: () => {
             taken.abort();
             if (!handed) {
@@ -467,8 +508,11 @@ export function mountSetup<C extends SetupClient>(
         report(f, [{ field: f.username, message: usernameWords(r, w) }]);
         return;
       case "auth_password_rejected":
-        report(f, [{ field: f.password, message: passwordWords(r, w, passwordLength) }]);
-        return;
+        if (f.password !== undefined) {
+          report(f, [{ field: f.password, message: passwordWords(r, w, passwordLength) }]);
+          return;
+        }
+        break;
       case "auth_breach_check_unavailable":
         notices.show("warning", w.auth_breach_check_unavailable);
         return;
@@ -617,7 +661,7 @@ export function mountSetup<C extends SetupClient>(
           () => attempt("auth.passkey_add", () => access.registerPasskey(client)),
           (outcome) => outcome?.kind === "registered",
         ).then((got) => {
-          if (got === undefined || signal?.aborted === true) {
+          if (got === undefined) {
             return;
           }
           const outcome: RegisterOutcome | null = got.answer;
@@ -628,7 +672,7 @@ export function mountSetup<C extends SetupClient>(
                 done();
               }
             } else {
-              void showRecoveryCode(outcome.recovery_code, w, signal).then(() => {
+              void showRecoveryCode(outcome.recovery_code, w).then(() => {
                 if (!left()) {
                   done();
                 }

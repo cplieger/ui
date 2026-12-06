@@ -73,7 +73,7 @@ export function usernameWords(r: Refusal, w: AccountWords): string {
 }
 
 /** How many code points `text` holds, as access counts runes. */
-export function runes(text: string): number {
+function runes(text: string): number {
   let n = 0;
   for (const _ of text) {
     n += 1;

@@ -46,17 +46,20 @@ import {
   leaver,
   latest,
   partsOf,
+  passwordSendable,
   read,
   retryButton,
   slot,
   type AccountPart,
   type ScreenOptions,
   type SignedOutOptions,
+  type Policy,
   type SignedOutReason,
   type Slot,
+  readState,
 } from "./screen.js";
 import { drawSessions, type SessionsSection } from "./sessions.js";
-import { stepUp, type StepUpAnswer } from "./step-up.js";
+import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 export interface SecurityOptions<C extends SecurityClient> extends ScreenOptions, SignedOutOptions {
@@ -92,7 +95,7 @@ export interface SecurityOptions<C extends SecurityClient> extends ScreenOptions
 
 export interface SecurityScreen {
   /** Reads the account, its sessions, its keys and the log again and
-   *  redraws them. */
+   *  redraws them, the display name too unless its field holds an edit. */
   refresh(): Promise<void>;
   /** Reads the security log's page again, as `mountSecurityLog`'s
    *  `refresh` does. */
@@ -123,6 +126,12 @@ export interface Ctx<C extends SecurityClient> {
   readonly webauthn: boolean;
   /** This page's session was made over plain HTTP. */
   readonly plain: boolean;
+  /** Whether the last `state()` answer lets a password cross this
+   *  transport: asked as a password form is offered and right before it
+   *  sends. */
+  readonly passwordAllowed: () => boolean;
+  /** The last `state()` answer, for `send`'s gate. */
+  readonly policy: () => Policy;
   readonly scopes: KeyScopes | undefined;
   readonly keysElsewhere: { readonly words: string; readonly href: string } | undefined;
   readonly keyNote: KeyNote | undefined;
@@ -160,6 +169,7 @@ const NOT_RUN: Refusal = { ok: false, status: 0, error: "not run" };
 interface Account {
   readonly me: AccountView;
   readonly passkeys: readonly PasskeyView[];
+  readonly state: StateResponse;
 }
 
 /** Fills `region` with Account and security for the signed-in person. */
@@ -173,8 +183,9 @@ export function mountSecurity<C extends SecurityClient>(
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
   let provider = w.provider;
-  /** The last `state()` answer, for the step-up's provider. */
-  let stated: StateResponse | undefined;
+  /** The last `state()` answer, which every password route reads as it
+   *  sends. Nothing sends before the first read draws. */
+  let policy: Policy = { kind: "invalid" };
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -220,6 +231,7 @@ export function mountSecurity<C extends SecurityClient>(
   let sessionsView: SessionsSection | undefined;
   let keysView: KeysSection | undefined;
   let logView: SecurityLogScreen | undefined;
+  let profileRead: ((me: AccountView) => void) | undefined;
 
   function section(title: string): {
     readonly root: HTMLElement;
@@ -254,18 +266,21 @@ export function mountSecurity<C extends SecurityClient>(
     reason: string,
     work: () => Promise<Result<T>>,
   ): Promise<StepUpAnswer<T>> =>
-    stepUp(() => attempt(name, work), {
-      client,
-      access,
-      reason,
-      ...(stated === undefined ? {} : { state: stated }),
-      run,
-      ...(options.words === undefined ? {} : { words: options.words }),
-      ...(options.parts === undefined ? {} : { parts: options.parts }),
-      ...(signal === undefined ? {} : { signal }),
-      ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
-      redirect,
-    });
+    stepUpOn(
+      () => attempt(name, work),
+      {
+        client,
+        access,
+        reason,
+        run,
+        ...(options.words === undefined ? {} : { words: options.words }),
+        ...(options.parts === undefined ? {} : { parts: options.parts }),
+        ...(signal === undefined ? {} : { signal }),
+        ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
+        redirect,
+      },
+      () => policy,
+    );
 
   const settle = (
     answer: StepUpAnswer<unknown>,
@@ -359,17 +374,28 @@ export function mountSecurity<C extends SecurityClient>(
       if (ctx === undefined) {
         return undefined;
       }
-      const [got, keys] = await Promise.all([read(() => client.me()), readPasskeys()]);
+      const [state, got, keys] = await Promise.all([
+        readState(client),
+        read(() => client.me()),
+        readPasskeys(),
+      ]);
+      if (!state.ok) {
+        return state;
+      }
       if (!got.ok) {
         return got;
       }
-      return keys.ok ? { ok: true, data: { me: got.data, passkeys: keys.data } } : keys;
+      return keys.ok
+        ? { ok: true, data: { me: got.data, passkeys: keys.data, state: state.data } }
+        : keys;
     },
     refused: (r, again) => {
       refusedRead(r, again);
     },
     took: (got) => {
+      policy = { kind: "valid", state: got.state };
       drawSession(got.me);
+      profileRead?.(got.me);
     },
     draw: (got) => {
       if (ctx !== undefined && anyMethod) {
@@ -412,7 +438,7 @@ export function mountSecurity<C extends SecurityClient>(
       });
     }, life);
     const [state, got, support] = await Promise.all([
-      read(() => client.state()),
+      readState(client),
       read(() => client.me()),
       access.passkeySupport(),
     ]);
@@ -449,7 +475,7 @@ export function mountSecurity<C extends SecurityClient>(
       return;
     }
     const me = got.data;
-    stated = state.data;
+    policy = { kind: "valid", state: state.data };
     provider = state.data.oidc_provider ?? w.provider;
     const passkeys = keys?.ok === true ? keys.data : [];
     if (has("passkeys") && support.webauthn) {
@@ -473,6 +499,8 @@ export function mountSecurity<C extends SecurityClient>(
       passwordLength: passwordLengthOf(state.data),
       webauthn: support.webauthn,
       plain: !me.session.secure,
+      passwordAllowed: () => policy.kind === "valid" && passwordSendable(policy.state, "ordinary"),
+      policy: () => policy,
       scopes: options.scopes,
       keysElsewhere: options.keysCreatedElsewhere,
       keyNote: options.keyNote,
@@ -482,10 +510,10 @@ export function mountSecurity<C extends SecurityClient>(
       refresh,
     };
     if (has("profile")) {
-      drawProfile(ctx, profile.body, me);
+      profileRead = drawProfile(ctx, profile.body, me);
       top.append(profile.root);
     }
-    account.show({ me, passkeys });
+    account.show({ me, passkeys, state: state.data });
     if (anyMethod) {
       top.append(methods.root);
     }

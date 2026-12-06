@@ -1594,12 +1594,20 @@ describe("the starts", () => {
     });
 
     /** Opens `panel` from its header button, which anchors it in view as
-     *  a tap on the button does, and waits out its fade-in from opacity 0,
-     *  during which its controls show no tip. WebKit can list no transition
-     *  yet right after showPopover, so the wait reads the opacity itself. */
+     *  a tap on the button does, and ends its fade-in from opacity 0,
+     *  during which its controls show no tip, so no test waits out frames
+     *  a busy host holds back. WebKit can list no transition yet right
+     *  after showPopover, so each poll finishes what is listed by then. */
     const open = async (panel: HTMLElement) => {
       panel.showPopover({ source: document.querySelector(".cp-header-status") as HTMLElement });
-      await expect.poll(() => getComputedStyle(panel).opacity).toBe("1");
+      await expect
+        .poll(() => {
+          for (const a of panel.getAnimations()) {
+            a.finish();
+          }
+          return getComputedStyle(panel).opacity;
+        })
+        .toBe("1");
     };
 
     it("shows an unavailable start's reason as its tip to a mouse and the keys", async () => {

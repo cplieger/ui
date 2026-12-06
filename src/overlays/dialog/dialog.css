@@ -1,7 +1,8 @@
 /* A dialog: a native <dialog> opened with showModal(), so focus moves in,
  * the page goes inert and Escape closes it. It fades and settles in the
  * middle, and on a phone it rises from the bottom edge. Its parts are a
- * header, a body that scrolls and a footer of buttons, inside a <form>. */
+ * header, a body that scrolls and a footer of buttons, inside a <form>, or
+ * a div[data-part="frame"] when it submits nothing. */
 .cp-dialog {
   --cp-chart-surface: var(--cp-surface-overlay);
 
@@ -68,7 +69,7 @@
 }
 
 /* The dialog's cap less its two borders, so the footer ends inside them. */
-.cp-dialog > form,
+.cp-dialog > :is(form, [data-part="frame"]),
 .cp-dialog > .cp-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -76,7 +77,7 @@
   max-block-size: calc(var(--cp-dialog-cap) - 2 * var(--cp-line-w));
 }
 
-.cp-dialog :is(form, .cp-detail) > :is(header, footer) {
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > :is(header, footer) {
   display: flex;
   align-items: center;
   gap: var(--cp-space-2);
@@ -85,17 +86,17 @@
 
 /* The body scrolls, so it keeps 4px above its first control for a focus
  * ring, which its overflow would clip; the header gives those 4px back. */
-.cp-dialog :is(form, .cp-detail) > header {
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > header {
   padding-block-end: calc(var(--cp-space-4) - var(--cp-space-1));
 }
 
-.cp-dialog :is(form, .cp-detail) > header > :is(h2, h3) {
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > header > :is(h2, h3) {
   flex: 1;
   min-inline-size: 0;
   font-size: var(--cp-text-lg);
 }
 
-.cp-dialog :is(form, .cp-detail) > footer {
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > footer {
   flex-wrap: wrap;
   justify-content: end;
   border-block-start: var(--cp-line-w) solid var(--cp-line);
@@ -188,7 +189,7 @@
   }
 }
 
-.cp-dialog[data-variant="sheet"] > :is(form, .cp-detail) {
+.cp-dialog[data-variant="sheet"] > :is(form, [data-part="frame"], .cp-detail) {
   block-size: 100%;
   max-block-size: none;
 }

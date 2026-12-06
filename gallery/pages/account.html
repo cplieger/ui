@@ -294,7 +294,7 @@
       <div class="card" data-new>
         <h2>Sign in again over plain HTTP</h2>
         <div class="cp-cluster"><button class="cp-button" type="button" data-step-up-demo="plain">Change password…</button></div>
-        <footer>A plain session cannot step up, so the server asks for a fresh sign-in: the sign-in form with the username fixed, then the action runs once more.</footer>
+        <footer>A plain session cannot step up, so the server asks for a fresh sign-in: the sign-in form with the username fixed, then the action runs once more. The app lets no temporary password cross plain HTTP, so one typed as four groups of four, such as ABCD-EFGH-JKLM-NPQR, is held with a warning.</footer>
       </div>
     </div>
   </section>
@@ -305,7 +305,8 @@
       <div class="card g-wide" data-new>
         <h2>The whole screen</h2>
         <div data-security-demo="every"></div>
-        <footer>Profile, then every method: a password, two passkeys, an authenticator app with its recovery code, and single sign-on; then Sessions, API keys and, for an admin, the security log of their own entries, as the cards below them show. Type "wrong" as the current password for its field error, or a new password under 15 characters. In a code field, 111111 is a wrong code and 222222 one already used. Remove password asks to confirm it is you first. Rename edits the name in its cell: Enter saves, Escape puts it back.</footer>
+        <div class="cp-cluster"><button class="cp-button" type="button" data-security-refresh>Read again</button></div>
+        <footer>Read again stands for the app's own refresh: it reads everything again and keeps a display name being typed. Profile, then every method: a password, two passkeys, an authenticator app with its recovery code, and single sign-on; then Sessions, API keys and, for an admin, the security log of their own entries, as the cards below them show. Type "wrong" as the current password for its field error, or a new password under 15 characters. In a code field, 111111 is a wrong code and 222222 one already used. Remove password asks to confirm it is you first. Rename edits the name in its cell: Enter saves, Escape puts it back. A name "invalid", or one holding a joiner or another format character, is refused.</footer>
       </div>
       <div class="card" data-new>
         <h2>Set up an authenticator app</h2>
@@ -464,7 +465,7 @@
       </div>
       <div class="card" data-new>
         <h2>The app's own second-factor settings</h2>
-        <form class="cp-form" data-second-factor-demo novalidate>
+        <form class="cp-form" method="dialog" data-second-factor-demo novalidate>
           <div class="cp-panel">
             <div class="cp-setting"><div><label class="cp-label" for="acc-totp" data-account-word="settings.totp"></label><span class="cp-help" data-account-word="settings.totpLine"></span></div><input class="cp-switch" id="acc-totp" name="totp" type="checkbox" role="switch"></div>
             <div class="cp-setting"><div><label class="cp-label" for="acc-rsf" data-account-word="settings.requireSecondFactor"></label><span class="cp-help" data-account-word="settings.requireSecondFactorLine"></span><span class="cp-field-error" id="acc-rsf-error" hidden></span></div><input class="cp-switch" id="acc-rsf" name="require_second_factor" type="checkbox" role="switch"></div>

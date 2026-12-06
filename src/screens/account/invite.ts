@@ -53,14 +53,16 @@ import {
   holdFor,
   needsHttps,
   partsOf,
-  read,
   retryButton,
   slot,
   ssoOffered,
   transportOf,
   type Hold,
   type ScreenOptions,
+  ingest,
+  readState,
 } from "./screen.js";
+import { send, sendable, watched } from "./send.js";
 import { wordsOf } from "./words.js";
 
 export interface InviteOptions<C extends InviteClient> extends ScreenOptions {
@@ -141,6 +143,8 @@ export function mountInvite<C extends InviteClient>(
   let holdable: HTMLElement[] = [];
   let providerButton: HTMLButtonElement | undefined;
   let passwordLength = passwordLengthOf(undefined);
+  /** The last `state()` answer, for a further step's password route. */
+  let stated: StateResponse | undefined;
   let webauthn = false;
 
   const leave = (go: () => void): void => {
@@ -191,10 +195,7 @@ export function mountInvite<C extends InviteClient>(
       if (isTaken()) {
         return undefined;
       }
-      const [state, support] = await Promise.all([
-        read(() => client.state()),
-        access.passkeySupport(),
-      ]);
+      const [state, support] = await Promise.all([readState(client), access.passkeySupport()]);
       if (isTaken()) {
         return undefined;
       }
@@ -207,6 +208,7 @@ export function mountInvite<C extends InviteClient>(
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state: s, webauthn: can }) => {
+      stated = s;
       const words = said;
       said = undefined;
       notices.clear();
@@ -221,7 +223,7 @@ export function mountInvite<C extends InviteClient>(
       webauthn = can;
       const password = s.password_login && has("password") && (s.sso ?? "alongside") !== "only";
       provider = s.oidc_provider ?? w.provider;
-      const sso = ssoOffered(s) && has("single-sign-on") && client.inviteAcceptOIDC !== undefined;
+      const sso = ssoOffered(s) && has("single-sign-on") && sendable(client, "invite-oidc");
       draw(password, sso);
       if (words !== undefined) {
         notices.show(words.tone, words.text);
@@ -339,11 +341,13 @@ export function mountInvite<C extends InviteClient>(
     const request = { token, username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
+    const gate = watched({ policy: ingest(stated), signal: until });
     const got = await cycle(
       f.confirm,
       async () => {
-        const answer: Result<PasswordAnswer> | null = await attempt("auth.invite_accept", () =>
-          client.inviteAcceptPassword(request),
+        const answer: Result<PasswordAnswer> | null = await attempt(
+          "auth.invite_accept",
+          send(gate, "invite-accept", client, request),
         );
         if (answer?.ok === true && !("pending" in answer.data)) {
           taken.abort();
@@ -365,7 +369,12 @@ export function mountInvite<C extends InviteClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (answer === null) {
+    if (gate.why() !== undefined && stated !== undefined) {
+      // The state read this page's requests as secure, but the page is
+      // plain HTTP, where access refuses an invite's acceptance.
+      holdable = [];
+      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
+    } else if (answer === null) {
       notices.show("danger", w["generic.server"]);
     } else if (!answer.ok) {
       refused(answer, f);
@@ -383,6 +392,8 @@ export function mountInvite<C extends InviteClient>(
           webauthn,
           username: request.username,
           passwordLength,
+          policy: () => ingest(stated),
+          has,
           finish: (result) => {
             taken.abort();
             if (handed) {
@@ -502,8 +513,9 @@ export function mountInvite<C extends InviteClient>(
           () =>
             attempt(
               "auth.invite_accept_oidc",
-              (): Promise<Result<{ readonly url: string }>> =>
-                client.inviteAcceptOIDC?.({ token }) ?? Promise.reject(new Error("no call")),
+              send({ policy: ingest(stated), signal: until }, "invite-oidc", client, {
+                token,
+              }),
             ),
           (answer) => answer?.ok === true,
           () => {

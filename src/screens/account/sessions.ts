@@ -12,8 +12,8 @@ import { rowActions, rowHead, type Action } from "./actions.js";
 import { codeOf } from "./answer.js";
 import type { Refusal, SecurityClient, SessionView } from "./client.js";
 import { deviceName } from "./device.js";
-import { earliest, instantDate, parseInstant } from "./instant.js";
-import { actionButton, cell, cellStack, clockAt, el, stateMark, table } from "./dom.js";
+import { earliest, readInstant } from "./instant.js";
+import { actionButton, cell, cellStack, clockAt, el, stateMark, table, time } from "./dom.js";
 import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { cycle, question, read, retryButton, slot } from "./screen.js";
@@ -112,9 +112,7 @@ export function drawSessions<C extends SecurityClient>(
         },
       });
       const [controls] = rowActions(ctx, name, actions);
-      const last = el("time");
-      last.dateTime = instantDate(s.last_activity).toISOString();
-      enhanceRelativeTime(last, ctx.life);
+      const last = lastActivity(s.last_activity, ctx.life);
       const address = cell();
       address.dataset["priority"] = "low";
       if (s.last_ip !== undefined) {
@@ -267,12 +265,24 @@ export function drawSessions<C extends SecurityClient>(
   return { refresh };
 }
 
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** How long ago `iso` is, kept current; its date and time as plain text
+ *  when HTML has no spelling for it. */
+function lastActivity(iso: string, life: Ctx<SecurityClient>["life"]): Node {
+  const t = time(iso, WHEN);
+  if (t instanceof HTMLTimeElement) {
+    enhanceRelativeTime(t, life);
+  }
+  return t;
+}
+
+/** When `s` was last active; before every instant when that is no wire
+ *  instant. */
+const seen = (s: SessionView): number => readInstant(s.last_activity) ?? Number.MIN_SAFE_INTEGER;
+
 /** This device first, then the others by their last activity, newest
  *  first. */
 function order(sessions: readonly SessionView[]): SessionView[] {
-  return sessions.toSorted(
-    (a, b) =>
-      Number(b.current) - Number(a.current) ||
-      parseInstant(b.last_activity) - parseInstant(a.last_activity),
-  );
+  return sessions.toSorted((a, b) => Number(b.current) - Number(a.current) || seen(b) - seen(a));
 }

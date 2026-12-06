@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import type { AccountView, Result } from "./client.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -198,7 +199,100 @@ describe("mountSecurity: a plain session", () => {
   });
 });
 
+describe("mountSecurity: a plain session whose password needs HTTPS", () => {
+  const strict = ok({
+    setup_required: false,
+    password_login: true,
+    passkeys: false,
+    secure: false,
+    https_origin: "https://tracker.example",
+    https_required: ["password"],
+  });
+  const plainMe = ok(meWith({}, { session: { ...SESSION, secure: false } }));
+
+  it("holds Change password as needing HTTPS and sends nothing from it", async () => {
+    const fake = new Fake().always("state", strict).answer("me", plainMe);
+    const { region } = mount(fake);
+    await ready(region);
+    const change = named(rowOf(region, "Password"), "Change password…");
+    expect(change.getAttribute("aria-disabled")).toBe("true");
+    change.click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(fake.named("setPassword")).toHaveLength(0);
+  });
+
+  it("sends no password once the state it holds says a password needs HTTPS", async () => {
+    // A structural adapter may hand a state it changes later: the check
+    // right before the send reads it then.
+    const live = {
+      setup_required: false,
+      password_login: true,
+      passkeys: false,
+      secure: false,
+      https_required: [] as string[],
+    };
+    const fake = new Fake().always("state", ok(live)).always("me", plainMe);
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "old words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    live.https_required.push("password");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("Needs HTTPS.");
+    });
+    expect(fake.named("setPassword")).toHaveLength(0);
+  });
+});
+
+describe("mountSecurity: a temporary-looking password on flagged plain HTTP", () => {
+  it("sends no current password that reads as temporary", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const flagged = ok({
+      setup_required: false,
+      password_login: true,
+      passkeys: false,
+      secure: false,
+      https_required: [],
+      temporary_password_https_only: true,
+    });
+    const plainMe = ok(meWith({}, { session: { ...SESSION, secure: false } }));
+    const fake = new Fake().always("state", flagged).always("me", plainMe);
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "abcd-efgh-ijkl-mnop");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toContain("This looks like a temporary password");
+    });
+    expect(fake.named("setPassword")).toHaveLength(0);
+  });
+});
+
 describe("mountSecurity: the profile", () => {
+  const namedMe = (display_name?: string): AccountView =>
+    display_name === undefined
+      ? meWith()
+      : meWith({}, { user: { id: 1, username: "mika", role: "admin", display_name } });
+
+  /** A server whose me() answers the name stored: `first`, then `saved`
+   *  once a save is taken. */
+  const storing = (first: string | undefined, saved: string | undefined): Fake => {
+    let stored = first;
+    return new Fake()
+      .always("me", () => ok(namedMe(stored)))
+      .answer("updateProfile", () => {
+        stored = saved;
+        return ok(namedMe(stored));
+      });
+  };
+
   it("never submits a form natively once its signal aborts", async () => {
     const { region } = mount();
     await ready(region);
@@ -208,14 +302,15 @@ describe("mountSecurity: the profile", () => {
     }
   });
 
-  it("saves the display name through the runner, trimmed", async () => {
-    const { fake, region, ran } = mount();
+  it("saves the display name as typed through the runner, then shows the one stored", async () => {
+    const fake = storing(undefined, "Mika Laine");
+    const { region, ran } = mount(fake);
     await ready(region);
     const input = field(region, "display_name");
     await userEvent.fill(input, "  Mika Laine ");
     await userEvent.click(button(region, "Save profile"));
     await vi.waitFor(() => {
-      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "Mika Laine" }]);
+      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "  Mika Laine " }]);
     });
     expect(ran).toContain("auth.profile_save");
     await vi.waitFor(() => {
@@ -223,6 +318,76 @@ describe("mountSecurity: the profile", () => {
     });
     // The load's signal, then the new display name for the passkey provider.
     expect(fake.named("sendSignals")).toHaveLength(2);
+  });
+
+  it("keeps a name typed while the save was pending, taking the saved one as the field's default", async () => {
+    const fake = storing(undefined, "Mika");
+    const release = fake.hold("updateProfile");
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, " Mika ");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(fake.named("updateProfile")).toHaveLength(1);
+    });
+    await userEvent.fill(input, "Mika Laine");
+    release();
+    await vi.waitFor(() => {
+      expect(input.defaultValue).toBe("Mika");
+    });
+    expect(input.value).toBe("Mika Laine");
+  });
+
+  it("redraws an untouched display name from a refresh after a rename made elsewhere", async () => {
+    let stored = "Mika Laine";
+    const fake = new Fake().always("me", () => ok(namedMe(stored)));
+    const { region, screen } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    expect(input.value).toBe("Mika Laine");
+    stored = "Mika L.";
+    await screen.refresh();
+    expect([input.value, input.defaultValue]).toEqual(["Mika L.", "Mika L."]);
+  });
+
+  it("keeps an edit of the display name across a refresh, taking the stored name as its default", async () => {
+    let stored = "Mika Laine";
+    const fake = new Fake().always("me", () => ok(namedMe(stored)));
+    const { region, screen } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, "Mika typed");
+    stored = "Mika L.";
+    await screen.refresh();
+    expect([input.value, input.defaultValue]).toEqual(["Mika typed", "Mika L."]);
+  });
+
+  it("lets no read begun before a save draw over the saved name", async () => {
+    let stored = "Mika Laine";
+    const fake = new Fake()
+      .always("me", () => ok(namedMe(stored)))
+      .answer("updateProfile", (r: { readonly display_name: string }) => {
+        stored = r.display_name;
+        return ok(namedMe(stored));
+      });
+    const { region, screen } = mount(fake);
+    await ready(region);
+    const early = Promise.withResolvers<Result<AccountView>>();
+    fake.answer("me", () => early.promise);
+    const reading = screen.refresh();
+    await vi.waitFor(() => {
+      expect(fake.named("me")).toHaveLength(2);
+    });
+    const input = field(region, "display_name");
+    await userEvent.fill(input, "Mika L.");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(input.defaultValue).toBe("Mika L.");
+    });
+    early.resolve(ok(namedMe("Mika Laine")));
+    await reading;
+    expect([input.value, input.defaultValue]).toEqual(["Mika L.", "Mika L."]);
   });
 
   it("tells the passkey provider the accepted passkeys when it loads", async () => {
@@ -307,29 +472,121 @@ describe("mountSecurity: the profile", () => {
   });
 
   it("clears the field when the server maps the display name to empty", async () => {
-    // U+200D survives trim(); RFC 8266 maps it away, so the server clears the name.
-    const fake = new Fake().answer("updateProfile", ok(meWith()));
+    const fake = storing("Mika", undefined);
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    expect(input.value).toBe("Mika");
+    await userEvent.fill(input, "   ");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(input.value).toBe("");
+      expect(input.defaultValue).toBe("");
+    });
+    expect(fake.named("updateProfile").map((c) => c.args)).toEqual([[{ display_name: "   " }]]);
+  });
+
+  it.each([
+    ["a lone zero-width joiner", "\u200d"],
+    ["a lone byte order mark", "\ufeff"],
+  ])("sends %s as typed and puts the refusal on the field", async (_, typed) => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      refuse(400, "auth_bad_request", "display_name_disallowed_character"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, typed);
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(errorOf(input)).toMatch(/emoji made of several symbols/);
+    });
+    expect(fake.named("updateProfile").map((c) => c.args)).toEqual([[{ display_name: typed }]]);
+  });
+
+  it("sends a name longer than 128 characters that maps within them, setting no maxlength", async () => {
+    const { fake, region } = mount();
+    await ready(region);
+    const input = field(region, "display_name");
+    expect(input.maxLength).toBe(-1);
+    const typed = `A${" ".repeat(127)}B`;
+    await userEvent.fill(input, typed);
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(fake.named("updateProfile").map((c) => c.args)).toEqual([[{ display_name: typed }]]);
+    });
+  });
+
+  it("puts the server's too-long refusal on the field", async () => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      refuse(400, "auth_bad_request", "display_name_too_long"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await userEvent.fill(field(region, "display_name"), "é".repeat(129));
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(region, "display_name"))).toBe("Use at most 128 characters.");
+    });
+    expect(fake.named("updateProfile")).toHaveLength(1);
+  });
+
+  /** Waits until Save profile is back at rest and its answer's callback ran. */
+  const atRest = async (region: HTMLElement): Promise<void> => {
+    await vi.waitFor(() => {
+      expect(button(region, "Save profile").hasAttribute("data-cp-state")).toBe(false);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+
+  it("puts a refusal on no edit typed after the refused one, leaving focus where it is", async () => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      refuse(400, "auth_bad_request", "display_name_disallowed_character"),
+    );
+    const release = fake.hold("updateProfile");
     const { region } = mount(fake);
     await ready(region);
     const input = field(region, "display_name");
     await userEvent.fill(input, "\u200d");
     await userEvent.click(button(region, "Save profile"));
     await vi.waitFor(() => {
-      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "\u200d" }]);
+      expect(fake.named("updateProfile")).toHaveLength(1);
     });
-    await vi.waitFor(() => {
-      expect(input.defaultValue).toBe("");
-    });
-    expect(input.value).toBe("");
+    await userEvent.fill(input, "Mika");
+    input.blur();
+    release();
+    await atRest(region);
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).not.toBe(input);
+    expect(input.value).toBe("Mika");
   });
 
-  it("refuses a name over 128 characters before sending it", async () => {
-    const { fake, region } = mount();
+  it("leaves the field, the signals and the reads alone when the screen ends as a save's done state waits", async () => {
+    const fake = storing(undefined, "Mika");
+    const release = fake.hold("updateProfile");
+    const { region } = mount(fake);
     await ready(region);
-    await userEvent.fill(field(region, "display_name"), "é".repeat(129));
-    await userEvent.click(button(region, "Save profile"));
-    expect(errorOf(field(region, "display_name"))).toBe("Use at most 128 characters.");
-    expect(fake.named("updateProfile")).toHaveLength(0);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, " Mika ");
+    const save = button(region, "Save profile");
+    await userEvent.click(save);
+    // Released once the busy state shows, so its minimum hold still waits.
+    await vi.waitFor(() => {
+      expect(save.getAttribute("data-cp-state")).toBe("busy");
+    });
+    const reads = fake.named("me").length;
+    const signals = fake.named("sendSignals").length;
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(save.getAttribute("data-cp-state")).toBe("busy");
+    endScreen();
+    await atRest(region);
+    expect([input.value, input.defaultValue]).toEqual([" Mika ", ""]);
+    expect(fake.named("me")).toHaveLength(reads);
+    expect(fake.named("sendSignals")).toHaveLength(signals);
   });
 });
 
@@ -629,7 +886,7 @@ describe("mountSecurity: passkeys", () => {
     await userEvent.fill(input, "  ");
     await userEvent.keyboard("{Enter}");
     await vi.waitFor(() => {
-      expect(fake.named("renamePasskey")[0]?.args).toEqual([7, { name: "" }]);
+      expect(fake.named("renamePasskey")[0]?.args).toEqual([7, { name: "  " }]);
     });
     await vi.waitFor(() => {
       expect(passkeyRows(region)[0]?.querySelector("th")?.textContent).toBe("Unnamed passkey");
@@ -638,6 +895,23 @@ describe("mountSecurity: passkeys", () => {
     expect(region.querySelector("tbody input.cp-input")?.getAttribute("aria-label")).toBe(
       "Rename Unnamed passkey",
     );
+  });
+
+  it("sends a lone byte order mark as typed, never as a cleared name", async () => {
+    const fake = new Fake().answer(
+      "renamePasskey",
+      refuse(400, "auth_bad_request", "label_disallowed_character"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(passkeyRows(region)[0] as HTMLElement, "Rename…");
+    const input = region.querySelector("tbody input.cp-input") as HTMLInputElement;
+    await userEvent.fill(input, "\ufeff");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => {
+      expect(errorOf(input)).toMatch(/emoji made of several symbols/);
+    });
+    expect(fake.named("renamePasskey").map((c) => c.args)).toEqual([[7, { name: "\ufeff" }]]);
   });
 
   it("keeps the edit while an input method composes, Enter and Escape alike", async () => {
@@ -740,6 +1014,15 @@ describe("mountSecurity: the authenticator app", () => {
     });
     expect(ran.filter((n) => n === "auth.totp_set_up")).toHaveLength(2);
     expect(shownCode.querySelector(".cp-code code")?.textContent).toBe("");
+  });
+
+  it("says when the app was set up as the server wrote it when that is no instant", async () => {
+    const fake = offered({
+      totp: { enrolled: true, since: "2026-11-03", usable: true, removable: true },
+    });
+    const { region } = mount(fake);
+    await ready(region);
+    expect(rowOf(region, "Authenticator app").cells[1]?.textContent).toBe("SetSet up 2026-11-03");
   });
 
   it("marks the old app's code when the replacement's current code is wrong", async () => {
@@ -896,6 +1179,26 @@ describe("mountSecurity: the authenticator app", () => {
     expect(fake.named("regenerateRecoveryCode")[0]?.args).toEqual([
       { ceremony: "cer-2", assertion: {} },
     ]);
+  });
+  it("shows a replaced recovery code once when the screen ends while the replace is in flight", async () => {
+    const fake = offered({
+      recovery_code: true,
+      totp: { enrolled: true, usable: false, removable: true },
+    });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const d = await dialogOf("Confirm with your second factor");
+    const release = fake.hold("regenerateRecoveryCode");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(fake.named("regenerateRecoveryCode")).toHaveLength(1);
+    });
+    endScreen();
+    release();
+    const code = await dialogOf("Your recovery code");
+    expect(code.querySelector(".cp-code code")?.textContent).toBe("WXYZ-2345-EFGH-6789");
   });
 });
 
