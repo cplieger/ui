@@ -213,6 +213,22 @@ describe("openTabs", () => {
     await expect.poll(async () => (await state()).aborted, { timeout: 1500 }).toBe(1);
   });
 
+  test("resolves its close once every stream has ended, upstream and in its record", async () => {
+    // Rounds, since an engine that drops the upstream abort does so only now and then.
+    for (let round = 0; round < 4; round++) {
+      const sharedWorker = round % 2 === 0;
+      document.cookie = `fl6store=${crypto.randomUUID()}; path=/`;
+      await control("reset");
+      tabs = await openTabs(2, PAGE, { sharedWorker });
+      await expect.poll(async () => (await connections()).length).toBe(sharedWorker ? 1 : 2);
+      const all = [...tabs];
+      await tabs.close();
+      tabs = null;
+      expect(all.flatMap(streams).filter((each) => each.inFlight)).toEqual([]);
+      expect((await connections()).filter((each) => each.closed === null)).toEqual([]);
+    }
+  }, 30_000);
+
   test("refuses a tab of tabs that were closed", async () => {
     const first = await openTabs(1, PAGE);
     tabs = await openTabs(1, PAGE);

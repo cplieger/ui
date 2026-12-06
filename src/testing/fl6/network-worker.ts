@@ -76,6 +76,8 @@
   const open = new Set<number>();
   const noShared = new Set<number>();
   const holds = new Map<number, Hold>();
+  /** The event streams open upstream, which a session's end waits out. */
+  const streams = new Set<number>();
   /** The requests sent upstream whose response head has not arrived. */
   const waiting = new Map<number, { tabs: readonly number[]; method: string; path: string }>();
   let next = 0;
@@ -186,11 +188,15 @@
         reset();
         const ending = port;
         const release = ended;
-        port = null;
         ended = null;
-        void workersGone(mine).then((gone) => {
+        // The port stays until the streams are gone, so each one's end reaches
+        // its record before "ended" does.
+        void gone(mine).then((gone) => {
           ending?.postMessage({ t: "ended", gone });
           ending?.close();
+          if (port === ending) {
+            port = null;
+          }
           release?.();
         });
         return;
@@ -199,11 +205,12 @@
   }
 
   // A tab's SharedWorker outlives the tab for a time each engine picks, and a
-  // next session's tabs would attach to it and its open stream.
-  async function workersGone(ids: readonly string[]): Promise<boolean> {
+  // next session's tabs would attach to it and its open stream; a stream left
+  // open holds one of the origin's few connections.
+  async function gone(ids: readonly string[]): Promise<boolean> {
     for (let wait = 0; wait < 100; wait++) {
       const alive = await Promise.all(ids.map((id) => scope.clients.get(id)));
-      if (alive.every((client) => client === undefined)) {
+      if (streams.size === 0 && alive.every((client) => client === undefined)) {
         return true;
       }
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -291,9 +298,16 @@
     const url = new URL(request.url);
     const sent = Object.fromEntries(request.headers);
     // Firefox 159 kept a service worker's upstream connection open after its
-    // reader was cancelled, and six of them exhaust the origin's pool.
+    // reader was cancelled, and six of them exhaust the origin's pool. The
+    // sources abort it by listener: through AbortSignal.any, WebKit 27.2 now
+    // and then left a stream open upstream after the session's abort.
     const abort = new AbortController();
-    const signal = AbortSignal.any([request.signal, abort.signal, sessionAbort.signal]);
+    const stop = (): void => {
+      abort.abort();
+    };
+    request.signal.addEventListener("abort", stop, { once: true });
+    sessionAbort.signal.addEventListener("abort", stop, { once: true });
+    const { signal } = abort;
     let response: Response;
     post({
       t: "req",
@@ -379,6 +393,9 @@
   ): Response {
     const text = new TextDecoder();
     let body = "";
+    if (stream) {
+      streams.add(id);
+    }
     const relay = new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         if (!stream) {
@@ -387,12 +404,14 @@
         controller.enqueue(chunk);
       },
       flush() {
+        streams.delete(id);
         post(stream ? { t: "closed", id } : { t: "body", id, body: body + text.decode() });
       },
     });
     // A tab that cancels its reader errors the pipe; the abort then ends the
     // upstream request too.
     response.body?.pipeTo(relay.writable).catch((error: unknown) => {
+      streams.delete(id);
       abort.abort();
       post({ t: "fail", id, error: String(error) });
     });

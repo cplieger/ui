@@ -363,7 +363,7 @@ export async function openTabs(
         s.port.postMessage({ t: "end" });
         const { gone } = await ended;
         if (!gone) {
-          throw new Error("openTabs: a closed tab's worker is still running after 5 s");
+          throw new Error("openTabs: a closed tab's worker or its stream is still open after 5 s");
         }
       } finally {
         s.port.close();
