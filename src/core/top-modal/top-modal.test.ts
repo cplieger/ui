@@ -4,10 +4,11 @@ import { announce, installAnnouncer } from "../../feedback/announce/announce.js"
 import { toast } from "../../feedback/toast/toast.js";
 import { dialogOpening } from "./top-modal.js";
 
-const life = new AbortController();
+let life = new AbortController();
 
 afterEach(() => {
   life.abort();
+  life = new AbortController();
   for (const d of document.querySelectorAll("dialog")) {
     d.close();
   }
@@ -43,13 +44,13 @@ describe("the top modal of a dialog opened from another's opening beforetoggle",
     expect(undo).not.toBeNull();
     undo?.focus();
     expect(document.activeElement).toBe(undo);
+    // The toast's words land before the test ends, so none wait into the next.
+    await expect.poll(() => polite(a)).toBe("3 entries removed");
   });
 });
 
 describe("the top modal with focus in no modal", () => {
   it("is the last open modal in DOM order", async () => {
-    // The last test's toast words are still in their pause.
-    await wait(300);
     installAnnouncer({ signal: life.signal });
     const a = document.createElement("dialog");
     const b = document.createElement("dialog");
