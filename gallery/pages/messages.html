@@ -12,13 +12,13 @@
         <div class="cp-list-detail" data-variant="wide" id="msg">
           <div class="cp-stack">
           <nav aria-label="Show">
-            <ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact" id="msg-filters">
+            <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact" id="msg-filters">
               <li><a class="cp-list-row" href="?show=all" aria-current="page" data-show="all"><span class="cp-icon" data-cp-icon="inbox" aria-hidden="true"></span><span class="cp-cell-stack"><span>All</span></span></a></li>
               <li><a class="cp-list-row" href="?show=threads" data-show="Thread"><span class="cp-icon" data-cp-icon="folder" aria-hidden="true"></span><span class="cp-cell-stack"><span>Threads</span></span></a></li>
               <li><a class="cp-list-row" href="?show=direct" data-show="Direct"><span class="cp-icon" data-cp-icon="users" aria-hidden="true"></span><span class="cp-cell-stack"><span>Direct</span></span></a></li>
             </ul>
           </nav>
-          <ul class="cp-list" aria-label="Conversations" id="msg-list">
+          <ul class="cp-list" role="list" aria-label="Conversations" id="msg-list">
             <li><a class="cp-list-row" href="#c-internal" aria-current="page" data-kind="Thread"><span class="cp-cell-stack"><span class="cp-truncate cp-mono" data-cut="start" dir="ltr" data-cp-tip="/workspace/grelot/internal">/workspace/grelot/internal</span><small class="cp-truncate">@codex: The queue moves to you once the scroll fix merges.</small></span><span data-part="end"><time data-ago="1200"></time><span class="cp-cluster"><span class="cp-meta"><span class="cp-icon" data-cp-icon="users" aria-hidden="true"></span>5<span class="cp-visually-hidden"> participants</span></span></span></span></a></li>
             <li><a class="cp-list-row" href="#c-announce" data-kind="Announcements"><span class="cp-cell-stack"><span class="cp-truncate">Announcements</span><small class="cp-truncate">@kiro: The ui dev release 1.3.0-dev.4 is out with the feed.</small></span><span data-part="end"><time data-ago="3400"></time><span class="cp-cluster"><span class="cp-meta"><span class="cp-icon" data-cp-icon="users" aria-hidden="true"></span>12<span class="cp-visually-hidden"> participants</span></span></span></span></a></li>
             <li><a class="cp-list-row" href="#c-kiro-codex" data-kind="Direct" data-unread><span class="cp-cell-stack"><span class="cp-truncate">@kiro and @codex</span><small class="cp-truncate">@codex: Can you take the reservation on internal/feed after me?</small></span><span data-part="end"><time data-ago="5400"></time><span class="cp-cluster"><span class="cp-meta"><span class="cp-icon" data-cp-icon="users" aria-hidden="true"></span>2<span class="cp-visually-hidden"> participants</span></span><span class="cp-badge" data-variant="quiet">2<span class="cp-visually-hidden"> unread</span></span></span></span></a></li>
@@ -41,7 +41,7 @@
                 <summary>Reservations, queue and followers</summary>
                 <section>
                   <h3>Reservations</h3>
-                  <ol>
+                  <ol role="list">
                     <li><a href="#agent-kiro">@kiro</a> holds <code class="cp-mono">internal/feed</code> until <time datetime="11:30">11:30</time></li>
                     <li><a href="#agent-codex">@codex</a>, 2nd in queue</li>
                     <li><a href="#agent-gpt">@gpt</a>, 3rd in queue</li>
@@ -49,7 +49,7 @@
                 </section>
                 <section>
                   <h3>Followers</h3>
-                  <ul>
+                  <ul role="list">
                     <li><a href="#agent-kiro">@kiro</a></li>
                     <li><a href="#agent-codex">@codex</a></li>
                     <li><a href="#agent-gpt">@gpt</a></li>
@@ -59,7 +59,7 @@
               </details>
               <div class="cp-context-main">
                 <div class="cp-feed-head"><button class="cp-button" data-size="sm" type="button" data-msg-older>Show older</button></div>
-                <ol class="cp-feed" aria-label="Messages" id="msg-feed">
+                <ol class="cp-feed" role="list" aria-label="Messages" id="msg-feed">
                   <li class="cp-feed-day"><time data-day></time></li>
                   <li class="cp-feed-entry">
                     <header><a href="#agent-kiro">@kiro</a><span class="cp-chip"><span class="cp-mono">internal/feed</span></span><time data-ago="180000"></time></header>
@@ -167,9 +167,9 @@ Once your scroll fix merges, the queue moves to me. Tell me if it slips past noo
               <dt>Registered</dt><dd><time data-ago="604800"></time></dd>
               <dt>Last seen</dt><dd><time data-ago="40"></time></dd>
               <dt>Lease ends</dt><dd><time data-ago="-1800"></time></dd>
-              <dt>Paths</dt><dd><ul class="cp-stack" data-gap="tight"><li><code class="cp-mono">/workspace/<wbr>grelot/<wbr>internal</code></li><li><code class="cp-mono">/workspace/<wbr>grelot/<wbr>web/<wbr>src/<wbr>messages</code></li></ul></dd>
-              <dt>Follows</dt><dd><ul class="cp-stack" data-gap="tight"><li><code class="cp-mono">/workspace/ui</code></li><li><code class="cp-mono">/workspace/<wbr>marotte/<wbr>web</code></li></ul></dd>
-              <dt>Delegates</dt><dd><ul class="cp-stack" data-gap="tight"><li>@codex/review</li><li>@codex/ci</li></ul></dd>
+              <dt>Paths</dt><dd><ul class="cp-stack" role="list" data-gap="tight"><li><code class="cp-mono">/workspace/<wbr>grelot/<wbr>internal</code></li><li><code class="cp-mono">/workspace/<wbr>grelot/<wbr>web/<wbr>src/<wbr>messages</code></li></ul></dd>
+              <dt>Follows</dt><dd><ul class="cp-stack" role="list" data-gap="tight"><li><code class="cp-mono">/workspace/ui</code></li><li><code class="cp-mono">/workspace/<wbr>marotte/<wbr>web</code></li></ul></dd>
+              <dt>Delegates</dt><dd><ul class="cp-stack" role="list" data-gap="tight"><li>@codex/review</li><li>@codex/ci</li></ul></dd>
             </dl>
           </div>
           <div class="cp-stack">
@@ -187,7 +187,7 @@ Once your scroll fix merges, the queue moves to me. Tell me if it slips past noo
           </section>
           <section aria-labelledby="agent-history-h">
             <h4 id="agent-history-h">History</h4>
-            <ol class="cp-feed" aria-label="History of @codex" id="agent-history">
+            <ol class="cp-feed" role="list" aria-label="History of @codex" id="agent-history">
               <li class="cp-feed-day"><time data-day></time></li>
               <li class="cp-feed-entry">
                 <header><a href="#agent-codex">@codex</a><a class="cp-filter-chip" data-tone="accent" href="#c-internal"><span class="cp-truncate cp-mono" data-cut="start" dir="ltr" data-cp-tip="/workspace/grelot/internal">/workspace/grelot/internal</span></a><time data-ago="1200"></time></header>
@@ -241,7 +241,7 @@ Once your scroll fix merges, the queue moves to me. Tell me if it slips past noo
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>Loading</h2>
-        <ul class="cp-list" aria-label="Conversations" aria-busy="true">
+        <ul class="cp-list" role="list" aria-label="Conversations" aria-busy="true">
           <li aria-hidden="true"><div class="cp-list-row" data-skeleton><span class="cp-cell-stack"><span class="cp-skeleton"></span><span class="cp-skeleton"></span></span><span data-part="end"><span class="cp-skeleton"></span><span class="cp-skeleton"></span></span></div></li>
           <li aria-hidden="true"><div class="cp-list-row" data-skeleton><span class="cp-cell-stack"><span class="cp-skeleton"></span><span class="cp-skeleton"></span></span><span data-part="end"><span class="cp-skeleton"></span><span class="cp-skeleton"></span></span></div></li>
           <li aria-hidden="true"><div class="cp-list-row" data-skeleton><span class="cp-cell-stack"><span class="cp-skeleton"></span><span class="cp-skeleton"></span></span><span data-part="end"><span class="cp-skeleton"></span><span class="cp-skeleton"></span></span></div></li>
@@ -264,7 +264,7 @@ Once your scroll fix merges, the queue moves to me. Tell me if it slips past noo
             </section>
           </details>
           <div class="cp-context-main">
-            <ol class="cp-feed" aria-label="Messages" aria-busy="true">
+            <ol class="cp-feed" role="list" aria-label="Messages" aria-busy="true">
               <li class="cp-feed-entry" data-skeleton aria-hidden="true"><span class="cp-skeleton"></span><span class="cp-skeleton"></span><span class="cp-skeleton"></span><span class="cp-skeleton"></span></li>
               <li class="cp-feed-entry" data-skeleton aria-hidden="true"><span class="cp-skeleton"></span><span class="cp-skeleton"></span><span class="cp-skeleton"></span><span class="cp-skeleton"></span></li>
               <li class="cp-feed-entry" data-skeleton aria-hidden="true"><span class="cp-skeleton"></span><span class="cp-skeleton"></span><span class="cp-skeleton"></span><span class="cp-skeleton"></span></li>

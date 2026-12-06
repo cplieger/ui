@@ -35,9 +35,21 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Before and now.** A finger's or a pen's tap on a `data-cp-tip-toggle` element or an `aria-disabled="true"` control toggled its tip as the finger lifted within 15px of where it pressed. Now it toggles at the `click` the browser makes for that press, on the toggle the press began on.
 - **Why.** The hand-made lift took presses the browser does not count as a tap: a lift over the next control, a long press that opened a menu, a pen's barrel button, a press joined by a pen, and one during which Escape or the Tab key moved on.
 - **Search for.** Tests that dispatch a touch or pen `pointerdown` and `pointerup` and expect a tip to show, in TypeScript and JavaScript. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
-- **Left alone.** A dispatched `pointerup` with no browser `click` now toggles nothing: drive the test with a real touchscreen tap (Playwright's `page.touchscreen.tap` in a context with `hasTouch`).
+- **Left alone.** A dispatched `pointerdown` and `pointerup` with no browser `click` now toggle nothing, and a dispatched `click` toggles a tip toggle's tip as Enter does and never an `aria-disabled` control's: drive the test with a real touchscreen tap (Playwright's `page.touchscreen.tap` in a context with `hasTouch`).
 - **Apps affected.** Every app that calls `installTooltips` and tests a tap.
 - **Check.** On a phone, tap an info glyph: its tip shows; tap it again: the tip hides. Press and hold it until the menu opens, then lift: no tip shows.
+- **Page templates.** None changed.
+
+## Tip toggles are buttons
+
+### An info glyph, a compact step track and a cut line are `<button type="button">`
+
+- **Before and now.** An info glyph was `<span class="cp-info" tabindex="0" role="img" aria-label="About seeders" data-cp-tip="…" data-cp-tip-toggle></span>`. It is now `<button type="button" class="cp-info" data-cp-tip="…" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button>`, with no `role`, `tabindex` or `aria-label`. A compact step track, `.cp-track-compact`, is likewise a `<button type="button">` holding its glyph and its step's words, with no `tabindex`. A list row's cut line was `<span class="cp-truncate" tabindex="0" data-cp-tip-toggle data-cp-tip="…">…</span>` and is now `<button type="button" class="cp-truncate" data-cp-tip-toggle data-cp-tip="…">…</button>`, drawn as the same text. A share legend's plain chip is a button while the bar's total is above zero, which `enhanceShareBar` writes itself. A click, Enter and Space now toggle a tip toggle's tip, as a tap does, and a tip a press showed stays until a second press, a press elsewhere or Escape.
+- **Why.** A focus stop needs a role and a name (WCAG 4.1.2). A `span` with `tabindex="0"` has no role, and `role="img"` says a picture, so a screen reader said nothing that it can be pressed. A button gives its role and its name, and takes Enter and Space with no script. Its role says nothing of whether the tip is open. The tip's words reach the button as its description.
+- **Search for.** `cp-info`, `cp-track-compact`, `cp-truncate` with `data-cp-tip-toggle`, and `data-cp-tip-toggle` itself in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript and JavaScript that build markup. In tests, scripts and the app's own CSS, selectors that name the element, such as `span.cp-info`, `span.cp-truncate`, `span.cp-track-compact`, or `[tabindex="0"]` on them. For the share legend, `cp-share-legend` and `enhanceShareBar` in tests, scripts and CSS that select a legend chip as `span.cp-chip` or by `tabindex`. ui's stylesheet draws `.cp-info`, `.cp-track-compact` and `.cp-truncate` on either element, so ui's own CSS needs no change.
+- **Left alone.** A `span` with `tabindex="0"` still shows its tip on focus, a mouse rest, a click and a tap, and looks the same. A screen reader still says it as a picture, or as nothing, so the page keeps the 4.1.2 failure. Enter and Space do nothing on it.
+- **Apps affected.** seadex-scout (its info glyphs) and subflux (its info glyphs, compact tracks and cut lines), when they adopt ui. No app runs this markup on a ui dev tag yet.
+- **Check.** Tab to an info glyph: the tip shows, and a screen reader says "About seeders, button" with the tip's words. Press Enter and the tip hides. Press Enter again and it shows.
 - **Page templates.** None changed.
 
 ## Dialogs drawn in place and stretched stacks

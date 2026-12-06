@@ -93,6 +93,11 @@ export function enhanceReorder(
   if (signal?.aborted === true) {
     return;
   }
+  // WebKit reads a list drawn with no markers as a group unless its role
+  // says list; a role the page gave stays.
+  if (!list.hasAttribute("role")) {
+    list.setAttribute("role", "list");
+  }
   const words = options.words ?? defaultWords;
   const nameOf =
     options.name ?? ((item: HTMLLIElement) => item.dataset["name"] ?? item.textContent.trim());

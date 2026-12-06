@@ -25,7 +25,7 @@ describe("info glyph with a real touchscreen", () => {
   it("toggles its tip at a tap, with no box drawn while it shows", async () => {
     installTooltips({ signal: life.signal });
     const el = build(
-      `<p>Seeders<span class="cp-info" tabindex="0" role="img" aria-label="About seeders" data-cp-tip="${WORDS}" data-cp-tip-toggle></span></p>`,
+      `<p>Seeders<button type="button" class="cp-info" data-cp-tip="${WORDS}" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button></p>`,
     );
     const glyph = q(el, ".cp-info");
     const tip = q(document, ".cp-tooltip");

@@ -190,6 +190,11 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // is drawn whole, and windowed again once it is back to rows.
   const windows = (): boolean => windowed && container.dataset["layout"] !== "grid";
   const table = container instanceof HTMLTableSectionElement;
+  // WebKit reads a list drawn with no markers as a group unless its role
+  // says list; a role the page gave stays.
+  if (!table && signal?.aborted !== true && !container.hasAttribute("role")) {
+    container.setAttribute("role", "list");
+  }
   const words = options.words?.count ?? defaultCount;
   const counter = options.count;
 

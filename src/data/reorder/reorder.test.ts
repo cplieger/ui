@@ -85,6 +85,16 @@ const slides = (el: Element): Animation[] =>
     .filter((a) => a instanceof CSSTransition && a.transitionProperty === "translate");
 
 describe("enhanceReorder", () => {
+  it("gives its list the list role WebKit drops with the markers, keeping a role the page gave", () => {
+    const ol = list();
+    enhanceReorder(ol, { signal: life.signal });
+    expect(ol.getAttribute("role")).toBe("list");
+    const own = list(["Japanese"]);
+    own.setAttribute("role", "listbox");
+    enhanceReorder(own, { signal: life.signal });
+    expect(own.getAttribute("role")).toBe("listbox");
+  });
+
   it("numbers the items and marks the end buttons", () => {
     const ol = list();
     enhanceReorder(ol, { signal: life.signal });

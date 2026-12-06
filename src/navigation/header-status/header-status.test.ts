@@ -479,6 +479,16 @@ describe("the panel's sections", () => {
     }
   });
 
+  it("gives each section's markerless list the list role WebKit would drop", () => {
+    const { panel, status } = mount();
+    status.update(full());
+    const lists = [...panel.querySelectorAll("section > .cp-list, section > .cp-cluster")];
+    expect(lists.length).toBeGreaterThan(1);
+    for (const list of lists) {
+      expect(list.getAttribute("role")).toBe("list");
+    }
+  });
+
   it("gives the foot's history link the hit size under a mouse", () => {
     const { panel, status } = mount();
     status.update(full());

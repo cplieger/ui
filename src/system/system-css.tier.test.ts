@@ -1,10 +1,17 @@
 import { expect, it, onTestFinished } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page, server, userEvent } from "vitest/browser";
 
 import { TARGET, TIER } from "../core/test-helpers/tier.js";
 import { enhanceShareBar } from "../data/share-bar/share-bar.js";
 import { build, q, useSystemSheet } from "./test-helpers/css.js";
 import { popupLists, popupRows } from "./test-helpers/popups.js";
+
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    /** vitest.config.ts owns it. */
+    move: (at: { x: number; y: number }) => Promise<void>;
+  }
+}
 
 useSystemSheet();
 
@@ -90,7 +97,7 @@ it(`makes every share legend chip ${coarse ? "44" : "24"}px tall under a ${TIER}
   });
   enhanceShareBar(el.querySelector(".cp-share") as HTMLElement, { signal: life.signal });
   const chip = el.querySelector(".cp-share-legend a.cp-chip") as HTMLElement;
-  const plain = el.querySelector(".cp-share-legend span.cp-chip") as HTMLElement;
+  const plain = el.querySelector(".cp-share-legend button.cp-chip") as HTMLElement;
   const want = coarse ? 44 : 24;
   expect(chip.getBoundingClientRect().height).toBe(want);
   expect(plain.getBoundingClientRect().height).toBe(want);
@@ -101,7 +108,10 @@ it(`${coarse ? "keeps" : "strengthens"} a button figure's border under a ${TIER}
     '<div class="cp-grid" style="inline-size: 20rem"><button class="cp-figure" type="button"><span data-part="label">Store used</span> <span data-part="value"><data value="85">85</data></span></button></div>',
   ).querySelector(".cp-figure") as HTMLElement;
   fig.style.transition = "none";
-  await userEvent.hover(fig);
+  // A real mouse, since vitest's userEvent finds an element by a role and
+  // name it computes itself, which reads a part's spoken space as words.
+  const at = fig.getBoundingClientRect();
+  await server.commands.move({ x: at.left + 10, y: at.top + 10 });
   expect(getComputedStyle(fig).borderColor).toBe(
     resolve("color", coarse ? "var(--cp-line)" : "var(--cp-border-strong)"),
   );

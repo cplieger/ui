@@ -5,7 +5,7 @@
 A list the person puts in order, such as audio languages by preference or subtitle providers by priority. Each item has Move up and Move down, so one press moves it with no drag. A handle drags it with a mouse or a finger, and Alt with the Up or Down arrow moves the item holding focus. The others slide aside, the ranks renumber and the new place is said.
 
 ```html
-<ol class="cp-list cp-reorder" aria-label="Audio languages, first is preferred">
+<ol class="cp-list cp-reorder" role="list" aria-label="Audio languages, first is preferred">
   <li data-name="Japanese">
     <div class="cp-list-row">
       <span data-part="handle" aria-hidden="true"><span class="cp-icon" data-cp-icon="grip-vertical"></span></span>
@@ -33,7 +33,7 @@ enhanceReorder(list, {
 
 ## API
 
-- `enhanceReorder(list, opts?)` wires an `<ol>` or `<ul>` whose `<li>` items are the things to order. An item holds any content, a card with its own switch, fields and buttons included, and these parts, each optional:
+- `enhanceReorder(list, opts?)` wires an `<ol>` or `<ul>` whose `<li>` items are the things to order. The list is written `role="list"`: its items draw no marker, and Safari reads a list with no markers as a group, so VoiceOver would say neither the list nor its count. An item holds any content, a card with its own switch, fields and buttons included, and these parts, each optional:
   - `[data-part="handle"]`, the grip a pointer drags, `aria-hidden` since the buttons and the keys do the same for everyone else.
   - `[data-part="rank"]`, which the module numbers from 1.
   - Buttons `[data-move="up"]` and `[data-move="down"]`, usually inside a `[data-part="move"]` at the end of the item's line.

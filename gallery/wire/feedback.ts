@@ -81,6 +81,7 @@ function readers(title: string, names: readonly string[], loading = false): HTML
     return section;
   }
   const list = document.createElement("ul");
+  list.setAttribute("role", "list");
   for (const name of names) {
     const item = document.createElement("li");
     if (loading) {

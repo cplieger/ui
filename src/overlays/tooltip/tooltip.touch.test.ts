@@ -7,6 +7,7 @@ declare module "vitest/browser" {
   interface BrowserCommands {
     /** vitest.config.ts owns it. */
     tap: (at: { x: number; y: number }) => Promise<void>;
+    move: (at: { x: number; y: number }) => Promise<void>;
   }
 }
 
@@ -27,11 +28,10 @@ function centre(el: Element): { x: number; y: number } {
   return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
 }
 
-/** A focusable tip toggle, as tooltip.md documents one. */
-function toggle(words: string, text: string): HTMLSpanElement {
-  const el = document.createElement("span");
-  el.tabIndex = 0;
-  el.style.display = "inline-block";
+/** A tip toggle, as tooltip.md documents one. */
+function toggle(words: string, text: string): HTMLButtonElement {
+  const el = document.createElement("button");
+  el.type = "button";
   el.style.padding = "8px";
   el.textContent = text;
   el.dataset["cpTip"] = words;
@@ -107,6 +107,26 @@ describe("installTooltips with a real touchscreen", () => {
     await frames();
     expect(says()).toBeNull();
     expect(heard).toEqual([b, b]);
+  });
+
+  it("keeps a tip a tap showed while the mouse rests on another tipped control, until Escape", async () => {
+    installTooltips({ signal: life.signal, delay: 100 });
+    const el = toggle("People sharing the release right now", "Seeders");
+    const other = document.createElement("button");
+    other.type = "button";
+    other.textContent = "Refresh";
+    other.dataset["cpTip"] = "Refresh the list";
+    lines(el, other);
+    await server.commands.tap(centre(el));
+    await expect.poll(says).toBe("People sharing the release right now");
+    await server.commands.move(centre(other));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(says()).toBe("People sharing the release right now");
+    await userEvent.keyboard("{Escape}");
+    expect(says()).toBeNull();
+    await server.commands.move({ x: 1, y: 1 });
+    await server.commands.move(centre(other));
+    await expect.poll(says).toBe("Refresh the list");
   });
 });
 

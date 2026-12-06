@@ -145,6 +145,21 @@ const settle = () => new Promise((ok) => setTimeout(ok, 0));
 const polite = () => document.querySelector('[aria-live="polite"]')?.textContent;
 
 describe("enhanceKeyedList", () => {
+  it("gives its list the list role WebKit drops with the markers, keeping a role the page gave, and a table's body none", () => {
+    const ul = virtualList();
+    enhance(ul, { keys: keysOf(3) });
+    expect(ul.getAttribute("role")).toBe("list");
+    const own = virtualList();
+    own.setAttribute("role", "listbox");
+    enhance(own, { keys: keysOf(3) });
+    expect(own.getAttribute("role")).toBe("listbox");
+    const table = document.createElement("table");
+    const body = table.createTBody();
+    document.body.append(table);
+    enhance(body, { keys: keysOf(3), window: false });
+    expect(body.hasAttribute("role")).toBe(false);
+  });
+
   it("draws only the rows in view of 20,000, and five past each edge, in order", () => {
     const ul = virtualList();
     enhance(ul, { keys: keysOf(20_000) });

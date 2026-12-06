@@ -110,6 +110,16 @@
   transform: scale(var(--cp-press-scale));
 }
 
+/* Firefox joins the words of two flex or grid boxes side by side in a name
+ * built from content ("upgrades33", "newKept"), so each part and badge of
+ * a control ends in a space only the name hears. Out of flow, it adds no
+ * gap and no room. */
+:is(button, a).cp-figure > :not(:last-child)::after,
+:is(button, a).cp-figure > .cp-cluster > :not(:last-child)::after {
+  content: "" / " ";
+  position: absolute;
+}
+
 /* A figure that opens something ends in a chevron, so it reads as a control
  * at rest: along the line for a page or a dialog, down for a list it
  * expands, turning while that list is open. */
@@ -160,7 +170,9 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 @media (forced-colors: active) {
-  .cp-figure > [data-part="value"]::before,
+  /* As specific as the tone rules, so it outranks their currentcolor, which
+   * Chromium's forced palette paints as Canvas. */
+  .cp-figure[data-tone] > [data-part="value"]::before,
   :is(button, a).cp-figure::after {
     background: CanvasText;
   }

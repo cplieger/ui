@@ -133,7 +133,7 @@ Pick the form by the question the data answers, after [Datawrapper's guide to ch
 A list is a column of rows that each open or name one thing, such as conversations, people or files. Values compared down a column belong in a table.
 
 ```html
-<ul class="cp-list" aria-label="Conversations">
+<ul class="cp-list" role="list" aria-label="Conversations">
   <li>
     <a class="cp-list-row" href="#c-feed" data-unread>
       <span class="cp-cell-stack">

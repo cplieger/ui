@@ -1,9 +1,9 @@
 /**
  * tooltip.ts — a control's short name or hint from its `data-cp-tip`, in one
  * anchor-placed `popover="manual"`. A mouse waits half a second, focus shows
- * it at once, and a finger toggles it on `data-cp-tip-toggle` or
- * `aria-disabled="true"`. An icon-only control keeps its `aria-label`, and a
- * tip that says more than that label describes the control.
+ * it at once, and any click toggles a `data-cp-tip-toggle` button's, as a
+ * tap does an `aria-disabled="true"` control's. A tip that says more than
+ * the control's name describes it.
  * @module
  */
 
@@ -21,6 +21,7 @@ export interface TooltipOptions {
 
 const TIP = "[data-cp-tip]";
 const STRETCH = "[data-cp-stretch]";
+const TOGGLE = "[data-cp-tip-toggle]";
 const NAME = "--cp-tip-anchor";
 
 /** What a screen reader focuses for `el`: a tipped label's control. */
@@ -28,9 +29,9 @@ function described(el: HTMLElement): HTMLElement {
   return el instanceof HTMLLabelElement ? (el.control ?? el) : el;
 }
 
-/** Whether a tap on `el` toggles its tip, read as the tap lands. */
+/** Whether a tap on `el` toggles its tip, read at the tap's click. */
 function toggles(el: HTMLElement | null): el is HTMLElement {
-  return el?.matches('[data-cp-tip-toggle], [aria-disabled="true"]') === true;
+  return el?.matches(`${TOGGLE}, [aria-disabled="true"]`) === true;
 }
 
 function target(e: Event): HTMLElement | null {
@@ -62,6 +63,48 @@ function gist(text: string): string {
     .replaceAll(/[\p{P}\s]+/gu, " ")
     .trim()
     .toLowerCase();
+}
+
+/** The words `d` is named by: those of the elements its `aria-labelledby`
+ *  names in its own tree, else its `aria-label`, else `el`'s, else `el`'s
+ *  own words, as a label's visually hidden ones. */
+function nameOf(d: HTMLElement, el: HTMLElement): string {
+  const root = d.getRootNode() as Document | ShadowRoot;
+  const by = (d.getAttribute("aria-labelledby") ?? "")
+    .split(/\s+/)
+    .map((id) => (id === "" ? null : root.getElementById(id)))
+    .filter((n) => n !== null);
+  if (by.length > 0) {
+    return by.map((n) => n.textContent).join(" ");
+  }
+  return d.getAttribute("aria-label") ?? el.getAttribute("aria-label") ?? el.textContent;
+}
+
+/** The words of the elements `d`'s `aria-describedby` names in its own
+ *  tree besides `id`: the description the page gave it. */
+function ownDescription(d: HTMLElement, id: string): string {
+  const root = d.getRootNode() as Document | ShadowRoot;
+  return (d.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .filter((t) => t !== "" && t !== id)
+    .map((t) => root.getElementById(t)?.textContent ?? "")
+    .join(" ");
+}
+
+/** `d`'s `aria-describedby` with the token `id` added or removed, the
+ *  page's own tokens kept. */
+function describeBy(d: HTMLElement, id: string, on: boolean): void {
+  const tokens = (d.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((t) => t !== "");
+  const kept = tokens.filter((t) => t !== id);
+  const next = on ? [...kept, id] : kept;
+  if (next.join(" ") === tokens.join(" ")) {
+    return;
+  }
+  if (next.length === 0) {
+    d.removeAttribute("aria-describedby");
+  } else {
+    d.setAttribute("aria-describedby", next.join(" "));
+  }
 }
 
 /** A computed CSS time, which every engine gives in seconds, in ms. */
@@ -106,8 +149,8 @@ function trees(el: HTMLElement): Set<Node> {
 
 /** How a tip opened, which decides what closes it besides Escape: the
  *  mouse leaving the control and the tip, the focus leaving the control,
- *  or a second tap on the control or a tap elsewhere. */
-type Opened = "mouse" | "keys" | "tap";
+ *  or a second press on the control or a press elsewhere. */
+type Opened = "mouse" | "keys" | "press";
 
 function listen(signal: AbortSignal, delay: number): void {
   const tip = document.createElement("div");
@@ -129,11 +172,17 @@ function listen(signal: AbortSignal, delay: number): void {
   let resting: HTMLElement | null = null;
   let restTimer: ReturnType<typeof setTimeout> | undefined;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  // Where the mouse last was in the window, null once it left the window.
+  let mouseAt: { readonly x: number; readonly y: number } | null = null;
+  // An ID reference does not cross a shadow root, so a control in one is
+  // described by a hidden copy of the tip's words in its own tree.
+  const copy = document.createElement("span");
+  copy.id = tip.id;
+  copy.hidden = true;
 
   /** Writes `el`'s words into the tip, and describes the control by them
-   *  only while they say more than its name: the control's `aria-label`,
-   *  else `el`'s, else `el`'s own words, as a label's visually hidden ones.
-   *  False when it has none. */
+   *  only while they say more than its name (nameOf). False when it has
+   *  none. */
   const write = (el: HTMLElement): boolean => {
     const words = el.dataset["cpTip"] ?? "";
     if (words === "" || !el.isConnected) {
@@ -141,14 +190,22 @@ function listen(signal: AbortSignal, delay: number): void {
     }
     tip.textContent = words;
     const d = described(el);
-    const name = d.getAttribute("aria-label") ?? el.getAttribute("aria-label") ?? el.textContent;
-    if (gist(name) === gist(words)) {
-      if (d.getAttribute("aria-describedby") === tip.id) {
-        d.removeAttribute("aria-describedby");
+    // Words the control's name or the page's own description already say
+    // would be read twice.
+    const more =
+      gist(nameOf(d, el)) !== gist(words) && gist(ownDescription(d, tip.id)) !== gist(words);
+    const root = d.getRootNode();
+    if (root instanceof ShadowRoot && more) {
+      if (copy.textContent !== words) {
+        copy.textContent = words;
       }
-    } else if (!d.hasAttribute("aria-describedby")) {
-      d.setAttribute("aria-describedby", tip.id);
+      if (copy.parentNode !== root) {
+        root.append(copy);
+      }
+    } else {
+      copy.remove();
     }
+    describeBy(d, tip.id, more);
     return true;
   };
   // A control that changes face while its tip shows, Send to Cancel, takes
@@ -185,11 +242,9 @@ function listen(signal: AbortSignal, delay: number): void {
     ends = null;
     if (shownFor !== null) {
       removeAnchorName(shownFor, NAME);
-      const d = described(shownFor);
-      if (d.getAttribute("aria-describedby") === tip.id) {
-        d.removeAttribute("aria-describedby");
-      }
+      describeBy(described(shownFor), tip.id, false);
     }
+    copy.remove();
     shownFor = null;
     if (tip.matches(":popover-open")) {
       tip.hidePopover();
@@ -236,14 +291,14 @@ function listen(signal: AbortSignal, delay: number): void {
     }
     watch.observe(el, {
       attributes: true,
-      attributeFilter: ["data-cp-tip", "aria-label"],
+      attributeFilter: ["data-cp-tip", "aria-label", "aria-labelledby"],
       childList: true,
       characterData: true,
       subtree: true,
     });
     const d = described(el);
     if (d !== el) {
-      watch.observe(d, { attributes: true, attributeFilter: ["aria-label"] });
+      watch.observe(d, { attributes: true, attributeFilter: ["aria-label", "aria-labelledby"] });
     }
     if (tip.matches(":popover-open")) {
       // Shown again, so it stays above a modal that opened after it.
@@ -258,9 +313,10 @@ function listen(signal: AbortSignal, delay: number): void {
     tip.showPopover();
   };
   // A rest of the pointer is a length of time, so a timer measures it. A
-  // keyboard tip stays until blur or Escape, so no rest replaces it.
+  // tip the keys or a press showed stays until blur, a press or Escape, so
+  // no rest replaces it.
   const rest = (el: HTMLElement): void => {
-    if (el === resting || (shownFor !== null && opened === "keys")) {
+    if (el === resting || (shownFor !== null && opened !== "mouse")) {
       return;
     }
     clearTimeout(restTimer);
@@ -276,13 +332,37 @@ function listen(signal: AbortSignal, delay: number): void {
     clearTimeout(leaveTimer);
     unrest();
   };
+  /** Whether the mouse is in the gap between the shown control and the
+   *  tip, above or flipped below it, on its way from one to the other. */
+  const between = (el: HTMLElement): boolean => {
+    if (mouseAt === null) {
+      return false;
+    }
+    const c = el.getBoundingClientRect();
+    const t = tip.getBoundingClientRect();
+    const { x, y } = mouseAt;
+    const top = t.bottom <= c.top ? t.bottom : c.bottom;
+    const bottom = t.bottom <= c.top ? c.top : t.top;
+    return (
+      x >= Math.min(c.left, t.left) && x <= Math.max(c.right, t.right) && y > top && y < bottom
+    );
+  };
   /** The mouse left the shown control or the tip. Only a tip the mouse
-   *  showed hides for it, once the mouse has been over neither for the
-   *  grace token's wait (WCAG 1.4.13). */
+   *  showed hides for it, once the mouse has been over neither, nor in
+   *  the gap between them, for the grace token's wait (WCAG 1.4.13). */
   const left = (): void => {
     if (shownFor !== null && opened === "mouse") {
       clearTimeout(leaveTimer);
-      leaveTimer = setTimeout(close, ms(getComputedStyle(grace).transitionDuration));
+      leaveTimer = setTimeout(
+        () => {
+          if (shownFor !== null && between(shownFor)) {
+            left();
+          } else {
+            close();
+          }
+        },
+        ms(getComputedStyle(grace).transitionDuration),
+      );
     }
   };
   const gone = (): void => {
@@ -317,6 +397,9 @@ function listen(signal: AbortSignal, delay: number): void {
     "pointermove",
     (e) => {
       gone();
+      if (e.pointerType === "mouse") {
+        mouseAt = { x: e.clientX, y: e.clientY };
+      }
       const stretch = stretchOf(e);
       if (e.pointerType === "mouse" && stretch !== null) {
         aim(pointed(stretch, e));
@@ -331,6 +414,7 @@ function listen(signal: AbortSignal, delay: number): void {
       if (e.pointerType !== "mouse") {
         return;
       }
+      mouseAt = { x: e.clientX, y: e.clientY };
       const t = at(e);
       if (t instanceof Node && tip.contains(t)) {
         over();
@@ -360,6 +444,7 @@ function listen(signal: AbortSignal, delay: number): void {
       return;
     }
     const t = at(e);
+    mouseAt = t === document.documentElement ? null : { x: e.clientX, y: e.clientY };
     if (t === resting) {
       unrest();
     }
@@ -425,16 +510,15 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     on,
   );
-  // A finger's or pen's tap toggles at the click the engine makes for it,
-  // so the engine's own tap rules (slop, long press, capture) decide what
-  // a tap is. Chromium sends that click from a later task than the lift,
-  // after a frame under load, so the press waits for it until the next
-  // press or its pointercancel. WebKit's touch click says "mouse", id 1.
-  // Another contact during it, a button other than the tip (a pen's barrel
-  // or eraser), a long press's contextmenu, a key or a keyboard focus move
-  // spoils it. `from` is where it began: the tip, the toggle, or null for
-  // anywhere else; a click on another toggle, as one a row landing under
-  // the finger brought, is not this press's.
+  // A press toggles at the click the engine makes for it, so the engine's
+  // own rules (slop, long press, capture, a lift off the control) decide
+  // what a press is (WCAG 2.5.2). Chromium sends a tap's click from a later
+  // task than the lift, after a frame under load, so the press waits for it
+  // until the next press or its pointercancel. WebKit's touch click says
+  // "mouse", id 1. Another contact, a button other than the tip (a pen's
+  // barrel or eraser), a long press's contextmenu, a key or a keyboard
+  // focus move spoils it. `from` is the tip, the tipped control it began
+  // on, or null: a click on another control is not this press's.
   let press: {
     readonly id: number;
     readonly type: string;
@@ -452,10 +536,12 @@ function listen(signal: AbortSignal, delay: number): void {
     (e) => {
       gone();
       const t = at(e);
+      const el = target(e);
+      const onTip = t instanceof Node && tip.contains(t);
       if (e.pointerType === "mouse") {
-        press = null;
+        press = { id: e.pointerId, type: "mouse", from: onTip ? "tip" : el, ok: e.button === 0 };
         contacts.clear();
-        if ((opened !== "keys" || shownFor === null) && !(t instanceof Node && tip.contains(t))) {
+        if (!onTip && el?.matches(TOGGLE) !== true && (opened !== "keys" || shownFor === null)) {
           hide();
         }
         return;
@@ -466,11 +552,10 @@ function listen(signal: AbortSignal, delay: number): void {
       if (contacts.size > 0) {
         spoil();
       } else {
-        const el = target(e);
         press = {
           id: e.pointerId,
           type: e.pointerType,
-          from: t instanceof Node && tip.contains(t) ? "tip" : toggles(el) ? el : null,
+          from: onTip ? "tip" : toggles(el) ? el : null,
           ok: e.button === 0,
         };
       }
@@ -487,8 +572,15 @@ function listen(signal: AbortSignal, delay: number): void {
       if (p?.id !== e.pointerId) {
         return;
       }
-      // A press that begins off the tip and every toggle hides the tip at
-      // its lift: WebKit clicks no plain element for a tap.
+      // A mouse lifted off where it pressed clicks nothing there.
+      if (p.type === "mouse") {
+        if (target(e) !== p.from) {
+          press = null;
+        }
+        return;
+      }
+      // A finger's or pen's press that begins off the tip and every toggle
+      // hides the tip at its lift: WebKit clicks no plain element for a tap.
       if (p.ok && p.from === null) {
         hide();
       }
@@ -510,22 +602,48 @@ function listen(signal: AbortSignal, delay: number): void {
     "click",
     (e) => {
       gone();
-      const p = press;
-      if (p === null || !e.isTrusted) {
-        return;
-      }
-      if (e.pointerType !== "mouse" && (e.pointerType !== p.type || e.pointerId !== p.id)) {
-        return;
-      }
-      press = null;
       const el = target(e);
-      if (!p.ok || p.from !== el || contacts.size > 0 || !toggles(el)) {
+      const p = press;
+      if (
+        p !== null &&
+        e.isTrusted &&
+        (e.pointerType === "mouse" || (e.pointerType === p.type && e.pointerId === p.id))
+      ) {
+        press = null;
+        if (!p.ok || p.from !== el || contacts.size > 0 || el === null) {
+          return;
+        }
+        if (p.type !== "mouse") {
+          if (toggles(el)) {
+            if (el === shownFor) {
+              hide();
+            } else {
+              show(el, "press");
+            }
+          }
+        } else if (el.matches(TOGGLE)) {
+          // A mouse click keeps a tip its rest showed and leaves one focus showed.
+          if (el !== shownFor || opened === "mouse") {
+            show(el, "press");
+          } else if (opened === "press") {
+            hide();
+          }
+        }
+        return;
+      }
+      // Another finger's or pen's click is no press's of its own.
+      if (e.isTrusted && (e.pointerType === "touch" || e.pointerType === "pen")) {
+        return;
+      }
+      // Enter and Space click a toggle with no press, as does a screen
+      // reader that clicks without pointer events.
+      if (el?.matches(TOGGLE) !== true) {
         return;
       }
       if (el === shownFor) {
         hide();
       } else {
-        show(el, "tap");
+        show(el, "keys");
       }
     },
     on,

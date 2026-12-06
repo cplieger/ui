@@ -8,7 +8,7 @@ The app's router owns the URL and decides when the detail shows. A link on each 
 
 ```html
 <div class="cp-list-detail" id="sources">
-  <ul class="cp-stack">
+  <ul class="cp-stack" role="list">
     <li><a href="#sources/sonarr">Sonarr</a></li>
   </ul>
   <section class="cp-detail" hidden aria-labelledby="source-title">
@@ -31,7 +31,7 @@ The heading takes focus when the detail opens, so it needs `tabindex="-1"`. Show
 
 ```html
 <div class="cp-list-detail" data-variant="wide" id="messages">
-  <ul class="cp-list">…</ul>
+  <ul class="cp-list" role="list">…</ul>
   <section class="cp-detail" hidden aria-labelledby="thread-title">
     <header>…</header>
     <div class="cp-context">…</div>

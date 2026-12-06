@@ -23,6 +23,7 @@
   display: grid;
   gap: var(--cp-space-1);
   color: var(--cp-ink-muted);
+  overflow-wrap: anywhere;
 }
 
 /* The current step fills from the line's start. */
@@ -127,6 +128,11 @@
 
   .cp-kept::before {
     background: CanvasText;
+  }
+
+  /* Forced colours drop the accent ink that marks it a control. */
+  .cp-track-compact {
+    border: var(--cp-line-w) solid ButtonBorder;
   }
 
   .cp-track-compact:is([data-kept], :where(.cp-list-row, .cp-table tr)[data-kept] *) {

@@ -5,7 +5,7 @@
 The next page of a list, one press at a time. A button in the list's foot, such as "Show older", adds the page after the last row, and a button in a feed's head adds older entries before the first. A press turns the button busy, puts the page in, moves focus to the first item it added and says how many came. The button then takes the page's words, or goes with its part once no page is left. A page that fails is said, and the button reads Retry. The app fetches each page and renders its items itself. One module serves jobs, conversations, an activity log and a conversation's older messages.
 
 ```html
-<ul class="cp-list" aria-label="Conversations">
+<ul class="cp-list" role="list" aria-label="Conversations">
   <li><a class="cp-list-row" href="/c/ui">…</a></li>
   <li class="cp-list-foot"><button class="cp-button" data-size="sm" type="button">Show older</button></li>
 </ul>
@@ -13,7 +13,7 @@ The next page of a list, one press at a time. A button in the list's foot, such 
 <!-- Older messages above a feed, inside the same scroller -->
 <div class="cp-detail-body">
   <div class="cp-feed-head"><button class="cp-button" data-size="sm" type="button">Show older</button></div>
-  <ol class="cp-feed" aria-label="Messages">…</ol>
+  <ol class="cp-feed" role="list" aria-label="Messages">…</ol>
   <div class="cp-feed-foot">…</div>
 </div>
 ```

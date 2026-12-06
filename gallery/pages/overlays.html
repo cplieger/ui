@@ -16,7 +16,7 @@
         <div class="stage">
           <button class="cp-button" data-variant="quiet" type="button" aria-label="Refresh" data-cp-tip="Refresh"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span></button>
           <button class="cp-button" data-variant="quiet" type="button" aria-label="Settings" data-cp-tip="Settings"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span></button>
-          <span>Seeders<span class="cp-info" tabindex="0" role="img" aria-label="About seeders" data-cp-tip="People sharing the release right now" data-cp-tip-toggle></span></span>
+          <span>Seeders<button type="button" class="cp-info" data-cp-tip="People sharing the release right now" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button></span>
         </div>
         <footer>Half a second after a mouse arrives, at once for the keyboard. An info glyph inside the word it explains toggles its tip on a tap, since a finger has no hover.</footer>
       </div>
@@ -83,9 +83,9 @@
       </div>
       <div class="card" data-new>
         <h2>Context menu</h2>
-        <ul class="cp-list" data-context>
-          <li data-name="Frieren"><div class="cp-list-row"><span class="cp-avatar" data-harmony="2">FR</span><span class="cp-cell-stack"><span>Frieren: Beyond Journey's End</span><small>Right-click, or hold on touch</small></span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="ctx-menu" aria-label="More for Frieren" data-cp-tip="More for Frieren"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></li>
-          <li data-name="Mushishi"><div class="cp-list-row"><span class="cp-avatar" data-harmony="3">MU</span><span class="cp-cell-stack"><span>Mushishi</span><small>Right-click, or hold on touch</small></span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="ctx-menu" aria-label="More for Mushishi" data-cp-tip="More for Mushishi"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></li>
+        <ul class="cp-list" role="list" data-context>
+          <li data-name="Frieren"><div class="cp-list-row"><span class="cp-avatar" aria-hidden="true" data-harmony="2">FR</span><span class="cp-cell-stack"><span>Frieren: Beyond Journey's End</span><small>Right-click, or hold on touch</small></span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="ctx-menu" aria-label="More for Frieren" data-cp-tip="More for Frieren"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></li>
+          <li data-name="Mushishi"><div class="cp-list-row"><span class="cp-avatar" aria-hidden="true" data-harmony="3">MU</span><span class="cp-cell-stack"><span>Mushishi</span><small>Right-click, or hold on touch</small></span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="ctx-menu" aria-label="More for Mushishi" data-cp-tip="More for Mushishi"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></li>
         </ul>
         <div class="cp-popover cp-menu" id="ctx-menu" popover="manual" role="menu" aria-label="Row actions">
           <button role="menuitem" type="button" data-say="Copied the title"><span class="cp-icon" data-cp-icon="copy" aria-hidden="true"></span>Copy title</button>
@@ -216,7 +216,7 @@
         <div class="stage"><div class="cp-stack">
           <button class="cp-button" type="button" commandfor="keys" command="show-modal"><span class="cp-icon" data-cp-icon="keyboard" aria-hidden="true"></span>Shortcuts, or press <kbd>?</kbd></button>
           <div class="cp-setting"><div><label class="cp-label" for="keys-on">Single-key shortcuts</label></div><input class="cp-switch" id="keys-on" type="checkbox" role="switch" checked data-demo-keys-on></div>
-          <ul class="cp-list" data-density="compact" aria-label="Library" data-demo-keys-rows><li><div class="cp-list-row"><input class="cp-checkbox" type="checkbox" aria-label="Select Frieren"><span class="cp-cell-stack"><a href="#keys-sec">Frieren</a></span><span data-part="end">2023</span></div></li><li><div class="cp-list-row"><input class="cp-checkbox" type="checkbox" aria-label="Select Mushishi"><span class="cp-cell-stack"><a href="#keys-sec">Mushishi</a></span><span data-part="end">2005</span></div></li><li><div class="cp-list-row"><input class="cp-checkbox" type="checkbox" aria-label="Select Ping Pong the Animation"><span class="cp-cell-stack"><a href="#keys-sec">Ping Pong the Animation</a></span><span data-part="end">2014</span></div></li></ul>
+          <ul class="cp-list" role="list" data-density="compact" aria-label="Library" data-demo-keys-rows><li><div class="cp-list-row"><input class="cp-checkbox" type="checkbox" aria-label="Select Frieren"><span class="cp-cell-stack"><a href="#keys-sec">Frieren</a></span><span data-part="end">2023</span></div></li><li><div class="cp-list-row"><input class="cp-checkbox" type="checkbox" aria-label="Select Mushishi"><span class="cp-cell-stack"><a href="#keys-sec">Mushishi</a></span><span data-part="end">2005</span></div></li><li><div class="cp-list-row"><input class="cp-checkbox" type="checkbox" aria-label="Select Ping Pong the Animation"><span class="cp-cell-stack"><a href="#keys-sec">Ping Pong the Animation</a></span><span data-part="end">2014</span></div></li></ul>
         </div></div>
         <dialog class="cp-dialog" id="keys" aria-labelledby="keys-title" closedby="any">
           <form method="dialog">
