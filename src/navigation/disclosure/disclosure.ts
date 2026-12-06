@@ -65,16 +65,18 @@ function shut(d: HTMLDetailsElement): void {
  * Glides `details` open and shut on a press of its summary. A `name` it
  * shares with other sections makes them one at a time: the browser's own
  * group would force shut the section just opened while a sibling is still
- * gliding, so the group is kept here under `data-cp-group`. A second call
- * on an enhanced `details` does nothing until its signal aborts.
+ * gliding, so the group is kept here under `data-cp-group`. The listener
+ * sits on `details`, capturing, and answers a press of whichever summary is
+ * its first child then, so a summary a re-render replaces keeps the glide
+ * and a listener on the summary sees the press already handled. A second
+ * call on an enhanced `details` does nothing until its signal aborts.
  */
 export function enhanceDisclosure(
   details: HTMLDetailsElement,
   options: DisclosureOptions = {},
 ): void {
   const { signal } = options;
-  const summary = summaryOf(details);
-  if (summary === null || signal?.aborted === true || enhanced.has(details)) {
+  if (summaryOf(details) === null || signal?.aborted === true || enhanced.has(details)) {
     return;
   }
   const name = details.getAttribute("name");
@@ -83,9 +85,18 @@ export function enhanceDisclosure(
     details.dataset["cpGroup"] = name;
   }
   enhanced.add(details);
-  summary.addEventListener(
+  details.addEventListener(
     "click",
     (e) => {
+      // A press in a nested section's summary is that section's.
+      const summary = summaryOf(details);
+      if (
+        summary === null ||
+        !(e.target instanceof Element) ||
+        e.target.closest("summary") !== summary
+      ) {
+        return;
+      }
       e.preventDefault();
       if (details.open && !details.hasAttribute(CLOSING)) {
         shut(details);
@@ -110,7 +121,7 @@ export function enhanceDisclosure(
       details.open = true;
       glide(details, from, details.getBoundingClientRect().height);
     },
-    until(signal),
+    until(signal, true),
   );
   signal?.addEventListener(
     "abort",

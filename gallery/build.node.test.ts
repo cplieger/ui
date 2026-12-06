@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { drawnClasses, nameMain } from "./build.js";
+import { drawnClasses, focusMain, nameMain } from "./build.js";
 
 describe("drawnClasses", () => {
   it("lists every class a selector names, whatever its prefix", () => {
@@ -54,5 +54,18 @@ describe("nameMain", () => {
 
   it("refuses a page with no main", () => {
     expect(() => nameMain("<h1>Top</h1>")).toThrow(TypeError);
+  });
+});
+
+describe("focusMain", () => {
+  it("keeps a main's own id and tabindex, and gives a main without them g-main and -1", () => {
+    expect(focusMain('<main class="cp-main" id="main" tabindex="-1">x</main>')).toEqual({
+      body: '<main class="cp-main" id="main" tabindex="-1">x</main>',
+      id: "main",
+    });
+    expect(focusMain('<main class="play">x</main>')).toEqual({
+      body: '<main id="g-main" tabindex="-1" class="play">x</main>',
+      id: "g-main",
+    });
   });
 });

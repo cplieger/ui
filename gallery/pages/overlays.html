@@ -24,7 +24,7 @@
         <h2>Menu</h2>
         <div class="stage">
           <button class="cp-button" type="button" popovertarget="m-actions">Actions<span class="cp-icon" data-cp-icon="chevron-down" aria-hidden="true"></span></button>
-          <div class="cp-popover cp-menu" id="m-actions" popover role="menu" aria-label="Actions">
+          <div class="cp-popover cp-menu" id="m-actions" popover role="menu" aria-label="Actions" data-wire="menu">
             <button role="menuitem" type="button" data-say="Search started"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span>Search for a release<kbd>S</kbd></button>
             <button role="menuitem" type="button" data-say="Season refreshed"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Refresh this season</button>
             <button role="menuitem" type="button" data-say="Opened in Sonarr"><span class="cp-icon" data-cp-icon="external-link" aria-hidden="true"></span>Open in Sonarr</button>
@@ -32,7 +32,7 @@
             <button role="menuitem" type="button" data-tone="danger" data-say="Removed from the library"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove from the library…</button>
           </div>
           <button class="cp-button" data-variant="quiet" type="button" popovertarget="m-sort"><span class="cp-icon" data-cp-icon="arrow-up-down" aria-hidden="true"></span>Sort</button>
-          <div class="cp-popover cp-menu" id="m-sort" popover role="menu" aria-label="Sort by">
+          <div class="cp-popover cp-menu" id="m-sort" popover role="menu" aria-label="Sort by" data-wire="menu">
             <div class="cp-menu-label" aria-hidden="true">Sort by</div>
             <button role="menuitemradio" type="button" aria-checked="true">Title</button>
             <button role="menuitemradio" type="button" aria-checked="false">Last checked</button>
@@ -45,14 +45,14 @@
         <h2>Menus that check, and menus of links</h2>
         <div class="stage">
           <button class="cp-button" data-variant="quiet" type="button" popovertarget="m-cols"><span class="cp-icon" data-cp-icon="columns-3" aria-hidden="true"></span>Columns</button>
-          <div class="cp-popover cp-menu" id="m-cols" popover role="menu" aria-label="Columns">
+          <div class="cp-popover cp-menu" id="m-cols" popover role="menu" aria-label="Columns" data-wire="menu">
             <button role="menuitemcheckbox" type="button" aria-checked="true">Verdict</button>
             <button role="menuitemcheckbox" type="button" aria-checked="true">Size</button>
             <button role="menuitemcheckbox" type="button" aria-checked="false">Group</button>
             <button role="menuitemcheckbox" type="button" aria-checked="false">Last checked</button>
           </div>
           <button class="cp-button" data-variant="quiet" type="button" popovertarget="m-report">Report to animap<span class="cp-icon" data-cp-icon="chevron-down" aria-hidden="true"></span></button>
-          <div class="cp-popover cp-menu" id="m-report" popover role="menu" aria-label="Report to animap">
+          <div class="cp-popover cp-menu" id="m-report" popover role="menu" aria-label="Report to animap" data-wire="menu">
             <a role="menuitem" href="#inline">Wrong season mapping<span class="cp-badge" data-variant="quiet">suggested</span></a>
             <a role="menuitem" href="#inline">Missing entry<span class="cp-icon" data-cp-icon="external-link" aria-hidden="true"></span></a>
           </div>
@@ -87,7 +87,7 @@
           <li data-name="Frieren"><div class="cp-list-row"><span class="cp-avatar" data-harmony="2">FR</span><span class="cp-cell-stack"><span>Frieren: Beyond Journey's End</span><small>Right-click, or hold on touch</small></span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="ctx-menu" aria-label="More for Frieren" data-cp-tip="More for Frieren"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></li>
           <li data-name="Mushishi"><div class="cp-list-row"><span class="cp-avatar" data-harmony="3">MU</span><span class="cp-cell-stack"><span>Mushishi</span><small>Right-click, or hold on touch</small></span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="ctx-menu" aria-label="More for Mushishi" data-cp-tip="More for Mushishi"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></li>
         </ul>
-        <div class="cp-popover cp-menu" id="ctx-menu" popover="manual" role="menu" aria-label="Row actions">
+        <div class="cp-popover cp-menu" id="ctx-menu" popover="manual" role="menu" aria-label="Row actions" data-wire="menu">
           <button role="menuitem" type="button" data-say="Copied the title"><span class="cp-icon" data-cp-icon="copy" aria-hidden="true"></span>Copy title</button>
           <button role="menuitem" type="button" data-say="Pinned"><span class="cp-icon" data-cp-icon="pin" aria-hidden="true"></span>Pin to the top</button>
           <button role="menuitem" type="button" data-tone="danger" data-say="Removed"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove…</button>
@@ -128,7 +128,7 @@
         </dialog>
         <footer>Focus starts in the field it holds and returns to the button on close. A press outside closes it, unless the name was changed: then it shakes and keeps the words.</footer>
       </div>
-      <div class="card" data-new>
+      <div class="card" data-new data-mockup>
         <h2>A message, kept until you drop it</h2>
         <div class="stage"><button class="cp-button" type="button" commandfor="d-message" command="show-modal"><span class="cp-icon" data-cp-icon="pencil" aria-hidden="true"></span>New message…</button></div>
         <dialog class="cp-dialog" id="d-message" data-keep-typed aria-labelledby="d-message-title">

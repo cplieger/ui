@@ -4,6 +4,8 @@
  * frames, the full-screen preview, and the name of a screen page's main.
  */
 
+import { enhancePill } from "@cplieger/ui/pill";
+
 import { emulateMotion } from "../motion.js";
 
 const root = document.documentElement;
@@ -31,6 +33,9 @@ if (controls !== null) {
     const changed = event.target;
     if (changed instanceof HTMLSelectElement && changed.name === "theme") {
       root.dataset["theme"] = changed.value;
+    } else if (changed instanceof HTMLSelectElement && changed.name === "show") {
+      // review.ts marks each card; the page's stylesheet shows those chosen.
+      root.dataset["show"] = changed.value;
     } else if (changed instanceof HTMLInputElement && changed.name === "motion") {
       emulateMotion(changed.checked);
       // The frames take it from here (wire/nav-feedback.ts).
@@ -57,10 +62,12 @@ if (controls !== null) {
       hue.dispatchEvent(new Event("input"));
     }
   }).observe(root, { attributes: true, attributeFilter: ["data-theme", "style"] });
-  // Focus and scrolling stop above the bar, and a focus ring's 4px with them.
+  // Focus and scrolling stop above the bar, and a focus ring's 4px with them;
+  // a form's save bar rests above it (gallery.css).
   const clear = (): void => {
     const under = Math.ceil(innerHeight - controls.getBoundingClientRect().top) + 4;
     root.style.setProperty("scroll-padding-block-end", `${String(under)}px`);
+    root.style.setProperty("--g-controls-clear", `${String(under)}px`);
   };
   new ResizeObserver(clear).observe(controls);
   addEventListener("resize", clear);
@@ -141,6 +148,7 @@ for (const [n, host] of all<HTMLElement>(".g-shell[data-frame-name]").entries())
     group.append(option);
   }
   host.prepend(group);
+  enhancePill(group);
   new ResizeObserver(fit).observe(view);
   fit();
 }
@@ -179,6 +187,18 @@ for (const button of all<HTMLButtonElement>("[data-full]")) {
   });
   dialog.addEventListener("click", () => {
     dialog.close();
+  });
+}
+
+// The page's skip link moves focus to its main without a new address, which
+// a page routed by its fragment would read as leaving its open entry.
+for (const skip of all<HTMLAnchorElement>("body > a.cp-skip")) {
+  skip.addEventListener("click", (e) => {
+    const main = document.getElementById(skip.hash.slice(1));
+    if (main !== null) {
+      e.preventDefault();
+      main.focus();
+    }
   });
 }
 

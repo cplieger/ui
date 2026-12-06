@@ -98,6 +98,33 @@ describe("enhanceDisclosure", () => {
     expect([a.open, b.open]).toEqual([false, true]);
   });
 
+  it("glides a section whose summary a re-render replaced, and keeps its named pair one at a time", async () => {
+    const a = section("Sources", "settings");
+    const b = section("Languages", "settings");
+    for (const d of [a, b]) {
+      enhanceDisclosure(d, { signal: life.signal });
+    }
+    await userEvent.click(a.querySelector("summary") as HTMLElement);
+    await settle();
+    const fresh = document.createElement("summary");
+    fresh.textContent = "Languages, 3 set";
+    b.querySelector("summary")?.replaceWith(fresh);
+    enhanceDisclosure(b, { signal: life.signal });
+    await userEvent.click(fresh);
+    // The press glides it open, and the open sibling glides shut.
+    expect([b.open, b.getAnimations().length > 0, a.hasAttribute("data-cp-closing")]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    await settle();
+    expect([a.open, b.open]).toEqual([false, true]);
+    await userEvent.click(fresh);
+    expect(b.hasAttribute("data-cp-closing")).toBe(true);
+    await settle();
+    expect(b.open).toBe(false);
+  });
+
   it("lets sections without a shared name open together, and gives the name back when its signal aborts", async () => {
     const a = section("One");
     const b = section("Two");

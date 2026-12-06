@@ -1,6 +1,7 @@
 import { announce } from "@cplieger/ui/announce";
 import { enhanceConfirm } from "@cplieger/ui/confirm";
 import { enhanceConnectionTest } from "@cplieger/ui/connection-test";
+import { enhancePill } from "@cplieger/ui/pill";
 import { enhanceTokens } from "@cplieger/ui/tokens";
 
 const WIDTHS = [
@@ -46,6 +47,7 @@ for (const [n, view] of [
     group.append(option);
   }
   view.before(group);
+  enhancePill(group);
   new ResizeObserver(fit).observe(view);
   fit();
 }

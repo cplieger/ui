@@ -29,10 +29,9 @@ const say = (item: HTMLElement): void => {
     toast({ kind: item.dataset["tone"] === "danger" ? "warning" : "info", title });
   }
 };
-// A toolbar's More menu is enhanced by enhanceOverflow, below.
-for (const menu of document.querySelectorAll<HTMLElement>(
-  ".cp-menu[popover]:not(.cp-overflow > *)",
-)) {
+// A menu no component owns is marked data-wire="menu"; a toolbar's More
+// menu is enhanceOverflow's, below.
+for (const menu of document.querySelectorAll<HTMLElement>("[data-wire='menu']")) {
   enhanceMenu(menu, { onSelect: say });
 }
 // A list marked data-context opens the menu its rows' ⋯ buttons open.
@@ -86,7 +85,9 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(
 )) {
   enhanceToggle(b);
 }
-for (const g of document.querySelectorAll<HTMLElement>(".cp-segmented")) {
+// A frame's width picker is enhanced as it is made, by wire/chrome.ts and
+// wire/templates.ts.
+for (const g of document.querySelectorAll<HTMLElement>("[data-wire='pill']")) {
   enhancePill(g);
 }
 

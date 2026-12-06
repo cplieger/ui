@@ -1,9 +1,8 @@
 /**
  * nav-feedback.ts — the gallery's wiring for the navigation and feedback
- * cards that run on the library: the header's account menu and its status
- * demo, the jump field, the rail's filters, the content tabs, the
- * accordion, the toasts, the status chip that changes, and the look of the
- * frames that show the bottom bar.
+ * cards that run on the library: the header's status demo, the jump field,
+ * the rail's filters, the content tabs, the accordion, the toasts, the status
+ * chip that changes, and the look of the frames that show the bottom bar.
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
@@ -11,20 +10,17 @@ import { flashChip } from "@cplieger/ui/chip";
 import { enhanceCombobox } from "@cplieger/ui/combobox";
 import { enhanceDisclosure, groupDisclosures } from "@cplieger/ui/disclosure";
 import { createHeaderStatus, type StatusModel, type StatusWork } from "@cplieger/ui/header-status";
-import { enhanceMenu } from "@cplieger/ui/menu";
 import { enhanceTabs } from "@cplieger/ui/tabs";
 import { toast, type ToastKind, type ToastOptions } from "@cplieger/ui/toast";
 
 installAnnouncer();
 
-for (const menu of document.querySelectorAll<HTMLElement>(".cp-header .cp-menu, #m-season")) {
-  enhanceMenu(menu, {
-    onSelect: (item) => {
-      const title = item.dataset["say"];
-      if (title !== undefined) {
-        toast({ title });
-      }
-    },
+// The header's search button takes the reader to the page's search, the jump
+// field.
+const jump = document.getElementById("jump-in");
+for (const button of document.querySelectorAll<HTMLButtonElement>("[data-demo-search]")) {
+  button.addEventListener("click", () => {
+    jump?.focus();
   });
 }
 

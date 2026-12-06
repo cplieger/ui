@@ -12,10 +12,12 @@ import { guardChanges } from "@cplieger/ui/form";
 import { createHeaderStatus } from "@cplieger/ui/header-status";
 import { createIcons } from "@cplieger/ui/icons";
 import { installRowActions } from "@cplieger/ui/list-row";
+import { enhanceMenu } from "@cplieger/ui/menu";
 import { enhancePill } from "@cplieger/ui/pill";
 import { applyPointerTier } from "@cplieger/ui/pointer";
 import { installPointerTier } from "@cplieger/ui/pointer/follow";
 import { enhanceSettings } from "@cplieger/ui/settings";
+import { enhanceToggle } from "@cplieger/ui/toggle";
 
 import { emulateMotion } from "./motion.js";
 
@@ -60,6 +62,29 @@ addEventListener("message", (e: MessageEvent<unknown>) => {
 // The card's page answers with its look; one sent before this ran was lost.
 if (parent !== window) {
   parent.postMessage("frame:ready", "*");
+}
+
+// The header's menus, and its theme toggle: pressed while the frame is dark,
+// whether a press or the card's page set it.
+for (const menu of document.querySelectorAll<HTMLElement>(".cp-header .cp-menu[popover]")) {
+  enhanceMenu(menu);
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>(
+  ".cp-toggle[data-kind='theme']",
+)) {
+  const toggle = enhanceToggle(button, {
+    onChange: (dark) => {
+      root.dataset["theme"] = dark ? "dark" : "light";
+    },
+  });
+  const show = (): void => {
+    const dark = root.dataset["theme"] === "dark";
+    if (toggle.on !== dark) {
+      toggle.set(dark);
+    }
+  };
+  new MutationObserver(show).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  show();
 }
 
 // The bottom bar's selection slides as an app's router moves aria-current.

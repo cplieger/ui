@@ -100,7 +100,7 @@ async function iconGrid(): Promise<string> {
 
 /** The glyphs the system stylesheet draws by name, each beside its name. */
 async function drawnIcons(): Promise<string> {
-  const css = await readFile(join(ROOT, "src", "foundations", "icons", "icons.css"), "utf8");
+  const css = await readFile(join(ROOT, "css", "system.css"), "utf8");
   const cells = [...css.matchAll(/\.cp-icon:where\(\[data-cp-icon="([a-z0-9-]+)"\]\)/g)]
     .map(
       ([, n = ""]) =>
@@ -150,7 +150,22 @@ export function nameMain(body: string): string {
   return named.replace(/<main\b/, `<main aria-labelledby="${id}"`);
 }
 
+/** `body` with its `<main>` given an id, `g-main` when it has none, and
+ *  `tabindex="-1"`, so a skip link moves focus to it; and that id. */
+export function focusMain(body: string): { body: string; id: string } {
+  const main = /<main\b([^>]*)>/.exec(body);
+  if (main === null) {
+    throw new TypeError("a gallery page needs a <main>");
+  }
+  const attrs = main[1] ?? "";
+  const own = /(?:^|\s)id="([^"]+)"/.exec(attrs)?.[1];
+  const id = own ?? "g-main";
+  const added = `${own === undefined ? ` id="${id}"` : ""}${/\stabindex=/.test(attrs) ? "" : ' tabindex="-1"'}`;
+  return { body: body.replace(main[0], `<main${added}${attrs}>`), id };
+}
+
 function frame(title: string, page: string, body: string, classes: string): string {
+  const main = focusMain(nameMain(body));
   return `<!DOCTYPE html>
 <html lang="en" class="cp" data-theme="light">
 <head>
@@ -164,16 +179,17 @@ function frame(title: string, page: string, body: string, classes: string): stri
 <meta name="gallery-classes" content="${classes}">
 </head>
 <body data-page="${page}">
+<a class="cp-skip" href="#${main.id}">Skip to the content</a>
 <header class="cp-header g-header" aria-label="Gallery">
   <a class="cp-wordmark" href="index.html"><span class="cp-mark" aria-hidden="true">C</span><span class="cp-hidden-narrow">Gallery</span></a>
   <nav class="cp-nav g-nav" aria-label="Gallery">
 ${nav(page)}
   </nav>
 </header>
-${nameMain(body)}
+${main.body}
 <aside class="controls" aria-label="Gallery controls">
   <label>Theme <span class="cp-select"><select class="cp-input" name="theme"><option value="light">Light</option><option value="dark">Dark</option></select></span></label>
-  <label>Hue <input class="cp-range" name="hue" type="range" min="0" max="359" value="255"></label>
+  <label>Hue <input class="cp-range" data-wire="range" name="hue" type="range" min="0" max="359" value="255"></label>
   <label><input class="cp-switch" name="motion" type="checkbox" role="switch"> Reduced motion</label>
   <label>Show <span class="cp-select"><select class="cp-input" name="show"><option value="all">Every card</option><option value="review">To review</option><option value="mockup">Mockups</option><option value="built">Built</option></select></span></label>
 </aside>

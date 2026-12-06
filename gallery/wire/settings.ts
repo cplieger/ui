@@ -332,7 +332,8 @@ if (accents !== null) {
     root.style.setProperty("--cp-accent-h", radio.value);
     root.style.setProperty("--cp-accent-c", radio.dataset["chroma"] ?? "");
   });
-  // The gallery's Hue control moves the accent off the choices, or onto one.
+  // The gallery's Hue control moves the accent off the choices, or onto one,
+  // whose chroma comes with its hue.
   new MutationObserver(() => {
     const hue = root.style.getPropertyValue("--cp-accent-h").trim();
     const chosen = accents.querySelector<HTMLInputElement>("input:checked");
@@ -341,6 +342,10 @@ if (accents !== null) {
         (radio) => radio.value === hue,
       );
       pick(accents, match?.value ?? null);
+      const chroma = match?.dataset["chroma"];
+      if (chroma !== undefined && root.style.getPropertyValue("--cp-accent-c") !== chroma) {
+        root.style.setProperty("--cp-accent-c", chroma);
+      }
     }
   }).observe(root, { attributes: true, attributeFilter: ["style"] });
 }

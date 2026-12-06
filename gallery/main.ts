@@ -17,7 +17,6 @@ import { enhancePairs } from "@cplieger/ui/pairs";
 import { installRowActions } from "@cplieger/ui/list-row";
 import { enhanceRules } from "@cplieger/ui/rules";
 import { enhanceReveal, enhanceSecret } from "@cplieger/ui/secret";
-import { enhancePanel } from "@cplieger/ui/panel";
 import { applyPointerTier } from "@cplieger/ui/pointer";
 import { installPointerTier } from "@cplieger/ui/pointer/follow";
 import { installPress } from "@cplieger/ui/press";
@@ -88,28 +87,30 @@ new MutationObserver((records) => {
   }
 }).observe(document.body, { subtree: true, childList: true, attributeFilter: ["data-cp-icon"] });
 
-// The gallery names a group's boxes by data-group and its select-all box by
-// data-select-all.
+// A standalone control names its enhancer by data-wire, so a control a
+// library component makes and enhances, such as a video's seek bar, has that
+// one owner. The gallery names a group's boxes by data-group and its
+// select-all box by data-select-all.
 for (const box of all<HTMLInputElement>("input[data-select-all]")) {
   const group = CSS.escape(box.dataset["selectAll"] ?? "");
   enhanceSelectAll(box, () => all<HTMLInputElement>(`input[data-group="${group}"]`));
 }
-for (const group of all<HTMLElement>(".cp-choices:has(.cp-choice-field)")) {
+for (const group of all<HTMLElement>("[data-wire='choices']")) {
   enhanceChoiceFields(group);
 }
-for (const stepper of all<HTMLElement>(".cp-stepper:has(> input)")) {
+for (const stepper of all<HTMLElement>("[data-wire='stepper']")) {
   enhanceStepper(stepper);
 }
-for (const secret of all<HTMLElement>(".cp-secret")) {
+for (const secret of all<HTMLElement>("[data-wire='secret']")) {
   enhanceSecret(secret);
 }
-for (const button of all<HTMLButtonElement>(".cp-input-wrap > .cp-button[aria-pressed]")) {
+for (const button of all<HTMLButtonElement>("[data-wire='reveal']")) {
   const input = button.parentElement?.querySelector("input");
   if (input !== null && input !== undefined) {
     enhanceReveal(button, input);
   }
 }
-for (const button of all<HTMLButtonElement>(".cp-code > .cp-copy")) {
+for (const button of all<HTMLButtonElement>("[data-wire='copy']")) {
   const source = button.parentElement?.querySelector("code");
   if (source !== null && source !== undefined) {
     enhanceCopy(button, { source });
@@ -135,7 +136,7 @@ for (const box of all<HTMLElement>("[data-tokens]")) {
     ...(limit === undefined ? {} : { limit }),
   });
 }
-for (const search of all<HTMLElement>(".cp-search")) {
+for (const search of all<HTMLElement>("[data-wire='search']")) {
   enhanceSearch(search);
 }
 // A text area names its limit by data-max and its count by data-count.
@@ -144,13 +145,9 @@ for (const area of all<HTMLTextAreaElement>("textarea[data-max]")) {
   enhanceTextarea(area, { max: Number(area.dataset["max"]), ...(count === null ? {} : { count }) });
 }
 // A range names its output by data-out.
-for (const range of all<HTMLInputElement>("input.cp-range")) {
+for (const range of all<HTMLInputElement>("[data-wire='range']")) {
   const output = document.getElementById(range.dataset["out"] ?? "");
   enhanceRange(range, output instanceof HTMLOutputElement ? { output } : {});
-}
-// A feed's read summaries are wired with their entries, by wire/feedback.ts.
-for (const panel of all<HTMLElement>(".cp-popover[data-variant='panel']:not(.cp-feed-readers)")) {
-  enhancePanel(panel);
 }
 // The header's theme toggle: dark while pressed, the new look growing from
 // the button, and the tip naming the next press.

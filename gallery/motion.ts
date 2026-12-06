@@ -41,6 +41,9 @@ function walk(rules: CSSRuleList): void {
  *  (`true`), for full motion (`false`), or as the system does (`null`). Its
  *  stylesheets must be readable: same origin, or linked `crossorigin`. */
 export function emulateMotion(reduce: boolean | null): void {
+  if (patched && forced === reduce) {
+    return;
+  }
   forced = reduce;
   if (!patched) {
     patched = true;

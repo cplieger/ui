@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { build, type Plugin } from "esbuild";
 import {
   chromium,
   firefox,
@@ -161,11 +162,70 @@ const misnamedAccounts = (): string[] =>
     return name === (text === "" ? "Account" : `${text}, account`) ? [] : [`${name} / ${text}`];
   });
 
+// The library's source with each `export function enhance…` wrapped to count
+// its calls per element in `globalThis.cpCalls`, so a test sees every owner
+// of a control: the gallery's calls and a component's calls inside the library.
+// The helper is a function declaration, hoisted above the module's own exports.
+const COUNT_CALLS = `
+function cpCountCalls(name, enhance) {
+  return function (el, ...rest) {
+    const calls = (globalThis.cpCalls ??= new Map());
+    if (el instanceof Element) {
+      const seen = calls.get(el) ?? {};
+      seen[name] = (seen[name] ?? 0) + 1;
+      calls.set(el, seen);
+    }
+    return enhance.call(this, el, ...rest);
+  };
+}
+`;
+const countEnhancers: Plugin = {
+  name: "count-enhancers",
+  setup(on) {
+    on.onLoad({ filter: /[\\/]src[\\/].*\.ts$/ }, async ({ path }) => {
+      const source = await readFile(path, "utf8");
+      const names = [
+        ...new Set([...source.matchAll(/^export function (enhance\w+)/gm)].map((m) => m[1] ?? "")),
+      ];
+      if (names.length === 0) {
+        return undefined;
+      }
+      let contents = source;
+      for (const name of names) {
+        contents = contents.replace(
+          new RegExp(`^export function ${name}\\b`, "gm"),
+          `function ${name}Raw`,
+        );
+      }
+      for (const name of names) {
+        contents += `\nexport const ${name} = cpCountCalls("${name}", ${name}Raw);`;
+      }
+      return { contents: contents + COUNT_CALLS, loader: "ts" };
+    });
+  },
+};
+/** Where the counted bundles are: gallery.js and frame.js built with countEnhancers. */
+let counted = "";
+
 let served: Served | undefined;
 let origin = "";
 
 beforeAll(async () => {
   served = await serveGallery(async (out) => {
+    counted = join(out, "counted");
+    await build({
+      entryPoints: [
+        { in: join(import.meta.dirname, "main.ts"), out: "gallery" },
+        { in: join(import.meta.dirname, "frame.ts"), out: "frame" },
+      ],
+      bundle: true,
+      format: "esm",
+      platform: "browser",
+      outdir: counted,
+      ignoreAnnotations: true,
+      logLevel: "warning",
+      plugins: [countEnhancers],
+    });
     const page = await readFile(join(out, "index.html"), "utf8");
     await writeFile(
       join(out, "review-fixture.html"),
@@ -2876,7 +2936,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     );
     await tab.close();
     expect(swatches).toEqual(
-      ["Blue", "Teal", "Violet", "Pink"].map((words) => ({
+      ["Blue", "Green", "Terracotta", "Teal", "Violet", "Pink"].map((words) => ({
         words,
         labelNamed: false,
       })),
@@ -3147,6 +3207,150 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect(covered).toEqual([]);
   }, 60_000);
 
+  it.each([320, 390])(
+    "keeps the settings page's save bar above the gallery controls at %ipx, Save pressable",
+    async (width) => {
+      const tab = await (browser as Browser).newPage({ viewport: { width, height: 700 } });
+      await tab.goto(`${origin}/settings.html`);
+      await tab.locator("#st-night").click();
+      const bar = tab.locator("form[data-settings] .cp-savebar");
+      await bar.waitFor();
+      // At the form's top, so the bar sticks to the window's foot.
+      await tab.evaluate(() => {
+        document.querySelector("form[data-settings]")?.scrollIntoView();
+      });
+      const save = bar.locator("button[type='submit']");
+      const hit = await save.evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return at === b || b.contains(at);
+      });
+      await save.click({ timeout: 5_000 });
+      await tab.close();
+      expect(hit).toBe(true);
+    },
+    60_000,
+  );
+
+  it.each(pageNames)(
+    "moves focus on %s from its first Tab stop, a skip link, to its main, and the next Tab into it",
+    async (page) => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/${page}.html`);
+      // A page that puts focus in its main on load, as the search screen's
+      // field does, still has the skip link first in its Tab order.
+      if (await tab.evaluate(() => document.activeElement !== document.body)) {
+        await tab.locator("body > a.cp-skip").focus();
+      } else {
+        await tab.keyboard.press("Tab");
+      }
+      const first = await tab.evaluate(() => {
+        const at = document.activeElement;
+        const order = [
+          ...document.querySelectorAll<HTMLElement>(
+            "a[href], button, input, select, textarea, summary, [tabindex]",
+          ),
+        ].find((el) => el.tabIndex >= 0 && el.checkVisibility({ visibilityProperty: true }));
+        return at instanceof HTMLAnchorElement && at.classList.contains("cp-skip") && order === at
+          ? at.getAttribute("href")
+          : (at?.outerHTML.slice(0, 60) ?? "");
+      });
+      // The skip link leaves the address alone: a page routed by its
+      // fragment, as messages is, keeps its open entry.
+      const address = tab.url();
+      await tab.keyboard.press("Enter");
+      const onMain = await tab.evaluate(
+        () => document.activeElement === document.querySelector("body > main"),
+      );
+      await tab.keyboard.press("Tab");
+      const inMain = await tab.evaluate(
+        () => document.querySelector("body > main")?.contains(document.activeElement) ?? false,
+      );
+      const main = await tab.evaluate(() => `#${document.querySelector("body > main")?.id ?? ""}`);
+      const kept = tab.url() === address;
+      await tab.close();
+      expect({ first, onMain, inMain, kept }).toEqual({
+        first: main,
+        onMain: true,
+        inMain: true,
+        kept: true,
+      });
+    },
+    60_000,
+  );
+
+  it("moves focus from the navigation page's demo skip link past its header to Next status", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/navigation.html`);
+    const skip = tab.locator(".g-mini-header > .cp-skip");
+    await skip.focus();
+    await tab.keyboard.press("Enter");
+    const focused = await tab.evaluate(() => document.activeElement?.textContent.trim());
+    await tab.close();
+    expect(focused).toBe("Next status");
+  }, 60_000);
+
+  it("reaches the last dark glyph of the scriptless icons by keyboard from the index page on a phone", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+    await tab.goto(`${origin}/index.html`);
+    const link = tab.getByRole("link", { name: "Open every glyph with no script, in both themes" });
+    await link.focus();
+    await tab.keyboard.press("Enter");
+    await tab.waitForURL(/frame-icons\.html$/);
+    await tab.keyboard.press("End");
+    const last = tab.locator("[data-theme='dark'] .cp-icon").last();
+    await expect
+      .poll(() =>
+        last.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight;
+        }),
+      )
+      .toBe(true);
+    await tab.close();
+  }, 60_000);
+
+  it("moves focus to the phone frame's heading as a bottom bar destination shows its screen", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+    await tab.goto(`${origin}/frame-bottom-nav.html`);
+    const item = tab.locator(".cp-nav-item:not([aria-current])").first();
+    const label = await item.locator(".cp-nav-label").textContent();
+    await item.focus();
+    await tab.keyboard.press("Enter");
+    const state = await tab.evaluate(() => ({
+      heading: document.querySelector("main h1")?.textContent,
+      focused: document.activeElement === document.querySelector("main h1"),
+    }));
+    await tab.close();
+    expect(state).toEqual({ heading: label, focused: true });
+  }, 60_000);
+
+  it("takes a press of the navigation page's header Search button to the jump field", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/navigation.html`);
+    await tab.getByRole("button", { name: "Search, Ctrl K" }).click();
+    const focused = await tab.evaluate(() => document.activeElement?.id);
+    await tab.close();
+    expect(focused).toBe("jump-in");
+  }, 60_000);
+
+  it("presses a scripted template's theme toggle into the dark theme and back", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/templates/app.html`);
+    const toggle = tab.locator(".cp-toggle[data-kind='theme']");
+    const read = () =>
+      tab.evaluate(() => [
+        document.documentElement.dataset["theme"],
+        document.querySelector(".cp-toggle[data-kind='theme']")?.getAttribute("aria-pressed"),
+      ]);
+    await toggle.click();
+    const dark = await read();
+    await toggle.click();
+    const light = await read();
+    await tab.close();
+    expect({ dark, light }).toEqual({ dark: ["dark", "true"], light: ["light", "false"] });
+  }, 60_000);
+
   it("stops focus and scrolling above the gallery controls at every width", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/index.html`);
@@ -3407,6 +3611,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
       const probe = document.createElement("div");
       probe.innerHTML =
         '<button class="cp-button btn-done"><span class="roll"><span>Save</span></span></button>' +
+        '<button class="cp-button btn-done" data-state="done"><span class="cp-icon" data-cp-icon="check"></span></button>' +
         '<nav class="cp-settings-nav"><a href="#x" data-dirty>X</a></nav>';
       document.body.append(probe);
       const style = (selector: string, pseudo?: string): CSSStyleDeclaration =>
@@ -3416,6 +3621,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
         roll: style(".roll").transitionProperty,
         line: style(".roll > span").transitionProperty,
         dirty: style("a[data-dirty]", "::after").animationName,
+        check: style(".btn-done[data-state='done'] .cp-icon").animationName,
       };
       probe.remove();
       return read;
@@ -3426,7 +3632,62 @@ describe.each(browsers)("the gallery in %s", (name) => {
       roll: "none",
       line: "none",
       dirty: "cp-fade-in",
+      check: "cp-fade-in",
     });
+  }, 60_000);
+
+  it("keeps the library's theme cross-fade under reduced motion, where the theme toggle reveals no circle", async () => {
+    const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+    await tab.goto(`${origin}/navigation.html`);
+    const fades = await tab.evaluate(async () => {
+      if (!("startViewTransition" in document)) {
+        return true;
+      }
+      document.querySelector<HTMLButtonElement>("[data-theme-toggle]")?.click();
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return document
+        .getAnimations()
+        .some((a) =>
+          ((a.effect as KeyframeEffect | null)?.pseudoElement ?? "").startsWith(
+            "::view-transition-old(root)",
+          ),
+        );
+    });
+    await tab.close();
+    expect(fades).toBe(true);
+  }, 60_000);
+
+  it("colours the gallery's surprise shapes with the harmony colours in both themes", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.goto(`${origin}/feedback.html`);
+    const colours = await tab.evaluate(() => {
+      const paint = (value: string): string => {
+        const probe = document.createElement("span");
+        probe.style.background = value;
+        document.body.append(probe);
+        const colour = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return colour;
+      };
+      const read: Record<string, boolean> = {};
+      for (const theme of ["light", "dark"]) {
+        document.documentElement.dataset["theme"] = theme;
+        for (const [pop, harmony] of [
+          [1, 2],
+          [2, 3],
+          [3, 1],
+          [4, 4],
+        ] as const) {
+          const colour = paint(`var(--pop-${String(pop)})`);
+          read[`${theme} ${String(pop)}`] =
+            colour !== "rgba(0, 0, 0, 0)" &&
+            colour === paint(`var(--cp-harmony-${String(harmony)})`);
+        }
+      }
+      return read;
+    });
+    await tab.close();
+    expect(Object.values(colours)).toEqual(Array<boolean>(8).fill(true));
   }, 60_000);
 
   // WCAG 2.4.3 and 2.4.11: focus stays on what covers the page, and 4.1.2 names it.
@@ -3534,7 +3795,10 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect({
       navs: navs(page).filter((n) => framed.includes(n)),
       skips: [skip(page), ...frames.map(skip)],
-    }).toEqual({ navs: [], skips: [["skip to the releases"], ["skip to the content"]] });
+    }).toEqual({
+      navs: [],
+      skips: [["skip to the content", "skip to next status"], ["skip to the content"]],
+    });
   }, 60_000);
 
   it("names the overlays page's Filters button by its words and its count", async () => {
@@ -3748,6 +4012,158 @@ describe.each(browsers)("the gallery in %s", (name) => {
     120_000,
   );
 
+  // One owner per control: its page's wiring or the component that makes it.
+  // Counted at the enhancer, so a second call a guard ignores still fails.
+  it.each([...pageNames, ...frameNames, ...templateNames])(
+    "enhances each control on %s once, through load, rows drawn later and a route and Back",
+    async (page) => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      for (const file of ["gallery.js", "frame.js"]) {
+        await tab.route(`**/${file}`, (route) =>
+          route.fulfill({
+            path: join(counted, file),
+            contentType: "text/javascript",
+            headers: { "access-control-allow-origin": "*" },
+          }),
+        );
+      }
+      await tab.goto(`${origin}/${page}.html`);
+      await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+      // Runs in each frame: each element an enhancer took twice, and each shown
+      // control no enhancer took. A popover shows by its opener.
+      const check = (): string[] => {
+        const calls =
+          (globalThis as unknown as { cpCalls?: Map<Element, Record<string, number>> }).cpCalls ??
+          new Map<Element, Record<string, number>>();
+        const said = (el: Element): string =>
+          el.id === "" ? el.outerHTML.slice(0, 90) : `#${el.id}`;
+        const wrong = [...calls].flatMap(([el, seen]) =>
+          Object.entries(seen)
+            .filter(([, n]) => n > 1)
+            .map(([name, n]) => `${said(el)}: ${name} ${String(n)} times`),
+        );
+        const shown = (el: HTMLElement): boolean =>
+          el.checkVisibility() ||
+          (el.id !== "" &&
+            [...document.querySelectorAll(`[popovertarget="${CSS.escape(el.id)}"]`)].some((o) =>
+              o.checkVisibility(),
+            ));
+        // The enhancers of `names` that took `el` or, when `up`, an ancestor.
+        const owners = (el: Element, names: readonly string[], up: boolean): string[] => {
+          const found: string[] = [];
+          for (let at: Element | null = el; at !== null; at = up ? at.parentElement : null) {
+            const seen = calls.get(at);
+            found.push(...names.filter((name) => (seen?.[name] ?? 0) > 0));
+          }
+          return found;
+        };
+        const wanted: readonly (readonly [string, readonly string[], boolean])[] = [
+          ["details:has(> summary)", ["enhanceDisclosure"], false],
+          [".cp-menu[popover]", ["enhanceMenu"], false],
+          [".cp-segmented", ["enhancePill"], false],
+          [".cp-popover[data-variant='panel']", ["enhancePanel"], false],
+          // A video's seek bar is its player's.
+          ["input.cp-range", ["enhanceRange", "enhanceVideo"], true],
+        ];
+        for (const [selector, names, up] of wanted) {
+          for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+            const found = owners(el, names, up);
+            if (found.length > 1) {
+              wrong.push(`${said(el)}: owned by ${found.join(" and ")}`);
+            } else if (found.length === 0 && shown(el)) {
+              wrong.push(`${said(el)}: no ${names.join(" or ")}`);
+            }
+          }
+        }
+        return wrong;
+      };
+      const frames = async (step: string): Promise<string[]> => {
+        const wrong: string[] = [];
+        for (const frame of tab.frames()) {
+          const name = frame === tab.mainFrame() ? "" : ` in ${frame.url().split("/").pop() ?? ""}`;
+          wrong.push(...(await frame.evaluate(check)).map((w) => `${step}${name}: ${w}`));
+        }
+        return wrong;
+      };
+      const settle = (): Promise<void> => tab.waitForTimeout(400);
+      const wrong = await frames("load");
+      // Every scroller at its end, so a virtual or held list draws its later rows.
+      for (const frame of tab.frames()) {
+        await frame.evaluate(() => {
+          for (const el of document.querySelectorAll("*")) {
+            if (el.scrollHeight > el.clientHeight) {
+              el.scrollTop = el.scrollHeight;
+            }
+          }
+          scrollTo(0, document.documentElement.scrollHeight);
+        });
+      }
+      await settle();
+      wrong.push(...(await frames("later rows")));
+      const row = tab.locator('a.cp-list-row[href^="#"]:visible').first();
+      if ((await row.count()) > 0) {
+        await row.click();
+        await settle();
+        await tab.goBack();
+        await settle();
+        wrong.push(...(await frames("route and Back")));
+      }
+      await tab.close();
+      expect([...new Set(wrong)]).toEqual([]);
+    },
+    120_000,
+  );
+
+  it("opens the navigation page's closed Account menu on ArrowUp at its last item, Sign out", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/navigation.html`);
+    await tab.locator('[popovertarget="m-account"]').focus();
+    await tab.keyboard.press("ArrowUp");
+    // Read once the opening toggle has run and moved focus.
+    await tab.waitForFunction(() =>
+      document.querySelector("#m-account")?.contains(document.activeElement),
+    );
+    await tab.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+    const focused = await tab.evaluate(() => document.activeElement?.textContent.trim());
+    await tab.close();
+    expect(focused).toBe("Sign out");
+  }, 60_000);
+
+  it("says the media page's seek bar value as elapsed of total time while its thumb is dragged", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/media.html`);
+    const seek = tab.locator("#video-preview input.cp-range");
+    await seek.scrollIntoViewIfNeeded();
+    await tab.waitForFunction(() => {
+      const video = document.querySelector<HTMLVideoElement>("#video-preview video");
+      return video !== null && Number.isFinite(video.duration) && video.duration > 0;
+    });
+    const box = await seek.boundingBox();
+    if (box === null) {
+      throw new Error("the seek bar has no box");
+    }
+    const y = box.y + box.height / 2;
+    await tab.mouse.move(box.x + 4, y);
+    await tab.mouse.down();
+    await tab.mouse.move(box.x + box.width * 0.6, y, { steps: 5 });
+    const during = await seek.getAttribute("aria-valuetext");
+    await tab.mouse.up();
+    await tab.close();
+    expect(during).toMatch(/^\d+:\d\d of \d+:\d\d$/);
+  }, 60_000);
+
+  it("slides one pill in each of the layouts page's seven width pickers", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/layouts.html`);
+    const pills = await tab.evaluate(() =>
+      [...document.querySelectorAll('.cp-segmented[aria-label$=": width"]')].map(
+        (g) => g.querySelectorAll(":scope > .cp-pill").length,
+      ),
+    );
+    await tab.close();
+    expect(pills).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  }, 60_000);
+
   it("rolls the buttons page's zoom up, down and back to 100% on a press", async () => {
     const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${origin}/buttons.html`);
@@ -3859,7 +4275,12 @@ describe.each(browsers)("the gallery in %s", (name) => {
         hue.dispatchEvent(new Event("input", { bubbles: true }));
       }
     });
-    const teal = await accent.getByRole("radio", { name: "Teal" }).isChecked();
+    const teal = {
+      checked: await accent.getByRole("radio", { name: "Teal" }).isChecked(),
+      chroma: await tab.evaluate(() =>
+        document.documentElement.style.getPropertyValue("--cp-accent-c"),
+      ),
+    };
     await tab.evaluate(() => {
       const hue = document.querySelector<HTMLInputElement>('.controls [name="hue"]');
       if (hue !== null) {
@@ -3876,10 +4297,61 @@ describe.each(browsers)("the gallery in %s", (name) => {
       reveal: true,
       followed: { theme: "dark", chosen: "system", saved: true, select: "dark" },
       pinned: { theme: "light", chosen: "light", saved: true, select: "light" },
-      violet: { hue: "300", control: "300", chroma: "0.13", fill: 84, swatches: 4 },
-      teal: true,
+      violet: { hue: "300", control: "300", chroma: "0.13", fill: 84, swatches: 6 },
+      teal: { checked: true, chroma: "0.09" },
       off: 0,
     });
+  }, 60_000);
+
+  it("shows the forms page's Date and time card under Mockups and hides it under Built", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/forms.html`);
+    const card = tab.locator(".card", {
+      has: tab.locator(":scope > h2", { hasText: /^Date and time$/ }),
+    });
+    const shown: Record<string, boolean> = {};
+    for (const show of ["built", "mockup"]) {
+      await tab.selectOption('.controls [name="show"]', show);
+      shown[show] = await card.isVisible();
+    }
+    await tab.close();
+    expect(shown).toEqual({ built: false, mockup: true });
+  }, 60_000);
+
+  // WCAG 1.3.1: a card's review status is text a screen reader reads, beside
+  // its heading, never in the heading's name.
+  it.each([
+    ["forms", "Date and time", "Mockup"],
+    ["data", "Active filters and the count", "Built"],
+  ])(
+    "reads %s's %s card's status, %s, apart from its heading",
+    async (page, title, status) => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/${page}.html`);
+      const card = tab.locator(".card", {
+        has: tab.locator(":scope > h2", { hasText: new RegExp(`^${title}$`) }),
+      });
+      const heading = await card.locator(":scope > h2").ariaSnapshot();
+      const marks = await card.locator(":scope > .g-marks").textContent();
+      await tab.close();
+      expect({ heading, marks: marks?.replace(/\s+/g, " ").trim() }).toEqual({
+        heading: `- heading "${title}" [level=2]`,
+        marks: expect.stringContaining(status) as string,
+      });
+    },
+    60_000,
+  );
+
+  it("marks both of the media page's proposal cards To review", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/media.html`);
+    const marks = await tab.evaluate(() =>
+      [...document.querySelectorAll("#proposal .card")].map((c) =>
+        (c.querySelector(":scope > .g-marks")?.textContent ?? "").includes("To review"),
+      ),
+    );
+    await tab.close();
+    expect(marks).toEqual([true, true]);
   }, 60_000);
 
   it("marks a card Mockup while it holds a class the gallery's stylesheet draws", async () => {

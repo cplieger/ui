@@ -17,6 +17,14 @@
   --ease-bounce: linear(0, 0.048, 0.174, 0.349, 0.546, 0.742, 0.919, 1.065, 1.173, 1.241, 1.272, 1.271, 1.245, 1.202, 1.15, 1.095, 1.043, 0.999, 0.964, 0.941, 0.928, 0.924, 0.929, 0.939, 0.952, 0.967, 0.982, 0.995, 1.006, 1.014, 1.019, 1.021, 1.02, 1.018, 1.015, 1.011, 1.007, 1.003, 1, 0.997, 1);
   --dur-spring: 520ms;
 
+  /* The surprise colours, css/system's harmony colours: the two partners of
+   * the accent's split complement first, so the twirl takes a partner, then
+   * the accent and a lighter accent. They go with their last users. */
+  --pop-1: var(--cp-harmony-2);
+  --pop-2: var(--cp-harmony-3);
+  --pop-3: var(--cp-harmony-1);
+  --pop-4: var(--cp-harmony-4);
+
   /* A green dark enough for white words in both themes: about 5:1. */
   --done-bg: oklch(from var(--cp-success-9) min(l, 0.52) c h);
 }
@@ -124,6 +132,12 @@
   .controls {
     inset-block-end: calc(3.5rem + env(safe-area-inset-bottom) + var(--cp-space-3));
   }
+}
+
+/* A form's save bar sticks above the controls, which wire/chrome.ts measures
+ * from the window's foot, bottom bar included, so neither covers the other. */
+.cp-savebar {
+  inset-block-end: calc(var(--g-controls-clear, 0px) + var(--cp-space-2));
 }
 
 /* A fast second tap never zooms, and a long press neither selects a
@@ -645,14 +659,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
   font-weight: var(--cp-weight-medium);
 }
 
-/* A theme change reveals the new look in a circle that grows from the
- * control that asked for it. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
 /* Reduced motion keeps the gallery's own fades and drops its movement, as
  * the library's looks do; a word roll changes at once, as roll() does. */
 @media (prefers-reduced-motion: reduce) {
@@ -666,6 +672,10 @@ input.cp-input::-webkit-calendar-picker-indicator {
     transition:
       background-color 600ms var(--cp-ease-out),
       color 600ms var(--cp-ease-out);
+  }
+
+  .btn-done[data-state="done"] .cp-icon[data-cp-icon="check"] {
+    animation-name: cp-fade-in;
   }
 }
 
@@ -1119,20 +1129,21 @@ html:has(.g-header) {
 
 /* Each card says whether it runs on the library ("Built") or still draws
  * with the gallery's own CSS ("Mockup"), and whether its design waits for
- * the owner's review (data-new, "To review"). gallery/review.ts sets
- * data-build. Card captures set data-capture and draw neither. */
-:root:not([data-capture]) .card > h2 {
+ * the owner's review (data-new, "To review"): text in a line after its
+ * heading, which gallery/review.ts writes, or in the controls on a screen
+ * page. Card captures set data-capture and draw none. */
+.g-marks {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: var(--cp-space-2);
+  margin: 0;
 }
 
-/* The review badges are the owner's marks, not the card's words: an empty
- * alternative keeps them out of every name taken from the heading. */
-:root:not([data-capture]) .card > h2::before,
-:root:not([data-capture]) .card > h2::after {
-  order: 2;
+:root[data-capture] .g-marks {
+  display: none;
+}
+
+.g-mark {
   padding: 0.0625rem var(--cp-space-2);
   border-radius: var(--cp-radius-chip);
   font-family: var(--cp-font-body);
@@ -1141,51 +1152,19 @@ html:has(.g-header) {
   letter-spacing: normal;
 }
 
-:root:not([data-capture]) .card[data-build="built"] > h2::after {
-  content: "Built" / "";
+.g-mark[data-kind="built"] {
   background: var(--cp-success-3);
   color: var(--cp-success-11);
 }
 
-:root:not([data-capture]) .card[data-build="mockup"] > h2::after {
-  content: "Mockup" / "";
+.g-mark[data-kind="mockup"] {
   background: var(--cp-fill);
   color: var(--cp-ink-muted);
 }
 
-:root:not([data-capture]) .card[data-new] > h2::before {
-  content: "To review" / "";
+.g-mark[data-kind="review"] {
   background: var(--cp-accent-3);
   color: var(--cp-accent-11);
-}
-
-:root:not([data-capture]) body[data-build] .controls::before {
-  padding: 0.0625rem var(--cp-space-2);
-  border-radius: var(--cp-radius-chip);
-  font-size: var(--cp-text-xs);
-  font-weight: var(--cp-weight-medium);
-}
-
-:root:not([data-capture]) body[data-build="built"] .controls::before {
-  content: "Built screen" / "";
-  background: var(--cp-success-3);
-  color: var(--cp-success-11);
-}
-
-:root:not([data-capture]) body[data-build="mockup"] .controls::before {
-  content: "Mockup screen" / "";
-  background: var(--cp-fill);
-  color: var(--cp-ink-muted);
-}
-
-:root:not([data-capture]) body:has(> main[data-new]) .controls::after {
-  content: "To review" / "";
-  padding: 0.0625rem var(--cp-space-2);
-  border-radius: var(--cp-radius-chip);
-  background: var(--cp-accent-3);
-  color: var(--cp-accent-11);
-  font-size: var(--cp-text-xs);
-  font-weight: var(--cp-weight-medium);
 }
 
 [data-show="review"] .card:not([data-new]),

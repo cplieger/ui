@@ -2,8 +2,11 @@
  * review.ts — marks each gallery card for the owner's review: "Built" when
  * it runs on the library alone, "Mockup" while it still draws with the
  * gallery's own CSS, and "To review" while its design waits for the owner
- * (`data-new` in the page, removed once he approves it). The Show control
- * narrows the page to one of these.
+ * (`data-new` in the page, removed once he approves it). A card drawn by
+ * a gallery rule on library classes alone, which the class list cannot
+ * see, says so by `data-mockup`. Each status is text in a `.g-marks` line
+ * after the card's heading, apart from its name; wire/chrome.ts's Show
+ * control narrows the page to one of these.
  */
 
 /** Gallery classes that frame or arrange a demo and draw no element: the
@@ -51,6 +54,8 @@ const HARNESS = new Set([
   "g-type",
   "g-icons",
   "g-icon",
+  "g-marks",
+  "g-mark",
 ]);
 
 /** Every gallery class the gallery's own stylesheet draws, which build.ts
@@ -61,25 +66,53 @@ function drawn(): Set<string> {
   return new Set((list?.content ?? "").split(" ").filter(Boolean));
 }
 
+/** A `.g-marks` line saying `build` and, for a design in review, To review. */
+function marks(build: string, review: boolean): HTMLElement {
+  const line = document.createElement("p");
+  line.className = "g-marks";
+  for (const [kind, words] of [
+    ...(review ? [["review", "To review"]] : []),
+    [build, build === "built" ? "Built" : "Mockup"],
+  ]) {
+    const mark = document.createElement("span");
+    mark.className = "g-mark";
+    mark.dataset["kind"] = kind;
+    mark.textContent = words ?? "";
+    line.append(mark);
+  }
+  return line;
+}
+
 export function markCards(): void {
   const gallery = drawn();
   const mock = (root: Element): boolean =>
+    root.hasAttribute("data-mockup") ||
     [...root.querySelectorAll<HTMLElement>("[class]")].some(
       (el) =>
-        el.closest("footer, .card > h2") === null &&
+        el.closest("footer, .card > h2, .g-marks") === null &&
         [...el.classList].some((c) => gallery.has(c) && !HARNESS.has(c)),
     );
   const cards = document.querySelectorAll<HTMLElement>(".card");
   for (const card of cards) {
-    card.dataset["build"] = mock(card) ? "mockup" : "built";
+    const build = mock(card) ? "mockup" : "built";
+    card.dataset["build"] = build;
+    card.querySelector(":scope > .g-marks")?.remove();
+    const line = marks(build, card.hasAttribute("data-new"));
+    const heading = card.querySelector(":scope > h2");
+    if (heading === null) {
+      card.prepend(line);
+    } else {
+      heading.after(line);
+    }
   }
-  // A screen page has no cards: the page itself is built or a mockup.
+  // A screen page has no cards: the page itself is built or a mockup, said
+  // in the gallery controls.
   const screen = document.querySelector("body > main");
+  const controls = document.querySelector(".controls");
   if (cards.length === 0 && screen !== null) {
-    document.body.dataset["build"] = mock(screen) ? "mockup" : "built";
+    const build = mock(screen) ? "mockup" : "built";
+    document.body.dataset["build"] = build;
+    controls?.querySelector(":scope > .g-marks")?.remove();
+    controls?.prepend(marks(build, screen.hasAttribute("data-new")));
   }
-  const show = document.querySelector<HTMLSelectElement>('.controls [name="show"]');
-  show?.addEventListener("change", () => {
-    document.documentElement.dataset["show"] = show.value;
-  });
 }
