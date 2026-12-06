@@ -8,6 +8,7 @@
 
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
+import { onApple } from "../../core/platform/platform.js";
 
 export interface CopyOptions {
   /** The element whose text is copied, and selected when the write is
@@ -34,11 +35,7 @@ const DONE_MS = 1600;
 /** How long the hint stays, in ms. */
 const HINT_MS = 6000;
 
-function copyKeys(): string {
-  const nav = navigator as Navigator & { readonly userAgentData?: { readonly platform?: string } };
-  const platform = nav.userAgentData?.platform ?? navigator.platform;
-  return /mac|iphone|ipad/i.test(platform) ? "⌘C" : "Ctrl+C";
-}
+const copyKeys = (): string => (onApple() ? "⌘C" : "Ctrl+C");
 
 /** The attributes `watchOverflow` writes; it puts back the source's own. */
 const STOP = ["tabindex", "role", "aria-labelledby", "aria-label"] as const;

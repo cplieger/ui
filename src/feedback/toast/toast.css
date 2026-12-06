@@ -78,13 +78,10 @@
 }
 
 .cp-toast > .cp-loader {
+  --cp-loader-shape: 0.875rem;
+
   inline-size: 1.25rem;
   block-size: 1.25rem;
-}
-
-.cp-toast > .cp-loader > span {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
 }
 
 .cp-toast-text :is(p, strong) {

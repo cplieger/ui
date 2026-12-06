@@ -365,6 +365,41 @@ describe("enhanceRovingFocus", () => {
     expect(document.activeElement).toBe(late);
   });
 
+  it("skips an item in a hidden or inert row, or a disabled one, for Tab, moves and current()", async () => {
+    const list = document.createElement("ul");
+    // Static test markup, never caller text.
+    list.setHTMLUnsafe(
+      '<li hidden><a href="#a">A</a></li><li inert><a href="#b">B</a></li><li><a href="#c">C</a></li><li><button type="button" disabled>D</button></li><li><a href="#e">E</a></li>',
+    );
+    document.body.append(list);
+    const [a, b, c, , e] = [...list.querySelectorAll<HTMLElement>("a, button")];
+    const roving = enhanceRovingFocus(list, {
+      items: "a, button",
+      orientation: "vertical",
+      signal: life.signal,
+    });
+    expect([a, b, c, e].map((i) => i?.tabIndex)).toEqual([-1, -1, 0, -1]);
+    expect(roving.current()).toBe(c);
+    roving.move(1);
+    expect(document.activeElement).toBe(c);
+    roving.move(1);
+    expect(document.activeElement).toBe(e);
+    roving.move(1);
+    expect(document.activeElement).toBe(c);
+  });
+
+  it("hands the Tab stop on when its item's row is hidden", async () => {
+    const list = document.createElement("ul");
+    // Static test markup, never caller text.
+    list.setHTMLUnsafe('<li><a href="#a">A</a></li><li><a href="#b">B</a></li>');
+    document.body.append(list);
+    const [a, b] = [...list.querySelectorAll("a")];
+    const roving = enhanceRovingFocus(list, { items: "a", signal: life.signal });
+    (a?.parentElement as HTMLElement).hidden = true;
+    await Promise.resolve();
+    expect([a?.tabIndex, b?.tabIndex, roving.current()]).toEqual([-1, 0, b]);
+  });
+
   it("keeps one Tab stop when an item that held it comes back", async () => {
     const { bar, buttons } = toolbar();
     enhanceRovingFocus(bar, { signal: life.signal });

@@ -44,7 +44,7 @@ These adopted criteria are not fully met yet, and one item is a default the bar 
 
 - [1.4.6 Contrast (enhanced)](#146-contrast-enhanced): Secondary text and ink on a solid hold 7:1 only when the operating system asks for more contrast, and not every platform offers that setting. The bar requires a contrast choice in the page, beside the theme choice, with three values: follow the system, more and standard. More applies what `prefers-contrast: more` applies, and standard overrides a system that asks for more. Owed by `foundations/colour` and `core/theme`.
 - [1.4.8 Visual presentation](#148-visual-presentation): The criterion is met through its Note 1, since the person's own paragraph spacing applies. The bar asks more of ui's default: prose paragraphs are 33.7px top to top at the 14px body size, 2.41 times the font size, and the bar requires at least 2.5 times, a paragraph gap of at least 0.95em. Owed by `content/prose`.
-- [2.5.5 Target size (enhanced)](#255-target-size-enhanced): A mouse user gets 32px controls and 24px targets and cannot ask for 44px. The bar requires a stored choice of larger targets, with the values follow the device and larger, that gives every control the touch sizes while hover keeps working. On the touch sizes the wordmark at a phone's width is 24px wide and a table's title link is 18px tall, and the bar requires 44px. Owed by `core/theme`, `core/pointer`, `navigation/wordmark`, `data/table` and `data/list-row`.
+- [2.5.5 Target size (enhanced)](#255-target-size-enhanced): A mouse user gets 32px controls and 24px targets and cannot ask for 44px. The bar requires a stored choice of larger targets, with the values follow the device and larger, that gives every control the touch sizes while hover keeps working. On the touch sizes a table's title link is 18px tall, and the bar requires 44px. Owed by `core/theme`, `core/pointer`, `data/table` and `data/list-row`.
 - [4.1.3 Status messages](#413-status-messages): WebKit announces a live region again each time a relative time inside it rewrites its words, since it ignores the time's `aria-live="off"`, so a banner reading "Last seen 40 minutes ago" is said every minute. The bar requires a region to be said only when its own message changes, never at a relative time's rewrite. Owed by `data/relative-time`.
 - [2.5.8 Target size (minimum)](#258-target-size-minimum): When a feed row wraps its lines, its summary is one line tall and under 24px from the row's other targets. The bar requires each target to be 24px, or to keep 24px of spacing from the next. Owed by `data/feed`.
 - [2.5.3 Label in name](#253-label-in-name): The account button is named Account while it shows the person's initials, so a voice user who says the initials reaches nothing. WCAG 3 2.3.5.5 asks the same. The bar requires the name to contain the visible words, or the initials to be hidden from the name as a picture of the person. Owed by `navigation/account`.
@@ -55,14 +55,12 @@ These adopted criteria are not fully met yet, and one item is a default the bar 
 - [2.4.11 Focus not obscured (minimum)](#2411-focus-not-obscured-minimum): A table's batch bar sticks above the rows while some are selected, but the page's scroll padding does not count it, so Shift+Tab up through the rows can put a row's select box, title, Grab and menu wholly under the bar. The bar requires a control that takes focus to scroll clear of every sticky part above it. Owed by `data/table`.
 - [2.4.13 Focus appearance](#2413-focus-appearance): A table's title link sits tight over its second line, and that line paints over the lower edge of the link's focus ring. WCAG 3 2.3.1.2 and 2.3.1.3 ask the same. The bar requires no part of a focus ring to be covered. Owed by `data/list-row` and `data/table`.
 - [1.3.1 Info and relationships](#131-info-and-relationships): A table's sort button is named by the order its press applies, such as Sort by Verdict, ascending, and a column header takes its button's name, so every cell of the column is read with those words, which contradict the order the column is in. The bar requires a sortable header to be named by its column's words, its order given by `aria-sort`. Owed by `data/table`.
-- [2.1.4 Character key shortcuts](#214-character-key-shortcuts): The overlays page's shortcut list opens on the `?` key alone, and nothing turns it off. The bar requires a switch for every shortcut of one character key. Owed by `overlays/keys`.
 - [3.2.5 Change on request](#325-change-on-request): Markdown output opens web links in a new tab and the link does not say so, which WCAG 3 2.12.5.3 also asks. The bar requires the link's name to say it opens a new tab. Owed by `content/markdown`.
-- [WCAG 3 2.6.1.4](#2614-no-visual-motion-no-exceptions): The loader moves for as long as its work runs, and under reduced motion the loader and the refresh line pulse for as long. The bar requires each to stop within 5 seconds on a whole cycle, at a still frame, as the spinners and the skeleton do, while its words keep saying the work runs. Until then their motion past 5 seconds is a trigger under WCAG 3 2.6.1.5, which the bar meets by removing it, never by a warning. Owed by `feedback/loader` and `feedback/loading-region`.
 - [WCAG 3 2.1.5.5, 2.1.5.6, 2.1.6.7, 2.1.6.8, 2.12.4.3 and 2.12.4.4](#2155-caption-language-adjustable): The video bar has play, seek and time only. The bar requires a captions button that turns the track on and off, a choice of captions track and a chapter list from a `chapters` track. Where the engine exposes `audioTracks`, it also requires a choice of audio track. Owed by `media/video`.
 - [WCAG 3 2.1.5.1](#2151-captions-adjustable): The video's `::cue` rule sets the caption colour, background and font, which can override the person's caption settings. The bar requires the person's caption settings to win. Owed by `media/video`.
 - [3.3.2 Labels or instructions](#332-labels-or-instructions): A pair of fields, such as a path mapping, names each field by a hidden label and shows that name only as a placeholder, which goes once the field holds a value. WCAG 3 2.3.5.2 asks the same. The bar requires each field's name to stay on screen as its label. Owed by `forms/pairs`.
 - [WCAG 3 2.12.5.1](#21251-change-of-content-notified): The save bar's count is not said when it appears or changes. The bar requires a count that changes to be said politely. Owed by `layout/settings`.
-- [WCAG 3 2.4.1.5](#2415-no-keyboard-conflicts): The palette's Ctrl+K takes the browser's own Ctrl+K on Windows and Linux, and the person cannot change it. The bar requires a stored shortcut map in which the person can change or turn off each shortcut, with a row for each on the settings page. The palette's default stays Ctrl+K, or Command+K on a Mac. Owed by `overlays/palette` and `overlays/keys`.
+- [WCAG 3 2.4.1.5](#2415-no-keyboard-conflicts): The palette's Ctrl+K, one entry of the page's shortcut map, takes the browser's own Ctrl+K on Windows and Linux, and the person cannot change it. The bar requires the map to keep the person's own keys or off for each entry, with a row for each on the settings page. The palette's default stays Ctrl+K, or Command+K on a Mac. Owed by `overlays/shortcuts`.
 
 ## WCAG 2.2 criteria
 
@@ -347,9 +345,9 @@ Every action has a keyboard path with no timing. Reorder works by Move up and Mo
 
 ### 2.1.4 Character key shortcuts
 
-Level A. Adopted, partly met, owed by `overlays/keys`. Met by ui. [Understanding 2.1.4](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)
+Level A. Adopted. Met by ui. [Understanding 2.1.4](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)
 
-No ui module binds a shortcut of a character key alone. The palette opens with Ctrl or Command and a letter, and the composer sends with Ctrl or Command and Enter. Type-ahead runs only while its menu or list has focus (the criterion's exception). The overlays page's shortcut list opens on `?` alone with nothing to turn it off, as [Where ui falls short](#where-ui-falls-short) records.
+No ui module binds a shortcut of a character key alone. The palette opens with Ctrl or Command and a letter, and the composer sends with Ctrl or Command and Enter. Type-ahead runs only while its menu or list has focus (the criterion's exception). A page's own single-key shortcuts, `?` among them, come from one map in [shortcuts](overlays/shortcuts.md), whose switch turns them all off, and they stay silent while focus is where a letter types.
 
 - Manual: a search of every `keydown` handler, and the keyboard check.
 
@@ -367,7 +365,7 @@ A passing toast lasts 7 seconds only when its result stays visible elsewhere, an
 
 Level A. Adopted. Met by ui. [Understanding 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
 
-No loop over 5 seconds runs beside other content. A spinner turns six times in 4.8 seconds and a skeleton fades out and back once, in 3.2 seconds, then each rests. The loader and the refresh line still loop while their work runs, which is the essential case of the preload note in Understanding 2.2.2, and under reduced motion they pulse. A live dot's ring plays twice, 3.6 seconds. WCAG 3 asks more, as [Where ui falls short](#where-ui-falls-short) shows.
+No loop over 5 seconds runs beside other content. A spinner turns six times in 4.8 seconds and a skeleton fades out and back once, in 3.2 seconds, then each rests. The loader turns twice round, 4.8 seconds, the refresh line crosses four times, 4.8 seconds, and under reduced motion each pulses twice, 4 seconds, then each rests. A live dot's ring plays twice, 3.6 seconds.
 
 - axe: `blink`, `marquee`.
 - Manual: reduced motion and a 5-second sample of `getAnimations()` per gallery card.
@@ -578,7 +576,7 @@ No ui element responds to device or body motion.
 
 ### 2.5.5 Target size (enhanced)
 
-Level AAA. Adopted, partly met, owed by `core/theme`, `core/pointer`, `navigation/wordmark`, `data/table` and `data/list-row`. Met by ui. [Understanding 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
+Level AAA. Adopted, partly met, owed by `core/theme`, `core/pointer`, `data/table` and `data/list-row`. Met by ui. [Understanding 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
 
 On the coarse tier targets are 44px at least, an icon segment included. A table's title link falls short, as [Where ui falls short](#where-ui-falls-short) records. On the fine tier controls are 32px and targets 24px at least. The tier follows the last real pointer, so a mouse user with a tremor gets 32px. The person's own choice of large targets is in [Where ui falls short](#where-ui-falls-short).
 
@@ -1182,15 +1180,15 @@ Shift+Tab always goes back to the previous stop: no ui element catches Tab to mo
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#custom-keys-documented)
 
-Every custom shortcut is listed in the shortcut list (`@cplieger/ui/keys`), opened by '?' and from the header, on the view it works on.
+Every custom shortcut is listed in the shortcut list (`@cplieger/ui/shortcuts`), opened by '?' and from the header, on the view it works on.
 
 - Manual: the dialog cards (each shortcut the gallery binds appears in its list).
 
 ### 2.4.1.5 No keyboard conflicts
 
-A core requirement. Adopted, partly met, owed by `overlays/palette` and `overlays/keys`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-keyboard-conflicts)
+A core requirement. Adopted, partly met, owed by `overlays/shortcuts`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-keyboard-conflicts)
 
-Stricter than 2.1.4, which covers single keys only. No custom shortcut takes a key the browser or the operating system uses, unless the person can change it. The palette's Ctrl+K takes Chrome's and Firefox's own Ctrl+K, a web search, on Windows and Linux, and the person cannot change it. [Where ui falls short](#where-ui-falls-short) has the shape.
+Stricter than 2.1.4, which covers single keys only. No custom shortcut takes a key the browser or the operating system uses, unless the person can change it. The palette's Ctrl+K, an entry of the page's shortcut map, takes Chrome's and Firefox's own Ctrl+K, a web search, on Windows and Linux, and the person cannot change it yet. [Where ui falls short](#where-ui-falls-short) has the shape.
 
 - Manual: the dialog cards (each shortcut against the engines' and platforms' published shortcut lists).
 
@@ -1376,24 +1374,24 @@ An error first appears when the person leaves the field or submits, never mid-ty
 
 A core requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-visual-motion)
 
-No ui motion runs past 5 seconds except a busy indicator while its work runs, which the draft and Understanding 2.2.2 count as essential. Under reduced motion the skeleton and the spinners stand still, and the loader and the refresh line only pulse.
+No ui motion runs past 5 seconds, a busy indicator's included. Under reduced motion the skeleton and the spinners stand still, and the loader and the refresh line only pulse, twice, then rest.
 
 - Manual: reduced motion and a 5-second sample of `getAnimations()` per gallery card.
 
 ### 2.6.1.4 No visual motion (no exceptions)
 
-A supplemental requirement. Adopted, partly met, owed by `feedback/loader` and `feedback/loading-region`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-visual-motion-no-exceptions)
+A supplemental requirement. Adopted. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-visual-motion-no-exceptions)
 
-With no exceptions, a busy indicator also settles within 5 seconds. Every spinner turns six times in 4.8 seconds (`--cp-spin`) and a skeleton fades out and back once, in 3.2 seconds, then each rests on the frame it started from, while `aria-busy` and its words keep saying the work runs. The loader loops for as long as its work runs, and under reduced motion the loader and the refresh line pulse for as long, as [Where ui falls short](#where-ui-falls-short) records. Until they rest, that motion is a trigger under 2.6.1.5.
+With no exceptions, a busy indicator also settles within 5 seconds. Every spinner turns six times in 4.8 seconds (`--cp-spin`) and a skeleton fades out and back once, in 3.2 seconds, then each rests on the frame it started from, while `aria-busy` and its words keep saying the work runs. The loader turns twice round in 4.8 seconds and the refresh line crosses four times in 4.8 seconds, and under reduced motion each pulses twice in 4 seconds, then each rests at full opacity.
 
 - Unit: src/system/system-css.test.ts busy indicators.
 - Manual: a 6-second sample of `getAnimations()` per busy card, with and without reduced motion.
 
 ### 2.6.1.5 Trigger warning available
 
-A core requirement. Adopted, partly met, owed by `feedback/loader` and `feedback/loading-region`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#trigger-warning-available)
+A core requirement. Adopted. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#trigger-warning-available)
 
-The loader's motion past 5 seconds, and its pulse and the refresh line's under reduced motion, are a trigger today, as 2.6.1.4 records. The bar meets this requirement by removing the trigger, never by a warning, which would add noise before every spinner. Once each indicator stops within 5 seconds, no trigger remains and the requirement stops applying. The spinners and the skeleton already rest within 5 seconds. ui has no flashing and no pseudo-motion.
+The bar meets this requirement by removing the trigger, never by a warning, which would add noise before every spinner: every busy indicator stops within 5 seconds, as 2.6.1.4 says, so no trigger remains. ui has no flashing and no pseudo-motion.
 
 - Unit: src/system/system-css.test.ts busy indicators.
 - Manual: a 6-second sample of `getAnimations()` per busy card, with and without reduced motion.
