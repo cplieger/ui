@@ -39,6 +39,10 @@
         readonly after: number;
       }
     | { readonly t: "release"; readonly hold: number }
+    /** A tab the session opens after its first ones. */
+    | { readonly t: "expect"; readonly tab: number; readonly noShared: boolean }
+    /** A tab about to close: a worker's request is no longer its. */
+    | { readonly t: "close"; readonly tab: number }
     | { readonly t: "end" };
 
   interface Hold {
@@ -165,6 +169,16 @@
         const hold = holds.get(c.hold);
         holds.delete(c.hold);
         hold?.release?.();
+        return;
+      }
+      case "expect": {
+        pending.push({ tab: c.tab, noShared: c.noShared });
+        post({ t: "expecting", tab: c.tab });
+        return;
+      }
+      case "close": {
+        open.delete(c.tab);
+        post({ t: "closing", tab: c.tab });
         return;
       }
       case "end": {

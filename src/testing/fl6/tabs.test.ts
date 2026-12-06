@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   expectRowsEqualFreshRead,
@@ -75,8 +75,8 @@ describe("openTabs", () => {
     tabs = await openTabs(2, PAGE);
     const [a, b] = tabs;
     expect(tabs).toHaveLength(2);
-    expect(a?.window).not.toBe(b?.window);
-    expect(a?.window).not.toBe(window);
+    expect(a?.window === b?.window).toBe(false);
+    expect(a?.window === window).toBe(false);
     expect(a?.document.cookie).toContain("fl6=in");
     expect(b?.document.cookie).toContain("fl6=in");
     await settle(tabs);
@@ -84,11 +84,51 @@ describe("openTabs", () => {
     expect(b && rows(b)).toEqual(["a=Alpha", "b=Bravo"]);
   });
 
+  test("opens each tab as a top-level page with its own session storage", async () => {
+    tabs = await openTabs(2, PAGE);
+    const [a, b] = tabs;
+    expect(a?.window.top).toBe(a?.window);
+    expect(b?.window.top).toBe(b?.window);
+    a?.window.sessionStorage.setItem("tab", "a");
+    expect(b?.window.sessionStorage.getItem("tab")).toBeNull();
+  });
+
+  test("closes one tab while the other stays on the stream, then opens a fresh one", async () => {
+    tabs = await openTabs(2, PAGE, { control: CONTROL });
+    await settle(tabs);
+    const [a, b] = tabs;
+    if (a === undefined || b === undefined) {
+      throw new Error("no tab");
+    }
+    await control("commit?key=c&value=Charlie");
+    await b.close();
+    expect(b.window.closed).toBe(true);
+    expect(a.window.closed).toBe(false);
+    await settle([a]);
+    expect(rows(a)).toEqual(["a=Alpha", "b=Bravo", "c=Charlie"]);
+    expect(await connections()).toMatchObject([{ id: "c1", closed: null }]);
+    const fresh = await tabs.open();
+    expect(fresh.index).toBe(2);
+    await settle([a, fresh]);
+    expect(rows(fresh)).toEqual(["a=Alpha", "b=Bravo", "c=Charlie"]);
+    await missFrame([a, fresh], async () => {
+      await control("commit?key=d&value=Delta");
+    });
+    for (const tab of [a, fresh]) {
+      expect(rows(tab)).toEqual(["a=Alpha", "b=Bravo", "c=Charlie", "d=Delta"]);
+    }
+    expect(streams(a)).toHaveLength(2);
+    expect(streams(fresh)).toHaveLength(1);
+    expect(streams(b)).toHaveLength(1);
+  });
+
   test("records each tab's requests with what was sent and answered, in order", async () => {
     tabs = await openTabs(2, `${PAGE}?from=test`);
     await settle(tabs);
     for (const tab of tabs) {
-      const [page, script] = tab.requests();
+      // The shared stream may open between a later tab's page and its script.
+      const [page] = tab.requests();
+      const script = tab.requests().find((each) => each.path === "/fl6/page.js");
       expect(page).toMatchObject({ method: "GET", path: PAGE, query: "?from=test", status: 200 });
       expect(script).toMatchObject({ method: "GET", path: "/fl6/page.js", status: 200 });
       const read = tab.requests().find((each) => each.path === "/fl6/api/items");
@@ -236,29 +276,33 @@ describe("openTabs", () => {
     },
   );
 
-  test("fails when a tab's page answers an error", async () => {
+  test("fails, closing the tab, when its page answers an error", async () => {
+    const open = vi.spyOn(window, "open");
     await expect(openTabs(1, "/fl6/broken")).rejects.toThrow(
       "openTabs: tab 0 failed to load /fl6/broken: 500",
     );
-    expect(document.querySelectorAll("iframe[src='/fl6/broken']")).toHaveLength(0);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect((open.mock.results[0]?.value as Window | null)?.closed).toBe(true);
   });
 
   test("fails, closing the tabs, when a tab's page does not arrive within 5 s", async () => {
+    const open = vi.spyOn(window, "open");
     await expect(openTabs(1, "/fl6/late")).rejects.toThrow(
       "openTabs: tab 0 failed to load /fl6/late: no page arrived within 5 s",
     );
-    expect(document.querySelectorAll("iframe[src='/fl6/late']")).toHaveLength(0);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect((open.mock.results[0]?.value as Window | null)?.closed).toBe(true);
   });
 
   test("closes its tabs, and a second openTabs closes the first one's", async () => {
     const first = await openTabs(2, PAGE);
-    const frames = first.map((tab) => tab.frame);
-    expect(frames.every((frame) => frame.isConnected)).toBe(true);
+    const windows = first.map((tab) => tab.window);
+    expect(windows.some((each) => each.closed)).toBe(false);
     tabs = await openTabs(1, PAGE);
-    expect(frames.some((frame) => frame.isConnected)).toBe(false);
+    expect(windows.every((each) => each.closed)).toBe(true);
     const [only] = tabs;
     await tabs.close();
-    expect(only?.frame.isConnected).toBe(false);
+    expect(only?.window.closed).toBe(true);
   });
 });
 
@@ -272,6 +316,24 @@ describe("settle", () => {
     for (const tab of tabs) {
       expect(tab.requests().some((each) => each.inFlight && !each.stream)).toBe(false);
     }
+  });
+
+  test("waits only on the tabs it is given", async () => {
+    tabs = await openTabs(2, PAGE);
+    await settle(tabs);
+    const [a, b] = tabs;
+    if (a === undefined || b === undefined) {
+      throw new Error("no tab");
+    }
+    const busy = b.window.setInterval(() => {
+      void b.window.fetch("/fl6/api/ping", { method: "POST" });
+    }, 50);
+    try {
+      await settle([a], { timeoutMs: 2000 });
+    } finally {
+      b.window.clearInterval(busy);
+    }
+    expect(b.requests().filter((each) => each.path === "/fl6/api/ping").length).toBeGreaterThan(1);
   });
 
   test("fails naming each tab's in-flight requests", async () => {
@@ -506,6 +568,64 @@ describe("expectRowsEqualFreshRead", () => {
     );
     a.document.querySelector("[data-collection=items]")?.replaceChildren();
     await expectRowsEqualFreshRead(a, "items", readItems);
+  });
+
+  test("compares the list the tab shows once the read is done", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    const replacing: FreshRead = async (fetch) => {
+      const list = a.document.querySelector("[data-collection=items]");
+      const stale = list?.cloneNode(true) as Element;
+      const b = stale.querySelector('[data-key="b"]');
+      if (b) {
+        b.textContent = "Beta";
+      }
+      list?.replaceWith(stale);
+      return readItems(fetch);
+    };
+    await expect(expectRowsEqualFreshRead(a, "items", replacing)).rejects.toThrow(
+      /b: shown "Beta", read "Bravo"/,
+    );
+  });
+
+  test("reads each row's rendered text and skips a row that is not rendered", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    const label = a.document.createElement("span");
+    label.hidden = true;
+    label.textContent = "hidden";
+    a.document.querySelector('[data-key="b"]')?.append(label);
+    const gone = a.document.createElement("li");
+    gone.dataset["key"] = "z";
+    gone.hidden = true;
+    gone.textContent = "Zulu";
+    a.document.querySelector("[data-collection=items]")?.append(gone);
+    await expect(expectRowsEqualFreshRead(a, "items", readItems)).resolves.toBeUndefined();
+  });
+
+  test("reads a relative URL from the tab's page, with its cookies and uncached whatever the init", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    const reads = (await state()).itemsCacheControl.length;
+    await expectRowsEqualFreshRead(a, "items", async (fetch) => {
+      const answer = await fetch("api/items", { credentials: "omit", cache: "default" });
+      return answer.ok
+        ? ((await answer.json()) as { rows: { key: string; value: string }[] })
+        : { refused: answer.status };
+    });
+    expect((await state()).itemsCacheControl.slice(reads)).toEqual(["no-cache"]);
   });
 
   test("fails when the tab shows no such collection", async () => {

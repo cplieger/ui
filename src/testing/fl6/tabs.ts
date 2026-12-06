@@ -1,6 +1,6 @@
-// The multi-tab browser harness for a live-feed screen. Each tab is
-// a same-origin iframe, its own realm on one cookie jar, as two browser tabs
-// are. A service worker registered on the whole origin records and controls
+// The multi-tab browser harness for a live-feed screen. Each tab is a
+// top-level page the test page opens, its own realm and session storage on one
+// cookie jar, as two browser tabs are. A service worker registered on the whole origin records and controls
 // every tab's network, the feed's shared-worker stream included, which no
 // in-page patch of fetch can reach.
 
@@ -42,17 +42,23 @@ export interface Tab {
   /** The tab's index in the handle, from 0. */
   readonly index: number;
   readonly window: Window;
+  /** The document the tab shows now. */
   readonly document: Document;
-  /** The iframe hosting the tab. */
-  readonly frame: HTMLIFrameElement;
   /** Every request the tab sent, in order, in-flight ones with inFlight true. */
   requests(): readonly TabRequest[];
   /** Every frame the tab's stream delivered, with its open and close, in order. */
   frames(): readonly TabFrame[];
+  /** Closes this tab alone; the others stay open. */
+  close(): Promise<void>;
 }
 
-/** The handle openTabs answers: its tabs, and a close that ends them all. */
-export type OpenTabs = readonly Tab[] & { close(): Promise<void> };
+/** The handle openTabs answers: its tabs, a close that ends them all, and an
+ *  open that adds one more tab of the same url, which it answers and does not
+ *  add to the handle. */
+export type OpenTabs = readonly Tab[] & {
+  close(): Promise<void>;
+  open(): Promise<Tab>;
+};
 
 export interface OpenTabsOptions {
   /** `false` opens the tabs with SharedWorker absent, the feed's per-tab fallback. */
@@ -116,6 +122,8 @@ type Down =
     }
   | { readonly t: "closed"; readonly id: number }
   | { readonly t: "ended"; readonly gone: boolean }
+  | { readonly t: "expecting"; readonly tab: number }
+  | { readonly t: "closing"; readonly tab: number }
   | { readonly t: "armed"; readonly hold: number }
   | { readonly t: "reserved"; readonly hold: number; readonly id: number }
   | { readonly t: "held"; readonly hold: number; readonly id: number }
@@ -124,18 +132,23 @@ type Down =
 interface Session {
   readonly port: MessagePort;
   readonly options: OpenTabsOptions;
+  readonly url: string;
   /** Hears a service worker's start: one other than the session's own boot lost its records. */
   readonly starts: BroadcastChannel;
   boot: string;
   /** Why the session's records stopped, once they have. */
   lost?: string;
-  readonly iframes: HTMLIFrameElement[];
+  /** Each tab's window, null once the tab is closed. */
+  readonly windows: (Window | null)[];
   readonly records: Map<number, Entry>;
+  /** The tabs each request is recorded for, by request id. */
+  readonly recordTabs: Map<number, readonly number[]>;
   readonly tabRecords: TabRequest[][];
   readonly tabFrames: TabFrame[][];
   /** Each tab's latest navigation, the page it shows once loaded. */
   readonly navigations: (Entry | undefined)[];
-  lastActivity: number;
+  /** When each tab last sent, received or was delivered anything. */
+  readonly activity: number[];
   /** Each pending wait; null tells it the session's records were lost. */
   readonly waiters: Set<(message: Down | null) => void>;
   /** Removes the tabs, then resolves once the tabs' workers are gone. */
@@ -179,9 +192,14 @@ function check(s: Session): void {
 }
 
 function record(s: Session, message: Down): void {
-  s.lastActivity = performance.now();
   for (const waiter of s.waiters) {
     waiter(message);
+  }
+  const now = performance.now();
+  const touched =
+    message.t === "req" ? message.tabs : "id" in message ? s.recordTabs.get(message.id) : [];
+  for (const tab of touched ?? []) {
+    s.activity[tab] = now;
   }
   switch (message.t) {
     case "req": {
@@ -198,6 +216,7 @@ function record(s: Session, message: Down): void {
         stream: false,
       };
       s.records.set(message.id, rec);
+      s.recordTabs.set(message.id, message.tabs);
       for (const tab of message.tabs) {
         s.tabRecords[tab]?.push(rec);
         if (message.navigate) {
@@ -248,6 +267,8 @@ function record(s: Session, message: Down): void {
     }
     case "ready":
     case "ended":
+    case "expecting":
+    case "closing":
     case "armed":
     case "reserved":
     case "held":
@@ -300,8 +321,8 @@ async function poll(
   }
 }
 
-/** Opens `count` tabs of `url` as same-origin iframes of the test page, on
- *  its cookie jar, and closes the tabs a previous call opened. The test
+/** Opens `count` tabs of `url` as top-level pages of the test page's origin,
+ *  on its cookie jar, and closes the tabs a previous call opened. The test
  *  server must answer `Service-Worker-Allowed: /`, since the recording
  *  service worker is registered on the whole origin. Rejects, closing the
  *  tabs, when a tab's page answers an error status or fails to arrive. */
@@ -320,23 +341,26 @@ export async function openTabs(
   const s: Session = {
     port: channel.port1,
     options,
+    url,
     starts: new BroadcastChannel("cp-tabs"),
     boot: "",
-    iframes: [],
+    windows: [],
     records: new Map(),
-    tabRecords: Array.from({ length: count }, () => []),
-    tabFrames: Array.from({ length: count }, () => []),
+    recordTabs: new Map(),
+    tabRecords: [],
+    tabFrames: [],
     navigations: [],
-    lastActivity: performance.now(),
+    activity: [],
     waiters: new Set(),
     end: async () => {
       if (session !== s) {
         return;
       }
       session = null;
-      for (const frame of s.iframes) {
-        frame.remove();
+      for (const win of s.windows) {
+        win?.close();
       }
+      s.windows.fill(null);
       try {
         if (s.lost !== undefined) {
           return;
@@ -386,71 +410,128 @@ export async function openTabs(
   );
   s.boot = boot;
 
-  // An iframe fires load for an error page too and never fires error
-  // (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#iframe-load-event-steps),
-  // so the recorded navigation tells whether the page arrived.
-  for (let index = 0; index < count; index++) {
-    const frame = document.createElement("iframe");
-    frame.src = url;
-    const loaded = new Promise<boolean>((resolve) => {
-      frame.addEventListener(
-        "load",
-        () => {
-          resolve(true);
-        },
-        { once: true },
-      );
-    });
-    document.body.append(frame);
-    s.iframes.push(frame);
-    const arrived = await Promise.race([loaded, sleep(5000).then(() => false)]);
-    const failure = arrived ? await navigationFailure(s, index) : "no page arrived within 5 s";
-    if (failure !== undefined) {
-      await s.end();
-      throw new Error(`openTabs: tab ${String(index)} failed to load ${url}: ${failure}`);
+  const tabs: Tab[] = [];
+  try {
+    for (let index = 0; index < count; index++) {
+      tabs.push(await openTab(s, index));
     }
+  } catch (error) {
+    await s.end();
+    throw error;
   }
-
-  const tabs: Tab[] = s.iframes.map((frame, index) => {
-    const win = frame.contentWindow;
-    const doc = frame.contentDocument;
-    if (win === null || doc === null) {
-      throw new Error(`openTabs: tab ${String(index)} has no document`);
-    }
-    return {
-      index,
-      window: win,
-      document: doc,
-      frame,
-      requests: () => s.tabRecords[index] ?? [],
-      frames: () => s.tabFrames[index] ?? [],
-    };
-  });
-  for (const tab of tabs) {
-    owner.set(tab, s);
-  }
-  const handle = tabs as Tab[] & { close(): Promise<void> };
+  const handle = tabs as Tab[] & { close(): Promise<void>; open(): Promise<Tab> };
   handle.close = s.end;
+  handle.open = async () => {
+    if (session !== s) {
+      throw new Error("openTabs: open on tabs that were closed");
+    }
+    check(s);
+    const index = s.windows.length;
+    const expecting = waitFor(
+      s,
+      (m): m is Down & { t: "expecting" } => m.t === "expecting" && m.tab === index,
+      5000,
+      () => new Error("openTabs: the service worker did not expect the new tab"),
+    );
+    s.port.postMessage({ t: "expect", tab: index, noShared: options.sharedWorker === false });
+    await expecting;
+    try {
+      return await openTab(s, index);
+    } catch (error) {
+      await closeTab(s, index);
+      throw error;
+    }
+  };
   return handle;
 }
 
-/** Why tab `index`'s page did not arrive, or undefined when it did. */
-async function navigationFailure(s: Session, index: number): Promise<string | undefined> {
-  const arrived = (): Entry | undefined => {
-    const nav = s.navigations[index];
-    return nav?.error !== undefined || (nav?.status ?? 0) >= 200 ? nav : undefined;
+/** Opens tab `index` once the service worker expects its navigation. */
+async function openTab(s: Session, index: number): Promise<Tab> {
+  s.tabRecords[index] = [];
+  s.tabFrames[index] = [];
+  s.activity[index] = performance.now();
+  const win = window.open(s.url, "_blank");
+  s.windows[index] = win;
+  if (win === null) {
+    throw new Error(`openTabs: the browser opened no window for tab ${String(index)}`);
+  }
+  const failure = await arrival(s, index, win);
+  if (failure !== undefined) {
+    throw new Error(`openTabs: tab ${String(index)} failed to load ${s.url}: ${failure}`);
+  }
+  const tab: Tab = {
+    index,
+    window: win,
+    get document() {
+      return win.document;
+    },
+    requests: () => s.tabRecords[index] ?? [],
+    frames: () => s.tabFrames[index] ?? [],
+    close: () => closeTab(s, index),
   };
+  owner.set(tab, s);
+  return tab;
+}
+
+/** Why tab `index`'s page did not arrive, or undefined once it has loaded.
+ *  A window shows an error page for an error status too, so the recorded
+ *  navigation tells whether the page arrived. */
+async function arrival(s: Session, index: number, win: Window): Promise<string | undefined> {
+  const start = performance.now();
+  for (;;) {
+    check(s);
+    const nav = s.navigations[index];
+    if (nav?.error !== undefined) {
+      return nav.error;
+    }
+    const status = nav?.status ?? 0;
+    if (status >= 400) {
+      return String(status);
+    }
+    if (status >= 200 && loaded(win)) {
+      return undefined;
+    }
+    if (performance.now() - start >= 5000) {
+      return "no page arrived within 5 s";
+    }
+    await sleep(25);
+  }
+}
+
+function loaded(win: Window): boolean {
+  try {
+    return win.location.href !== "about:blank" && win.document.readyState === "complete";
+  } catch {
+    // A browser error page is of another origin until the page arrives.
+    return false;
+  }
+}
+
+/** Closes tab `index`, telling the service worker first, so a worker's
+ *  request from then on is no longer recorded as the tab's. */
+async function closeTab(s: Session, index: number): Promise<void> {
+  const win = s.windows[index];
+  if (session !== s || win === null || win === undefined) {
+    return;
+  }
+  s.windows[index] = null;
+  if (s.lost === undefined) {
+    const closing = waitFor(
+      s,
+      (m): m is Down & { t: "closing" } => m.t === "closing" && m.tab === index,
+      5000,
+      () => new Error(`openTabs: the service worker did not hear tab ${String(index)} close`),
+    );
+    s.port.postMessage({ t: "close", tab: index });
+    await closing;
+  }
+  win.close();
   await poll(
     s,
-    () => arrived() !== undefined,
+    () => win.closed,
     5000,
-    () => new Error(`openTabs: tab ${String(index)} recorded no navigation`),
+    () => new Error(`openTabs: tab ${String(index)} did not close within 5 s`),
   );
-  const nav = arrived();
-  if (nav?.error !== undefined) {
-    return nav.error;
-  }
-  return (nav?.status ?? 0) >= 400 ? String(nav?.status) : undefined;
 }
 
 const owner = new WeakMap<Tab, Session>();
@@ -465,21 +546,23 @@ function sessionOf(tab: Tab): Session {
   return s;
 }
 
-/** Resolves once none of `tabs` has a request in flight and no request or
- *  frame has arrived for `quietMs` (200). Rejects after `timeoutMs` (10000),
+/** Resolves once none of `tabs` has a request in flight and none of them
+ *  has sent or received anything for `quietMs` (200). Rejects after `timeoutMs` (10000),
  *  naming each tab's in-flight requests and its last three frames. */
 export async function settle(tabs: readonly Tab[], options: SettleOptions = {}): Promise<void> {
   const quietMs = options.quietMs ?? 200;
   const timeoutMs = options.timeoutMs ?? 10000;
-  const [first] = tabs;
-  const s = first === undefined ? session : sessionOf(first);
+  const sessions = tabs.map(sessionOf);
   const start = performance.now();
   for (;;) {
     const now = performance.now();
     const inFlight = tabs.some((tab) =>
       tab.requests().some((each) => each.inFlight && !each.stream),
     );
-    const quietFrom = Math.max(start, s?.lastActivity ?? start);
+    const quietFrom = Math.max(
+      start,
+      ...tabs.map((tab, i) => sessions[i]?.activity[tab.index] ?? start),
+    );
     if (!inFlight && now - quietFrom >= quietMs) {
       return;
     }
@@ -644,34 +727,42 @@ export async function missFrame(
 }
 
 /** Calls `read` with a `fetch` that carries the test page's cookies, which
- *  are the tabs', and `cache: "no-store"`, then compares its rows with the
- *  `[data-key]` rows `tab` shows under `[data-collection="<collection>"]`,
- *  each row's value its `textContent`. Rejects listing the duplicate, missing
- *  and extra keys and every value that differs; a refused read expects no
- *  rows. */
+ *  are the tabs', and `cache: "no-store"`, whatever init `read` passes, a
+ *  relative URL resolving against the tab's page. Then compares its rows with
+ *  the rendered `[data-key]` rows `tab` shows under
+ *  `[data-collection="<collection>"]` once the read is done, each row's value
+ *  its rendered text. Rejects listing the duplicate, missing and extra keys
+ *  and every value that differs; a refused read expects no rows. */
 export async function expectRowsEqualFreshRead(
   tab: Tab,
   collection: string,
   read: FreshRead,
 ): Promise<void> {
+  const fresh: typeof globalThis.fetch = (input, init) =>
+    globalThis.fetch(typeof input === "string" ? new URL(input, tab.document.baseURI) : input, {
+      ...init,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  const result = await read(fresh);
+  // Read after the read: the page may have replaced its list meanwhile.
   const list = tab.document.querySelector(`[data-collection="${collection}"]`);
   if (list === null) {
     throw new Error(
       `expectRowsEqualFreshRead: tab ${String(tab.index)} shows no [data-collection="${collection}"]`,
     );
   }
-  const fresh: typeof globalThis.fetch = (input, init) =>
-    globalThis.fetch(input, { credentials: "same-origin", ...init, cache: "no-store" });
-  const result = await read(fresh);
   const shown = new Map<string, string>();
   const duplicate = new Set<string>();
-  const rows = list.querySelectorAll("[data-key]");
+  const rows = [...list.querySelectorAll<HTMLElement>("[data-key]")].filter((row) =>
+    row.checkVisibility(),
+  );
   for (const row of rows) {
     const key = row.getAttribute("data-key") ?? "";
     if (shown.has(key)) {
       duplicate.add(key);
     }
-    shown.set(key, row.textContent);
+    shown.set(key, row.innerText);
   }
   if ("refused" in result) {
     if (rows.length > 0) {
