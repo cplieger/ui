@@ -3228,13 +3228,17 @@ describe.each(browsers)("the gallery in %s", (name) => {
       const w = window as unknown as { gate: Element; texts: string[] };
       return {
         same: document.querySelector("#progress .cp-gate [role='status']") === w.gate,
-        texts: w.texts.filter((t, i, all) => t !== all[i - 1]),
+        // The full screen and Play again each clear the words and say them
+        // again 1.5 s later, so how often they show depends on the clicks' pace.
+        words: [...new Set(w.texts)],
+        last: w.texts.at(-1),
       };
     });
     await tab.close();
     expect(status).toEqual({
       same: true,
-      texts: ["", "Connecting to Sonarr…"],
+      words: ["", "Connecting to Sonarr…"],
+      last: "Connecting to Sonarr…",
     });
     expect(rested).toEqual([[0, 0, 0], [0]]);
     expect(replayed.map((card) => card.length)).toEqual([3, 1]);
@@ -3288,6 +3292,26 @@ describe.each(browsers)("the gallery in %s", (name) => {
       stars: 0,
       flipped: 0,
     });
+  }, 60_000);
+
+  it("shuts a section whose glide the Reduced motion switch cuts short", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/navigation.html`);
+    const section = tab.locator("[data-disclosures] > details").first();
+    await section.locator("summary").click();
+    await expect.poll(() => section.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(true);
+    // The press and the switch land in one task, well inside the 240 ms glide.
+    await section.evaluate((d) => {
+      d.querySelector("summary")?.click();
+      document.querySelector<HTMLInputElement>('.controls [name="motion"]')?.click();
+    });
+    const state = (): Promise<{ open: boolean; closing: boolean }> =>
+      section.evaluate((d) => ({
+        open: (d as HTMLDetailsElement).open,
+        closing: d.hasAttribute("data-cp-closing"),
+      }));
+    await expect.poll(state, { timeout: 2000 }).toEqual({ open: false, closing: false });
+    await tab.close();
   }, 60_000);
 
   it.each(pageNames)(
@@ -3505,6 +3529,8 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await link.focus();
     await tab.keyboard.press("Enter");
     await tab.waitForURL(/frame-icons\.html$/);
+    // Under load an End pressed before the fonts settle can scroll nothing.
+    await tab.evaluate(() => document.fonts.ready.then(() => undefined));
     await tab.keyboard.press("End");
     const last = tab.locator("[data-theme='dark'] .cp-icon").last();
     await expect

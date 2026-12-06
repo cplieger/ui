@@ -110,17 +110,25 @@ describe("enhanceDisclosure", () => {
     fresh.textContent = "Languages, 3 set";
     b.querySelector("summary")?.replaceWith(fresh);
     enhanceDisclosure(b, { signal: life.signal });
+    const pressed: boolean[][] = [];
+    fresh.addEventListener("click", () => {
+      pressed.push([
+        b.open,
+        b.getAnimations().length > 0,
+        a.hasAttribute("data-cp-closing"),
+        b.hasAttribute("data-cp-closing"),
+      ]);
+    });
     await userEvent.click(fresh);
-    // The press glides it open, and the open sibling glides shut.
-    expect([b.open, b.getAnimations().length > 0, a.hasAttribute("data-cp-closing")]).toEqual([
-      true,
-      true,
-      true,
-    ]);
     await settle();
     expect([a.open, b.open]).toEqual([false, true]);
     await userEvent.click(fresh);
-    expect(b.hasAttribute("data-cp-closing")).toBe(true);
+    // The first press glides it open while the open sibling glides shut; the
+    // second glides it shut.
+    expect(pressed).toEqual([
+      [true, true, true, false],
+      [true, true, false, true],
+    ]);
     await settle();
     expect(b.open).toBe(false);
   });

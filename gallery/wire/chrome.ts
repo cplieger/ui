@@ -38,11 +38,18 @@ if (controls !== null) {
       root.dataset["show"] = changed.value;
     } else if (changed instanceof HTMLInputElement && changed.name === "motion") {
       emulateMotion(changed.checked);
-      // A scripted effect already playing stops, as it would never have started.
+      // A scripted effect already playing jumps to its end, so the code
+      // awaiting `finished` (a glide's shut, a dialog's close) still runs;
+      // cancel() would reject it. Only an endless one, which cannot finish,
+      // is cancelled.
       if (changed.checked) {
         for (const a of document.getAnimations()) {
           if (!(a instanceof CSSAnimation || a instanceof CSSTransition)) {
-            a.cancel();
+            if (Number.isFinite(a.effect?.getComputedTiming().endTime)) {
+              a.finish();
+            } else {
+              a.cancel();
+            }
           }
         }
         for (const n of all(".cp-sparkle, .cp-sparkles")) {
