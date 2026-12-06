@@ -492,6 +492,49 @@ describe("enhanceReorder", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it.each(["row", "item"] as const)(
+    "drops a drag where it began when an item's %s loads and loads again inside one task",
+    async (how) => {
+      const ol = list();
+      const onChange = vi.fn();
+      enhanceReorder(ol, { onChange, signal: life.signal });
+      const [first, , last] = [...ol.children] as [HTMLLIElement, HTMLLIElement, HTMLLIElement];
+      const handle = first.querySelector('[data-part="handle"]') as HTMLElement;
+      const at = {
+        x: last.getBoundingClientRect().left + 8,
+        y: last.getBoundingClientRect().bottom - 2,
+      };
+      await userEvent.pointer([{ target: handle, keys: "[MouseLeft>]" }, { coords: at }]);
+      expect(first.hasAttribute("data-cp-lifted")).toBe(true);
+      try {
+        // Both changes land before the observer runs, so it sees a list
+        // with no placeholder left in it.
+        if (how === "row") {
+          const row = last.querySelector(".cp-list-row") as HTMLElement;
+          row.dataset["skeleton"] = "";
+          delete row.dataset["skeleton"];
+        } else {
+          const stand = skeletonListRow(ol, last);
+          last.replaceWith(stand);
+          stand.replaceWith(item("German"));
+        }
+        await Promise.resolve();
+        expect(first.hasAttribute("data-cp-lifted")).toBe(false);
+      } finally {
+        await userEvent.pointer({ coords: at, keys: "[/MouseLeft]" });
+      }
+      expect(order(ol)).toEqual(
+        how === "row" ? ["Japanese", "English", "French"] : ["Japanese", "English", "German"],
+      );
+      expect(onChange).not.toHaveBeenCalled();
+      expect([...ol.children].map((li) => (li as HTMLElement).style.translate)).toEqual([
+        "",
+        "",
+        "",
+      ]);
+    },
+  );
+
   it.each(["handle", "item"] as const)(
     "ends a drag whose %s is taken out, released outside the list, and moves again after",
     async (gone) => {

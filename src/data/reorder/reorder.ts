@@ -426,12 +426,37 @@ export function enhanceReorder(
   // running again on it would never end.
   const ranked = (r: MutationRecord): boolean =>
     r.type === "childList" && r.target instanceof Element && r.target.matches('[data-part="rank"]');
+  // Whether `r` shows one of this list's items start loading: its row marked,
+  // a marked row put in it or a placeholder item put in the list. It may have
+  // loaded again by the time the observer runs, so the list alone cannot say.
+  const entered = (r: MutationRecord): boolean => {
+    const t = r.target;
+    if (!(t instanceof Element)) {
+      return false;
+    }
+    if (r.type === "attributes") {
+      return r.oldValue === null && t.parentElement?.parentElement === list;
+    }
+    return [...r.addedNodes].some((n) =>
+      t === list
+        ? n instanceof HTMLLIElement && loading(n)
+        : t.parentElement === list && n instanceof Element && n.hasAttribute("data-skeleton"),
+    );
+  };
   const changes = new MutationObserver((records) => {
+    if (drag !== null && records.some(entered)) {
+      cancel();
+    }
     if (!records.every(ranked)) {
       sync();
     }
   });
-  changes.observe(list, { childList: true, subtree: true, attributeFilter: ["data-skeleton"] });
+  changes.observe(list, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["data-skeleton"],
+    attributeOldValue: true,
+  });
   sync();
 
   whenAborted(signal, () => {
