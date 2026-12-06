@@ -62,6 +62,7 @@ data/cover/cover.css
 media/qr/qr.css
 media/video/video.css
 data/list-row/list-row.css
+data/list-row/list-scroll.css
 data/held-list/held-list.css
 data/keyed-list/keyed-list.css
 data/load-more/load-more.css
@@ -99,7 +100,7 @@ feedback/loader/loader.css
 feedback/toast/toast.css
 navigation/steps/steps.css
 overlays/dialog/dialog.css
-overlays/keys/keys.css
+overlays/shortcuts/shortcuts.css
 overlays/palette/palette.css
 overlays/popover/popover.css
 overlays/popconfirm/popconfirm.css
@@ -118,4 +119,5 @@ buttons/filter-chip/filter-chip.css
 navigation/account/account.css
 core/roll/roll.css
 core/pill/pill.css
+core/sparkle/sparkle.css
 foundations/icons/icons.css

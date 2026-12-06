@@ -45,3 +45,55 @@
   align-items: center;
   gap: var(--cp-space-2);
 }
+
+/* An empty list or a search that finds nothing may float its glyph over a
+ * shadow that shrinks as it rises: <span class="cp-float" aria-hidden="true">
+ * holding the .cp-icon. It rises and settles once, within the 5 seconds a
+ * moving part may run without a pause control (WCAG 2.2.2), then rests. */
+.cp-empty > .cp-float {
+  display: grid;
+  justify-items: center;
+  gap: 0.375rem;
+
+  & > .cp-icon {
+    --cp-icon-size: 3rem;
+
+    color: var(--cp-accent-9);
+    animation: cp-float 2.4s ease-in-out 2 alternate;
+  }
+
+  &::after {
+    content: "";
+    inline-size: 2.25rem;
+    block-size: 0.375rem;
+    border-radius: 50%;
+    background: oklch(from var(--cp-neutral-12) l c h / 14%);
+    animation: cp-float-shadow 2.4s ease-in-out 2 alternate;
+  }
+}
+
+@keyframes cp-float {
+  to {
+    translate: 0 -7px;
+  }
+}
+
+@keyframes cp-float-shadow {
+  to {
+    scale: 0.7;
+    opacity: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-empty > .cp-float > .cp-icon,
+  .cp-empty > .cp-float::after {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .cp-empty > .cp-float::after {
+    background: GrayText;
+  }
+}

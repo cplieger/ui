@@ -1,0 +1,27 @@
+/* A star sparkle() throws: four points, a harmony colour, never in the way
+ * of a press. */
+.cp-sparkle {
+  position: fixed;
+  z-index: 100;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: -0.5rem 0 0 -0.5rem;
+  pointer-events: none;
+  background: var(--cp-sparkle, var(--cp-harmony-2));
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+
+/* The holder sparkle() shows above a modal dialog or a popover: it covers
+ * the viewport, draws nothing and clips nothing. */
+.cp-sparkles {
+  position: fixed;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  pointer-events: none;
+}
