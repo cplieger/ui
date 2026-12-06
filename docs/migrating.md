@@ -4,6 +4,28 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens over plain HTTP draw only the refusal
+
+### `looksLikeTemporaryPassword` leaves the access types
+
+- **Before and now.** `SignInAccess` and `StepUpAccess` required `looksLikeTemporaryPassword(value): boolean`, and `PendingAccess`, with `SetupAccess` and `InviteAccess`, took it as optional. `SecurityAccess` and the `access` of `mountUsers` and `mountAccessSettings`, which extend `StepUpAccess`, required it too. None of them has it now, and no screen calls it. `StepUpCallbacks.signInAgain` is gone too.
+- **Why.** Access refuses every credential route over plain HTTP with `auth_https_required` before it reads anything, so no password a screen could check is ever read there, and over HTTPS a temporary password is safe to send.
+- **Search for.** `looksLikeTemporaryPassword` and `signInAgain` in TypeScript and JavaScript, test doubles included, wherever an app builds its own `access` object for `mountSignIn`, `mountSetup`, `mountInvite`, `mountSecurity`, `mountUsers`, `mountAccessSettings` or `stepUp`, or its own `withStepUp`. An app that passes `import * as access` from `@cplieger/access` changes nothing. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An object literal typed as one of these interfaces that still sets `looksLikeTemporaryPassword` fails to compile on the excess property. One built another way compiles, and the function is never called.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the sign-in page over plain HTTP. It shows only "This app needs HTTPS." with "Open Release tracker over HTTPS", and no form.
+- **Page templates.** None changed.
+
+### The plain-HTTP fields and words leave the account types
+
+- **Before and now.** `StateResponse` had `https_required`, `plain_session` and `temporary_password_https_only`, `SessionNow` and `SessionView` had `secure`, and `TemporaryPasswordResponse` had `https_only`. Each is gone. `AccountWords` loses `signIn.temporaryHttps`, `signIn.looksTemporary`, `signIn.nextNeedsHttps`, `auth_https_required.temporary_password_exposed`, `stepUp.signInTitle`, `stepUp.signIn`, `stepUp.signInBusy`, `stepUp.signInElsewhere`, `stepUp.signInPage`, `plain.withheld`, `plain.session`, `security.plain`, `security.plainUntil`, `sessions.plainUntil` and `users.temporaryHttps`. Over plain HTTP, sign-in, setup, an invite, Account and security, Users and Access settings draw only "This app needs HTTPS." with the link to `https_origin`, and every call that would carry a credential stays home. The "Passkeys and single sign-on need HTTPS." line, the plain session's length, the "Plain HTTP" session line and row, the "Needs HTTPS." holds and the step-up's fresh sign-in are gone.
+- **Why.** No plain session exists, and access answers every credential request over plain HTTP with `auth_https_required`, so each of these drew a state that cannot happen.
+- **Search for.** `https_required`, `plain_session`, `temporary_password_https_only`, `https_only` and `.secure` on a session in TypeScript and JavaScript, test fixtures and fakes included; and each word above in an app's own `AccountWords` or overrides. Search end-to-end tests for "Plain HTTP", "Needs HTTPS.", "Sign in again to continue" and "A temporary password works only on". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A fixture typed as one of these answers that still sets a removed field fails to compile on the excess property, and so does a complete `AccountWords` that keeps a removed word. A word override for a removed key is never read. A test that expects a plain-HTTP form or line fails.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Account and security over plain HTTP. It shows only "This app needs HTTPS." with the link, and the sessions table, the methods and the keys are absent.
+- **Page templates.** None changed.
+
 ## A question answers only through its answer button
 
 ### `ask()` stays open for a cancelled or buttonless submission

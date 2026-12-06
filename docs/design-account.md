@@ -95,13 +95,7 @@ When the step that binds the first second factor answers with a recovery code, t
 
 ## Plain HTTP
 
-An app may answer over plain HTTP. Its state then says what needs HTTPS, and the screens follow it:
-
-- Sign-in shows the password form only, with "Passkeys and single sign-on need HTTPS." under it, linked "Open Release tracker over HTTPS" when the app gives its HTTPS address, and the session's length: "You stay signed in for up to 12 hours, 30 minutes when idle, until you close the browser."
-- An app that refuses passwords over plain HTTP shows "This app needs HTTPS." with the link, and no form.
-- A temporary password works only over HTTPS. Over plain HTTP there is no switch, the line "A temporary password works only on `https://tracker.example`." sits beside the field, and a typed value that looks like one is never sent: "This looks like a temporary password, which works only on `https://tracker.example`. If this is your password, sign in there." An access module without the recogniser holds Sign in instead, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link when the app gives its HTTPS address, and sends nothing.
-- In Account and security, the session line and the session's row read "Plain HTTP" as a warning `.cp-state`, with its end. Each action that needs HTTPS stays in place, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link. Remove password is not offered at all.
-- A recent sign-in over plain HTTP is a fresh password sign-in: a dialog "Sign in again to continue" with the username fixed, after which the action runs once more. A typed value that looks like a temporary password is never sent, under the same words as sign-in's. When the screen cannot check, because it has no state or no recogniser, it sends nothing and says "Sign out, then sign in again on the sign-in page to do this."
+Access refuses every credential route over plain HTTP with `auth_https_required`, before it reads anything. Over plain HTTP, sign-in, setup, an invite, Account and security, Users and Access settings draw only "This app needs HTTPS.", with the primary link "Open Release tracker over HTTPS" when the app gives its HTTPS address, and no form. A call refused with `auth_https_required` draws the same, and a recent sign-in over plain HTTP says "Confirming it is you needs HTTPS. Open the app over HTTPS to do this."
 
 ## First run and invites
 
@@ -167,7 +161,7 @@ The header reaches it through the account button, `.cp-account`, a menu button w
 
 The page says who is signed in, "Signed in as mika with a passkey.", then has one section each for the profile, the sign-in methods, the sessions and the API keys, in that order, and the security log for an admin. Inside an app's own settings part the sections are `<h3>` under the part's `<h2>`. Each section saves on its own. The methods, passkeys, sessions and keys are `.cp-table`s, since they compare values down columns. Each table sits in a flush `.cp-panel` that scrolls it sideways on a phone. While the table is wider than the panel, the panel is a region named by the table's heading and ", table", such as "API keys, table", with `tabindex="0"`, so the arrow keys reach every column. A table that fits adds no stop. A panel that holds focus when its table comes to fit, after the window widens, keeps its role, name and stop until focus leaves it, so focus never drops to the page. A redraw while the panel holds focus, such as the read the window's focus starts, puts focus on the new panel at the same scroll. A row with one action shows it as a small button with a short word, "Change…" named "Change password…". A row with more holds them in a ⋯ menu, as [row actions](design-patterns.md#tables) asks.
 
-![Account and security in the dark theme: who is signed in, the profile, the sign-in methods with their states, the passkeys with one that may be copied, the sessions with one over plain HTTP, and the API keys with one retiring after a rotation](images/system-security-dark.png)
+![Account and security in the dark theme: who is signed in, the profile, the sign-in methods with their states, the passkeys with one that may be copied, the sessions, and the API keys with one retiring after a rotation](images/system-security-dark.png)
 
 **Profile.** The username as a fact, and the display name, saved with "Save profile".
 
