@@ -96,7 +96,7 @@ export function selects(prelude: string, name: string): string | undefined {
 }
 
 const UI_TONES = new Set(["accent", "neutral", "danger", "warning", "success"]);
-export const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+export const NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i;
 const URL = /^url\(\s*(["']?)([^"')]*)\1\s*\)$/;
 const IMPORT = /^@import\s+(?:url\(\s*(["']?)([^"')]*)\1\s*\)|(["'])([^"']*)\3)$/;
 const IMPORTANT = /\s*!\s*important$/i;

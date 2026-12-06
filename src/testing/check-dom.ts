@@ -1,6 +1,6 @@
 import { createIcons, type IconsOptions } from "../foundations/icons/icons.js";
 import { isCodeLanguage } from "./code-language.js";
-import type { Finding } from "./finding.js";
+import { type Finding, uiFile } from "./finding.js";
 import { ELEMENTS, ICONS, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";
 
 export interface CheckDOMOptions {
@@ -19,6 +19,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const EMBEDS = new Set(["iframe", "frame", "object", "embed", "fencedframe"]);
 const SHEET_NODES = 'style, link[rel~="stylesheet" i]';
 const BUILD_SHEETS = 'style[data-vite-dev-id], link[rel~="stylesheet" i]';
+const SYSTEM_SHEET = "css/system.css";
 
 /** The hosts whose `<svg>` ui draws, and the app's mark, which draws its logo. */
 const DRAWINGS = ".cp-mark, .cp-qr, .cp-sparkline, .cp-state-history, .cp-chart";
@@ -80,6 +81,21 @@ function imageURL(value: string, base: string): string | undefined {
 function isEntryStyle(style: Element, entries: ReadonlySet<string>): boolean {
   const file = style.getAttribute("data-vite-dev-id");
   return file !== null && [...entries].some((e) => file.endsWith(new URL(e).pathname));
+}
+
+/** Whether `node` loads ui's own stylesheet, which passes with no entry: a
+ *  dev server's `<style>` named by its file on disk, or a sheet linked from
+ *  the page's own origin. */
+function isUISheet(node: Element, doc: Document): boolean {
+  if (node.localName === "link") {
+    const url = URL.parse((node as HTMLLinkElement).href);
+    // A parsed document has no location; its URL is its creator's.
+    const origin = (doc.location as Location | null)?.origin ?? new URL(doc.URL).origin;
+    return url?.origin === origin && uiFile(url.pathname) === SYSTEM_SHEET;
+  }
+  // A Windows path starts with its drive, which a URL parser reads as a scheme.
+  const file = node.getAttribute("data-vite-dev-id")?.replace(/^[a-z]:/i, "");
+  return file !== undefined && uiFile(file) === SYSTEM_SHEET;
 }
 
 /** Reports every class, inline property, element, glyph, `<svg>` and sheet
@@ -173,6 +189,9 @@ export function checkDOM(root: ParentNode, o: CheckDOMOptions = {}): readonly Fi
     of.querySelectorAll(BUILD_SHEETS).forEach((n) => sheetNodes.add(n));
   }
   for (const node of sheetNodes) {
+    if (isUISheet(node, doc)) {
+      continue;
+    }
     const href = node.localName === "link" ? (node as HTMLLinkElement).href : undefined;
     if (href === undefined && !isEntryStyle(node, entries)) {
       out.push({ rule: "css", where: selector(node), detail: "a <style> element" });

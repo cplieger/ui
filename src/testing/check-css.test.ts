@@ -35,6 +35,7 @@ describe("checkCSS on an app's stylesheet", () => {
     [":root {\n  --sx-gap: 1rem;\n}\n", ":root: --sx-gap is no seed"],
     [":root {\n  --cp-radius-control: 0;\n}\n", ":root: --cp-radius-control is no seed"],
     [":root { --cp-accent-h: var(--x); }", ":root: --cp-accent-h is no bare number"],
+    [":root { --cp-accent-h: 255.; }", ":root: --cp-accent-h is no bare number"],
     [":root {\n  --cp-accent-h: 255 !important;\n}\n", ":root: --cp-accent-h is !important"],
     ['@import "./mine.css";', "@import: only the system stylesheet's @import is an app's at-rule"],
     [

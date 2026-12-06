@@ -284,6 +284,33 @@ describe("checkDOM, sheets outside the root", () => {
       "/home/app/src/extra.css",
     );
   });
+
+  it("passes the <style> Vite injects for ui's stylesheet with no entry and reports an app file", () => {
+    headStyle("/home/app/node_modules/@cplieger/ui/css/system.css");
+    headStyle(
+      "/home/app/node_modules/.pnpm/@cplieger+ui@1.0.0/node_modules/@cplieger/ui/css/system.css",
+    );
+    headStyle("C:/app/node_modules/@cplieger/ui/css/system.css");
+    headStyle("/home/app/src/other.css");
+    const out = check(host(SEEDS_AND_LOGO.html));
+    expect(said(out)).toEqual(["css: a <style> element"]);
+    expect(document.querySelector(out[0]?.where ?? "")?.getAttribute("data-vite-dev-id")).toBe(
+      "/home/app/src/other.css",
+    );
+  });
+
+  it("passes a link to ui's stylesheet on the page's origin and reports one on another", () => {
+    const doc = new DOMParser().parseFromString(
+      '<link rel="stylesheet" href="/node_modules/@cplieger/ui/css/system.css">' +
+        '<link rel="stylesheet" href="https://cdn.example/node_modules/@cplieger/ui/css/system.css">' +
+        '<link rel="stylesheet" href="/node_modules/@cplieger/ui/css/other.css">',
+      "text/html",
+    );
+    expect(checkDOM(doc, { styles: [] }).map((f) => f.where)).toEqual([
+      "https://cdn.example/node_modules/@cplieger/ui/css/system.css",
+      new URL("/node_modules/@cplieger/ui/css/other.css", doc.baseURI).href,
+    ]);
+  });
 });
 
 describe("checkDOM, authored markup", () => {
