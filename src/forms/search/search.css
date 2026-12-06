@@ -1,11 +1,17 @@
 /* A search field: the glass at its start, and a clear button at its end
  * that shows only while there is text (@cplieger/ui/search). The field needs
  * a placeholder, which is how the stylesheet knows it is empty. */
+/* In a row that wraps, the field keeps 10em of room for what is typed
+ * beside its glass and clear button, and what follows it wraps under it
+ * (WCAG 1.4.10). */
 .cp-search {
+  --cp-search-start: calc(var(--cp-space-3) * 2 + var(--cp-icon-ui));
+  --cp-search-end: calc(var(--cp-control-h) - 0.25rem);
+
   position: relative;
   display: flex;
   align-items: center;
-  min-inline-size: 0;
+  min-inline-size: min(100%, calc(var(--cp-search-start) + var(--cp-search-end) + 10em));
 }
 
 .cp-search::before {
@@ -22,8 +28,7 @@
 .cp-search > .cp-input {
   flex: 1;
   min-inline-size: 0;
-  padding-inline: calc(var(--cp-space-3) * 2 + var(--cp-icon-ui))
-    calc(var(--cp-control-h) - 0.25rem);
+  padding-inline: var(--cp-search-start) var(--cp-search-end);
 }
 
 .cp-search > .cp-input::-webkit-search-cancel-button {
@@ -42,12 +47,10 @@
     visibility var(--cp-dur-micro) allow-discrete;
 }
 
-.cp-search > .cp-button::before {
-  content: "";
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
+/* The ring stays in the room inside the field's border: where it crossed
+ * the border, those pixels would change to the ring under 3:1. */
+.cp-search > .cp-button:focus-visible {
+  outline-offset: 0;
 }
 
 /* Hidden, not only clear, so an empty field has no clear button to tab to
@@ -60,8 +63,7 @@
 }
 
 @media (forced-colors: active) {
-  .cp-search::before,
-  .cp-search > .cp-button::before {
+  .cp-search::before {
     background: CanvasText;
   }
 }
@@ -82,4 +84,12 @@
   content: "";
   position: absolute;
   inset: calc((100% - var(--cp-hit-min)) / 2);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-search > .cp-button::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
 }

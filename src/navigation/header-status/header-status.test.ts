@@ -374,6 +374,7 @@ describe("what it says", () => {
     status.update(model({ work: [job("a")] }));
     expect(said()).toBe("");
     status.update(model({ conditions: [problem("p")] }));
+    expect(said()).toBe("1 problem: p failed");
     status.update(model({ work: [job("a")] }));
     status.update(model({}));
     expect(said()).toBe("All good");
@@ -476,6 +477,16 @@ describe("the panel's sections", () => {
       expect(document.getElementById(list.getAttribute("aria-labelledby") ?? "")).toBe(
         list.previousElementSibling,
       );
+    }
+  });
+
+  it("gives each section's markerless list the list role WebKit would drop", () => {
+    const { panel, status } = mount();
+    status.update(full());
+    const lists = [...panel.querySelectorAll("section > .cp-list, section > .cp-cluster")];
+    expect(lists.length).toBeGreaterThan(1);
+    for (const list of lists) {
+      expect(list.getAttribute("role")).toBe("list");
     }
   });
 
@@ -1598,14 +1609,26 @@ describe("the starts", () => {
       installTooltips({ signal: life.signal, delay: 10 });
     });
 
-    const tap = (el: HTMLElement) =>
-      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
-    /** Opens `panel` and waits out its fade-in from opacity 0, during
-     *  which its controls show no tip. WebKit can list no transition yet
-     *  right after showPopover, so the wait reads the opacity itself. */
+    /** A tap on `el`: its press, its lift and its click. */
+    const tap = (el: HTMLElement) => {
+      for (const type of ["pointerdown", "pointerup", "click"]) {
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch" }));
+      }
+    };
+    /** Opens `panel` and ends its fade-in from opacity 0, during which
+     *  its controls show no tip, so no test waits out frames a busy host
+     *  holds back. WebKit can list no transition yet right after
+     *  showPopover, so each poll finishes what is listed by then. */
     const open = async (panel: HTMLElement) => {
       panel.showPopover();
-      await expect.poll(() => getComputedStyle(panel).opacity).toBe("1");
+      await expect
+        .poll(() => {
+          for (const a of panel.getAnimations()) {
+            a.finish();
+          }
+          return getComputedStyle(panel).opacity;
+        })
+        .toBe("1");
     };
 
     it("shows an unavailable start's reason as its tip to a mouse, the keys and a tap", async () => {

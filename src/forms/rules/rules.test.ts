@@ -72,6 +72,16 @@ function make(box: HTMLElement, options: Partial<RulesOptions> = {}): number[] {
 const q = <E extends Element>(root: ParentNode, s: string) => root.querySelector(s) as E;
 
 describe("enhanceRules", () => {
+  it("gives its list the list role WebKit drops with the markers, keeping a role the page gave", () => {
+    const { box, list } = rules();
+    make(box);
+    expect(list.getAttribute("role")).toBe("list");
+    const own = rules();
+    own.list.setAttribute("role", "group");
+    make(own.box);
+    expect(own.list.getAttribute("role")).toBe("group");
+  });
+
   it("gives a rule its +, names it by its rule, and a fixed rule no remove of its own", () => {
     const { box } = rules();
     make(box);
@@ -135,6 +145,39 @@ describe("enhanceRules", () => {
     expect(document.activeElement).toBe(q(list, "[data-add-target]"));
   });
 
+  it("says a removed rule politely once focus has moved on", async () => {
+    installAnnouncer({ signal: life.signal });
+    const { box, list, addRule } = rules();
+    const changes = make(box);
+    await userEvent.click(addRule);
+    let focusedWhenSaid: Element | null = null;
+    const polite = q<HTMLElement>(document, '[aria-live="polite"]');
+    new MutationObserver(() => {
+      if (polite.textContent !== "") {
+        focusedWhenSaid ??= document.activeElement;
+      }
+    }).observe(polite, { childList: true, characterData: true, subtree: true });
+    await userEvent.click(
+      q<HTMLButtonElement>(list.lastElementChild as Element, "[data-remove-rule]"),
+    );
+    await expect.poll(() => polite.textContent).toBe("Rule when the audio is Japanese removed");
+    expect(focusedWhenSaid).toBe(q(list, "[data-add-target]"));
+    expect(changes).toHaveLength(2);
+  });
+
+  it("says a removed rule in the words it is given", async () => {
+    installAnnouncer({ signal: life.signal });
+    const { box, list, addRule } = rules();
+    make(box, { words: { ruleRemoved: (w) => `Deleted the rule ${w}` } });
+    await userEvent.click(addRule);
+    await userEvent.click(
+      q<HTMLButtonElement>(list.lastElementChild as Element, "[data-remove-rule]"),
+    );
+    await expect
+      .poll(() => document.querySelector('[aria-live="polite"]')?.textContent)
+      .toBe("Deleted the rule when the audio is Japanese");
+  });
+
   it("renames a target's remove when its picker changes, and stops once its signal aborts", async () => {
     const { box } = rules();
     make(box);
@@ -185,7 +228,7 @@ describe("the glyphs the stylesheet draws", () => {
   });
 
   const glyph = (b: Element): string => {
-    const s = getComputedStyle(b, "::before");
+    const s = getComputedStyle(q(b, ".cp-icon"));
     return s.getPropertyValue("mask-image") || s.getPropertyValue("-webkit-mask-image");
   };
 
@@ -195,7 +238,6 @@ describe("the glyphs the stylesheet draws", () => {
     await userEvent.click(addRule);
     const added = list.lastElementChild as HTMLElement;
     await userEvent.click(q<HTMLButtonElement>(added, "[data-add-target]"));
-    // The built stylesheet inlines each glyph, so the test compares them.
     const remove = glyph(q(added, "[data-remove-rule]"));
     expect(remove).toMatch(/^url\(/);
     expect(glyph(q(added, "[data-remove-target]"))).toBe(remove);

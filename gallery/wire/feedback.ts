@@ -81,6 +81,7 @@ function readers(title: string, names: readonly string[]): HTMLElement {
     return section;
   }
   const list = document.createElement("ul");
+  list.setAttribute("role", "list");
   for (const name of names) {
     const link = document.createElement("a");
     link.href = `#agent-${name === "You" ? "user" : name.slice(1)}`;
@@ -255,29 +256,40 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-b
   });
 }
 
-// Each job gains a step every 700 ms and finishes at its end; Stop takes
-// 600 ms, and the foot adds the three other running jobs.
+// Once Run the jobs is pressed, each job gains a step every 700 ms and
+// finishes at its end: a job's end is said, so it never starts on view.
+// Stop takes 600 ms, and the foot adds the three other running jobs.
 for (const list of document.querySelectorAll<HTMLElement>("[data-jobs]")) {
   const template = list.querySelector("li:has(> .cp-list-row)")?.cloneNode(true);
   const jobs = enhanceJobs(list, { stop: (_row, signal) => after(600, signal) });
-  setInterval(() => {
-    for (const row of list.querySelectorAll<HTMLElement>(".cp-list-row:not([data-ended])")) {
-      const bar = row.querySelector("progress");
-      if (bar === null || row.querySelector('[aria-busy="true"]') !== null) {
-        continue;
+  const step = (): void => {
+    setInterval(() => {
+      for (const row of list.querySelectorAll<HTMLElement>(".cp-list-row:not([data-ended])")) {
+        const bar = row.querySelector("progress");
+        if (bar === null || row.querySelector('[aria-busy="true"]') !== null) {
+          continue;
+        }
+        jobs.progress(row, bar.value + 1);
+        if (bar.value === bar.max) {
+          const kind = row.querySelector('[data-part="kind"]')?.textContent ?? "A job";
+          jobs.end(row, {
+            words: "Finished",
+            tone: "success",
+            cause: `All ${String(bar.max)} done`,
+            said: `${kind} finished`,
+          });
+        }
       }
-      jobs.progress(row, bar.value + 1);
-      if (bar.value === bar.max) {
-        const kind = row.querySelector('[data-part="kind"]')?.textContent ?? "A job";
-        jobs.end(row, {
-          words: "Finished",
-          tone: "success",
-          cause: `All ${String(bar.max)} done`,
-          said: `${kind} finished`,
-        });
-      }
+    }, 700);
+  };
+  const run = list.parentElement?.querySelector<HTMLButtonElement>("[data-jobs-run]");
+  run?.addEventListener("click", () => {
+    if (run.getAttribute("aria-disabled") === "true") {
+      return;
     }
-  }, 700);
+    run.setAttribute("aria-disabled", "true");
+    step();
+  });
   const more = list.querySelector<HTMLButtonElement>(".cp-list-foot > button");
   if (more === null || !(template instanceof HTMLElement)) {
     continue;
@@ -296,22 +308,32 @@ for (const list of document.querySelectorAll<HTMLElement>("[data-jobs]")) {
 }
 
 // A row's Download settles into its result; the one marked
-// data-outcome="fail" fails once, and its Retry then succeeds.
+// data-outcome="fail" fails once, and its Retry then succeeds; the one
+// marked data-outcome="final" fails for good, with no Retry.
+class Gone extends Error {}
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-outcome]")) {
+  const final = button.dataset["outcome"] === "final";
   let fails = button.dataset["outcome"] === "fail";
   enhanceOutcome(button, {
     run: async (signal) => {
       await after(1400, signal);
+      if (final) {
+        throw new Gone("The provider removed this release.");
+      }
       if (fails) {
         fails = false;
         throw new Error("The provider timed out.");
       }
       return { href: "#table", words: "Downloaded · Pinned" };
     },
+    retryable: (reason) => !(reason instanceof Gone),
     words: {
       busy: "Downloading…",
       said: () => "Downloaded and pinned.",
-      failedSaid: () => "Download failed: the provider timed out.",
+      failedSaid: (reason) =>
+        reason instanceof Gone
+          ? "Download failed: the provider removed this release."
+          : "Download failed: the provider timed out.",
     },
   });
 }

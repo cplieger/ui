@@ -601,8 +601,11 @@ export function createHeaderStatus(
     if (s.childElementCount === 0) {
       s.append(
         h("h3", { class: "cp-list-heading", id: `${id}-${name}`, tabindex: "-1" }),
+        // WebKit reads a list drawn with no markers as a group unless its
+        // role says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
         h("ul", {
           class: "cp-list",
+          role: "list",
           "data-surface": "plain",
           "data-density": "compact",
           "aria-labelledby": `${id}-${name}`,
@@ -814,7 +817,7 @@ export function createHeaderStatus(
       const s = section("starts");
       let list = s.firstElementChild;
       if (list === null) {
-        list = h("ul", { class: "cp-cluster" });
+        list = h("ul", { class: "cp-cluster", role: "list" });
         s.append(list);
       }
       syncList(list, starts.map(startItem));
@@ -843,7 +846,7 @@ export function createHeaderStatus(
         h(
           "li",
           { class: "cp-list-foot" },
-          h("a", { class: "cp-button", "data-size": "sm", href: model.workHref }, w.showAll(total)),
+          h("a", { class: "cp-button", href: model.workHref }, w.showAll(total)),
         ),
       );
     }

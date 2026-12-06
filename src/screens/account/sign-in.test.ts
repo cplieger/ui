@@ -5,7 +5,8 @@ import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noAnswer, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
-import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { formsOf, sendsOnSubmitCall, submitsNatively } from "./test-helpers/native.js";
+import { firstNotice } from "./test-helpers/notices.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
   button,
@@ -31,6 +32,42 @@ describe("mountSignIn: the panel", () => {
     endScreen();
     for (const form of formsOf(panel)) {
       expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
+  it("makes no native submission of a filled form when a host calls its submit()", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    await userEvent.fill(input(panel, "username"), "ada");
+    await userEvent.fill(input(panel, "password"), "correct horse");
+    for (const form of formsOf(panel)) {
+      expect(await sendsOnSubmitCall(form)).toBe(false);
+    }
+  });
+
+  // A request the host's own formdata listener sends is the host's route,
+  // outside the native-action claim: Firefox fires formdata for this call.
+  it("makes no native submission when a host's formdata listener sees its submit()", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    await userEvent.fill(input(panel, "username"), "ada");
+    await userEvent.fill(input(panel, "password"), "correct horse");
+    const form = input(panel, "password").form;
+    expect(form).not.toBeNull();
+    form?.addEventListener("formdata", (e) => {
+      void fetch(`/__submit-hit/side-${crypto.randomUUID()}`, { method: "POST", body: e.formData });
+    });
+    expect(await sendsOnSubmitCall(form as HTMLFormElement)).toBe(false);
+  });
+
+  it("sees a host's submit() on a GET form reach the network", async () => {
+    const form = document.createElement("form");
+    form.append(Object.assign(document.createElement("input"), { name: "q", value: "x" }));
+    document.body.append(form);
+    try {
+      expect(await sendsOnSubmitCall(form)).toBe(true);
+    } finally {
+      form.remove();
     }
   });
 
@@ -407,13 +444,13 @@ describe("mountSignIn: password", () => {
     );
     const { panel } = mount(fake);
     await drawn(panel);
-    await signIn(panel, "mika k");
+    await signIn(panel, "mika\u200d");
     const user = input(panel, "username");
     await vi.waitFor(() => {
       expect(user.getAttribute("aria-invalid")).toBe("true");
     });
     expect(document.getElementById(`${user.id}-error`)?.textContent).toBe(
-      "Usernames have no spaces.",
+      "This username contains a character that cannot be used.",
     );
   });
 
@@ -1069,6 +1106,22 @@ describe("mountSignIn: over plain HTTP", () => {
     expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
   });
 
+  it("sends no password from a plain page whose state reads it as secure, and asks for HTTPS", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer(
+      "state",
+      ok({ ...plain, secure: true, https_required: ["password"] }),
+    );
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(panel.querySelector("form")).toBeNull();
+    expect(fake.named("loginPassword")).toHaveLength(0);
+  });
+
   it("points to HTTPS when the next step needs it", async () => {
     const fake = new Fake()
       .answer("state", ok(plain))
@@ -1377,6 +1430,56 @@ describe("mountSignIn: from first setup over plain HTTP", () => {
   });
 });
 
+describe("mountSignIn: one read of the submitted credentials", () => {
+  it("sends what the recogniser checked when the recogniser changes the fields", async () => {
+    const fake = new Fake().always("state", ok({ ...plain, temporary_password_https_only: true }));
+    const at: { panel?: HTMLElement } = {};
+    const access = {
+      ...fake.access(),
+      looksLikeTemporaryPassword: (value: string): boolean => {
+        input(at.panel!, "username").value = "rin";
+        input(at.panel!, "password").value = "ABCD-2345-EFGH-6789";
+        return value === "ABCD-2345-EFGH-6789";
+      },
+    };
+    const { panel } = mount(fake, {}, access);
+    at.panel = panel;
+    await drawn(panel);
+    await signIn(panel, "mika", "lantern harbour");
+    await vi.waitFor(() => {
+      expect(fake.named("loginPassword")).toHaveLength(1);
+    });
+    expect(fake.named("loginPassword")[0]?.args[0]).toEqual({
+      username: "mika",
+      password: "lantern harbour",
+    });
+    expect(fake.named("storePasswordCredential").map((c) => c.args)).toEqual([
+      ["mika", "lantern harbour"],
+    ]);
+  });
+
+  it("sends what was checked when ending the autofill request changes the fields", async () => {
+    const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
+    fake.answer("signInWithPasskey", () => new Promise<never>(() => undefined));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    const o = fake.named("signInWithPasskey")[0]?.args[1] as { signal: AbortSignal };
+    o.signal.addEventListener("abort", () => {
+      input(panel, "username").value = "rin";
+      input(panel, "password").value = "";
+    });
+    await signIn(panel, "mika", "lantern harbour");
+    await vi.waitFor(() => {
+      expect(fake.named("loginPassword")).toHaveLength(1);
+    });
+    expect(o.signal.aborted).toBe(true);
+    expect(fake.named("loginPassword")[0]?.args[0]).toEqual({
+      username: "mika",
+      password: "lantern harbour",
+    });
+  });
+});
+
 describe("mountSignIn: answers at the first step", () => {
   it.each([
     [
@@ -1583,10 +1686,9 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     const fake = new Fake().answer("loginPassword", WAIT);
     const { panel, pick } = picking(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await signIn(panel);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     await pick();
     expect(noticeOf(panel)).toBeNull();
     expect(submit(panel).hasAttribute("aria-disabled")).toBe(false);
@@ -1598,15 +1700,14 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     const fake = new Fake().answer("loginPassword", CODE_STEP).answer("loginCode", WAIT);
     const { panel, pick } = picking(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await signIn(panel);
     await vi.waitFor(() => {
       expect(input(panel, "code")).not.toBeNull();
     });
     await userEvent.fill(input(panel, "code"), "123456");
     await userEvent.click(submit(panel));
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     await pick();
     expect(noticeOf(panel)).toBeNull();
   });

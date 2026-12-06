@@ -236,7 +236,7 @@ describe("glideShow", () => {
   });
 });
 
-describe("the inline look", () => {
+describe("with the stylesheet", () => {
   let sheet: HTMLLinkElement;
 
   beforeAll(async () => {
@@ -268,4 +268,85 @@ describe("the inline look", () => {
     expect(body.getBoundingClientRect().left).toBeCloseTo(wordsStart, 0);
     expect(body.getBoundingClientRect().left).toBeGreaterThan(summary.getBoundingClientRect().left);
   });
+
+  const words = "<p>Replaced the web release by the BD remux: 24 episodes, dual audio.</p>";
+  const forms: [string, string][] = [
+    ["an inline section", `<details><summary>What changed</summary>${words}</details>`],
+    [
+      "a timeline event's section",
+      `<ol class="cp-list" data-variant="timeline"><li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Grabbed</p><details><summary>Phases</summary>${words}</details></div></div></li></ol>`,
+    ],
+    [
+      "a state history's table",
+      `<div class="cp-state-history"><details><summary>Show as a table</summary>${words}</details></div>`,
+    ],
+    [
+      "an accordion's later section",
+      `<div class="cp-accordion"><details><summary>Season 1</summary>${words}</details><details><summary>Season 2</summary>${words}</details></div>`,
+    ],
+    [
+      "an accordion section with a menu",
+      `<div class="cp-accordion"><div class="cp-accordion-section"><details><summary>Specials</summary>${words}</details><button class="cp-button" type="button" aria-label="More">…</button></div></div>`,
+    ],
+    [
+      "an inline section whose summary has an end margin",
+      `<details><summary style="margin-block-end: 8px">What changed</summary>${words}</details>`,
+    ],
+    [
+      "an accordion section whose summary has an end margin",
+      `<div class="cp-accordion"><details><summary style="margin-block-end: 8px">Season 1</summary>${words}</details></div>`,
+    ],
+    [
+      "a context panel above its main column",
+      `<div class="cp-context" style="inline-size: 20rem"><details class="cp-context-panel"><summary>Reservations</summary><section><h3>Queue</h3>${words}</section></details><div class="cp-context-main"></div></div>`,
+    ],
+  ];
+
+  /** The section's height at every 8ms of the glide a press on its summary
+   *  starts, then once the glide has ended and the section is committed. */
+  async function sample(d: HTMLDetailsElement): Promise<{ heights: number[]; after: number }> {
+    (d.querySelector(":scope > summary") as HTMLElement).click();
+    const run = d.getAnimations()[0];
+    expect(run).toBeDefined();
+    run?.pause();
+    const heights: number[] = [];
+    for (let t = 0; t <= 240; t += 8) {
+      if (run !== undefined) {
+        run.currentTime = t;
+      }
+      heights.push(d.getBoundingClientRect().height);
+    }
+    await settle();
+    return { heights, after: d.getBoundingClientRect().height };
+  }
+
+  it.each(forms)(
+    "glides %s shut and open monotonically, ending where it stays",
+    async (_, html) => {
+      const host = document.createElement("div");
+      host.innerHTML = html;
+      document.body.append(host);
+      const d = [...host.querySelectorAll("details")].at(-1) as HTMLDetailsElement;
+      enhanceDisclosure(d, { signal: life.signal });
+      d.open = true;
+      const open = d.getBoundingClientRect().height;
+
+      const shut = await sample(d);
+      expect(d.open).toBe(false);
+      for (const [k, h] of shut.heights.entries()) {
+        expect(h).toBeLessThanOrEqual((shut.heights[k - 1] ?? open) + 0.01);
+        expect(h).toBeGreaterThanOrEqual(shut.after - 0.01);
+      }
+      expect(shut.heights.at(-1)).toBeCloseTo(shut.after, 1);
+
+      const opened = await sample(d);
+      expect(d.open).toBe(true);
+      for (const [k, h] of opened.heights.entries()) {
+        expect(h).toBeGreaterThanOrEqual((opened.heights[k - 1] ?? shut.after) - 0.01);
+        expect(h).toBeLessThanOrEqual(opened.after + 0.01);
+      }
+      expect(opened.heights.at(-1)).toBeCloseTo(opened.after, 1);
+      expect(opened.after).toBeCloseTo(open, 1);
+    },
+  );
 });

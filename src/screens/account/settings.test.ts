@@ -5,7 +5,7 @@ import type { Readiness } from "./client.js";
 import { Fake, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
-import type { AccountAction } from "./run.js";
+import type { AccountAction, Runner } from "./run.js";
 import { mountAccessSettings } from "./settings.js";
 
 useScreen();
@@ -37,6 +37,7 @@ const owned = (sso: "alongside" | "for_linked" | "only" = "alongside"): Fake =>
 function mount(
   fake: Fake,
   signal?: AbortSignal,
+  runner?: Runner,
 ): {
   readonly region: HTMLElement;
   readonly ran: AccountAction[];
@@ -49,10 +50,12 @@ function mount(
     client: fake.client,
     access: fake.access(),
     app: "Release tracker",
-    run: (name, work) => {
-      ran.push(name);
-      return work();
-    },
+    run:
+      runner ??
+      ((name, work) => {
+        ran.push(name);
+        return work();
+      }),
     navigate: () => undefined,
     ...(signal === undefined ? {} : { signal }),
   });
@@ -175,6 +178,7 @@ describe("mountAccessSettings", () => {
       "5 accounts' local sign-in turns dormant",
       "2 temporary passwords are withdrawn",
     ]);
+    expect(region.querySelector("[data-part='readiness'] ul")?.getAttribute("role")).toBe("list");
     expect(
       region.querySelector("[data-part='readiness'] .cp-notice")?.getAttribute("data-tone"),
     ).toBe("warning");

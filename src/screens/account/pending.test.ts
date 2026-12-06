@@ -2,11 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import type { Pending } from "./client.js";
+import { continueSignIn } from "./pending.js";
+import { ingest, slot } from "./screen.js";
+import { wordsOf } from "./words.js";
 import type { AccountAction } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { firstNotice } from "./test-helpers/notices.js";
 import {
   button,
   drawn,
@@ -230,12 +234,13 @@ describe("mountSignIn: the second factor", () => {
       refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
     );
     const { panel } = await stepped(fake);
+    const first = firstNotice(panel);
     await userEvent.fill(input(panel, "code"), "111111");
     await userEvent.click(submit(panel));
     await vi.waitFor(() => {
       expect(submit(panel).getAttribute("aria-disabled")).toBe("true");
     });
-    expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     submit(panel).click();
     expect(fake.named("loginCode")).toHaveLength(1);
   });
@@ -937,5 +942,194 @@ describe("continueSignIn: once the step signed in", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(input(panel, "recovery_code")).toBeNull();
     expect(input(panel, "code")).not.toBeNull();
+  });
+});
+
+describe("continueSignIn: a ticket the transport policy contradicts", () => {
+  const strict = {
+    setup_required: false,
+    password_login: true,
+    passkeys: true,
+    secure: false,
+    https_required: ["password"],
+    totp: true,
+  } as const;
+
+  it("draws no new password form a set_credential ticket offers where a password needs HTTPS", async () => {
+    const fake = new Fake();
+    const body = document.createElement("div");
+    const box = document.createElement("div");
+    document.body.append(body, box);
+    continueSignIn(
+      {
+        client: fake.client,
+        access: fake.access(),
+        words: wordsOf(),
+        run: (_name, work) => work(),
+        body,
+        notices: slot(box),
+        webauthn: true,
+        username: "mika",
+        passwordLength: { min: 8, max: 64 },
+        policy: () => ingest(strict),
+        has: () => true,
+        finish: () => undefined,
+        take: () => undefined,
+        restart: () => undefined,
+        handed: new AbortController().signal,
+      },
+      { pending: { ticket: "t1", next: "set_credential", methods: ["password", "passkey"] } },
+    );
+    await vi.waitFor(() => {
+      expect(body.querySelector("button")).not.toBeNull();
+    });
+    expect(body.querySelector("input[name='new_password']")).toBeNull();
+    expect(body.textContent).toContain("Register a passkey");
+    expect(fake.named("loginSetPassword")).toHaveLength(0);
+  });
+});
+
+describe("continueSignIn: a temporary-looking new password on flagged plain HTTP", () => {
+  it("sends no new password that reads as temporary", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake();
+    const body = document.createElement("div");
+    const box = document.createElement("div");
+    document.body.append(body, box);
+    continueSignIn(
+      {
+        client: fake.client,
+        access: fake.access(),
+        words: wordsOf(),
+        run: (_name, work) => work(),
+        body,
+        notices: slot(box),
+        webauthn: true,
+        username: "mika",
+        passwordLength: { min: 8, max: 64 },
+        policy: () =>
+          ingest({
+            setup_required: false,
+            password_login: true,
+            passkeys: true,
+            secure: false,
+            https_required: [],
+            temporary_password_https_only: true,
+          }),
+        has: () => true,
+        finish: () => undefined,
+        take: () => undefined,
+        restart: () => undefined,
+        handed: new AbortController().signal,
+      },
+      { pending: { ticket: "t1", next: "set_credential", methods: ["password"] } },
+    );
+    const fresh = await vi.waitFor(() => {
+      const i = body.querySelector<HTMLInputElement>("input[name='new_password']");
+      expect(i).not.toBeNull();
+      return i as HTMLInputElement;
+    });
+    await userEvent.fill(fresh, "abcd-efgh-ijkl-mnop");
+    fresh.form?.requestSubmit();
+    await vi.waitFor(() => {
+      expect(box.textContent).toContain("This looks like a temporary password");
+    });
+    expect(fake.named("loginSetPassword")).toHaveLength(0);
+    body.remove();
+    box.remove();
+  });
+});
+
+describe("continueSignIn: the mounted parts", () => {
+  /** Draws `ticket` with every client method present, under `parts`. */
+  const under = async (
+    parts: readonly string[],
+    ticket: Pending,
+  ): Promise<{ body: HTMLElement; fake: Fake; restarted: number }> => {
+    const fake = new Fake();
+    const body = document.createElement("div");
+    const box = document.createElement("div");
+    document.body.append(body, box);
+    let restarted = 0;
+    continueSignIn(
+      {
+        client: fake.client,
+        access: fake.access(),
+        words: wordsOf(),
+        run: (_name, work) => work(),
+        body,
+        notices: slot(box),
+        webauthn: true,
+        username: "mika",
+        passwordLength: { min: 8, max: 64 },
+        policy: () =>
+          ingest({
+            setup_required: false,
+            password_login: true,
+            passkeys: true,
+            secure: true,
+            https_required: [],
+            totp: true,
+          }),
+        has: (p) => parts.includes(p),
+        finish: () => undefined,
+        take: () => undefined,
+        restart: () => {
+          restarted += 1;
+        },
+        handed: new AbortController().signal,
+      },
+      { pending: ticket },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return { body, fake, restarted };
+  };
+
+  it("offers no credential of a part the host left out on a set_credential ticket", async () => {
+    const only = await under(["temporary-password"], {
+      ticket: "t1",
+      next: "set_credential",
+      methods: ["password", "passkey"],
+    });
+    expect(only.body.querySelector("input[name='new_password']")).toBeNull();
+    expect(only.body.textContent).not.toContain("passkey");
+    expect(only.restarted).toBe(1);
+    const password = await under(["password", "temporary-password"], {
+      ticket: "t1",
+      next: "set_credential",
+      methods: ["password", "passkey"],
+    });
+    expect(password.body.querySelector("input[name='new_password']")).not.toBeNull();
+    expect(password.body.textContent).not.toContain("passkey");
+  });
+
+  it("offers only the second factors of the mounted parts", async () => {
+    const { body } = await under(["password", "passkeys"], {
+      ticket: "t1",
+      next: "second_factor",
+      methods: ["totp", "passkey", "recovery_code"],
+    });
+    expect(body.querySelector("input[name='code']")).toBeNull();
+    expect(body.textContent).not.toContain("recovery code");
+    expect(body.textContent).toContain("passkey");
+  });
+
+  it("enrols only through the mounted parts", async () => {
+    const { body, fake } = await under(["password", "second-factor"], {
+      ticket: "t1",
+      next: "enrol",
+      methods: ["totp", "passkey"],
+    });
+    await vi.waitFor(() => {
+      expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+    });
+    expect(body.textContent).not.toContain("passkey");
+    const none = await under(["password", "temporary-password"], {
+      ticket: "t1",
+      next: "enrol",
+      methods: ["totp", "passkey"],
+    });
+    expect(none.fake.named("pendingTOTPBegin")).toHaveLength(0);
+    expect(none.restarted).toBe(1);
   });
 });

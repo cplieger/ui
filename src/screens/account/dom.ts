@@ -7,7 +7,7 @@
 
 import type { IconName } from "../../foundations/icons/icons.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
-import { instantDate } from "./instant.js";
+import { htmlInstant, instantDate, readInstant } from "./instant.js";
 
 let seq = 0;
 
@@ -335,8 +335,11 @@ export function cellStack(top: string | Node, ...lines: (string | Node)[]): HTML
 export function accountForm(className?: string): HTMLFormElement {
   const form = el("form", className);
   form.noValidate = true;
-  // Never bound to a signal: a form still shown after its screen ends would
-  // otherwise submit natively, a GET carrying its fields in the address.
+  // form.submit() fires no submit event; a dialog-method form has no
+  // native submission to make.
+  form.method = "dialog";
+  // Never bound to a signal: a submission must never close the dialog the
+  // form sits in, even after its screen ends.
   form.addEventListener("submit", (e) => {
     e.preventDefault();
   });
@@ -346,18 +349,29 @@ export function accountForm(className?: string): HTMLFormElement {
 /** A date or a time is one unit, so a narrow column never splits it. */
 const unbroken = (text: string): string => text.replace(/\s/g, "\u00a0");
 
-/** A `<time>` of the wire instant `iso`, worded by `format`. Its
- *  `datetime` is the UTC form, since HTML takes at most three fraction
- *  digits. */
-export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeElement {
-  const at = instantDate(iso);
-  const t = el("time", undefined, unbroken(at.toLocaleString(undefined, format)));
-  t.dateTime = at.toISOString();
+/** A `<time>` of the wire instant `iso`, worded by `format`, its
+ *  `datetime` spelled by `htmlInstant`; plain text when HTML has no
+ *  spelling for it, and `iso` itself when it is no wire instant. */
+export function time(iso: string, format: Intl.DateTimeFormatOptions): HTMLTimeElement | Text {
+  if (readInstant(iso) === undefined) {
+    return document.createTextNode(iso);
+  }
+  const words = unbroken(instantDate(iso).toLocaleString(undefined, format));
+  const spelled = htmlInstant(iso);
+  if (spelled === undefined) {
+    return document.createTextNode(words);
+  }
+  const t = el("time", undefined, words);
+  t.dateTime = spelled;
   return t;
 }
 
-/** The wire instant `iso` as "18:40" today, else "14 Nov, 18:40". */
+/** The wire instant `iso` as "18:40" today, else "14 Nov, 18:40";
+ *  `iso` itself when it is no wire instant. */
 export function clockAt(iso: string): string {
+  if (readInstant(iso) === undefined) {
+    return iso;
+  }
   const at = instantDate(iso);
   const now = new Date();
   const today =
@@ -373,3 +387,8 @@ export function clockAt(iso: string): string {
     ),
   );
 }
+
+/** `clockAt(iso)`, or `undefined` when `iso` is no wire instant, for a
+ *  sentence that must still show beside an issued secret. */
+export const clockIf = (iso: string): string | undefined =>
+  readInstant(iso) === undefined ? undefined : clockAt(iso);

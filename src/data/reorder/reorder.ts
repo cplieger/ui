@@ -86,6 +86,12 @@ export function enhanceReorder(
   if (signal?.aborted === true) {
     return;
   }
+  // WebKit reads a list drawn with no markers as a group unless its role
+  // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+  // A role the page gave stays.
+  if (!list.hasAttribute("role")) {
+    list.setAttribute("role", "list");
+  }
   const words = options.words ?? defaultWords;
   const nameOf =
     options.name ?? ((item: HTMLLIElement) => item.dataset["name"] ?? item.textContent.trim());
@@ -186,7 +192,7 @@ export function enhanceReorder(
       return;
     }
     sync();
-    announce(words(nameOf(item), at + 1, all.length));
+    announce(words(nameOf(item), at + 1, all.length), "polite", { from: list });
     onChange?.(items(), item);
   };
 

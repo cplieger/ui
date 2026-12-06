@@ -2,15 +2,16 @@
  * dialog.ts — what a native `<dialog class="cp-dialog">` lacks in some
  * engines: a press outside closing a `closedby="any"` dialog, a shake in
  * place of closing for `data-keep-typed` or `holdDialog`, said to a screen
- * reader, the question `./form`'s unsaved-changes guard asks before a close
- * drops a change, and the exit animation out of the top layer.
+ * reader, and the question `./form`'s unsaved-changes guard asks before a
+ * close drops a change.
  * @module
  */
 
-import { reducedMotion, shared } from "../../core/lifetime/lifetime.js";
+import { shared } from "../../core/lifetime/lifetime.js";
+import { dialogOpening, endOpening } from "../../core/top-modal/top-modal.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { changesIn } from "../../forms/form/changed.js";
-import { type Asker, askThenDrop, askersOf } from "./asker.js";
+import { askThenDrop, askersOf } from "./asker.js";
 
 export interface DialogOptions {
   /** Ends this call's hold on the listeners. Default: none, held for the
@@ -19,17 +20,16 @@ export interface DialogOptions {
 }
 
 const KEEP = "data-keep-typed";
-const LEAVING = "data-cp-leaving";
 const REFUSED = "data-cp-refused";
+/** On a dialog whose own script decides whether a close request closes it,
+ *  such as a detail sheet whose route decides. */
+const OWN_CLOSE = "data-cp-own-close";
 /** Turns the stylesheet's transitions off while a dialog drawn in place
  *  closes: they are its exit from the top layer, which it never entered. */
 const SHUT = "data-cp-shut";
 const KEPT = "Your changes are still here. Save them, or cancel to drop them.";
 
 const nativeClosedBy = (): boolean => "closedBy" in HTMLDialogElement.prototype;
-/** Chromium animates a dialog out of the top layer in CSS; Firefox and
- *  WebKit drop it at once, so the exit runs in script there. */
-const cssExit = (): boolean => CSS.supports("overlay", "auto");
 
 function dialogOf(e: Event): HTMLDialogElement | null {
   const t = e.composedPath()[0];
@@ -52,10 +52,10 @@ export interface HoldOptions {
 }
 
 /**
- * While `held()` is true, Escape and a press outside shake `dialog` and keep
- * it open, as for a secret shown once that has not been copied. A close the
- * person chooses, a `command="close"` button or a form's submit, still
- * closes it. Needs `installDialogs()`.
+ * While `held()` is true, Escape, a press outside and a close request shake
+ * `dialog` and keep it open, as for a secret shown once that has not been
+ * copied. A close the person chooses, a `command="close"` button or a form's
+ * submit, still closes it. Needs `installDialogs()`.
  */
 export function holdDialog(
   dialog: HTMLDialogElement,
@@ -87,28 +87,91 @@ function holdsChanges(dialog: HTMLDialogElement): boolean {
   return all.length > 0 ? all.some((a) => a.waiting()) : changesIn(dialog).length > 0;
 }
 
-const asking = new WeakSet<HTMLDialogElement>();
+/**
+ * How a close was asked for, which decides what may stop it, who hears of
+ * it and its result: the person's `escape`, a press `outside` its box and a
+ * `request-close` command (`request`) are close requests a hold refuses;
+ * `engine` is one nothing explains, such as a page's requestClose(value),
+ * which the engine closes with its value; a `close` command and a dialog
+ * form's `submit` are closes the person chose, which a hold lets through.
+ */
+type Source = "escape" | "outside" | "request" | "engine" | "close" | "submit";
 
-/** Asks each guard's question, one at a time, and once every one said yes
- *  discards their changes, then closes `dialog`, so its close listeners see
- *  the form discarded. A reset a listener cancels keeps it open. */
-function askThenClose(dialog: HTMLDialogElement, askers: readonly Asker[], value: string): void {
-  if (asking.has(dialog)) {
-    return;
-  }
-  asking.add(dialog);
-  void askThenDrop(askers).then((go) => {
-    asking.delete(dialog);
-    if (go) {
-      closeDialog(dialog, value);
-    }
-  });
+/** The closes the platform sends a `cancel` for, which a page's listener may
+ *  refuse: https://html.spec.whatwg.org/multipage/interaction.html#close-requests */
+const CANCELS: ReadonlySet<Source> = new Set(["escape", "outside", "request", "engine"]);
+
+/** The library's own `cancel` events, which its listener lets past. */
+const sent = new WeakSet<Event>();
+
+/** Sends `dialog` a cancelable `cancel`; false when a listener prevented it. */
+function cancelled(dialog: HTMLDialogElement): boolean {
+  const request = new Event("cancel", { cancelable: true });
+  sent.add(request);
+  return dialog.dispatchEvent(request);
 }
 
-/** The guards' questions for `dialog` while a close would drop a change;
- *  empty when none would. */
-const waitingAskers = (dialog: HTMLDialogElement): readonly Asker[] =>
-  askersOf(dialog).filter((a) => a.waiting());
+/** Closes `dialog` once nothing stopped the close: its `cancel` listeners
+ *  hear of it first where the platform sends one, or where the dialog is
+ *  marked `data-cp-own-close`, and may refuse it. */
+function finish(dialog: HTMLDialogElement, how: Source, value: string | undefined): void {
+  // A guard's question can outlast the dialog.
+  if (!dialog.open) {
+    return;
+  }
+  if ((CANCELS.has(how) || dialog.hasAttribute(OWN_CLOSE)) && !cancelled(dialog)) {
+    return;
+  }
+  closeDialog(dialog, value);
+}
+
+/** Whether a hold, typed changes or a guard took the close: a hold refuses
+ *  it unless the person chose it, typed changes refuse a press outside a
+ *  `data-keep-typed` dialog, and a guard asks first, except for a submit,
+ *  then lets `finish` close it on a yes. */
+function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefined): boolean {
+  if (isHeld(dialog) && how !== "close" && how !== "submit") {
+    refuseHeld(dialog);
+    return true;
+  }
+  if (how === "outside" && dialog.hasAttribute(KEEP) && holdsChanges(dialog)) {
+    refuse(dialog, KEPT);
+    return true;
+  }
+  const askers = how === "submit" ? [] : askersOf(dialog);
+  if (!askers.some((a) => a.waiting())) {
+    return false;
+  }
+  // Every yes discards its form before the close, so close listeners see
+  // the form discarded, and a reset a listener cancels keeps it open.
+  const opening = dialogOpening(dialog);
+  void askThenDrop(askers).then((go) => {
+    if (go && opening.live()) {
+      finish(dialog, how, value);
+    }
+  });
+  return true;
+}
+
+/**
+ * Every close the library runs, in one order: a closed dialog is left
+ * alone, then `stopped`, then `finish` with `value` as the result, or
+ * keeping `returnValue` with none. False only for an `engine` close nothing
+ * stopped, which the engine itself closes.
+ */
+function runClose(dialog: HTMLDialogElement, how: Source, value?: string): boolean {
+  if (!dialog.open) {
+    return true;
+  }
+  if (stopped(dialog, how, value)) {
+    return true;
+  }
+  if (how === "engine") {
+    return false;
+  }
+  finish(dialog, how, value);
+  return true;
+}
 
 /** A press on the backdrop: the event's target is the dialog itself, at a
  *  point outside its box. */
@@ -132,16 +195,14 @@ const refuseHeld = (dialog: HTMLDialogElement): void => {
 };
 
 /**
- * Closes `dialog` with `value` as its `returnValue`, playing its exit first
- * where the engine cannot animate it in CSS. A dialog drawn in place, opened
- * without showModal(), has no exit and closes at once. A dialog already
- * leaving or closed is left alone.
+ * Closes `dialog` at once with `value` as its `returnValue`, ending its
+ * opening; a closed dialog is left alone. dialog.css plays the exit where
+ * the engine animates `overlay`; elsewhere the dialog closes with none. A
+ * dialog drawn in place, opened without showModal(), has no exit.
  */
 export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
-  if (!dialog.open || dialog.hasAttribute(LEAVING)) {
-    return;
-  }
-  if (!dialog.matches(":modal")) {
+  endOpening(dialog);
+  if (dialog.open && !dialog.matches(":modal")) {
     dialog.setAttribute(SHUT, "");
     dialog.close(value);
     // The closed style is computed while the transitions are off, so none
@@ -150,34 +211,7 @@ export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
     dialog.removeAttribute(SHUT);
     return;
   }
-  if (cssExit() || reducedMotion()) {
-    dialog.close(value);
-    return;
-  }
-  dialog.setAttribute(LEAVING, "");
-  const sheet = dialog.dataset["variant"] === "sheet";
-  const rtl = getComputedStyle(dialog).direction === "rtl";
-  const frames = sheet
-    ? [{ translate: "0 0" }, { translate: rtl ? "-100% 0" : "100% 0" }]
-    : [
-        { opacity: 1, scale: 1 },
-        { opacity: 0, scale: 0.96 },
-      ];
-  const exit = dialog.animate(frames, {
-    duration: sheet ? 280 : 160,
-    easing: "cubic-bezier(0.4, 0, 1, 1)",
-    fill: "forwards",
-  });
-  void exit.finished.then(
-    () => {
-      dialog.removeAttribute(LEAVING);
-      dialog.close(value);
-      exit.cancel();
-    },
-    () => {
-      dialog.removeAttribute(LEAVING);
-    },
-  );
+  dialog.close(value);
 }
 
 /** The root scrollbar's width, which the stylesheet pads the page by while a
@@ -188,6 +222,46 @@ function measureScrollbar(): void {
     const w = innerWidth - document.documentElement.clientWidth;
     document.documentElement.style.setProperty("--cp-scrollbar-w", `${String(Math.max(0, w))}px`);
   }
+}
+
+/** Names the dialog an Escape or a press is about, for the events the
+ *  engine sends for it; dropped on the task after them. */
+interface Mark {
+  readonly dialog: HTMLDialogElement;
+}
+
+/**
+ * An image button's selected coordinate for a click on it: the point pressed
+ * from its picture's top left corner, or 0,0 for a press from the keyboard
+ * or on one with no `src`, which is a plain submit button
+ * (https://html.spec.whatwg.org/multipage/input.html#concept-input-type-image-coordinate).
+ */
+function coordinate(input: HTMLInputElement, e: MouseEvent): string {
+  if (e.detail === 0 || (input.getAttribute("src") ?? "") === "") {
+    return "0,0";
+  }
+  const r = input.getBoundingClientRect();
+  const s = getComputedStyle(input);
+  const x = e.clientX - r.left - parseFloat(s.borderLeftWidth) - parseFloat(s.paddingLeft);
+  const y = e.clientY - r.top - parseFloat(s.borderTopWidth) - parseFloat(s.paddingTop);
+  return `${String(Math.trunc(x) || 0)},${String(Math.trunc(y) || 0)}`;
+}
+
+/** Runs `then` after `e` reaches the listeners `at` holds now, where a page
+ *  refuses a close, unless one of them prevented it. */
+function afterPage(e: Event, at: EventTarget, then: () => void): void {
+  const run = (ev: Event): void => {
+    if (ev === e) {
+      at.removeEventListener(e.type, run);
+      if (!e.defaultPrevented) {
+        then();
+      }
+    }
+  };
+  at.addEventListener(e.type, run);
+  setTimeout(() => {
+    at.removeEventListener(e.type, run);
+  });
 }
 
 function listen(signal: AbortSignal): void {
@@ -201,45 +275,77 @@ function listen(signal: AbortSignal): void {
     },
     { once: true },
   );
-  let startedOutside: HTMLDialogElement | null = null;
+  // The input a cancel answers: an Escape, whose close request runs in the
+  // key's task (https://html.spec.whatwg.org/multipage/interaction.html#close-requests),
+  // or a press that started outside a dialog, whose light dismiss Firefox and
+  // Safari send before its pointerup and Chromium in its task
+  // (https://html.spec.whatwg.org/multipage/interactive-elements.html#light-dismiss-open-dialogs).
+  // Any other cancel is the engine's, such as a page's requestClose(value),
+  // whose value the event does not carry.
+  let escaped: Mark | null = null;
+  let pressed: Mark | null = null;
+  let picked: { readonly input: HTMLInputElement; readonly at: string } | null = null;
+  const later = (drop: () => void): void => {
+    setTimeout(drop);
+  };
 
   document.addEventListener(
     "pointerdown",
     (e) => {
       const d = dialogOf(e);
-      startedOutside = d !== null && outside(d, e) ? d : null;
+      pressed = d !== null && outside(d, e) ? { dialog: d } : null;
     },
     on,
   );
+  // A mouse's click, or none for another button, comes in its pointerup's
+  // task, so the mark goes a task later. A touch or pen tap's click may come
+  // in a later task (https://w3c.github.io/pointerevents/#the-click-auxclick-and-contextmenu-events),
+  // so that mark waits for the click, a pointercancel, a contextmenu (a long
+  // press sends no click) or the next pointerdown.
+  document.addEventListener(
+    "pointerup",
+    (e) => {
+      const mark = pressed;
+      if (mark === null || (e.pointerType !== "mouse" && e.button === 0)) {
+        return;
+      }
+      later(() => {
+        if (pressed === mark) {
+          pressed = null;
+        }
+      });
+    },
+    on,
+  );
+  const drop = (): void => {
+    pressed = null;
+  };
+  document.addEventListener("pointercancel", drop, on);
+  document.addEventListener("contextmenu", drop, on);
   document.addEventListener(
     "click",
     (e) => {
+      const t = e.composedPath()[0];
+      if (t instanceof HTMLInputElement && t.type === "image") {
+        const mark = { input: t, at: coordinate(t, e) };
+        picked = mark;
+        later(() => {
+          if (picked === mark) {
+            picked = null;
+          }
+        });
+        return;
+      }
       const d = dialogOf(e);
+      const from = pressed?.dialog;
+      pressed = null;
       // The press must start and end outside, so a drag out of a field
       // closes nothing.
-      if (d === null || d !== startedOutside || !outside(d, e)) {
+      if (d === null || d !== from || !outside(d, e)) {
         return;
       }
-      startedOutside = null;
-      if (isHeld(d)) {
-        refuseHeld(d);
-        return;
-      }
-      if (d.hasAttribute(KEEP)) {
-        if (holdsChanges(d)) {
-          refuse(d, KEPT);
-        } else {
-          closeDialog(d, "cancel");
-        }
-        return;
-      }
-      if (d.getAttribute("closedby") === "any" && !nativeClosedBy()) {
-        const a = waitingAskers(d);
-        if (a.length === 0) {
-          closeDialog(d, "cancel");
-        } else {
-          askThenClose(d, a, "cancel");
-        }
+      if (d.hasAttribute(KEEP) || (d.getAttribute("closedby") === "any" && !nativeClosedBy())) {
+        runClose(d, "outside");
       }
     },
     on,
@@ -278,8 +384,9 @@ function listen(signal: AbortSignal): void {
   );
   // Escape on a held or guarded dialog is stopped before the engine turns it
   // into a close request, in the bubble phase, so a field inside that took
-  // the key, such as a combobox closing its list, keeps it. The cancel below
-  // covers light dismiss and other close requests.
+  // the key, such as a combobox closing its list, keeps it; a cancel cannot
+  // stop a second Escape with no activation between
+  // (https://html.spec.whatwg.org/multipage/interaction.html#close-requests).
   document.addEventListener(
     "keydown",
     (e) => {
@@ -288,14 +395,17 @@ function listen(signal: AbortSignal): void {
       if (!(d instanceof HTMLDialogElement) || !d.open || e.defaultPrevented) {
         return;
       }
-      const a = waitingAskers(d);
-      if (isHeld(d)) {
+      if (stopped(d, "escape", undefined)) {
         e.preventDefault();
-        refuseHeld(d);
-      } else if (a.length > 0) {
-        e.preventDefault();
-        askThenClose(d, a, "cancel");
+        return;
       }
+      const mark = { dialog: d };
+      escaped = mark;
+      later(() => {
+        if (escaped === mark) {
+          escaped = null;
+        }
+      });
     },
     { signal },
   );
@@ -303,65 +413,88 @@ function listen(signal: AbortSignal): void {
     "cancel",
     (e) => {
       const d = dialogOf(e);
-      if (d === null) {
+      if (d === null || sent.has(e)) {
         return;
       }
-      const a = waitingAskers(d);
-      if (isHeld(d)) {
+      let how: Source = "engine";
+      if (escaped?.dialog === d) {
+        how = "escape";
+        escaped = null;
+      } else if (pressed?.dialog === d) {
+        how = "outside";
+        // Answered here, so its click asks nothing again.
+        pressed = null;
+      }
+      // An uncancelable cancel closes the dialog whatever a listener does.
+      if (e.cancelable && runClose(d, how)) {
         e.preventDefault();
-        refuseHeld(d);
-      } else if (a.length > 0) {
-        e.preventDefault();
-        askThenClose(d, a, "cancel");
-      } else if (!cssExit() && !reducedMotion()) {
-        // Escape ends the dialog at once in these engines; it goes through
-        // closeDialog instead, for the exit.
-        e.preventDefault();
-        closeDialog(d, "cancel");
+        e.stopImmediatePropagation();
       }
     },
     on,
   );
-  // A close command on a guarded dialog asks first. Where the engine cannot
-  // animate the exit in CSS, the command goes through closeDialog for it.
   document.addEventListener(
     "command",
     (e) => {
       const d = dialogOf(e);
-      if (d === null || (e as Event & { command?: string }).command !== "close") {
+      const { command, source } = e as Event & { command?: string; source?: Element | null };
+      const how = command === "close" ? "close" : command === "request-close" ? "request" : null;
+      if (d === null || how === null) {
         return;
       }
-      const a = waitingAskers(d);
-      if (a.length > 0) {
-        e.preventDefault();
-        askThenClose(d, a, "");
-      } else if (!cssExit() && !reducedMotion()) {
-        e.preventDefault();
-        closeDialog(d, "");
-      }
+      // A button's optional value: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-fe-optional-value
+      const value =
+        source instanceof HTMLButtonElement && source.hasAttribute("value")
+          ? source.value
+          : undefined;
+      // A command does not bubble, so a page refuses it at the dialog.
+      afterPage(e, d, () => {
+        if (runClose(d, how, value)) {
+          e.preventDefault();
+        }
+      });
     },
     on,
   );
-  if (cssExit()) {
-    return;
-  }
-  // A <form method="dialog"> ends the dialog at once in these engines; it
-  // goes through closeDialog instead.
+  // Decided at the window, after the page's own submit listeners, delegated
+  // ones included, which is when form submission reads the method and the
+  // result: one that prevents it keeps the dialog open, as the engine does,
+  // and one that changes the method or the submitter's value is obeyed. A
+  // submitter's own value the engines all give, so that close is left to
+  // the engine, which also hears a listener added while the submit runs.
   document.addEventListener(
     "submit",
     (e) => {
       const form = e.target;
-      if (!(form instanceof HTMLFormElement) || form.method !== "dialog" || reducedMotion()) {
+      if (e.defaultPrevented || !(form instanceof HTMLFormElement)) {
         return;
       }
-      const d = form.closest("dialog");
-      if (d instanceof HTMLDialogElement && d.classList.contains("cp-dialog")) {
-        e.preventDefault();
-        const submitter = e.submitter;
-        closeDialog(d, submitter instanceof HTMLButtonElement ? submitter.value : "");
-      }
+      afterPage(e, window, () => {
+        const by = e.submitter;
+        const submitter =
+          by instanceof HTMLButtonElement || by instanceof HTMLInputElement ? by : null;
+        // As form submission reads them: https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-form-submit
+        const method =
+          submitter?.hasAttribute("formmethod") === true ? submitter.formMethod : form.method;
+        const d = form.closest("dialog");
+        if (method !== "dialog" || !(d instanceof HTMLDialogElement) || !d.matches(".cp-dialog")) {
+          return;
+        }
+        let value: string | undefined;
+        if (submitter instanceof HTMLInputElement && submitter.type === "image") {
+          value = picked?.input === submitter ? picked.at : "0,0";
+        } else if (submitter?.hasAttribute("value") === true) {
+          if (!d.hasAttribute(OWN_CLOSE)) {
+            return;
+          }
+          value = submitter.value;
+        }
+        if (runClose(d, "submit", value)) {
+          e.preventDefault();
+        }
+      });
     },
-    on,
+    { signal },
   );
 }
 

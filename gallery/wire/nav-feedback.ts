@@ -221,8 +221,8 @@ const PRESETS: Record<ToastKind, ToastOptions> = {
     title: "AniList is slow to answer",
     body: "Verdicts may be up to an hour old.",
   },
-  error: {
-    kind: "error",
+  danger: {
+    kind: "danger",
     title: "Sonarr refused the API key",
     body: "Paste a new key in Settings, then Sources.",
   },

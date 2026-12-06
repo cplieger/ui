@@ -10,7 +10,7 @@
 
   <section class="g-section" id="toasts">
     <h2>Toasts</h2>
-    <p>A toast reports a result the person did not wait for on screen. A passing one drains a thin line and leaves after seven seconds, and a pointer or focus on the stack holds them all; an error stays until dismissed. On touch, a swipe sideways dismisses one.</p>
+    <p>A toast reports a result the person did not wait for on screen. A passing one drains a thin line and leaves after seven seconds, and a pointer or focus on the stack holds them all; a danger toast stays until dismissed. On touch, a swipe sideways dismisses one.</p>
     <div class="g-grid">
       <div class="card">
         <h2>Kinds</h2>
@@ -18,9 +18,9 @@
           <button class="cp-button" type="button" data-toast-kind="info">Info</button>
           <button class="cp-button" type="button" data-toast-kind="success">Success</button>
           <button class="cp-button" type="button" data-toast-kind="warning">Warning</button>
-          <button class="cp-button" type="button" data-toast-kind="error">Error, stays</button>
+          <button class="cp-button" type="button" data-toast-kind="danger">Danger, stays</button>
         </div>
-        <footer>Info and success are polite; warning and error interrupt a screen reader. Each has its glyph, so the tone is never the only signal.</footer>
+        <footer>Info and success are polite; warning and danger interrupt a screen reader. Each has its glyph, so the tone is never the only signal.</footer>
       </div>
       <div class="card">
         <h2>With an action, held, or working</h2>
@@ -84,7 +84,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>An item's own work</h2>
-        <ul class="cp-list" aria-label="Subtitles to upload">
+        <ul class="cp-list" role="list" aria-label="Subtitles to upload">
           <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-mono">Frieren.S01E04.en.ass</span><small>41 KB</small></span><span data-part="end"><span class="cp-state" data-cp-state="done">Uploaded</span></span></div></li>
           <li><div class="cp-list-row" tabindex="-1" role="group" aria-labelledby="work-5-name work-5-state" data-work-retry data-done-line="38 KB"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-mono" id="work-5-name">Frieren.S01E05.en.ass</span><small>The server did not answer.</small></span><span data-part="end"><span class="cp-state" data-cp-state="failed" id="work-5-state">Not uploaded</span></span><button class="cp-button" data-size="sm" type="button" aria-label="Retry Frieren.S01E05.en.ass"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Retry</span></button></div></li>
           <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-mono">Frieren.S01E06.en.ass</span><small>Larger than 10 MB, the most the server takes.</small></span><span data-part="end"><span class="cp-state" data-cp-state="failed">Not uploaded</span></span></div></li>

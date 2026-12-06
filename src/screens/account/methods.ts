@@ -42,12 +42,13 @@ import {
   time,
 } from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
-import { instantDate } from "./instant.js";
+import { instantDate, readInstant } from "./instant.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { cycle, holdFor, isHeld, question, retryButton, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
+import { send, type Gate } from "./send.js";
 import type { StepUpAnswer } from "./step-up.js";
 
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
@@ -119,6 +120,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.change"],
         short: w["password.changeShort"],
         key: "password-change",
+        https: !ctx.passwordAllowed(),
         run: (opener) => {
           passwordDialog("change", opener);
         },
@@ -129,7 +131,7 @@ export function drawMethods<C extends SecurityClient>(
           key: "password-remove",
           danger: true,
           run: (opener) => {
-            removePassword(opener);
+            dropPassword(opener);
           },
         });
       }
@@ -138,6 +140,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.set"],
         short: w["password.setShort"],
         key: "password-set",
+        https: !ctx.passwordAllowed(),
         run: (opener) => {
           passwordDialog("set", opener);
         },
@@ -248,7 +251,11 @@ export function drawMethods<C extends SecurityClient>(
           ? set()
           : cellStack(
               set(),
-              w["totp.since"](instantDate(totp.since).toLocaleDateString(undefined, DAY)),
+              w["totp.since"](
+                readInstant(totp.since) === undefined
+                  ? totp.since
+                  : instantDate(totp.since).toLocaleDateString(undefined, DAY),
+              ),
             );
     } else {
       state = notSet();
@@ -431,19 +438,43 @@ export function drawMethods<C extends SecurityClient>(
 
   /** Closes `d` and shows `answer` in the section, unless `kept` holds it
    *  in the dialog; true when the write succeeded. */
-  function ended(
+  async function ended(
     d: FormDialog,
     answer: StepUpAnswer<unknown>,
     kept: (r: Refusal) => boolean,
-  ): boolean | undefined {
+  ): Promise<boolean | undefined> {
     if (answer.kind === "cancelled") {
       return undefined;
     }
     if (answer.kind === "done" && !answer.result.ok && kept(answer.result)) {
       return undefined;
     }
-    d.close();
+    await d.close();
     return ctx.settle(answer, notices);
+  }
+
+  /** `send`'s gate for a password in `d`: a password the state no longer
+   *  lets cross keeps `d` open, saying so; `held` is then true. */
+  function withheldIn(d: FormDialog): Gate & { readonly held: boolean } {
+    let held = false;
+    const recognise = (access as Partial<typeof access>).looksLikeTemporaryPassword;
+    return {
+      policy: ctx.policy(),
+      signal: ctx.signal,
+      ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
+      withheld: (why) => {
+        held = true;
+        d.notices.show(
+          "warning",
+          why === "temporary" && recognise !== undefined
+            ? w["signIn.looksTemporary"](ctx.httpsOrigin)
+            : w["security.needsHttps"],
+        );
+      },
+      get held() {
+        return held;
+      },
+    };
   }
 
   /** Holds `d`'s primary for a rate limit's wait; false with no wait. */
@@ -466,7 +497,7 @@ export function drawMethods<C extends SecurityClient>(
    *  on. */
   async function issuedCode(code: string | undefined): Promise<void> {
     if (code !== undefined) {
-      await showRecoveryCode(code, w, ctx.signal);
+      await showRecoveryCode(code, w);
     }
   }
 
@@ -546,23 +577,33 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       d.notices.clear();
+      if (!ctx.passwordAllowed()) {
+        d.notices.show("warning", w["security.needsHttps"]);
+        return;
+      }
       const request = {
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,
       };
+      const gate = withheldIn(d);
       void d
         .run(
           () =>
-            ctx.write("auth.password_set", w["password.recentSet"], () =>
-              client.setPassword(request),
+            ctx.write(
+              "auth.password_set",
+              w["password.recentSet"],
+              send(gate, "set-password", client, request),
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
-        .then((got) => {
+        .then(async (got) => {
           if (got === undefined) {
             return;
           }
-          const ok = ended(d, got.answer, (r) => {
+          const ok = await ended(d, got.answer, (r) => {
+            if (gate.held) {
+              return true;
+            }
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
                 if (current !== undefined) {
@@ -603,7 +644,7 @@ export function drawMethods<C extends SecurityClient>(
     });
   }
 
-  function removePassword(opener: HTMLElement): void {
+  function dropPassword(opener: HTMLElement): void {
     notices.clear();
     const d = formDialog({
       title: w["password.removeQuestion"],
@@ -637,19 +678,25 @@ export function drawMethods<C extends SecurityClient>(
       }
       d.notices.clear();
       const request = { current_password: current.input.value };
+      const gate = withheldIn(d);
       void d
         .run(
           () =>
-            ctx.write("auth.password_remove", w["password.recentRemove"], () =>
-              client.removePassword(request),
+            ctx.write(
+              "auth.password_remove",
+              w["password.recentRemove"],
+              send(gate, "remove-password", client, request),
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
-        .then((got) => {
+        .then(async (got) => {
           if (got === undefined) {
             return;
           }
-          const ok = ended(d, got.answer, (r) => {
+          const ok = await ended(d, got.answer, (r) => {
+            if (gate.held) {
+              return true;
+            }
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
                 showError(current.input, w["password.wrong"]);
@@ -937,7 +984,7 @@ export function drawMethods<C extends SecurityClient>(
           ),
       );
       if (a.kind === "done" && a.result.ok) {
-        await showRecoveryCode(a.result.data.recovery_code, w, ctx.signal);
+        await showRecoveryCode(a.result.data.recovery_code, w);
         void ctx.refresh("recovery-code-replace");
         return;
       }

@@ -52,6 +52,13 @@
   opacity: 1;
 }
 
+/* Under reduced motion the check takes its width at once and only fades. */
+@media (prefers-reduced-motion: reduce) {
+  .cp-filter-chip:where(:not(a)) > .cp-icon {
+    transition: opacity 160ms var(--cp-ease-out);
+  }
+}
+
 .cp-filter-chip:active,
 .cp-filter-chip[data-cp-pressed] {
   transform: scale(var(--cp-press-scale));
@@ -105,18 +112,24 @@
 @media (any-hover: hover) {
   @scope (:root:not([data-pointer="coarse"])) {
     :where(a).cp-filter-chip:hover {
-      border-color: var(--cp-border-strong);
       background: var(--cp-fill);
     }
 
     :where(a).cp-filter-chip[data-tone]:hover {
-      border-color: transparent;
       background: var(--cp-tone-4);
     }
 
-    /* Forced colours would paint this ink as Canvas, so the mark keeps
-     * its system colour there. */
+    /* Forced colours keep a link's edge and mark in LinkText, which this
+     * edge and ink would outrank, so they apply only outside them. */
     @media (forced-colors: none) {
+      :where(a).cp-filter-chip:hover {
+        border-color: var(--cp-border-strong);
+      }
+
+      :where(a).cp-filter-chip[data-tone]:hover {
+        border-color: transparent;
+      }
+
       :where(a).cp-filter-chip:hover::after {
         background: var(--cp-ink);
       }
@@ -144,7 +157,8 @@
     border-color: LinkText;
   }
 
-  :where(a).cp-filter-chip::after {
+  :where(a).cp-filter-chip::after,
+  :where(a).cp-filter-chip[data-tone]::after {
     background: LinkText;
   }
 }

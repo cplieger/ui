@@ -37,15 +37,13 @@
   display: none;
 }
 
-.cp-context-panel > summary::after {
-  content: "";
-  flex: none;
+/* The chevron is disclosure.css's, moved to the summary's end. */
+.cp-context-panel > summary::before {
+  order: 1;
   inline-size: var(--cp-icon-ui);
   block-size: var(--cp-icon-ui);
   margin-inline-start: auto;
-  background: var(--cp-ink-muted);
-  mask: url("../icons/svg/chevron-down.svg") center / contain no-repeat;
-  transition: rotate var(--cp-dur-short) var(--cp-ease-out);
+  color: var(--cp-ink-muted);
 }
 
 /* Open, the summary's fill meets the body under it. */
@@ -56,7 +54,7 @@
 
 /* data-cp-closing is set while the disclosure glides shut, so the chevron
  * turns back as the close begins. */
-.cp-context-panel[open]:not([data-cp-closing]) > summary::after {
+.cp-context-panel[open]:not([data-cp-closing]) > summary::before {
   rotate: 180deg;
 }
 
@@ -85,6 +83,13 @@
   padding: 0;
   list-style: none;
   font-size: var(--cp-text-sm);
+}
+
+/* A link alone on its line is no inline target (WCAG 2.5.8), so an item
+ * and the list's gap above make the tier's hit height, the line centred. */
+.cp-context-panel :is(ul, ol) > li {
+  min-block-size: calc(var(--cp-hit-min) - var(--cp-space-1));
+  align-content: center;
 }
 
 .cp-context-panel > section > .cp-skeleton {
@@ -178,17 +183,5 @@
     .cp-context-panel > summary:hover {
       background: var(--cp-fill);
     }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-context-panel > summary::after {
-    transition: none;
-  }
-}
-
-@media (forced-colors: active) {
-  .cp-context-panel > summary::after {
-    background: CanvasText;
   }
 }

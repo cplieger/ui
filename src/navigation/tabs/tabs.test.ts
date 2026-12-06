@@ -93,6 +93,114 @@ function nav(current: number | null = 0): { list: HTMLElement; links: HTMLAnchor
   return { list, links };
 }
 
+/** A focusable element three screens below the strip. */
+function below(): HTMLElement {
+  const spacer = document.createElement("div");
+  spacer.style.blockSize = "300vh";
+  const far = document.createElement("div");
+  far.tabIndex = -1;
+  far.textContent = "Far";
+  document.body.append(spacer, far);
+  return far;
+}
+
+/** Arms a wait on the page's scroll before a focus. The function it returns
+ *  resolves once `ok()` holds: at once when it already does, or on the
+ *  scroll after which it does. WebKit scrolls to a focused element on a
+ *  zero-delay timer (LocalFrameView::scheduleScrollToFocusedElement); the
+ *  other engines scroll inside focus(). */
+function pageScrolledUntil(ok: () => boolean): () => Promise<void> {
+  let wake = (): void => undefined;
+  const scrolled = (): void => {
+    wake();
+  };
+  document.addEventListener("scroll", scrolled);
+  return async () => {
+    while (!ok()) {
+      await new Promise<void>((done) => {
+        wake = done;
+      });
+    }
+    document.removeEventListener("scroll", scrolled);
+  };
+}
+
+function onScreen(el: HTMLElement): boolean {
+  const box = el.getBoundingClientRect();
+  return box.top >= 0 && box.bottom <= document.documentElement.clientHeight;
+}
+
+/** Sets the motion preference the library reads, with a real
+ *  MediaQueryList whose `matches` is `reduce`. */
+function motion(reduce: boolean): void {
+  const real = matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((query: string) =>
+    query === "(prefers-reduced-motion: reduce)" ? real(reduce ? "all" : "not all") : real(query),
+  );
+}
+
+/** Resolves once `el`'s first resize observation is delivered. Observers run
+ *  in the order they were made (https://drafts.csswg.org/resize-observer/#broadcast-active-resize-observations),
+ *  so one made after enhanceTabs runs after its reveal. */
+function observed(el: HTMLElement): Promise<void> {
+  return new Promise((done) => {
+    const ro = new ResizeObserver(() => {
+      ro.disconnect();
+      done();
+    });
+    ro.observe(el);
+  });
+}
+
+/** Records the strip's effective scroll-behavior at each write that moves it,
+ *  by the scrollLeft setter or a scroll method, as the browser reads it then
+ *  (https://drafts.csswg.org/cssom-view/#scrolling). */
+function scrollWrites(list: HTMLElement): string[] {
+  const seen: string[] = [];
+  const effective = (behavior: unknown): string =>
+    behavior === "smooth" || behavior === "instant"
+      ? behavior
+      : getComputedStyle(list).scrollBehavior;
+  const left = Object.getOwnPropertyDescriptor(Element.prototype, "scrollLeft");
+  const get = left?.get as () => number;
+  const set = left?.set as (v: number) => void;
+  Object.defineProperty(list, "scrollLeft", {
+    configurable: true,
+    get: () => get.call(list),
+    set: (v: number) => {
+      if (v !== get.call(list)) {
+        seen.push(effective(undefined));
+      }
+      set.call(list, v);
+    },
+  });
+  for (const name of ["scroll", "scrollTo", "scrollBy"] as const) {
+    const real = Element.prototype[name];
+    Object.defineProperty(list, name, {
+      configurable: true,
+      value: (...args: unknown[]) => {
+        const options: unknown = args[0];
+        seen.push(
+          effective(
+            typeof options === "object" && options !== null
+              ? Reflect.get(options, "behavior")
+              : undefined,
+          ),
+        );
+        Reflect.apply(real, list, args);
+      },
+    });
+  }
+  return seen;
+}
+
+/** Adds `css` to the document, removed with the body after each test. */
+function sheet(css: string): void {
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.body.append(style);
+}
+
 const currents = (links: HTMLElement[]) => links.map((a) => a.getAttribute("aria-current"));
 
 const chosen = (tabs: HTMLElement[]) => tabs.map((t) => t.getAttribute("aria-selected"));
@@ -233,6 +341,107 @@ describe("enhanceTabs", () => {
     expect(page.scrollTop).toBe(0);
   });
 
+  it("glides a strip on screen to a pressed tab, so it has not moved yet when the press returns", async () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    const before = list.getAttribute("style");
+    motion(false);
+    enhanceTabs(list, { signal: life.signal });
+    await observed(list);
+    const writes = scrollWrites(list);
+    const ended = new Promise((done) => {
+      list.addEventListener("scrollend", done, { once: true });
+    });
+    (tabs[2] as HTMLElement).click();
+    expect(list.scrollLeft).toBe(0);
+    await ended;
+    expect({
+      writes,
+      moved: list.scrollLeft > 0,
+      inView: inView(list, tabs[2]),
+      style: list.getAttribute("style"),
+    }).toEqual({ writes: ["smooth"], moved: true, inView: true, style: before });
+  });
+
+  it("jumps a strip on screen to the one select() picks", () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    const api = enhanceTabs(list, { signal: life.signal });
+    api.select(tabs[2] as HTMLElement);
+    expect(inView(list, tabs[2])).toBe(true);
+  });
+
+  it("leaves no style attribute on a strip that had none after a press and a select()", async () => {
+    const { list, tabs } = strip();
+    sheet(
+      ".cp-tabs { display: flex; inline-size: 6rem; overflow-x: auto; } .cp-tabs > * { flex: none; inline-size: 5rem; }",
+    );
+    motion(false);
+    const api = enhanceTabs(list, { signal: life.signal });
+    await observed(list);
+    (tabs[1] as HTMLElement).click();
+    api.select(tabs[2] as HTMLElement);
+    expect({
+      moved: list.scrollLeft > 0,
+      inView: inView(list, tabs[2]),
+      style: list.getAttribute("style"),
+    }).toEqual({
+      moved: true,
+      inView: true,
+      style: null,
+    });
+  });
+
+  it("keeps a strip's own important scroll-behavior after a press under reduced motion", async () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    list.style.setProperty("scroll-behavior", "smooth", "important");
+    motion(true);
+    enhanceTabs(list, { signal: life.signal });
+    await observed(list);
+    (tabs[2] as HTMLElement).click();
+    expect({
+      jumped: inView(list, tabs[2]),
+      value: list.style.getPropertyValue("scroll-behavior"),
+      priority: list.style.getPropertyPriority("scroll-behavior"),
+    }).toEqual({ jumped: true, value: "smooth", priority: "important" });
+  });
+
+  it("jumps under reduced motion past a stylesheet's important smooth scroll-behavior", async () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    sheet(".cp-tabs { scroll-behavior: smooth !important; }");
+    const before = list.getAttribute("style");
+    motion(true);
+    enhanceTabs(list, { signal: life.signal });
+    await observed(list);
+    (tabs[2] as HTMLElement).click();
+    expect({ jumped: inView(list, tabs[2]), style: list.getAttribute("style") }).toEqual({
+      jumped: true,
+      style: before,
+    });
+  });
+
+  it("lets a strip's own smooth scroll finish when select() picks a tab already in view", async () => {
+    const { list, tabs } = strip();
+    narrow(list, tabs);
+    const api = enhanceTabs(list, { signal: life.signal });
+    await observed(list);
+    const writes: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => writes.push(...records));
+    watch.observe(list, { attributeFilter: ["style"] });
+    const end = list.scrollWidth - list.clientWidth;
+    const ended = new Promise((done) => {
+      list.addEventListener("scrollend", done, { once: true });
+    });
+    list.scrollTo({ left: end, behavior: "smooth" });
+    api.select(tabs[0] as HTMLElement);
+    writes.push(...watch.takeRecords());
+    watch.disconnect();
+    await ended;
+    expect({ writes: writes.length, left: list.scrollLeft }).toEqual({ writes: 0, left: end });
+  });
+
   it("starts with the selected tab in view in a strip too narrow for its tabs", async () => {
     const { list, tabs } = strip(2);
     narrow(list, tabs);
@@ -343,6 +552,45 @@ describe("enhanceTabs", () => {
     },
   );
 
+  it("leaves the page's scroll to a focused element when the selected tab is at its stop", async () => {
+    const { list, tabs } = strip(2);
+    narrow(list, tabs);
+    list.style.padding = "4px";
+    const api = enhanceTabs(list, { signal: life.signal });
+    api.select(tabs[2] as HTMLElement);
+    const stop = list.scrollLeft;
+    // A third of a pixel past the stop, as a layout's rounding can leave it.
+    list.style.paddingRight = "4.3px";
+    const far = below();
+    const shown = pageScrolledUntil(() => onScreen(far));
+    far.focus();
+    api.select(tabs[2] as HTMLElement);
+    expect(document.activeElement).toBe(far);
+    await shown();
+    expect({
+      strip: list.scrollLeft,
+      inView: onScreen(far),
+      focused: document.activeElement === far,
+    }).toEqual({ strip: stop, inView: true, focused: true });
+  });
+
+  it("leaves the page's scroll to a focused element when the strip moves to the selected tab", async () => {
+    const { list, tabs } = strip(0);
+    narrow(list, tabs);
+    const api = enhanceTabs(list, { signal: life.signal });
+    const far = below();
+    const shown = pageScrolledUntil(() => onScreen(far));
+    far.focus();
+    api.select(tabs[2] as HTMLElement);
+    expect(document.activeElement).toBe(far);
+    await shown();
+    expect({
+      strip: inView(list, tabs[2]),
+      inView: onScreen(far),
+      focused: document.activeElement === far,
+    }).toEqual({ strip: true, inView: true, focused: true });
+  });
+
   it.each([
     { dir: "ltr", scroll: 32, start: (r: DOMRect) => r.left },
     { dir: "rtl", scroll: -32, start: (r: DOMRect) => r.right },
@@ -434,6 +682,27 @@ describe("enhanceTabs", () => {
       links[0]?.setAttribute("aria-current", "page");
       await followed;
       expect(inView(list, links[0])).toBe(true);
+    });
+
+    it("leaves the page's scroll to a focused element when a router moves aria-current", async () => {
+      const { list, links } = nav(2);
+      narrow(list, links);
+      const started = scrolledTo(list, links[2]);
+      enhanceTabs(list, { signal: life.signal });
+      await started;
+      const far = below();
+      const shown = pageScrolledUntil(() => onScreen(far));
+      far.focus();
+      const followed = scrolledTo(list, links[0]);
+      links[2]?.removeAttribute("aria-current");
+      links[0]?.setAttribute("aria-current", "page");
+      await followed;
+      expect(document.activeElement).toBe(far);
+      await shown();
+      expect({ inView: onScreen(far), focused: document.activeElement === far }).toEqual({
+        inView: true,
+        focused: true,
+      });
     });
 
     it("slides the pill under the current link, and its signal removes the pill", async () => {

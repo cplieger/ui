@@ -4,6 +4,189 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Element fixes: toast, dialog, lists, forms and outcome
+
+### An outcome's button sits in a `.cp-outcome`
+
+- **Before and now.** The button `enhanceOutcome` wires sat directly in its `td[data-col="actions"]`, and a press replaced it with a `.cp-outcome` holding the result. The button now sits in a `<span class="cp-outcome">`, the cell's content in every state. The result, Retry and the failure's sentence settle inside that span.
+- **Why.** Retry and every result are laid out in the span from the start, hidden, so the cell keeps one width through every state and no column beside it moves.
+- **Search for.** `enhanceOutcome` in TypeScript and JavaScript, and the button it wires in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) or the script that builds the row. Also search tests and CSS for `td[data-col="actions"] > button`.
+- **Left alone.** `enhanceOutcome` throws a `TypeError` that names the wrapper. The button is never wired, and the page's script after the call does not run.
+- **Apps affected.** None known. No app calls `enhanceOutcome` yet.
+- **Check.** Press Download in a table. The button turns busy, then a link to the result shows in its place, and the column beside it does not move.
+- **Page templates.** Any template that writes a row action `enhanceOutcome` wires.
+
+### A toast's `"error"` kind is `"danger"`
+
+- **Before and now.** `toast({ kind: "error" })` and `handle.update({ kind: "error" })` raised the failing toast, and `ToastKind` was `"info" | "success" | "warning" | "error"`. The kind is now `"danger"`, and the toast carries `data-kind="danger"`.
+- **Why.** Every other element names this tone `danger`, and a danger toast now leads with `circle-x` as every danger does.
+- **Search for.** `kind: "error"` and `ToastKind` in TypeScript and JavaScript where an app calls `toast` or `update`, tests included, and `data-kind="error"` in CSS or a `querySelector` string that styles or finds a toast. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) builds a toast.
+- **Left alone.** A typed call with `"error"` fails to compile. In JavaScript the toast draws in the neutral tone with no glyph, passes after 7 seconds instead of staying, and is said politely instead of assertively.
+- **Apps affected.** grelot: the sign-out failure toast in `internal/webui/static-src/src/shell.ts` (`kind: "error"` to `"danger"`).
+- **Check.** Make a save fail. Its toast shows the red `circle-x`, stays until dismissed, and its words are written to the assertive region.
+- **Page templates.** None changed.
+
+### A timeline event's summary holds only its words
+
+- **Before and now.** The summary of a `<details>` in a `.cp-list[data-variant="timeline"]` event held a `chevron-right` `.cp-icon` span before its words. It now holds only its words, and the stylesheet draws its chevron in the inline disclosure look, as for any `<details>`.
+- **Why.** A timeline event, a state history and every other inline `<details>` now share one look, one chevron and one press area.
+- **Search for.** `<summary>` holding `data-cp-icon="chevron-right"` inside a `data-variant="timeline"` list, in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript and JavaScript that build the row, and tests that find that span.
+- **Left alone.** The summary draws two chevrons: the stylesheet's, which turns down as it opens, and the old span, which no longer turns.
+- **Apps affected.** None known.
+- **Check.** Open an event's "What changed" in a timeline. One chevron shows before the words, and it turns down as the section opens.
+- **Page templates.** Any template that writes a timeline event with a `<details>`.
+
+### Clear and remove buttons get their icon span from the script
+
+- **Before and now.** The stylesheet drew the cross of a search field's clear button, and of a chip's remove in tokens and active filters. `enhanceSearch`, `enhanceTokens` and `enhanceActiveFilters` now give each empty button its `x` `.cp-icon` span, which the icon list draws. The rules' + and × work the same way: `enhanceRules` gives each one, made by it or written by the page, its `plus` or `x` span.
+- **Unnamed busy and Copy spans.** The stylesheet no longer draws a load-more busy span or a code block Copy's spans that have no `data-cp-icon`. `enhanceLoadMore` names its busy span `spinner-arc`, and `renderMarkdown` writes `copy` and `check` on the Copy spans it makes.
+- **Why.** These buttons now draw their glyph as every other icon button does, so the glyph follows the icon size, its tone and forced colours like the rest.
+- **Search for.** `.cp-search`, `.cp-token`, `.cp-active-filters` and `.cp-rules`, and a `data-part="busy"` or `.cp-copy` icon span with no `data-cp-icon`. Look in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and in TypeScript or JavaScript that builds them, where the page never calls that element's `enhance` function.
+- **Left alone.** A page that calls the element's `enhance` function sees no change. One that writes the markup and never calls it shows those buttons empty. Markdown rendered before the upgrade and kept as HTML, such as a cached message body, keeps its unnamed Copy spans, and `enhanceCopy` does not name them. Render it again, or give the first span `data-cp-icon="copy"` and the `data-part="done"` one `data-cp-icon="check"`.
+- **Apps affected.** None known. grelot's draft uses none of these elements, nor rules, load-more or markdown.
+- **Check.** Type in a search field. The clear button shows its cross, and pressing it empties the field.
+- **Page templates.** None changed.
+
+### A toast is no live region
+
+- **Before and now.** A toast was a `role="status"` element, or `role="alert"` for an error, so it was read as it appeared. It now has no role, and its title and body are written through [announce](feedback/announce.md). Its lead is a `.cp-icon` span with `data-cp-icon` (`circle-x` for danger), and Dismiss holds an `x` `.cp-icon` span. When a focused toast leaves, focus moves to a button of the toast beside it, else to the control it came from, else to the open modal dialog or the page's `main`.
+- **Why.** Some browser and screen reader pairs miss a live region inserted already holding its words, and the announcer's regions are in the page before the words arrive.
+- **Search for.** `getByRole("status")`, `getByRole("alert")`, `[role="status"]` and `[role="alert"]` in tests and `querySelector` strings that find a toast, and `.cp-toast-lead` or `.cp-toast-close` in CSS that draws their glyphs. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) builds a toast.
+- **Left alone.** A test that finds the visible toast by its role finds nothing. Find it by `.cp-toast` and its words, and find what is spoken in the announcer's region. A page's own glyph rule on the lead or on Dismiss draws a second glyph.
+- **Apps affected.** grelot's draft raises toasts and finds none by role.
+- **Check.** Raise a toast and press its Dismiss with the keyboard. The toast slides out, and focus lands on the toast below it, or on the control that raised it.
+- **Page templates.** None changed.
+
+### A dialog's close keeps the result the standard gives
+
+- **Before and now.** Escape closed a `.cp-dialog` with `returnValue` `"cancel"`, and a close command with `""`, where the engine played no exit in CSS. Each close now keeps the standard's result. Escape, a press outside and a close command with no `value` keep the `returnValue` the dialog had.
+- **Vetoes.** A page's `submit` listener or a `command` listener on the dialog that calls `preventDefault()` keeps it open. A `request-close` command is held and guarded as Escape is. A dialog marked `data-cp-own-close` leaves each close request to its own `cancel` listener.
+- **Why.** Every engine now gives the result a dialog closed by the engine itself gives, and keeps an app's own veto as the engine keeps it.
+- **Search for.** `returnValue` and `"cancel"` in TypeScript and JavaScript that reads a `.cp-dialog`'s result, and a `close` listener that reads the dialog's state in the same task as `closeDialog()`, tests included. No Go template names them.
+- **Left alone.** A dialog reopened after a confirmed close and then dismissed with Escape reads the earlier result, such as `"sent"`, and acts on it again. Reset `returnValue` to `""` after each close, and act only on an explicit result.
+- **Apps affected.** grelot's draft resets its new-message dialog's `returnValue` after each close already.
+- **Check.** Send a message from a dialog, open it again and press Escape. The dialog closes and nothing is sent.
+- **Page templates.** None changed.
+
+### A dialog closes at once where the browser cannot animate its exit
+
+- **Before and now.** In Firefox and Safari, `closeDialog()` and the closes `installDialogs()` runs played the dialog's exit in script and closed it once the exit ended. Each now closes the dialog in the same task. The exit plays only where the stylesheet can animate a dialog out of the top layer, as in Chromium.
+- **Why.** The scripted exit kept a closing dialog open and modal for up to 280 ms, so focus, the inert page and a reopen in that time each needed their own handling. Firefox and Safari get the exit back once they support `overlay`.
+- **Search for.** Code or tests that read the `data-cp-leaving` attribute on a `.cp-dialog`. No Go template names it.
+- **Left alone.** A test that waits for the `close` event still passes, since the event now comes sooner.
+- **Apps affected.** None known. No app reads the leaving mark.
+- **Check.** In Firefox, open a dialog and press Escape. It closes at once and focus returns to the control that opened it.
+- **Page templates.** None changed.
+
+### The list-detail sheet closes through `onDismiss` on every close request
+
+- **Before and now.** In its sheet, the detail ran `onDismiss` on Close, Escape, a press outside and the browser's own close. It now also runs it on a close command and on a dialog form in the detail, and keeps the sheet open until the route calls `show(null)`. The sheet starts `installDialogs()` for its own life.
+- **Why.** Every way the reader leaves the sheet now goes through the route, so a route that refuses, such as an unsaved-changes "Keep editing", is asked each time.
+- **Search for.** `enhanceListDetail` and its `onDismiss` in TypeScript and JavaScript, and a `command="close"` button or a `method="dialog"` form inside the detail, in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and the script that builds it.
+- **Left alone.** An `onDismiss` that never calls `show(null)` leaves the sheet open on a close command or a dialog form too.
+- **Apps affected.** grelot's draft uses list-detail with an `onDismiss` that calls its route.
+- **Check.** On a phone, open an entry and press its Close. The sheet slides away and the address goes back to the list.
+- **Page templates.** None changed.
+
+### List feet and feed heads are full-width rows
+
+- **Before and now.** `.cp-list-foot` and `.cp-feed-head` held a small button, centred, or at the start edge after groups or a table. The foot or head is now a row of its own that is the one button. It spans the list and is one control tall for the pointer tier. Its words are centred, it takes a row's fill under a mouse, and a line divides it from the rows. The foot sets its button's size, so `data-size="sm"` and a quiet variant on it change nothing. The header status's Show all link drops `data-size="sm"`.
+- **Why.** The action that continues a list reads as part of the list and gets a whole row's press area.
+- **Search for.** `cp-list-foot` and `cp-feed-head` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), the TypeScript or JavaScript that builds them, CSS that sizes or places their button, and tests that measure it.
+- **Left alone.** The foot draws as the new row, whatever its button's `data-size`. A page rule that centres, narrows or pads the button fights the row.
+- **Apps affected.** grelot's draft: the message list's foot, the history's foot and the conversation's head.
+- **Check.** Scroll to the end of a list with older items. Show older spans the list under a line, and its whole row takes the press.
+- **Page templates.** Any template that writes a list foot or a feed head.
+
+### Stylesheet names that went
+
+- **Before and now.** `data/load-more/load-more.css` is gone. `data-cp-load-more` stays on the button, and the script names its busy span `spinner-arc`. `--cp-timeline-turn` and `--cp-state-history-turn` are gone, since the timeline and state history summaries take the inline disclosure look. A context panel's summary draws its chevron in `::before`, ordered to its end, not in `::after`. An inline `<details>` summary is now as tall as the minimum press area in layout, not only in its hit area.
+- **Why.** Every `<details>` shares one chevron and one press area, and each icon is drawn by the icon list.
+- **Search for.** `load-more.css`, `--cp-timeline-turn`, `--cp-state-history-turn` and `.cp-context-panel > summary::after` in CSS, and an import of `load-more.css` in a bundle. Look also for a page rule or a measurement that assumes an inline summary one line tall.
+- **Left alone.** An import of `load-more.css` fails to resolve. A rule on the removed properties or on the panel's `::after` does nothing, and an inline summary pushes what follows it down to the press height.
+- **Apps affected.** None known. grelot's draft names none of them in its CSS.
+- **Check.** Open and shut a context panel below its docking width. One chevron sits at the summary's end and turns as it opens.
+- **Page templates.** None changed.
+
+### Forms, focus and motion behave differently
+
+- **Before and now.** These change what a person sees or hears, with no markup to change.
+  - A `.cp-search` keeps 10em of room for typed text beside its glass and clear button, or the whole row when narrower, so in a wrapping row what follows it wraps under it.
+  - Tokens take a paste and a drop as they take Enter and a comma, split at each comma and line break. The words they refuse stay in the field. A value already there is said with the new `already` words, by default "{value} is already chosen".
+  - Rules say a removed rule with the new `ruleRemoved` words, by default "Rule {when} removed".
+  - Copy makes its `<code>` a tab stop only while it overflows, and gives back the `tabindex`, `role` and name the page set.
+  - An upload row is a `role="group"` named by its file and its state, and takes focus when its Retry leaves.
+  - Roving focus makes the row of a pressed or focused control, such as its checkbox, the one Tab returns to.
+  - A `.cp-stepper-value` keeps its visible value as its name. The page gives its tip, such as `data-cp-tip="Reset to 100%"`.
+  - An outcome's new `retryable` option defaults to true, so every failure keeps Retry, as before.
+  - A roll's width glides over a fixed 300ms, the approved glide, not over `--cp-dur-long`.
+- **Why.** Each fixes a gap found in the element's review: a field too narrow to type in, a refusal lost, a stop with no name, a focus lost, a step out of time.
+- **Search for.** `words:` in `enhanceTokens` or `enhanceRules`, where an app gives its own words. Tests that count tab stops in a `.cp-code` or a list, and tests that read an upload row's name. A `.cp-stepper-value` with no `data-cp-tip`, and CSS that sets `--cp-dur-long` for a `.cp-roll`.
+- **Left alone.** A localized app says the English default for the two new words until it passes its own. A `.cp-stepper-value` with no tip has no description. A `--cp-dur-long` override no longer times a roll's width. The rest needs nothing.
+- **Apps affected.** None known. grelot's draft uses roll but sets no duration for it, and uses none of the others.
+- **Check.** Paste "dub, seasonal" into a tokens field and press Enter. Two chips are added, and the field is empty.
+- **Page templates.** None changed.
+
+## A question answers only through its answer button
+
+### `ask()` stays open for a cancelled or buttonless submission
+
+- **Before and now.** `ask()` closed its question as answered on any submission of its form. It now answers only when the submission comes from its enabled answer button, no earlier `submit` listener called `preventDefault()`, and, with `choices`, at least one group is chosen. Any other submission leaves the question open.
+- **Why.** A capture listener that cancelled a destructive confirmation, or a host's `form.requestSubmit()` with no group chosen, still answered yes.
+- **Search for.** `requestSubmit` and `submit()` in TypeScript and JavaScript, end-to-end tests included, where code answers an `ask()` question by submitting its form. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** Code that answers a question with `form.requestSubmit()` and no submitter leaves it open, and its promise unsettled. Press the answer button instead, or call `form.requestSubmit(button)` with it.
+- **Apps affected.** None known. No app's source submits an `ask()` form.
+- **Check.** On the gallery's Overlays page, ask a danger question, add a capture `submit` listener on the document that calls `preventDefault()`, and press the answer. The question stays open.
+- **Page templates.** None changed.
+
+## A username with a character that cannot be used says so
+
+### The username's `disallowed_character` words
+
+- **Before and now.** `auth_username_invalid.disallowed_character` said "Usernames have no spaces." It now says "This username contains a character that cannot be used."
+- **Why.** Access refuses a username with `disallowed_character` for any character its username rules exclude, a zero-width joiner among them, so a username with no spaces got a correction that did not apply.
+- **Search for.** `Usernames have no spaces` and `auth_username_invalid.disallowed_character` in TypeScript and JavaScript tests, end-to-end tests and an app's own `AccountWords`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An app test that expects "Usernames have no spaces." on the sign-in, setup, invite or new-account username fails. An app that overrides the word keeps its own text.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On the sign-in page, sign in as a username the server refuses with `disallowed_character`, such as one with a space. The username field says "This username contains a character that cannot be used."
+- **Page templates.** None changed.
+
+## A secret shows when its time does not read
+
+### Three words for a secret with no time
+
+- **Before and now.** `users.temporaryGive(name, until)`, `users.temporaryDormant(name, provider, origin, until)` and `users.inviteLine(until)` still take `until: string`. `defaultAccountWords` has three new words for an answer whose time does not read: `users.temporaryGiveUntimed(name)`, `users.temporaryDormantUntimed(name, provider, origin)` and `users.inviteLineUntimed`, which say "It works once." with no time.
+- **Why.** When a temporary password, an invite link or a rotated key's answer carries a time that is no RFC 3339 date-time, the write has already issued the secret. The screen now shows the secret once and leaves the time out, where it used to throw and lose it. The dated words keep their string, so an override that formats `until` still works.
+- **Search for.** `AccountWords` in TypeScript, where an app keeps a complete translation, which adds the three new words. Search for `users.temporaryGive`, `users.temporaryDormant` and `users.inviteLine` in TypeScript and JavaScript, where an app overrides them, to translate the matching new word too. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` without the three words fails to compile. An app that overrides a dated word and not its new word shows the English default when the time does not read. Every answer with a readable time words as before.
+- **Apps affected.** None known. No app mounts the account screens yet, and `@cplieger/access` checks each time before it answers.
+- **Check.** On Users, choose Issue a temporary password… on a row and press Issue. The dialog shows the password and "It works once, until" a time.
+- **Page templates.** None changed.
+
+## Step-up's fresh sign-in checks for a temporary password
+
+### `looksLikeTemporaryPassword` is required on `StepUpAccess`
+
+- **Before and now.** `StepUpAccess` had `withStepUp` and `passkeySupport`. It now also has `looksLikeTemporaryPassword(value): boolean`, required, and so do `SecurityAccess`, which extends it, and the `access` of `mountUsers` and `mountAccessSettings`. `defaultAccountWords` has the new word `stepUp.signInPage`.
+- **Why.** Over a plain session `stepUp` signs in again with a password. When `state` answers `temporary_password_https_only`, it now checks the password before sending it, so an admin's temporary password never crosses in clear, as on the sign-in screen.
+- **Search for.** `stepUp`, `mountSecurity`, `mountUsers`, `mountAccessSettings`, `StepUpAccess` and `SecurityAccess` in TypeScript and JavaScript, test doubles included, wherever an app builds its own `access` object for them. An app that passes `import * as access` from `@cplieger/access` has the function already. Search for `AccountWords` where an app keeps a complete translation, which adds `stepUp.signInPage`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An adapter typed as `StepUpAccess` or `SecurityAccess` fails to compile with the property missing, and so does a complete `AccountWords` without `stepUp.signInPage`. An adapter written in JavaScript, or cast past the type, still compiles. When a plain session needs a fresh sign-in and `state` answers `temporary_password_https_only`, its `stepUp` opens no sign-in form and answers `"failed"` with "Sign out, then sign in again on the sign-in page to do this." A `stepUp` call with no `state`, a `null` one or one without `secure`, `password_login` and `https_required`, answers the same way there, whatever the access module holds, and so does one whose host mounts no `password` part or whose `state` turns password sign-in off. A plain session whose `state` lists `password` in `https_required`, or turns password sign-in off with `temporary_password_https_only`, opens no sign-in form and answers `"failed"` with "Confirming it is you needs HTTPS. Open the app over HTTPS to do this." Where `state` lists `password` in `https_required` on a plain request, or lacks those fields, the step-up dialog offers no password either, and an access module that asks for one anyway gets no `stepUpPassword` call: `stepUp` answers `"failed"` with the same HTTPS words. Every other step-up runs as before.
+- **Apps affected.** None known. No app mounts the account screens yet, and the access module itself has the function.
+- **Check.** Over plain HTTP on an app with temporary passwords, sign in, wait until a write asks for a recent sign-in, and run one. "Sign in again to continue" opens. Typing an admin's temporary password and pressing Sign in shows "This looks like a temporary password, which works only…" and sends nothing.
+- **Page templates.** None changed.
+
+## Tip toggles are buttons
+
+### An info glyph, a compact step track and a cut line are `<button type="button">`
+
+- **Before and now.** An info glyph was `<span class="cp-info" tabindex="0" role="img" aria-label="About seeders" data-cp-tip="…" data-cp-tip-toggle></span>`. It is now `<button type="button" class="cp-info" data-cp-tip="…" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button>`, with no `role`, `tabindex` or `aria-label`. A compact step track, `.cp-track-compact`, is likewise a `<button type="button">` holding its glyph and its step's words, with no `tabindex`. A list row's cut line was `<span class="cp-truncate" tabindex="0" data-cp-tip-toggle data-cp-tip="…">…</span>` and is now `<button type="button" class="cp-truncate" data-cp-tip-toggle data-cp-tip="…">…</button>`, drawn as the same text. A share legend's plain chip is a button while the bar's total is above zero, which `enhanceShareBar` writes itself. A click, Enter and Space now toggle a tip toggle's tip, as a tap does, and a tip a press showed stays until a second press, a press elsewhere or Escape.
+- **Why.** A focus stop needs a role and a name (WCAG 4.1.2). A `span` with `tabindex="0"` has no role, and `role="img"` says a picture, so a screen reader said nothing that it can be pressed. A button gives its role and its name, and takes Enter and Space with no script. Its role says nothing of whether the tip is open. The tip's words reach the button as its description.
+- **Search for.** `cp-info`, `cp-track-compact`, `cp-truncate` with `data-cp-tip-toggle`, and `data-cp-tip-toggle` itself in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript and JavaScript that build markup. In tests, scripts and the app's own CSS, selectors that name the element, such as `span.cp-info`, `span.cp-truncate`, `span.cp-track-compact`, or `[tabindex="0"]` on them. For the share legend, `cp-share-legend` and `enhanceShareBar` in tests, scripts and CSS that select a legend chip as `span.cp-chip` or by `tabindex`. ui's stylesheet draws `.cp-info`, `.cp-track-compact` and `.cp-truncate` on either element, so ui's own CSS needs no change.
+- **Left alone.** A `span` with `tabindex="0"` still shows its tip on focus, a mouse rest, a click and a tap, and looks the same. A screen reader still says it as a picture, or as nothing, so the page keeps the 4.1.2 failure. Enter and Space do nothing on it.
+- **Apps affected.** seadex-scout (its info glyphs) and subflux (its info glyphs, compact tracks and cut lines), when they adopt ui. No app runs this markup on a ui dev tag yet.
+- **Check.** Tab to an info glyph: the tip shows, and a screen reader says "About seeders, button" with the tip's words. Press Enter and the tip hides. Press Enter again and it shows.
+- **Page templates.** None changed.
+
 ## Dialogs drawn in place and stretched stacks
 
 ### A dialog opened with `show()` or `open` is drawn in the page's flow
@@ -54,10 +237,10 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20
 
 ### The `provider` option is removed
 
-- **Before and now.** `mountSignIn`, `mountInvite`, `mountSecurity`, `mountUsers` and `mountAccessSettings` took `provider`, the single sign-on provider's name, and `StateResponse` had `oidc: boolean`. The option is gone, and `StateResponse` has `oidc_provider?: string` in place of `oidc`. Each of these screens names the provider from `state().oidc_provider`, and says "single sign-on" when it is absent. The provider's button shows when `oidc_provider` is present and `https_required` does not list `oidc`. `stepUp` and `mountSecurityLog` lose `provider` too. They read no `state()` themselves, so they take `state`, the app's `state()` answer, and name the provider from its `oidc_provider`.
+- **Before and now.** `mountSignIn`, `mountInvite`, `mountSecurity`, `mountUsers` and `mountAccessSettings` took `provider`, the single sign-on provider's name, and `StateResponse` had `oidc: boolean`. The option is gone, and `StateResponse` has `oidc_provider?: string` in place of `oidc`. Each of these screens names the provider from `state().oidc_provider`, and says "single sign-on" when it is absent. On the sign-in and invite screens the provider's button shows when `oidc_provider` is present and `https_required` does not list `oidc`. `stepUp` and `mountSecurityLog` lose `provider` too. They read no `state()` themselves, so they take `state`, the app's `state()` answer, and name the provider from its `oidc_provider`. For its single sign-on button, `stepUp` takes only the provider's name from `state`: it offers single sign-on when `me()` answers `methods.oidc_linked` and `oidc_available`. Its fresh sign-in over plain HTTP reads more of `state`: `secure`, `https_required`, `password_login` and `temporary_password_https_only` decide whether it may send a password, as "`looksLikeTemporaryPassword` is required on `StepUpAccess`" above says, so an app passes its whole `state()` answer. `https_origin` decides nothing there: when present, it only names the app's HTTPS address in the warning about a temporary password.
 - **Why.** The server now names its provider in `state()`, on any transport, so a name passed beside it could disagree with the one the server uses.
 - **Search for.** `provider:` in the options of those seven calls, and `oidc:` in a `state()` answer an app or its test double builds, in TypeScript, JavaScript, tests and gallery examples. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
-- **Left alone.** An options object literal with `provider` fails to compile, and so does a typed `state()` answer with `oidc`. In JavaScript, the screen ignores `provider` and names the server's provider, and `stepUp` or `mountSecurityLog` with no `state` says "single sign-on". A test double that answers `oidc: true` and no `oidc_provider` gets no single sign-on button and "single sign-on" in every sentence that names the provider.
+- **Left alone.** An options object literal with `provider` fails to compile, and so does a typed `state()` answer with `oidc`. In JavaScript, the screen ignores `provider` and names the server's provider, and `stepUp` or `mountSecurityLog` with no `state` says "single sign-on". A test double that answers `oidc: true` and no `oidc_provider` gets no single sign-on button on the sign-in and invite screens, and "single sign-on" in every sentence that names the provider.
 - **Apps affected.** None known. No app mounts the account screens yet.
 - **Check.** Open the sign-in page over HTTPS on an app whose single sign-on provider is named Authelia. The button reads "Continue with Authelia". Over plain HTTP, where `https_required` lists `oidc`, the button is absent.
 - **Page templates.** None changed.
@@ -77,7 +260,7 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20
 - **Before and now.** Each begin answered `CeremonyResponse`, whose `public_key` was `{ publicKey, mediation? }`. It now answers `CeremonyResponse<D>`, whose `public_key` is the bare dictionary its route answers: `PublicKeyCredentialRequestOptionsJSON` for `loginPasskeyBegin`, `loginSecondPasskeyBegin` and `stepUpPasskeyBegin`, and `PublicKeyCredentialCreationOptionsJSON` for `setupPasskeyBegin`, `loginSetPasskeyBegin`, `pendingPasskeyBegin`, `registerPasskeyBegin` and `passkeyRegisterBegin`.
 - **Why.** The server sends WebAuthn's own dictionaries with no wrapper, and the client checks that each begin answers the kind its route makes.
 - **Search for.** Those eight begins, `CeremonyResponse`, `public_key` and `publicKey` in a test double of the access client, in TypeScript and JavaScript tests. No CSS, `querySelector` string or Go template names them.
-- **Left alone.** A test double whose begin answers `{ ceremony }` alone, or a `public_key` holding `{ publicKey }`, fails to compile where it is typed as the access client. In JavaScript, the ceremony it starts fails, and the screen shows "The passkey request did not finish. Try again, or sign in another way."
+- **Left alone.** A test double whose begin answers `{ ceremony }` alone, or a `public_key` holding `{ publicKey }`, fails to compile where it is typed as the access client. In JavaScript, the ceremony it starts fails before the browser's prompt. Adding a passkey on Account and security shows "The passkey request did not finish. Try again, or sign in another way." A passkey sign-in shows "The server could not do this. Try again in a moment."
 - **Apps affected.** None known.
 - **Check.** On Account and security, choose Add passkey… and finish the browser's prompt. The new passkey is listed. Then sign out and sign in with it.
 - **Page templates.** None changed.

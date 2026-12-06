@@ -28,9 +28,10 @@ export interface ComboboxOptions {
   /** The pause `onSettle` waits for, in ms. Default 250. */
   readonly settle?: number;
   /** Makes the first option active as typed text changes the options, so
-   *  Enter takes the best match. Default false: Enter with nothing active
-   *  goes to `onText`. */
-  readonly autoActivate?: boolean;
+   *  Enter takes the best match. A function decides it from the field's
+   *  text, as for a field whose last part alone is matched. Default false:
+   *  Enter with nothing active goes to `onText`. */
+  readonly autoActivate?: boolean | ((text: string) => boolean);
   /** Shows the options when the field takes focus. Default false: typing,
    *  ArrowDown or Alt+ArrowDown shows them. */
   readonly openOnFocus?: boolean;
@@ -146,8 +147,14 @@ export function enhanceCombobox(
       mark(null);
     }
   };
-  const best = (): "first" | "keep" =>
-    options.autoActivate === true && (inline || input.value.trim() !== "") ? "first" : "keep";
+  const best = (): "first" | "keep" => {
+    const auto = options.autoActivate;
+    const on =
+      typeof auto === "function"
+        ? auto(input.value)
+        : auto === true && (inline || input.value.trim() !== "");
+    return on ? "first" : "keep";
+  };
   const query = (): void => {
     onQuery?.(input.value);
   };

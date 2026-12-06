@@ -10,11 +10,10 @@
 }
 
 /* A row brought into view at the end edge, as focus does, stops above the
- * foot's one small action, its padding and line, and the focus ring. */
+ * foot's row, its line and the focus ring. */
 .cp-list-scroll:has(.cp-list-foot) {
   scroll-padding-block-end: calc(
-    var(--cp-control-h-sm) + 2 * var(--cp-space-2) + var(--cp-line-w) + var(--cp-focus-w) +
-      var(--cp-focus-offset)
+    var(--cp-control-h) + var(--cp-line-w) + var(--cp-focus-w) + var(--cp-focus-offset)
   );
 }
 
@@ -33,7 +32,6 @@
   inset-block-end: 0;
   z-index: 1;
   margin: 0;
-  padding: var(--cp-space-2);
   border-block-start: var(--cp-line-w) solid var(--cp-line);
   background: var(--cp-chart-surface);
 }

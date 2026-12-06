@@ -125,6 +125,8 @@ export interface AccountWords {
   readonly "setup.tokenEmpty": string;
   readonly "setup.usernameEmpty": string;
   readonly "setup.passwordEmpty": string;
+  /** When the host mounts no part that can create the first account. */
+  readonly "setup.noWay": string;
   /** The passkey offer after a password setup. */
   readonly "setup.offer": string;
   readonly "setup.offerAdd": string;
@@ -166,6 +168,7 @@ export interface AccountWords {
   readonly "stepUp.signInBusy": string;
   /** The fresh sign-in needs a step this dialog does not hold. */
   readonly "stepUp.signInElsewhere": string;
+  readonly "stepUp.signInPage": string;
 
   readonly "auth_code_invalid.code_invalid": string;
   readonly "auth_code_invalid.code_reused": string;
@@ -533,12 +536,20 @@ export interface AccountWords {
   readonly "users.temporaryShown": (name: string) => string;
   readonly "users.temporaryLabel": string;
   readonly "users.temporaryGive": (name: string, until: string) => string;
+  /** `users.temporaryGive` when the answer's time does not read. */
+  readonly "users.temporaryGiveUntimed": (name: string) => string;
   readonly "users.temporaryHttps": (origin: string) => string;
   readonly "users.temporaryDormant": (
     name: string,
     provider: string,
     origin: string,
     until: string,
+  ) => string;
+  /** `users.temporaryDormant` when the answer's time does not read. */
+  readonly "users.temporaryDormantUntimed": (
+    name: string,
+    provider: string,
+    origin: string,
   ) => string;
   readonly "users.passwordKept": (name: string) => string;
   readonly "users.reset": string;
@@ -582,6 +593,8 @@ export interface AccountWords {
   readonly "users.inviteShown": string;
   readonly "users.inviteLabel": string;
   readonly "users.inviteLine": (until: string) => string;
+  /** `users.inviteLine` when the answer's time does not read. */
+  readonly "users.inviteLineUntimed": string;
   readonly "users.invited": string;
   readonly "users.through": string;
   readonly "users.keyPath": (name: string) => string;
@@ -1029,6 +1042,7 @@ export const defaultAccountWords: AccountWords = {
   "setup.tokenEmpty": "Enter the setup token.",
   "setup.usernameEmpty": "Enter a username.",
   "setup.passwordEmpty": "Enter a password.",
+  "setup.noWay": "This page cannot create the first account. Ask the app's admin.",
   "setup.offer":
     "Add a passkey to sign in without typing your password. You can also add one later.",
   "setup.offerAdd": "Add a passkey",
@@ -1064,6 +1078,7 @@ export const defaultAccountWords: AccountWords = {
   "stepUp.signInBusy": "Signing in…",
   "stepUp.signInElsewhere":
     "This sign-in needs another step. Sign out, then sign in on the sign-in page.",
+  "stepUp.signInPage": "Sign out, then sign in again on the sign-in page to do this.",
 
   "auth_code_invalid.code_invalid": "That code is not right.",
   "auth_code_invalid.code_reused":
@@ -1464,10 +1479,13 @@ export const defaultAccountWords: AccountWords = {
   "users.temporaryLabel": "Temporary password",
   "users.temporaryGive": (name, until) =>
     `Give ${name} this temporary password. It works once, until ${until}.`,
+  "users.temporaryGiveUntimed": (name) => `Give ${name} this temporary password. It works once.`,
   "users.temporaryHttps": (origin) =>
     `Enter it on ${origin}. It does not work on the plain address.`,
   "users.temporaryDormant": (name, provider, origin, until) =>
     `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. It works once, until ${until}.`,
+  "users.temporaryDormantUntimed": (name, provider, origin) =>
+    `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. It works once.`,
   "users.passwordKept": (name) =>
     `${name}'s current password stays and comes back if single sign-on is relaxed; set a new one if it may be known.`,
   "users.reset": "Reset second factor…",
@@ -1520,6 +1538,7 @@ export const defaultAccountWords: AccountWords = {
   "users.inviteLabel": "Invite link",
   "users.inviteLine": (until) =>
     `Send this link to the person you invite. It works once, until ${until}.`,
+  "users.inviteLineUntimed": "Send this link to the person you invite. It works once.",
   "users.invited": "The invite link is made.",
   "users.through": "Through key",
   "users.keyPath": (name) => `Keys that last acted on ${name}`,
@@ -1657,7 +1676,8 @@ export const defaultAccountWords: AccountWords = {
   auth_unavailable: "Sign-in is unavailable right now. Try again in a few seconds.",
   auth_username_invalid: "Use letters, digits, dots, dashes and underscores.",
   "auth_username_invalid.empty": "Enter your username.",
-  "auth_username_invalid.disallowed_character": "Usernames have no spaces.",
+  "auth_username_invalid.disallowed_character":
+    "This username contains a character that cannot be used.",
   auth_origin_refused:
     "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
   auth_oidc_unavailable:

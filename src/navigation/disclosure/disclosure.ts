@@ -49,11 +49,25 @@ function summaryOf(d: HTMLDetailsElement): HTMLElement | null {
   return d.querySelector<HTMLElement>(":scope > summary");
 }
 
+/** The height `d` takes once shut: its start edge to its summary's end, the
+ *  summary's end margin, then its end padding and border. The glide ends
+ *  here, so the shut state draws the glide's last frame and nothing jumps
+ *  back after it. */
+function shutHeight(d: HTMLDetailsElement, summary: HTMLElement): number {
+  const style = getComputedStyle(d);
+  const end =
+    Number.parseFloat(style.paddingBlockEnd) + Number.parseFloat(style.borderBlockEndWidth);
+  // A shut section's hidden content box is its own formatting context, so
+  // the summary's end margin stops at it, inside the section, in every form.
+  const margin = Number.parseFloat(getComputedStyle(summary).marginBlockEnd);
+  return summary.getBoundingClientRect().bottom - d.getBoundingClientRect().top + margin + end;
+}
+
 /** Glides `d` shut, keeping it open while it shrinks so its content stays
  *  drawn; the open state flips at the end. */
-function shut(d: HTMLDetailsElement): void {
+function shut(d: HTMLDetailsElement, summary: HTMLElement): void {
   const from = d.getBoundingClientRect().height;
-  const to = summaryOf(d)?.getBoundingClientRect().height ?? 0;
+  const to = shutHeight(d, summary);
   d.setAttribute(CLOSING, "");
   glide(d, from, to, () => {
     d.removeAttribute(CLOSING);
@@ -99,7 +113,7 @@ export function enhanceDisclosure(
       }
       e.preventDefault();
       if (details.open && !details.hasAttribute(CLOSING)) {
-        shut(details);
+        shut(details, summary);
         return;
       }
       const from = details.getBoundingClientRect().height;
@@ -108,13 +122,15 @@ export function enhanceDisclosure(
       if (group !== undefined) {
         const root = details.getRootNode() as Document | ShadowRoot;
         for (const other of root.querySelectorAll<HTMLDetailsElement>("details[data-cp-group]")) {
+          const otherSummary = enhanced.has(other) ? summaryOf(other) : null;
           if (
+            otherSummary !== null &&
             other !== details &&
             other.dataset["cpGroup"] === group &&
             other.open &&
             !other.hasAttribute(CLOSING)
           ) {
-            shut(other);
+            shut(other, otherSummary);
           }
         }
       }
@@ -171,8 +187,9 @@ export function groupDisclosures(
     }
     d.dataset["cpGroup"] = name;
     if (d.open && !d.hasAttribute(CLOSING)) {
-      if (kept) {
-        shut(d);
+      const summary = summaryOf(d);
+      if (kept && summary !== null) {
+        shut(d, summary);
       }
       kept = true;
     }

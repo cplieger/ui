@@ -6,7 +6,7 @@ Rules that read as sentences with pickers in them, such as "When the audio is [J
 
 ```html
 <div class="cp-rules">
-  <ol>
+  <ol role="list">
     <li data-when="by default" data-fixed>
       <span data-part="when">By default,</span>
       <span data-part="verb">fetch</span>
@@ -32,9 +32,9 @@ enhanceRules(rules, {
 ```
 
 - A rule is an `<li>` with `data-when`, the words that name it in its buttons, such as "when the audio is Japanese", and its `data-part="when"`, `"verb"` and `"targets"`. Each target is a `.cp-rule-target` holding its picker.
-- The rules give each rule a + after its targets, and each rule without `data-fixed` a remove of its own. Each target gets a remove, shown while its rule holds more than one, so a rule always keeps one. The buttons are quiet and small, and the stylesheet draws their + and ×.
+- The rules give each rule a + after its targets, and each rule without `data-fixed` a remove of its own. Each target gets a remove, shown while its rule holds more than one, so a rule always keeps one. The buttons are quiet and small, each holding its `plus` or `x` icon span. A + or remove the page wrote with no icon span gets its own.
 - Pressing + adds a target from `target(rule)` up to `max`. At `max` it stays in place with `aria-disabled="true"` and its name says why, and the limit is said through [announce](../feedback/announce.md). A removed target is said too, by default "French removed".
-- `data-add-rule` appends a rule from `rule()`, and focus goes to its +. Removing a rule moves focus to the next rule's +, or the one before it, or to Add a rule.
+- `data-add-rule` appends a rule from `rule()`, and focus goes to its +. Removing a rule moves focus to the next rule's +, or the one before it, or to Add a rule, and then says the rule went, by default "Rule when the audio is Japanese removed".
 - Focus always lands on a button, never on a picker, because a focused `<select>` opens its picker at once on iOS.
-- A target's remove is named from its picker's chosen text, by default "Remove French by default", and follows a change of it. `words` gives other `add`, `removeTarget`, `removeRule`, `removed` and `full` words. Each button the rules make has its name as its tip too.
+- A target's remove is named from its picker's chosen text, by default "Remove French by default", and follows a change of it. `words` gives other `add`, `removeTarget`, `removeRule`, `removed`, `ruleRemoved` and `full` words. Each button the rules make has its name as its tip too.
 - A rule or a target the person adds fades in and settles 4px, and only fades under reduced motion. `onChange` runs after each add and removal, and `signal` removes the listeners.

@@ -84,6 +84,16 @@ const slides = (el: Element): Animation[] =>
     .filter((a) => a instanceof CSSTransition && a.transitionProperty === "translate");
 
 describe("enhanceReorder", () => {
+  it("gives its list the list role WebKit drops with the markers, keeping a role the page gave", () => {
+    const ol = list();
+    enhanceReorder(ol, { signal: life.signal });
+    expect(ol.getAttribute("role")).toBe("list");
+    const own = list(["Japanese"]);
+    own.setAttribute("role", "listbox");
+    enhanceReorder(own, { signal: life.signal });
+    expect(own.getAttribute("role")).toBe("listbox");
+  });
+
   it("numbers the items and marks the end buttons", () => {
     const ol = list();
     enhanceReorder(ol, { signal: life.signal });
@@ -154,6 +164,31 @@ describe("enhanceReorder", () => {
     await userEvent.click(button(ol, "English", "down"));
     const polite = document.querySelector('[aria-live="polite"]');
     await expect.poll(() => polite?.textContent).toBe("ENGLISH 3/3");
+  });
+
+  it("says only the last place of a held Alt and arrow", async () => {
+    installAnnouncer({ signal: life.signal });
+    const ol = list();
+    enhanceReorder(ol, { signal: life.signal });
+    const down = button(ol, "Japanese", "down");
+    down.focus();
+    for (let i = 0; i < 2; i++) {
+      down.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          altKey: true,
+          repeat: i > 0,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 33));
+    }
+    expect(order(ol)).toEqual(["English", "French", "Japanese"]);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+      "Japanese, position 3 of 3",
+    );
   });
 
   it("moves the focused item with Alt and an arrow, except in a text field", async () => {

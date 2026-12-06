@@ -7,6 +7,7 @@ import type { AccountAction, Runner } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, noSSO, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { firstNotice } from "./test-helpers/notices.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -189,6 +190,21 @@ describe("mountInvite: the panel", () => {
   });
 });
 
+describe("mountInvite: a plain page whose state reads it as secure", () => {
+  it("sends no password and asks for HTTPS", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer("state", ok(EVERY));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(emptyOf(panel)).toContain("This app needs HTTPS");
+    });
+    expect(panel.querySelector("form")).toBeNull();
+    expect(fake.named("inviteAcceptPassword")).toHaveLength(0);
+  });
+});
+
 describe("mountInvite: the token", () => {
   it("reads the link's token and sends it with the account", async () => {
     const fake = new Fake();
@@ -256,7 +272,12 @@ describe("mountInvite: the answers", () => {
 
   it.each([
     ["auth_username_taken", undefined, "username", "That username is taken. Choose another."],
-    ["auth_username_invalid", "disallowed_character", "username", "Usernames have no spaces."],
+    [
+      "auth_username_invalid",
+      "disallowed_character",
+      "username",
+      "This username contains a character that cannot be used.",
+    ],
     [
       "auth_password_rejected",
       "common",
@@ -314,10 +335,9 @@ describe("mountInvite: the answers", () => {
     );
     const { panel } = mount(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await accept(panel);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:42.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:42.");
     expect(button(panel, "Create account").getAttribute("aria-disabled")).toBe("true");
     expect(button(panel, "Accept with Authelia").getAttribute("aria-disabled")).toBe("true");
   });
@@ -646,11 +666,10 @@ describe("mountInvite: once one way signed the person in", () => {
     const releaseProvider = fake.hold("inviteAcceptOIDC");
     const { panel, went } = mount(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await userEvent.click(button(panel, "Accept with Authelia"));
     await accept(panel);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     releaseProvider();
     await vi.waitFor(() => {
       expect(went).toHaveLength(1);

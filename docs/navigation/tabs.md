@@ -28,6 +28,7 @@ addEventListener("popstate", () => tabs.select(tabFromUrl()), { signal: page.sig
 - `select(tab)` selects a tab and shows its panel without `onSelect`, as when Back restores the tab the URL names. `selected` reads the selected tab.
 - The tab marked `aria-selected="true"` starts selected, else the first. Every other tab's panel is hidden.
 - In a strip too narrow for its tabs, the selected tab scrolls into view whenever the selection changes, by a press, a key or `select()`, and whenever the strip or its tabs change size: when it is first drawn, when a strip hidden at the start, as in a closed dialog, is first shown, when it is resized, and when its tabs grow, as when their font arrives. It stops at the strip's padding, so the pill keeps the same inset on every edge and its corners sit inside the strip's. A tab wider than the strip shows from where its label starts. The script scrolls only the strip, never the page.
+- A press or a key glides the strip to the tab. Everything else jumps: `select()`, a resize, a strip scrolled off screen, and any move under reduced motion. Under reduced motion the jump wins over the strip's own `scroll-behavior: smooth`, even an important one, for that one write only; the strip's declaration and its priority stay as you set them.
 - Without the script the selected tab fills itself, so a page drawn on the server shows the right tab.
 - Aborting `signal` removes the listeners and the pill.
 

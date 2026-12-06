@@ -11,6 +11,7 @@ import {
   type Browser,
   type BrowserType,
   type ElementHandle,
+  type Frame,
   type Page,
 } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -138,6 +139,41 @@ const REVIEW_MAIN = `<main class="play">
 <article class="card" id="library"><h2>Library</h2><div class="stage"><span class="cp-loader"></span></div></article>
 <article class="card" id="footer"><h2>Footer</h2><p>Text</p><footer><span class="loader"></span></footer></article>
 </main>`;
+
+/** Runs in the page: the start of each form owning a control that matches `field`
+ *  whose method or a submitter's formmethod is not dialog, and whether `#su-key` is
+ *  owned by a form it holds. A control belongs to its `.form`, so one outside the form
+ *  by a `form` attribute counts, and an image submitter, which `form.elements` leaves
+ *  out, is read too. */
+const sendingForms = (field: string): { sending: string[]; keyHeld: boolean } => {
+  const controls = [
+    ...document.querySelectorAll<
+      HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >("button, input, select, textarea"),
+  ];
+  const kept = new Set(
+    controls.flatMap((c) => (c.form !== null && c.matches(field) ? [c.form] : [])),
+  );
+  const methods = (f: HTMLFormElement) => [
+    f.method,
+    ...controls
+      .filter(
+        (c): c is HTMLButtonElement | HTMLInputElement =>
+          c.form === f &&
+          (c instanceof HTMLButtonElement || c instanceof HTMLInputElement) &&
+          (c.type === "submit" || c.type === "image") &&
+          c.hasAttribute("formmethod"),
+      )
+      .map((c) => c.formMethod),
+  ];
+  const key = document.querySelector("#su-key");
+  return {
+    sending: [...kept]
+      .filter((f) => methods(f).some((m) => m !== "dialog"))
+      .map((f) => f.outerHTML.slice(0, 80)),
+    keyHeld: key instanceof HTMLInputElement && key.form !== null && kept.has(key.form),
+  };
+};
 
 /** The live region's words once they read `want`, or what it holds after 5s:
  *  a count waits out its debounce and announce's gap, which run late under load. */
@@ -403,13 +439,16 @@ interface Probe {
   aimRow(i: number): Point | string;
   /** What hovering, then pressing, row `i` did wrong. */
   checkRow(i: number, step: "hover" | "press" | "ring"): Promise<string[]>;
-  /** Whether row `i` is still the kind its last aim found. */
-  same(i: number): boolean;
   /** Gathers one-action row `i`'s parts other than its action that are
    *  focusable or carry a tip; returns whether each toggles on a tap. */
   parts(i: number): boolean[];
-  /** Scrolls part `j` into view; the point to hover it at, its centre. */
-  aimPart(j: number): Point;
+  /** Scrolls part `j` into view; the point to hover it at, its centre once
+   *  layout settles. Arms the rest and the tip's wait for the mouse's move
+   *  there. */
+  aimPart(j: number): Promise<Point>;
+  /** Whether the mouse's move reached the last aimed part where it was
+   *  aimed, rather than where a layout change since moved it. */
+  landed(): Promise<boolean>;
   /** What part `j` did wrong under the mouse resting on it, the mouse
    *  held down on it, a press on it, or a tap on it. */
   checkPart(j: number, step: "rest" | "down" | "press" | "tap"): Promise<string[]>;
@@ -643,7 +682,11 @@ function installProbe(): void {
     if (row.matches("a[href], button")) {
       return { row, kind: "self", action: row as HTMLElement };
     }
+    // A tip toggle keeps its own target and never counts, as list-row.ts rules.
     const actions = [...row.querySelectorAll<HTMLElement>(ACTION)].filter((a) => {
+      if (a.matches("[data-cp-tip-toggle]")) {
+        return false;
+      }
       const layer = a.parentElement?.closest("[popover]");
       return layer == null || layer.contains(row);
     });
@@ -664,15 +707,69 @@ function installProbe(): void {
     const tip = document.querySelector(".cp-tooltip");
     return tip?.matches(":popover-open") === true ? tip.textContent : null;
   };
-  /** Polls for the tip to say `words`, as long as a mouse rest takes. */
-  const tipFor = async (words: string): Promise<boolean> => {
-    for (let n = 0; n < 40; n++) {
-      if (tipSays() === words) {
-        return true;
-      }
-      await new Promise((ok) => setTimeout(ok, 50));
-    }
-    return false;
+  let armed = new AbortController();
+  let landing: Promise<boolean> = Promise.resolve(false);
+  let tipShown: Promise<boolean> = Promise.resolve(false);
+  // Playwright's move resolves once the page has had its events, so a
+  // read after it finds the move delivered or never coming.
+  let moved = false;
+  const landedNow = (): Promise<boolean> => (moved ? landing : Promise.resolve(false));
+  /** Waits for the mouse's move to `at`: whether `part` is still centred
+   *  there, and from then, for the tip to say `words` within the 2 s a
+   *  mouse rest takes, read once more at its end. */
+  const arm = (part: HTMLElement, at: Point, words: string | undefined): void => {
+    let land = (_still: boolean): void => undefined;
+    let say = (_shows: boolean): void => undefined;
+    landing = new Promise((ok) => {
+      land = ok;
+    });
+    tipShown = new Promise((ok) => {
+      say = ok;
+    });
+    armed.abort();
+    moved = false;
+    const off = new AbortController();
+    armed = off;
+    // Only the move to `at` counts: an engine's own move on a layout
+    // change, the mouse still parked, does not start the rest.
+    addEventListener(
+      "pointermove",
+      (e) => {
+        if (Math.abs(e.clientX - at.x) > 1 || Math.abs(e.clientY - at.y) > 1) {
+          return;
+        }
+        off.abort();
+        moved = true;
+        const box = part.getBoundingClientRect();
+        land(
+          Math.abs(box.left + box.width / 2 - at.x) < 0.5 &&
+            Math.abs(box.top + box.height / 2 - at.y) < 0.5,
+        );
+        if (words === undefined) {
+          say(true);
+          return;
+        }
+        const done = (shows: boolean): void => {
+          clearTimeout(end);
+          seen.disconnect();
+          heard.abort();
+          say(shows);
+        };
+        const look = (): void => {
+          if (tipSays() === words) {
+            done(true);
+          }
+        };
+        const end = setTimeout(() => {
+          done(tipSays() === words);
+        }, 2000);
+        const seen = new MutationObserver(look);
+        seen.observe(document.body, { childList: true, characterData: true, subtree: true });
+        const heard = new AbortController();
+        addEventListener("toggle", look, { capture: true, signal: heard.signal });
+      },
+      { capture: true, signal: off.signal },
+    );
   };
   const probe: Probe = {
     park: { x: innerWidth - 2, y: innerHeight - 2 },
@@ -773,13 +870,10 @@ function installProbe(): void {
       return rows.map((r) => r.kind);
     },
     aimRow(i) {
-      const was = rows[i];
-      if (was === undefined) {
+      const r = rows[i];
+      if (r === undefined) {
         return "gone";
       }
-      // A live row, such as a job that ends, may have changed since.
-      const r = classify(was.row);
-      rows[i] = r;
       reveal(r.row);
       shots = take([r.row, ...r.row.querySelectorAll("*")], null);
       pressed = null;
@@ -792,10 +886,6 @@ function installProbe(): void {
         blank(r.row) ??
         `${where(r.row)}: ${r.kind}-action row ${name(r.row)} has no part free of controls`
       );
-    },
-    same(i) {
-      const r = rows[i];
-      return r === undefined || classify(r.row).kind === r.kind;
     },
     async checkRow(i, step) {
       await frame();
@@ -858,19 +948,22 @@ function installProbe(): void {
         .map((part) => ({ part, row: r, at: { x: 0, y: 0 }, idle: [] }));
       return parts.map(({ part }) => part.matches("[data-cp-tip-toggle]"));
     },
-    aimPart(j) {
+    async aimPart(j) {
       const p = parts[j];
       if (p === undefined) {
         return { x: 0, y: 0 };
       }
       reveal(p.part);
+      await frame();
       const box = p.part.getBoundingClientRect();
       p.at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       p.idle = fills(p.row.row);
       pressed = null;
       catching = true;
+      arm(p.part, p.at, p.part.dataset["cpTip"]);
       return p.at;
     },
+    landed: landedNow,
     async checkPart(j, step) {
       const p = parts[j];
       if (p === undefined) {
@@ -886,10 +979,14 @@ function installProbe(): void {
           own && (hit === null || !part.contains(hit))
             ? [`${said} is covered by ${hit === null ? "nothing" : name(hit)}`]
             : [];
+        const still = moved;
+        if (!(await landedNow())) {
+          wrong.push(`${said} kept moving between its aim and the mouse's move`);
+        }
         if (own && fills(row.row).join() !== p.idle.join()) {
           wrong.push(`${said} shows the row's hover fill, though a press on it follows nothing`);
         }
-        return words === undefined || (await tipFor(words))
+        return still && (await tipShown)
           ? wrong
           : [...wrong, `${said} shows no tip to a mouse resting on it`];
       }
@@ -908,18 +1005,23 @@ function installProbe(): void {
         }
         return [];
       }
-      const tap = () =>
-        document.elementFromPoint(at.x, at.y)?.dispatchEvent(
-          new PointerEvent("pointerdown", {
-            bubbles: true,
-            composed: true,
-            pointerType: "touch",
-          }),
-        );
+      // A tap's press, lift and click on what lies at the part's centre. The
+      // first tap moves the page to the coarse tier, which can move the part.
+      const tap = () => {
+        const box = part.getBoundingClientRect();
+        const t = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        for (const type of ["pointerdown", "pointerup", "click"]) {
+          t?.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
+          );
+        }
+      };
+      // The press step pinned the tip, so a tap toggles it from wherever it is.
       tap();
-      const shows = tipSays() === words;
+      const first = tipSays() === words;
       tap();
-      return shows ? [] : [`${said} shows no tip on a tap`];
+      const second = tipSays() === words;
+      return first !== second ? [] : [`${said} shows no tip on a tap`];
     },
   };
   (globalThis as unknown as { cpProbe: () => Probe }).cpProbe = () => probe;
@@ -1037,7 +1139,8 @@ describe.each(browsers)("the gallery in %s", (name) => {
     const tab = await (browser as Browser).newPage();
     await tab.goto(`${origin}/sign-in.html`);
     const panel = tab.locator("main.cp-gate > .cp-panel");
-    await expect.poll(() => panel.locator("form").count()).toBeGreaterThan(0);
+    // The screen draws its form once the demo's state read answers.
+    await panel.locator("form").first().waitFor({ state: "attached" });
     expect(await tab.locator("h1").allInnerTexts()).toEqual(["Sign in"]);
     expect(await tab.locator("main [class*='g-']").count()).toBe(0);
     await panel.getByLabel("Username").fill("mika");
@@ -1098,6 +1201,119 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.close();
   }, 120_000);
 
+  // WCAG 2.4.6: a value that resets on a press says so in its description.
+  it("describes the buttons page's zoom value as resetting to 100%, by keyboard and by pointer", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/buttons.html`);
+    const value = tab.getByRole("group", { name: "Zoom" }).locator(".cp-stepper-value");
+    // The description accname computes from aria-describedby's targets.
+    const described = () =>
+      value.evaluate((b) =>
+        (b.getAttribute("aria-describedby") ?? "")
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? "")
+          .join(" ")
+          .trim(),
+      );
+    await value.focus();
+    await tab.keyboard.press("Shift+Tab");
+    await tab.keyboard.press("Tab");
+    const byKey = {
+      focused: await value.evaluate((b) => b === document.activeElement),
+      description: await described(),
+    };
+    await tab.keyboard.press("Escape");
+    await tab.mouse.move(0, 0);
+    await value.hover();
+    await expect.poll(described, { timeout: 3_000 }).not.toBe("");
+    const byPointer = await described();
+    await tab.close();
+    expect({ ...byKey, byPointer }).toEqual({
+      focused: true,
+      description: "Reset to 100%",
+      byPointer: "Reset to 100%",
+    });
+  }, 60_000);
+
+  // A demo starts on a press, never on view: the Jobs card's endings are
+  // polite messages said over whatever the reader does on another card.
+  it("keeps the data page's jobs still and silent until Run the jobs is pressed", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    // Every nonempty write to an announcer region from the page's start.
+    await tab.addInitScript(() => {
+      const heard: string[] = [];
+      Object.assign(globalThis, { cpHeard: heard });
+      new MutationObserver((records) => {
+        for (const record of records) {
+          const node = record.target;
+          const region = (node instanceof Element ? node : node.parentElement)?.closest(
+            "[data-cp-live-regions] > [aria-live]",
+          );
+          const words = region?.textContent.trim() ?? "";
+          if (words !== "") {
+            heard.push(words);
+          }
+        }
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await tab.clock.install();
+    await tab.goto(`${origin}/data.html`);
+    const jobs = tab.locator("[data-jobs]");
+    const bars = () =>
+      jobs.evaluate((list) => [...list.querySelectorAll("progress")].map((bar) => bar.value));
+    await expect.poll(() => jobs.locator("progress").count(), { timeout: 10_000 }).toBe(2);
+    const before = await bars();
+    // Running, the demo steps every 700ms and its first job ends at 4.2s;
+    // controlled time goes past both seeded endings.
+    await tab.clock.runFor(30_000);
+    expect(await bars()).toEqual(before);
+    expect(await tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard)).toEqual([]);
+    await tab.getByRole("button", { name: "Run the jobs" }).click();
+    await tab.clock.runFor(1_400);
+    expect((await bars())[0] ?? 0).toBeGreaterThan(before[0] ?? 0);
+    await tab.close();
+  }, 60_000);
+
+  // A danger toast stays until dismissed, past a passing toast's 7 seconds.
+  it("raises a danger toast that stays from the feedback page's Danger, stays", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/feedback.html`);
+    await tab.getByRole("button", { name: "Danger, stays" }).click();
+    const raised = tab.locator('.cp-toast[data-kind="danger"]');
+    await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(1);
+    await tab.waitForTimeout(8_000);
+    const left = await raised.count();
+    await tab.close();
+    expect(left).toBe(1);
+  }, 60_000);
+
+  // A final failure leaves its sentence in the cell with no Retry and no link.
+  it("fails the data page's third Download for good, its sentence alone in the cell", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/data.html`);
+    const download = tab.getByRole("button", { name: "Download [Kaizoku] Frieren S01E04" });
+    // Found by its row: the button turns inert once the failure is final.
+    const cell = tab
+      .locator("tr", { hasText: "[Kaizoku] Frieren S01E04" })
+      .locator('td[data-col="actions"] .cp-outcome');
+    await download.click();
+    const failed = cell.locator('.cp-state[data-cp-state="failed"]');
+    await expect.poll(() => failed.count(), { timeout: 10_000 }).toBe(1);
+    const seen = await cell.evaluate((outcome) => ({
+      sentence: outcome.querySelector(".cp-state")?.textContent,
+      focused: document.activeElement === outcome.querySelector(".cp-state"),
+      links: outcome.querySelectorAll("a").length,
+      live: [...outcome.querySelectorAll("button")].filter((b) => !b.inert).length,
+    }));
+    await tab.close();
+    expect(seen).toEqual({
+      sentence: "The provider removed this release.",
+      focused: true,
+      links: 0,
+      live: 0,
+    });
+  }, 60_000);
+
   // WCAG 2.4.6 Headings and Labels: each card mounts its own copy of a
   // screen, so a 320px window gives many cards an "API keys, table" region.
   it("gives every region on the account page its own name in a 320px window", async () => {
@@ -1118,6 +1334,156 @@ describe.each(browsers)("the gallery in %s", (name) => {
     );
     await tab.close();
     expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+  }, 60_000);
+
+  // The demo server maps a name as access does: a lone U+FEFF is refused, never
+  // trimmed to empty.
+  it("keeps the stored display name when the account page's demo server refuses a lone U+FEFF", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    const card = (title: string) =>
+      tab
+        .locator(".card")
+        .filter({ has: tab.locator("h2", { hasText: new RegExp(`^${title}$`) }) });
+    const whole = card("The whole screen");
+    const name = whole.getByLabel("Display name");
+    await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
+    await name.fill("\uFEFF");
+    await whole.getByRole("button", { name: "Save profile" }).click();
+    await expect
+      .poll(() => whole.getByText("Some characters cannot be used in a name").count(), {
+        timeout: 10_000,
+      })
+      .toBe(1);
+    // Read again draws the server's stored name as the field's default and
+    // keeps what was typed; the session line is redrawn by the same read.
+    await whole
+      .locator("[data-part='session'] p")
+      .first()
+      .evaluate((p) => {
+        p.setAttribute("data-read", "before");
+      });
+    await whole.getByRole("button", { name: "Read again" }).click();
+    await expect
+      .poll(() => whole.locator("[data-part='session'] p[data-read]").count(), {
+        timeout: 10_000,
+      })
+      .toBe(0);
+    const stored = await name.evaluate((i) => (i as HTMLInputElement).defaultValue);
+    expect([await name.inputValue(), stored]).toEqual(["\uFEFF", "Mika Laine"]);
+    await tab.close();
+  }, 60_000);
+
+  // A key label of spaces is refused on rename as on create.
+  it("keeps the stored key label when the account page's demo server refuses one of spaces", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    const keys = tab.locator(".card").filter({ has: tab.locator("h2", { hasText: /^API keys$/ }) });
+    const actions = keys
+      .getByRole("row")
+      .filter({ hasText: "backup script" })
+      .locator("[data-col='actions']");
+    const more = actions.locator("[popovertarget]");
+    const field = keys.getByRole("textbox", { name: "Rename backup script" });
+    await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
+    // A keys read the page starts itself, as on the tab's first focus, redraws
+    // the table and closes an open menu; open it again until Rename… lands.
+    await expect
+      .poll(
+        async () => {
+          if ((await field.count()) === 0) {
+            await more.click();
+            await actions
+              .locator("[role='menuitem']", { hasText: "Rename…" })
+              .click({ timeout: 2000 })
+              .catch(() => undefined);
+          }
+          return field.count();
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(1);
+    await field.fill("   ");
+    await field.press("Enter");
+    await expect.poll(() => keys.getByText("Give it a name.").count(), { timeout: 10_000 }).toBe(1);
+    await field.press("Escape");
+    const row = keys.getByRole("row").filter({ hasText: "backup script" });
+    await expect.poll(() => row.count()).toBe(1);
+    // A window focus reads the keys again; the row drawn from it is new.
+    await row.evaluate((r) => {
+      r.setAttribute("data-read", "before");
+    });
+    await tab.evaluate(() => dispatchEvent(new FocusEvent("focus")));
+    await expect.poll(() => keys.locator("tr[data-read]").count(), { timeout: 10_000 }).toBe(0);
+    expect(await row.count()).toBe(1);
+    await tab.close();
+  }, 60_000);
+
+  // The demo server's fixed rules: any joiner and the sample name "invalid" are
+  // refused; access owns the real username rules.
+  it("refuses a joiner and the sample name on the account page's demo server", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    const whole = tab
+      .locator(".card")
+      .filter({ has: tab.locator("h2", { hasText: /^The whole screen$/ }) });
+    const name = whole.getByLabel("Display name");
+    const save = whole.getByRole("button", { name: "Save profile" });
+    await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
+    // A saved name becomes the field's default value; a refusal leaves it alone.
+    // Each refusal follows the save of a name of its own, so the save it waits
+    // for has landed and its aria-invalid is the refusal's.
+    const refusals = ["\u0915\u094D\u200D\u0937", "invalid", "Auth\u200Celia"];
+    for (const [i, refused] of refusals.entries()) {
+      const good = `Noor ${String(i + 1)}`;
+      await name.fill(good);
+      await save.click();
+      await expect
+        .poll(() => name.evaluate((n) => (n as HTMLInputElement).defaultValue), {
+          timeout: 10_000,
+        })
+        .toBe(good);
+      expect(await name.getAttribute("aria-invalid")).toBeNull();
+      await name.fill(refused);
+      await save.click();
+      await expect
+        .poll(() => name.getAttribute("aria-invalid"), { timeout: 10_000, message: refused })
+        .toBe("true");
+      expect(await whole.getByText("Some characters cannot be used in a name").count()).toBe(1);
+      expect(await name.evaluate((n) => (n as HTMLInputElement).defaultValue)).toBe(good);
+    }
+    await tab.close();
+  }, 60_000);
+
+  // The plain step-up card's app lets no temporary password cross plain HTTP.
+  // The count reads the notice alone: the dialog's live region repeats it.
+  it("holds a temporary-looking password in the plain step-up card's sign-in, keeping its dialog open", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    // Account and security draws a Change password… of its own once its read
+    // lands, so the button is picked by its card.
+    await tab.locator("#step-up [data-step-up-demo='plain']").click();
+    const dialog = tab.locator("dialog[open]");
+    const password = dialog.getByLabel("Password", { exact: true });
+    await expect.poll(() => password.count(), { timeout: 10_000 }).toBe(1);
+    await password.fill("ABCD-EFGH-JKLM-NPQR");
+    await password.press("Enter");
+    await expect
+      .poll(
+        () =>
+          dialog
+            .locator("[data-part='notice']")
+            .getByText("This looks like a temporary password")
+            .count(),
+        { timeout: 10_000 },
+      )
+      .toBe(1);
+    await tab.waitForTimeout(1_500);
+    expect([
+      await dialog.count(),
+      await tab.getByText("Confirmed: the action ran again").count(),
+    ]).toEqual([1, 0]);
+    await tab.close();
   }, 60_000);
 
   it("clears every row of a choices set whose legend has a button under the floats, and no other set's", async () => {
@@ -1209,7 +1575,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
   );
 
   it.each([...pageNames, ...frameNames, ...templateNames])(
-    "draws %s's tip toggles as focusable text, and each info glyph bare on its text's cap band",
+    "keeps %s's tip toggles named buttons, any under aria-hidden out of the keyboard's reach, each info glyph bare on its text's cap band",
     async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/${page}.html`);
@@ -1226,14 +1592,24 @@ describe.each(browsers)("the gallery in %s", (name) => {
             kids.every((k) => glyphs.has(k.getAttribute("data-cp-icon") ?? "")) &&
             b.textContent.trim() === ""
           ) {
-            found.push(`an info glyph drawn as a button: ${name(b)}`);
+            found.push(`an icon button in place of an info glyph: ${name(b)}`);
           }
         }
+        // A press toggles a tip, and HTML-AAM names a button by its content,
+        // so an exposed toggle is a plain button holding its own words; one
+        // under aria-hidden only repeats exposed words, so it takes no focus.
         for (const t of document.querySelectorAll<HTMLElement>("[data-cp-tip-toggle]")) {
-          if (t.matches('button, [role="button"]')) {
-            found.push(`a tip toggle that is a button: ${name(t)}`);
-          } else if (t.closest('[aria-hidden="true"]') === null && t.tabIndex !== 0) {
-            found.push(`a tip toggle the keyboard cannot reach: ${name(t)}`);
+          if (t.closest('[aria-hidden="true"]') !== null) {
+            if (t.tabIndex >= 0) {
+              found.push(`a hidden tip toggle the keyboard reaches: ${name(t)}`);
+            }
+          } else if (
+            !t.matches('button[type="button"]') ||
+            t.hasAttribute("role") ||
+            t.hasAttribute("aria-label") ||
+            t.textContent.trim() === ""
+          ) {
+            found.push(`a tip toggle that is not a button named by its words: ${name(t)}`);
           }
         }
         for (const g of document.querySelectorAll<HTMLElement>(".cp-info")) {
@@ -1254,9 +1630,6 @@ describe.each(browsers)("the gallery in %s", (name) => {
           const off = box.top + box.height / 2 - (band.top + band.height / 2);
           if (text.textContent.trim() === "" || Math.abs(off) > 0.5) {
             found.push(`an info glyph ${off.toFixed(2)}px off its text's cap band: ${name(g)}`);
-          }
-          if (g.matches("button, [role='button']") || g.tabIndex !== 0) {
-            found.push(`an info glyph that is not a focusable span: ${name(g)}`);
           }
           for (const state of ["rest", "focus"]) {
             if (state === "focus") {
@@ -1279,6 +1652,54 @@ describe.each(browsers)("the gallery in %s", (name) => {
             }
           }
           g.blur();
+        }
+        return found;
+      });
+      await tab.close();
+      expect(wrong).toEqual([]);
+    },
+    60_000,
+  );
+
+  it.each([...pageNames, ...frameNames, ...templateNames])(
+    "keeps %s's markerless lists a list in Safari, and each avatar out of the name beside it or an image named alone",
+    async (page) => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/${page}.html`);
+      const wrong = await tab.evaluate(() => {
+        const found: string[] = [];
+        const label = (el: Element): string =>
+          el.getAttribute("aria-label") ?? el.outerHTML.slice(0, 160);
+        // WebKit reads a list that draws no marker as a group unless its
+        // role says list.
+        for (const list of document.querySelectorAll("ul, ol")) {
+          const items = [...list.children].filter((c) => c instanceof HTMLLIElement);
+          const bare = items.every((li) => {
+            const cs = getComputedStyle(li);
+            return cs.display !== "list-item" || cs.listStyleType === "none";
+          });
+          if (items.length > 0 && bare && !list.hasAttribute("role")) {
+            found.push(`a markerless list with no list role: ${label(list)}`);
+          }
+        }
+        // Beside the name it stands for, an avatar's letters would be said
+        // before the name; alone, it is an image the whole name names. A
+        // control its own label names reads no avatar inside it.
+        for (const avatar of document.querySelectorAll(".cp-avatar")) {
+          if (
+            avatar.closest('[aria-hidden="true"]') !== null ||
+            avatar.parentElement?.closest("[aria-label], [aria-labelledby]") != null
+          ) {
+            continue;
+          }
+          if (
+            avatar.getAttribute("role") !== "img" ||
+            (avatar.getAttribute("aria-label") ?? "") === ""
+          ) {
+            found.push(
+              `an avatar neither hidden beside its name nor a named image: ${avatar.textContent.trim()}`,
+            );
+          }
         }
         return found;
       });
@@ -1388,6 +1809,12 @@ describe.each(browsers)("the gallery in %s", (name) => {
     "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
     async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      // A live demo, such as a job that ends, changes a row's kind and
+      // moves the rows under it mid-sweep, so the page's repeating timers
+      // never run here.
+      await tab.addInitScript(() => {
+        globalThis.setInterval = (() => 0) as unknown as typeof setInterval;
+      });
       await tab.goto(`${origin}/${page}.html`);
       await tab.evaluate(() => document.fonts.ready.then(() => undefined));
       await tab.evaluate(installProbe);
@@ -1419,9 +1846,16 @@ describe.each(browsers)("the gallery in %s", (name) => {
           out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "ring"), i)));
           const toggles = await tab.evaluate((k) => cpProbe().parts(k), i);
           for (const [j, toggle] of toggles.entries()) {
-            await tab.mouse.move(park.x, park.y);
-            const part = await tab.evaluate((p) => cpProbe().aimPart(p), j);
-            await tab.mouse.move(part.x, part.y);
+            // A layout change between the aim and the move, as a font or a
+            // relative time redrawn, aims again at where the part now is.
+            for (let n = 0; n < 3; n++) {
+              await tab.mouse.move(park.x, park.y);
+              const part = await tab.evaluate((p) => cpProbe().aimPart(p), j);
+              await tab.mouse.move(part.x, part.y);
+              if (await tab.evaluate(() => cpProbe().landed())) {
+                break;
+              }
+            }
             out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "rest"), j)));
             await tab.mouse.down();
             out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "down"), j)));
@@ -1435,13 +1869,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
           return out;
         };
         for (const [i] of kinds.entries()) {
-          // A live row, such as a job that ends, can change kind between
-          // its aim and its checks, so a changed row is swept again.
-          let found = await sweep(i);
-          for (let n = 0; n < 2 && !(await tab.evaluate((k) => cpProbe().same(k), i)); n++) {
-            found = await sweep(i);
-          }
-          wrong.push(...found);
+          wrong.push(...(await sweep(i)));
         }
         if (layer !== null) {
           await tab.evaluate((l) => {
@@ -2365,7 +2793,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.waitForFunction(() => location.hash === "");
       await own("list");
       await enter(tab, '#msg-list a.cp-list-row[href="#c-marotte"]');
-      await tab.waitForFunction(() => location.hash === "#c-marotte" && history.state !== null);
+      await tab.waitForFunction(() => location.hash === "#c-marotte");
       await own("marotte");
       await tab.locator(".cp-detail [data-detail-close]").click();
       await tab.waitForFunction(() => location.hash === "");
@@ -2376,12 +2804,28 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.close();
       expect({ listed, forward }).toEqual({ listed: "list", forward: "marotte" });
     }, 60_000);
+
+    it("keeps the list a wide Close showed closed through a reload", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: W, height: 800 } });
+      await tab.goto(`${origin}/index.html`);
+      await tab.goto(`${origin}${M}`);
+      await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
+      await tab.locator(".cp-detail [data-detail-close]").click();
+      await tab.waitForFunction(() => location.hash === "");
+      const length = await tab.evaluate(() => history.length);
+      await tab.reload();
+      // The router starts before the gallery marks the page built.
+      await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
+      const left = await broken(tab, { address: M, length });
+      await tab.close();
+      expect(left).toEqual([]);
+    }, 60_000);
   });
 
   describe("the master and detail's address", () => {
     const N = "/navigation.html";
     /** The address, what the detail shows, the rows marked current, and the focused row's href. */
-    const read = (tab: Page) =>
+    const read = (tab: Page | Frame) =>
       tab.evaluate(() => {
         const root = document.getElementById("md");
         const title = document.getElementById("md-title");
@@ -2403,7 +2847,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     /** Waits for `address`, a detail at rest (docked, in its open sheet, or
      *  back in the box once the sheet's exit has ended) and, when given, focus
      *  as `read` names it, which the sheet's close event can move last. */
-    const at = async (tab: Page, address: string, focus?: string) => {
+    const at = async (tab: Page | Frame, address: string, focus?: string) => {
       await tab.waitForFunction(
         ({ a, f }) => {
           const root = document.getElementById("md");
@@ -2432,8 +2876,9 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.locator(`#md a.cp-list-row[href="${href}"]`).focus();
       await tab.keyboard.press("Enter");
     };
-    const closeDetail = (tab: Page) => tab.locator("#md-title ~ [data-detail-close]").click();
-    const wired = (tab: Page) =>
+    const closeDetail = (tab: Page | Frame) =>
+      tab.locator("#md-title ~ [data-detail-close]").click();
+    const wired = (tab: Page | Frame) =>
       tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
 
     // Each target names this top-level page, so the press navigates it.
@@ -2542,7 +2987,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
       const marks = () =>
         tab.evaluate(() => ({
           length: history.length,
-          fromList: (history.state as Record<string, unknown> | null)?.["cp-gallery-from-list"],
+          state: history.state as unknown,
           y: Math.round(scrollY),
         }));
       const before = await marks();
@@ -2600,6 +3045,401 @@ describe.each(browsers)("the gallery in %s", (name) => {
           closed: [N, "nothing", href],
           afterClose: r.before.length,
         });
+      },
+      60_000,
+    );
+
+    /** Waits for the address to leave `from`, then for the detail at rest there. */
+    const leave = async (tab: Page | Frame, from: string) => {
+      await tab.waitForFunction((f) => location.pathname + location.hash !== f, from, {
+        timeout: 5000,
+      });
+      return at(tab, await tab.evaluate(() => location.pathname + location.hash));
+    };
+
+    it("closes onto the list after a press on another row as soon as the detail shows", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await tab.evaluate(() => {
+          const row = (h: string) =>
+            document.querySelector<HTMLAnchorElement>(`#md a.cp-list-row[href="${h}"]`);
+          document
+            .getElementById("md")
+            ?.addEventListener("detailopen", () => row("#md/mushishi")?.click(), { once: true });
+          row("#md/frieren")?.click();
+        });
+        const pressed = await at(tab, `${N}#md/mushishi`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/mushishi`);
+        const length = await tab.evaluate(() => history.length);
+        expect({
+          pressed: [pressed.address, pressed.shows],
+          closed: [closed.address, closed.shows],
+          length,
+        }).toEqual({
+          pressed: [`${N}#md/mushishi`, "Mushishi"],
+          closed: [N, "nothing"],
+          length: before + 1,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back to the list when the app writes the list's draft as a row press leaves it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => {
+          navigation.addEventListener(
+            "navigate",
+            () => navigation.updateCurrentEntry({ state: { draft: 17 } }),
+            { once: true },
+          );
+          return history.length;
+        });
+        await press(tab, "#md/frieren");
+        const pressed = await at(tab, `${N}#md/frieren`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/frieren`);
+        const after = await tab.evaluate(() => ({
+          length: history.length,
+          draft: navigation.currentEntry?.getState(),
+        }));
+        expect({
+          pressed: pressed.shows,
+          closed: [closed.address, closed.shows],
+          ...after,
+        }).toEqual({
+          pressed: "Frieren: Beyond Journey's End",
+          closed: [N, "nothing"],
+          length: before + 1,
+          draft: { draft: 17 },
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back after a reload when another same-origin frame opened a row too", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 1700 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.evaluate(async (url) => {
+          document.body.replaceChildren();
+          await Promise.all(
+            ["a", "b"].map(
+              (name) =>
+                new Promise((done) => {
+                  const f = document.createElement("iframe");
+                  f.name = name;
+                  f.style.cssText = "display:block;width:1200px;height:800px;border:0";
+                  f.addEventListener("load", done, { once: true });
+                  f.src = url;
+                  document.body.append(f);
+                }),
+            ),
+          );
+        }, N);
+        const frame = (name: string) => {
+          const f = tab.frames().find((x) => x.name() === name);
+          if (f === undefined) {
+            throw new Error(`no frame ${name}`);
+          }
+          return f;
+        };
+        await wired(frame("a"));
+        await wired(frame("b"));
+        // b's press comes first, so a's push is the tab's last entry, the one
+        // a's Close goes Back over; b's replace then clears only b's own mark.
+        await frame("b").locator('#md a.cp-list-row[href="#md/mushishi"]').press("Enter");
+        await at(frame("b"), `${N}#md/mushishi`);
+        await frame("a").locator('#md a.cp-list-row[href="#md/frieren"]').press("Enter");
+        await at(frame("a"), `${N}#md/frieren`);
+        await frame("b").evaluate(() => {
+          location.replace("#elsewhere");
+        });
+        await frame("b").waitForFunction(() => location.hash === "#elsewhere");
+        const a = frame("a");
+        await Promise.all([
+          tab.waitForEvent("framenavigated", { predicate: (f) => f === a }),
+          a.evaluate(() => {
+            location.reload();
+          }),
+        ]);
+        await wired(a);
+        await at(frame("a"), `${N}#md/frieren`);
+        const before = await frame("a").evaluate(() => history.length);
+        await closeDetail(frame("a"));
+        const closed = await leave(frame("a"), `${N}#md/frieren`);
+        const length = await frame("a").evaluate(() => history.length);
+        expect({ closed: [closed.address, closed.shows], length }).toEqual({
+          closed: [N, "nothing"],
+          length: before,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("listens once for the disposal of a row's entry however often it is traversed", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.addInitScript(() => {
+          const counts = new Map<string, number>();
+          Object.assign(window, { cpDisposeListeners: counts });
+          const add = EventTarget.prototype.addEventListener;
+          EventTarget.prototype.addEventListener = function (
+            this: EventTarget,
+            ...args: Parameters<EventTarget["addEventListener"]>
+          ) {
+            if (args[0] === "dispose" && this instanceof NavigationHistoryEntry) {
+              counts.set(this.url ?? "", (counts.get(this.url ?? "") ?? 0) + 1);
+            }
+            add.apply(this, args);
+          };
+        });
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        for (let i = 0; i < 2; i++) {
+          await tab.goBack();
+          await at(tab, N);
+          await tab.goForward();
+          await at(tab, `${N}#md/frieren`);
+        }
+        const counts = await tab.evaluate(() =>
+          Object.fromEntries(
+            (window as unknown as { cpDisposeListeners: Map<string, number> }).cpDisposeListeners,
+          ),
+        );
+        expect(counts).toEqual({ [`${origin}${N}#md/frieren`]: 1 });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("pushes the list's address on Close when the host moved the list's entry to a row before a fragment navigation", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await tab.evaluate(() => {
+          history.replaceState(history.state, "", "#md/frieren");
+          location.hash = "#md/mushishi";
+        });
+        const pressed = await at(tab, `${N}#md/mushishi`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/mushishi`);
+        const length = await tab.evaluate(() => history.length);
+        expect({
+          pressed: pressed.shows,
+          closed: [closed.address, closed.shows],
+          length,
+        }).toEqual({
+          pressed: "Mushishi",
+          closed: [`${N}#detail`, "nothing"],
+          length: before + 2,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("leaves the string and the Map an app pushed as its entries' state through Back", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const states = await tab.evaluate(async () => {
+          // Registered after the router's, so it reads the state the router left.
+          const back = () =>
+            new Promise<unknown>((resolve) => {
+              addEventListener("popstate", () => resolve(history.state), { once: true });
+              history.back();
+            });
+          const shown = (s: unknown) => (s instanceof Map ? ["Map", [...s]] : s);
+          history.pushState("draft-17", "", "?q=1");
+          history.pushState(new Map([["draft", 17]]), "", "?q=2");
+          history.pushState(null, "", "?q=3");
+          const map = shown(await back());
+          const text = shown(await back());
+          return { map, text };
+        });
+        expect(states).toEqual({ map: ["Map", [["draft", 17]]], text: "draft-17" });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back to the list from a row whose state the app replaced with a string, and keeps it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        await tab.evaluate(() => {
+          history.replaceState("draft-17", "");
+        });
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/frieren`);
+        const length = await tab.evaluate(() => history.length);
+        expect({ closed: [closed.address, closed.shows], length }).toEqual({
+          closed: [N, "nothing"],
+          length: before + 1,
+        });
+        const state = await tab.evaluate(
+          () =>
+            new Promise<unknown>((resolve) => {
+              addEventListener("popstate", () => resolve(history.state), { once: true });
+              history.forward();
+            }),
+        );
+        expect(state).toBe("draft-17");
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("leaves the state of an entry the page index's link makes as the browser made it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const state = await tab.evaluate(async () => {
+          // Registered after the router's, so it reads the state the router left.
+          const arrived = new Promise<unknown>((resolve) => {
+            addEventListener("hashchange", () => resolve(history.state), { once: true });
+          });
+          document.querySelector<HTMLAnchorElement>('.g-index a[href="#tabs"]')?.click();
+          return arrived;
+        });
+        expect(state).toBeNull();
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("keeps the app's self-referential state through a press on another row, and Close is one Back", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        await tab.evaluate(() => {
+          const draft: Record<string, unknown> = { draft: 17 };
+          draft["self"] = draft;
+          history.replaceState(draft, "");
+        });
+        await press(tab, "#md/mushishi");
+        const pressed = await at(tab, `${N}#md/mushishi`);
+        const self = await tab.evaluate(() => {
+          const s = history.state as Record<string, unknown> | null;
+          return s?.["self"] === s && s?.["draft"] === 17;
+        });
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/mushishi`);
+        const length = await tab.evaluate(() => history.length);
+        expect({
+          pressed: pressed.shows,
+          self,
+          closed: [closed.address, closed.shows],
+          length,
+        }).toEqual({ pressed: "Mushishi", self: true, closed: [N, "nothing"], length: before + 1 });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back to the list after a reload of a row whose state the app replaced with a string", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        await tab.evaluate(() => {
+          history.replaceState("draft-17", "");
+        });
+        await tab.reload();
+        await wired(tab);
+        await at(tab, `${N}#md/frieren`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/frieren`);
+        const length = await tab.evaluate(() => history.length);
+        expect({ closed: [closed.address, closed.shows], length }).toEqual({
+          closed: [N, "nothing"],
+          length: before + 1,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    // A preview tab's frame is sandboxed, so its opaque origin has no navigation
+    // entries or events (https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigation-has-entries-and-events-disabled).
+    it.each([
+      ["a press on its row", "press"],
+      ["a script setting the fragment", "script"],
+    ] as const)(
+      "closes with one Back to the list inside a sandboxed frame after %s, and Back then leaves the page",
+      async (_, how) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+        try {
+          await tab.goto(`${origin}/index.html`);
+          await tab.goto(`${origin}/framed/navigation`);
+          await tab.locator("iframe").evaluate((f: HTMLIFrameElement) => {
+            f.style.width = "1200px";
+            f.style.height = "760px";
+          });
+          const frame = tab.frames()[1];
+          if (frame === undefined) {
+            throw new Error("no frame");
+          }
+          await wired(frame);
+          const before = await frame.evaluate(() => history.length);
+          if (how === "press") {
+            await frame.locator('#md a.cp-list-row[href="#md/frieren"]').press("Enter");
+          } else {
+            await frame.evaluate(() => {
+              location.hash = "#md/frieren";
+            });
+          }
+          await at(frame, `${N}#md/frieren`);
+          await closeDetail(frame);
+          const closed = await leave(frame, `${N}#md/frieren`);
+          const length = await frame.evaluate(() => history.length);
+          expect({ closed: [closed.address, closed.shows], length }).toEqual({
+            closed: [N, "nothing"],
+            length: before + 1,
+          });
+          // The browser's Back: Chromium keeps a sandboxed frame's own
+          // history.back() from moving the top-level page.
+          await tab.goBack({ waitUntil: "commit", timeout: 5000 });
+          expect(tab.url()).toBe(`${origin}/index.html`);
+        } finally {
+          await tab.close();
+        }
       },
       60_000,
     );
@@ -3023,6 +3863,77 @@ describe.each(browsers)("the gallery in %s", (name) => {
     },
     60_000,
   );
+
+  it("finds a sending form by an image submitter or a control outside it", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.setContent(`<!doctype html>
+      <form id="image" method="dialog"><input name="key"><input type="image" formmethod="get" alt="Go"></form>
+      <form id="outside" method="get"></form><input type="password" name="pass" form="outside">
+      <form id="key" method="dialog"></form><input id="su-key" name="key" form="key">
+      <form id="moved" method="dialog"><input name="token" form="away"></form><form id="away" method="post"></form>
+      <form id="safe" method="dialog"><input name="key"><button formmethod="dialog">Go</button></form>`);
+    const found = await tab.evaluate(
+      sendingForms,
+      "[name]:not(button, [type='submit'], [type='image'])",
+    );
+    await tab.close();
+    expect({
+      sending: found.sending.map((form) => /id="(\w+)"/.exec(form)?.[1]),
+      keyHeld: found.keyHeld,
+    }).toEqual({ sending: ["image", "outside", "away"], keyHeld: true });
+  }, 60_000);
+
+  // A static example has no script to catch Enter before it attaches, or none at all, so a
+  // form or submit button of the GET or POST method sends what was typed to the page serving
+  // it. The account and setup pages' every form is held to it, since a setup step's API key is
+  // a plain text field, and elsewhere a form with a credential field. A template is the app's
+  // own form to point at its server, so none is held to it.
+  it.each([
+    ...[...pageNames, ...frameNames].map((page) => `${page}.html`),
+    ...SYSTEM_SCREENS.map((file) => `docs/system/${file}`),
+  ])(
+    "keeps every credential form of %s off the network with no script",
+    async (page) => {
+      const context = await (browser as Browser).newContext({ javaScriptEnabled: false });
+      const tab = await context.newPage();
+      await tab.goto(
+        page.startsWith("docs/system/")
+          ? pathToFileURL(join(SYSTEM_DIR, page.slice("docs/system/".length))).href
+          : `${origin}/${page}`,
+      );
+      const held =
+        page === "account.html" || page === "setup.html"
+          ? "[name]:not(button, [type='submit'], [type='image'])"
+          : "[type='password'], [autocomplete~='username'], [autocomplete~='one-time-code']";
+      const found = await tab.evaluate(sendingForms, held);
+      await context.close();
+      expect(found.sending).toEqual([]);
+      if (page === "setup.html") {
+        expect(found.keyHeld).toBe(true);
+      }
+    },
+    60_000,
+  );
+
+  it("names the provider on each access settings card whose state has one", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.goto(`${origin}/account.html`);
+    const legend = (card: string) =>
+      tab.locator(`[data-access-settings-demo='${card}'] legend`).first().textContent();
+    const said = {
+      owner: await legend("owner"),
+      blocked: await legend("blocked"),
+      plain: await legend("plain"),
+      admin: await legend("admin"),
+    };
+    await tab.close();
+    expect(said).toEqual({
+      owner: "How people sign in with Authelia",
+      blocked: "How people sign in with single sign-on",
+      plain: "How people sign in with Authelia",
+      admin: "How people sign in with Authelia",
+    });
+  }, 60_000);
 
   it.each(SYSTEM_SCREENS)(
     "shows Required on every required field of the reference screen %s",

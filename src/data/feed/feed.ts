@@ -78,6 +78,12 @@ export function enhanceFeed(
     return { toNewest: () => undefined, unseen: 0 };
   }
   const listen = until(signal);
+  // WebKit reads a list drawn with no markers as a group unless its role
+  // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+  // A role the page gave stays.
+  if (!feed.hasAttribute("role")) {
+    feed.setAttribute("role", "list");
+  }
   const vv = window.visualViewport;
   const arrivals = enhanceHeldList(feed, {
     edge: "end",
