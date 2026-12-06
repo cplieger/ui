@@ -7,9 +7,10 @@ The account screens of an app built on [`@cplieger/access`](https://github.com/c
 ```ts
 import * as access from "@cplieger/access";
 import { defineAction } from "@cplieger/reactive/actions";
+import { createFetch } from "@cplieger/reactive/fetch";
 import { accountRunner, mountSignIn } from "@cplieger/ui/account";
 
-// `api` is the app's `@cplieger/reactive/fetch` instance.
+const api = createFetch({ redirect: "error" });
 const client = access.createAuthClient({ fetch: api, prefix: "/api/auth", oidcPrefix: "/api/auth/oidc" });
 
 mountSignIn(document.getElementById("sign-in-panel"), {
@@ -72,9 +73,10 @@ Each option below fits a screen into an app that already has its own layout and 
 
 ## What the screens trust
 
-The screens trust the app that mounts them: its runner, its `state()` and `me()` answers, its access module and client, and its own scripts on the page. They hold two promises of their own:
+The screens trust the app that mounts them: its runner, its `state()` and `me()` answers, its access module and client, and its own scripts on the page. They hold three promises of their own:
 
 - No credential leaves a page that is not a secure context (`isSecureContext`, which holds for the page's life): each route stays home, and the screen draws "This app needs HTTPS." with the link to `state()`'s `https_origin`. Access refuses each such request with `auth_https_required` before it reads anything, and the screens draw that refusal the same way.
+- No credential call follows a redirect, when the app's fetch instance is made with `redirect: "error"` (`@cplieger/reactive` 2.5.0-dev.2 or later), as above: the screens reach access only through the client the app passes. A refused redirect reads "The app sent this request to another address, so it was not sent on. Ask the app's admin."
 - A secret the server issued is never lost unseen. An ok answer of a write that issues one, such as a new or rotated key, a temporary password, an invite link or a recovery code, shows in its dialog, even when the dialog or screen that asked for it has closed.
 
 Each flow, a dialog or form that starts a write, has one abort signal, aborted at the dialog's close event or at the screen's `signal`. A write whose signal aborted before the runner calls its work sends nothing. A runner runs the work it is handed or rejects it, and work it holds past that abort is the app's. `state()` answers the access server's state, and the screens draw from that answer as it is. `stepUp` hands `access.withStepUp` an object of the calls it makes, each on the app's client: `me`, `stepUpPassword`, `stepUpCode`, `stepUpPasskeyBegin`, `stepUpPasskeyFinish` and `oidcStartStepUp`.

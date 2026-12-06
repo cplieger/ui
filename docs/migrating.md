@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Account calls refuse a redirect
+
+### The account client's fetch instance takes `redirect: "error"`
+
+- **Before and now.** The account screens' examples made the client on any `@cplieger/reactive/fetch` instance, and a credential call followed a redirect. The app now makes that instance with `createFetch({ redirect: "error" })`, on `@cplieger/reactive` 2.5.0-dev.2 or later, so no call the screens make follows one. A refused redirect fails with status 0 and code `redirect`, and the screens word it with the new `generic.redirect`, "The app sent this request to another address, so it was not sent on. Ask the app's admin.", where a missing answer reads `generic.network`.
+- **Why.** A credential call that follows a redirect can send its credential to an address the app did not choose, and a 301, 302 or 303 turns a write into a GET with no body.
+- **Search for.** `createAuthClient` in TypeScript and JavaScript, and the `createFetch` call that makes its `fetch`: add `redirect: "error"`, and move `@cplieger/reactive` to 2.5.0-dev.2 or later. An app's complete `AccountWords` adds `generic.redirect`. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A credential call still follows a redirect. A complete `AccountWords` without `generic.redirect` fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Behind a proxy that redirects `/api/auth/state`, open the sign-in page. It reads "The app sent this request to another address, so it was not sent on. Ask the app's admin."
+- **Page templates.** None changed.
+
 ## A secret is never a value set elsewhere
 
 ### `.cp-set-elsewhere` holds no secret's state

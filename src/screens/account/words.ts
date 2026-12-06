@@ -19,6 +19,8 @@ export interface PageHost {
 export interface AccountWords {
   /** A request that got no answer. */
   readonly "generic.network": string;
+  /** A request the fetch instance stopped at a redirect. */
+  readonly "generic.redirect": string;
   /** An answer with no words of its own. */
   readonly "generic.server": string;
   readonly "generic.retry": string;
@@ -914,6 +916,8 @@ function logKind(e: LogEntryView, how: (method: string) => string): string | und
 
 export const defaultAccountWords: AccountWords = {
   "generic.network": "The app is not answering. Check your connection, then try again.",
+  "generic.redirect":
+    "The app sent this request to another address, so it was not sent on. Ask the app's admin.",
   "generic.server": "The server could not do this. Try again in a moment.",
   "generic.retry": "Retry",
   "generic.unavailable": "The app cannot do this right now. Try again in a few seconds.",

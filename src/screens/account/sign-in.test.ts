@@ -269,6 +269,17 @@ describe("mountSignIn: the panel", () => {
     expect(noticeOf(panel)).toBeNull();
   });
 
+  it("says a refused redirect is the app's setup, not the connection", async () => {
+    const redirected = { ok: false, status: 0, error: "redirect", code: "redirect" } as const;
+    const fake = new Fake().answer("state", redirected);
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
+    expect(noticeOf(panel)?.textContent).toContain(
+      "The app sent this request to another address, so it was not sent on. Ask the app's admin.",
+    );
+  });
+
   it("is busy with the form's shape while a slow state read runs", async () => {
     const fake = new Fake();
     const release = fake.hold("state");
