@@ -191,8 +191,8 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
       });
   });
   await d.closed;
-  if (code !== undefined && signal?.aborted !== true) {
-    await showRecoveryCode(code, w, signal);
+  if (code !== undefined) {
+    await showRecoveryCode(code, w);
   }
   return ended;
 }
@@ -229,11 +229,7 @@ export function authenticatorKey(
 
 /** The recovery code, shown once: copy, download and a box to say it is
  *  saved before the dialog closes. */
-export function showRecoveryCode(
-  code: string,
-  w: AccountWords,
-  signal?: AbortSignal,
-): Promise<void> {
+export function showRecoveryCode(code: string, w: AccountWords): Promise<void> {
   return showSecret(
     {
       title: w["recoveryCode.shownTitle"],
@@ -246,6 +242,5 @@ export function showRecoveryCode(
       done: w["recoveryCode.continue"],
     },
     w,
-    signal,
   );
 }

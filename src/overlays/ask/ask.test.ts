@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { ask } from "./ask.js";
@@ -36,6 +36,23 @@ describe("ask", () => {
     await userEvent.click(button("Delete"));
     await expect(reply).resolves.toBe(true);
     expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("closes at once on the answer where the engine has no CSS exit", async () => {
+    const real = CSS.supports.bind(CSS);
+    vi.spyOn(CSS, "supports").mockImplementation((...a: [string, string?]) =>
+      a[0] === "overlay" ? false : a.length === 1 ? real(a[0]) : real(a[0], a[1] ?? ""),
+    );
+    const reply = ask("Delete 4 files?", { confirmLabel: "Delete" });
+    const d = open();
+    // Read as the answer is taken, after the question's own listener.
+    let openAtAnswer: boolean | undefined;
+    d.addEventListener("submit", () => {
+      openAtAnswer = d.open;
+    });
+    await userEvent.click(button("Delete"));
+    expect(openAtAnswer).toBe(false);
+    await expect(reply).resolves.toBe(true);
   });
 
   it("resolves false for Cancel and for Escape", async () => {
@@ -207,6 +224,62 @@ describe("ask", () => {
     expect(open().querySelector("h2")?.textContent).toBe("Next?");
     await userEvent.click(button("Cancel"));
     await expect(next).resolves.toBe(false);
+  });
+
+  describe("answers only through its enabled answer button", () => {
+    const pending = async (reply: Promise<unknown>): Promise<boolean> => {
+      let settled = false;
+      void reply.then(() => {
+        settled = true;
+      });
+      // Longer than the 160 ms exit a wrong answer would play.
+      await new Promise((r) => setTimeout(r, 300));
+      return !settled && document.querySelector("dialog[open]") !== null;
+    };
+    const veto = (e: Event): void => {
+      e.preventDefault();
+    };
+    afterEach(() => {
+      document.removeEventListener("submit", veto, { capture: true });
+    });
+
+    it("stays open when a capture listener cancels the answer's submission", async () => {
+      const reply = ask("Remove the key?", { tone: "danger", confirmLabel: "Remove" });
+      document.addEventListener("submit", veto, { capture: true });
+      await userEvent.click(button("Remove"));
+      expect(await pending(reply)).toBe(true);
+      await userEvent.click(button("Cancel"));
+      await expect(reply).resolves.toBe(false);
+    });
+
+    it("stays open when a host submits its form with no submitter", async () => {
+      const reply = ask("Remove the key?", { tone: "danger", confirmLabel: "Remove" });
+      open().querySelector("form")?.requestSubmit();
+      expect(await pending(reply)).toBe(true);
+      await userEvent.click(button("Cancel"));
+      await expect(reply).resolves.toBe(false);
+    });
+
+    it("stays open when a host submits its choices with none chosen or the answer off", async () => {
+      const reply = ask("Choose which to delete.", { choices: groups, confirmLabel: deleteWords });
+      const form = open().querySelector("form") as HTMLFormElement;
+      form.requestSubmit();
+      expect(await pending(reply)).toBe(true);
+      form.requestSubmit(answer());
+      expect(await pending(reply)).toBe(true);
+      (boxes()[0] as HTMLInputElement).checked = true;
+      form.requestSubmit(answer());
+      expect(await pending(reply)).toBe(true);
+      await userEvent.click(button("Cancel"));
+      await expect(reply).resolves.toBeNull();
+    });
+
+    it("answers on Enter on the answer button", async () => {
+      const reply = ask("Delete 4 files?", { confirmLabel: "Delete" });
+      expect(document.activeElement).toBe(button("Delete"));
+      await userEvent.keyboard("{Enter}");
+      await expect(reply).resolves.toBe(true);
+    });
   });
 
   it("refuses details that are not label and value strings, before it opens anything", () => {

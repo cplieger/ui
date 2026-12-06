@@ -127,6 +127,54 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Paste "dub, seasonal" into a tokens field and press Enter. Two chips are added, and the field is empty.
 - **Page templates.** None changed.
 
+## A question answers only through its answer button
+
+### `ask()` stays open for a cancelled or buttonless submission
+
+- **Before and now.** `ask()` closed its question as answered on any submission of its form. It now answers only when the submission comes from its enabled answer button, no earlier `submit` listener called `preventDefault()`, and, with `choices`, at least one group is chosen. Any other submission leaves the question open.
+- **Why.** A capture listener that cancelled a destructive confirmation, or a host's `form.requestSubmit()` with no group chosen, still answered yes.
+- **Search for.** `requestSubmit` and `submit()` in TypeScript and JavaScript, end-to-end tests included, where code answers an `ask()` question by submitting its form. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** Code that answers a question with `form.requestSubmit()` and no submitter leaves it open, and its promise unsettled. Press the answer button instead, or call `form.requestSubmit(button)` with it.
+- **Apps affected.** None known. No app's source submits an `ask()` form.
+- **Check.** On the gallery's Overlays page, ask a danger question, add a capture `submit` listener on the document that calls `preventDefault()`, and press the answer. The question stays open.
+- **Page templates.** None changed.
+
+## A username with a character that cannot be used says so
+
+### The username's `disallowed_character` words
+
+- **Before and now.** `auth_username_invalid.disallowed_character` said "Usernames have no spaces." It now says "This username contains a character that cannot be used."
+- **Why.** Access refuses a username with `disallowed_character` for any character its username rules exclude, a zero-width joiner among them, so a username with no spaces got a correction that did not apply.
+- **Search for.** `Usernames have no spaces` and `auth_username_invalid.disallowed_character` in TypeScript and JavaScript tests, end-to-end tests and an app's own `AccountWords`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An app test that expects "Usernames have no spaces." on the sign-in, setup, invite or new-account username fails. An app that overrides the word keeps its own text.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On the sign-in page, sign in as a username the server refuses with `disallowed_character`, such as one with a space. The username field says "This username contains a character that cannot be used."
+- **Page templates.** None changed.
+
+## A secret shows when its time does not read
+
+### Three words for a secret with no time
+
+- **Before and now.** `users.temporaryGive(name, until)`, `users.temporaryDormant(name, provider, origin, until)` and `users.inviteLine(until)` still take `until: string`. `defaultAccountWords` has three new words for an answer whose time does not read: `users.temporaryGiveUntimed(name)`, `users.temporaryDormantUntimed(name, provider, origin)` and `users.inviteLineUntimed`, which say "It works once." with no time.
+- **Why.** When a temporary password, an invite link or a rotated key's answer carries a time that is no RFC 3339 date-time, the write has already issued the secret. The screen now shows the secret once and leaves the time out, where it used to throw and lose it. The dated words keep their string, so an override that formats `until` still works.
+- **Search for.** `AccountWords` in TypeScript, where an app keeps a complete translation, which adds the three new words. Search for `users.temporaryGive`, `users.temporaryDormant` and `users.inviteLine` in TypeScript and JavaScript, where an app overrides them, to translate the matching new word too. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` without the three words fails to compile. An app that overrides a dated word and not its new word shows the English default when the time does not read. Every answer with a readable time words as before.
+- **Apps affected.** None known. No app mounts the account screens yet, and `@cplieger/access` checks each time before it answers.
+- **Check.** On Users, choose Issue a temporary password… on a row and press Issue. The dialog shows the password and "It works once, until" a time.
+- **Page templates.** None changed.
+
+## Step-up's fresh sign-in checks for a temporary password
+
+### `looksLikeTemporaryPassword` is required on `StepUpAccess`
+
+- **Before and now.** `StepUpAccess` had `withStepUp` and `passkeySupport`. It now also has `looksLikeTemporaryPassword(value): boolean`, required, and so do `SecurityAccess`, which extends it, and the `access` of `mountUsers` and `mountAccessSettings`. `defaultAccountWords` has the new word `stepUp.signInPage`.
+- **Why.** Over a plain session `stepUp` signs in again with a password. When `state` answers `temporary_password_https_only`, it now checks the password before sending it, so an admin's temporary password never crosses in clear, as on the sign-in screen.
+- **Search for.** `stepUp`, `mountSecurity`, `mountUsers`, `mountAccessSettings`, `StepUpAccess` and `SecurityAccess` in TypeScript and JavaScript, test doubles included, wherever an app builds its own `access` object for them. An app that passes `import * as access` from `@cplieger/access` has the function already. Search for `AccountWords` where an app keeps a complete translation, which adds `stepUp.signInPage`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An adapter typed as `StepUpAccess` or `SecurityAccess` fails to compile with the property missing, and so does a complete `AccountWords` without `stepUp.signInPage`. An adapter written in JavaScript, or cast past the type, still compiles. When a plain session needs a fresh sign-in and `state` answers `temporary_password_https_only`, its `stepUp` opens no sign-in form and answers `"failed"` with "Sign out, then sign in again on the sign-in page to do this." A `stepUp` call with no `state`, a `null` one or one without `secure`, `password_login` and `https_required`, answers the same way there, whatever the access module holds, and so does one whose host mounts no `password` part or whose `state` turns password sign-in off. A plain session whose `state` lists `password` in `https_required`, or turns password sign-in off with `temporary_password_https_only`, opens no sign-in form and answers `"failed"` with "Confirming it is you needs HTTPS. Open the app over HTTPS to do this." Where `state` lists `password` in `https_required` on a plain request, or lacks those fields, the step-up dialog offers no password either, and an access module that asks for one anyway gets no `stepUpPassword` call: `stepUp` answers `"failed"` with the same HTTPS words. Every other step-up runs as before.
+- **Apps affected.** None known. No app mounts the account screens yet, and the access module itself has the function.
+- **Check.** Over plain HTTP on an app with temporary passwords, sign in, wait until a write asks for a recent sign-in, and run one. "Sign in again to continue" opens. Typing an admin's temporary password and pressing Sign in shows "This looks like a temporary password, which works only…" and sends nothing.
+- **Page templates.** None changed.
+
 ## Tip toggles are buttons
 
 ### An info glyph, a compact step track and a cut line are `<button type="button">`
@@ -189,10 +237,10 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20
 
 ### The `provider` option is removed
 
-- **Before and now.** `mountSignIn`, `mountInvite`, `mountSecurity`, `mountUsers` and `mountAccessSettings` took `provider`, the single sign-on provider's name, and `StateResponse` had `oidc: boolean`. The option is gone, and `StateResponse` has `oidc_provider?: string` in place of `oidc`. Each of these screens names the provider from `state().oidc_provider`, and says "single sign-on" when it is absent. The provider's button shows when `oidc_provider` is present and `https_required` does not list `oidc`. `stepUp` and `mountSecurityLog` lose `provider` too. They read no `state()` themselves, so they take `state`, the app's `state()` answer, and name the provider from its `oidc_provider`.
+- **Before and now.** `mountSignIn`, `mountInvite`, `mountSecurity`, `mountUsers` and `mountAccessSettings` took `provider`, the single sign-on provider's name, and `StateResponse` had `oidc: boolean`. The option is gone, and `StateResponse` has `oidc_provider?: string` in place of `oidc`. Each of these screens names the provider from `state().oidc_provider`, and says "single sign-on" when it is absent. On the sign-in and invite screens the provider's button shows when `oidc_provider` is present and `https_required` does not list `oidc`. `stepUp` and `mountSecurityLog` lose `provider` too. They read no `state()` themselves, so they take `state`, the app's `state()` answer, and name the provider from its `oidc_provider`. For its single sign-on button, `stepUp` takes only the provider's name from `state`: it offers single sign-on when `me()` answers `methods.oidc_linked` and `oidc_available`. Its fresh sign-in over plain HTTP reads more of `state`: `secure`, `https_required`, `password_login` and `temporary_password_https_only` decide whether it may send a password, as "`looksLikeTemporaryPassword` is required on `StepUpAccess`" above says, so an app passes its whole `state()` answer. `https_origin` decides nothing there: when present, it only names the app's HTTPS address in the warning about a temporary password.
 - **Why.** The server now names its provider in `state()`, on any transport, so a name passed beside it could disagree with the one the server uses.
 - **Search for.** `provider:` in the options of those seven calls, and `oidc:` in a `state()` answer an app or its test double builds, in TypeScript, JavaScript, tests and gallery examples. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
-- **Left alone.** An options object literal with `provider` fails to compile, and so does a typed `state()` answer with `oidc`. In JavaScript, the screen ignores `provider` and names the server's provider, and `stepUp` or `mountSecurityLog` with no `state` says "single sign-on". A test double that answers `oidc: true` and no `oidc_provider` gets no single sign-on button and "single sign-on" in every sentence that names the provider.
+- **Left alone.** An options object literal with `provider` fails to compile, and so does a typed `state()` answer with `oidc`. In JavaScript, the screen ignores `provider` and names the server's provider, and `stepUp` or `mountSecurityLog` with no `state` says "single sign-on". A test double that answers `oidc: true` and no `oidc_provider` gets no single sign-on button on the sign-in and invite screens, and "single sign-on" in every sentence that names the provider.
 - **Apps affected.** None known. No app mounts the account screens yet.
 - **Check.** Open the sign-in page over HTTPS on an app whose single sign-on provider is named Authelia. The button reads "Continue with Authelia". Over plain HTTP, where `https_required` lists `oidc`, the button is absent.
 - **Page templates.** None changed.
@@ -212,7 +260,7 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.20
 - **Before and now.** Each begin answered `CeremonyResponse`, whose `public_key` was `{ publicKey, mediation? }`. It now answers `CeremonyResponse<D>`, whose `public_key` is the bare dictionary its route answers: `PublicKeyCredentialRequestOptionsJSON` for `loginPasskeyBegin`, `loginSecondPasskeyBegin` and `stepUpPasskeyBegin`, and `PublicKeyCredentialCreationOptionsJSON` for `setupPasskeyBegin`, `loginSetPasskeyBegin`, `pendingPasskeyBegin`, `registerPasskeyBegin` and `passkeyRegisterBegin`.
 - **Why.** The server sends WebAuthn's own dictionaries with no wrapper, and the client checks that each begin answers the kind its route makes.
 - **Search for.** Those eight begins, `CeremonyResponse`, `public_key` and `publicKey` in a test double of the access client, in TypeScript and JavaScript tests. No CSS, `querySelector` string or Go template names them.
-- **Left alone.** A test double whose begin answers `{ ceremony }` alone, or a `public_key` holding `{ publicKey }`, fails to compile where it is typed as the access client. In JavaScript, the ceremony it starts fails, and the screen shows "The passkey request did not finish. Try again, or sign in another way."
+- **Left alone.** A test double whose begin answers `{ ceremony }` alone, or a `public_key` holding `{ publicKey }`, fails to compile where it is typed as the access client. In JavaScript, the ceremony it starts fails before the browser's prompt. Adding a passkey on Account and security shows "The passkey request did not finish. Try again, or sign in another way." A passkey sign-in shows "The server could not do this. Try again in a moment."
 - **Apps affected.** None known.
 - **Check.** On Account and security, choose Add passkey… and finish the browser's prompt. The new passkey is listed. Then sign out and sign in with it.
 - **Page templates.** None changed.

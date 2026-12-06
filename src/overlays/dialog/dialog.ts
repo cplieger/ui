@@ -459,7 +459,9 @@ function listen(signal: AbortSignal): void {
   // Decided at the window, after the page's own submit listeners, delegated
   // ones included, which is when form submission reads the method and the
   // result: one that prevents it keeps the dialog open, as the engine does,
-  // and one that changes the method or the submitter's value is obeyed.
+  // and one that changes the method or the submitter's value is obeyed. A
+  // submitter's own value the engines all give, so that close is left to
+  // the engine, which also hears a listener added while the submit runs.
   document.addEventListener(
     "submit",
     (e) => {
@@ -482,6 +484,9 @@ function listen(signal: AbortSignal): void {
         if (submitter instanceof HTMLInputElement && submitter.type === "image") {
           value = picked?.input === submitter ? picked.at : "0,0";
         } else if (submitter?.hasAttribute("value") === true) {
+          if (!d.hasAttribute(OWN_CLOSE)) {
+            return;
+          }
           value = submitter.value;
         }
         if (runClose(d, "submit", value)) {
