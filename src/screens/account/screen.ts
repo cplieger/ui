@@ -398,7 +398,7 @@ export async function readState(client: {
  * Whether this transport may carry a password of `route`: an ordinary one
  * unless password sign-in needs HTTPS here, and an explicitly temporary
  * one, an admin's, unless it must not cross in clear either. Each route
- * asks when it is offered and again right before it sends.
+ * asks when it is offered; send's refusal holds the same rule at the call.
  */
 export function passwordSendable(s: StateResponse, route: "ordinary" | "temporary"): boolean {
   return (

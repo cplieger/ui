@@ -224,8 +224,7 @@ export function mountSignIn<C extends SignInClient>(
   let precheck = false;
   let webauthn = false;
   let passwordLength = passwordLengthOf(undefined);
-  /** The last `state()` answer, which each password route asks again
-   *  right before it sends. */
+  /** The last `state()` answer, which the forms are drawn from. */
   let stated: StateResponse | undefined;
   const policy = (): Policy => ingest(stated);
   let opened = false;
