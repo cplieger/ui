@@ -692,7 +692,8 @@ async function control(base: URL, path: string, method: "GET" | "POST"): Promise
  *  replacement must carry, as Last-Event-ID, the last cursor an open tab's
  *  feed delivered, and a listening frame must reach each of `tabs`; then it
  *  waits for the tabs to settle. Rejects before holding when a tab recorded
- *  no frame, and after when the server withheld no event. */
+ *  no frame or the server has no open stream, and after when the server
+ *  dropped no stream or withheld no event. */
 export async function missFrame(
   tabs: readonly Tab[],
   during: () => void | Promise<void>,
@@ -706,6 +707,9 @@ export async function missFrame(
     throw new Error("missFrame: openTabs was given no control URL");
   }
   const base = new URL(s.options.control, location.href);
+  if ((await log(base)).every((each) => each.closed !== null)) {
+    throw new Error("missFrame: the server has no open stream to hold");
+  }
   for (const tab of tabs) {
     sessionOf(tab);
     if (tab.frames().length === 0) {
@@ -728,6 +732,9 @@ export async function missFrame(
       ),
     );
     drop = (await (await control(base, "drop", "POST")).json()) as typeof drop;
+  }
+  if (drop.dropped.length === 0) {
+    throw new Error("missFrame: every stream ended during the hold; the server dropped none");
   }
   if (drop.withheld === 0) {
     throw new Error("missFrame: no frame was missed");

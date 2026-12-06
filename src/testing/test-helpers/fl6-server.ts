@@ -4,11 +4,11 @@ import type { Plugin } from "vite";
 
 // A live app in miniature under /fl6/: a page that lists the store's items,
 // re-reads them when its @cplieger/sse/feed marks them stale, and records the
-// feed's deliveries with recordFeed. The page's query breaks it on purpose:
-// stale sends an older cursor, norecord records nothing, noread never reads;
-// window.deaf set true loses the listening deliveries. The items read needs
-// the fl6 cookie; each fl6store cookie has its own store, as engines share
-// one server.
+// feed's deliveries with recordFeed. Its query breaks it on purpose: stale
+// sends an older cursor, restart's feed worker ends on a "fl6-restart"
+// broadcast, norecord records nothing, noread never reads; window.deaf loses
+// the listening deliveries. The items read needs the fl6 cookie; each fl6store
+// cookie has its own store, as engines share one server.
 
 // Steps each Last-Event-ID the realm's fetch sends one offset back.
 const STALE_JS = `const real = globalThis.fetch;
@@ -24,6 +24,27 @@ globalThis.fetch = (input, init) => {
 `;
 
 const staleWorkerJs = (sse: string): string => `import "/fl6/stale.js";
+import "${sse}/feed/worker.ts";
+`;
+
+// Aborts its fetches before closing: Firefox keeps a closed worker's fetch
+// open. Imported ahead of the feed's worker, which must set onconnect in the
+// script's first evaluation or the tab's connect event is lost.
+const RESTART_JS = `const open = new Set();
+const real = globalThis.fetch;
+globalThis.fetch = (input, init) => {
+  const own = new AbortController();
+  open.add(own);
+  const signal = init?.signal ? AbortSignal.any([init.signal, own.signal]) : own.signal;
+  return real(input, { ...init, signal });
+};
+new BroadcastChannel("fl6-restart").onmessage = () => {
+  for (const each of open) each.abort();
+  self.close();
+};
+`;
+
+const restartWorkerJs = (sse: string): string => `import "/fl6/restart.js";
 import "${sse}/feed/worker.ts";
 `;
 
@@ -59,7 +80,11 @@ const feed = createFeed({
   catchUp: () => Promise.resolve({ ok: false, failure: "refused" }),
   stream: {
     path: "/fl6/events",
-    worker: params.has("stale") ? "/fl6/stale-worker.js" : "${sse}/feed/worker.ts",
+    worker: params.has("stale")
+      ? "/fl6/stale-worker.js"
+      : params.has("restart")
+        ? "/fl6/restart-worker.js"
+        : "${sse}/feed/worker.ts",
     type: "module",
   },
 });
@@ -193,6 +218,12 @@ export function fl6Server(): Plugin {
       },
       "GET /stale-worker.js": (_req, res) => {
         res.writeHead(200, { "content-type": "text/javascript" }).end(staleWorkerJs(sse));
+      },
+      "GET /restart.js": (_req, res) => {
+        res.writeHead(200, { "content-type": "text/javascript" }).end(RESTART_JS);
+      },
+      "GET /restart-worker.js": (_req, res) => {
+        res.writeHead(200, { "content-type": "text/javascript" }).end(restartWorkerJs(sse));
       },
       "GET /go": (_req, res) => {
         res.writeHead(302, { location: "/fl6/page.html" }).end();

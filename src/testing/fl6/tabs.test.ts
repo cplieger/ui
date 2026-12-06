@@ -389,6 +389,7 @@ describe("frames", () => {
 describe("settle", () => {
   delivered("waits for quietMs after the last frame a tab's feed delivered", async () => {
     tabs = await openTabs(1, `${PAGE}?noread`);
+    await expect.poll(async () => (await connections()).length).toBe(1);
     await settle(tabs);
     await control("tick?every=100&count=30");
     await expect(settle(tabs, { quietMs: 500, timeoutMs: 2000 })).rejects.toThrow(
@@ -605,6 +606,39 @@ describe("missFrame", () => {
     },
     20000,
   );
+
+  test("fails before holding when a feed's worker ended with a tab still open", async () => {
+    tabs = await openTabs(1, `${PAGE}?restart`, { control: CONTROL });
+    await expect.poll(async () => (await connections()).length).toBe(1);
+    await control("commit?key=c&value=Charlie");
+    await settle(tabs);
+    new BroadcastChannel("fl6-restart").postMessage("end");
+    await expect
+      .poll(async () => (await connections())[0]?.closed ?? null, { timeout: 5000 })
+      .not.toBeNull();
+    let ran = false;
+    await expect(
+      missFrame(tabs, () => {
+        ran = true;
+      }),
+    ).rejects.toThrow("missFrame: the server has no open stream to hold");
+    expect(ran).toBe(false);
+  });
+
+  delivered("fails when every stream ended during the hold, naming none dropped", async () => {
+    tabs = await openTabs(1, `${PAGE}?restart`, { control: CONTROL });
+    await expect.poll(async () => (await connections()).length).toBe(1);
+    await settle(tabs);
+    await expect(
+      missFrame(tabs, async () => {
+        await control("commit?key=c&value=Charlie");
+        new BroadcastChannel("fl6-restart").postMessage("end");
+        await expect
+          .poll(async () => (await connections())[0]?.closed ?? null, { timeout: 5000 })
+          .not.toBeNull();
+      }),
+    ).rejects.toThrow("missFrame: every stream ended during the hold; the server dropped none");
+  });
 
   test("fails before holding when a tab's page records no feed", async () => {
     tabs = await openTabs(1, `${PAGE}?norecord`, { control: CONTROL });

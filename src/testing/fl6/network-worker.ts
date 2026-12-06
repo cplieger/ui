@@ -23,7 +23,7 @@
     readonly clients: {
       get(id: string): Promise<(Client & { readonly id: string }) | undefined>;
       matchAll(options: {
-        readonly type: "window";
+        readonly type: "window" | "all";
         readonly includeUncontrolled: true;
       }): Promise<readonly { readonly id: string }[]>;
     };
@@ -298,12 +298,16 @@
           if (pending.length > 0) {
             await new Promise<void>((resolve) => allOpen.push(resolve));
           }
-          return answer(event.request, [...open]);
+          return answer(event.request, [...open], client);
         }),
     );
   });
 
-  async function answer(request: Request, tabs: readonly number[]): Promise<Response> {
+  async function answer(
+    request: Request,
+    tabs: readonly number[],
+    worker?: string,
+  ): Promise<Response> {
     const id = ++next;
     const url = new URL(request.url);
     const sent = Object.fromEntries(request.headers);
@@ -351,6 +355,9 @@
     const headers = Object.fromEntries(response.headers);
     if ((response.headers.get("content-type") ?? "").startsWith("text/event-stream")) {
       post({ t: "stream", id, status: response.status, headers });
+      if (worker !== undefined) {
+        endWithWorker(worker, id, abort);
+      }
       return passThrough(response, id, abort, true);
     }
     post({ t: "res", id, status: response.status, headers });
@@ -390,6 +397,23 @@
       statusText: response.statusText,
       headers: headersOut,
     });
+  }
+
+  // Firefox 159 neither aborts the request's signal nor cancels the response
+  // when a worker that holds a stream closes, so the stream would stay open
+  // upstream; it ends once the worker is no longer a client.
+  function endWithWorker(worker: string, id: number, abort: AbortController): void {
+    const watch = setInterval(() => {
+      if (abort.signal.aborted || !streams.has(id)) {
+        clearInterval(watch);
+        return;
+      }
+      void scope.clients.matchAll({ type: "all", includeUncontrolled: true }).then((all) => {
+        if (!all.some((each) => each.id === worker)) {
+          abort.abort();
+        }
+      });
+    }, 250);
   }
 
   // The tab reads the server's bytes unchanged, and the request stays in
