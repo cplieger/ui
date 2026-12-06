@@ -1,8 +1,9 @@
 /**
  * palette.ts — `enhancePalette()` makes a `<dialog class="cp-dialog
- * cp-palette">` a command palette: Ctrl+K, or ⌘K, opens it, typing narrows
- * its actions, and Enter or a press runs one and closes it. The list is an
- * inline `@cplieger/ui/combobox`.
+ * cp-palette">` a command palette: typing narrows its actions, and Enter or
+ * a press runs one and closes it. The list is an inline
+ * `@cplieger/ui/combobox`; the key that opens it is the page's
+ * `@cplieger/ui/shortcuts`.
  * @module
  */
 
@@ -15,10 +16,7 @@ export interface PaletteOptions {
   /** An action was chosen, by Enter or a press. The palette is closing and
    *  focus goes back to where it was before it opened. */
   readonly onRun: (option: HTMLElement) => void;
-  /** The key that opens the palette with Ctrl, or ⌘ on a Mac, while no
-   *  other modal dialog is open. Default "k"; `null` for none. */
-  readonly key?: string | null;
-  /** Removes the listeners, the key among them. */
+  /** Removes the listeners. */
   readonly signal?: AbortSignal;
 }
 
@@ -47,7 +45,6 @@ function words(option: HTMLElement): string {
  */
 export function enhancePalette(dialog: HTMLDialogElement, options: PaletteOptions): Palette {
   const { onRun, signal } = options;
-  const key = options.key === undefined ? "k" : (options.key?.toLocaleLowerCase() ?? null);
   const field = dialog.querySelector("input");
   const listbox = dialog.querySelector<HTMLElement>('[role="listbox"]');
   if (field === null || listbox === null) {
@@ -106,28 +103,5 @@ export function enhancePalette(dialog: HTMLDialogElement, options: PaletteOption
     },
     listen,
   );
-  if (key !== null) {
-    document.addEventListener(
-      "keydown",
-      (e) => {
-        if (
-          !(e.ctrlKey || e.metaKey) ||
-          e.altKey ||
-          e.shiftKey ||
-          e.key.toLocaleLowerCase() !== key ||
-          e.defaultPrevented
-        ) {
-          return;
-        }
-        const modal = document.querySelector("dialog:modal");
-        if (modal !== null && modal !== dialog) {
-          return;
-        }
-        e.preventDefault();
-        open();
-      },
-      listen,
-    );
-  }
   return { open };
 }
