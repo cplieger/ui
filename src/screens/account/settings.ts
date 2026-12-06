@@ -286,6 +286,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       const box = el("div", "cp-stack");
       box.dataset["gap"] = "tight";
       const list = el("ul", "cp-stack");
+      // WebKit reads a list drawn with no markers as a group unless its role
+      // says list.
+      list.setAttribute("role", "list");
       list.dataset["gap"] = "tight";
       for (const l of lines) {
         list.append(el("li", undefined, l));

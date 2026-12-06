@@ -905,6 +905,7 @@ describe("mountUsers, who a key reached", () => {
     await userEvent.click(open);
     expect(detail.hidden).toBe(false);
     expect(detail.textContent).toMatch(/^Invite as Admin, made .+, works until .+$/);
+    expect(detail.querySelector("ul")?.getAttribute("role")).toBe("list");
     expect(keys.querySelectorAll("[data-col='expand'] button")).toHaveLength(2);
   });
 
