@@ -30,17 +30,16 @@ const move: BrowserCommand<[at: { x: number; y: number }]> = async (ctx, at) => 
   await ctx.page.mouse.move(p.x, p.y);
 };
 
-/** Presses or releases the mouse's main button at `at`, in the test frame's
- *  coordinates, so the engine makes the click a release on the pressed
- *  element gives. */
-const press: BrowserCommand<[at: { x: number; y: number }, state: "down" | "up"]> = async (
-  ctx,
-  at,
-  state,
-) => {
+/** Presses or releases a mouse button at `at`, in the test frame's
+ *  coordinates, the main one unless `button` names another, so the engine
+ *  makes the click, or the middle button's auxclick, a release on the
+ *  pressed element gives. */
+const press: BrowserCommand<
+  [at: { x: number; y: number }, state: "down" | "up", button?: "left" | "middle"]
+> = async (ctx, at, state, button = "left") => {
   const p = await inPage(ctx, at);
   await ctx.page.mouse.move(p.x, p.y);
-  await (state === "down" ? ctx.page.mouse.down() : ctx.page.mouse.up());
+  await (state === "down" ? ctx.page.mouse.down({ button }) : ctx.page.mouse.up({ button }));
 };
 
 /** A finger's tap at `at`, in the test frame's coordinates, which the engine

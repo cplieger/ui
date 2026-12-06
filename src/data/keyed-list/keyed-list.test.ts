@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { server } from "vitest/browser";
+import { server, userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installRowActions } from "../list-row/list-row.js";
@@ -8,7 +8,11 @@ import { enhanceKeyedList, type KeyedListKeys, type KeyedListOptions } from "./k
 declare module "vitest/browser" {
   interface BrowserCommands {
     /** vitest.config.ts owns it. */
-    press: (at: { x: number; y: number }, state: "down" | "up") => Promise<void>;
+    press: (
+      at: { x: number; y: number },
+      state: "down" | "up",
+      button?: "left" | "middle",
+    ) => Promise<void>;
   }
 }
 
@@ -1684,6 +1688,44 @@ describe("enhanceKeyedList", () => {
       list.update(["b"]);
       expect(list.rowOf("b")).toBe(li);
       button.click();
+      expect(deleted).toEqual(["b"]);
+    },
+  );
+
+  it.each([true, false])(
+    "runs the action of a key's click for the record its row holds then, after a real press that made no click, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = "Frieren";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Delete";
+      li.append(title, button);
+      let bound = "";
+      const deleted: string[] = [];
+      button.addEventListener("click", () => {
+        deleted.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      // The middle button's press makes an auxclick, never a click
+      // (https://www.w3.org/TR/uievents/#event-type-auxclick).
+      const box = title.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down", "middle");
+      await server.commands.press(at, "up", "middle");
+      list.update(["b"]);
+      expect(list.rowOf("b")).toBe(li);
+      button.focus();
+      await userEvent.keyboard("{Enter}");
       expect(deleted).toEqual(["b"]);
     },
   );
