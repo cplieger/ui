@@ -10,13 +10,15 @@ import { userEvent } from "vitest/browser";
 import type { AccountAction } from "../run.js";
 import { mountSecurity, type SecurityOptions, type SecurityScreen } from "../security.js";
 import { Fake, type FakeClient } from "./fake.js";
+import { loadFonts } from "./fonts.js";
 import { reduceMotion } from "./motion.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
 
-/** Loads the system stylesheet before each test, and ends each test's
- *  screen and page after it. Call once at the top of a test file. */
+/** Loads the system stylesheet and its fonts before each test, and ends
+ *  each test's screen and page after it. Call once at the top of a test
+ *  file. */
 export function useScreen(): void {
   beforeEach(async () => {
     reduceMotion();
@@ -30,6 +32,7 @@ export function useScreen(): void {
     });
     document.head.append(sheet);
     await loaded;
+    await loadFonts();
     // The keys part re-reads on the window's focus event; a test's first
     // click must not be the one that focuses the page.
     if (!document.hasFocus()) {

@@ -543,6 +543,9 @@ export function drawKeys(
   /** The live invites under a key, never their secrets. */
   const inviteList = (invites: readonly TokenView[]): HTMLElement => {
     const ul = el("ul", "cp-stack");
+    // WebKit reads a list drawn with no markers as a group unless its role
+    // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+    ul.setAttribute("role", "list");
     ul.dataset["gap"] = "tight";
     for (const i of invites) {
       ul.append(

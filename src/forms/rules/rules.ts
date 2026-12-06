@@ -100,7 +100,8 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
     return;
   }
   // WebKit reads a list drawn with no markers as a group unless its role
-  // says list; a role the page gave stays.
+  // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+  // A role the page gave stays.
   if (!list.hasAttribute("role")) {
     list.setAttribute("role", "list");
   }

@@ -5,6 +5,7 @@ import type { StateResponse } from "./client.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { firstNotice } from "./test-helpers/notices.js";
 import {
   button,
   drawn,
@@ -265,10 +266,9 @@ describe("mountSignIn: create a new account for the identity", () => {
       );
     const { panel } = linkScreen(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await userEvent.click(button(panel, "Create account"));
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:42.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:42.");
     expect(button(panel, "Create account").getAttribute("aria-disabled")).toBe("true");
   });
 
@@ -420,10 +420,9 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     );
     const { panel } = linkScreen(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await send(panel);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     expect(button(panel, "Link account").getAttribute("aria-disabled")).toBe("true");
   });
 

@@ -211,8 +211,10 @@ export function enhanceRovingFocus(
         return;
       }
       const at = reach(e);
+      // The press, not the focus, decides any scroll: a group that moves to
+      // its pressed item, as a tab strip glides, would be jumped there first.
       if (at !== undefined && active === pressed && rowItem(group, items(), active) !== at) {
-        at.focus();
+        at.focus({ preventScroll: true });
       }
     },
     listen,
