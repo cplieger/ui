@@ -3498,8 +3498,6 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect(low).toEqual([]);
   }, 60_000);
 
-  // WAI-ARIA 1.2 prohibits aria-label on a label, which has no role, so only the label's own text
-  // names its radio in every engine.
   // A title cell cuts its title to one line, so a mouse reads the whole title in its tip.
   it("gives each table title cell's title its full text as its tip", async () => {
     const titles: { text: string; tip: string | null }[] = [];
@@ -3554,6 +3552,8 @@ describe.each(browsers)("the gallery in %s", (name) => {
     });
   }, 60_000);
 
+  // WAI-ARIA 1.2 prohibits aria-label on a label, which has no role, so only the label's own text
+  // names its radio in every engine.
   it("names the settings page's accent swatches by their labels' own words", async () => {
     const tab = await (browser as Browser).newPage();
     await tab.goto(`${origin}/settings.html`);
