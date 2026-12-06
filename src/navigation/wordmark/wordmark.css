@@ -14,6 +14,7 @@
 /* As a link home, the wordmark is a control and takes the hit area. */
 a.cp-wordmark {
   min-block-size: var(--cp-hit-min);
+  min-inline-size: var(--cp-hit-min);
 }
 
 .cp-mark {
@@ -44,7 +45,8 @@ a.cp-wordmark {
 
 /* A fixed-colour logo comes as a light and a dark image. The one shown
  * follows the nearest data-theme pin, else the system: scope proximity
- * lets the innermost pin win at any depth. */
+ * lets the innermost pin win at any depth. A forced palette is the
+ * system's, whatever the page pins, so there the system decides. */
 .cp-mark > [data-cp-scheme="dark"] {
   display: none;
 }
@@ -59,22 +61,24 @@ a.cp-wordmark {
   }
 }
 
-@scope (.cp[data-theme="light"]) {
-  .cp-mark > [data-cp-scheme="light"] {
-    display: block;
+@media (forced-colors: none) {
+  @scope (.cp[data-theme="light"]) {
+    .cp-mark > [data-cp-scheme="light"] {
+      display: block;
+    }
+
+    .cp-mark > [data-cp-scheme="dark"] {
+      display: none;
+    }
   }
 
-  .cp-mark > [data-cp-scheme="dark"] {
-    display: none;
-  }
-}
+  @scope (.cp[data-theme="dark"]) {
+    .cp-mark > [data-cp-scheme="dark"] {
+      display: block;
+    }
 
-@scope (.cp[data-theme="dark"]) {
-  .cp-mark > [data-cp-scheme="dark"] {
-    display: block;
-  }
-
-  .cp-mark > [data-cp-scheme="light"] {
-    display: none;
+    .cp-mark > [data-cp-scheme="light"] {
+      display: none;
+    }
   }
 }
