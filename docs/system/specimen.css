@@ -52,60 +52,15 @@
   padding: var(--cp-space-3);
 }
 
-.parts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-  gap: var(--cp-space-6);
-  align-items: start;
+/* The page runs no script to dock the detail, so its box docks it from the
+ * 52rem enhanceListDetail docks at, and stacks it under the list below. */
+.list-detail-specimen {
+  container-type: inline-size;
 }
 
-/* A part that needs the page's width, such as a docked detail. */
-.parts > .wide {
-  grid-column: 1 / -1;
-}
-
-.parts h2 {
-  font-size: var(--cp-text-md);
-  margin-block-end: var(--cp-space-3);
-}
-
-/* The detail a feed scrolls in, drawn at its whole height. As a scroller it
- * keeps the foot's sticky pin inside it, off the window. */
-.feed-frame {
-  overflow: auto;
-  padding: var(--cp-space-4);
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-  background: var(--cp-surface-raised);
-}
-
-/* A sheet shown in place, at the size it opens at, for the reference only. */
-.sheet-frame {
-  block-size: 20rem;
-  inline-size: min(24rem, 100%);
-  border-radius: var(--cp-radius-overlay);
-  background: var(--cp-surface-overlay);
-  box-shadow: var(--cp-shadow-overlay);
-  overflow: hidden;
-}
-
-/* A sheet drawn in place, without opening it: what the dialog's open state
- * and the top layer would give it. */
-.sheet-frame > .cp-dialog {
-  position: static;
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  opacity: 1;
-  translate: none;
-}
-
-/* A dialog drawn in place, without opening it, for the reference only. */
-.dialog-frame > .cp-dialog {
-  inline-size: min(32rem, 100%);
-  max-inline-size: 100%;
-  margin: 0;
-  opacity: 1;
-  scale: none;
-  translate: none;
+@container (width >= 52rem) {
+  .list-detail-specimen > .cp-list-detail {
+    grid-template-columns: minmax(0, 1fr) var(--cp-detail-w);
+    align-items: start;
+  }
 }

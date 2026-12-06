@@ -9,6 +9,17 @@ const LINES =
 
 const box = (el: Element) => el.getBoundingClientRect();
 
+/** Expects each of `el`'s children within half a pixel of the same child
+ *  of `rest`: Firefox lays boxes out in 1/60px units, so a 19.15px line
+ *  measures 19.1 or 19.2 by its offset, while a stack that shared its
+ *  extra height would grow each line by tens of pixels. */
+const sameHeights = (el: Element, rest: Element) => {
+  expect(el.children.length).toBe(rest.children.length);
+  [...el.children].forEach((c, i) => {
+    expect(box(c).height).toBeCloseTo(box(rest.children[i] as Element).height, 0);
+  });
+};
+
 /** The space between each line's end and the next line's start, in px. */
 const spacing = (list: Element) => {
   const lines = [...list.children];
@@ -81,5 +92,36 @@ describe("stack", () => {
     );
     const cs = getComputedStyle(q(host, "ul"));
     expect([cs.paddingInlineStart, cs.listStyleType]).toEqual(["8px", "square"]);
+  });
+
+  it("keeps its children at their own heights, a gap apart, when stretched taller than them", () => {
+    const host = build(
+      '<div class="cp-stack"><p>One</p><p>Two</p></div><div style="display: grid; grid-template-rows: 300px"><div class="cp-stack"><p>One</p><p>Two</p></div></div>',
+    );
+    const [rest, stretched] = [...host.querySelectorAll(".cp-stack")] as [Element, Element];
+    expect(box(stretched).height).toBe(300);
+    sameHeights(stretched, rest);
+    expect(box(stretched.children[0] as Element).top).toBe(box(stretched).top);
+    expect(spacing(stretched)).toEqual([16]);
+  });
+
+  it("keeps a tight stack's lines at their own heights when stretched", () => {
+    const host = build(
+      `<ul class="cp-stack" data-gap="tight">${LINES}</ul><div style="display: flex; block-size: 300px"><ul class="cp-stack" data-gap="tight">${LINES}</ul></div>`,
+    );
+    const [rest, stretched] = [...host.querySelectorAll<Element>("ul")] as [Element, Element];
+    expect(box(stretched).height).toBe(300);
+    sameHeights(stretched, rest);
+    expect(spacing(stretched)).toEqual([4, 4]);
+  });
+
+  it("leaves a toolbar or heading row that is also a stack its own layout", () => {
+    const host = build(
+      '<div class="cp-stack cp-toolbar"><button>A</button><button>B</button></div><div class="cp-heading-row cp-stack"><h2>Title</h2><div class="cp-toolbar"></div></div>',
+    );
+    const toolbar = getComputedStyle(q(host, ".cp-stack.cp-toolbar"));
+    expect([toolbar.display, toolbar.columnGap, toolbar.rowGap]).toEqual(["flex", "8px", "8px"]);
+    const heading = getComputedStyle(q(host, ".cp-heading-row.cp-stack"));
+    expect([heading.display, heading.columnGap, heading.rowGap]).toEqual(["flex", "24px", "12px"]);
   });
 });
