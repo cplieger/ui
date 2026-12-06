@@ -41,7 +41,7 @@ expect(checkDOM(page, { authored: true, styles: ["/src/app.css"] })).toEqual([])
 
 ## The eslint plugin, over every source
 
-The checks above read what runs. An app's sources are read by [`@cplieger/ui/eslint`](../eslint/eslint.md), which reports a class, glyph, inline style, sheet, custom element or reach into another window in a branch no screen test renders. An app adds that page's preset to `eslint.config.js`. The app's page, `index.html`, is read by `checkDOM` with `authored: true`.
+The checks above read what runs. An app's sources are read by [`@cplieger/ui/eslint`](../eslint/eslint.md), which reports a class, glyph, inline style, sheet or custom element in a branch no screen test renders. An app adds that page's preset to `eslint.config.js`. The app's page, `index.html`, is read by `checkDOM` with `authored: true`.
 
 ## checkCSS, on the app's stylesheet
 

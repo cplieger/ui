@@ -327,50 +327,6 @@ tester.run("no-custom-element", rule("no-custom-element"), {
   ],
 });
 
-const reach = (name: string) => ({ messageId: "reach", data: { name } });
-
-tester.run("no-other-window", rule("no-other-window"), {
-  valid: [
-    "const tree = { parent: 1, top: 2 }; void tree.parent; void tree.top;",
-    "const { top } = { top: 1 };",
-    "void rect.top;",
-    "void n.parentNode; void n.parentElement;",
-    "const lowest = (top: number) => top;",
-    "window.addEventListener('load', () => undefined); void document.body;",
-    "void document.open();",
-    'void document.open("text/html", "replace");',
-    'x.open("GET", "/api/");',
-    'void indexedDB.open("db");',
-    "function open(): number { return 1; } void open();",
-    "let top = 0; top += 1;",
-    "function f(document: Doc) { document.open(a, b, c); }",
-  ],
-  invalid: [
-    { code: "void window.parent;", errors: [reach("parent")] },
-    { code: "void self.top;", errors: [reach("top")] },
-    { code: "void globalThis.parent;", errors: [reach("parent")] },
-    { code: "void document.defaultView?.opener;", errors: [reach("opener")] },
-    { code: "void frameElement;", errors: [reach("frameElement")] },
-    { code: 'void window["parent"];', errors: [reach("parent")] },
-    { code: "const { top } = window;", errors: [reach("top")] },
-    { code: "const { opener: o } = window;", errors: [reach("opener")] },
-    { code: "const { parent: p } = document.defaultView!;", errors: [reach("parent")] },
-    { code: "void (window as Window).parent;", errors: [reach("parent")] },
-    { code: "void window!.top;", errors: [reach("top")] },
-    { code: "void window.frames[0];", errors: [reach("frames")] },
-    { code: 'void window.open("");', errors: [reach("open")] },
-    { code: 'void document.open("", "x", "");', errors: [reach("open")] },
-    { code: "document.open(...args);", errors: [reach("open")] },
-    { code: "parent.postMessage(m, origin);", errors: [reach("parent")] },
-    { code: 'open("/help");', errors: [reach("open")] },
-    {
-      code: "void window.parent; void parent;",
-      languageOptions: { globals: { window: "readonly", parent: "readonly" } },
-      errors: [reach("parent"), reach("parent")],
-    },
-  ],
-});
-
 describe("configs.recommended", () => {
   it("turns every rule on as an error, under the plugin's name", () => {
     const rules = ui.configs.recommended.rules ?? {};
@@ -409,7 +365,6 @@ describe("configs.recommended", () => {
         'node.style.color = "red";',
         "new CSSStyleSheet();",
         'customElements.define("app-card", Card);',
-        "void window.parent;",
       ].join("\n");
       expect(lint(src, file)).toEqual([
         ...(jsx === "" ? [] : ["@cplieger/ui/known-class"]),
@@ -418,7 +373,6 @@ describe("configs.recommended", () => {
         "@cplieger/ui/no-inline-style",
         "@cplieger/ui/no-own-sheet",
         "@cplieger/ui/no-custom-element",
-        "@cplieger/ui/no-other-window",
       ]);
     },
   );

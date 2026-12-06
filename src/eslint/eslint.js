@@ -965,113 +965,12 @@ const noCustomElement = {
   },
 };
 
-/** The window members that reach another browsing context. */
-const OTHER = new Set(["parent", "top", "opener", "frameElement", "frames", "open"]);
-const WINDOWS = ["window", "self", "globalThis"];
-
-/** Each reference to the global `name`, one no declaration in the file
- *  shadows; a configured global is a variable with no definition. */
-function globalReferences(/** @type {Scope.Scope | null} */ global, /** @type {string} */ name) {
-  if (global === null) {
-    return [];
-  }
-  const declared = global.set.get(name);
-  const own = declared?.defs.length === 0 ? declared.references : [];
-  return [...own, ...global.through.filter((r) => r.identifier.name === name)];
-}
-
-/** @type {Rule.RuleModule} */
-const noOtherWindow = {
-  meta: {
-    type: "problem",
-    docs: { description: "The app reaches no other window" },
-    schema: [],
-    messages: { reach: "reaches another window: {{name}}" },
-  },
-  create(context) {
-    const a = analysis(context.sourceCode);
-    const reach = (/** @type {Node} */ node, /** @type {string} */ name) => {
-      context.report({ node, messageId: "reach", data: { name } });
-    };
-    /** Whether an expression is this window: a window global, a
-     *  `defaultView`, or a `const` bound to either.
-     *  @returns {boolean} */
-    const isWindow = (/** @type {Node} */ node, /** @type {Set<Node>} */ seen = new Set()) => {
-      const n = unwrap(node);
-      if (seen.has(n)) {
-        return false;
-      }
-      seen.add(n);
-      const init = a.constant(n);
-      return (
-        a.isGlobal(n, WINDOWS) ||
-        memberName(n) === "defaultView" ||
-        (init !== undefined && isWindow(init, seen))
-      );
-    };
-    /** A destructuring pattern's keys that reach another window. */
-    const pattern = (/** @type {Node} */ p) => {
-      if (p.type === "ObjectPattern") {
-        for (const prop of p.properties) {
-          const key = prop.type === "Property" ? keyName(/** @type {Node} */ (prop)) : undefined;
-          if (key !== undefined && OTHER.has(key)) {
-            reach(/** @type {Node} */ (prop), key);
-          }
-        }
-      }
-    };
-    return {
-      Program() {
-        const global = context.sourceCode.scopeManager.globalScope;
-        for (const name of OTHER) {
-          for (const ref of globalReferences(global, name)) {
-            reach(/** @type {Node} */ (ref.identifier), name);
-          }
-        }
-      },
-      MemberExpression(node) {
-        const name = memberName(node);
-        if (name !== undefined && OTHER.has(name) && isWindow(/** @type {Node} */ (node.object))) {
-          reach(/** @type {Node} */ (node.property), name);
-        }
-      },
-      VariableDeclarator(node) {
-        if (
-          node.init !== null &&
-          node.init !== undefined &&
-          isWindow(/** @type {Node} */ (node.init))
-        ) {
-          pattern(/** @type {Node} */ (node.id));
-        }
-      },
-      AssignmentExpression(node) {
-        if (isWindow(/** @type {Node} */ (node.right))) {
-          pattern(/** @type {Node} */ (node.left));
-        }
-      },
-      // With three arguments Document.open opens a window; with fewer it
-      // reopens this document: https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#dom-document-open-window
-      CallExpression(node) {
-        const m = method(node);
-        if (
-          m?.name === "open" &&
-          a.isGlobal(m.receiver, ["document"]) &&
-          (node.arguments.length >= 3 || node.arguments.some((x) => x.type === "SpreadElement"))
-        ) {
-          reach(node, "open");
-        }
-      },
-    };
-  },
-};
-
 const rules = {
   "known-class": knownClass,
   "known-icon": knownIcon,
   "no-inline-style": noInlineStyle,
   "no-own-sheet": noOwnSheet,
   "no-custom-element": noCustomElement,
-  "no-other-window": noOtherWindow,
 };
 
 /** @type {Linter.Config} */
