@@ -197,13 +197,16 @@ interface Probe {
   aimRow(i: number): Point | string;
   /** What hovering, then pressing, row `i` did wrong. */
   checkRow(i: number, step: "hover" | "press" | "ring"): Promise<string[]>;
-  /** Whether row `i` is still the kind its last aim found. */
-  same(i: number): boolean;
   /** Gathers one-action row `i`'s parts other than its action that are
    *  focusable or carry a tip; returns whether each toggles on a tap. */
   parts(i: number): boolean[];
-  /** Scrolls part `j` into view; the point to hover it at, its centre. */
-  aimPart(j: number): Point;
+  /** Scrolls part `j` into view; the point to hover it at, its centre once
+   *  layout settles. Arms the rest and the tip's wait for the mouse's move
+   *  there. */
+  aimPart(j: number): Promise<Point>;
+  /** Whether the mouse's move reached the last aimed part where it was
+   *  aimed, rather than where a layout change since moved it. */
+  landed(): Promise<boolean>;
   /** What part `j` did wrong under the mouse resting on it, the mouse
    *  held down on it, a press on it, or a tap on it. */
   checkPart(j: number, step: "rest" | "down" | "press" | "tap"): Promise<string[]>;
@@ -458,15 +461,69 @@ function installProbe(): void {
     const tip = document.querySelector(".cp-tooltip");
     return tip?.matches(":popover-open") === true ? tip.textContent : null;
   };
-  /** Polls for the tip to say `words`, as long as a mouse rest takes. */
-  const tipFor = async (words: string): Promise<boolean> => {
-    for (let n = 0; n < 40; n++) {
-      if (tipSays() === words) {
-        return true;
-      }
-      await new Promise((ok) => setTimeout(ok, 50));
-    }
-    return false;
+  let armed = new AbortController();
+  let landing: Promise<boolean> = Promise.resolve(false);
+  let tipShown: Promise<boolean> = Promise.resolve(false);
+  // Playwright's move resolves once the page has had its events, so a
+  // read after it finds the move delivered or never coming.
+  let moved = false;
+  const landedNow = (): Promise<boolean> => (moved ? landing : Promise.resolve(false));
+  /** Waits for the mouse's move to `at`: whether `part` is still centred
+   *  there, and from then, for the tip to say `words` within the 2 s a
+   *  mouse rest takes, read once more at its end. */
+  const arm = (part: HTMLElement, at: Point, words: string | undefined): void => {
+    let land = (_still: boolean): void => undefined;
+    let say = (_shows: boolean): void => undefined;
+    landing = new Promise((ok) => {
+      land = ok;
+    });
+    tipShown = new Promise((ok) => {
+      say = ok;
+    });
+    armed.abort();
+    moved = false;
+    const off = new AbortController();
+    armed = off;
+    // Only the move to `at` counts: an engine's own move on a layout
+    // change, the mouse still parked, does not start the rest.
+    addEventListener(
+      "pointermove",
+      (e) => {
+        if (Math.abs(e.clientX - at.x) > 1 || Math.abs(e.clientY - at.y) > 1) {
+          return;
+        }
+        off.abort();
+        moved = true;
+        const box = part.getBoundingClientRect();
+        land(
+          Math.abs(box.left + box.width / 2 - at.x) < 0.5 &&
+            Math.abs(box.top + box.height / 2 - at.y) < 0.5,
+        );
+        if (words === undefined) {
+          say(true);
+          return;
+        }
+        const done = (shows: boolean): void => {
+          clearTimeout(end);
+          seen.disconnect();
+          heard.abort();
+          say(shows);
+        };
+        const look = (): void => {
+          if (tipSays() === words) {
+            done(true);
+          }
+        };
+        const end = setTimeout(() => {
+          done(tipSays() === words);
+        }, 2000);
+        const seen = new MutationObserver(look);
+        seen.observe(document.body, { childList: true, characterData: true, subtree: true });
+        const heard = new AbortController();
+        addEventListener("toggle", look, { capture: true, signal: heard.signal });
+      },
+      { capture: true, signal: off.signal },
+    );
   };
   const probe: Probe = {
     park: { x: innerWidth - 2, y: innerHeight - 2 },
@@ -567,13 +624,10 @@ function installProbe(): void {
       return rows.map((r) => r.kind);
     },
     aimRow(i) {
-      const was = rows[i];
-      if (was === undefined) {
+      const r = rows[i];
+      if (r === undefined) {
         return "gone";
       }
-      // A live row, such as a job that ends, may have changed since.
-      const r = classify(was.row);
-      rows[i] = r;
       reveal(r.row);
       shots = take([r.row, ...r.row.querySelectorAll("*")], null);
       pressed = null;
@@ -586,10 +640,6 @@ function installProbe(): void {
         blank(r.row) ??
         `${where(r.row)}: ${r.kind}-action row ${name(r.row)} has no part free of controls`
       );
-    },
-    same(i) {
-      const r = rows[i];
-      return r === undefined || classify(r.row).kind === r.kind;
     },
     async checkRow(i, step) {
       await frame();
@@ -652,19 +702,22 @@ function installProbe(): void {
         .map((part) => ({ part, row: r, at: { x: 0, y: 0 }, idle: [] }));
       return parts.map(({ part }) => part.matches("[data-cp-tip-toggle]"));
     },
-    aimPart(j) {
+    async aimPart(j) {
       const p = parts[j];
       if (p === undefined) {
         return { x: 0, y: 0 };
       }
       reveal(p.part);
+      await frame();
       const box = p.part.getBoundingClientRect();
       p.at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       p.idle = fills(p.row.row);
       pressed = null;
       catching = true;
+      arm(p.part, p.at, p.part.dataset["cpTip"]);
       return p.at;
     },
+    landed: landedNow,
     async checkPart(j, step) {
       const p = parts[j];
       if (p === undefined) {
@@ -680,10 +733,14 @@ function installProbe(): void {
           own && (hit === null || !part.contains(hit))
             ? [`${said} is covered by ${hit === null ? "nothing" : name(hit)}`]
             : [];
+        const still = moved;
+        if (!(await landedNow())) {
+          wrong.push(`${said} kept moving between its aim and the mouse's move`);
+        }
         if (own && fills(row.row).join() !== p.idle.join()) {
           wrong.push(`${said} shows the row's hover fill, though a press on it follows nothing`);
         }
-        return words === undefined || (await tipFor(words))
+        return still && (await tipShown)
           ? wrong
           : [...wrong, `${said} shows no tip to a mouse resting on it`];
       }
@@ -1182,6 +1239,12 @@ describe.each(browsers)("the gallery in %s", (name) => {
     "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
     async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      // A live demo, such as a job that ends, changes a row's kind and
+      // moves the rows under it mid-sweep, so the page's repeating timers
+      // never run here.
+      await tab.addInitScript(() => {
+        globalThis.setInterval = (() => 0) as unknown as typeof setInterval;
+      });
       await tab.goto(`${origin}/${page}.html`);
       await tab.evaluate(() => document.fonts.ready.then(() => undefined));
       await tab.evaluate(installProbe);
@@ -1213,9 +1276,16 @@ describe.each(browsers)("the gallery in %s", (name) => {
           out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "ring"), i)));
           const toggles = await tab.evaluate((k) => cpProbe().parts(k), i);
           for (const [j, toggle] of toggles.entries()) {
-            await tab.mouse.move(park.x, park.y);
-            const part = await tab.evaluate((p) => cpProbe().aimPart(p), j);
-            await tab.mouse.move(part.x, part.y);
+            // A layout change between the aim and the move, as a font or a
+            // relative time redrawn, aims again at where the part now is.
+            for (let n = 0; n < 3; n++) {
+              await tab.mouse.move(park.x, park.y);
+              const part = await tab.evaluate((p) => cpProbe().aimPart(p), j);
+              await tab.mouse.move(part.x, part.y);
+              if (await tab.evaluate(() => cpProbe().landed())) {
+                break;
+              }
+            }
             out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "rest"), j)));
             await tab.mouse.down();
             out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "down"), j)));
@@ -1229,13 +1299,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
           return out;
         };
         for (const [i] of kinds.entries()) {
-          // A live row, such as a job that ends, can change kind between
-          // its aim and its checks, so a changed row is swept again.
-          let found = await sweep(i);
-          for (let n = 0; n < 2 && !(await tab.evaluate((k) => cpProbe().same(k), i)); n++) {
-            found = await sweep(i);
-          }
-          wrong.push(...found);
+          wrong.push(...(await sweep(i)));
         }
         if (layer !== null) {
           await tab.evaluate((l) => {
