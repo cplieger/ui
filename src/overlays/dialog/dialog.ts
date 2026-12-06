@@ -21,6 +21,9 @@ export interface DialogOptions {
 const KEEP = "data-keep-typed";
 const LEAVING = "data-cp-leaving";
 const REFUSED = "data-cp-refused";
+/** Turns the stylesheet's transitions off while a dialog drawn in place
+ *  closes: they are its exit from the top layer, which it never entered. */
+const SHUT = "data-cp-shut";
 const KEPT = "Your changes are still here. Save them, or cancel to drop them.";
 
 const nativeClosedBy = (): boolean => "closedBy" in HTMLDialogElement.prototype;
@@ -130,14 +133,24 @@ const refuseHeld = (dialog: HTMLDialogElement): void => {
 
 /**
  * Closes `dialog` with `value` as its `returnValue`, playing its exit first
- * where the engine cannot animate it in CSS. A dialog already leaving or
- * closed is left alone.
+ * where the engine cannot animate it in CSS. A dialog drawn in place, opened
+ * without showModal(), has no exit and closes at once. A dialog already
+ * leaving or closed is left alone.
  */
 export function closeDialog(dialog: HTMLDialogElement, value?: string): void {
   if (!dialog.open || dialog.hasAttribute(LEAVING)) {
     return;
   }
-  if (cssExit() || reducedMotion() || !dialog.isConnected) {
+  if (!dialog.matches(":modal")) {
+    dialog.setAttribute(SHUT, "");
+    dialog.close(value);
+    // The closed style is computed while the transitions are off, so none
+    // starts once they are back.
+    dialog.getBoundingClientRect();
+    dialog.removeAttribute(SHUT);
+    return;
+  }
+  if (cssExit() || reducedMotion()) {
     dialog.close(value);
     return;
   }
@@ -228,6 +241,30 @@ function listen(signal: AbortSignal): void {
           askThenClose(d, a, "cancel");
         }
       }
+    },
+    on,
+  );
+  // Any close of a dialog drawn in place, a form's submit or dialog.close()
+  // included, runs with the transitions off; they come back once it closed.
+  document.addEventListener(
+    "beforetoggle",
+    (e) => {
+      const d = dialogOf(e);
+      if (d === null) {
+        return;
+      }
+      if (e.newState === "closed" && !d.matches(":modal")) {
+        d.setAttribute(SHUT, "");
+      } else {
+        d.removeAttribute(SHUT);
+      }
+    },
+    on,
+  );
+  document.addEventListener(
+    "toggle",
+    (e) => {
+      dialogOf(e)?.removeAttribute(SHUT);
     },
     on,
   );

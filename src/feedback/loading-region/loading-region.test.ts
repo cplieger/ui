@@ -185,9 +185,10 @@ describe("enhanceLoadingRegion: a first load", () => {
     retry.click();
     await sleep(0);
     retry.click();
-    await sleep(250);
+    // The second cycle starts once the replaced one rests, then shows busy
+    // after confirm's delay, so a loaded host needs more than a fixed wait.
+    await expect.poll(() => retry.getAttribute("data-cp-state")).toBe("busy");
     expect(loads).toHaveLength(3);
-    expect(retry.getAttribute("data-cp-state")).toBe("busy");
     expect(retry.getAttribute("aria-busy")).toBe("true");
     expect(region.getAttribute("aria-busy")).toBe("true");
     loads[2]?.resolve("Read");

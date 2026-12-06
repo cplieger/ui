@@ -1285,78 +1285,76 @@
               </div>
             </div>
             <!-- The dialog Create key… opens with the new key, drawn in place. -->
-            <div class="dialog-frame">
-              <div
-                class="cp-dialog"
-                role="group"
-                aria-labelledby="new-key-title"
-              >
-                <div data-part="frame">
-                  <header>
-                    <h3 id="new-key-title">New key for backup script</h3>
-                  </header>
-                  <div class="cp-dialog-body">
-                    <div class="cp-stack">
-                      <div
-                        class="cp-notice"
-                        data-tone="warning"
+            <dialog
+              class="cp-dialog"
+              aria-labelledby="new-key-title"
+              open
+            >
+              <div data-part="frame">
+                <header>
+                  <h3 id="new-key-title">New key for backup script</h3>
+                </header>
+                <div class="cp-dialog-body">
+                  <div class="cp-stack">
+                    <div
+                      class="cp-notice"
+                      data-tone="warning"
+                    >
+                      <span
+                        class="cp-icon"
+                        data-cp-icon="triangle-alert"
+                        aria-hidden="true"
+                      ></span>
+                      <div data-part="body">Copy it now. It will not be shown again.</div>
+                    </div>
+                    <div class="cp-field">
+                      <span
+                        class="cp-label"
+                        id="new-key-label"
+                        >API key</span
                       >
-                        <span
-                          class="cp-icon"
-                          data-cp-icon="triangle-alert"
-                          aria-hidden="true"
-                        ></span>
-                        <div data-part="body">Copy it now. It will not be shown again.</div>
-                      </div>
-                      <div class="cp-field">
-                        <span
-                          class="cp-label"
-                          id="new-key-label"
-                          >API key</span
+                      <div
+                        class="cp-code"
+                        role="group"
+                        aria-labelledby="new-key-label"
+                      >
+                        <code
+                          class="cp-mono"
+                          tabindex="0"
+                          >rt_example-shown-once-for-the-backup-script</code
                         >
-                        <div
-                          class="cp-code"
-                          role="group"
-                          aria-labelledby="new-key-label"
+                        <button
+                          class="cp-button cp-copy"
+                          type="button"
                         >
-                          <code
-                            class="cp-mono"
-                            tabindex="0"
-                            >rt_example-shown-once-for-the-backup-script</code
-                          >
-                          <button
-                            class="cp-button cp-copy"
-                            type="button"
-                          >
-                            <span
-                              class="cp-icon"
-                              data-cp-icon="copy"
-                              aria-hidden="true"
-                            ></span
-                            ><span
-                              class="cp-icon"
-                              data-cp-icon="check"
-                              data-part="done"
-                              aria-hidden="true"
-                            ></span
-                            >Copy
-                          </button>
-                        </div>
+                          <span
+                            class="cp-icon"
+                            data-cp-icon="copy"
+                            aria-hidden="true"
+                          ></span
+                          ><span
+                            class="cp-icon"
+                            data-cp-icon="check"
+                            data-part="done"
+                            aria-hidden="true"
+                          ></span
+                          >Copy
+                        </button>
                       </div>
                     </div>
                   </div>
-                  <footer>
-                    <button
-                      class="cp-button"
-                      type="button"
-                      data-variant="primary"
-                    >
-                      Done
-                    </button>
-                  </footer>
                 </div>
+                <footer>
+                  <button
+                    class="cp-button"
+                    type="button"
+                    data-variant="primary"
+                  >
+                    Done
+                  </button>
+                </footer>
               </div>
-            </div>
+            </dialog>
           </section>
         </div>
       </main>
