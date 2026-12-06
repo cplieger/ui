@@ -154,6 +154,7 @@
     "!src/**/*.txt",
     "!src/**/*-setup.ts",
     "!src/**/test-helpers/**",
+    "!src/**/testdata/**",
     "!src/data/frame/contract/**/*.json",
     "!src/data/keyed-list/reconcile-cases.json"
   ],

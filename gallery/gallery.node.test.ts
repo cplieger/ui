@@ -2,7 +2,15 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { chromium, firefox, webkit, type Browser, type BrowserType, type Page } from "playwright";
+import {
+  chromium,
+  firefox,
+  webkit,
+  type Browser,
+  type BrowserType,
+  type Frame,
+  type Page,
+} from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { frameNames, pageNames, templateNames } from "./build.js";
@@ -224,15 +232,17 @@ interface Probe {
   aimRow(i: number): Point | string;
   /** What hovering, then pressing, row `i` did wrong. */
   checkRow(i: number, step: "hover" | "press" | "ring"): Promise<string[]>;
-  /** Whether row `i` is still the kind its last aim found. */
-  same(i: number): boolean;
   /** Gathers one-action row `i`'s parts other than its action that are
    *  focusable or carry a tip; returns whether each toggles on a tap. */
   parts(i: number): boolean[];
-  /** Scrolls part `j` into view; the point to hover it at, its centre.
-   *  The press's click is caught unless `tap`, whose click the tip
+  /** Scrolls part `j` into view; the point to hover it at, its centre once
+   *  layout settles. Arms the rest and the tip's wait for the mouse's move
+   *  there. The press's click is caught unless `tap`, whose click the tip
    *  toggles at. */
-  aimPart(j: number, tap?: boolean): Point;
+  aimPart(j: number, tap?: boolean): Promise<Point>;
+  /** Whether the mouse's move reached the last aimed part where it was
+   *  aimed, rather than where a layout change since moved it. */
+  landed(): Promise<boolean>;
   /** What part `j` did wrong under the mouse resting on it, the mouse
    *  held down on it or a press on it; or, in a page with a touchscreen,
    *  after a finger's tap on it ("tap") and a second tap ("untap"). */
@@ -502,6 +512,70 @@ function installProbe(): void {
     }
     return false;
   };
+  let armed = new AbortController();
+  let landing: Promise<boolean> = Promise.resolve(false);
+  let tipShown: Promise<boolean> = Promise.resolve(false);
+  // Playwright's move resolves once the page has had its events, so a
+  // read after it finds the move delivered or never coming.
+  let moved = false;
+  const landedNow = (): Promise<boolean> => (moved ? landing : Promise.resolve(false));
+  /** Waits for the mouse's move to `at`: whether `part` is still centred
+   *  there, and from then, for the tip to say `words` within the 2 s a
+   *  mouse rest takes, read once more at its end. */
+  const arm = (part: HTMLElement, at: Point, words: string | undefined): void => {
+    let land = (_still: boolean): void => undefined;
+    let say = (_shows: boolean): void => undefined;
+    landing = new Promise((ok) => {
+      land = ok;
+    });
+    tipShown = new Promise((ok) => {
+      say = ok;
+    });
+    armed.abort();
+    moved = false;
+    const off = new AbortController();
+    armed = off;
+    // Only the move to `at` counts: an engine's own move on a layout
+    // change, the mouse still parked, does not start the rest.
+    addEventListener(
+      "pointermove",
+      (e) => {
+        if (Math.abs(e.clientX - at.x) > 1 || Math.abs(e.clientY - at.y) > 1) {
+          return;
+        }
+        off.abort();
+        moved = true;
+        const box = part.getBoundingClientRect();
+        land(
+          Math.abs(box.left + box.width / 2 - at.x) < 0.5 &&
+            Math.abs(box.top + box.height / 2 - at.y) < 0.5,
+        );
+        if (words === undefined) {
+          say(true);
+          return;
+        }
+        const done = (shows: boolean): void => {
+          clearTimeout(end);
+          seen.disconnect();
+          heard.abort();
+          say(shows);
+        };
+        const look = (): void => {
+          if (tipSays() === words) {
+            done(true);
+          }
+        };
+        const end = setTimeout(() => {
+          done(tipSays() === words);
+        }, 2000);
+        const seen = new MutationObserver(look);
+        seen.observe(document.body, { childList: true, characterData: true, subtree: true });
+        const heard = new AbortController();
+        addEventListener("toggle", look, { capture: true, signal: heard.signal });
+      },
+      { capture: true, signal: off.signal },
+    );
+  };
   const probe: Probe = {
     park: { x: innerWidth - 2, y: innerHeight - 2 },
     layers: () => layers.length,
@@ -601,13 +675,10 @@ function installProbe(): void {
       return rows.map((r) => r.kind);
     },
     aimRow(i) {
-      const was = rows[i];
-      if (was === undefined) {
+      const r = rows[i];
+      if (r === undefined) {
         return "gone";
       }
-      // A live row, such as a job that ends, may have changed since.
-      const r = classify(was.row);
-      rows[i] = r;
       reveal(r.row);
       shots = take([r.row, ...r.row.querySelectorAll("*")], null);
       pressed = null;
@@ -620,10 +691,6 @@ function installProbe(): void {
         blank(r.row) ??
         `${where(r.row)}: ${r.kind}-action row ${name(r.row)} has no part free of controls`
       );
-    },
-    same(i) {
-      const r = rows[i];
-      return r === undefined || classify(r.row).kind === r.kind;
     },
     async checkRow(i, step) {
       await frame();
@@ -686,19 +753,22 @@ function installProbe(): void {
         .map((part) => ({ part, row: r, at: { x: 0, y: 0 }, idle: [] }));
       return parts.map(({ part }) => part.matches("[data-cp-tip-toggle]"));
     },
-    aimPart(j, tap = false) {
+    async aimPart(j, tap = false) {
       const p = parts[j];
       if (p === undefined) {
         return { x: 0, y: 0 };
       }
       reveal(p.part);
+      await frame();
       const box = p.part.getBoundingClientRect();
       p.at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       p.idle = fills(p.row.row);
       pressed = null;
       catching = !tap;
+      arm(p.part, p.at, p.part.dataset["cpTip"]);
       return p.at;
     },
+    landed: landedNow,
     async checkPart(j, step) {
       const p = parts[j];
       if (p === undefined) {
@@ -714,10 +784,14 @@ function installProbe(): void {
           own && (hit === null || !part.contains(hit))
             ? [`${said} is covered by ${hit === null ? "nothing" : name(hit)}`]
             : [];
+        const still = moved;
+        if (!(await landedNow())) {
+          wrong.push(`${said} kept moving between its aim and the mouse's move`);
+        }
         if (own && fills(row.row).join() !== p.idle.join()) {
           wrong.push(`${said} shows the row's hover fill, though a press on it follows nothing`);
         }
-        return words === undefined || (await tipFor(words))
+        return still && (await tipShown)
           ? wrong
           : [...wrong, `${said} shows no tip to a mouse resting on it`];
       }
@@ -864,7 +938,8 @@ describe.each(browsers)("the gallery in %s", (name) => {
     const tab = await (browser as Browser).newPage();
     await tab.goto(`${origin}/sign-in.html`);
     const panel = tab.locator("main.cp-gate > .cp-panel");
-    await expect.poll(() => panel.locator("form").count()).toBeGreaterThan(0);
+    // The screen draws its form once the demo's state read answers.
+    await panel.locator("form").first().waitFor({ state: "attached" });
     expect(await tab.locator("h1").allInnerTexts()).toEqual(["Sign in"]);
     expect(await tab.locator("main [class*='g-']").count()).toBe(0);
     await panel.getByLabel("Username").fill("mika");
@@ -1425,6 +1500,10 @@ describe.each(browsers)("the gallery in %s", (name) => {
       viewport: { width: 1440, height: 900 },
       hasTouch: true,
     });
+    // A live demo moves the rows mid-sweep here too, as the mouse page rules.
+    await tab.addInitScript(() => {
+      globalThis.setInterval = (() => 0) as unknown as typeof setInterval;
+    });
     await tab.goto(`${origin}/${page}.html`);
     await tab.evaluate(() => document.fonts.ready.then(() => undefined));
     await tab.evaluate(installProbe);
@@ -1468,6 +1547,12 @@ describe.each(browsers)("the gallery in %s", (name) => {
     "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
     async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      // A live demo, such as a job that ends, changes a row's kind and
+      // moves the rows under it mid-sweep, so the page's repeating timers
+      // never run here.
+      await tab.addInitScript(() => {
+        globalThis.setInterval = (() => 0) as unknown as typeof setInterval;
+      });
       await tab.goto(`${origin}/${page}.html`);
       await tab.evaluate(() => document.fonts.ready.then(() => undefined));
       await tab.evaluate(installProbe);
@@ -1499,9 +1584,16 @@ describe.each(browsers)("the gallery in %s", (name) => {
           out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "ring"), i)));
           const toggles = await tab.evaluate((k) => cpProbe().parts(k), i);
           for (const j of toggles.keys()) {
-            await tab.mouse.move(park.x, park.y);
-            const part = await tab.evaluate((p) => cpProbe().aimPart(p), j);
-            await tab.mouse.move(part.x, part.y);
+            // A layout change between the aim and the move, as a font or a
+            // relative time redrawn, aims again at where the part now is.
+            for (let n = 0; n < 3; n++) {
+              await tab.mouse.move(park.x, park.y);
+              const part = await tab.evaluate((p) => cpProbe().aimPart(p), j);
+              await tab.mouse.move(part.x, part.y);
+              if (await tab.evaluate(() => cpProbe().landed())) {
+                break;
+              }
+            }
             out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "rest"), j)));
             await tab.mouse.down();
             out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "down"), j)));
@@ -1511,13 +1603,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
           return out;
         };
         for (const [i] of kinds.entries()) {
-          // A live row, such as a job that ends, can change kind between
-          // its aim and its checks, so a changed row is swept again.
-          let found = await sweep(i);
-          for (let n = 0; n < 2 && !(await tab.evaluate((k) => cpProbe().same(k), i)); n++) {
-            found = await sweep(i);
-          }
-          wrong.push(...found);
+          wrong.push(...(await sweep(i)));
         }
         if (layer !== null) {
           await tab.evaluate((l) => {
@@ -2442,7 +2528,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.waitForFunction(() => location.hash === "");
       await own("list");
       await enter(tab, '#msg-list a.cp-list-row[href="#c-marotte"]');
-      await tab.waitForFunction(() => location.hash === "#c-marotte" && history.state !== null);
+      await tab.waitForFunction(() => location.hash === "#c-marotte");
       await own("marotte");
       await tab.locator(".cp-detail [data-detail-close]").click();
       await tab.waitForFunction(() => location.hash === "");
@@ -2453,12 +2539,28 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.close();
       expect({ listed, forward }).toEqual({ listed: "list", forward: "marotte" });
     }, 60_000);
+
+    it("keeps the list a wide Close showed closed through a reload", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: W, height: 800 } });
+      await tab.goto(`${origin}/index.html`);
+      await tab.goto(`${origin}${M}`);
+      await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
+      await tab.locator(".cp-detail [data-detail-close]").click();
+      await tab.waitForFunction(() => location.hash === "");
+      const length = await tab.evaluate(() => history.length);
+      await tab.reload();
+      // The router starts before the gallery marks the page built.
+      await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
+      const left = await broken(tab, { address: M, length });
+      await tab.close();
+      expect(left).toEqual([]);
+    }, 60_000);
   });
 
   describe("the master and detail's address", () => {
     const N = "/navigation.html";
     /** The address, what the detail shows, the rows marked current, and the focused row's href. */
-    const read = (tab: Page) =>
+    const read = (tab: Page | Frame) =>
       tab.evaluate(() => {
         const root = document.getElementById("md");
         const title = document.getElementById("md-title");
@@ -2480,7 +2582,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     /** Waits for `address`, a detail at rest (docked, in its open sheet, or
      *  back in the box once the sheet's exit has ended) and, when given, focus
      *  as `read` names it, which the sheet's close event can move last. */
-    const at = async (tab: Page, address: string, focus?: string) => {
+    const at = async (tab: Page | Frame, address: string, focus?: string) => {
       await tab.waitForFunction(
         ({ a, f }) => {
           const root = document.getElementById("md");
@@ -2509,8 +2611,9 @@ describe.each(browsers)("the gallery in %s", (name) => {
       await tab.locator(`#md a.cp-list-row[href="${href}"]`).focus();
       await tab.keyboard.press("Enter");
     };
-    const closeDetail = (tab: Page) => tab.locator("#md-title ~ [data-detail-close]").click();
-    const wired = (tab: Page) =>
+    const closeDetail = (tab: Page | Frame) =>
+      tab.locator("#md-title ~ [data-detail-close]").click();
+    const wired = (tab: Page | Frame) =>
       tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
 
     // Each target names this top-level page, so the press navigates it.
@@ -2619,7 +2722,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
       const marks = () =>
         tab.evaluate(() => ({
           length: history.length,
-          fromList: (history.state as Record<string, unknown> | null)?.["cp-gallery-from-list"],
+          state: history.state as unknown,
           y: Math.round(scrollY),
         }));
       const before = await marks();
@@ -2677,6 +2780,401 @@ describe.each(browsers)("the gallery in %s", (name) => {
           closed: [N, "nothing", href],
           afterClose: r.before.length,
         });
+      },
+      60_000,
+    );
+
+    /** Waits for the address to leave `from`, then for the detail at rest there. */
+    const leave = async (tab: Page | Frame, from: string) => {
+      await tab.waitForFunction((f) => location.pathname + location.hash !== f, from, {
+        timeout: 5000,
+      });
+      return at(tab, await tab.evaluate(() => location.pathname + location.hash));
+    };
+
+    it("closes onto the list after a press on another row as soon as the detail shows", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await tab.evaluate(() => {
+          const row = (h: string) =>
+            document.querySelector<HTMLAnchorElement>(`#md a.cp-list-row[href="${h}"]`);
+          document
+            .getElementById("md")
+            ?.addEventListener("detailopen", () => row("#md/mushishi")?.click(), { once: true });
+          row("#md/frieren")?.click();
+        });
+        const pressed = await at(tab, `${N}#md/mushishi`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/mushishi`);
+        const length = await tab.evaluate(() => history.length);
+        expect({
+          pressed: [pressed.address, pressed.shows],
+          closed: [closed.address, closed.shows],
+          length,
+        }).toEqual({
+          pressed: [`${N}#md/mushishi`, "Mushishi"],
+          closed: [N, "nothing"],
+          length: before + 1,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back to the list when the app writes the list's draft as a row press leaves it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => {
+          navigation.addEventListener(
+            "navigate",
+            () => navigation.updateCurrentEntry({ state: { draft: 17 } }),
+            { once: true },
+          );
+          return history.length;
+        });
+        await press(tab, "#md/frieren");
+        const pressed = await at(tab, `${N}#md/frieren`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/frieren`);
+        const after = await tab.evaluate(() => ({
+          length: history.length,
+          draft: navigation.currentEntry?.getState(),
+        }));
+        expect({
+          pressed: pressed.shows,
+          closed: [closed.address, closed.shows],
+          ...after,
+        }).toEqual({
+          pressed: "Frieren: Beyond Journey's End",
+          closed: [N, "nothing"],
+          length: before + 1,
+          draft: { draft: 17 },
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back after a reload when another same-origin frame opened a row too", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 1700 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.evaluate(async (url) => {
+          document.body.replaceChildren();
+          await Promise.all(
+            ["a", "b"].map(
+              (name) =>
+                new Promise((done) => {
+                  const f = document.createElement("iframe");
+                  f.name = name;
+                  f.style.cssText = "display:block;width:1200px;height:800px;border:0";
+                  f.addEventListener("load", done, { once: true });
+                  f.src = url;
+                  document.body.append(f);
+                }),
+            ),
+          );
+        }, N);
+        const frame = (name: string) => {
+          const f = tab.frames().find((x) => x.name() === name);
+          if (f === undefined) {
+            throw new Error(`no frame ${name}`);
+          }
+          return f;
+        };
+        await wired(frame("a"));
+        await wired(frame("b"));
+        // b's press comes first, so a's push is the tab's last entry, the one
+        // a's Close goes Back over; b's replace then clears only b's own mark.
+        await frame("b").locator('#md a.cp-list-row[href="#md/mushishi"]').press("Enter");
+        await at(frame("b"), `${N}#md/mushishi`);
+        await frame("a").locator('#md a.cp-list-row[href="#md/frieren"]').press("Enter");
+        await at(frame("a"), `${N}#md/frieren`);
+        await frame("b").evaluate(() => {
+          location.replace("#elsewhere");
+        });
+        await frame("b").waitForFunction(() => location.hash === "#elsewhere");
+        const a = frame("a");
+        await Promise.all([
+          tab.waitForEvent("framenavigated", { predicate: (f) => f === a }),
+          a.evaluate(() => {
+            location.reload();
+          }),
+        ]);
+        await wired(a);
+        await at(frame("a"), `${N}#md/frieren`);
+        const before = await frame("a").evaluate(() => history.length);
+        await closeDetail(frame("a"));
+        const closed = await leave(frame("a"), `${N}#md/frieren`);
+        const length = await frame("a").evaluate(() => history.length);
+        expect({ closed: [closed.address, closed.shows], length }).toEqual({
+          closed: [N, "nothing"],
+          length: before,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("listens once for the disposal of a row's entry however often it is traversed", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.addInitScript(() => {
+          const counts = new Map<string, number>();
+          Object.assign(window, { cpDisposeListeners: counts });
+          const add = EventTarget.prototype.addEventListener;
+          EventTarget.prototype.addEventListener = function (
+            this: EventTarget,
+            ...args: Parameters<EventTarget["addEventListener"]>
+          ) {
+            if (args[0] === "dispose" && this instanceof NavigationHistoryEntry) {
+              counts.set(this.url ?? "", (counts.get(this.url ?? "") ?? 0) + 1);
+            }
+            add.apply(this, args);
+          };
+        });
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        for (let i = 0; i < 2; i++) {
+          await tab.goBack();
+          await at(tab, N);
+          await tab.goForward();
+          await at(tab, `${N}#md/frieren`);
+        }
+        const counts = await tab.evaluate(() =>
+          Object.fromEntries(
+            (window as unknown as { cpDisposeListeners: Map<string, number> }).cpDisposeListeners,
+          ),
+        );
+        expect(counts).toEqual({ [`${origin}${N}#md/frieren`]: 1 });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("pushes the list's address on Close when the host moved the list's entry to a row before a fragment navigation", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await tab.evaluate(() => {
+          history.replaceState(history.state, "", "#md/frieren");
+          location.hash = "#md/mushishi";
+        });
+        const pressed = await at(tab, `${N}#md/mushishi`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/mushishi`);
+        const length = await tab.evaluate(() => history.length);
+        expect({
+          pressed: pressed.shows,
+          closed: [closed.address, closed.shows],
+          length,
+        }).toEqual({
+          pressed: "Mushishi",
+          closed: [`${N}#detail`, "nothing"],
+          length: before + 2,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("leaves the string and the Map an app pushed as its entries' state through Back", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const states = await tab.evaluate(async () => {
+          // Registered after the router's, so it reads the state the router left.
+          const back = () =>
+            new Promise<unknown>((resolve) => {
+              addEventListener("popstate", () => resolve(history.state), { once: true });
+              history.back();
+            });
+          const shown = (s: unknown) => (s instanceof Map ? ["Map", [...s]] : s);
+          history.pushState("draft-17", "", "?q=1");
+          history.pushState(new Map([["draft", 17]]), "", "?q=2");
+          history.pushState(null, "", "?q=3");
+          const map = shown(await back());
+          const text = shown(await back());
+          return { map, text };
+        });
+        expect(states).toEqual({ map: ["Map", [["draft", 17]]], text: "draft-17" });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back to the list from a row whose state the app replaced with a string, and keeps it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        await tab.evaluate(() => {
+          history.replaceState("draft-17", "");
+        });
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/frieren`);
+        const length = await tab.evaluate(() => history.length);
+        expect({ closed: [closed.address, closed.shows], length }).toEqual({
+          closed: [N, "nothing"],
+          length: before + 1,
+        });
+        const state = await tab.evaluate(
+          () =>
+            new Promise<unknown>((resolve) => {
+              addEventListener("popstate", () => resolve(history.state), { once: true });
+              history.forward();
+            }),
+        );
+        expect(state).toBe("draft-17");
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("leaves the state of an entry the page index's link makes as the browser made it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const state = await tab.evaluate(async () => {
+          // Registered after the router's, so it reads the state the router left.
+          const arrived = new Promise<unknown>((resolve) => {
+            addEventListener("hashchange", () => resolve(history.state), { once: true });
+          });
+          document.querySelector<HTMLAnchorElement>('.g-index a[href="#tabs"]')?.click();
+          return arrived;
+        });
+        expect(state).toBeNull();
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("keeps the app's self-referential state through a press on another row, and Close is one Back", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        await tab.evaluate(() => {
+          const draft: Record<string, unknown> = { draft: 17 };
+          draft["self"] = draft;
+          history.replaceState(draft, "");
+        });
+        await press(tab, "#md/mushishi");
+        const pressed = await at(tab, `${N}#md/mushishi`);
+        const self = await tab.evaluate(() => {
+          const s = history.state as Record<string, unknown> | null;
+          return s?.["self"] === s && s?.["draft"] === 17;
+        });
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/mushishi`);
+        const length = await tab.evaluate(() => history.length);
+        expect({
+          pressed: pressed.shows,
+          self,
+          closed: [closed.address, closed.shows],
+          length,
+        }).toEqual({ pressed: "Mushishi", self: true, closed: [N, "nothing"], length: before + 1 });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    it("closes with one Back to the list after a reload of a row whose state the app replaced with a string", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/index.html`);
+        await tab.goto(`${origin}${N}`);
+        await wired(tab);
+        const before = await tab.evaluate(() => history.length);
+        await press(tab, "#md/frieren");
+        await at(tab, `${N}#md/frieren`);
+        await tab.evaluate(() => {
+          history.replaceState("draft-17", "");
+        });
+        await tab.reload();
+        await wired(tab);
+        await at(tab, `${N}#md/frieren`);
+        await closeDetail(tab);
+        const closed = await leave(tab, `${N}#md/frieren`);
+        const length = await tab.evaluate(() => history.length);
+        expect({ closed: [closed.address, closed.shows], length }).toEqual({
+          closed: [N, "nothing"],
+          length: before + 1,
+        });
+      } finally {
+        await tab.close();
+      }
+    }, 60_000);
+
+    // A preview tab's frame is sandboxed, so its opaque origin has no navigation
+    // entries or events (https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigation-has-entries-and-events-disabled).
+    it.each([
+      ["a press on its row", "press"],
+      ["a script setting the fragment", "script"],
+    ] as const)(
+      "closes with one Back to the list inside a sandboxed frame after %s, and Back then leaves the page",
+      async (_, how) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
+        try {
+          await tab.goto(`${origin}/index.html`);
+          await tab.goto(`${origin}/framed/navigation`);
+          await tab.locator("iframe").evaluate((f: HTMLIFrameElement) => {
+            f.style.width = "1200px";
+            f.style.height = "760px";
+          });
+          const frame = tab.frames()[1];
+          if (frame === undefined) {
+            throw new Error("no frame");
+          }
+          await wired(frame);
+          const before = await frame.evaluate(() => history.length);
+          if (how === "press") {
+            await frame.locator('#md a.cp-list-row[href="#md/frieren"]').press("Enter");
+          } else {
+            await frame.evaluate(() => {
+              location.hash = "#md/frieren";
+            });
+          }
+          await at(frame, `${N}#md/frieren`);
+          await closeDetail(frame);
+          const closed = await leave(frame, `${N}#md/frieren`);
+          const length = await frame.evaluate(() => history.length);
+          expect({ closed: [closed.address, closed.shows], length }).toEqual({
+            closed: [N, "nothing"],
+            length: before + 1,
+          });
+          // The browser's Back: Chromium keeps a sandboxed frame's own
+          // history.back() from moving the top-level page.
+          await tab.goBack({ waitUntil: "commit", timeout: 5000 });
+          expect(tab.url()).toBe(`${origin}/index.html`);
+        } finally {
+          await tab.close();
+        }
       },
       60_000,
     );

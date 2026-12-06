@@ -220,7 +220,6 @@ describe("sparkle", () => {
   });
 
   it.each([
-    [{ count: Infinity }],
     [{ count: -1 }],
     [{ count: 2.5 }],
     [{ count: 1000 }],

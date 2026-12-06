@@ -450,7 +450,8 @@ export function domSink(
         box.setAttribute("aria-label", "Task item");
         parent.into.append(box);
         // A task item draws no marker, and WebKit reads a list drawn with
-        // no markers as a group unless its role says list.
+        // no markers as a group unless its role says list:
+        // https://scottohara.me/blog/2019/01/12/lists-and-safari.html
         const list = parent.into.closest("li")?.parentElement;
         if (list?.matches("ul, ol") === true) {
           list.setAttribute("role", "list");
