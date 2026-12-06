@@ -291,6 +291,8 @@ describe("checkDOM, sheets outside the root", () => {
       "/home/app/node_modules/.pnpm/@cplieger+ui@1.0.0/node_modules/@cplieger/ui/css/system.css",
     );
     headStyle("C:/app/node_modules/@cplieger/ui/css/system.css");
+    headStyle("//server/share/app/node_modules/@cplieger/ui/css/system.css");
+    headStyle("/home/app #2/node_modules/@cplieger/ui/css/system.css");
     headStyle("/home/app/src/other.css");
     const out = check(host(SEEDS_AND_LOGO.html));
     expect(said(out)).toEqual(["css: a <style> element"]);

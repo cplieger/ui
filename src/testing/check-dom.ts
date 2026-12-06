@@ -20,6 +20,7 @@ const EMBEDS = new Set(["iframe", "frame", "object", "embed", "fencedframe"]);
 const SHEET_NODES = 'style, link[rel~="stylesheet" i]';
 const BUILD_SHEETS = 'style[data-vite-dev-id], link[rel~="stylesheet" i]';
 const SYSTEM_SHEET = "css/system.css";
+const UI_DEV_ID = /(?:^|\/)node_modules\/@cplieger\/ui\/css\/system\.css(?:\?.*)?$/;
 
 /** The hosts whose `<svg>` ui draws, and the app's mark, which draws its logo. */
 const DRAWINGS = ".cp-mark, .cp-qr, .cp-sparkline, .cp-state-history, .cp-chart";
@@ -85,7 +86,7 @@ function isEntryStyle(style: Element, entries: ReadonlySet<string>): boolean {
 
 /** Whether `node` loads ui's own stylesheet, which passes with no entry: a
  *  dev server's `<style>` named by its file on disk, or a sheet linked from
- *  the page's own origin. */
+ *  the page's own origin through `node_modules`. */
 function isUISheet(node: Element, doc: Document): boolean {
   if (node.localName === "link") {
     const url = URL.parse((node as HTMLLinkElement).href);
@@ -93,9 +94,9 @@ function isUISheet(node: Element, doc: Document): boolean {
     const origin = (doc.location as Location | null)?.origin ?? new URL(doc.URL).origin;
     return url?.origin === origin && uiFile(url.pathname) === SYSTEM_SHEET;
   }
-  // A Windows path starts with its drive, which a URL parser reads as a scheme.
-  const file = node.getAttribute("data-vite-dev-id")?.replace(/^[a-z]:/i, "");
-  return file !== undefined && uiFile(file) === SYSTEM_SHEET;
+  // A dev id is a disk path, not a URL: a '#', '?' or UNC '//host' in it is plain text.
+  const file = node.getAttribute("data-vite-dev-id");
+  return file !== null && UI_DEV_ID.test(file);
 }
 
 /** Reports every class, inline property, element, glyph, `<svg>` and sheet
