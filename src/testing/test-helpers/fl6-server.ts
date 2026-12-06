@@ -88,14 +88,47 @@ const SEED: readonly (readonly [string, string])[] = [
   ["b", "Bravo"],
 ];
 
+/** One /fl6/events response, as the connection log lists it. */
+interface Connection {
+  readonly id: string;
+  readonly opened: number;
+  closed: number | null;
+  readonly lastEventId: string | null;
+}
+
+interface Wired {
+  readonly connection: Connection;
+  readonly res: ServerResponse;
+  withheld: number;
+}
+
 interface Store {
   rev: number;
   items: Map<string, string>;
   streams: Set<ServerResponse>;
+  /** The hub's epoch: 16 lowercase hex, the cursor's first half. */
+  hub: string;
+  /** The items source's epoch: 32 lowercase hex. */
+  epoch: string;
+  /** Every published event, the event at offset n at index n - 1. */
+  log: { readonly event: string; readonly data: string }[];
+  wired: Set<Wired>;
+  connections: Connection[];
+  held: boolean;
   lastEventIds: (string | null)[];
   /** The cache-control header of each items read. */
   itemsCacheControl: (string | null)[];
 }
+
+const KEEPALIVE_MS = 15_000;
+
+const hex = (bytes: number): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+
+const event = (name: string, data: string, id?: string): string =>
+  `event: ${name}\n${id === undefined ? "" : `id: ${id}\n`}data: ${data}\n\n`;
 
 function frame(event: string, rev: number): string {
   return `event: ${event}\nid: ${String(rev)}\ndata: {"rev":${String(rev)}}\n\n`;
@@ -115,6 +148,12 @@ export function fl6Server(): Plugin {
       streams: new Set(),
       lastEventIds: [],
       itemsCacheControl: [],
+      hub: hex(8),
+      epoch: hex(16),
+      log: [],
+      wired: new Set(),
+      connections: [],
+      held: false,
     };
   }
   const changed = (): void => {
@@ -122,6 +161,29 @@ export function fl6Server(): Plugin {
     for (const stream of store.streams) {
       stream.write(frame("changed", store.rev));
     }
+    const data = JSON.stringify({
+      source: "items",
+      epoch: store.epoch,
+      rev: store.rev,
+      kinds: ["items"],
+    });
+    store.log.push({ event: "changed", data });
+    const id = `${store.hub}:${String(store.log.length)}`;
+    for (const wired of store.wired) {
+      if (store.held) {
+        wired.withheld++;
+      } else {
+        wired.res.write(event("changed", data, id));
+      }
+    }
+  };
+  const listening = (): string =>
+    JSON.stringify({
+      feed: 1,
+      sources: [{ source: "items", epoch: store.epoch, floors: { items: 1 } }],
+    });
+  const json = (res: ServerResponse, body: unknown): void => {
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
   };
   type Route = (req: IncomingMessage, res: ServerResponse, q: URLSearchParams) => void;
   const routes = new Map<string, Route>(
@@ -158,7 +220,12 @@ export function fl6Server(): Plugin {
           return;
         }
         const rows = [...store.items].map(([key, value]) => ({ key, value }));
-        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ rows }));
+        res
+          .writeHead(200, {
+            "content-type": "application/json",
+            "feed-position": `items=${String(store.rev)};epoch="${store.epoch}"`,
+          })
+          .end(JSON.stringify({ rows }));
       },
       "GET /api/hang": (_req, res) => {
         // Answers its head at once and its body after 2 s: a slow endpoint.
@@ -173,6 +240,73 @@ export function fl6Server(): Plugin {
         const own = store;
         own.streams.add(res);
         req.on("close", () => own.streams.delete(res));
+      },
+      "GET /events": (req, res) => {
+        const own = store;
+        const last = req.headers["last-event-id"];
+        const lastEventId = typeof last === "string" ? last : null;
+        const at = lastEventId === null ? -1 : lastEventId.indexOf(":");
+        const offset = Number(lastEventId?.slice(at + 1));
+        const resumed =
+          lastEventId?.slice(0, at) === own.hub &&
+          Number.isInteger(offset) &&
+          offset <= own.log.length;
+        const connection: Connection = {
+          id: `c${String(own.connections.length + 1)}`,
+          opened: Date.now(),
+          closed: null,
+          lastEventId,
+        };
+        own.connections.push(connection);
+        const wired: Wired = { connection, res, withheld: 0 };
+        own.wired.add(wired);
+        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+        const hello = {
+          wire: 1,
+          epoch: own.hub,
+          floor: "0",
+          head: String(own.log.length),
+          resumed,
+          verdict: "",
+          keepalive_ms: KEEPALIVE_MS,
+          keepalive_event: "sse:keepalive",
+        };
+        res.write(event("sse:hello", JSON.stringify(hello)));
+        res.write(event("listening", listening()));
+        if (resumed) {
+          own.log.slice(offset).forEach((each, i) => {
+            res.write(event(each.event, each.data, `${own.hub}:${String(offset + i + 1)}`));
+          });
+        }
+        const beat = setInterval(() => {
+          if (!own.held) {
+            res.write(event("sse:keepalive", ""));
+          }
+        }, KEEPALIVE_MS);
+        res.on("close", () => {
+          clearInterval(beat);
+          connection.closed = Date.now();
+          own.wired.delete(wired);
+        });
+      },
+      "POST /control/hold": (_req, res) => {
+        store.held = true;
+        res.writeHead(204).end();
+      },
+      "POST /control/drop": (_req, res) => {
+        const dropped = [...store.wired];
+        store.held = false;
+        for (const wired of dropped) {
+          store.wired.delete(wired);
+          wired.res.end();
+        }
+        json(res, {
+          withheld: dropped.reduce((sum, each) => sum + each.withheld, 0),
+          dropped: dropped.map((each) => each.connection.id),
+        });
+      },
+      "GET /control/connections": (_req, res) => {
+        json(res, { connections: store.connections });
       },
       "GET /control/state": (_req, res) => {
         res.writeHead(200, { "content-type": "application/json" }).end(
@@ -193,15 +327,15 @@ export function fl6Server(): Plugin {
         changed();
         res.writeHead(204).end();
       },
-      "POST /control/reset": (_req, res) => {
-        store.items = new Map(SEED);
-        store.rev = 1;
-        store.lastEventIds = [];
-        store.itemsCacheControl = [];
+      "POST /control/reset": (req, res) => {
         for (const stream of store.streams) {
           stream.end();
         }
-        store.streams.clear();
+        for (const wired of store.wired) {
+          wired.res.end();
+        }
+        store = fresh();
+        stores.set(cookie(req, "fl6store") ?? "", store);
         res.writeHead(204).end();
       },
     } satisfies Record<string, Route>),
