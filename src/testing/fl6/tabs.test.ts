@@ -306,7 +306,57 @@ describe("openTabs", () => {
   });
 });
 
+describe("frames", () => {
+  test.each([true, false])(
+    "records the frames each tab's feed delivered, in order (sharedWorker %s)",
+    async (sharedWorker) => {
+      const from = Date.now();
+      tabs = await openTabs(2, PAGE, { sharedWorker });
+      await settle(tabs);
+      await control("commit?key=c&value=Charlie");
+      await settle(tabs);
+      for (const tab of tabs) {
+        const frames = tab.frames();
+        expect(frames.map((each) => each.type)).toEqual(["listening", "changed"]);
+        expect(frames[0]?.id).toBeNull();
+        expect(frames[1]?.id).toMatch(/^[0-9a-f]{16}:1$/);
+        expect(JSON.parse(frames[1]?.data ?? "null")).toMatchObject({ source: "items", rev: 2 });
+        for (const each of frames) {
+          expect(each.at).toBeGreaterThanOrEqual(from);
+          expect(each.at).toBeLessThanOrEqual(Date.now());
+        }
+      }
+    },
+  );
+
+  test("keeps a closed tab's frames and records none for it after", async () => {
+    tabs = await openTabs(2, PAGE);
+    await settle(tabs);
+    const [a, b] = tabs;
+    if (a === undefined || b === undefined) {
+      throw new Error("no tab");
+    }
+    await control("commit?key=c&value=Charlie");
+    await settle(tabs);
+    await b.close();
+    await control("commit?key=d&value=Delta");
+    await settle([a]);
+    expect(a.frames().map((each) => each.type)).toEqual(["listening", "changed", "changed"]);
+    expect(b.frames().map((each) => each.type)).toEqual(["listening", "changed"]);
+  });
+});
+
 describe("settle", () => {
+  test("waits for quietMs after the last frame a tab's feed delivered", async () => {
+    tabs = await openTabs(1, `${PAGE}?noread`);
+    await settle(tabs);
+    await control("tick?every=100&count=30");
+    await expect(settle(tabs, { quietMs: 500, timeoutMs: 2000 })).rejects.toThrow(
+      "settle: still busy",
+    );
+    expect(tabs[0]?.frames().length).toBeGreaterThan(3);
+  });
+
   test("waits until no request is in flight and no frame came for quietMs", async () => {
     tabs = await openTabs(2, PAGE);
     await settle(tabs, { quietMs: 300 });
@@ -336,13 +386,17 @@ describe("settle", () => {
     expect(b.requests().filter((each) => each.path === "/fl6/api/ping").length).toBeGreaterThan(1);
   });
 
-  test("fails naming each tab's in-flight requests", async () => {
+  test("fails naming each tab's in-flight requests and its last frames", async () => {
     tabs = await openTabs(2, PAGE);
+    await settle(tabs);
+    await control("commit?key=c&value=Charlie");
     await settle(tabs);
     void tabs[1]?.window.fetch("/fl6/api/hang?n=2").catch(() => undefined);
     const failure = settle(tabs, { timeoutMs: 600 });
-    await expect(failure).rejects.toThrow(/tab 1: in flight GET \/fl6\/api\/hang\?n=2/);
-    await expect(failure).rejects.toThrow(/tab 0: in flight none/);
+    await expect(failure).rejects.toThrow(/tab 1: in flight GET \/fl6\/api\/hang\?n=2;/);
+    await expect(failure).rejects.toThrow(
+      /tab 0: in flight none; last frames listening #, changed #[0-9a-f]{16}:1$/m,
+    );
   });
 });
 
@@ -471,6 +525,60 @@ describe("missFrame", () => {
       }
     },
   );
+
+  test.each([true, false])(
+    "fails when a feed resumes from another cursor than the last it delivered (sharedWorker %s)",
+    async (sharedWorker) => {
+      tabs = await openTabs(2, `${PAGE}?stale`, { sharedWorker, control: CONTROL });
+      await expect.poll(async () => (await connections()).length).toBe(sharedWorker ? 1 : 2);
+      await control("commit?key=c&value=Charlie");
+      await control("commit?key=d&value=Delta");
+      await settle(tabs);
+      await expect(
+        missFrame(tabs, async () => {
+          await control("commit?key=e&value=Echo");
+        }),
+      ).rejects.toThrow(
+        /missFrame: within 10 s the replacements carried Last-Event-ID .*:1".*, the tabs' feeds last delivered .*:2"/,
+      );
+    },
+    20000,
+  );
+
+  test.each([true, false])(
+    "fails when the listening frame on the replacement reaches only some tabs (sharedWorker %s)",
+    async (sharedWorker) => {
+      tabs = await openTabs(2, PAGE, { sharedWorker, control: CONTROL });
+      await expect.poll(async () => (await connections()).length).toBe(sharedWorker ? 1 : 2);
+      await control("commit?key=c&value=Charlie");
+      await settle(tabs);
+      const b = tabs[1];
+      if (b === undefined) {
+        throw new Error("no tab");
+      }
+      (b.window as Window & { deaf?: boolean }).deaf = true;
+      await expect(
+        missFrame(tabs, async () => {
+          await control("commit?key=d&value=Delta");
+        }),
+      ).rejects.toThrow("missFrame: no listening frame reached tab 1 within 10 s");
+    },
+    20000,
+  );
+
+  test("fails before holding when a tab's page records no feed", async () => {
+    tabs = await openTabs(1, `${PAGE}?norecord`, { control: CONTROL });
+    await settle(tabs);
+    const before = await connections();
+    let ran = false;
+    await expect(
+      missFrame(tabs, () => {
+        ran = true;
+      }),
+    ).rejects.toThrow("missFrame: tab 0 recorded no frame; its page must call recordFeed");
+    expect(ran).toBe(false);
+    expect(await connections()).toEqual(before);
+  });
 
   test("ends the streams when during throws", async () => {
     tabs = await openTabs(1, PAGE, { control: CONTROL });

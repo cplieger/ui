@@ -4,6 +4,8 @@
 // every tab's network, the feed's shared-worker stream included, which no
 // in-page patch of fetch can reach.
 
+import { RECORDS, type TabFrame } from "./record.js";
+
 /** One HTTP request a tab sent, with what the server answered. */
 export interface TabRequest {
   readonly method: string;
@@ -22,22 +24,6 @@ export interface TabRequest {
   readonly error?: string;
 }
 
-/** A stream connection's open, a frame it delivered, or its close. */
-export type TabFrame =
-  | {
-      readonly kind: "open";
-      readonly conn: number;
-      readonly headers: Readonly<Record<string, string>>;
-    }
-  | { readonly kind: "close"; readonly conn: number }
-  | {
-      readonly kind: "frame";
-      readonly conn: number;
-      readonly event: string;
-      readonly id: string | null;
-      readonly data: string;
-    };
-
 export interface Tab {
   /** The tab's index in the handle, from 0. */
   readonly index: number;
@@ -46,7 +32,8 @@ export interface Tab {
   readonly document: Document;
   /** Every request the tab sent, in order, in-flight ones with inFlight true. */
   requests(): readonly TabRequest[];
-  /** Every frame the tab's stream delivered, with its open and close, in order. */
+  /** Every frame the tab's feed delivered, in order, as its page's recordFeed
+   *  recorded them; a closed tab keeps what it had. */
   frames(): readonly TabFrame[];
   /** Closes this tab alone; the others stay open. */
   close(): Promise<void>;
@@ -144,7 +131,8 @@ interface Session {
   /** The tabs each request is recorded for, by request id. */
   readonly recordTabs: Map<number, readonly number[]>;
   readonly tabRecords: TabRequest[][];
-  readonly tabFrames: TabFrame[][];
+  /** A closed tab's frames, kept from just before it closed. */
+  readonly keptFrames: (readonly TabFrame[] | undefined)[];
   /** Each tab's latest navigation, the page it shows once loaded. */
   readonly navigations: (Entry | undefined)[];
   /** When each tab last sent, received or was delivered anything. */
@@ -348,7 +336,7 @@ export async function openTabs(
     records: new Map(),
     recordTabs: new Map(),
     tabRecords: [],
-    tabFrames: [],
+    keptFrames: [],
     navigations: [],
     activity: [],
     waiters: new Set(),
@@ -357,9 +345,10 @@ export async function openTabs(
         return;
       }
       session = null;
-      for (const win of s.windows) {
+      s.windows.forEach((win, index) => {
+        s.keptFrames[index] = framesOf(s, index);
         win?.close();
-      }
+      });
       s.windows.fill(null);
       try {
         if (s.lost !== undefined) {
@@ -448,7 +437,7 @@ export async function openTabs(
 /** Opens tab `index` once the service worker expects its navigation. */
 async function openTab(s: Session, index: number): Promise<Tab> {
   s.tabRecords[index] = [];
-  s.tabFrames[index] = [];
+  s.keptFrames[index] = undefined;
   s.activity[index] = performance.now();
   const win = window.open(s.url, "_blank");
   s.windows[index] = win;
@@ -466,7 +455,7 @@ async function openTab(s: Session, index: number): Promise<Tab> {
       return win.document;
     },
     requests: () => s.tabRecords[index] ?? [],
-    frames: () => s.tabFrames[index] ?? [],
+    frames: () => framesOf(s, index),
     close: () => closeTab(s, index),
   };
   owner.set(tab, s);
@@ -498,6 +487,23 @@ async function arrival(s: Session, index: number, win: Window): Promise<string |
   }
 }
 
+/** Tab `index`'s frames: what its page recorded while it is open, what it
+ *  kept once closed. */
+function framesOf(s: Session, index: number): readonly TabFrame[] {
+  const win = s.windows[index];
+  if (win === null || win === undefined) {
+    return s.keptFrames[index] ?? [];
+  }
+  try {
+    // A copy, kept at close: Firefox makes a closed window's objects dead
+    // (https://blog.mozilla.org/addons/2012/09/12/what-does-cant-access-dead-object-mean/).
+    const frames = (win as unknown as Record<string, unknown>)[RECORDS];
+    return Array.isArray(frames) ? [...(frames as TabFrame[])] : [];
+  } catch {
+    return [];
+  }
+}
+
 function loaded(win: Window): boolean {
   try {
     return win.location.href !== "about:blank" && win.document.readyState === "complete";
@@ -514,6 +520,7 @@ async function closeTab(s: Session, index: number): Promise<void> {
   if (session !== s || win === null || win === undefined) {
     return;
   }
+  s.keptFrames[index] = framesOf(s, index);
   s.windows[index] = null;
   if (s.lost === undefined) {
     const closing = waitFor(
@@ -547,8 +554,9 @@ function sessionOf(tab: Tab): Session {
 }
 
 /** Resolves once none of `tabs` has a request in flight and none of them
- *  has sent or received anything for `quietMs` (200). Rejects after `timeoutMs` (10000),
- *  naming each tab's in-flight requests and its last three frames. */
+ *  has sent, received or been delivered anything for `quietMs` (200).
+ *  Rejects after `timeoutMs` (10000), naming each tab's in-flight requests
+ *  and its last three frames. */
 export async function settle(tabs: readonly Tab[], options: SettleOptions = {}): Promise<void> {
   const quietMs = options.quietMs ?? 200;
   const timeoutMs = options.timeoutMs ?? 10000;
@@ -562,6 +570,7 @@ export async function settle(tabs: readonly Tab[], options: SettleOptions = {}):
     const quietFrom = Math.max(
       start,
       ...tabs.map((tab, i) => sessions[i]?.activity[tab.index] ?? start),
+      ...tabs.map((tab) => (tab.frames().at(-1)?.at ?? 0) - performance.timeOrigin),
     );
     if (!inFlight && now - quietFrom >= quietMs) {
       return;
@@ -582,9 +591,8 @@ function describe(tabs: readonly Tab[]): string {
         .map((each) => `${each.method} ${each.path}${each.query}`);
       const last = tab
         .frames()
-        .filter((each): each is Extract<TabFrame, { kind: "frame" }> => each.kind === "frame")
         .slice(-3)
-        .map((each) => `${each.event} #${each.id ?? ""}`);
+        .map((each) => `${each.type} #${each.id ?? ""}`);
       return `tab ${String(tab.index)}: in flight ${inflight.length === 0 ? "none" : inflight.join(", ")}; last frames ${last.length === 0 ? "none" : last.join(", ")}`;
     })
     .join("\n");
@@ -683,9 +691,11 @@ async function control(s: Session, path: string, method: "GET" | "POST"): Promis
 
 /** Holds the test server's stream writes, runs `during`, then has the server
  *  end every stream response, so each feed sees the server close its stream
- *  and reconnects on its own. Resolves once each dropped connection has a
- *  replacement carrying a Last-Event-ID and the tabs settle. Rejects when the
- *  server withheld no event or no replacement comes within 10 s. */
+ *  and reconnects on its own. Within 10 s each dropped connection's
+ *  replacement must carry, as Last-Event-ID, the last cursor an open tab's
+ *  feed delivered, and a listening frame must reach each of `tabs`; then it
+ *  waits for the tabs to settle. Rejects before holding when a tab recorded
+ *  no frame, and after when the server withheld no event. */
 export async function missFrame(
   tabs: readonly Tab[],
   during: () => void | Promise<void>,
@@ -695,35 +705,71 @@ export async function missFrame(
     throw new Error("missFrame: no tabs");
   }
   const s = sessionOf(first);
+  for (const tab of tabs) {
+    sessionOf(tab);
+    if (tab.frames().length === 0) {
+      throw new Error(
+        `missFrame: tab ${String(tab.index)} recorded no frame; its page must call recordFeed`,
+      );
+    }
+  }
   await control(s, "hold", "POST");
+  let seen: readonly number[];
+  let cursors: ReadonlySet<string | null>;
   let drop: { withheld: number; dropped: readonly string[] };
   try {
     await during();
   } finally {
+    seen = tabs.map((tab) => tab.frames().length);
+    cursors = new Set(
+      s.windows.flatMap((win, index) =>
+        win === null ? [] : [framesOf(s, index).findLast((each) => each.id !== null)?.id ?? null],
+      ),
+    );
     drop = (await (await control(s, "drop", "POST")).json()) as typeof drop;
   }
   if (drop.withheld === 0) {
     throw new Error("missFrame: no frame was missed");
   }
-  const log = async (): Promise<readonly Connection[]> =>
-    ((await (await control(s, "connections", "GET")).json()) as { connections: Connection[] })
-      .connections;
+  const delivered = [...cursors].filter((each) => each !== null);
   const known = new Set(drop.dropped);
   const start = performance.now();
   for (;;) {
-    const all = await log();
+    const all = await log(s);
     const at = Math.max(...all.flatMap((each, i) => (known.has(each.id) ? [i] : [])));
-    const replacements = all.slice(at + 1).filter((each) => each.lastEventId !== null);
-    if (replacements.length >= known.size) {
+    const carried = all.slice(at + 1, at + 1 + known.size).map((each) => each.lastEventId);
+    const resumed =
+      carried.length === known.size &&
+      carried.every((each) => cursors.has(each)) &&
+      delivered.every((each) => carried.includes(each));
+    const deaf = tabs.filter(
+      (tab, i) =>
+        !tab
+          .frames()
+          .slice(seen[i])
+          .some((each) => each.type === "listening"),
+    );
+    if (resumed && deaf.length === 0) {
       break;
     }
     if (performance.now() - start >= 10000) {
-      throw new Error(`missFrame: no reconnect within 10 s; connections ${JSON.stringify(all)}`);
+      throw new Error(
+        resumed
+          ? `missFrame: no listening frame reached ${deaf.map((tab) => `tab ${String(tab.index)}`).join(", ")} within 10 s`
+          : `missFrame: within 10 s the replacements carried Last-Event-ID ${JSON.stringify(carried)}, the tabs' feeds last delivered ${JSON.stringify(delivered)}; connections ${JSON.stringify(all)}`,
+      );
     }
     check(s);
     await sleep(50);
   }
   await settle(tabs);
+}
+
+async function log(s: Session): Promise<readonly Connection[]> {
+  const answer = (await (await control(s, "connections", "GET")).json()) as {
+    connections: Connection[];
+  };
+  return answer.connections;
 }
 
 /** Calls `read` with a `fetch` that carries the test page's cookies, which

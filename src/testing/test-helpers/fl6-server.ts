@@ -3,17 +3,23 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 
 // A live app in miniature for the tabs tests, under /fl6/: a page that lists
-// the store's items, reads them on load and on each stream frame, and follows
-// one stream, through a SharedWorker where the page has one and on its own
-// otherwise. The items read refuses a request without the fl6 cookie. Each
-// fl6store cookie has its own store, since every engine shares one server.
+// the store's items, reads them on load and on each stream frame, records its
+// deliveries with recordFeed, and follows one stream, through a SharedWorker
+// where the page has one and on its own otherwise. The page's query breaks it
+// on purpose: stale resumes from the first cursor, norecord records nothing,
+// noread skips the reads; window.deaf set true stops the listening records.
+// The items read refuses a request without the fl6 cookie. Each fl6store
+// cookie has its own store, since every engine shares one server.
 
 const STREAM = `
 function connect(onFrame) {
+  const stale = new URLSearchParams(self.location.search).has("stale");
+  let first = null;
   let last = null;
   const open = async () => {
     try {
-      const headers = last === null ? {} : { "last-event-id": last };
+      const cursor = stale ? first : last;
+      const headers = cursor === null ? {} : { "last-event-id": cursor };
       const answer = await fetch("/fl6/events", { headers, cache: "no-store" });
       const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
@@ -31,7 +37,10 @@ function connect(onFrame) {
             if (at === -1) continue;
             frame[line.slice(0, at)] = line.slice(at + 2);
           }
-          if (frame.id !== null) last = frame.id;
+          if (frame.id !== null) {
+            last = frame.id;
+            first ??= frame.id;
+          }
           onFrame(frame);
         }
       }
@@ -44,9 +53,17 @@ function connect(onFrame) {
 
 const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><title>fl6</title></head>
-<body><ul data-collection="items"></ul><script src="/fl6/page.js"></script></body></html>`;
+<body><ul data-collection="items"></ul><script type="module" src="/fl6/page.js"></script></body></html>`;
 
-const PAGE_JS = `${STREAM}
+const PAGE_JS = `import { recordFeed } from "/src/testing/fl6/record.ts";
+${STREAM}
+const params = new URLSearchParams(location.search);
+let deliver = () => {};
+if (!params.has("norecord")) {
+  recordFeed((listener) => {
+    deliver = listener;
+  });
+}
 const list = document.querySelector("[data-collection=items]");
 async function reread() {
   const answer = await fetch("/fl6/api/items", { cache: "no-store" });
@@ -60,11 +77,15 @@ async function reread() {
   }));
 }
 const onFrame = (frame) => {
-  if (frame.event === "listening" || frame.event === "changed") void reread();
+  if (frame.event !== "listening" && frame.event !== "changed") return;
+  if (!(window.deaf === true && frame.event === "listening")) {
+    deliver({ type: frame.event, data: frame.data, id: frame.id });
+  }
+  if (!params.has("noread")) void reread();
 };
 if (typeof SharedWorker === "function") {
   window.streamMode = "shared";
-  const worker = new SharedWorker("/fl6/shared.js");
+  const worker = new SharedWorker("/fl6/shared.js" + location.search);
   worker.port.onmessage = (event) => onFrame(event.data);
   worker.port.start();
 } else {
@@ -74,10 +95,20 @@ if (typeof SharedWorker === "function") {
 void reread();
 `;
 
+// A tab that attaches late gets the latest listening frame, as the feed's
+// worker host retains it.
 const SHARED_JS = `${STREAM}
 const ports = [];
-onconnect = (event) => { ports.push(event.ports[0]); };
-connect((frame) => { for (const port of ports) port.postMessage(frame); });
+let listening = null;
+onconnect = (event) => {
+  const port = event.ports[0];
+  ports.push(port);
+  if (listening !== null) port.postMessage(listening);
+};
+connect((frame) => {
+  if (frame.event === "listening") listening = frame;
+  for (const port of ports) port.postMessage(frame);
+});
 `;
 
 /** The body of /fl6/pixel.bin: bytes that are no UTF-8. */
@@ -105,7 +136,6 @@ interface Wired {
 interface Store {
   rev: number;
   items: Map<string, string>;
-  streams: Set<ServerResponse>;
   /** The hub's epoch: 16 lowercase hex, the cursor's first half. */
   hub: string;
   /** The items source's epoch: 32 lowercase hex. */
@@ -117,7 +147,6 @@ interface Store {
   held: boolean;
   /** The /api/hang requests whose client went away before the answer ended. */
   aborted: number;
-  lastEventIds: (string | null)[];
   /** The cache-control header of each items read. */
   itemsCacheControl: (string | null)[];
 }
@@ -132,10 +161,6 @@ const hex = (bytes: number): string =>
 const event = (name: string, data: string, id?: string): string =>
   `event: ${name}\n${id === undefined ? "" : `id: ${id}\n`}data: ${data}\n\n`;
 
-function frame(event: string, rev: number): string {
-  return `event: ${event}\nid: ${String(rev)}\ndata: {"rev":${String(rev)}}\n\n`;
-}
-
 const cookie = (req: IncomingMessage, name: string): string | undefined =>
   new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(req.headers.cookie ?? "")?.[1];
 
@@ -147,8 +172,6 @@ export function fl6Server(): Plugin {
     return {
       rev: 1,
       items: new Map(SEED),
-      streams: new Set(),
-      lastEventIds: [],
       itemsCacheControl: [],
       hub: hex(8),
       epoch: hex(16),
@@ -159,21 +182,18 @@ export function fl6Server(): Plugin {
       aborted: 0,
     };
   }
-  const changed = (): void => {
-    store.rev++;
-    for (const stream of store.streams) {
-      stream.write(frame("changed", store.rev));
-    }
+  const changed = (own: Store): void => {
+    own.rev++;
     const data = JSON.stringify({
       source: "items",
-      epoch: store.epoch,
-      rev: store.rev,
+      epoch: own.epoch,
+      rev: own.rev,
       kinds: ["items"],
     });
-    store.log.push({ event: "changed", data });
-    const id = `${store.hub}:${String(store.log.length)}`;
-    for (const wired of store.wired) {
-      if (store.held) {
+    own.log.push({ event: "changed", data });
+    const id = `${own.hub}:${String(own.log.length)}`;
+    for (const wired of own.wired) {
+      if (own.held) {
         wired.withheld++;
       } else {
         wired.res.write(event("changed", data, id));
@@ -248,15 +268,6 @@ export function fl6Server(): Plugin {
       "GET /api/slow": (_req, res) => {
         setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end("{}"), 500);
       },
-      "GET /stream": (req, res) => {
-        const last = req.headers["last-event-id"];
-        store.lastEventIds.push(typeof last === "string" ? last : null);
-        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
-        res.write(frame("listening", store.rev));
-        const own = store;
-        own.streams.add(res);
-        req.on("close", () => own.streams.delete(res));
-      },
       "GET /events": (req, res) => {
         const own = store;
         const last = req.headers["last-event-id"];
@@ -329,25 +340,38 @@ export function fl6Server(): Plugin {
           JSON.stringify({
             rev: store.rev,
             aborted: store.aborted,
-            lastEventIds: store.lastEventIds,
             itemsCacheControl: store.itemsCacheControl,
           }),
         );
       },
       "POST /control/commit": (_req, res, q) => {
         store.items.set(q.get("key") ?? "", q.get("value") ?? "");
-        changed();
+        changed(store);
         res.writeHead(204).end();
       },
       "POST /control/delete": (_req, res, q) => {
         store.items.delete(q.get("key") ?? "");
-        changed();
+        changed(store);
+        res.writeHead(204).end();
+      },
+      "POST /control/tick": (_req, res, q) => {
+        // Commits on the server, since a background test page's timers run
+        // late (Firefox holds them to one a second).
+        const own = store;
+        let left = Number(q.get("count"));
+        const tick = setInterval(
+          () => {
+            own.items.set("tick", String(left));
+            changed(own);
+            if (--left <= 0) {
+              clearInterval(tick);
+            }
+          },
+          Number(q.get("every")),
+        );
         res.writeHead(204).end();
       },
       "POST /control/reset": (req, res) => {
-        for (const stream of store.streams) {
-          stream.end();
-        }
         for (const wired of store.wired) {
           wired.res.end();
         }
