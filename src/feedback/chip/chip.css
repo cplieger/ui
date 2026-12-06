@@ -25,6 +25,16 @@
   color: var(--cp-shell-ink);
 }
 
+/* A chip that toggles its tip, as a share legend's, is a button drawn as
+ * any chip. As specific as .cp-chip, so the forced-colours border wins. */
+:where(button).cp-chip {
+  border: 0;
+  padding-block: 0;
+  line-height: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+}
+
 .cp-chip .cp-icon {
   --cp-icon-size: 0.875rem;
 }

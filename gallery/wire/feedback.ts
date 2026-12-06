@@ -81,6 +81,7 @@ function readers(title: string, names: readonly string[]): HTMLElement {
     return section;
   }
   const list = document.createElement("ul");
+  list.setAttribute("role", "list");
   for (const name of names) {
     const link = document.createElement("a");
     link.href = `#agent-${name === "You" ? "user" : name.slice(1)}`;

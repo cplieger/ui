@@ -18,13 +18,18 @@ const ROWS = "div.cp-list-row, .cp-table tbody tr, .cp-feed-entry";
 const ACTIONS =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="slider"], [role="combobox"], [role="menuitem"], [role="option"]';
 const ROW = "data-cp-row-action";
+const TIP_TOGGLE = "[data-cp-tip-toggle]";
 const STRETCH = "data-cp-stretch";
 
 /** The one link or button `row` holds, or null when it holds none, more
  *  than one action, or one that is neither. A popover in the row, such as
- *  a ⋯ menu's, belongs to its opener, so its items are not counted. */
+ *  a ⋯ menu's, belongs to its opener, so its items are not counted, and a
+ *  tip toggle only shows words, keeping its own target over the row's. */
 function oneAction(row: Element): Element | null {
   const actions = [...row.querySelectorAll(ACTIONS)].filter((el) => {
+    if (el.matches(TIP_TOGGLE)) {
+      return false;
+    }
     const popover = el.parentElement?.closest("[popover]");
     return popover == null || popover.contains(row);
   });
@@ -70,7 +75,7 @@ const page = shared((signal) => {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ["href", "role", "type", "contenteditable"],
+    attributeFilter: ["href", "role", "type", "contenteditable", "data-cp-tip-toggle"],
   });
   signal.addEventListener("abort", () => {
     watch.disconnect();
