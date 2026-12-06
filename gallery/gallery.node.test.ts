@@ -3684,7 +3684,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
   }, 60_000);
 
   it.each([...pageNames, ...frameNames, ...templateNames])(
-    "glides each shown section on %s open, then shut, on one press of its summary each",
+    "flips each shown section on %s on each of two presses of its summary, gliding it shut",
     async (page) => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/${page}.html`);
