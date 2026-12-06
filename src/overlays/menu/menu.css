@@ -16,6 +16,12 @@
   --cp-option-h: var(--cp-control-h);
 }
 
+@media (pointer: coarse) {
+  :root:not([data-pointer]) :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
+    --cp-option-h: var(--cp-control-h);
+  }
+}
+
 /* What holds the rows lays them out with a gap, not margins, so two lit
  * rows never touch and each row's hit area stays its own height. */
 .cp-menu,
@@ -129,6 +135,14 @@
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) [data-cp-context] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 /* The gap on each side plus this margin keep the line --cp-space-1 clear. */

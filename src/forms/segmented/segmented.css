@@ -8,6 +8,9 @@
   /* One control height overall, so a segmented sits level with inputs and
    * buttons in a row; the pill track is this height less its padding. */
   min-block-size: var(--cp-control-h);
+  /* A wrapped line's radios reach the track's padding above and below their
+   * labels, so two lines sit twice that apart and their targets meet. */
+  row-gap: calc(2 * var(--cp-space-1));
 }
 
 .cp-segmented > label {
@@ -18,8 +21,7 @@
 
 /* The radio reaches over the track's padding above and below its label, so
  * a segment's target is the control's whole height, a finger's under a
- * coarse pointer. A wrapped line's gap is that padding, so a target reaches
- * the next line's label and never covers it. */
+ * coarse pointer. */
 .cp-segmented > label > input {
   position: absolute;
   inset: calc(-1 * var(--cp-space-1)) 0;
@@ -32,12 +34,20 @@
 }
 
 /* An icon-only choice, such as a List, Grid or Table view: square
- * segments, each named by its radio's aria-label or by visually hidden
- * words in its label. */
+ * segments, never narrower than the tier's hit size, each named by its
+ * radio's aria-label or by visually hidden words in its label. */
 .cp-segmented[data-variant="icons"] > label {
-  inline-size: calc(var(--cp-control-h) - 2 * var(--cp-space-1));
+  inline-size: max(calc(var(--cp-control-h) - 2 * var(--cp-space-1)), var(--cp-hit-min));
   min-inline-size: 0;
   padding-inline: 0;
+}
+
+/* A colour choice, such as an accent: each segment's swatch at an icon's
+ * size, keeping its colour in forced colours, where it is the choice. */
+.cp-segmented[data-variant="icons"] > label > .cp-swatch {
+  inline-size: var(--cp-icon-ui);
+  block-size: var(--cp-icon-ui);
+  forced-color-adjust: none;
 }
 
 /* [data-cp-focus-ring] is @cplieger/ui/radio-focus's mark for a radio the

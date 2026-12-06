@@ -191,7 +191,7 @@ export function enhanceReorder(
       return;
     }
     sync();
-    announce(words(nameOf(item), at + 1, all.length));
+    announce(words(nameOf(item), at + 1, all.length), "polite", { from: list });
     onChange?.(items(), item);
   };
 

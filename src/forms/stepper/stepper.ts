@@ -155,7 +155,7 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
     rollFrom(before, input.value, read() < from);
-    announce(input.value);
+    announce(input.value, "polite", { from: stepper });
   };
 
   stepper.addEventListener(

@@ -16,12 +16,12 @@ const ROOT_SKIP = new Set(["gallery", "css", "icons", "coverage", "dist"]);
 /** Skipped at any depth. */
 const NAME_SKIP = new Set(["node_modules", ".git"]);
 const USE =
-  /data-cp-icon(?:="|", ")([a-z0-9-]+)"|cpIcon"?\]? = "([a-z0-9-]+)"|icons\/svg\/([a-z0-9-]+)\.svg/g;
+  /data-cp-icon(?:="|", ")([a-z0-9-]+)"|cpIcon"?\]? = "([a-z0-9-]+)"|icons\/svg\/([a-z0-9-]+)\.svg|\b(?:glyph|dressGlyph)\((?:[a-z]+, )?"([a-z0-9-]+)"/g;
 
 /** Each glyph the files under `root` name, with the files naming it: an icon
- *  span's `data-cp-icon` in markup, docs or a module, or a drawing a
- *  stylesheet masks by its file. Tests, the changelog and the list itself
- *  are not uses. */
+ *  span's `data-cp-icon` in markup, docs or a module, a module's `glyph()` or
+ *  `dressGlyph()`, or a drawing a stylesheet masks by its file. Tests, the
+ *  changelog and the list itself are not uses. */
 async function uses(root: string): Promise<Map<string, string[]>> {
   const found = new Map<string, string[]>();
   async function walk(dir: string): Promise<void> {
@@ -42,7 +42,7 @@ async function uses(root: string): Promise<Map<string, string[]>> {
         continue;
       }
       for (const m of (await readFile(path, "utf8")).matchAll(USE)) {
-        const name = m[1] ?? m[2] ?? m[3] ?? "";
+        const name = m[1] ?? m[2] ?? m[3] ?? m[4] ?? "";
         found.set(name, [...(found.get(name) ?? []), relative(root, path)]);
       }
     }
@@ -105,6 +105,10 @@ describe("the use scan", () => {
       await put("docs/b.html", '<span class="cp-icon" data-cp-icon="pin-filled"></span>');
       await put("src/a/a.ts", 'span.setAttribute("data-cp-icon", "copy");');
       await put("src/a/b.ts", 'span.dataset["cpIcon"] = "check";');
+      await put(
+        "src/a/c.ts",
+        'b.append(glyph("x"), glyph(toneGlyph("danger"))); dressGlyph(clear, "plus");',
+      );
       await put("src/a/a.css", '.x::before { mask: url("../icons/svg/clock.svg"); }');
       await put("src/foundations/icons/a.css", '.x { mask: url("../icons/svg/timer.svg"); }');
       await put("src/a/a.test.ts", '<span data-cp-icon="star"></span>');
@@ -119,7 +123,9 @@ describe("the use scan", () => {
         "copy",
         "pin",
         "pin-filled",
+        "plus",
         "timer",
+        "x",
       ]);
       expect(found.get("clock")).toEqual([join("src", "a", "a.css")]);
     } finally {

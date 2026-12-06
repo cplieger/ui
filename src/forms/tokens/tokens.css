@@ -56,8 +56,35 @@
   font-size: var(--cp-text-ui);
 }
 
+/* Under a finger each remove button's target (below) is the tier's hit
+ * size square around a 1.5rem button. The rows, the neighbours past a
+ * chip's 2px end and the field's edge sit that far apart, so no target
+ * covers another or leaves the field, and one line stays one control tall. */
+:root[data-pointer="coarse"] .cp-tokens {
+  gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
+  padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-tokens {
+    gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
+    padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
+  }
+}
+
+:root[data-pointer="coarse"] .cp-tokens > input {
+  min-block-size: 1.5rem;
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-tokens > input {
+    min-block-size: 1.5rem;
+  }
+}
+
 /* A chip: its words and a remove button inside its end, popping in as it
- * arrives, shrinking away as it leaves, and shaking when added again. */
+ * arrives, shrinking away as it leaves, and shaking when added again (a
+ * still ring under reduced motion). */
 .cp-token {
   display: inline-flex;
   align-items: center;
@@ -86,19 +113,23 @@
   cursor: pointer;
 }
 
-.cp-token > button::before {
-  content: "";
-  inline-size: 0.75rem;
-  block-size: 0.75rem;
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
+.cp-token > button > .cp-icon {
+  --cp-icon-size: 0.75rem;
 }
 
-/* A finger's target reaches past the round button. */
+/* Under a finger, the remove button's target reaches the tier's minimum. */
 :root[data-pointer="coarse"] .cp-token > button::after {
   content: "";
   position: absolute;
-  inset: -0.5rem;
+  inset: calc((100% - var(--cp-hit-min)) / 2);
+}
+
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-token > button::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
 }
 
 @media (any-hover: hover) {
@@ -150,21 +181,34 @@
   }
 }
 
+/* An outline, since forced colours keep its width and drop a shadow:
+ * https://www.w3.org/TR/css-color-adjust-1/#forced-colors-properties */
+@keyframes cp-token-ring {
+  0%,
+  100% {
+    outline: 0 solid var(--cp-focus-ring);
+  }
+
+  50% {
+    outline: var(--cp-focus-w) solid var(--cp-focus-ring);
+  }
+}
+
 /* With no animation running, a leaving chip goes at once. */
 @media (prefers-reduced-motion: reduce) {
   .cp-token,
-  .cp-token[data-cp-again],
   .cp-token[data-cp-leaving] {
     animation: none;
+  }
+
+  .cp-token[data-cp-again] {
+    outline-offset: 1px;
+    animation: cp-token-ring 380ms var(--cp-ease-out);
   }
 }
 
 @media (forced-colors: active) {
   .cp-token {
     border: var(--cp-line-w) solid CanvasText;
-  }
-
-  .cp-token > button::before {
-    background: CanvasText;
   }
 }

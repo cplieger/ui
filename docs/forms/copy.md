@@ -24,6 +24,8 @@ enhanceCopy(button, { source: keyElement, signal: page.signal });
 enhanceCopy(feedButton, { text: () => feed.url, copied: "Feed address copied", signal: page.signal });
 ```
 
+- The `<code>` scrolls a value longer than its box. When it is the `.cp-code`'s own `source`, `enhanceCopy` makes it a stop for the arrow keys only while it overflows, with `tabindex="0"` and `role="region"`. It is named by its own `aria-labelledby` or `aria-label`, else by the box's, so name the box. It follows a change to the box's name. A value that fits is no stop, and a `tabindex`, `role` or name the page gave the `<code>` comes back, as it does when the `signal` aborts.
+- Under a finger, Copy's target reaches 44px past the box's border.
 - Give `source`, the element whose text is copied and selected when the write is refused, `text`, or both. With neither, `enhanceCopy` throws a `TypeError`. With `text` alone, a refused write puts the text in the hint and selects it there.
 - `onCopy` runs after a written copy, so a page can tell whether a secret was copied.
 - A written copy sets `data-cp-state="done"` for 1.6 seconds. The button turns green, the check draws in place of the copy drawing, and its word stays Copy. `copied`, by default "Copied", is said through [announce](../feedback/announce.md).

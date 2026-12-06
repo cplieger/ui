@@ -17,8 +17,8 @@ The filters in force over a table or a list, as a row of chips that each end the
 <p><strong id="results-count">140 of 412</strong></p>
 ```
 
-- `.cp-active-filters` is a wrapping row with the space of `--cp-space-2` between its parts.
-- Each filter is a `.cp-token`, the chip [tokens](../forms/tokens.md) draws, with the filter's key in `data-value`, its words in a `<span>` and an empty Remove `<button>` whose cross the stylesheet draws. A chip here does not pop in, since it arrives with the page's results, and it shrinks away when removed.
+- `.cp-active-filters` is a wrapping row with the space of `--cp-space-2` between its parts. Under a finger its wrapped rows sit far enough apart that the chips' 44px remove targets never overlap.
+- Each filter is a `.cp-token`, the chip [tokens](../forms/tokens.md) draws, with the filter's key in `data-value`, its words in a `<span>` and an empty Remove `<button>`, which the row gives its `x` icon span. A chip here does not pop in, since it arrives with the page's results, and it shrinks away when removed.
 - The `data-filters-clear` button ends every filter.
 - The count reads "140 of 412" while a filter is on and "412 titles" with none, in the words of the app.
 

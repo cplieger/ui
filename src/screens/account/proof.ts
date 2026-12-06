@@ -193,7 +193,7 @@ export async function withProof<C, T>(
       )
       .then((got) => {
         if (got?.answer === true) {
-          d.close();
+          void d.close();
         }
       });
   });
@@ -220,7 +220,7 @@ export async function withProof<C, T>(
       )
       .then((got) => {
         if (got?.answer === true) {
-          d.close();
+          void d.close();
         }
       });
   });

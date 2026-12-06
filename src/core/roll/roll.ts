@@ -7,17 +7,13 @@
  * @module
  */
 
+import { EASE_OUT, SPRING } from "../../foundations/motion/easing.js";
 import { reducedMotion } from "../lifetime/lifetime.js";
 
 export interface RollOptions {
   /** Roll down instead of up, as a number that shrinks does. Default false. */
   readonly down?: boolean;
 }
-
-/** The spring every word roll rides, as css/system's --cp-ease-spring. */
-const SPRING =
-  "linear(0, 0.052, 0.18, 0.347, 0.526, 0.694, 0.839, 0.954, 1.038, 1.091, 1.119, 1.126, 1.119, 1.103, 1.081, 1.059, 1.038, 1.019, 1.005, 0.995, 0.988, 0.985, 0.984, 0.985, 0.987, 0.99, 0.993, 0.995, 0.998, 0.999, 1.001, 1.002, 1)";
-const EASE_OUT = "cubic-bezier(0.2, 0, 0, 1)";
 
 /** The line on show: the window's last child, made from its text if bare. */
 function current(host: HTMLElement): HTMLElement {
@@ -91,23 +87,30 @@ export function roll(host: HTMLElement, text: string, options: RollOptions = {})
   host.getBoundingClientRect();
   host.style.inlineSize = `${String(end)}px`;
 
-  const number = host.dataset["kind"] === "number";
-  const timing = { duration: number ? 260 : 360, easing: number ? EASE_OUT : SPRING };
   const sign = options.down === true ? -1 : 1;
-  from.animate(
-    [
-      { translate: "0 0", opacity: 1 },
-      { translate: `0 ${String(-110 * sign)}%`, opacity: 0 },
-    ],
-    { ...timing, fill: "forwards" },
-  );
-  to.animate(
-    [
-      { translate: `0 ${String(110 * sign)}%`, opacity: 0 },
-      { translate: "0 0", opacity: 1 },
-    ],
-    timing,
-  ).finished.then(
+  let enter: Animation;
+  if (host.dataset["kind"] === "number") {
+    // The travel is the window's height rounded to whole pixels, so the
+    // digits come to rest on a pixel row; the window's clip hides the line out.
+    const d = host.offsetHeight * sign;
+    const timing = { duration: 260, easing: EASE_OUT };
+    from.animate([{ translate: "0 0" }, { translate: `0 ${String(-d)}px` }], {
+      ...timing,
+      fill: "forwards",
+    });
+    enter = to.animate([{ translate: `0 ${String(d)}px` }, { translate: "0 0" }], timing);
+  } else {
+    const slide = { duration: 360, easing: SPRING };
+    const fade = { duration: 200, easing: EASE_OUT };
+    from.animate([{ translate: "0 0" }, { translate: `0 ${String(-110 * sign)}%` }], {
+      ...slide,
+      fill: "forwards",
+    });
+    from.animate([{ opacity: 1 }, { opacity: 0 }], { ...fade, fill: "forwards" });
+    enter = to.animate([{ translate: `0 ${String(110 * sign)}%` }, { translate: "0 0" }], slide);
+    to.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+  }
+  enter.finished.then(
     () => {
       if (host.lastElementChild === to) {
         from.remove();

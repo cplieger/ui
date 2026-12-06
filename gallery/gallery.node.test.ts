@@ -928,6 +928,119 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.close();
   }, 120_000);
 
+  // WCAG 2.4.6: a value that resets on a press says so in its description.
+  it("describes the buttons page's zoom value as resetting to 100%, by keyboard and by pointer", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/buttons.html`);
+    const value = tab.getByRole("group", { name: "Zoom" }).locator(".cp-stepper-value");
+    // The description accname computes from aria-describedby's targets.
+    const described = () =>
+      value.evaluate((b) =>
+        (b.getAttribute("aria-describedby") ?? "")
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? "")
+          .join(" ")
+          .trim(),
+      );
+    await value.focus();
+    await tab.keyboard.press("Shift+Tab");
+    await tab.keyboard.press("Tab");
+    const byKey = {
+      focused: await value.evaluate((b) => b === document.activeElement),
+      description: await described(),
+    };
+    await tab.keyboard.press("Escape");
+    await tab.mouse.move(0, 0);
+    await value.hover();
+    await expect.poll(described, { timeout: 3_000 }).not.toBe("");
+    const byPointer = await described();
+    await tab.close();
+    expect({ ...byKey, byPointer }).toEqual({
+      focused: true,
+      description: "Reset to 100%",
+      byPointer: "Reset to 100%",
+    });
+  }, 60_000);
+
+  // A demo starts on a press, never on view: the Jobs card's endings are
+  // polite messages said over whatever the reader does on another card.
+  it("keeps the data page's jobs still and silent until Run the jobs is pressed", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    // Every nonempty write to an announcer region from the page's start.
+    await tab.addInitScript(() => {
+      const heard: string[] = [];
+      Object.assign(globalThis, { cpHeard: heard });
+      new MutationObserver((records) => {
+        for (const record of records) {
+          const node = record.target;
+          const region = (node instanceof Element ? node : node.parentElement)?.closest(
+            "[data-cp-live-regions] > [aria-live]",
+          );
+          const words = region?.textContent.trim() ?? "";
+          if (words !== "") {
+            heard.push(words);
+          }
+        }
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await tab.clock.install();
+    await tab.goto(`${origin}/data.html`);
+    const jobs = tab.locator("[data-jobs]");
+    const bars = () =>
+      jobs.evaluate((list) => [...list.querySelectorAll("progress")].map((bar) => bar.value));
+    await expect.poll(() => jobs.locator("progress").count(), { timeout: 10_000 }).toBe(2);
+    const before = await bars();
+    // Running, the demo steps every 700ms and its first job ends at 4.2s;
+    // controlled time goes past both seeded endings.
+    await tab.clock.runFor(30_000);
+    expect(await bars()).toEqual(before);
+    expect(await tab.evaluate(() => (globalThis as { cpHeard?: string[] }).cpHeard)).toEqual([]);
+    await tab.getByRole("button", { name: "Run the jobs" }).click();
+    await tab.clock.runFor(1_400);
+    expect((await bars())[0] ?? 0).toBeGreaterThan(before[0] ?? 0);
+    await tab.close();
+  }, 60_000);
+
+  // A danger toast stays until dismissed, past a passing toast's 7 seconds.
+  it("raises a danger toast that stays from the feedback page's Danger, stays", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/feedback.html`);
+    await tab.getByRole("button", { name: "Danger, stays" }).click();
+    const raised = tab.locator('.cp-toast[data-kind="danger"]');
+    await expect.poll(() => raised.count(), { timeout: 5_000 }).toBe(1);
+    await tab.waitForTimeout(8_000);
+    const left = await raised.count();
+    await tab.close();
+    expect(left).toBe(1);
+  }, 60_000);
+
+  // A final failure leaves its sentence in the cell with no Retry and no link.
+  it("fails the data page's third Download for good, its sentence alone in the cell", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/data.html`);
+    const download = tab.getByRole("button", { name: "Download [Kaizoku] Frieren S01E04" });
+    // Found by its row: the button turns inert once the failure is final.
+    const cell = tab
+      .locator("tr", { hasText: "[Kaizoku] Frieren S01E04" })
+      .locator('td[data-col="actions"] .cp-outcome');
+    await download.click();
+    const failed = cell.locator('.cp-state[data-cp-state="failed"]');
+    await expect.poll(() => failed.count(), { timeout: 10_000 }).toBe(1);
+    const seen = await cell.evaluate((outcome) => ({
+      sentence: outcome.querySelector(".cp-state")?.textContent,
+      focused: document.activeElement === outcome.querySelector(".cp-state"),
+      links: outcome.querySelectorAll("a").length,
+      live: [...outcome.querySelectorAll("button")].filter((b) => !b.inert).length,
+    }));
+    await tab.close();
+    expect(seen).toEqual({
+      sentence: "The provider removed this release.",
+      focused: true,
+      links: 0,
+      live: 0,
+    });
+  }, 60_000);
+
   // WCAG 2.4.6 Headings and Labels: each card mounts its own copy of a
   // screen, so a 320px window gives many cards an "API keys, table" region.
   it("gives every region on the account page its own name in a 320px window", async () => {
