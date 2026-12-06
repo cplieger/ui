@@ -2405,7 +2405,7 @@ describe("css/system.css", () => {
   it("fills a selected tab itself until the pill is there, then paints the pill only", () => {
     theme("light");
     const strip = (pill: boolean) =>
-      `<div class="cp-tabs" role="tablist" aria-label="Item">${pill ? '<span class="cp-pill" aria-hidden="true"></span>' : ""}` +
+      `<div class="cp-tabs" role="tablist" aria-label="Item"${pill ? ' data-cp-pill><span class="cp-pill" aria-hidden="true"></span>' : ">"}` +
       '<button class="cp-tab" role="tab" type="button" aria-selected="true">Episodes</button>' +
       '<button class="cp-tab" role="tab" type="button" aria-selected="false">History</button></div>';
     const el = build(strip(false) + strip(true));

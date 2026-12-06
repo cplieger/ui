@@ -15,6 +15,9 @@ export interface PillOptions {
 }
 
 const STILL = "data-cp-still";
+// The stylesheet keys the choices' rules on it: a :has(> .cp-pill) there
+// would restyle them on every mutation in the page.
+const MARK = "data-cp-pill";
 const TAB = ':scope > [role="tab"]';
 const LINK = ":scope > a";
 
@@ -55,6 +58,7 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   pill.className = "cp-pill";
   pill.setAttribute("aria-hidden", "true");
   group.prepend(pill);
+  group.setAttribute(MARK, "");
 
   const kind = kindOf(group);
   let frame = 0;
@@ -131,6 +135,7 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
       selection.disconnect();
       cancelAnimationFrame(frame);
       pill.remove();
+      group.removeAttribute(MARK);
     },
     { once: true },
   );

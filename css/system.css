@@ -3742,7 +3742,7 @@ a.cp-wordmark {
     clip-path: inset(0.25rem 0.375rem round var(--cp-radius-surface));
   }
 
-  .cp-nav:has(> .cp-pill) > .cp-nav-item[aria-current]::before {
+  .cp-nav[data-cp-pill] > .cp-nav-item[aria-current]::before {
     content: none;
   }
 
@@ -15060,7 +15060,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
  * segment, a tab strip's selected tab or a nav's current link. Placed by
  * row and column, so a wrapped choice slides to its line. Once it is
  * there, the choices paint no fill of their own. */
-:is(.cp-segmented, .cp-tabs):has(> .cp-pill) {
+:is(.cp-segmented, .cp-tabs)[data-cp-pill] {
   position: relative;
 }
 
@@ -15105,15 +15105,15 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   left: 0;
 }
 
-.cp-segmented:has(> .cp-pill) > label,
-.cp-tabs:has(> .cp-pill) > .cp-tab,
-.cp-tabs:has(> .cp-pill) > a {
+.cp-segmented[data-cp-pill] > label,
+.cp-tabs[data-cp-pill] > .cp-tab,
+.cp-tabs[data-cp-pill] > a {
   z-index: 1;
 }
 
-.cp-segmented:has(> .cp-pill) > label:has(:checked),
-.cp-tabs:has(> .cp-pill) > .cp-tab[aria-selected="true"],
-.cp-tabs:has(> .cp-pill) > a[aria-current="page"] {
+.cp-segmented[data-cp-pill] > label:has(:checked),
+.cp-tabs[data-cp-pill] > .cp-tab[aria-selected="true"],
+.cp-tabs[data-cp-pill] > a[aria-current="page"] {
   background: transparent;
   box-shadow: none;
 }

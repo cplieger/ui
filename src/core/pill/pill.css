@@ -2,7 +2,7 @@
  * segment, a tab strip's selected tab or a nav's current link. Placed by
  * row and column, so a wrapped choice slides to its line. Once it is
  * there, the choices paint no fill of their own. */
-:is(.cp-segmented, .cp-tabs):has(> .cp-pill) {
+:is(.cp-segmented, .cp-tabs)[data-cp-pill] {
   position: relative;
 }
 
@@ -47,15 +47,15 @@
   left: 0;
 }
 
-.cp-segmented:has(> .cp-pill) > label,
-.cp-tabs:has(> .cp-pill) > .cp-tab,
-.cp-tabs:has(> .cp-pill) > a {
+.cp-segmented[data-cp-pill] > label,
+.cp-tabs[data-cp-pill] > .cp-tab,
+.cp-tabs[data-cp-pill] > a {
   z-index: 1;
 }
 
-.cp-segmented:has(> .cp-pill) > label:has(:checked),
-.cp-tabs:has(> .cp-pill) > .cp-tab[aria-selected="true"],
-.cp-tabs:has(> .cp-pill) > a[aria-current="page"] {
+.cp-segmented[data-cp-pill] > label:has(:checked),
+.cp-tabs[data-cp-pill] > .cp-tab[aria-selected="true"],
+.cp-tabs[data-cp-pill] > a[aria-current="page"] {
   background: transparent;
   box-shadow: none;
 }

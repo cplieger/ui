@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { enhancePill } from "./pill.js";
@@ -142,6 +142,7 @@ describe("enhancePill", () => {
     enhancePill(group, { signal: life.signal });
     life.abort();
     expect(pillOf(group)).toBeNull();
+    expect(group.hasAttribute("data-cp-pill")).toBe(false);
     enhancePill(group, { signal: AbortSignal.abort() });
     expect(pillOf(group)).toBeNull();
   });
@@ -176,4 +177,62 @@ describe("enhancePill", () => {
     form.reset();
     await expect.poll(() => at(pillOf(group))).toEqual(box(labels[0] as HTMLElement));
   });
+});
+
+describe("enhancePill with the stylesheet", () => {
+  let sheet: HTMLLinkElement;
+
+  beforeAll(async () => {
+    sheet = document.createElement("link");
+    sheet.rel = "stylesheet";
+    sheet.href = new URL("../../../css/system.css", import.meta.url).href;
+    const loaded = new Promise((resolve, reject) => {
+      sheet.addEventListener("load", resolve, { once: true });
+      sheet.addEventListener("error", reject, { once: true });
+    });
+    document.head.append(sheet);
+    await loaded;
+  });
+
+  afterAll(() => {
+    sheet.remove();
+  });
+
+  it.each([
+    [
+      "a segmented control",
+      '<div class="cp-segmented" role="radiogroup" aria-label="Theme"><label><input type="radio" name="t" checked>System</label><label><input type="radio" name="t">Light</label><label><input type="radio" name="t">Dark</label></div>',
+      "label:has(:checked)",
+    ],
+    [
+      "a tablist",
+      '<div class="cp-tabs" role="tablist" aria-label="Item"><button class="cp-tab" role="tab" type="button" aria-selected="true">Episodes</button><button class="cp-tab" role="tab" type="button" aria-selected="false">History</button></div>',
+      '[aria-selected="true"]',
+    ],
+    [
+      "a nav.cp-tabs of links",
+      '<nav class="cp-tabs" aria-label="Item"><a href="#a" aria-current="page">Episodes</a><a href="#b">Subtitles</a><a href="#c">History</a></nav>',
+      '[aria-current="page"]',
+    ],
+  ])(
+    "marks %s, stacks every choice above the pill and paints no fill on the chosen one",
+    async (_, markup, chosenSelector) => {
+      document.body.innerHTML = markup;
+      const group = document.body.firstElementChild as HTMLElement;
+      const chosen = group.querySelector(`:scope > ${chosenSelector}`) as HTMLElement;
+      expect(getComputedStyle(chosen).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+      enhancePill(group, { signal: life.signal });
+      expect(group.hasAttribute("data-cp-pill")).toBe(true);
+      expect(getComputedStyle(group).position).toBe("relative");
+      const choices = [...group.children].filter((c) => !c.classList.contains("cp-pill"));
+      expect(choices.length).toBeGreaterThan(1);
+      for (const c of choices) {
+        expect(getComputedStyle(c).zIndex).toBe("1");
+      }
+      // The chosen one's own fill fades out on its colour transition.
+      await Promise.all(chosen.getAnimations().map((a) => a.finished));
+      expect(getComputedStyle(chosen).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      expect(getComputedStyle(chosen).boxShadow).toBe("none");
+    },
+  );
 });
