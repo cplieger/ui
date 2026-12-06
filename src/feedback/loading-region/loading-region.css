@@ -30,8 +30,8 @@
       var(--cp-accent-9) 70%,
       transparent
     )
-    0 0 / 40% 100% no-repeat;
-  animation: cp-load-line 1.2s cubic-bezier(0.3, 0.25, 0.7, 0.75) infinite;
+    140% 0 / 40% 100% no-repeat;
+  animation: cp-load-line 1.2s cubic-bezier(0.3, 0.25, 0.7, 0.75) 4;
   pointer-events: none;
 }
 
@@ -49,6 +49,10 @@
   font-size: var(--cp-text-xs);
 }
 
+/* Four runs end in 4.8 s, on the last run's end, where the line rests:
+ * motion stops within 5 seconds (WCAG 2.2.2,
+ * https://www.w3.org/TR/WCAG22/#pause-stop-hide), while aria-busy and the
+ * pressed button say the refresh still runs. */
 @keyframes cp-load-line {
   from {
     background-position: -40% 0;
@@ -59,11 +63,12 @@
   }
 }
 
-/* Under reduced motion the line stays whole and pulses. */
+/* Under reduced motion the line stays whole and pulses twice, 4 s, resting
+ * at full opacity. */
 @media (prefers-reduced-motion: reduce) {
   [data-cp-load="refreshing"]::before {
     background: var(--cp-accent-9);
-    animation: cp-load-pulse 2s ease-in-out infinite;
+    animation: cp-load-pulse 2s ease-in-out 2;
   }
 }
 

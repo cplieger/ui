@@ -1,60 +1,86 @@
 /**
  * turn.ts — a button whose icon acts out its word, such as Refresh. `turn()`
  * plays one turn of the icon, speeding up and slowing down; `turnWhile()`
- * repeats it while work runs and lets the turn in progress finish, so the
- * icon always comes to rest upright. Under reduced motion the icon pulses
- * instead of turning.
+ * repeats it while work runs, for five turns at most, and lets the turn in
+ * progress finish, so the icon always comes to rest upright. Under reduced
+ * motion the icon pulses instead of turning, twice at most while work runs.
  * @module
  */
 
 import { reducedMotion } from "../../core/lifetime/lifetime.js";
+import { SPRING } from "../../foundations/motion/easing.js";
+
+export interface TurnOptions {
+  /** The share of a full turn, 1 by default. A part turn lands on a
+   *  spring: a settings cog with six teeth takes 1/6 and rests looking as
+   *  it started. */
+  readonly by?: number;
+}
 
 /** At most about 1.8 turns a second at its fastest. */
 const TURN: KeyframeAnimationOptions = { duration: 900, easing: "cubic-bezier(0.55, 0, 0.3, 1)" };
 const PULSE: KeyframeAnimationOptions = { duration: 2000 };
+const NOTCH: KeyframeAnimationOptions = { duration: 600, easing: SPRING };
+// Five turns end in 4.5 s and two pulses in 4 s: motion stops within 5
+// seconds (WCAG 2.2.2, https://www.w3.org/TR/WCAG22/#pause-stop-hide).
+const TURNS = 5;
+const PULSES = 2;
 
 function icon(button: Element): HTMLElement | null {
   return button.querySelector<HTMLElement>(":scope > .cp-icon");
 }
 
-function play(target: HTMLElement, iterations: number): Animation {
-  return reducedMotion()
-    ? target.animate([{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }], { ...PULSE, iterations })
-    : target.animate([{ rotate: "0turn" }, { rotate: "1turn" }], { ...TURN, iterations });
+function play(target: HTMLElement, iterations: number, by = 1): Animation {
+  if (reducedMotion()) {
+    return target.animate([{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }], {
+      ...PULSE,
+      iterations,
+    });
+  }
+  return target.animate([{ rotate: "0turn" }, { rotate: `${String(by)}turn` }], {
+    ...(by < 1 ? NOTCH : TURN),
+    iterations,
+  });
 }
 
-/** Plays one turn of `button`'s icon. A turn already playing keeps going. */
-export function turn(button: Element): void {
+/** Plays one turn, or `by` of one, of `button`'s icon. A turn already
+ *  playing keeps going. */
+export function turn(button: Element, options: TurnOptions = {}): void {
   const target = icon(button);
   if (target === null || target.getAnimations().length > 0) {
     return;
   }
-  play(target, 1);
+  play(target, 1, options.by);
 }
 
-/** The latest `turnWhile` call on each button. */
-const latest = new WeakMap<Element, object>();
+/** Each busy button's latest `turnWhile` call and the one animation its
+ *  busy stretch plays. */
+const busy = new WeakMap<Element, { readonly token: object; readonly anim: Animation | null }>();
 
 /**
- * Turns `button`'s icon while `work` runs and marks the button
- * `aria-busy="true"`, then finishes the turn in progress. A later call on
- * the same button takes over its busy mark and its turn, so only the
- * latest call's settling clears them. Resolves or rejects as `work` does.
+ * Turns `button`'s icon while `work` runs, five turns or two pulses at
+ * most, and marks the button `aria-busy="true"` until it settles, then
+ * finishes the turn in progress. A later call on a busy button keeps its
+ * turn or pulse playing and takes over its busy mark, so only the latest
+ * call's settling clears them. Resolves or rejects as `work` does.
  */
 export async function turnWhile<T>(button: Element, work: Promise<T>): Promise<T> {
   const token = {};
-  latest.set(button, token);
-  const target = icon(button);
-  for (const a of target?.getAnimations() ?? []) {
-    a.cancel();
+  let anim = busy.get(button)?.anim;
+  if (anim === undefined) {
+    const target = icon(button);
+    for (const a of target?.getAnimations() ?? []) {
+      a.cancel();
+    }
+    anim = target === null ? null : play(target, reducedMotion() ? PULSES : TURNS);
   }
-  const anim = target === null ? null : play(target, Infinity);
+  busy.set(button, { token, anim });
   button.setAttribute("aria-busy", "true");
   try {
     return await work;
   } finally {
-    if (latest.get(button) === token) {
-      latest.delete(button);
+    if (busy.get(button)?.token === token) {
+      busy.delete(button);
       button.removeAttribute("aria-busy");
       if (anim !== null) {
         const length = Number(anim.effect?.getTiming().duration ?? 1);
