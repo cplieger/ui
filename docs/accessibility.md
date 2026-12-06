@@ -1438,7 +1438,7 @@ Stricter than 2.4.2, which titles pages: each view of a single-page app has its 
 
 ### 2.7.2.3 All steps listed
 
-A core requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#all-steps-listed)
+A core requirement. Adopted, stricter than WCAG 2.2. Met by ui in a box 24rem wide or wider; under 24rem the step names are in the tree only, and the screen shows the count and the current step's heading. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#all-steps-listed)
 
 A multi-step process lists all its steps at each step in the step track (`.cp-steps`, an ordered list), unless the steps depend on the person's choices. In a box under 24rem the list leaves the page and the compact line (`.cp-steps-compact`) shows the count, "Step 2 of 3", with visually hidden words that name every step and its state, so a screen reader still reads every step and no done step's link stays a Tab stop that shows nothing.
 
