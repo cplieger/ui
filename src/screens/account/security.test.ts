@@ -1294,3 +1294,43 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(fake.named("oidcUnlink")).toHaveLength(1);
   });
 });
+
+describe("mountSecurity: a page that cannot run a passkey", () => {
+  const UNTRUSTED =
+    "Passkeys work only at the app's HTTPS address, so this page does not offer them.";
+
+  it.each([
+    ["a plain page", "isSecureContext", false],
+    ["a page with no PublicKeyCredential", "PublicKeyCredential", undefined],
+  ] as const)("offers no Add a passkey on %s", async (_, name, value) => {
+    vi.stubGlobal(name, value);
+    const { region } = mount();
+    await ready(region);
+    expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
+    expect(actions(rowOf(region, "Password"))).toContain("Change password…");
+  });
+
+  it("drops Add a passkey for the page's life once the browser refuses it for the page", async () => {
+    const fake = new Fake().answer("registerPasskey", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(UNTRUSTED);
+    });
+    expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
+    endScreen();
+    region.remove();
+    const again = mount();
+    await ready(again.region);
+    expect(actions(rowOf(again.region, "Passkeys"))).not.toContain("Add a passkey");
+    expect(noticeOf(again.region)).toBe("");
+  });
+
+  it("keeps Add a passkey on a page that can run one", async () => {
+    expect(globalThis.isSecureContext).toBe(true);
+    const { region } = mount();
+    await ready(region);
+    expect(actions(rowOf(region, "Passkeys"))).toContain("Add a passkey");
+  });
+});

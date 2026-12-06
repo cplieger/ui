@@ -25,6 +25,9 @@ import {
 
 useSignIn();
 
+const UNTRUSTED =
+  "Passkeys work only at the app's HTTPS address, so this page does not offer them.";
+
 describe("mountSignIn: the panel", () => {
   it("never submits a form natively once its signal aborts", async () => {
     const { panel } = mount();
@@ -627,11 +630,7 @@ describe("mountSignIn: passkey", () => {
       "danger",
       "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
     ],
-    [
-      { kind: "failed", error: "SecurityError" },
-      "danger",
-      "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
-    ],
+    [{ kind: "failed", error: "SecurityError" }, "danger", UNTRUSTED],
     [
       { kind: "failed", error: "UnknownError" },
       "danger",
@@ -833,11 +832,6 @@ describe("mountSignIn: passkey", () => {
       { ok: false, status: 503, error: "unavailable", code: "auth_unavailable" },
       "Sign-in is unavailable right now. Try again in a few seconds.",
     ],
-    [
-      "a relying party that does not fit the host",
-      "SecurityError",
-      "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
-    ],
   ] as const)(
     "asks the autofill once after %s, and once more per press",
     async (_, error, words) => {
@@ -857,6 +851,19 @@ describe("mountSignIn: passkey", () => {
       expect(noticeOf(panel)?.textContent).toBe(words);
     },
   );
+
+  it("stops the autofill and drops the passkey once the browser refuses it for the page", async () => {
+    const fake = new Fake()
+      .answer("passkeySupport", { webauthn: true, conditional: true })
+      .always("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await new Promise((done) => setTimeout(done, 1000));
+    expect(fake.named("signInWithPasskey")).toHaveLength(1);
+    expect(noticeOf(panel)?.textContent).toBe(UNTRUSTED);
+    expect(input(panel, "username").getAttribute("autocomplete")).toBe("username");
+    expect(button(panel, "passkey")).toBeUndefined();
+  });
 
   it("says the server failed when the autofill's write throws, and does not ask again", async () => {
     const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
@@ -1884,5 +1891,46 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     await later();
     expect(fake.named("state")).toHaveLength(2);
     expect(fake.named("signInWithPasskey")).toHaveLength(asked);
+  });
+});
+
+describe("mountSignIn: a page that cannot run a passkey", () => {
+  it.each([
+    ["a plain page", "isSecureContext", false],
+    ["a page with no PublicKeyCredential", "PublicKeyCredential", undefined],
+  ] as const)("offers no passkey on %s, nor in the username's autofill", async (_, name, value) => {
+    vi.stubGlobal(name, value);
+    const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(input(panel, "username").getAttribute("autocomplete")).toBe("username");
+    expect(input(panel, "password")).not.toBeNull();
+    expect(fake.named("signInWithPasskey")).toHaveLength(0);
+  });
+
+  it("drops the passkey for the page's life once the browser refuses it for the page, saying why once", async () => {
+    const fake = new Fake().answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(UNTRUSTED);
+    });
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(input(panel, "password")).not.toBeNull();
+    endScreen();
+    panel.remove();
+    const again = mount();
+    await drawn(again.panel);
+    expect(button(again.panel, "passkey")).toBeUndefined();
+    expect(noticeOf(again.panel)).toBeNull();
+  });
+
+  it("keeps the passkey on a page that can run one", async () => {
+    expect(globalThis.isSecureContext).toBe(true);
+    const { panel } = mount();
+    await drawn(panel);
+    expect(button(panel, "Sign in with a passkey")).toBeDefined();
   });
 });

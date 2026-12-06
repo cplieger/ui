@@ -1133,3 +1133,22 @@ describe("continueSignIn: the mounted parts", () => {
     expect(none.restarted).toBe(1);
   });
 });
+
+describe("continueSignIn: a page that cannot run a passkey", () => {
+  it.each([
+    ["a plain page", "isSecureContext", false],
+    ["a page with no PublicKeyCredential", "PublicKeyCredential", undefined],
+  ] as const)("offers no passkey step on %s", async (_, name, value) => {
+    vi.stubGlobal(name, value);
+    const { panel } = await stepped(new Fake());
+    expect(input(panel, "code")).not.toBeNull();
+    expect(button(panel, "Use a passkey")).toBeUndefined();
+    expect(button(panel, "Use your recovery code")).toBeDefined();
+  });
+
+  it("keeps the passkey step on a page that can run one", async () => {
+    expect(globalThis.isSecureContext).toBe(true);
+    const { panel } = await stepped(new Fake());
+    expect(button(panel, "Use a passkey")).toBeDefined();
+  });
+});

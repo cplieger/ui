@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { Refusal, Result, StateResponse, StepUpResult } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import {
@@ -35,6 +36,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  _resetForTest();
   life.abort();
   life = new AbortController();
   sheet.remove();
@@ -1337,5 +1339,45 @@ describe("stepUp: the client the access helper gets", () => {
     });
     expect(answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(read).toEqual(await fake.client.me());
+  });
+});
+
+describe("stepUp: a page that cannot run a passkey", () => {
+  const UNTRUSTED =
+    "Passkeys work only at the app's HTTPS address, so this page does not offer them.";
+
+  it.each([
+    ["a plain page", "isSecureContext", false],
+    ["a page with no PublicKeyCredential", "PublicKeyCredential", undefined],
+  ] as const)("offers no passkey on %s", async (_, name, value) => {
+    vi.stubGlobal(name, value);
+    start();
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+  });
+
+  it("drops the passkey for the page's life once the browser refuses it for the page", async () => {
+    const fake = new Fake().answer("passkeyAssertion", { kind: "failed", error: "SecurityError" });
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(UNTRUSTED);
+    });
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+    await userEvent.click(button(d, "Cancel"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await gone();
+    start();
+    const again = await dialogOf();
+    expect(buttons(again)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+    expect(noticeOf(again)).toBe("");
+  });
+
+  it("keeps the passkey on a page that can run one", async () => {
+    expect(globalThis.isSecureContext).toBe(true);
+    start();
+    const d = await dialogOf();
+    expect(buttons(d)).toContain("Use a passkey");
   });
 });
