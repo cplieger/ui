@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { Result } from "./client.js";
+import type { Refusal, Result, StateResponse, StepUpResult } from "./client.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import {
@@ -45,13 +45,13 @@ afterEach(() => {
 const REASON = "Revoking a key needs a recent sign-in.";
 const recent = refuse(403, "auth_recent_auth_required");
 
-type Options = Partial<Omit<StepUpOptions<FakeClient>, "client" | "access">>;
+type Options = Partial<Omit<StepUpOptions<FakeClient>, "client">>;
 
 /** Starts a step-up from a focused "Revoke…" button, for an action that
  *  answers `answers` in turn, then "revoked". */
 function start(
   fake = new Fake(),
-  answers: readonly Result<string>[] = [recent],
+  answers: readonly (Result<string> | Promise<Result<string>>)[] = [recent],
   options: Options = {},
 ): {
   fake: Fake;
@@ -266,6 +266,17 @@ describe("stepUp: the password", () => {
     expect(fake.named("stepUpPassword")).toHaveLength(1);
   });
 
+  it("sends the password it accepted when the host resets the form in the same task", async () => {
+    const { fake, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    const form = d.querySelector("form") as HTMLFormElement;
+    form.requestSubmit();
+    form.reset();
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpPassword")[0]?.args).toEqual([{ password: "lantern harbour" }]);
+  });
+
   it("runs the step-up write through the host's runner under its action name", async () => {
     const names: AccountAction[] = [];
     const { answer } = start(new Fake(), [recent], {
@@ -327,6 +338,21 @@ describe("stepUp: a code from an authenticator app", () => {
     expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(fake.named("stepUpCode")[0]?.args).toEqual(["123456"]);
     expect(names).toEqual(["auth.step_up_code"]);
+  });
+
+  it("sends the code it accepted when the host resets the form in the same task", async () => {
+    const fake = new Fake().answer(
+      "me",
+      ok({ ...withApp, methods: { ...withApp.methods, password_step_up: false } }),
+    );
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "code"), "123 456");
+    const form = d.querySelector("form") as HTMLFormElement;
+    form.requestSubmit();
+    form.reset();
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpCode")[0]?.args).toEqual(["123456"]);
   });
 
   it("refuses anything but six digits before sending", async () => {
@@ -585,11 +611,178 @@ describe("stepUp: cancelling", () => {
     expect(await answer).toEqual({ kind: "cancelled" });
   });
 
+  it("sends no step-up and runs the action no more when the host ends it before its runner starts the write", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const { fake, sent, answer } = start(new Fake(), [recent], {
+      run: async (_name, work) => {
+        await started;
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    life.abort();
+    release(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs the action no more when the host ends it while the step-up is in flight", async () => {
+    const fake = new Fake();
+    const release = fake.hold("stepUpPassword");
+    const { sent, answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("stepUpPassword")).toHaveLength(1);
+    });
+    life.abort();
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(1);
+  });
+
+  it("does not leave for the provider when the host ends it while single sign-on starts", async () => {
+    const fake = new Fake();
+    const release = fake.hold("oidcStartStepUp");
+    const { went, sent, answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(fake.named("oidcStartStepUp")).toHaveLength(1);
+    });
+    life.abort();
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(went).toEqual([]);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs nothing and answers cancelled when the host ended it before it started", async () => {
+    life.abort();
+    const { fake, sent, answer } = start();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(0);
+    expect(fake.named("me")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("sends no step-up and runs the action no more when the host closes the dialog before its runner starts the write", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const { fake, sent, answer } = start(new Fake(), [recent], {
+      run: async (_name, work) => {
+        await started;
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    d.close();
+    await new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    release(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs the action no more when the host closes the dialog while the step-up is in flight", async () => {
+    const fake = new Fake();
+    const release = fake.hold("stepUpPassword");
+    const { sent, answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("stepUpPassword")).toHaveLength(1);
+    });
+    d.close();
+    await new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(1);
+  });
+
+  it("keeps the action's second answer when the host closes the dialog while it is in flight", async () => {
+    const second = Promise.withResolvers<Result<string>>();
+    const { fake, sent, answer } = start(new Fake(), [recent, second.promise]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    d.close();
+    second.resolve(ok("revoked"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpPassword")).toHaveLength(1);
+    expect(sent()).toBe(2);
+  });
+
+  it("answers cancelled when the host closes the dialog and the action's second answer is a refusal", async () => {
+    const second = Promise.withResolvers<Result<string>>();
+    const { sent, answer } = start(new Fake(), [recent, second.promise]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    d.close();
+    await new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    second.resolve(refuse(409, "auth_key_label_taken"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(2);
+  });
+
+  it("takes no press once Cancel closed the dialog, before its close event", async () => {
+    const { fake, sent, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    button(d, "Cancel").click();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("takes no press while Cancel's exit plays", async () => {
+    vi.unstubAllGlobals();
+    const { fake, sent, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    button(d, "Cancel").click();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("takes no press once the host's native close() closed the dialog, before its close event", async () => {
+    const { fake, sent, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    d.close();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
   it("opens nothing and answers cancelled when the host ended it while the action ran", async () => {
     const { fake, answer } = start();
     life.abort();
     expect(await answer).toEqual({ kind: "cancelled" });
-    expect(fake.named("me")).toHaveLength(1);
+    expect(fake.named("me")).toHaveLength(0);
     expect(document.querySelector("dialog")).toBeNull();
   });
 });
@@ -645,6 +838,262 @@ describe("stepUp: a plain session signs in again", () => {
     });
   });
 
+  const flagged = {
+    ...everyMethod,
+    secure: false,
+    https_required: ["passkeys", "oidc"],
+    https_origin: "https://tracker.example",
+    temporary_password_https_only: true,
+  } as const;
+
+  it("refuses to send what reads as a temporary password, sending nothing", async () => {
+    const { fake, answer } = start(new Fake(), [again], { state: flagged });
+    const d = await dialogOf();
+    const password = field(d, "password");
+    await userEvent.fill(password, "abcd 2345 efgh 6789");
+    await userEvent.click(button(d, "Sign in"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "This looks like a temporary password, which works only on https://tracker.example. If this is your password, sign in there.",
+      );
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.activeElement).toBe(password);
+    await userEvent.fill(password, "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("loginPassword")).toHaveLength(1);
+  });
+
+  it("sends the password it checked, whatever the field holds once the host's runner starts the work", async () => {
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { answer } = start(fake, [again], {
+      state: flagged,
+      run: async (_name, work) => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        field(await dialogOf(), "password").value = "abcd 2345 efgh 6789";
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("loginPassword")[0]?.args).toEqual([
+      { username: "mika", password: "lantern harbour" },
+    ]);
+  });
+
+  it("says to use HTTPS, naming no address, when the HTTPS origin it is given is plain HTTP", async () => {
+    const { fake } = start(new Fake(), [again], {
+      state: { ...flagged, https_origin: "http://tracker.example" },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "abcd 2345 efgh 6789");
+    await userEvent.click(button(d, "Sign in"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "This looks like a temporary password, which works only over HTTPS. If this is your password, open the app over HTTPS and sign in there.",
+      );
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+  });
+
+  it("sends the password it accepted when the host resets the form in the same task", async () => {
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { answer } = start(fake, [again], { state: flagged });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    const form = d.querySelector("form") as HTMLFormElement;
+    form.requestSubmit();
+    form.reset();
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("loginPassword")[0]?.args).toEqual([
+      { username: "mika", password: "lantern harbour" },
+    ]);
+  });
+
+  it("sends the first password when a second press comes while the host's runner waits", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { answer } = start(fake, [again], {
+      state: flagged,
+      run: async (_name, work) => {
+        await started;
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    const password = field(d, "password");
+    await userEvent.fill(password, "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    password.value = "abcd 2345 efgh 6789";
+    d.querySelector("form")?.requestSubmit();
+    release(undefined);
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("loginPassword").map((c) => c.args)).toEqual([
+      [{ username: "mika", password: "lantern harbour" }],
+    ]);
+  });
+
+  it("signs in no more and runs the action no more when the host ends it before its runner starts the sign-in", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { sent, answer } = start(fake, [again], {
+      run: async (_name, work) => {
+        await started;
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    life.abort();
+    release(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs the action no more when the host ends it while the sign-in is in flight", async () => {
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const release = fake.hold("loginPassword");
+    const { sent, answer } = start(fake, [again]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    await vi.waitFor(() => {
+      expect(fake.named("loginPassword")).toHaveLength(1);
+    });
+    life.abort();
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(1);
+  });
+
+  it("signs in no more and runs the action no more when the host closes the dialog before its runner starts the sign-in", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { sent, answer } = start(fake, [again], {
+      run: async (_name, work) => {
+        await started;
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    d.close();
+    await new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    release(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs the action no more when the host closes the dialog while the sign-in is in flight", async () => {
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const release = fake.hold("loginPassword");
+    const { sent, answer } = start(fake, [again]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Sign in"));
+    await vi.waitFor(() => {
+      expect(fake.named("loginPassword")).toHaveLength(1);
+    });
+    d.close();
+    await new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(1);
+  });
+
+  it("takes no sign-in once Cancel closed the dialog, before its close event", async () => {
+    const fake = new Fake().answer("loginPassword", ok(signedIn));
+    const { sent, answer } = start(fake, [again]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    button(d, "Cancel").click();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("sends the person to the sign-in page when no state says whether a temporary password may cross", async () => {
+    const fake = new Fake();
+    const answer = stepUp(() => Promise.resolve(again), {
+      client: fake.client,
+      access: fake.access(),
+      reason: REASON,
+      signal: life.signal,
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("sends the person to the sign-in page when an untyped host passes a null state", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: null as unknown as StateResponse,
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("opens no password form on a plain request whose password sign-in needs HTTPS", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: { ...flagged, https_required: ["password"], temporary_password_https_only: false },
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("opens no password form on a plain request where only a temporary password could cross", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: { ...flagged, password_login: false },
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("sends the person to the sign-in page from an access module with no recogniser", async () => {
+    const fake = new Fake();
+    const { looksLikeTemporaryPassword: _gone, ...bare } = fake.access();
+    const { answer } = start(fake, [again], {
+      state: flagged,
+      access: bare as unknown as StepUpOptions<FakeClient>["access"],
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
   it("signs in through the host's runner as a sign-in", async () => {
     const names: AccountAction[] = [];
     const fake = new Fake().answer("loginPassword", ok(signedIn));
@@ -659,5 +1108,234 @@ describe("stepUp: a plain session signs in again", () => {
     await userEvent.click(button(d, "Sign in"));
     await answer;
     expect(names).toEqual(["auth.sign_in"]);
+  });
+});
+
+describe("stepUp: each password route's transport policy", () => {
+  const plainPassword = {
+    ...everyMethod,
+    secure: false,
+    https_required: ["password", "passkeys", "oidc"],
+    https_origin: "https://tracker.example",
+  } as const;
+  const again = refuse(403, "auth_recent_auth_required", "sign_in_again");
+
+  it("offers no password on a plain request whose password sign-in needs HTTPS", async () => {
+    const { fake } = start(new Fake(), [recent], { state: plainPassword });
+    const d = await dialogOf();
+    expect(shown(field(d, "password"))).toBe(false);
+    expect(buttons(d)).not.toContain("Confirm");
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+  });
+
+  it("offers no password from a state that does not hold the policy's fields", async () => {
+    const { fake } = start(new Fake(), [recent], {
+      state: { secure: true } as unknown as StateResponse,
+    });
+    const d = await dialogOf();
+    expect(shown(field(d, "password"))).toBe(false);
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+  });
+
+  it("sends no password an access module asks for where the policy withholds it", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake();
+    const access = {
+      ...fake.access(),
+      withStepUp: async <T>(
+        c: FakeClient,
+        action: () => Promise<Result<T>>,
+      ): Promise<StepUpResult<T>> => {
+        await action();
+        const res = await c.stepUpPassword({ password: "lantern harbour" });
+        return { kind: "step-up-failed", error: res as Refusal };
+      },
+    } as unknown as StepUpOptions<FakeClient>["access"];
+    const { answer } = start(fake, [recent], { state: plainPassword, access });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
+    });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+  });
+
+  it("opens no fresh sign-in form when the host mounts no password", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: { ...everyMethod, secure: false, https_required: ["passkeys", "oidc"] },
+      parts: ["passkeys", "single-sign-on"],
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("opens no fresh sign-in form while password sign-in is off", async () => {
+    const fake = new Fake();
+    const { answer } = start(fake, [again], {
+      state: { ...everyMethod, secure: false, password_login: false, https_required: [] },
+    });
+    expect(await answer).toEqual({
+      kind: "failed",
+      words: "Sign out, then sign in again on the sign-in page to do this.",
+    });
+    expect(fake.named("loginPassword")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+});
+
+describe("stepUp: a dialog close and the write's own answer", () => {
+  const confirmOf = (d: HTMLElement): HTMLButtonElement =>
+    [...d.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent.trim() === "Confirm",
+    )!;
+
+  it("keeps an ok answer the action returned when the dialog closes before the helper hands it back", async () => {
+    const fake = new Fake();
+    const base = fake.access();
+    const after = Promise.withResolvers<undefined>();
+    const withStepUp: typeof base.withStepUp = async (c, act, o) => {
+      const r = await base.withStepUp(c, act, o);
+      await after.promise;
+      return r;
+    };
+    const { answer, sent } = start(fake, [recent], { access: { ...base, withStepUp } });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(confirmOf(d));
+    await vi.waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    d.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    after.resolve(undefined);
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+  });
+});
+
+describe("stepUp: no work outlives its dialog", () => {
+  /** An access module whose helper resumes after `barrier` once the
+   *  proxied `name` read answers, the way a slower helper would. */
+  const paused = (fake: Fake, name: "me") => {
+    const base = fake.access();
+    const barrier = Promise.withResolvers<undefined>();
+    const reached = Promise.withResolvers<undefined>();
+    const withStepUp: typeof base.withStepUp = (c, act, o) =>
+      base.withStepUp(
+        new Proxy(c, {
+          get(target, prop) {
+            const value: unknown = Reflect.get(target, prop);
+            if (prop !== name || typeof value !== "function") {
+              return value;
+            }
+            return async (...args: unknown[]) => {
+              const got: unknown = await (value as (...a: unknown[]) => unknown).apply(
+                target,
+                args,
+              );
+              reached.resolve(undefined);
+              await barrier.promise;
+              return got;
+            };
+          },
+        }),
+        act,
+        o,
+      );
+    return { access: { ...base, withStepUp }, barrier, reached };
+  };
+  const drain = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it("checks no passkey support once it ends between the methods' answer and the helper's next step", async () => {
+    const fake = new Fake();
+    const { access, barrier, reached } = paused(fake, "me");
+    const { answer } = start(fake, [recent], { access });
+    await reached.promise;
+    life.abort();
+    barrier.resolve(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await drain();
+    expect(fake.named("passkeySupport")).toHaveLength(0);
+  });
+
+  it("shows no error and moves no focus on an empty submit while Cancel's exit plays", async () => {
+    vi.unstubAllGlobals();
+    const { answer } = start();
+    const d = await dialogOf();
+    const password = field(d, "password");
+    const cancel = button(d, "Cancel");
+    cancel.focus();
+    cancel.click();
+    const at = document.activeElement;
+    d.querySelector("form")?.requestSubmit();
+    expect(password.hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).toBe(at);
+    expect(await answer).toEqual({ kind: "cancelled" });
+  });
+
+  it("says nothing of trying again once the dialog closed during a rate limit's wait", async () => {
+    const fake = new Fake().answer(
+      "stepUpPassword",
+      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "1" }),
+    );
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("Too many attempts. Try again in 0:01.");
+    });
+    d.close();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(document.body.textContent).not.toContain("You can try again.");
+  });
+
+  it("leaves focus where the host moved it as the dialog closes", async () => {
+    const { answer } = start();
+    const d = await dialogOf();
+    const elsewhere = document.createElement("button");
+    elsewhere.textContent = "Elsewhere";
+    document.body.append(elsewhere);
+    d.close();
+    elsewhere.focus();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await gone();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+});
+
+describe("stepUp: the client the access helper gets", () => {
+  it("calls each step-up method on the host's client as its receiver", async () => {
+    const fake = new Fake();
+    const { me: _me, ...rest } = fake.client;
+    class Adapter {
+      readonly #client = fake.client;
+      constructor() {
+        Object.assign(this, rest);
+      }
+      me() {
+        return this.#client.me();
+      }
+    }
+    const base = fake.access();
+    let read: unknown;
+    const withStepUp: typeof base.withStepUp = async (c, act, o) => {
+      read = await c.me();
+      return base.withStepUp(c, act, o);
+    };
+    const answer = await stepUp(() => Promise.resolve(ok("revoked")), {
+      client: new Adapter() as unknown as FakeClient,
+      access: { ...base, withStepUp },
+      reason: REASON,
+      state: everyMethod,
+      navigate: () => undefined,
+      signal: life.signal,
+    });
+    expect(answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(read).toEqual(await fake.client.me());
   });
 });

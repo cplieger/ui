@@ -10,13 +10,14 @@ import { enhanceRowDetail } from "../../data/table/table.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { codeOf, reasonOf, retryAfter, runes } from "./answer.js";
+import { codeOf, reasonOf, retryAfter } from "./answer.js";
 import type { KeyCreated, KeyView, Refusal, Result, SecurityClient, TokenView } from "./client.js";
 import { formDialog, type FormDialog } from "./dialogs.js";
 import {
   cell,
   cellStack,
   clockAt,
+  clockIf,
   el,
   field,
   plainButton,
@@ -25,9 +26,9 @@ import {
   time,
   uid,
 } from "./dom.js";
-import { instantDate, parseInstant } from "./instant.js";
+import { instantDate, readInstant } from "./instant.js";
 import { screenPart } from "./part.js";
-import { NAME_MAX, nameRefused } from "./rename.js";
+import { nameRefused } from "./rename.js";
 import {
   duration,
   holdBy,
@@ -70,6 +71,7 @@ export interface KeyScopes {
 /**
  * The app's line under a new secret, such as where to put it, for a key
  * just created or rotated. A string is a muted line; a node goes as it is.
+ * A note that throws is left out and the secret still shows.
  */
 export type KeyNote = (made: "create" | "rotate", key: KeyView) => string | Node | undefined;
 
@@ -173,7 +175,13 @@ export function drawKeys(
   // the app sets and only a rotation's answer tells.
   let overlap: string | undefined;
   const noted = (made: "create" | "rotate", key: KeyView): { help?: string | Node } => {
-    const help = ctx.keyNote?.(made, key);
+    let help: string | Node | undefined;
+    try {
+      help = ctx.keyNote?.(made, key);
+    } catch {
+      // The secret is already issued and shows only once.
+      return {};
+    }
     return help === undefined ? {} : { help };
   };
 
@@ -201,9 +209,7 @@ export function drawKeys(
   /** The soonest previous secret's end, when the row goes Active again. */
   const schedule = (): void => {
     clearTimeout(timer);
-    const ends = list
-      .map((k) => (k.previous_until === undefined ? Number.NaN : parseInstant(k.previous_until)))
-      .filter((t) => !Number.isNaN(t));
+    const ends = list.map((k) => readInstant(k.previous_until)).filter((t) => t !== undefined);
     if (ends.length === 0) {
       pastEnd = undefined;
       return;
@@ -387,7 +393,8 @@ export function drawKeys(
   ): HTMLTableRowElement[] => {
     const name = labelOf(k);
     const nameNode = el("span", undefined, name);
-    const expired = k.expires_at !== undefined && parseInstant(k.expires_at) <= now;
+    const ends = readInstant(k.expires_at);
+    const expired = k.expires_at !== undefined && ends !== undefined && ends <= now;
     const lines: (string | Node)[] = [];
     const parent =
       k.parent_key_id === undefined ? undefined : list.find((p) => p.id === k.parent_key_id);
@@ -442,7 +449,7 @@ export function drawKeys(
         "clock",
         w["keys.expired"](instantDate(k.expires_at).toLocaleDateString(undefined, DAY)),
       );
-    } else if (k.previous_until !== undefined) {
+    } else if (typeof k.previous_until === "string") {
       const until = clockAt(k.previous_until);
       state = cellStack(
         stateMark("warning", "timer", w["keys.retiring"](until)),
@@ -587,15 +594,10 @@ export function drawKeys(
       if (d.busy() || isHeld(d.submit)) {
         return;
       }
-      const text = label.input.value.trim();
-      const bad =
-        text === ""
-          ? w["keys.labelEmpty"]
-          : runes(text) > NAME_MAX
-            ? w["rename.tooLong"](NAME_MAX)
-            : undefined;
-      if (bad !== undefined) {
-        showError(label.input, bad);
+      // Sent as typed; rename.ts's submit says why.
+      const text = label.input.value;
+      if (text === "") {
+        showError(label.input, w["keys.labelEmpty"]);
         label.input.focus();
         return;
       }
@@ -665,7 +667,6 @@ export function drawKeys(
                 ...noted("create", made.details),
               },
               w,
-              ctx.signal,
             );
             notices.show("success", w["keys.created"](made.details.label));
             await refresh(`key-rename-${String(made.details.id)}`);
@@ -853,7 +854,7 @@ export function drawKeys(
     const name = labelOf(k);
     const sentence = [
       w["keys.rotateSentence"](overlap ?? w["keys.overlap"]),
-      ...(k.previous_until === undefined ? [] : [w["keys.rotateAgain"]]),
+      ...(typeof k.previous_until === "string" ? [w["keys.rotateAgain"]] : []),
       w["keys.rotateLeaked"],
     ].join(" ");
     const yes = await question(sentence, {
@@ -878,20 +879,20 @@ export function drawKeys(
     if (a.kind === "done" && a.result.ok) {
       const made = a.result.data;
       const until = made.details.previous_until;
-      if (until !== undefined) {
-        const left = parseInstant(until) - Date.now();
-        overlap = duration(Math.max(1, Math.round(left / MINUTE)) * 60, w);
+      const ends = readInstant(until);
+      const clock = until === undefined ? undefined : clockIf(until);
+      if (ends !== undefined) {
+        overlap = duration(Math.max(1, Math.round((ends - Date.now()) / MINUTE)) * 60, w);
       }
       await showSecret(
         {
           title: w["keys.rotatedTitle"](name),
-          ...(until === undefined ? {} : { line: w["keys.rotatedLine"](clockAt(until)) }),
+          ...(clock === undefined ? {} : { line: w["keys.rotatedLine"](clock) }),
           label: w["keys.secret"],
           secret: made.key,
           ...noted("rotate", made.details),
         },
         w,
-        ctx.signal,
       );
       await refresh(`key-rotate-${String(k.id)}`);
       return;

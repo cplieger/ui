@@ -128,6 +128,41 @@ const requiredWithoutMark = (): string[] => {
   );
 };
 
+/** Runs in the page: the start of each form owning a control that matches `field`
+ *  whose method or a submitter's formmethod is not dialog, and whether `#su-key` is
+ *  owned by a form it holds. A control belongs to its `.form`, so one outside the form
+ *  by a `form` attribute counts, and an image submitter, which `form.elements` leaves
+ *  out, is read too. */
+const sendingForms = (field: string): { sending: string[]; keyHeld: boolean } => {
+  const controls = [
+    ...document.querySelectorAll<
+      HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >("button, input, select, textarea"),
+  ];
+  const kept = new Set(
+    controls.flatMap((c) => (c.form !== null && c.matches(field) ? [c.form] : [])),
+  );
+  const methods = (f: HTMLFormElement) => [
+    f.method,
+    ...controls
+      .filter(
+        (c): c is HTMLButtonElement | HTMLInputElement =>
+          c.form === f &&
+          (c instanceof HTMLButtonElement || c instanceof HTMLInputElement) &&
+          (c.type === "submit" || c.type === "image") &&
+          c.hasAttribute("formmethod"),
+      )
+      .map((c) => c.formMethod),
+  ];
+  const key = document.querySelector("#su-key");
+  return {
+    sending: [...kept]
+      .filter((f) => methods(f).some((m) => m !== "dialog"))
+      .map((f) => f.outerHTML.slice(0, 80)),
+    keyHeld: key instanceof HTMLInputElement && key.form !== null && kept.has(key.form),
+  };
+};
+
 /** The live region's words once they read `want`, or what it holds after 5s:
  *  a count waits out its debounce and announce's gap, which run late under load. */
 async function heardIn(tab: Page, region: string, want: string): Promise<string | undefined> {
@@ -980,6 +1015,156 @@ describe.each(browsers)("the gallery in %s", (name) => {
     );
     await tab.close();
     expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+  }, 60_000);
+
+  // The demo server maps a name as access does: a lone U+FEFF is refused, never
+  // trimmed to empty.
+  it("keeps the stored display name when the account page's demo server refuses a lone U+FEFF", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    const card = (title: string) =>
+      tab
+        .locator(".card")
+        .filter({ has: tab.locator("h2", { hasText: new RegExp(`^${title}$`) }) });
+    const whole = card("The whole screen");
+    const name = whole.getByLabel("Display name");
+    await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
+    await name.fill("\uFEFF");
+    await whole.getByRole("button", { name: "Save profile" }).click();
+    await expect
+      .poll(() => whole.getByText("Some characters cannot be used in a name").count(), {
+        timeout: 10_000,
+      })
+      .toBe(1);
+    // Read again draws the server's stored name as the field's default and
+    // keeps what was typed; the session line is redrawn by the same read.
+    await whole
+      .locator("[data-part='session'] p")
+      .first()
+      .evaluate((p) => {
+        p.setAttribute("data-read", "before");
+      });
+    await whole.getByRole("button", { name: "Read again" }).click();
+    await expect
+      .poll(() => whole.locator("[data-part='session'] p[data-read]").count(), {
+        timeout: 10_000,
+      })
+      .toBe(0);
+    const stored = await name.evaluate((i) => (i as HTMLInputElement).defaultValue);
+    expect([await name.inputValue(), stored]).toEqual(["\uFEFF", "Mika Laine"]);
+    await tab.close();
+  }, 60_000);
+
+  // A key label of spaces is refused on rename as on create.
+  it("keeps the stored key label when the account page's demo server refuses one of spaces", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    const keys = tab.locator(".card").filter({ has: tab.locator("h2", { hasText: /^API keys$/ }) });
+    const actions = keys
+      .getByRole("row")
+      .filter({ hasText: "backup script" })
+      .locator("[data-col='actions']");
+    const more = actions.locator("[popovertarget]");
+    const field = keys.getByRole("textbox", { name: "Rename backup script" });
+    await expect.poll(() => more.count(), { timeout: 10_000 }).toBe(1);
+    // A keys read the page starts itself, as on the tab's first focus, redraws
+    // the table and closes an open menu; open it again until Rename… lands.
+    await expect
+      .poll(
+        async () => {
+          if ((await field.count()) === 0) {
+            await more.click();
+            await actions
+              .locator("[role='menuitem']", { hasText: "Rename…" })
+              .click({ timeout: 2000 })
+              .catch(() => undefined);
+          }
+          return field.count();
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(1);
+    await field.fill("   ");
+    await field.press("Enter");
+    await expect.poll(() => keys.getByText("Give it a name.").count(), { timeout: 10_000 }).toBe(1);
+    await field.press("Escape");
+    const row = keys.getByRole("row").filter({ hasText: "backup script" });
+    await expect.poll(() => row.count()).toBe(1);
+    // A window focus reads the keys again; the row drawn from it is new.
+    await row.evaluate((r) => {
+      r.setAttribute("data-read", "before");
+    });
+    await tab.evaluate(() => dispatchEvent(new FocusEvent("focus")));
+    await expect.poll(() => keys.locator("tr[data-read]").count(), { timeout: 10_000 }).toBe(0);
+    expect(await row.count()).toBe(1);
+    await tab.close();
+  }, 60_000);
+
+  // The demo server's fixed rules: any joiner and the sample name "invalid" are
+  // refused; access owns the real username rules.
+  it("refuses a joiner and the sample name on the account page's demo server", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    const whole = tab
+      .locator(".card")
+      .filter({ has: tab.locator("h2", { hasText: /^The whole screen$/ }) });
+    const name = whole.getByLabel("Display name");
+    const save = whole.getByRole("button", { name: "Save profile" });
+    await expect.poll(() => name.inputValue(), { timeout: 10_000 }).toBe("Mika Laine");
+    // A saved name becomes the field's default value; a refusal leaves it alone.
+    // Each refusal follows the save of a name of its own, so the save it waits
+    // for has landed and its aria-invalid is the refusal's.
+    const refusals = ["\u0915\u094D\u200D\u0937", "invalid", "Auth\u200Celia"];
+    for (const [i, refused] of refusals.entries()) {
+      const good = `Noor ${String(i + 1)}`;
+      await name.fill(good);
+      await save.click();
+      await expect
+        .poll(() => name.evaluate((n) => (n as HTMLInputElement).defaultValue), {
+          timeout: 10_000,
+        })
+        .toBe(good);
+      expect(await name.getAttribute("aria-invalid")).toBeNull();
+      await name.fill(refused);
+      await save.click();
+      await expect
+        .poll(() => name.getAttribute("aria-invalid"), { timeout: 10_000, message: refused })
+        .toBe("true");
+      expect(await whole.getByText("Some characters cannot be used in a name").count()).toBe(1);
+      expect(await name.evaluate((n) => (n as HTMLInputElement).defaultValue)).toBe(good);
+    }
+    await tab.close();
+  }, 60_000);
+
+  // The plain step-up card's app lets no temporary password cross plain HTTP.
+  // The count reads the notice alone: the dialog's live region repeats it.
+  it("holds a temporary-looking password in the plain step-up card's sign-in, keeping its dialog open", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/account.html`);
+    // Account and security draws a Change password… of its own once its read
+    // lands, so the button is picked by its card.
+    await tab.locator("#step-up [data-step-up-demo='plain']").click();
+    const dialog = tab.locator("dialog[open]");
+    const password = dialog.getByLabel("Password", { exact: true });
+    await expect.poll(() => password.count(), { timeout: 10_000 }).toBe(1);
+    await password.fill("ABCD-EFGH-JKLM-NPQR");
+    await password.press("Enter");
+    await expect
+      .poll(
+        () =>
+          dialog
+            .locator("[data-part='notice']")
+            .getByText("This looks like a temporary password")
+            .count(),
+        { timeout: 10_000 },
+      )
+      .toBe(1);
+    await tab.waitForTimeout(1_500);
+    expect([
+      await dialog.count(),
+      await tab.getByText("Confirmed: the action ran again").count(),
+    ]).toEqual([1, 0]);
+    await tab.close();
   }, 60_000);
 
   it("clears every row of a choices set whose legend has a button under the floats, and no other set's", async () => {
@@ -3359,6 +3544,77 @@ describe.each(browsers)("the gallery in %s", (name) => {
     },
     60_000,
   );
+
+  it("finds a sending form by an image submitter or a control outside it", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.setContent(`<!doctype html>
+      <form id="image" method="dialog"><input name="key"><input type="image" formmethod="get" alt="Go"></form>
+      <form id="outside" method="get"></form><input type="password" name="pass" form="outside">
+      <form id="key" method="dialog"></form><input id="su-key" name="key" form="key">
+      <form id="moved" method="dialog"><input name="token" form="away"></form><form id="away" method="post"></form>
+      <form id="safe" method="dialog"><input name="key"><button formmethod="dialog">Go</button></form>`);
+    const found = await tab.evaluate(
+      sendingForms,
+      "[name]:not(button, [type='submit'], [type='image'])",
+    );
+    await tab.close();
+    expect({
+      sending: found.sending.map((form) => /id="(\w+)"/.exec(form)?.[1]),
+      keyHeld: found.keyHeld,
+    }).toEqual({ sending: ["image", "outside", "away"], keyHeld: true });
+  }, 60_000);
+
+  // A static example has no script to catch Enter before it attaches, or none at all, so a
+  // form or submit button of the GET or POST method sends what was typed to the page serving
+  // it. The account and setup pages' every form is held to it, since a setup step's API key is
+  // a plain text field, and elsewhere a form with a credential field. A template is the app's
+  // own form to point at its server, so none is held to it.
+  it.each([
+    ...[...pageNames, ...frameNames].map((page) => `${page}.html`),
+    ...SYSTEM_SCREENS.map((file) => `docs/system/${file}`),
+  ])(
+    "keeps every credential form of %s off the network with no script",
+    async (page) => {
+      const context = await (browser as Browser).newContext({ javaScriptEnabled: false });
+      const tab = await context.newPage();
+      await tab.goto(
+        page.startsWith("docs/system/")
+          ? pathToFileURL(join(SYSTEM_DIR, page.slice("docs/system/".length))).href
+          : `${origin}/${page}`,
+      );
+      const held =
+        page === "account.html" || page === "setup.html"
+          ? "[name]:not(button, [type='submit'], [type='image'])"
+          : "[type='password'], [autocomplete~='username'], [autocomplete~='one-time-code']";
+      const found = await tab.evaluate(sendingForms, held);
+      await context.close();
+      expect(found.sending).toEqual([]);
+      if (page === "setup.html") {
+        expect(found.keyHeld).toBe(true);
+      }
+    },
+    60_000,
+  );
+
+  it("names the provider on each access settings card whose state has one", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.goto(`${origin}/account.html`);
+    const legend = (card: string) =>
+      tab.locator(`[data-access-settings-demo='${card}'] legend`).first().textContent();
+    const said = {
+      owner: await legend("owner"),
+      blocked: await legend("blocked"),
+      plain: await legend("plain"),
+      admin: await legend("admin"),
+    };
+    await tab.close();
+    expect(said).toEqual({
+      owner: "How people sign in with Authelia",
+      blocked: "How people sign in with single sign-on",
+      plain: "How people sign in with Authelia",
+      admin: "How people sign in with Authelia",
+    });
+  }, 60_000);
 
   it.each(SYSTEM_SCREENS)(
     "shows Required on every required field of the reference screen %s",

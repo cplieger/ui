@@ -1614,27 +1614,20 @@ describe("the starts", () => {
         el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch" }));
       }
     };
-    /** Opens `panel` and waits until it is fully opaque, as a control
-     *  at opacity 0 shows no tip. A panel already opaque is ready. WebKit
-     *  can fire a fade's end event while the panel's transitions still
-     *  run, so the read also waits for them to finish. */
+    /** Opens `panel` and ends its fade-in from opacity 0, during which
+     *  its controls show no tip, so no test waits out frames a busy host
+     *  holds back. WebKit can list no transition yet right after
+     *  showPopover, so each poll finishes what is listed by then. */
     const open = async (panel: HTMLElement) => {
-      const faded = new Promise<void>((ok) => {
-        const end = (e: TransitionEvent) => {
-          if (e.target !== panel || e.propertyName !== "opacity") {
-            return;
-          }
-          panel.removeEventListener("transitionend", end);
-          ok();
-        };
-        panel.addEventListener("transitionend", end, { signal: life.signal });
-      });
       panel.showPopover();
-      if (getComputedStyle(panel).opacity !== "1") {
-        await faded;
-        await Promise.all(panel.getAnimations().map((a) => a.finished));
-      }
-      expect(getComputedStyle(panel).opacity).toBe("1");
+      await expect
+        .poll(() => {
+          for (const a of panel.getAnimations()) {
+            a.finish();
+          }
+          return getComputedStyle(panel).opacity;
+        })
+        .toBe("1");
     };
 
     it("shows an unavailable start's reason as its tip to a mouse, the keys and a tap", async () => {

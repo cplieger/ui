@@ -55,6 +55,23 @@ const sessionsSection = (region: HTMLElement): HTMLElement =>
 const three = (): Fake => new Fake().answer("sessions", ok([LAN, PHONE_SESSION, HERE]));
 
 describe("mountSecurity: sessions", () => {
+  it("draws sessions whose times are no instant, a plain one's end from the time that reads", async () => {
+    const odd: SessionView = {
+      ...LAN,
+      idle_deadline: "soon",
+      absolute_deadline: "2099-01-01T18:00:00Z",
+      last_activity: "2026-11-13 08:00",
+    };
+    const { region } = mount(new Fake().answer("sessions", ok([odd, HERE])), {
+      parts: ["sessions"],
+    });
+    const rows = await sessionRows(region);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.cells[0]?.textContent).toContain("or when the browser closes");
+    expect(rows[1]?.cells[0]?.textContent).not.toContain("soon");
+    expect(rows[1]?.cells[2]?.textContent).toBe("2026-11-13 08:00");
+  });
+
   it("lists this device first, then the others by their last activity", async () => {
     const { region } = mount(three(), { parts: ["sessions", "session-rename"] });
     const rows = await sessionRows(region);
@@ -72,6 +89,25 @@ describe("mountSecurity: sessions", () => {
     expect(rows[2]?.cells[0]?.textContent).toContain("or when the browser closes");
     expect(actions(rows[1] as HTMLElement)).toEqual(["Rename…", "Sign out"]);
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("keeps the offset of a last activity whose UTC year HTML cannot spell", async () => {
+    const fake = new Fake().answer(
+      "sessions",
+      ok([
+        { ...LAN, last_activity: "0001-01-01T00:00:00+01:00" },
+        { ...PHONE_SESSION, last_activity: "0000-06-01T00:00:00Z" },
+        { ...HERE, last_activity: "9999-12-31T23:00:00-05:00" },
+      ]),
+    );
+    const { region } = mount(fake, { parts: ["sessions"] });
+    const rows = await sessionRows(region);
+    expect(rows.map((r) => r.cells[2]?.querySelector("time")?.dateTime)).toEqual([
+      "9999-12-31T23:00:00.000-05:00",
+      "0001-01-01T00:00:00.000+01:00",
+      undefined,
+    ]);
+    expect(rows[2]?.cells[2]?.textContent).not.toBe("");
   });
 
   it("offers no Rename without its route", async () => {

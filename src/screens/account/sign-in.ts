@@ -61,6 +61,8 @@ import {
   httpsLink,
   needsHttps,
   partsOf,
+  passwordNeedsHttps,
+  passwordSendable,
   plainLines,
   nextPath,
   read,
@@ -72,7 +74,12 @@ import {
   type Hold,
   type ScreenOptions,
   type Transport,
+  readState,
+  stateOf,
+  ingest,
+  type Policy,
 } from "./screen.js";
+import { send, sendable, type Gate, type Why } from "./send.js";
 import { wordsOf } from "./words.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
@@ -217,6 +224,9 @@ export function mountSignIn<C extends SignInClient>(
   let precheck = false;
   let webauthn = false;
   let passwordLength = passwordLengthOf(undefined);
+  /** The last `state()` answer, which the forms are drawn from. */
+  let stated: StateResponse | undefined;
+  const policy = (): Policy => ingest(stated);
   let opened = false;
   let typed = options.username;
   let ssoLinkNode: HTMLAnchorElement | undefined;
@@ -273,8 +283,8 @@ export function mountSignIn<C extends SignInClient>(
       }
       const [state, support, pending] = await Promise.all([
         options.state === undefined || opened
-          ? read(() => client.state())
-          : Promise.resolve({ ok: true as const, data: options.state }),
+          ? readState(client)
+          : Promise.resolve(stateOf(options.state)),
         access.passkeySupport(),
         linking ? read(readPending) : Promise.resolve(undefined),
       ]);
@@ -308,6 +318,7 @@ export function mountSignIn<C extends SignInClient>(
   ): void => {
     notices.clear();
     webauthn = support.webauthn;
+    stated = s;
     transport = transportOf(s);
     provider = s.oidc_provider ?? w.provider;
     passwordLength = passwordLengthOf(s);
@@ -321,7 +332,7 @@ export function mountSignIn<C extends SignInClient>(
     if (title !== undefined) {
       title.textContent = linking ? w["link.title"] : w["signIn.title"];
     }
-    if (strict(s)) {
+    if (passwordNeedsHttps(s)) {
       holdable = [];
       body.replaceChildren(needsHttps(transport, app, w));
       if (said !== undefined) {
@@ -350,14 +361,6 @@ export function mountSignIn<C extends SignInClient>(
       notices.show(shown.tone, shown.text);
     }
   };
-
-  /** A plain request whose password form access would refuse: password
-   *  sign-in needs HTTPS here, or only a temporary password could be
-   *  sent and it must not cross in clear. */
-  const strict = (s: StateResponse): boolean =>
-    transport.plain &&
-    (s.https_required.includes("password") ||
-      (!s.password_login && s.temporary_password_https_only === true));
 
   const temporaryOf = (s: StateResponse): Temporary => {
     // A server with temporary passwords always sends `totp`.
@@ -534,9 +537,11 @@ export function mountSignIn<C extends SignInClient>(
       holdable = [];
       conditionalOn = false;
       ssoLinkNode = undefined;
-      local = client.oidcLinkByAdmin !== undefined;
-      if (local) {
+      local = sendable(client, "admin-link");
+      if (local && passwordSendable(s, "temporary")) {
         methods.append(adminLinkForm(linkContext()));
+      } else if (local) {
+        methods.append(line("cp-help", w["signIn.temporaryHttps"](transport.httpsOrigin)));
       }
     } else {
       local = draw(
@@ -593,6 +598,7 @@ export function mountSignIn<C extends SignInClient>(
     held,
     take,
     taken: taken.signal,
+    policy,
     ...life,
   });
 
@@ -758,11 +764,14 @@ export function mountSignIn<C extends SignInClient>(
   };
 
   const signIn = async (f: PasswordForm): Promise<void> => {
+    // One read: the recogniser and the autofill's abort listeners run host
+    // code that may change the fields before the request is sent.
+    const credentials = { username: f.username.value, password: f.password.value };
     const empty: FieldError[] = [];
-    if (f.username.value.trim() === "") {
+    if (credentials.username.trim() === "") {
       empty.push({ field: f.username, message: w["signIn.usernameEmpty"] });
     }
-    if (f.password.value === "") {
+    if (credentials.password === "") {
       empty.push({ field: f.password, message: w["signIn.passwordEmpty"] });
     }
     reportErrors(f.form, empty, { summary: f.summary, heading: w["form.summary"] });
@@ -772,17 +781,28 @@ export function mountSignIn<C extends SignInClient>(
     notices.clear();
     // Over plain HTTP a temporary password would cross in clear, and the
     // server cancelling it afterwards cannot stop a replay of it.
-    if (precheck && access.looksLikeTemporaryPassword(f.password.value)) {
+    if (precheck && access.looksLikeTemporaryPassword(credentials.password)) {
       notices.show("warning", w["signIn.looksTemporary"](transport.httpsOrigin));
       f.password.focus();
       return;
     }
     stopConditional();
-    typed = f.username.value;
-    const credentials = { username: f.username.value, password: f.password.value };
+    typed = credentials.username;
     const temporary = f.temporary();
+    let kept: Exclude<Why, "ended"> | undefined;
+    const gate: Gate = {
+      policy: policy(),
+      signal: until,
+      recognise: (v) => access.looksLikeTemporaryPassword(v),
+      withheld: (why) => {
+        kept = why;
+      },
+    };
     const login = (): Promise<Result<PasswordAnswer> | null> =>
-      attempt("auth.sign_in", () => client.loginPassword(credentials));
+      attempt(
+        "auth.sign_in",
+        send(gate, temporary ? "temporary-sign-in" : "sign-in", client, credentials),
+      );
     const got = await cycle(
       f.confirm,
       async () => {
@@ -812,7 +832,16 @@ export function mountSignIn<C extends SignInClient>(
     if (!signedInNow && taken.signal.aborted) {
       return;
     }
-    if (answer === null) {
+    if (kept === "temporary") {
+      notices.show("warning", w["signIn.looksTemporary"](transport.httpsOrigin));
+      f.password.focus();
+    } else if (kept !== undefined && stated !== undefined) {
+      // The state read this page's requests as secure, but the page is
+      // plain HTTP, where this state keeps a password home.
+      holdable = [];
+      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
+      return;
+    } else if (answer === null) {
       notices.show("danger", w["generic.server"]);
     } else if (answer.ok) {
       continueSignIn(
@@ -826,6 +855,8 @@ export function mountSignIn<C extends SignInClient>(
           webauthn,
           username: credentials.username,
           passwordLength,
+          policy,
+          has,
           finish,
           take,
           restart: (said) => {

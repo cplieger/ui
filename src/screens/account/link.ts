@@ -12,7 +12,8 @@ import { codeOf, generic, reasonOf, usernameWords, type Said } from "./answer.js
 import type { PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
 import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
 import type { AccountAction } from "./run.js";
-import { cycle, read, type Slot } from "./screen.js";
+import { cycle, passwordSendable, readState, type Policy, type Slot } from "./screen.js";
+import { send as dispatch, sendable, watched } from "./send.js";
 import type { AccountWords } from "./words.js";
 
 export interface LinkContext {
@@ -39,6 +40,9 @@ export interface LinkContext {
   readonly take: () => void;
   /** Aborts once the screen took a sign-in; an answer after it draws nothing. */
   readonly taken: AbortSignal;
+  /** The last `state()` answer, which decides whether an admin's
+   *  temporary password may cross this transport as it sends. */
+  readonly policy: () => Policy;
   readonly signal?: AbortSignal;
 }
 
@@ -133,19 +137,26 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       errors.push({ field: secret.input, message: w["link.temporaryEmpty"] });
     }
     report(errors);
-    if (errors.length > 0 || client.oidcLinkByAdmin === undefined) {
+    if (errors.length > 0 || !sendable(client, "admin-link")) {
       return;
     }
     x.notices.clear();
+    const https = (): void => {
+      x.notices.show("warning", w["signIn.temporaryHttps"](undefined));
+    };
+    const p = x.policy();
+    if (p.kind !== "valid" || !passwordSendable(p.state, "temporary")) {
+      https();
+      return;
+    }
+    const gate = watched({
+      policy: p,
+      signal: x.signal === undefined ? x.taken : AbortSignal.any([x.signal, x.taken]),
+    });
     const request = { username: username.input.value, temporary_password: secret.input.value };
     const got = await cycle(
       confirm,
-      () =>
-        x.attempt(
-          "auth.pending_link_admin",
-          (): Promise<Result<SignedIn>> =>
-            client.oidcLinkByAdmin?.(request) ?? Promise.reject(new Error("no call")),
-        ),
+      () => x.attempt("auth.pending_link_admin", dispatch(gate, "admin-link", client, request)),
       (answer) => answer?.ok === true,
       x.take,
     );
@@ -153,7 +164,9 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       return;
     }
     const answer = got.answer;
-    if (answer?.ok === true) {
+    if (gate.why() !== undefined) {
+      https();
+    } else if (answer?.ok === true) {
       x.done(answer.data);
     } else if (ended(x)) {
       return;
@@ -161,7 +174,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       x.notices.show("danger", w["generic.server"]);
     } else if (codeOf(answer) === "auth_invalid_credentials") {
       // access answers a mode that is no longer "only" the same way.
-      const state = await read(() => client.state());
+      const state = await readState(client);
       if (ended(x)) {
         return;
       }

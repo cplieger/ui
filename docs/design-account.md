@@ -41,7 +41,7 @@ After a password sign-in, call `storePasswordCredential` so the browser offers t
 | `auth_rate_limited` | a warning notice with a countdown from `Retry-After`, the submit held until it ends | "Too many attempts. Try again in 0:42." |
 | `auth_busy` | one silent retry after a second, then a danger notice | "The server is busy. Try again in a moment." |
 | `auth_unavailable` | a danger notice | "Sign-in is unavailable right now. Try again in a few seconds." |
-| `auth_username_invalid` | a field error on Username | "Enter your username." for `empty`, "Usernames have no spaces." for `disallowed_character` |
+| `auth_username_invalid` | a field error on Username | "Enter your username." for `empty`, "This username contains a character that cannot be used." for `disallowed_character` |
 | `auth_sso_only` | a danger notice, and focus on the provider's button | "Use your organisation's sign-in." |
 | passkey `cancelled` | nothing, since the person closed the prompt | |
 | passkey `timeout`, `ceremony-expired` | a warning notice | "The passkey request ran out of time. Try again." |
@@ -101,7 +101,7 @@ An app may answer over plain HTTP. Its state then says what needs HTTPS, and the
 - An app that refuses passwords over plain HTTP shows "This app needs HTTPS." with the link, and no form.
 - A temporary password works only over HTTPS. Over plain HTTP there is no switch, the line "A temporary password works only on `https://tracker.example`." sits beside the field, and a typed value that looks like one is never sent: "This looks like a temporary password, which works only on `https://tracker.example`. If this is your password, sign in there." An access module without the recogniser holds Sign in instead, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link when the app gives its HTTPS address, and sends nothing.
 - In Account and security, the session line and the session's row read "Plain HTTP" as a warning `.cp-state`, with its end. Each action that needs HTTPS stays in place, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link. Remove password is not offered at all.
-- A recent sign-in over plain HTTP is a fresh password sign-in: a dialog "Sign in again to continue" with the username fixed, after which the action runs once more.
+- A recent sign-in over plain HTTP is a fresh password sign-in: a dialog "Sign in again to continue" with the username fixed, after which the action runs once more. A typed value that looks like a temporary password is never sent, under the same words as sign-in's. When the screen cannot check, because it has no state or no recogniser, it sends nothing and says "Sign out, then sign in again on the sign-in page to do this."
 
 ## First run and invites
 
@@ -200,7 +200,7 @@ Where the app manages sign-in through single sign-on for this person (`MeRespons
 
 **API keys.** Each key's label, its two ends in `.cp-mono` (`rt_exa…nce`), its scopes as chips, expiry, last use and state. A key another key made reads "Minted by ci" under its label, and a key with no label reads "Unnamed key".
 
-- "Create key…" asks for a label of at most 128 characters, marked "(Required)" in its label, the scopes, and an expiry of 30, 90 or 365 days or "Never", 90 by default. The scopes are an access level, one of a radio group with "No level" first and none chosen, then extra permissions as checkboxes, each with its line. The form asks for at least one. An app whose every key holds exactly one level drops "No level", may start on its least-privileged level, and the form asks for a level. `auth_key_label_taken` says "You already have a key named Agent." on the label. The key shows once.
+- "Create key…" asks for a label of at most 128 characters once access maps it, marked "(Required)" in its label, the scopes, and an expiry of 30, 90 or 365 days or "Never", 90 by default. The scopes are an access level, one of a radio group with "No level" first and none chosen, then extra permissions as checkboxes, each with its line. The form asks for at least one. An app whose every key holds exactly one level drops "No level", may start on its least-privileged level, and the form asks for a level. `auth_key_label_taken` says "You already have a key named Agent." on the label. The key shows once.
 - "Rename…" edits the label in place: Enter saves and Escape puts it back.
 - "Rotate…", on an active key that has not expired, asks "Rotate backup script?" with "A new secret replaces the current one, shown once. The current secret keeps working until this machine first uses the new one, or for 1 hour." and "Lost or leaked? Revoke it instead." The new secret shows once, and the row reads "Retiring until 14:32" until the machine uses it or the time passes.
 - "Revoke…" asks first and says what stops, as in "Revoke backup script? Anything using it stops working at once, both its current and its previous secret." A key that minted others counts them: "Revoke ci and the key it minted?"

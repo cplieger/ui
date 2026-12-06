@@ -275,6 +275,55 @@ describe("mountSetup: over plain HTTP", () => {
   });
 });
 
+describe("mountSetup: a plain page whose state reads it as secure", () => {
+  it("sends no password where setup needs HTTPS, and asks for HTTPS", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer("state", ok({ ...SETUP, https_required: ["setup"] }));
+    const { region } = mount(fake);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
+    });
+    expect(region.querySelector("form")).toBeNull();
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+});
+
+describe("mountSetup: a temporary-looking password on flagged plain HTTP", () => {
+  it("sends no new password that reads as temporary", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer(
+      "state",
+      ok({ ...SETUP, secure: false, https_required: [], temporary_password_https_only: true }),
+    );
+    const { region } = mount(fake);
+    await drawn(region);
+    await fillIn(region, "abcd-efgh-ijkl-mnop");
+    await userEvent.click(button(region, "Create account"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)?.textContent).toContain("This looks like a temporary password");
+    });
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+
+  it("sends no password and asks for HTTPS when the access module cannot tell one", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake().answer(
+      "state",
+      ok({ ...SETUP, secure: false, https_required: [], temporary_password_https_only: true }),
+    );
+    const { looksLikeTemporaryPassword: _, ...blind } = fake.access();
+    const { region } = mount(fake, { access: blind } as Options);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
+    });
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+});
+
 describe("mountSetup: creating the account", () => {
   it("creates it with the token, stores the password, and opens the app", async () => {
     const { region, fake, went } = mount(undefined, {
@@ -336,10 +385,10 @@ describe("mountSetup: creating the account", () => {
       "That setup token does not work. Make a new one with the command above.",
     ],
     [
-      "a username with a space",
+      "a username with a character that cannot be used",
       refuse(400, "auth_username_invalid", "disallowed_character"),
       "username",
-      "Usernames have no spaces.",
+      "This username contains a character that cannot be used.",
     ],
     [
       "a common password",
@@ -1316,5 +1365,54 @@ describe("mountSetup: once one way made the account", () => {
     await vi.waitFor(() => {
       expect(done).toEqual([1, 0]);
     });
+  });
+});
+
+describe("mountSetup: the mounted parts", () => {
+  it("draws no password form without the password part", async () => {
+    const { region, fake } = mount(undefined, { parts: ["setup-passkey"] });
+    await drawn(region);
+    expect(input(region, "username")).not.toBeNull();
+    expect(input(region, "password")).toBeNull();
+    expect(button(region, "Create account")).toBeUndefined();
+    await userEvent.fill(input(region, "username"), "mika");
+    await userEvent.click(button(region, "Create with a passkey"));
+    await vi.waitFor(() => {
+      expect(fake.named("setupWithPasskey")).toHaveLength(1);
+    });
+    expect(fake.named("setupPassword")).toHaveLength(0);
+  });
+
+  it("draws no form and says so when no mounted part can create the account", async () => {
+    const none = mount(undefined, { parts: ["profile"] });
+    await drawn(none.region);
+    expect(none.region.querySelector("form")).toBeNull();
+    expect(noticeOf(none.region)?.textContent).toBe(
+      "This page cannot create the first account. Ask the app's admin.",
+    );
+    const noCeremony = mount(
+      new Fake()
+        .answer("state", ok(SETUP))
+        .answer("passkeySupport", { webauthn: false, conditional: false }),
+      { parts: ["setup-passkey"] },
+    );
+    await drawn(noCeremony.region);
+    expect(noCeremony.region.querySelector("form")).toBeNull();
+    expect(noticeOf(noCeremony.region)?.textContent).toBe(
+      "This page cannot create the first account. Ask the app's admin.",
+    );
+  });
+
+  it("offers no passkey after a password setup without the passkeys part", async () => {
+    const { region, went } = mount(undefined, {
+      parts: ["password", "setup-passkey"],
+      offerPasskey: () => true,
+    });
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    expect(button(region, "Add a passkey")).toBeUndefined();
   });
 });

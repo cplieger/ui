@@ -59,13 +59,14 @@ export type Options = Omit<SignInOptions<FakeClient>, "client" | "access">;
 export function mount(
   fake = new Fake(),
   options: Options = {},
+  access = fake.access(),
 ): { panel: HTMLElement; fake: Fake } {
   const panel = document.createElement("section");
   panel.className = "cp-panel";
   document.body.append(panel);
   mountSignIn(panel, {
     client: fake.client,
-    access: fake.access(),
+    access,
     navigate: () => undefined,
     search: "",
     signal: life.signal,

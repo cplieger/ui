@@ -33,6 +33,11 @@ export function useScreen(): void {
     document.head.append(sheet);
     await loaded;
     await loadFonts();
+    // The keys part re-reads on the window's focus event; a test's first
+    // click must not be the one that focuses the page.
+    if (!document.hasFocus()) {
+      await userEvent.click(document.documentElement);
+    }
   });
 
   afterEach(() => {

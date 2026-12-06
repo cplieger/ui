@@ -6,7 +6,7 @@
  */
 
 import { clearError, showError } from "../../forms/form/form.js";
-import { codeOf, reasonOf, runes } from "./answer.js";
+import { codeOf, reasonOf } from "./answer.js";
 import type { Refusal } from "./client.js";
 import { el } from "./dom.js";
 import type { Slot } from "./screen.js";
@@ -14,7 +14,7 @@ import type { AccountWords } from "./words.js";
 
 /** A display name, a passkey's name and a key's label: one line of at
  *  most this many characters (access `maxDisplayRunes`). */
-export const NAME_MAX = 128;
+const NAME_MAX = 128;
 
 /** The edit a save runs in, which its refusal arms end or repeat. */
 interface OpenEdit {
@@ -99,17 +99,15 @@ function renameInPlace(spec: RenameSpec): HTMLInputElement {
     if (saving) {
       return;
     }
-    const value = input.value.trim();
+    // Sent as typed: access's nickname mapping decides what is empty or
+    // too long, and JavaScript's trim() would empty a lone U+FEFF.
+    const value = input.value;
     if (value === spec.value) {
       end(false);
       return;
     }
     if (value === "" && spec.clearable === undefined) {
       showError(input, w["rename.empty"]);
-      return;
-    }
-    if (runes(value) > NAME_MAX) {
-      showError(input, w["rename.tooLong"](NAME_MAX));
       return;
     }
     unnote();

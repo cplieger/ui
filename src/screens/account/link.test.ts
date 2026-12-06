@@ -64,12 +64,19 @@ const headings = (panel: HTMLElement): string[] =>
 
 describe("mountSignIn: link this identity", () => {
   it("never submits a form natively once its signal aborts", async () => {
-    const { panel } = linkScreen();
+    const fake = new Fake().always("state", ok(ONLY)).answer("oidcPending", CAN_CREATE);
+    const { panel } = linkScreen(fake);
     await drawn(panel);
+    const admin = input(panel, "temporary_password").form;
+    const create = input(panel, "new_username").form;
+    expect(admin).not.toBeNull();
+    expect(create).not.toBeNull();
+    expect(admin).not.toBe(create);
     endScreen();
     for (const form of formsOf(panel)) {
       expect(await submitsNatively(form)).toBe(false);
     }
+    expect(formsOf(panel)).toEqual(expect.arrayContaining([admin, create]));
   });
 
   it("names the identity and offers the account's own ways in, never single sign-on", async () => {
@@ -187,7 +194,11 @@ describe("mountSignIn: create a new account for the identity", () => {
 
   it.each([
     ["auth_username_taken", undefined, "That username is taken. Choose another."],
-    ["auth_username_invalid", "disallowed_character", "Usernames have no spaces."],
+    [
+      "auth_username_invalid",
+      "disallowed_character",
+      "This username contains a character that cannot be used.",
+    ],
   ] as const)("shows %s on the username", async (code, reason, words) => {
     const fake = new Fake()
       .answer("oidcPending", CAN_CREATE)
@@ -326,6 +337,21 @@ describe("mountSignIn: link with an admin's temporary password", () => {
       { username: "mika", temporary_password: "ABCD-2345-EFGH-6789" }, // gitleaks:allow
     ]);
     expect(fake.named("oidcLinkPending")).toHaveLength(0);
+  });
+
+  it("offers no temporary password form on a plain request that must not carry one", async () => {
+    const plain = {
+      ...ONLY,
+      secure: false,
+      https_required: ["passkeys"],
+      https_origin: "https://tracker.example",
+      temporary_password_https_only: true,
+    } as const;
+    const { panel, fake } = linkScreen(new Fake().always("state", ok(plain)));
+    await drawn(panel);
+    expect(panel.querySelector("input[name='temporary_password']")).toBeNull();
+    expect(panel.querySelector("input[name='username']")).toBeNull();
+    expect(fake.named("oidcLinkByAdmin")).toHaveLength(0);
   });
 
   it("marks empty fields and sends nothing", async () => {
