@@ -3140,15 +3140,25 @@ describe.each(browsers)("the gallery in %s", (name) => {
         subtree: true,
       });
     });
+    // Each replay empties the line and says the slow load 1.5 seconds on,
+    // so the test waits for the words before the next replay.
+    const said = (): Promise<number> =>
+      tab.evaluate(() => {
+        const { texts } = window as unknown as { texts: string[] };
+        return texts.filter((t, i) => t !== texts[i - 1] && t === "Connecting to Sonarr…").length;
+      });
     await tab.locator("#progress [data-full]").click();
     await expect.poll(async () => (await moving())[1]?.[0]).toBeGreaterThan(0);
+    await expect.poll(said, { timeout: 5_000 }).toBe(1);
     await tab.keyboard.press("Escape");
     for (const button of await tab.locator("#progress [data-replay]").all()) {
       await button.click();
     }
-    await expect.poll(async () => (await moving()).flat().every((n) => n > 0)).toBe(true);
+    await expect
+      .poll(async () => (await moving()).flat().every((n) => n > 0), { timeout: 5_000 })
+      .toBe(true);
     const replayed = await moving();
-    await tab.waitForTimeout(1700);
+    await expect.poll(said, { timeout: 5_000 }).toBe(2);
     const status = await tab.evaluate(() => {
       const w = window as unknown as { gate: Element; texts: string[] };
       return {
@@ -3159,7 +3169,7 @@ describe.each(browsers)("the gallery in %s", (name) => {
     await tab.close();
     expect(status).toEqual({
       same: true,
-      texts: ["", "Connecting to Sonarr…"],
+      texts: ["", "Connecting to Sonarr…", "", "Connecting to Sonarr…"],
     });
     expect(rested).toEqual([[0, 0, 0], [0]]);
     expect(replayed.map((card) => card.length)).toEqual([3, 1]);
