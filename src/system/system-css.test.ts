@@ -5176,8 +5176,8 @@ describe("css/system.css overlays", () => {
     const inner = `${String(Number.parseFloat(dcs.borderTopLeftRadius) - Number.parseFloat(dcs.borderTopWidth))}px`;
     expect([cs.borderTopLeftRadius, cs.borderTopRightRadius]).toEqual([inner, inner]);
     expect([cs.borderBottomLeftRadius, cs.borderBottomRightRadius]).toEqual(["0px", "0px"]);
-    // Read while the palette shows: after an Escape, WebKit can answer a
-    // closed dialog's row with the ring it had before the close.
+    // The row's ring follows focus inside the palette: off while the
+    // listbox holds focus, back on once the field does.
     (d.querySelector('[role="listbox"]') as HTMLElement).focus();
     expect(getComputedStyle(row).outlineStyle).toBe("none");
     input.focus();

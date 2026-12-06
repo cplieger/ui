@@ -934,7 +934,6 @@ describe.each(browsers)("the gallery in %s", (name) => {
     const panel = tab.locator("main.cp-gate > .cp-panel");
     // The screen draws its form once the demo's state read answers.
     await panel.locator("form").first().waitFor({ state: "attached" });
-    expect(await panel.locator("form").count()).toBeGreaterThan(0);
     expect(await tab.locator("h1").allInnerTexts()).toEqual(["Sign in"]);
     expect(await tab.locator("main [class*='g-']").count()).toBe(0);
     await panel.getByLabel("Username").fill("mika");
