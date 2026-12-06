@@ -3,21 +3,37 @@ import { join } from "node:path";
 
 import { expect, it } from "vitest";
 
-// Vitest runs a file's tests in series in one worker and separate files in
-// parallel. With every engine in one file, the three engines' gallery checks
-// ran end to end and outlasted CI's 30-minute job (run 47693897108).
-it("runs each engine's gallery checks in a test file of its own", () => {
-  const files = readdirSync(import.meta.dirname)
-    .filter((file) => file.endsWith(".node.test.ts") && file !== "engines.node.test.ts")
-    .sort();
-  const sources = Object.fromEntries(
-    files.map((file) => [file, readFileSync(join(import.meta.dirname, file), "utf8")]),
+import config from "../vitest.config.js";
+
+// See galleryChecks' JSDoc in test-helpers/checks.ts.
+it("runs each engine's gallery checks in a test file of its own, in parallel", () => {
+  const { browsers } = (
+    JSON.parse(readFileSync(join(import.meta.dirname, "../package.json"), "utf8")) as {
+      cplieger: { browsers: string[] };
+    }
+  ).cplieger;
+  const engines = Object.fromEntries(
+    readdirSync(import.meta.dirname)
+      .filter((file) => file.endsWith(".node.test.ts"))
+      .flatMap((file): [string, string[]][] => {
+        const called =
+          readFileSync(join(import.meta.dirname, file), "utf8").match(
+            /(?<=galleryChecks\(")\w+(?="\))/g,
+          ) ?? [];
+        return called.length > 0 ? [[file, called]] : [];
+      }),
   );
-  const runs = (engine: string): string =>
-    `import { galleryChecks } from "./test-helpers/checks.js";\n\ngalleryChecks("${engine}");\n`;
-  expect(sources).toEqual({
-    "gallery.chromium.node.test.ts": runs("chromium"),
-    "gallery.firefox.node.test.ts": runs("firefox"),
-    "gallery.webkit.node.test.ts": runs("webkit"),
-  });
+  expect(engines).toEqual(
+    Object.fromEntries(browsers.map((engine) => [`gallery.${engine}.node.test.ts`, [engine]])),
+  );
+
+  const test = config.test ?? {};
+  const node = (test.projects ?? []).find(
+    (project) => typeof project === "object" && "test" in project && project.test?.name === "node",
+  ) as { test: { fileParallelism?: boolean; maxWorkers?: number | string } } | undefined;
+  expect(node).toBeDefined();
+  expect(test.fileParallelism).not.toBe(false);
+  expect(test.maxWorkers).not.toBe(1);
+  expect(node?.test.fileParallelism).not.toBe(false);
+  expect(node?.test.maxWorkers).not.toBe(1);
 });
