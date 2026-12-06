@@ -789,6 +789,26 @@ describe("enhanceShortcuts", () => {
     );
   });
 
+  it("reads a long run of modifiers in time, and refuses a control character as a key", () => {
+    const entry = (keys: string): Shortcut => ({
+      keys,
+      label: "Thing",
+      group: "Anywhere",
+      run: () => undefined,
+    });
+    const start = performance.now();
+    expect(() =>
+      enhanceShortcuts([entry(`${"Alt+".repeat(50_000)}\n`)], {
+        list: listDialog(),
+        signal: life.signal,
+      }),
+    ).toThrow(/not a key's name/);
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(() =>
+      enhanceShortcuts([entry("Ctrl+\t")], { list: listDialog(), signal: life.signal }),
+    ).toThrow(/not a key's name/);
+  });
+
   it("takes entries with no name but their keys, and throws only when keys repeat", () => {
     const entry = (keys: string): Shortcut => ({
       keys,

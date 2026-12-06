@@ -73,7 +73,7 @@ interface Entry extends Shortcut {
 
 /** A second key of a sequence counts within this many milliseconds. */
 const WITHIN = 1000;
-const STEP = /^((?:(?:Ctrl|Alt|Shift|Meta|Mod)\+)*)(.+)$/;
+const MODS = ["Ctrl+", "Alt+", "Shift+", "Meta+", "Mod+"] as const;
 /** The keys that type nothing a map can bind, as `KeyboardEvent.key` names
  *  them (https://www.w3.org/TR/uievents-key/), and `Space` for " ". */
 const NAMED = new Set([
@@ -143,13 +143,22 @@ const caseless = (k: string): boolean => k.toLowerCase() === k.toUpperCase();
 function parse(keys: string): readonly [Step] | readonly [Step, Step] {
   const parts = keys.split(" ").filter((p) => p !== "");
   const steps = parts.map((p): Step => {
-    const m = STEP.exec(p);
-    const key = m?.[2] ?? "";
-    const mods = m?.[1] ?? "";
+    // A scan, not a regex: a backtracking pattern takes quadratic time on a
+    // long run of modifiers that fails to match.
+    let at = 0;
+    for (;;) {
+      const mod = MODS.find((x) => p.startsWith(x, at) && p.length > at + x.length);
+      if (mod === undefined) {
+        break;
+      }
+      at += mod.length;
+    }
+    const mods = p.slice(0, at);
+    const key = p.slice(at);
     if (!char(key) && key.includes("+")) {
       throw new TypeError(`enhanceShortcuts: "${keys}" names an unknown modifier`);
     }
-    if (!char(key) && !NAMED.has(key)) {
+    if ((!char(key) && !NAMED.has(key)) || /\p{Cc}/u.test(key)) {
       throw new TypeError(`enhanceShortcuts: "${key}" in "${keys}" is not a key's name`);
     }
     if (key === "Tab" && !/Ctrl|Alt|Meta|Mod/.test(mods)) {
