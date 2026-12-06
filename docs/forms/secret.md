@@ -2,14 +2,16 @@
 
 `@cplieger/ui/secret`
 
-A saved secret, whose value never comes back to the browser, the Show button of a password field, and a new secret shown once.
+A stored secret, whose value never comes back to the browser, the Show button of a password field, and a new secret shown once.
 
 ```html
-<div class="cp-field cp-secret" data-cp-state="saved">
+<div class="cp-field cp-secret" data-cp-state="set">
   <span class="cp-label" id="key-l">OpenSubtitles API key</span>
   <div data-part="saved">
-    <span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span>Saved</span>
+    <span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span data-part="state">Saved</span>
     <button class="cp-button" data-size="sm" type="button" aria-describedby="key-l">Replace</button>
+    <button class="cp-button" data-size="sm" type="button" data-part="clear" aria-describedby="key-l">Clear</button>
+    <input type="checkbox" name="clear" value="opensubtitles.key" hidden>
   </div>
   <div data-part="edit">
     <div class="cp-input-wrap">
@@ -27,12 +29,19 @@ A saved secret, whose value never comes back to the browser, the Show button of 
 ```ts
 import { enhanceReveal, enhanceSecret } from "@cplieger/ui/secret";
 
-enhanceSecret(secret, { signal: page.signal });
+const key = enhanceSecret(secret, { signal: page.signal });
 enhanceReveal(showButton, keyField, { signal: page.signal });
+// After a save, the answer's state, then the guard's new start.
+key.read(answer.secrets["opensubtitles.key"]);
+guard.saved();
 ```
 
-- `enhanceSecret` shows Saved or the field by `data-cp-state`, `"saved"` or `"edit"`. While saved, the field is disabled, so a form sends nothing for it, which the server reads as "keep".
-- Replace opens the field empty with focus in it. Keep saved value empties the field, firing `input` if it held text, goes back to Saved and gives focus to Replace.
+- `data-cp-state` is the secret's state as the read's `secrets` object gives it for the field's path: `"set"`, `"not_set"` or `"unreadable"`, stored but its seal will not open. Any other value throws a `TypeError`. The words are ui's: Saved, Not set, and "Saved, but it cannot be read" in the danger tone, each with its icon. A secret that is not set offers Set and Cancel in place of Replace and Keep saved value, and no Clear.
+- Outside the field the field is disabled, so a form sends nothing for it, which the server reads as "keep". Only a replacement typed into the field sends a value.
+- Replace, or Set, opens the field empty with focus in it. Keep saved value, or Cancel, empties the field, firing `input` if it held text, goes back to the state and gives focus to Replace.
+- Clear is a toggle, `aria-pressed`, for a secret that may be empty. It ticks the hidden `clear` checkbox, whose `value` is the field's path, so the form sends that path in `clear`, and shows "Clears when you save". A second press unticks it. Replace unticks it too, so a save never sets and clears one field. Each tick fires `input`, so [the guard](form.md#unsaved-changes) counts it. Leave Clear and the checkbox out of a required secret, which the server refuses to clear. One without the other throws a `TypeError`.
+- A discard, the form's reset, puts the read's state back.
+- `enhanceSecret` returns `read(state)`, which shows a new state, such as the one a save answered, and drops a typed replacement or a Clear, their defaults included. Call it before `guard.saved()`.
 - `enhanceReveal` switches the field between `password` and `text`. The button keeps its name, such as "Show password", and `aria-pressed` says whether the text shows, while the drawing marked `data-part="on"` stands in for the other.
 - A secret that comes from the environment is a value set elsewhere, a `.cp-set-elsewhere` line: `<strong>` with its name, its `.cp-state` word in place of its value, which it never shows, then a neutral `.cp-chip` naming where it is set, such as "from `SONARR_API_KEY`".
 - `signal` removes the listeners.

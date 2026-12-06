@@ -4749,10 +4749,10 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   }
 }
 
-/* A saved secret, whose value never comes back to the browser: Saved with
- * Replace, or an empty field to type a new one (@cplieger/ui/secret). */
-.cp-secret[data-cp-state="saved"] > [data-part="edit"],
-.cp-secret:not([data-cp-state="saved"]) > [data-part="saved"] {
+/* A stored secret, whose value never comes back to the browser: its state
+ * with Replace, or an empty field to type a new one (@cplieger/ui/secret). */
+.cp-secret:not([data-cp-state="edit"]) > [data-part="edit"],
+.cp-secret[data-cp-state="edit"] > [data-part="saved"] {
   display: none;
 }
 
@@ -4770,11 +4770,20 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   color: var(--cp-ink-muted);
 }
 
+.cp-secret[data-cp-state="unreadable"] > [data-part="saved"] {
+  border-color: var(--cp-danger-8);
+  color: var(--cp-danger-11);
+}
+
 .cp-secret > [data-part="saved"] > .cp-button {
   position: relative;
   align-self: stretch;
   min-block-size: 0;
   margin-inline-start: auto;
+}
+
+.cp-secret > [data-part="saved"] > .cp-button + .cp-button {
+  margin-inline-start: 0;
 }
 
 .cp-secret > [data-part="saved"] > .cp-button:focus-visible {

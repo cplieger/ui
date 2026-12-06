@@ -1601,7 +1601,7 @@ describe("css/system.css", () => {
     const el = build(
       '<div style="padding: 40px; inline-size: 20rem"><div class="cp-search"><input class="cp-input" type="search" placeholder="Search" value="x"><button class="cp-button" aria-label="Clear"></button></div></div>' +
         '<div style="padding: 40px; inline-size: 20rem"><div class="cp-input-wrap"><input class="cp-input" type="password"><button class="cp-button" aria-label="Show"></button></div></div>' +
-        '<div style="padding: 40px; inline-size: 20rem"><div class="cp-secret" data-cp-state="saved"><div data-part="saved"><span>Saved</span><button class="cp-button" data-size="sm" aria-label="Replace">Replace</button></div><div data-part="edit"></div></div></div>' +
+        '<div style="padding: 40px; inline-size: 20rem"><div class="cp-secret" data-cp-state="set"><div data-part="saved"><span>Saved</span><button class="cp-button" data-size="sm" aria-label="Replace">Replace</button></div><div data-part="edit"></div></div></div>' +
         '<div style="padding: 40px"><div class="cp-stepper"><button class="cp-button" aria-label="Fewer">-</button><input type="number" value="3"><button class="cp-button" aria-label="More">+</button></div></div>',
     );
     for (const b of el.querySelectorAll("button")) {
@@ -1780,14 +1780,24 @@ describe("css/system.css", () => {
     }
   });
 
-  it("shows a saved secret's Saved part or its field, never both", () => {
+  it("shows a stored secret's state or its field, never both, and an unreadable one in the danger tone", () => {
     theme("light");
     const el = build(
-      '<div class="cp-secret" data-cp-state="saved"><div data-part="saved">Saved</div><div data-part="edit">Field</div></div>',
+      '<div class="cp-secret" data-cp-state="set"><div data-part="saved">Saved</div><div data-part="edit">Field</div></div>',
     );
     const secret = el.firstElementChild as HTMLElement;
+    const saved = secret.firstElementChild as HTMLElement;
     const shown = () => [...secret.children].map((c) => getComputedStyle(c).display !== "none");
-    expect(shown()).toEqual([true, false]);
+    const ink = getComputedStyle(saved).color;
+    for (const state of ["set", "not_set", "unreadable", "clear"]) {
+      secret.dataset["cpState"] = state;
+      expect([state, ...shown()]).toEqual([state, true, false]);
+    }
+    expect(getComputedStyle(saved).color).toBe(ink);
+    secret.dataset["cpState"] = "unreadable";
+    expect(getComputedStyle(saved).color).toBe(
+      getComputedStyle(host("", { style: "color: var(--cp-danger-11)" })).color,
+    );
     secret.dataset["cpState"] = "edit";
     expect(shown()).toEqual([false, true]);
   });
@@ -1988,7 +1998,7 @@ describe("css/system.css", () => {
     ],
     [
       "a saved secret's Replace",
-      '<div class="cp-secret" data-cp-state="saved"><span class="cp-label">Key</span><div data-part="saved"><span>Saved</span><button class="cp-button" data-size="sm" type="button">Replace</button></div><div data-part="edit"></div></div>',
+      '<div class="cp-secret" data-cp-state="set"><span class="cp-label">Key</span><div data-part="saved"><span>Saved</span><button class="cp-button" data-size="sm" type="button">Replace</button></div><div data-part="edit"></div></div>',
       "[data-part='saved']",
     ],
   ] as const) {

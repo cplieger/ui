@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A secret field shows the read's state and can be cleared
+
+### `.cp-secret` takes `set`, `not_set` or `unreadable`
+
+- **Before and now.** A `.cp-secret` had `data-cp-state="saved"` or `"edit"`, and showed Saved for any stored secret. Its `data-cp-state` is now the state the read's `secrets` object gives for the field's path, `"set"`, `"not_set"` or `"unreadable"`, and `enhanceSecret` throws a `TypeError` on any other value, `"saved"` included. Its words are ui's: Saved, Not set, and "Saved, but it cannot be read" in the danger tone. The state text is the `data-part="state"` span. A secret that may be empty takes a `data-part="clear"` Clear button and a hidden `input[type=checkbox][name=clear]` whose `value` is the field's path, so a save sends that path in `clear`. `enhanceSecret` returns `read(state)` for the state a save answered.
+- **Why.** A read reports a stored secret as set, not set, or stored but unreadable, and a save clears a secret only when its path is in `clear`. Saved alone hid a secret whose seal no longer opens, and no field could clear one.
+- **Search for.** `cp-secret` with `data-cp-state="saved"` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript, and `cpState` set to `"saved"` on one. Write the read's state there, mark the Saved span `data-part="state"`, and add Clear and its checkbox to each secret the server lets the person clear. A server that read an empty value as clearing reads `clear` now.
+- **Left alone.** `enhanceSecret` throws on `"saved"`, so the page's script stops there. Without the script, `"saved"` hides the field and shows the state box as before.
+- **Apps affected.** None known. No app in the fleet writes a `.cp-secret` yet.
+- **Check.** Open Settings with a stored API key whose seal does not open. Its row reads "Saved, but it cannot be read" in red, with Replace and Clear.
+- **Page templates.** `templates/settings.html`: the Sonarr API key's `data-cp-state` is `"set"` and its state span is `data-part="state"`.
+
 ## The account screens over plain HTTP draw only the refusal
 
 ### `looksLikeTemporaryPassword` leaves the access types

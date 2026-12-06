@@ -15,18 +15,23 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function saved(): {
+function saved(state = "set"): {
   form: HTMLFormElement;
   secret: HTMLElement;
   input: HTMLInputElement;
   replace: HTMLButtonElement;
+  wipe: HTMLButtonElement;
   keep: HTMLButtonElement;
 } {
   const form = document.createElement("form");
+  form.className = "cp";
   // Static test markup, never caller text.
   form.setHTMLUnsafe(
-    '<div class="cp-field cp-secret" data-cp-state="saved"><span class="cp-label" id="l">API key</span>' +
-      '<div data-part="saved"><span>Saved</span><button class="cp-button" type="button" aria-describedby="l">Replace</button></div>' +
+    `<div class="cp-field cp-secret" data-cp-state="${state}"><span class="cp-label" id="l">API key</span>` +
+      '<div data-part="saved"><span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span data-part="state">Saved</span>' +
+      '<button class="cp-button" type="button" aria-describedby="l">Replace</button>' +
+      '<button class="cp-button" type="button" data-part="clear" aria-describedby="l">Clear</button>' +
+      '<input type="checkbox" name="clear" value="sonarr.key" hidden></div>' +
       '<div data-part="edit"><div class="cp-input-wrap"><input class="cp-input" name="key" type="password" aria-labelledby="l"></div>' +
       '<div><button class="cp-button" type="button" data-part="keep">Keep saved value</button></div></div></div>',
   );
@@ -35,10 +40,22 @@ function saved(): {
   return {
     form,
     secret,
-    input: form.querySelector("input") as HTMLInputElement,
+    input: form.querySelector("input[name='key']") as HTMLInputElement,
     replace: form.querySelector("[data-part='saved'] button") as HTMLButtonElement,
+    wipe: form.querySelector("[data-part='clear']") as HTMLButtonElement,
     keep: form.querySelector("[data-part='keep']") as HTMLButtonElement,
   };
+}
+
+function looks(secret: HTMLElement): (string | boolean | null)[] {
+  const wipe = secret.querySelector("[data-part='clear']") as HTMLButtonElement;
+  return [
+    secret.querySelector(".cp-icon")?.getAttribute("data-cp-icon") ?? null,
+    secret.querySelector("[data-part='state']")?.textContent ?? null,
+    secret.querySelector("[data-part='saved'] button")?.textContent ?? null,
+    secret.querySelector("[data-part='keep']")?.textContent ?? null,
+    wipe.hidden,
+  ];
 }
 
 describe("enhanceSecret", () => {
@@ -61,10 +78,115 @@ describe("enhanceSecret", () => {
     let inputs = 0;
     input.addEventListener("input", () => (inputs += 1));
     await userEvent.click(keep);
-    expect(secret.dataset["cpState"]).toBe("saved");
+    expect(secret.dataset["cpState"]).toBe("set");
     expect([input.value, inputs]).toEqual(["", 1]);
     expect(new FormData(form).has("key")).toBe(false);
     expect(document.activeElement).toBe(replace);
+  });
+
+  it("draws each state a read answers in its own words, and offers Clear only for a stored one", () => {
+    const want = {
+      set: ["lock", "Saved", "Replace", "Keep saved value", false],
+      not_set: ["circle-dashed", "Not set", "Set", "Cancel", true],
+      unreadable: [
+        "triangle-alert",
+        "Saved, but it cannot be read",
+        "Replace",
+        "Keep saved value",
+        false,
+      ],
+    };
+    for (const [state, look] of Object.entries(want)) {
+      const { secret } = saved(state);
+      enhanceSecret(secret, { signal: life.signal });
+      expect([state, ...looks(secret)]).toEqual([state, ...look]);
+      document.body.replaceChildren();
+    }
+  });
+
+  it("refuses a state a read does not answer", () => {
+    const { secret } = saved("saved");
+    expect(() => enhanceSecret(secret, { signal: life.signal })).toThrow(TypeError);
+    secret.dataset["cpState"] = "set";
+    const field = enhanceSecret(secret, { signal: life.signal });
+    expect(() => field.read("cleared" as "set")).toThrow(TypeError);
+  });
+
+  it("Clear sends the field's path in clear and nothing for the field, and a second press keeps it", async () => {
+    const { form, secret, wipe } = saved();
+    enhanceSecret(secret, { signal: life.signal });
+    expect(new FormData(form).getAll("clear")).toEqual([]);
+    let inputs = 0;
+    form.addEventListener("input", () => (inputs += 1));
+    await userEvent.click(wipe);
+    expect(new FormData(form).getAll("clear")).toEqual(["sonarr.key"]);
+    expect(new FormData(form).has("key")).toBe(false);
+    expect([secret.dataset["cpState"], wipe.getAttribute("aria-pressed"), inputs]).toEqual([
+      "clear",
+      "true",
+      1,
+    ]);
+    expect(looks(secret).slice(0, 2)).toEqual(["trash-2", "Clears when you save"]);
+    await userEvent.click(wipe);
+    expect(new FormData(form).getAll("clear")).toEqual([]);
+    expect([secret.dataset["cpState"], wipe.getAttribute("aria-pressed"), inputs]).toEqual([
+      "set",
+      "false",
+      2,
+    ]);
+  });
+
+  it("Replace after Clear sends only the new value, never both", async () => {
+    const { form, secret, replace, wipe } = saved();
+    enhanceSecret(secret, { signal: life.signal });
+    await userEvent.click(wipe);
+    await userEvent.click(replace);
+    await userEvent.keyboard("new-key");
+    expect([new FormData(form).getAll("clear"), new FormData(form).get("key")]).toEqual([
+      [],
+      "new-key",
+    ]);
+  });
+
+  it("a discard puts back the state the read answered", async () => {
+    const { form, secret, input, replace, wipe } = saved();
+    enhanceSecret(secret, { signal: life.signal });
+    await userEvent.click(wipe);
+    form.reset();
+    await expect.poll(() => secret.dataset["cpState"]).toBe("set");
+    expect(wipe.getAttribute("aria-pressed")).toBe("false");
+    await userEvent.click(replace);
+    await userEvent.keyboard("half");
+    form.addEventListener("reset", (e) => e.preventDefault(), { once: true });
+    form.reset();
+    await new Promise((done) => setTimeout(done));
+    expect([secret.dataset["cpState"], input.value]).toEqual(["edit", "half"]);
+  });
+
+  it("read shows the state a save answered and drops what waited", async () => {
+    const { form, secret, input, replace, wipe } = saved();
+    const field = enhanceSecret(secret, { signal: life.signal });
+    await userEvent.click(wipe);
+    field.read("not_set");
+    expect([secret.dataset["cpState"], ...looks(secret)]).toEqual([
+      "not_set",
+      "circle-dashed",
+      "Not set",
+      "Set",
+      "Cancel",
+      true,
+    ]);
+    expect(new FormData(form).getAll("clear")).toEqual([]);
+    await userEvent.click(replace);
+    await userEvent.keyboard("new-key");
+    input.defaultValue = "new-key";
+    field.read("set");
+    expect([secret.dataset["cpState"], input.value, input.defaultValue, input.disabled]).toEqual([
+      "set",
+      "",
+      "",
+      true,
+    ]);
   });
 });
 
