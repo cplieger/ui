@@ -81,9 +81,58 @@ export function parseInstant(text: string): number {
   );
 }
 
+/** `parseInstant(text)`, or `undefined` for text it refuses and for a
+ *  non-string, such as an untyped adapter's missing or null field. */
+export function readInstant(text: unknown): number | undefined {
+  if (typeof text !== "string") {
+    return undefined;
+  }
+  try {
+    return parseInstant(text);
+  } catch (e) {
+    if (e instanceof SyntaxError) {
+      return undefined;
+    }
+    throw e;
+  }
+}
+
+const YEAR_ONE = daysFromCivil(1, 1, 1) * DAY;
+// HTML's valid time-zone offset string stops at 23:59.
+const MAX_OFFSET_MINUTES = 23 * 60 + 59;
+const two = (n: number): string => String(n).padStart(2, "0");
+
+/** The wire instant `text` as an HTML global date and time string: the
+ *  UTC form; when its UTC year is outside 1 to 9999, `text` with its own
+ *  offset and three fraction digits if that year is 1 or later, else the
+ *  smallest offset that reaches year 1; `undefined` when HTML has no
+ *  spelling for it. Throws as `parseInstant` does. */
+export function htmlInstant(text: string): string | undefined {
+  const ms = parseInstant(text);
+  const at = new Date(ms);
+  const year = at.getUTCFullYear();
+  if (year >= 1 && year <= 9999) {
+    return at.toISOString();
+  }
+  const [, y = "", mo, d, h, mi, s, fraction = "", sign, oh, om] = DATE_TIME.exec(text) ?? [];
+  if (sign !== undefined && Number(y) >= 1) {
+    return `${y}-${mo ?? ""}-${d ?? ""}T${h ?? ""}:${mi ?? ""}:${s ?? ""}.${fraction.padEnd(3, "0").slice(0, 3)}${sign}${oh ?? ""}:${om ?? ""}`;
+  }
+  const minutes = Math.ceil((YEAR_ONE - ms) / MINUTE);
+  if (minutes > MAX_OFFSET_MINUTES) {
+    return undefined;
+  }
+  const local = new Date(ms + minutes * MINUTE).toISOString().slice(0, -1);
+  return `${local}+${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
+}
+
 /** The `Date` of a wire instant; throws as `parseInstant` does. */
 export const instantDate = (text: string): Date => new Date(parseInstant(text));
 
-/** The earlier of two wire instants, as its text. */
-export const earliest = (a: string, b: string): string =>
-  parseInstant(b) < parseInstant(a) ? b : a;
+/** The earlier of two wire instants, as its text; the one that reads
+ *  when the other is no wire instant, else `a`. */
+export function earliest(a: string, b: string): string {
+  const at = readInstant(a);
+  const bt = readInstant(b);
+  return bt !== undefined && (at === undefined || bt < at) ? b : a;
+}

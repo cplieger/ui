@@ -83,6 +83,39 @@ const LOCAL: StateResponse = {
 const EVERY: StateResponse = { ...LOCAL, oidc_provider: "Authelia" };
 const SIGNED_IN: SignedIn = { user: { username: "mika" } };
 
+/** A name as the demo server stores it: space runs collapsed and trimmed. */
+function nickname(name: string): string {
+  return name.replace(/\p{Zs}+/gu, " ").replace(/^ | $/g, "");
+}
+
+/** The demo server's name rules, a fixed stand-in for access's, which owns
+ *  the real ones. A name with a control or format character (U+FEFF, any
+ *  joiner) is refused, a username with a space too, and the sample name
+ *  "invalid" always is, so a card can show the refusal's words. */
+const DISALLOWED = /[\p{Cc}\p{Cf}]/u;
+const DISALLOWED_USERNAME = /[\p{Cc}\p{Cf}\s]/u;
+const REFUSED_SAMPLE = "invalid";
+
+/** The demo server's refusal of a display name or label it cannot store;
+ *  `field` is "label" or "display_name". */
+function badName(name: string, field: string): Refusal | undefined {
+  return DISALLOWED.test(name) || name === REFUSED_SAMPLE
+    ? refusal(400, "auth_bad_request", `${field}_disallowed_character`)
+    : undefined;
+}
+
+/** The demo server's refusal of a username it cannot store. */
+function badUsername(username: string): Refusal | undefined {
+  return DISALLOWED_USERNAME.test(username) || username === REFUSED_SAMPLE
+    ? refusal(400, "auth_username_invalid", "disallowed_character")
+    : undefined;
+}
+
+/** The demo server's refusal of a mapped name over 128 characters. */
+function tooLong(mapped: string, reason: string): Refusal | undefined {
+  return [...mapped].length > 128 ? refusal(400, "auth_bad_request", reason) : undefined;
+}
+
 function refusal(status: number, code: string, reason?: string, retryAfter?: number): Refusal {
   return {
     ok: false,
@@ -154,8 +187,9 @@ const PLAIN: StateResponse = {
 
 /** The answers of the page card, by what the person types. */
 function byWords(r: { readonly username: string; readonly password: string }): Result<SignedIn> {
-  if (r.username.includes(" ")) {
-    return refusal(400, "auth_username_invalid", "disallowed_character");
+  const bad = badUsername(r.username);
+  if (bad !== undefined) {
+    return bad;
   }
   switch (r.password) {
     case "wrong":
@@ -189,6 +223,10 @@ const ENROL: Required<Pick<PendingClient, "pendingTOTPBegin" | "pendingTOTPFinis
       : { ok: true, data: { signed_in: { ...SIGNED_IN, recovery_code: "WXYZ2345EFGH6789" } } };
   },
 };
+
+/** The gallery's stand-in for access's recogniser of a temporary password. */
+const looksLikeTemporaryPassword = (value: string): boolean =>
+  /^[0-9a-z]{4}(?:[-\s]?[0-9a-z]{4}){3}$/i.test(value.trim());
 
 const ceremony = async (): Promise<PendingPasskeyOutcome> => {
   await wait(900);
@@ -262,8 +300,7 @@ function fake(script: Script): {
       return q.get("oidc") === "not_linked" ? { kind: "not_linked" } : { kind: "none" };
     },
     oidcSignInURL: () => "#sign-in",
-    looksLikeTemporaryPassword: (value) =>
-      /^[0-9a-z]{4}(?:[-\s]?[0-9a-z]{4}){3}$/i.test(value.trim()),
+    looksLikeTemporaryPassword,
     loginSecondPasskey: ceremony,
     loginSetPasskey: ceremony,
     pendingPasskey: ceremony,
@@ -635,8 +672,9 @@ function setupByWords(r: {
   if (r.token === "wrong") {
     return refusal(401, "auth_token_invalid");
   }
-  if (r.username.includes(" ")) {
-    return refusal(400, "auth_username_invalid", "disallowed_character");
+  const bad = badUsername(r.username);
+  if (bad !== undefined) {
+    return bad;
   }
   switch (r.password) {
     case "common":
@@ -674,6 +712,7 @@ function setupFake(script: SetupScript): {
     ...ENROL,
   };
   const access: SetupAccess<SetupClient> = {
+    looksLikeTemporaryPassword,
     async setupWithPasskey() {
       await wait(900);
       return { kind: "signed-in", result: SIGNED_IN };
@@ -832,6 +871,7 @@ function inviteFake(
     ...ENROL,
   };
   const access: InviteAccess<InviteClient> = {
+    looksLikeTemporaryPassword,
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
     storePasswordCredential: () => Promise.resolve(),
     takeFragmentToken: () => undefined,
@@ -921,6 +961,8 @@ interface StepUpScript {
   readonly first: Refusal;
   /** A plain session: the server asks for a fresh sign-in. */
   readonly signInAgain?: boolean;
+  /** The app's state the step-up reads. Default: EVERY. */
+  readonly state?: StateResponse;
 }
 
 const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string }>> = {
@@ -947,6 +989,7 @@ const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string 
     methods: HOLDS,
     first: refusal(403, "auth_recent_auth_required", "sign_in_again"),
     signInAgain: true,
+    state: { ...PLAIN, temporary_password_https_only: true },
     reason: "Changing your password needs a recent sign-in.",
   },
 };
@@ -996,13 +1039,15 @@ function stepUpFake(script: StepUpScript): {
   };
   const access: StepUpAccess<StepUpClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    looksLikeTemporaryPassword,
     async withStepUp<T>(
       c: StepUpClient,
       action: () => Promise<Result<T>>,
       o: StepUpCallbacks,
     ): Promise<StepUpResult<T>> {
       const first = await action();
-      if (first.ok) {
+      // As access does, only a refusal asking for a recent sign-in steps up.
+      if (first.ok || first.code !== "auth_recent_auth_required") {
         return { kind: "done", result: first };
       }
       const retry = async (): Promise<StepUpResult<T>> => ({
@@ -1064,7 +1109,7 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
         await wait(300);
         return sent === 1 ? script.first : { ok: true, data: "done" };
       },
-      { client, access, reason: script.reason, state: EVERY, opener },
+      { client, access, reason: script.reason, state: script.state ?? EVERY, opener },
     ).then((answer) => {
       if (answer.kind === "done" && answer.result.ok) {
         toast({ title: "Confirmed: the action ran again" });
@@ -1627,7 +1672,13 @@ function securityFake(a: Account): {
     },
     async updateProfile(r) {
       await wait(600);
-      a.me = { ...a.me, user: { ...a.me.user, display_name: r.display_name } };
+      const name = nickname(r.display_name);
+      const no = badName(r.display_name, "display_name") ?? tooLong(name, "display_name_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      const { display_name: _, ...user } = a.me.user;
+      a.me = { ...a.me, user: name === "" ? user : { ...user, display_name: name } };
       return { ok: true, data: a.me };
     },
     async setPassword(r) {
@@ -1657,7 +1708,12 @@ function securityFake(a: Account): {
     passkeys: () => after({ ok: true, data: a.passkeys }, 300),
     async renamePasskey(id, r) {
       await wait(500);
-      a.passkeys = a.passkeys.map((k) => (k.id === id ? { ...k, name: r.name } : k));
+      const name = nickname(r.name);
+      const no = badName(r.name, "label") ?? tooLong(name, "label_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      a.passkeys = a.passkeys.map((k) => (k.id === id ? { ...k, name } : k));
       return done;
     },
     async removePasskey(id, proof) {
@@ -1725,7 +1781,12 @@ function securityFake(a: Account): {
     sessions: () => after({ ok: true, data: a.sessions }, 300),
     async renameSession(id, r) {
       await wait(500);
-      a.sessions = a.sessions.map((s) => (s.id === id ? { ...s, label: r.name } : s));
+      const label = nickname(r.name);
+      const no = badName(r.name, "label") ?? tooLong(label, "label_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      a.sessions = a.sessions.map((s) => (s.id === id ? { ...s, label } : s));
       return done;
     },
     async revokeSession(id) {
@@ -1747,13 +1808,25 @@ function securityFake(a: Account): {
       if (no !== undefined) {
         return no;
       }
-      if (taken(r.label)) {
+      const label = nickname(r.label);
+      const bad = badName(r.label, "label");
+      if (bad !== undefined) {
+        return bad;
+      }
+      if (label === "") {
+        return refusal(400, "auth_bad_request", "label_empty");
+      }
+      const long = tooLong(label, "label_too_long");
+      if (long !== undefined) {
+        return long;
+      }
+      if (taken(label)) {
         return refusal(409, "auth_key_label_taken");
       }
       const key = secret();
       const details: KeyView = {
         id: Math.max(0, ...a.keys.map((k) => k.id)) + 1,
-        label: r.label,
+        label,
         prefix: key.slice(0, 6),
         suffix: key.slice(-3),
         scopes: r.scopes,
@@ -1767,10 +1840,19 @@ function securityFake(a: Account): {
     },
     async renameKey(id, r) {
       await wait(500);
-      if (taken(r.name, id)) {
+      const label = nickname(r.name);
+      const no =
+        badName(r.name, "label") ??
+        (label === ""
+          ? refusal(400, "auth_bad_request", "label_empty")
+          : tooLong(label, "label_too_long"));
+      if (no !== undefined) {
+        return no;
+      }
+      if (taken(label, id)) {
         return refusal(409, "auth_key_label_taken");
       }
-      a.keys = a.keys.map((k) => (k.id === id ? { ...k, label: r.name } : k));
+      a.keys = a.keys.map((k) => (k.id === id ? { ...k, label } : k));
       return done;
     },
     async rotateKey(
@@ -1920,7 +2002,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
     continue;
   }
   const { client, access } = securityFake(make());
-  mountSecurity(region, {
+  const screen = mountSecurity(region, {
     parts: METHOD_PARTS,
     ...CARD_OPTIONS[name],
     client,
@@ -1934,6 +2016,10 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
     onSignedOut: () => {
       toast({ title: "Signed out: the app would open its sign-in page" });
     },
+  });
+  const again = region.parentElement?.querySelector<HTMLButtonElement>("[data-security-refresh]");
+  again?.addEventListener("click", () => {
+    void screen.refresh();
   });
 }
 
@@ -2279,6 +2365,7 @@ function usersFake(o: {
   };
   const access: StepUpAccess<UsersClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    looksLikeTemporaryPassword,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },
@@ -2345,16 +2432,7 @@ function settingsFake(o: {
   const client: AccessSettingsClient = {
     async state() {
       await wait(150);
-      return {
-        ok: true,
-        data: {
-          ...EVERY,
-          oidc: !o.blocked && !o.plain,
-          secure: !o.plain,
-          https_origin: "https://tracker.example",
-          sso: mode,
-        },
-      };
+      return { ok: true, data: { ...(o.blocked ? LOCAL : o.plain ? PLAIN : EVERY), sso: mode } };
     },
     async me() {
       await wait(150);
@@ -2393,6 +2471,7 @@ function settingsFake(o: {
   };
   const access: StepUpAccess<AccessSettingsClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    looksLikeTemporaryPassword,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },

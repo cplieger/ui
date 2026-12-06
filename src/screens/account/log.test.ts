@@ -298,6 +298,15 @@ describe("mountSecurityLog: the address and the pages", () => {
     expect(asked(fake)[0]).toEqual({ limit: 51 });
   });
 
+  it("draws an entry whose occurred_at is no instant as the server wrote it, and spans the range over the rest", async () => {
+    const log = [entry(1, { occurred_at: "yesterday" }), entry(2)];
+    const { region } = mount(new Fake().always("adminSecurityLog", server(log)));
+    const drawn = await rows(region);
+    expect(drawn).toHaveLength(2);
+    expect(drawn[1]?.cells[0]?.textContent).toBe("yesterday");
+    expect(region.querySelector(".cp-pager > span")?.textContent).not.toContain("yesterday");
+  });
+
   it("spans the pager's range from the earliest instant to the latest, whatever their offsets", async () => {
     const log = [
       entry(1, { occurred_at: "2026-11-10T10:00:00+05:00" }),

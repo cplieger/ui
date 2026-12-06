@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { closeDialog, holdDialog, installDialogs } from "./dialog.js";
@@ -77,6 +77,116 @@ describe("installDialogs", () => {
     await userEvent.click(d.querySelector("p") as HTMLElement);
     await settled();
     expect(d.open).toBe(true);
+  });
+
+  describe("a dialog-method form, where the engine has no CSS exit", () => {
+    const FORM =
+      '<form method="dialog"><input name="n"><button type="submit" value="ok">Go</button></form>';
+    const withoutCssExit = (): void => {
+      const real = CSS.supports.bind(CSS);
+      vi.spyOn(CSS, "supports").mockImplementation((...a: [string, string?]) =>
+        a[0] === "overlay" ? false : a.length === 1 ? real(a[0]) : real(a[0], a[1] ?? ""),
+      );
+    };
+
+    it("closes the dialog with the submitter's value", async () => {
+      withoutCssExit();
+      installDialogs({ signal: life.signal });
+      const d = dialog({}, FORM);
+      d.showModal();
+      const shut = closing(d);
+      await userEvent.click(d.querySelector("button") as HTMLElement);
+      expect(await shut).toBe(false);
+      expect(d.returnValue).toBe("ok");
+    });
+
+    it("keeps the dialog open when the form's own listener handled the submission", async () => {
+      withoutCssExit();
+      installDialogs({ signal: life.signal });
+      const d = dialog({}, FORM);
+      d.querySelector("form")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+      });
+      d.showModal();
+      await userEvent.click(d.querySelector("button") as HTMLElement);
+      await settled();
+      expect(d.open).toBe(true);
+    });
+
+    it("keeps the dialog open when a window submit listener cancels Enter", async () => {
+      withoutCssExit();
+      installDialogs({ signal: life.signal });
+      addEventListener(
+        "submit",
+        (e) => {
+          e.preventDefault();
+        },
+        { signal: life.signal },
+      );
+      const d = dialog({}, FORM);
+      d.showModal();
+      (d.querySelector("input") as HTMLInputElement).focus();
+      await userEvent.keyboard("{Enter}");
+      await settled();
+      expect(d.open).toBe(true);
+      expect(d.hasAttribute("data-cp-leaving")).toBe(false);
+    });
+
+    it("keeps the dialog open when a window submit listener added during the dispatch cancels it", async () => {
+      withoutCssExit();
+      installDialogs({ signal: life.signal });
+      document.addEventListener(
+        "submit",
+        () => {
+          addEventListener(
+            "submit",
+            (e) => {
+              e.preventDefault();
+            },
+            { once: true, signal: life.signal },
+          );
+        },
+        { signal: life.signal },
+      );
+      const d = dialog({}, FORM);
+      d.showModal();
+      await userEvent.click(d.querySelector("button") as HTMLElement);
+      await settled();
+      expect(d.open).toBe(true);
+      expect(d.hasAttribute("data-cp-leaving")).toBe(false);
+    });
+
+    it("sends the form by its submitter's formmethod and leaves the dialog open", async () => {
+      withoutCssExit();
+      installDialogs({ signal: life.signal });
+      const id = crypto.randomUUID();
+      const target = `cp-dialog-${id}`;
+      const frame = document.createElement("iframe");
+      frame.name = target;
+      document.body.append(frame);
+      const d = dialog(
+        {},
+        `<form method="dialog"><button type="submit" formmethod="get" formaction="/__submit-hit/${id}" formtarget="${target}">Send</button></form>`,
+      );
+      d.showModal();
+      await userEvent.click(d.querySelector("button") as HTMLElement);
+      await expect
+        .poll(async () => (await (await fetch(`/__submit-log/${id}`)).json()) as number)
+        .toBe(1);
+      await settled();
+      expect(d.open).toBe(true);
+    });
+
+    it("closes the dialog with an input submitter's value", async () => {
+      withoutCssExit();
+      installDialogs({ signal: life.signal });
+      const d = dialog({}, '<form method="dialog"><input type="submit" value="ok"></form>');
+      d.showModal();
+      const shut = closing(d);
+      await userEvent.click(d.querySelector("input") as HTMLElement);
+      expect(await shut).toBe(false);
+      expect(d.returnValue).toBe("ok");
+    });
   });
 
   it("shakes a dialog holding typed changes instead of closing it, and closes it once they are gone", async () => {

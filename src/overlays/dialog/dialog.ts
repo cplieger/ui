@@ -342,27 +342,6 @@ function listen(signal: AbortSignal): void {
     },
     on,
   );
-  if (cssExit()) {
-    return;
-  }
-  // A <form method="dialog"> ends the dialog at once in these engines; it
-  // goes through closeDialog instead.
-  document.addEventListener(
-    "submit",
-    (e) => {
-      const form = e.target;
-      if (!(form instanceof HTMLFormElement) || form.method !== "dialog" || reducedMotion()) {
-        return;
-      }
-      const d = form.closest("dialog");
-      if (d instanceof HTMLDialogElement && d.classList.contains("cp-dialog")) {
-        e.preventDefault();
-        const submitter = e.submitter;
-        closeDialog(d, submitter instanceof HTMLButtonElement ? submitter.value : "");
-      }
-    },
-    on,
-  );
 }
 
 const page = shared((signal) => {
