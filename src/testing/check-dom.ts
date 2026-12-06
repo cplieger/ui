@@ -81,7 +81,17 @@ function imageURL(value: string, base: string): string | undefined {
  *  file it injected by its path on disk, which ends in the entry's path. */
 function isEntryStyle(style: Element, entries: ReadonlySet<string>): boolean {
   const file = style.getAttribute("data-vite-dev-id");
-  return file !== null && [...entries].some((e) => file.endsWith(new URL(e).pathname));
+  return file !== null && [...entries].some((e) => file.endsWith(diskPath(new URL(e).pathname)));
+}
+
+/** A URL pathname as the file name it encodes; a lone '%', which the URL
+ *  parser keeps as typed, leaves it as it is. */
+function diskPath(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
 }
 
 /** Whether `node` loads ui's own stylesheet, which passes with no entry: a

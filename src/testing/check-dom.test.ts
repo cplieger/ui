@@ -285,6 +285,14 @@ describe("checkDOM, sheets outside the root", () => {
     );
   });
 
+  it("passes the <style> Vite injects for an entry whose name a URL encodes", () => {
+    headStyle("/home/app/src/thème.css");
+    headStyle("/home/app/src/main app.css");
+    headStyle("/home/app/src/100%.css");
+    const styles = ["/src/thème.css", "/src/main app.css", "/src/100%.css"];
+    expect(said(check(host(SEEDS_AND_LOGO.html), styles))).toEqual([]);
+  });
+
   it("passes the <style> Vite injects for ui's stylesheet with no entry and reports an app file", () => {
     headStyle("/home/app/node_modules/@cplieger/ui/css/system.css");
     headStyle(
