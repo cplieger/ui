@@ -41,11 +41,7 @@ expect(checkDOM(page, { authored: true, styles: ["/src/app.css"] })).toEqual([])
 
 ## The eslint plugin, over every source
 
-The checks above read what runs. An app's sources are read by [`@cplieger/ui/eslint`](../eslint/eslint.md), which reports a class, glyph, inline style, sheet, custom element or reach into another window in a branch no screen test renders. An app adds its preset to `eslint.config.js`:
-
-The preset and its config are on that page.
-
-The app's page, `index.html`, is read by `checkDOM` with `authored: true`.
+The checks above read what runs. An app's sources are read by [`@cplieger/ui/eslint`](../eslint/eslint.md), which reports a class, glyph, inline style, sheet, custom element or reach into another window in a branch no screen test renders. An app adds that page's preset to `eslint.config.js`. The app's page, `index.html`, is read by `checkDOM` with `authored: true`.
 
 ## checkCSS, on the app's stylesheet
 
@@ -101,6 +97,16 @@ await tabs.close();
 - `heldRead(tab, { method, path }, during)` holds the answer to the tab's next matching request after the server has answered it, runs `during`, then delivers the answer. Frames keep flowing while it is held. The answer is delivered even when `during` throws. It fails when no request matches within 5 s.
 - `missFrame(tabs, during)` has the test server hold its stream writes, runs `during`, then has the server end every stream response, so each feed sees its stream close and reconnects on its own. Within 10 s each dropped connection's replacement must carry, as `Last-Event-ID`, the last cursor an open tab's feed delivered, and a `listening` frame must reach each of `tabs`; then it waits for the tabs to settle. It drives the server through the `control` base URL `openTabs` was given. It fails before holding when a tab recorded no frame or the server has no open stream (a feed worker that ended with its tabs still open), and after when the server dropped no stream or withheld no event, a replacement carried another cursor, or a tab got no `listening`.
 - `expectRowsEqualFreshRead(tab, collection, read)` calls `read` with a `fetch` that carries the tabs' cookies and `cache: "no-store"` whatever init `read` passes, resolves a relative URL against the tab's page, and goes around the recording. `read` answers `{ rows: [{ key, value }] }` or `{ refused: status }`. Once the read is done, the helper compares the rows with the rendered `[data-key]` elements the tab shows inside `[data-collection="<collection>"]`, each value the row's rendered text (`innerText`), a row that is not rendered not counting, and fails listing the duplicate keys, the missing keys, the extra keys and every value that differs. A refused read expects no rows.
+
+### The test server's control
+
+`missFrame` drives three calls the app's test server serves under the `control` base URL, every path relative to it:
+
+- `POST hold` stops writing stream events, data and keepalives alike, to every open stream response, and answers `204` only once writes are paused. Events published while held are counted per connection, not written.
+- `POST drop` ends every open stream response as a normal end of its body, not a reset, releases the hold, and answers `200` with `{ "withheld": 2, "dropped": ["c1"] }`: the number of `changed` events it did not write to the dropped responses since `hold`, and the ids of the connections it ended. A reconnect that sends `Last-Event-ID` gets the withheld events after its `sse:hello` and its `listening` frame.
+- `GET connections` answers every stream response the server opened, in open order: `{ "connections": [{ "id": "c1", "opened": 1733443200000, "closed": null, "lastEventId": "9f2c4e1a7b3d5f60:3" }] }`. `id` is unique within the log, `opened` and `closed` are server times in Unix milliseconds, `closed` is `null` while the response is open, and `lastEventId` is the `Last-Event-ID` the request sent, or `null`.
+
+### Serving the recorder
 
 A service worker registered on the whole origin records and holds the traffic, since the feed's stream runs in a SharedWorker that no patch of a page's `fetch` reaches. The test page itself stays outside it. The test server must allow that scope with a `Service-Worker-Allowed: /` header, and Vite must serve the worker from ui's own folder, which pre-bundling ui would move:
 
