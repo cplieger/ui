@@ -194,7 +194,12 @@ export default defineConfig({
           name: "node",
           environment: "node",
           isolate: true,
-          exclude: EXCLUDE,
+          exclude: [
+            ...EXCLUDE,
+            ...(["chromium", "firefox", "webkit"] as const)
+              .filter((engine) => !ENGINES.includes(engine))
+              .map((engine) => `gallery/gallery.${engine}.node.test.ts`),
+          ],
           include: ["src/**/*.node.test.ts", "gallery/*.node.test.ts"],
         },
       },
