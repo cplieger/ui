@@ -120,9 +120,9 @@ function call<A extends readonly unknown[], T>(
 }
 
 export type Route = keyof typeof ROUTES;
-export type ClientOf<R extends Route> = Parameters<(typeof ROUTES)[R]>[0];
-export type RequestOf<R extends Route> = Parameters<(typeof ROUTES)[R]>[1];
-export type AnswerOf<R extends Route> = Awaited<ReturnType<(typeof ROUTES)[R]>>;
+type ClientOf<R extends Route> = Parameters<(typeof ROUTES)[R]>[0];
+type RequestOf<R extends Route> = Parameters<(typeof ROUTES)[R]>[1];
+type AnswerOf<R extends Route> = Awaited<ReturnType<(typeof ROUTES)[R]>>;
 
 /** Why a call stayed home: its flow ended, the state the form was drawn
  *  from keeps its password off a plain page, or the value reads as a

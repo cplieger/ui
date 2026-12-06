@@ -160,12 +160,13 @@ describe("installDialogs", () => {
       withoutCssExit();
       installDialogs({ signal: life.signal });
       const id = crypto.randomUUID();
+      const target = `cp-dialog-${id}`;
       const frame = document.createElement("iframe");
-      frame.name = `cp-dialog-${id}`;
+      frame.name = target;
       document.body.append(frame);
       const d = dialog(
         {},
-        `<form method="dialog"><button type="submit" formmethod="get" formaction="/__submit-hit/${id}" formtarget="${frame.name}">Send</button></form>`,
+        `<form method="dialog"><button type="submit" formmethod="get" formaction="/__submit-hit/${id}" formtarget="${target}">Send</button></form>`,
       );
       d.showModal();
       await userEvent.click(d.querySelector("button") as HTMLElement);
