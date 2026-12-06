@@ -44,35 +44,35 @@ These adopted criteria are not fully met yet, and one item is a default the bar 
 
 - [1.4.6 Contrast (enhanced)](#146-contrast-enhanced): Secondary text and ink on a solid hold 7:1 only when the operating system asks for more contrast, and not every platform offers that setting. The bar requires a contrast choice in the page, beside the theme choice, with three values: follow the system, more and standard. More applies what `prefers-contrast: more` applies, and standard overrides a system that asks for more. Owed by `foundations/colour` and `core/theme`.
 - [1.4.8 Visual presentation](#148-visual-presentation): The criterion is met through its Note 1, since the person's own paragraph spacing applies. The bar asks more of ui's default: prose paragraphs are 33.7px top to top at the 14px body size, 2.41 times the font size, and the bar requires at least 2.5 times, a paragraph gap of at least 0.95em. Owed by `content/prose`.
-- [2.5.5 Target size (enhanced)](#255-target-size-enhanced): A mouse user gets 32px controls and 24px targets and cannot ask for 44px. The bar requires a stored choice of larger targets, with the values follow the device and larger, that gives every control the touch sizes while hover keeps working. On the touch sizes a table's title link is 18px tall, and the bar requires 44px. Owed by `core/theme`, `core/pointer`, `data/table` and `data/list-row`.
+- [2.5.5 Target size (enhanced)](#255-target-size-enhanced): A mouse user gets 32px controls and 24px targets and cannot ask for 44px. The bar requires a stored choice of larger targets, with the values follow the device and larger, that gives every control the touch sizes while hover keeps working. On the touch sizes a table's title link is 18px tall, a list row's title link beside its action and a cut line that takes focus are 18px tall, a long list's title links are 19px tall, and a timeline event's summary takes the presses meant for the link above it, and the bar requires 44px, each target in its own area. Owed by `core/theme`, `core/pointer`, `data/table`, `data/list-row` and `data/history`.
 - [4.1.3 Status messages](#413-status-messages): WebKit announces a live region again each time a relative time inside it rewrites its words, since it ignores the time's `aria-live="off"`, so a banner reading "Last seen 40 minutes ago" is said every minute. The bar requires a region to be said only when its own message changes, never at a relative time's rewrite. Owed by `data/relative-time`.
-- [2.5.8 Target size (minimum)](#258-target-size-minimum): When a feed row wraps its lines, its summary is one line tall and under 24px from the row's other targets. The bar requires each target to be 24px, or to keep 24px of spacing from the next. Owed by `data/feed`.
-- [2.5.3 Label in name](#253-label-in-name): The account button is named Account while it shows the person's initials, so a voice user who says the initials reaches nothing. WCAG 3 2.3.5.5 asks the same. The bar requires the name to contain the visible words, or the initials to be hidden from the name as a picture of the person. Owed by `navigation/account`.
-- [4.1.2 Name, role, value](#412-name-role-value): A list row's cut line takes focus so a keyboard and a tap reach its full text, but it is a `span` with no role, which a screen reader announces as nothing. WCAG 3 2.3.5.6 and 2.12.1.1 ask the same. An info glyph and a step track's compact form also take focus as a `span` to toggle their tip, the glyph with the role of a picture and the compact track with no role, so neither says a press shows or hides its words. The bar requires each focus stop to have a role and a name: the cut line becomes a button named by the whole line, and an info glyph and a compact track become buttons named by their words. Owed by `data/list-row`, `feedback/track` and `overlays/tooltip`.
-- [2.4.3 Focus order](#243-focus-order): The header status panel's Stop drops focus to the page once its question is answered, because the question's dialog closes the panel. A tab panel that holds no control is not a Tab stop, so Tab from its tab passes the words just chosen. The bar requires the panel to open again with focus on the row's button, and such a tab panel to be a Tab stop. Owed by `navigation/header-status` and `navigation/tabs`.
+- [2.5.8 Target size (minimum)](#258-target-size-minimum): When a feed row wraps its lines, its summary is one line tall and under 24px from the row's other targets. A timeline event's summary reaches its press area over the event's link on the line above, so a press on the link opens the summary instead. The bar requires each target to be 24px, or a 24px circle centred on its box to cross no other target and no other small target's circle, unless one of the criterion's exceptions applies (inline, equivalent, user agent control, essential). Owed by `data/feed`, `data/history` and `navigation/disclosure`.
+- [2.4.3 Focus order](#243-focus-order): The header status panel's Stop drops focus to the page once its question is answered, because the question's dialog closes the panel. A tab panel that holds no control is not a Tab stop, so Tab from its tab passes the words just chosen. In a long list that draws only the rows in view, a Tab from a row the person scrolled away from skips the rows between it and the view. WCAG 3 2.3.3.3 asks the same. The bar requires the panel to open again with focus on the row's button, such a tab panel to be a Tab stop, and the next key from a row to reach the row after it. Owed by `navigation/header-status`, `navigation/tabs` and `data/keyed-list`.
 - [WCAG 3 2.2.2.3](#2223-numerical-metadata-available): A relative time shows its exact date and time under a mouse only: a time takes no focus and no tap, so a keyboard or touch user who sees "8 minutes ago" cannot see when that was. The bar requires the exact time to be reachable by keyboard and by touch too. Owed by `data/relative-time`.
 - [2.4.12 Focus not obscured (enhanced)](#2412-focus-not-obscured-enhanced): A table's title link and its sticky batch bar can leave part of a focused control covered, as 2.4.11 and 2.4.13 below say. The bar requires that no part of a focused control is hidden. Owed by `data/list-row` and `data/table`.
 - [2.4.11 Focus not obscured (minimum)](#2411-focus-not-obscured-minimum): A table's batch bar sticks above the rows while some are selected, but the page's scroll padding does not count it, so Shift+Tab up through the rows can put a row's select box, title, Grab and menu wholly under the bar. The bar requires a control that takes focus to scroll clear of every sticky part above it. Owed by `data/table`.
-- [2.4.13 Focus appearance](#2413-focus-appearance): A table's title link sits tight over its second line, and that line paints over the lower edge of the link's focus ring. WCAG 3 2.3.1.2 and 2.3.1.3 ask the same. The bar requires no part of a focus ring to be covered. Owed by `data/list-row` and `data/table`.
+- [2.4.13 Focus appearance](#2413-focus-appearance): A table's title link sits tight over its second line, and that line paints over the lower edge of the link's focus ring. A long list that draws only the rows in view scrolls the row a Tab reaches at its end just far enough to show its box, so its own edge cuts the ring's lower edge. A tile in a grid of covers rings its cover only, so the ring is smaller than a 2px line round the whole tile it names. WCAG 3 2.3.1.2 and 2.3.1.3 ask the same. The bar requires the ring's visible part to cover at least the area of a 2px perimeter of the whole control, its pixels changing by 3:1 between the focused and unfocused states, with none of it covered by the page's own content. Owed by `data/list-row`, `data/table` and `data/keyed-list`.
 - [1.3.1 Info and relationships](#131-info-and-relationships): A table's sort button is named by the order its press applies, such as Sort by Verdict, ascending, and a column header takes its button's name, so every cell of the column is read with those words, which contradict the order the column is in. The bar requires a sortable header to be named by its column's words, its order given by `aria-sort`. Owed by `data/table`.
 - [3.2.5 Change on request](#325-change-on-request): Markdown output opens web links in a new tab and the link does not say so, which WCAG 3 2.12.5.3 also asks. The bar requires the link's name to say it opens a new tab. Owed by `content/markdown`.
 - [WCAG 3 2.1.5.5, 2.1.5.6, 2.1.6.7, 2.1.6.8, 2.12.4.3 and 2.12.4.4](#2155-caption-language-adjustable): The video bar has play, seek and time only. The bar requires a captions button that turns the track on and off, a choice of captions track and a chapter list from a `chapters` track. Where the engine exposes `audioTracks`, it also requires a choice of audio track. Owed by `media/video`.
 - [WCAG 3 2.1.5.1](#2151-captions-adjustable): The video's `::cue` rule sets the caption colour, background and font, which can override the person's caption settings. The bar requires the person's caption settings to win. Owed by `media/video`.
 - [3.3.2 Labels or instructions](#332-labels-or-instructions): A pair of fields, such as a path mapping, names each field by a hidden label and shows that name only as a placeholder, which goes once the field holds a value. WCAG 3 2.3.5.2 asks the same. The bar requires each field's name to stay on screen as its label. Owed by `forms/pairs`.
 - [WCAG 3 2.12.5.1](#21251-change-of-content-notified): The save bar's count is not said when it appears or changes. The bar requires a count that changes to be said politely. Owed by `layout/settings`.
+- [WCAG 3 2.7.2.3](#2723-all-steps-listed): In a box under 24rem the step track leaves the screen and the compact line shows only the count, "Step 2 of 3", so the step names are in the tree and not on screen. The bar requires every step's name on screen at each step, at every width. Owed by `navigation/steps`.
 - [WCAG 3 2.4.1.5](#2415-no-keyboard-conflicts): The palette's Ctrl+K, one entry of the page's shortcut map, takes the browser's own Ctrl+K on Windows and Linux, and the person cannot change it. The bar requires the map to keep the person's own keys or off for each entry, with a row for each on the settings page. The palette's default stays Ctrl+K, or Command+K on a Mac. Owed by `overlays/shortcuts`.
 
 ## WCAG 2.2 criteria
 
-WCAG 2.2 has 86 success criteria: 31 at Level A, 24 at AA and 31 at AAA. Criterion 4.1.1 Parsing is obsolete and is not listed. Of the 86, 84 are adopted and 2 do not apply. Criterion 2.2.3 No timing is adopted with an exception for the recovery page and the passkey ceremony, whose time limits protect every account.
+WCAG 2.2 has 86 success criteria: 31 at Level A, 24 at AA and 31 at AAA. Criterion 4.1.1 Parsing is obsolete and is not listed. Of the 86, 84 are adopted and 2 do not apply. Criterion 2.2.3 No timing is adopted, and the recovery page and the passkey ceremony are a product exception: their time limits protect every account, and the criterion grants no exception for security, so those two steps do not meet it.
 
 ### 1.1.1 Non-text content
 
 Level A. Adopted. Met by ui and the app. [Understanding 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html)
 
-An icon is decorative (`aria-hidden`) and the control holding it carries the name. Every icon-only control, link and tab has an accessible name and a tooltip with the same words. A chart has a text alternative and a table view. An image's `alt` is the app's.
+An icon is decorative (`aria-hidden`) and the control holding it carries the name. Every icon-only control, link and tab has an accessible name, and the page gives it a tooltip with the same words through `data-cp-tip`. The reference pages in `docs/system/` run no script, so their icon buttons show no tip. A chart has a text alternative and a table view. An avatar beside the name it stands for is `aria-hidden`, and one alone is an image named by the person. An image's `alt` is the app's.
 
 - axe: `image-alt`, `svg-img-alt`, `role-img-alt`, `input-image-alt`, `object-alt`, `aria-meter-name`, `aria-progressbar-name`, `image-redundant-alt`, `button-name`, `link-name`.
+- The gallery test's check (`gallery/gallery.node.test.ts`) that a list row's avatar beside its name is hidden from the name.
 - Manual: tree names per gallery card.
 
 ### 1.2.1 Audio-only and video-only (prerecorded)
@@ -90,7 +90,7 @@ Level A. Adopted for media an app authors. Met by ui and the app. [Understanding
 The video element shows the file's `captions` or `subtitles` track, the one marked `default` or else the first, and keeps it in sync under the offset. The person cannot yet turn it off or choose another track, which WCAG 3 asks for. [Where ui falls short](#where-ui-falls-short) has the shape. A third-party file without captions falls under WCAG's statement of partial conformance.
 
 - axe: `video-caption`, its needs-review results checked by hand.
-- Unit: src/media/video tests.
+- Unit: src/media/video/video.test.ts, "shows one of two caption languages when it starts as their markup goes in" and "moves every cue by the offset and redraws the showing caption while paused".
 - Manual: the media cards.
 
 ### 1.2.3 Audio description or media alternative (prerecorded)
@@ -153,16 +153,18 @@ No ui element plays live audio.
 
 Level A. Adopted, partly met, owed by `data/table`. Met by ui. [Understanding 1.3.1](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html)
 
-Native structure first: headings, lists, `table` with `th`, `scope` and `caption`, `fieldset` and `legend`, `label`, landmarks from `header`, `nav`, `main`, `aside`. A custom widget takes its APG pattern's ARIA 1.2 roles and states. A sortable table header is named by the order its button's press applies, not by its column, as [Where ui falls short](#where-ui-falls-short) records.
+Native structure first: headings, lists, `table` with `th`, `scope` and `caption`, `fieldset` and `legend`, `label`, landmarks from `header`, `nav`, `main`, `aside`. A custom widget takes its APG pattern's ARIA 1.2 roles and states. Safari reads a list whose items draw no marker as a group, so every such list carries `role="list"`: the enhancers that own one (reorder, feed, pairs, rules, keyed list) set it when the page gave none, markdown's task lists and the header status's lists carry it, and every example and template writes it. A sortable table header is named by the order its button's press applies, not by its column, as [Where ui falls short](#where-ui-falls-short) records.
 
 - axe: `list`, `listitem`, `definition-list`, `dlitem`, `th-has-data-cells`, `td-headers-attr`, `table-fake-caption`, `td-has-header`, `scope-attr-valid`, `empty-table-header`, `table-duplicate-name`, `heading-order`, `empty-heading`, `p-as-heading`, `page-has-heading-one`, `aria-required-children`, `aria-required-parent`, `aria-hidden-body`, `region`, `landmark-*`.
+- Unit: the list role set by the reorder, feed, pairs, rules and keyed-list enhancers, markdown's task lists and the header status's lists, in their own tests.
+- The gallery test's check (`gallery/gallery.node.test.ts`) that every list drawing no marker says `role="list"`, which WebKit needs to read it as a list.
 - Manual: the accessibility tree of each gallery card.
 
 ### 1.3.2 Meaningful sequence
 
 Level A. Adopted. Met by ui. [Understanding 1.3.2](https://www.w3.org/WAI/WCAG22/Understanding/meaningful-sequence.html)
 
-Reading order is DOM order: no ui stylesheet reorders content with `order`, `*-reverse` or absolute placement of content. Logical properties mirror the layout under `dir="rtl"` without reordering the DOM.
+Reading order is DOM order: no ui stylesheet reorders content with `order`, `*-reverse` or absolute placement of content. The one `order` in the sheet, `-1` on a `.cp-progress` bar, moves the bar ahead of the check's generated box only, so the bar and its words still read in DOM order. Logical properties mirror the layout under `dir="rtl"` without reordering the DOM.
 
 - Manual: keyboard order against layout order per gallery card.
 - Manual: a right-to-left pass per screen.
@@ -287,34 +289,36 @@ Level AA. Adopted. Met by ui. [Understanding 1.4.10](https://www.w3.org/WAI/WCAG
 
 Nothing is wider than a 320px window and nothing is clipped. A list row's state and its own action wrap under its words when the three do not fit. A popover too tall for either side of its button, a combobox's list among them, shrinks into the room under or over it, across the row's whole width, and scrolls. The palette's list shrinks to the room under its field and scrolls. A data table wider than its panel scrolls inside its own focusable region (two-dimensional content, the criterion's exception). A dialog's footer keeps its own row whatever parts the dialog has, so at 400% zoom its buttons stay in the window under a body that scrolls. A search field in a row that wraps keeps room for what is typed, and what follows it wraps under it.
 
-- Unit: the 320px tests in src/system/system-css.test.ts.
+- Unit: the 320px tests in src/system/system-css.test.ts, a step track's names kept inside their columns at 320 among them.
 - Manual: 320x256 and 640x360 per page.
-- axe: a 320px reflow assertion.
+- Planned with the [axe check](#the-axe-check), which is not in ui yet: a 320px reflow assertion. Until it lands the Manual line covers it.
 
 ### 1.4.11 Non-text contrast
 
 Level AA. Adopted. Met by ui. [Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
 
-A boundary holds 3:1 on steps 1 to 3 (4.5:1 under `prefers-contrast: more`), and the focus ring is the accent's step 9. Series slots hold 3:1 on every surface, and in forced colours every control keeps a system-colour border and rings in the system's highlight, a checkbox, a radio, a switch and a range too, which keep their own colours there. A skeleton's lines draw in GrayText there, so a region that loads never shows as an empty box.
+A boundary holds 3:1 on steps 1 to 3 (4.5:1 under `prefers-contrast: more`), and the focus ring is the accent's step 9. Series slots hold 3:1 on every surface, and in forced colours every control keeps a system-colour border and rings in the system's highlight, a checkbox, a radio, a switch and a range too, which keep their own colours there. A skeleton's lines draw in GrayText there, so a region that loads never shows as an empty box. An info glyph paints in CanvasText, and a link filter chip keeps its LinkText edge and mark under a mouse too.
 
-- Unit: boundary and series contrast tests, the forced-colours ring of the controls that keep their own colours, and the skeleton's forced-colours fill.
+- Unit: boundary and series contrast tests, the forced-colours ring of the controls that keep their own colours, the skeleton's forced-colours fill, the info glyph's forced paint (`info.test.ts`, "paints the glyph in CanvasText in forced colours", Chromium only) and a hovered link chip's forced edge (`filter-chip.test.ts`, "draws a link's edge and mark in LinkText in forced colours, toned or hovered too").
 - Manual: forced colours and a contrast check per gallery card.
 
 ### 1.4.12 Text spacing
 
 Level AA. Adopted. Met by ui. [Understanding 1.4.12](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing.html)
 
-No text container has a fixed height or a clipping overflow. Boxes grow with their text.
+No text container has a fixed height, and boxes grow with their text. The one that clips is a `.cp-truncate` line, which cuts one line with an ellipsis by design: its whole text stays in the page, and a cut line in a list row is a tip toggle whose tip shows it to a keyboard, a press and a tap.
 
 - axe: `avoid-inline-spacing`.
+- Unit: src/system/system-css.test.ts, "keeps each step's name inside its own column under WCAG text spacing, at every width": a step track at a fixed 14rem under the text-spacing style, each name's line boxes inside its column at 320, 768 and 1280 in both themes.
 - Manual: the WCAG text-spacing style per page, clipping and overlap per text node.
 
 ### 1.4.13 Content on hover or focus
 
 Level AA. Adopted. Met by ui. [Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)
 
-A tooltip shows on focus at once and on a pointer resting 500ms. Escape and blur hide a shown tip without moving focus, so it is dismissible and persistent. The pointer may move from the control onto the tip across the gap between them: leaving either waits out a 300ms grace, kept under reduced motion, and the tip hides once the pointer has been over neither for that long, so it is hoverable. Escape also cancels a tip still waiting out its rest.
+A tooltip shows on focus at once and on a pointer resting 500ms. Escape and blur hide a shown tip without moving focus, so it is dismissible and persistent. The pointer may move from the control onto the tip across the gap between them: leaving either waits out a 300ms grace, kept under reduced motion, and the tip hides once the pointer has been over neither for that long, so it is hoverable. Escape also cancels a tip still waiting out its rest. A tip that focus or a press showed stays until blur, a second press or Escape.
 
+- Unit: the tooltip tests of the crossing onto the tip, the grace token and Escape on a waiting tip.
 - Manual: the anchored overlay cards (tooltip, hover card).
 
 ### 2.1.1 Keyboard
@@ -372,9 +376,9 @@ No loop over 5 seconds runs beside other content. A spinner turns six times in 4
 
 ### 2.2.3 No timing
 
-Level AAA. Adopted. Met by ui and the app. [Understanding 2.2.3](https://www.w3.org/WAI/WCAG22/Understanding/no-timing.html)
+Level AAA. Adopted, with a product exception. Met by ui and the app, apart from the product exception below. [Understanding 2.2.3](https://www.w3.org/WAI/WCAG22/Understanding/no-timing.html)
 
-No ui element sets a time limit on an activity. The account flows' recovery page (15 minutes) and passkey ceremony expiry are the server's security limits. A recovery link that never expires is a standing credential that harms every account holder, so those two steps are excepted. Each says how to start again with nothing typed lost.
+No ui element sets a time limit on an activity. The account flows' recovery page (15 minutes) and passkey ceremony expiry are the server's security limits. A recovery link that never expires is a standing credential that harms every account holder, so those two steps keep their limits as a product exception. 2.2.3 excepts only non-interactive synchronized media and real-time events, so the two steps do not meet it. Each says how to start again with nothing typed lost.
 
 - Manual: the sign-in, set-up and settings screens.
 
@@ -399,7 +403,7 @@ The URL is the state, so after 'Your session ended. Sign in to continue.' the si
 
 Level AAA. Adopted. Met by the app. [Understanding 2.2.6](https://www.w3.org/WAI/WCAG22/Understanding/timeouts.html)
 
-An app whose sessions can end on inactivity while a form holds unsaved input warns of the duration, or keeps the data for 20 hours. ui supplies the notice and the form's change guard.
+An app whose sessions can end on inactivity while a form holds unsaved input warns of the duration, or keeps the data for more than 20 hours. ui supplies the notice and the form's change guard.
 
 - Manual: the sign-in, set-up and settings screens, where this page states the app's duty.
 
@@ -448,7 +452,7 @@ A route change sets `<title>` to the screen's name ([Navigation and the URL](des
 
 ### 2.4.3 Focus order
 
-Level A. Adopted, partly met, owed by `navigation/header-status` and `navigation/tabs`. Met by ui. [Understanding 2.4.3](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+Level A. Adopted, partly met, owed by `navigation/header-status`, `navigation/tabs` and `data/keyed-list`. Met by ui. [Understanding 2.4.3](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
 
 Focus follows the DOM. A modal dialog returns focus to its opener. A route change focuses the new screen's `h1`. A repaint that hides the focused control, such as a save bar's Discard once nothing waits, moves focus to the first field that held a change, never to the page. An item whose Retry leaves takes focus itself, so focus never falls to the page. A toast that leaves while it holds focus hands focus to the next toast's button, else back to the control focused before. The header status panel's Stop drops focus to the page once its question is answered, because the question's dialog closed the panel. A tab panel that holds no control is not a Tab stop, so Tab from its tab passes its words.
 
@@ -534,12 +538,12 @@ As 2.4.11 with no part hidden: under 40rem the root's `scroll-padding-block-end`
 
 ### 2.4.13 Focus appearance
 
-Level AAA. Adopted, partly met, owed by `data/list-row` and `data/table`. Met by ui. [Understanding 2.4.13](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html)
+Level AAA. Adopted, partly met, owed by `data/list-row`, `data/table` and `data/keyed-list`. Met by ui. [Understanding 2.4.13](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html)
 
-The ring is a solid 2px outline at a 2px offset, so its area exceeds a 2px perimeter of the control, in the accent's step 9, which holds 3:1 against every surface at every hue and chroma. On the header the ring takes the shell's ink, because the light shell is the accent's own fill. Inside a split button, whose fill is the ring's colour, focus rings the whole split outside its shape and marks the focused part with an inset ring in the split's ink. A date or time field rings while focus is in it, because WebKit focuses one of its parts and the field never matches `:focus-visible`. A menu item with keyboard focus, and the option the arrows reach in a listbox, a select panel or the palette, draw the ring inset on their selected wash, so a scrolling list never clips it, and a row under a mouse takes its fill with no ring. The palette's search field rings its whole row, inset at the palette's edge, the whole time typing goes to it. A table's title link has the lower edge of its ring painted over by its meta line, as [Where ui falls short](#where-ui-falls-short) records.
+The ring is a solid 2px outline at a 2px offset, so its area exceeds a 2px perimeter of the control, in the accent's step 9, which holds 3:1 against every surface at every hue and chroma. On the header the ring takes the shell's ink, because the light shell is the accent's own fill. Inside a split button, whose fill is the ring's colour, focus rings the whole split outside its shape and marks the focused part with an inset ring in the split's ink. A date or time field rings while focus is in it, because WebKit focuses one of its parts and the field never matches `:focus-visible`. A menu item with keyboard focus, and the option the arrows reach in a listbox, a select panel or the palette, draw the ring inset on their selected wash, so a scrolling list never clips it, and a row under a mouse takes its fill with no ring. The palette's search field rings its whole row, inset at the palette's edge, the whole time typing goes to it. A table's title link has the lower edge of its ring painted over by its meta line, and a long list that draws only the rows in view cuts the ring of the row a Tab scrolls in at its end, as [Where ui falls short](#where-ui-falls-short) records.
 
 - Unit: the ring's 3:1 on every surface, on the header and inside a split button, a date or time field's ring with focus in a part, the inset ring on the row an Arrow key reaches in a menu, listbox, select panel and palette, and the palette's field row ringed while its input holds focus, src/system/system-css.test.ts.
-- Manual: ring width and its contrast against adjacent colours from a clipped screenshot per focus stop.
+- Manual: per focus stop, a screenshot of the focused and the unfocused state: the ring's visible area against a 2px perimeter of the control, and the contrast of the same pixels between the two states.
 
 ### 2.5.1 Pointer gestures
 
@@ -559,11 +563,12 @@ Actions run on `click`. A press only draws on the down event. A drag lifts on a 
 
 ### 2.5.3 Label in name
 
-Level A. Adopted, partly met, owed by `navigation/account`. Met by ui. [Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)
+Level A. Adopted. Met by ui. [Understanding 2.5.3](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)
 
-A control's accessible name starts with its visible words, and a hidden destination word is added after them. The account button's name does not contain its visible initials, as [Where ui falls short](#where-ui-falls-short) records.
+A control's accessible name starts with its visible words, and a hidden destination word is added after them. The account button is named by the initials it shows, then ", account" ("CP, account"), and "Account" alone while its avatar shows no text.
 
 - axe: `label-content-name-mismatch` (experimental in 4.13.0).
+- Unit: src/system/templates.test.ts, "names the account button by the initials it shows, first", on every app page template.
 - Manual: name against visible text per control.
 
 ### 2.5.4 Motion actuation
@@ -576,9 +581,9 @@ No ui element responds to device or body motion.
 
 ### 2.5.5 Target size (enhanced)
 
-Level AAA. Adopted, partly met, owed by `core/theme`, `core/pointer`, `data/table` and `data/list-row`. Met by ui. [Understanding 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
+Level AAA. Adopted, partly met, owed by `core/theme`, `core/pointer`, `data/table`, `data/list-row` and `data/history`. Met by ui. [Understanding 2.5.5](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
 
-On the coarse tier targets are 44px at least, an icon segment included. A table's title link falls short, as [Where ui falls short](#where-ui-falls-short) records. On the fine tier controls are 32px and targets 24px at least. The tier follows the last real pointer, so a mouse user with a tremor gets 32px. The person's own choice of large targets is in [Where ui falls short](#where-ui-falls-short).
+On the coarse tier targets are 44px at least, an icon segment included. A table's title link, a list row's title link beside its action and a cut line that takes focus fall short, as [Where ui falls short](#where-ui-falls-short) records. On the fine tier controls are 32px and targets 24px at least. The tier follows the last real pointer, so a mouse user with a tremor gets 32px. The person's own choice of large targets is in [Where ui falls short](#where-ui-falls-short).
 
 - Unit: hit-area tests in src/system/system-css.test.ts.
 - Manual: every target on both tiers.
@@ -587,9 +592,9 @@ On the coarse tier targets are 44px at least, an icon segment included. A table'
 
 Level AAA. Adopted. Met by ui. [Understanding 2.5.6](https://www.w3.org/WAI/WCAG22/Understanding/concurrent-input-mechanisms.html)
 
-The tier follows each real input and never locks one out. `touch-action: manipulation` only removes the double-tap zoom. A tap shows the tip of an element marked to toggle it, and of a control with `aria-disabled="true"`. The tip stays as the finger lifts and through a tap on the tip, and a second tap on its control, a tap elsewhere or Escape hides it.
+The tier follows each real input and never locks one out. `touch-action: manipulation` only removes the double-tap zoom. An info glyph, a compact step track and a share legend's plain chip, while the bar's total is above zero, are buttons: a tap, a mouse press, Enter or Space shows its tip, which stays as the finger lifts and through a tap on the tip, and a second press or a press elsewhere hides it. A list row's cut line is a button too, so the same holds for it.
 
-- Unit: src/core/pointer tests.
+- Unit: src/core/pointer tests, the tooltip tests of a tip toggle's tap, press and keys.
 - Manual: the foundation cards, the anchored overlay cards (a toggletip tapped in a touch context).
 
 ### 2.5.7 Dragging movements
@@ -602,13 +607,14 @@ Every drag has a single-pointer alternative: reorder's Move up and Move down, a 
 
 ### 2.5.8 Target size (minimum)
 
-Level AA. Adopted, partly met, owed by `data/feed`. Met by ui. [Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
+Level AA. Adopted, partly met, owed by `data/feed`, `data/history` and `navigation/disclosure`. Met by ui. [Understanding 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
 
-Every target is 24px at least on the fine tier, and links inside a line of text keep the inline exception. The links of a context panel's list sit the tier's hit height apart. A feed row's summary when the row wraps its lines falls short, as [Where ui falls short](#where-ui-falls-short) records.
+Every target is 24px at least on the fine tier, and links inside a line of text keep the inline exception. A smaller target passes when a 24px circle centred on its box crosses no other target and no other small target's circle. The links of a context panel's list sit the tier's hit height apart. A feed row's summary when the row wraps its lines and a timeline event's summary, whose press area lies over the event's link, fall short, as [Where ui falls short](#where-ui-falls-short) records.
 
 - Unit: hit-area tests.
 - axe: `target-size` at 1440 and 390.
-- axe: a 24px target assertion.
+- Planned with the [axe check](#the-axe-check), which is not in ui yet: a 24px target assertion.
+- Manual: each target's box, or its 24px circle, on the fine tier at 1440 and 390.
 
 ### 3.1.1 Language of page
 
@@ -714,7 +720,7 @@ Level A. Adopted. Met by ui. [Understanding 3.3.1](https://www.w3.org/WAI/WCAG22
 A field in error gets `aria-invalid="true"` and a `.cp-field-error` sentence tied by `aria-describedby` while it shows. A hidden error is never in a field's `aria-describedby`, since a screen reader reads a description from hidden text too and the field would say an error it does not have. A required field is marked `aria-required="true"`, never `required`: Firefox and WebKit read an empty `required` field as an invalid entry before anything is typed, and Firefox keeps it under `aria-invalid="false"`.
 
 - Unit: src/forms/form and src/forms/pairs tests.
-- axe: no field is described by an error it hides, and no empty field is `required` unless the app marked it invalid, on every page in every state.
+- Planned with the [axe check](#the-axe-check), which is not in ui yet: no field is described by an error it hides, and no empty field is `required` unless the app marked it invalid, on every page in every state.
 - Manual: each form's error flow.
 
 ### 3.3.2 Labels or instructions
@@ -785,19 +791,22 @@ As 3.3.8. No step asks to recognise an object or the person's own content.
 
 ### 4.1.2 Name, role, value
 
-Level A. Adopted, not met yet, owed by `data/list-row`, `feedback/track` and `overlays/tooltip`. Met by ui. [Understanding 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)
+Level A. Adopted. Met by ui. [Understanding 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)
 
-Native elements first. A custom widget has its APG role, its name, and each state and value in ARIA 1.2, kept current by its module. A list row's cut line and a compact step track take focus as a `span` with no role, and an info glyph as one with the role of a picture, though a press toggles its tip, as [Where ui falls short](#where-ui-falls-short) records.
+Native elements first. A custom widget has its APG role, its name, and each state and value in ARIA 1.2, kept current by its module. A list row's cut line is a button named by its whole text. A copy key and a finished upload's row take focus with no role, as [Where ui falls short](#where-ui-falls-short) records.
 
 - axe: `aria-*`, `button-name`, `input-button-name`, `input-image-alt`, `link-name`, `area-alt`, `label`, `select-name`, `summary-name`, `nested-interactive`, `presentation-role-conflict`, `focus-order-semantics`, `duplicate-id`, `duplicate-id-active`, `duplicate-id-aria`, `frame-title`, `frame-title-unique`.
-- The axe check's own measure of an `aria-disabled` element with no role.
+- Planned with the [axe check](#the-axe-check), which is not in ui yet: its own measure of an `aria-disabled` element with no role.
+- The gallery test's check that every exposed tip toggle, info glyphs, compact step tracks and cut lines included, is a `button type="button"` named by its own words, and that one under `aria-hidden` takes no focus.
+- Unit: a figure link's and button's name in Chromium's own accessibility tree, each part and badge apart and the value followed as it changes (src/system/system-css.test.ts, "names a figure link and button by each part and badge apart, the value as it changes"). Firefox and WebKit are read by hand.
+- Unit: a tip toggle is reached by Tab as a button and Enter, Space or a press toggles its tip.
 - Manual: each engine's own accessibility tree per gallery card.
 
 ### 4.1.3 Status messages
 
 Level AA. Adopted, partly met, owed by `data/relative-time`. Met by ui. [Understanding 4.1.3](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
 
-`@cplieger/ui/announce`, Copy and the header status speak through live regions that exist before their text arrives. A relative time is `aria-live="off"`, so its minute rewrites inside a banner's region are not said again, except in WebKit, which still announces the region at each rewrite, as [Where ui falls short](#where-ui-falls-short) records. Only a blocking problem uses `role="alert"`. A range's output repeats the slider's value, so it is silenced (`aria-live="off"`) and the slider says its value once, in the output's words. A staged filter sheet says its result count politely as each choice changes it. A toast's words go to the announcer's regions, which were in the page before them, and a value typed again into a field of chosen values is refused aloud.
+`@cplieger/ui/announce`, Copy and the header status speak through live regions that exist before their text arrives. A relative time is `aria-live="off"`, so its minute rewrites inside a banner's region are not said again, except in WebKit, which still announces the region at each rewrite, as [Where ui falls short](#where-ui-falls-short) records. Only a blocking problem uses `role="alert"`. A range's output repeats the slider's value, so it is silenced (`aria-live="off"`) and the slider says its value once, in the output's words. A staged filter sheet says its result count politely as each choice changes it. A toast's words go to the announcer's regions, which were in the page before them, and a value typed again into a field of chosen values is refused aloud. The header status panel says the result of the person's own press there once, from its own live region: the pill's words once Retry brings the stream back, a start's words once the app accepts it, and a refused start's reason.
 
 - axe: `aria-allowed-role` and `aria-required-attr` on the regions.
 - Manual: a live-region observer and the AT-SPI events.
@@ -868,7 +877,7 @@ A supplemental requirement. Adopted, not met yet, owed by `media/video`. Met by 
 
 The video element lets the person choose among the file's captions and subtitles tracks. The module turns the native controls off and shows one track with no choice, as [Where ui falls short](#where-ui-falls-short) records.
 
-- Unit: src/media/video tests (track choice).
+- Unit: src/media/video/video.test.ts shows the default of two caption languages and follows the track the app shows ("shows one of two caption languages when it starts as their markup goes in", "follows the track the app shows, and turns off the one it showed"). No test operates a choice of track, since none exists yet.
 - Manual: the media cards.
 
 ### 2.1.5.6 Captions controllable
@@ -877,7 +886,7 @@ A supplemental requirement. Adopted, not met yet, owed by `media/video`. Met by 
 
 The video element has a captions button that turns the showing track on and off. There is none once the native controls are off, as [Where ui falls short](#where-ui-falls-short) records.
 
-- Unit: src/media/video tests (captions on and off by keyboard and pointer).
+- Planned: a test that turns captions on and off by keyboard and pointer, once the captions button lands. Today src/media/video/video.test.ts only follows the app turning a track off ("follows the track the app shows, and turns off the one it showed").
 - Manual: the media cards.
 
 ### 2.1.5.7 Captions unobstructed
@@ -1090,7 +1099,7 @@ A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](
 
 ui never draws the pointer: `cursor` is only ever a standard keyword (`pointer`, `text`, `grab`, `not-allowed`), which the operating system draws with the person's own pointer size and colour, never `url()` or `none`.
 
-- Unit: src/system/system-css.test.ts (no `cursor: url(` or `cursor: none` in css/system).
+- Unit: src/system/system-css.node.test.ts, "sets cursor only to a keyword, never an image or none", over the whole of css/system.css.
 
 ### 2.3.2.5 Pointer focus indicated
 
@@ -1423,10 +1432,11 @@ Stricter than 2.4.2, which titles pages: each view of a single-page app has its 
 
 ### 2.7.2.3 All steps listed
 
-A core requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#all-steps-listed)
+A core requirement. Adopted, partly met, owed by `navigation/steps`. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#all-steps-listed)
 
-A multi-step process lists all its steps at each step, visibly and in the tree, in the step track (`.cp-steps`, an ordered list), unless the steps depend on the person's choices.
+A multi-step process lists all its steps at each step in the step track (`.cp-steps`, an ordered list), unless the steps depend on the person's choices. In a box under 24rem the list leaves the page and the compact line (`.cp-steps-compact`) shows the count, "Step 2 of 3", with visually hidden words that name every step and its state, so a screen reader still reads every step and no done step's link stays a Tab stop that shows nothing.
 
+- Unit: src/system/templates.test.ts, "gate-steps.html shows the steps or their count", at 1280 and 390, and "gate-steps.html marks each step's state in words and holds one step", and src/system/system-css.test.ts, "under 24rem takes the steps out of the Tab order and leaves the compact line".
 - Manual: the card and step cards (Step track), the sign-in, set-up and settings screens (set-up).
 
 ### 2.7.2.4 Current step indicated
@@ -1450,7 +1460,7 @@ A view change shows on screen and is announced. After a route change the person 
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#return-to-start-supported)
 
-The wordmark in the header links to the app's start on every screen.
+The wordmark in an app screen's header links to the app's start. A gate screen, such as sign-in, set-up or accounts unavailable, comes before the person can reach the start, so its wordmark is not a link.
 
 - Manual: the header and status cards, the layout cards.
 
@@ -1566,7 +1576,7 @@ A multi-step process resumes at its first unfinished step: set-up reads each ste
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#required-action-available)
 
-A required field is marked by its label and natively by `required`, and a step that cannot go on says what it waits for in words beside its button.
+A required field is marked by its label and by `aria-required="true"`, never `required`, as [3.3.1](#331-error-identification) explains, and a step that cannot go on says what it waits for in words beside its button.
 
 - Manual: the text field cards, the choice cards, the picker and file cards and the form editor cards, the sign-in, set-up and settings screens.
 
@@ -1675,7 +1685,7 @@ A supplemental requirement. Adopted, not met yet, owed by `media/video`. Met by 
 
 The video element lists a file's `chapters` track, when it carries one, as a list of seek points. It reads no chapters track yet, as [Where ui falls short](#where-ui-falls-short) records. An app's own video of five minutes or more carries chapters.
 
-- Unit: src/media/video tests.
+- Planned: a test that lists a `chapters` track's seek points, once the chapter list lands. No test in src/media/video/video.test.ts reads chapters today.
 - Manual: the media cards.
 
 ### 2.12.5.1 Change of content notified
@@ -1705,7 +1715,7 @@ A change of window or device is announced before it happens. No ui element opens
 
 ## Other WCAG 3 requirements
 
-Of the rest, 48 are met through a WCAG 2.2 criterion at the same strength, 6 ask the same as a WCAG 2.2 criterion ui does not meet yet, 12 do not apply, and 41 are not adopted. An assertion is an organisation's statement about its own process, not a property of the interface, and ui claims no WCAG 3 conformance, so no assertion is adopted. A requirement whose values the draft still leaves undetermined cannot be tested, so it waits for a draft that sets them.
+Of the rest, 45 are met through a WCAG 2.2 criterion at the same strength, 9 ask the same as a WCAG 2.2 criterion ui does not meet yet, 12 do not apply, and 41 are not adopted. An assertion is an organisation's statement about its own process, not a property of the interface, and ui claims no WCAG 3 conformance, so no assertion is adopted. A requirement whose values the draft still leaves undetermined cannot be tested, so it waits for a draft that sets them.
 
 | Requirement | Type | Ruling |
 | --- | --- | --- |
@@ -1757,19 +1767,19 @@ Of the rest, 48 are met through a WCAG 2.2 criterion at the same strength, 6 ask
 | [2.2.3.5 Diacritics available](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#diacritics-available) | core | Does not apply, because ui ships words in no language that drops diacritics for proficient readers (Arabic, Hebrew). An app that localises into one keeps them |
 | [2.2.3.8 Clear language review](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#clear-language-review) | assertion | Not adopted, because it is an assertion |
 | [2.2.3.9 Visual aids review](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#visual-aids-review) | assertion | Not adopted, because it is an assertion |
-| [2.3.1.1 Default focus indicator used](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#default-focus-indicator-used) | supplemental | Not adopted, because the draft offers it as an alternative to 2.3.1.2 and 2.3.1.3, which ui meets with its own ring |
-| [2.3.1.2 Focus indicator contrast sufficient](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#focus-indicator-contrast-sufficient) | core | Same as WCAG 2.2 [2.4.13](#2413-focus-appearance), which ui does not meet yet, owed by `data/list-row` and `data/table`, as [Where ui falls short](#where-ui-falls-short) records |
-| [2.3.1.3 Focus indicator size sufficient](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#focus-indicator-size-sufficient) | supplemental | Same as WCAG 2.2 [2.4.13](#2413-focus-appearance), which ui does not meet yet, owed by `data/list-row` and `data/table`, as [Where ui falls short](#where-ui-falls-short) records |
+| [2.3.1.1 Default focus indicator used](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#default-focus-indicator-used) | supplemental | Not adopted, because the draft offers it as an alternative to 2.3.1.2 and 2.3.1.3, which ui meets with its own ring apart from the shortfalls [2.4.13](#2413-focus-appearance) records |
+| [2.3.1.2 Focus indicator contrast sufficient](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#focus-indicator-contrast-sufficient) | core | Asks for adjacent contrast and a change of contrast, as WCAG 2.2 [2.4.13](#2413-focus-appearance) and [1.4.11](#1411-non-text-contrast) do, which ui does not meet yet, owed by `data/list-row`, `data/table` and `data/keyed-list`, as [Where ui falls short](#where-ui-falls-short) records |
+| [2.3.1.3 Focus indicator size sufficient](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#focus-indicator-size-sufficient) | supplemental | Asks for size, as WCAG 2.2 [2.4.13](#2413-focus-appearance) does, and adjacency, which the draft does not define. ui's ring sits 2px outside the control's edge with nothing between, which ui counts as adjacent until the draft defines it. ui does not meet the size part yet, owed by `data/list-row`, `data/table` and `data/keyed-list`, as [Where ui falls short](#where-ui-falls-short) records |
 | [2.3.1.4 Focus indicator style guide](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#focus-indicator-style-guide) | assertion | Not adopted, because it is an assertion |
 | [2.3.2.2 Pointer activation indicated (enhanced)](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#pointer-activation-indicated-enhanced) | supplemental | Does not apply, because it applies where the platform has no visible pointer (touch, eye tracking). Showing a pointer there is the platform's setting, and a page-drawn pointer would lag behind the real one |
 | [2.3.2.3 Pointer contrast sufficient](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#pointer-contrast-sufficient) | core | Does not apply, because it applies when the author changes the pointer's look. ui only names standard `cursor` keywords, which the operating system draws at the person's size and colour |
 | [2.3.2.7 Enhanced pointer available](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#enhanced-pointer-available) | supplemental | Not adopted, because every platform ui targets has a larger, recoloured pointer in its accessibility settings, and a pointer the page draws would replace it, lag behind the real pointer and lose its shapes |
-| [2.3.3.3 Focus order meaningful](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#focus-order-meaningful) | core | Met through WCAG 2.2 [2.4.3](#243-focus-order) |
+| [2.3.3.3 Focus order meaningful](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#focus-order-meaningful) | core | Same as WCAG 2.2 [2.4.3](#243-focus-order), which ui does not meet yet, owed by `navigation/header-status`, `navigation/tabs` and `data/keyed-list`, as [Where ui falls short](#where-ui-falls-short) records |
 | [2.3.4.1 Consistent interactions](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#consistent-interactions) | assertion | Not adopted, because it is an assertion |
 | [2.3.4.3 Conventional pattern used](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#conventional-pattern-used) | assertion | Not adopted, because it is an assertion |
 | [2.3.5.1 Interactive element contrast sufficient](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#interactive-element-contrast-sufficient) | core | Met through WCAG 2.2 [1.4.11](#1411-non-text-contrast) |
-| [2.3.5.5 Label included in programmatic name](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#label-included-in-programmatic-name) | core | Same as WCAG 2.2 [2.5.3](#253-label-in-name), which ui does not meet yet, owed by `navigation/account`, as [Where ui falls short](#where-ui-falls-short) records |
-| [2.3.5.6 Roles, values, states, properties available](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#roles-values-states-properties-available) | core | Same as WCAG 2.2 [4.1.2](#412-name-role-value), which ui does not meet yet, owed by `data/list-row`, `feedback/track` and `overlays/tooltip`, as [Where ui falls short](#where-ui-falls-short) records |
+| [2.3.5.5 Label included in programmatic name](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#label-included-in-programmatic-name) | core | Met through WCAG 2.2 [2.5.3](#253-label-in-name) |
+| [2.3.5.6 Roles, values, states, properties available](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#roles-values-states-properties-available) | core | Met through WCAG 2.2 [4.1.2](#412-name-role-value) |
 | [2.4.1.1 Keyboard operable](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#keyboard-operable) | core | Met through WCAG 2.2 [2.1.1](#211-keyboard) |
 | [2.4.1.7 No keyboard traps](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-keyboard-traps) | core | Met through WCAG 2.2 [2.1.2](#212-no-keyboard-trap) |
 | [2.4.2.3 Keyboard effort comparable](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#keyboard-effort-comparable) | assertion | Not adopted, because it is an assertion |
@@ -1796,7 +1806,7 @@ Of the rest, 48 are met through a WCAG 2.2 criterion at the same strength, 6 ask
 | [2.9.1.1 Automated entry allowed](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#automated-entry-allowed) | core | Met through WCAG 2.2 [3.3.8](#338-accessible-authentication-minimum) |
 | [2.9.1.2 Cognitive test alternatives available](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#cognitive-test-alternatives-available) | core | Met through WCAG 2.2 [3.3.9](#339-accessible-authentication-enhanced) |
 | [2.9.2.1 Timeout adjustable](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#timeout-adjustable) | supplemental | Met through WCAG 2.2 [2.2.1](#221-timing-adjustable) |
-| [2.9.2.2 No time limits](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-time-limits) | supplemental | Met through WCAG 2.2 [2.2.3](#223-no-timing) |
+| [2.9.2.2 No time limits](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-time-limits) | supplemental | Met through WCAG 2.2 [2.2.3](#223-no-timing), apart from its product exception for the recovery page and the passkey ceremony |
 | [2.9.2.3 No unnecessary time limits](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#no-unnecessary-time-limits) | assertion | Not adopted, because it is an assertion |
 | [2.9.3.2 Deceptive practices usability testing](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#deceptive-practices-usability-testing) | assertion | Not adopted, because it is an assertion |
 | [2.9.3.3 Deceptive messaging expert review](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#deceptive-messaging-expert-review) | assertion | Not adopted, because it is an assertion |
@@ -1811,7 +1821,7 @@ Of the rest, 48 are met through a WCAG 2.2 criterion at the same strength, 6 ask
 | [2.11.1.4 Sensory characteristics not relied on](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#sensory-characteristics-not-relied-on) | core | Met through WCAG 2.2 [1.3.3](#133-sensory-characteristics) |
 | [2.11.1.5 Supported decision-making review](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#supported-decision-making-review) | assertion | Not adopted, because it is an assertion |
 | [2.11.1.6 Help usability testing](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#help-usability-testing) | assertion | Not adopted, because it is an assertion |
-| [2.12.1.1 Assistive technology supported](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#assistive-technology-supported) | core | Same as WCAG 2.2 [4.1.2](#412-name-role-value), which ui does not meet yet, owed by `data/list-row`, `feedback/track` and `overlays/tooltip`, as [Where ui falls short](#where-ui-falls-short) records |
+| [2.12.1.1 Assistive technology supported](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#assistive-technology-supported) | core | Met through WCAG 2.2 [4.1.2](#412-name-role-value) |
 | [2.12.3.1 Orientation supported (minimum)](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#orientation-supported-minimum) | core | Met through WCAG 2.2 [1.3.4](#134-orientation) |
 | [2.12.3.2 Orientation supported (enhanced)](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#orientation-supported-enhanced) | supplemental | Met through WCAG 2.2 [1.3.4](#134-orientation) |
 | [2.12.3.3 Text reflow supported](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#text-reflow-supported) | supplemental | Met through WCAG 2.2 [1.4.10](#1410-reflow) |
@@ -1904,7 +1914,7 @@ An ARIA 1.3 role. Ruling: no use.
 
 Evidence: a11ysupport.io: No page (404). ARIA-AT: No test plan. WebAIM (May 2025): Support 'still inconsistent', with `role="mark"` 'catching on'. Feature page: [the ARIA 1.3 Editor's Draft](https://w3c.github.io/aria/#mark).
 
-Native HTML comes first. Should ui ever highlight text for reference, such as search hits, it uses `<mark>`, whose role engines map from HTML. ui highlights no text for reference today: the syntax highlighter's colours are styling, not marks.
+Native HTML comes first. ui highlights text for reference with `<mark>`, whose role engines map from HTML: the gallery's template search marks each hit that way. The syntax highlighter's colours are styling, not marks.
 
 ### `role="comment"`
 

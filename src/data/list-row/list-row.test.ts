@@ -521,6 +521,70 @@ describe("installRowActions", () => {
     expect(r.querySelector("[data-cp-stretch]")).toBe(r.querySelector("a"));
   });
 
+  const toggle =
+    '<button class="cp-track-compact" type="button" data-cp-tip-toggle data-cp-tip="Step 2 of 4: Found, Sent, Downloading, Imported">Sent</button>';
+  /** A row of `family` holding a title link and `parts` after it. */
+  function rowOf(family: "list" | "table" | "feed", ...parts: string[]): HTMLElement {
+    const title = '<a href="#dungeon">Delicious in Dungeon</a>';
+    if (family === "list") {
+      return row(title, ...parts);
+    }
+    const host = document.createElement("div");
+    host.style.inlineSize = "40rem";
+    host.innerHTML =
+      family === "table"
+        ? `<table class="cp-table"><tbody><tr><td><div class="cp-cell-stack">${title}<span class="cp-meta">Sonarr, TV, 2024</span></div></td><td>${parts.join("")}</td></tr></tbody></table>`
+        : `<ol class="cp-feed"><li class="cp-feed-entry"><header>${title}</header><p>Grabbed.</p>${parts.join("")}</li></ol>`;
+    document.body.append(host);
+    return host.querySelector("tr, .cp-feed-entry") as HTMLElement;
+  }
+
+  for (const family of ["list", "table", "feed"] as const) {
+    it(`keeps a ${family} row's title link its one action beside a tip toggle, which keeps its own target`, async () => {
+      const r = rowOf(family, toggle);
+      await settle();
+      const link = r.querySelector("a") as HTMLAnchorElement;
+      const part = r.querySelector("button") as HTMLButtonElement;
+      expect(r.hasAttribute("data-cp-row-action")).toBe(true);
+      expect(r.querySelector("[data-cp-stretch]")).toBe(link);
+      const box = part.getBoundingClientRect();
+      expect(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)).toBe(
+        part,
+      );
+      const heard = clicks(link);
+      const rowBox = r.getBoundingClientRect();
+      await userEvent.click(r, { position: { x: rowBox.width - 2, y: rowBox.height - 2 } });
+      expect(heard).toEqual([link]);
+    });
+  }
+
+  it("gives a row whose only control is a tip toggle no row action", async () => {
+    const r = row(
+      "<span>Seeders</span>",
+      '<button type="button" class="cp-info" data-cp-tip="People sharing the release right now" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button>',
+    );
+    await settle();
+    expect(r.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(r.querySelector("[data-cp-stretch]")).toBeNull();
+  });
+
+  it("reads a row again when a button becomes or stops being a tip toggle", async () => {
+    const r = row(
+      '<a href="#frieren">Frieren</a>',
+      '<button class="cp-button" type="button">Grab</button>',
+    );
+    await settle();
+    const button = r.querySelector("button") as HTMLButtonElement;
+    expect(r.hasAttribute("data-cp-row-action")).toBe(false);
+    button.toggleAttribute("data-cp-tip-toggle", true);
+    await settle();
+    expect(r.querySelector("[data-cp-stretch]")).toBe(r.querySelector("a"));
+    button.toggleAttribute("data-cp-tip-toggle", false);
+    await settle();
+    expect(r.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(r.querySelector("[data-cp-stretch]")).toBeNull();
+  });
+
   describe("a row's own tipped parts", () => {
     const tip = () => document.querySelector(".cp-tooltip");
     const tipSays = () => (tip()?.matches(":popover-open") === true ? tip()?.textContent : null);
@@ -532,11 +596,12 @@ describe("installRowActions", () => {
     };
     const tapAt = (r: Element, at: { x: number; y: number }) => {
       const row = r.getBoundingClientRect();
-      document
-        .elementFromPoint(row.left + at.x, row.top + at.y)
-        ?.dispatchEvent(
-          new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
+      const t = document.elementFromPoint(row.left + at.x, row.top + at.y);
+      for (const type of ["pointerdown", "pointerup", "click"]) {
+        t?.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
         );
+      }
     };
     beforeEach(() => {
       const tips = new AbortController();
@@ -567,12 +632,14 @@ describe("installRowActions", () => {
       expect(fill(r)).toBe(rest);
       await userEvent.pointer({ target: r, coords: at, keys: "[/MouseLeft]" });
       expect(heard).toEqual([]);
+      // A press keeps a tip toggle's tip once the mouse leaves, until a
+      // second press.
       await mouseAway();
-      await expect.poll(tipSays).toBeNull();
-      tapAt(r, at);
       expect(tipSays()).toBe("Step 2 of 4: grabbing");
       tapAt(r, at);
       expect(tipSays()).toBeNull();
+      tapAt(r, at);
+      expect(tipSays()).toBe("Step 2 of 4: grabbing");
     });
 
     it("shows a plain tipped part's tip to a mouse resting on it, while a press on it follows the action", async () => {

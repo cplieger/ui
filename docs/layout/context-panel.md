@@ -10,20 +10,20 @@ A panel of what surrounds the main work, such as a thread's reservations, queue 
     <summary>Reservations, queue and followers</summary>
     <section>
       <h3>Reservations</h3>
-      <ol>
+      <ol role="list">
         <li><a href="#agent-kiro">@kiro</a> holds it</li>
         <li><a href="#agent-codex">@codex</a>, 2nd in queue</li>
       </ol>
     </section>
     <section>
       <h3>Followers</h3>
-      <ul>
+      <ul role="list">
         <li><a href="#agent-kiro">@kiro</a></li>
       </ul>
     </section>
   </details>
   <div class="cp-context-main">
-    <ol class="cp-feed" aria-label="Messages">…</ol>
+    <ol class="cp-feed" role="list" aria-label="Messages">…</ol>
     <div class="cp-feed-foot">…</div>
   </div>
 </div>

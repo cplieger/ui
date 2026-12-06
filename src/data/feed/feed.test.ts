@@ -124,6 +124,16 @@ const scrollEnd = (el: Element) =>
   });
 
 describe("enhanceFeed", () => {
+  it("gives its feed the list role WebKit drops with the markers, keeping a role the page gave", () => {
+    const c = conversation(3);
+    enhance(c);
+    expect(c.feed.getAttribute("role")).toBe("list");
+    const own = conversation(3);
+    own.feed.setAttribute("role", "log");
+    enhance(own);
+    expect(own.feed.getAttribute("role")).toBe("log");
+  });
+
   it("opens at the newest entry with the foot under it", async () => {
     const c = conversation();
     enhance(c);

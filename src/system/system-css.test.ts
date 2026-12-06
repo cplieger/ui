@@ -15,6 +15,13 @@ import { enhanceMenu } from "../overlays/menu/menu.js";
 import { enhancePalette } from "../overlays/palette/palette.js";
 import { enhanceSelectPanel } from "../overlays/select-panel/select-panel.js";
 
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    /** vitest.config.ts owns it. */
+    move: (at: { x: number; y: number }) => Promise<void>;
+  }
+}
+
 const root = document.documentElement;
 let sheet: HTMLLinkElement;
 const hosts: HTMLElement[] = [];
@@ -638,8 +645,22 @@ describe("css/system.css share bar", () => {
         '<tr data-series="2"><th>plain</th><td><data value="1">1</data></td></tr>',
     );
     const chip = el.querySelector(".cp-share-legend a.cp-chip") as HTMLElement;
-    const plain = el.querySelector(".cp-share-legend span.cp-chip") as HTMLElement;
+    const plain = el.querySelector(".cp-share-legend button.cp-chip") as HTMLElement;
     expect(getComputedStyle(chip).textDecorationLine).toBe("none");
+    // A plain chip is a button drawn as the link chip is, with no button's box.
+    for (const p of [
+      "fontFamily",
+      "fontSize",
+      "fontWeight",
+      "lineHeight",
+      "letterSpacing",
+      "paddingBlockStart",
+      "paddingBlockEnd",
+      "borderTopStyle",
+      "borderBottomStyle",
+    ] as const) {
+      expect(getComputedStyle(plain)[p], p).toBe(getComputedStyle(chip)[p]);
+    }
     expect(chip.getBoundingClientRect().height).toBe(24);
     expect(plain.getBoundingClientRect().height).toBe(24);
     root.setAttribute("data-pointer", "coarse");
@@ -820,6 +841,82 @@ describe("css/system.css figure", () => {
     expect(getComputedStyle(neutral, "::before").content).toBe("none");
   });
 
+  /** The names Chromium's own accessibility tree gives every link and button
+   *  in the test frame, each run of white space read as one space. */
+  async function exposedNames(): Promise<string[]> {
+    const session = cdp();
+    await session.send("Accessibility.enable");
+    const { frameTree } = (await session.send("Page.getFrameTree")) as {
+      frameTree: { frame: { id: string }; childFrames?: { frame: { id: string } }[] };
+    };
+    const names: string[] = [];
+    for (const { frame } of [frameTree, ...(frameTree.childFrames ?? [])]) {
+      const { nodes } = (await session.send("Accessibility.getFullAXTree", {
+        frameId: frame.id,
+      })) as { nodes: { role?: { value: string }; name?: { value: string } }[] };
+      for (const n of nodes) {
+        if (n.role?.value === "link" || n.role?.value === "button") {
+          names.push((n.name?.value ?? "").replace(/\s+/g, " "));
+        }
+      }
+    }
+    return names;
+  }
+
+  it.skipIf(!emulates)(
+    "names a figure link and button by each part and badge apart, the value as it changes",
+    async () => {
+      const badges =
+        '<span class="cp-cluster" data-gap="tight"><span class="cp-chip">3 new</span><span class="cp-chip">Kept from 03:00</span></span>';
+      const link = figure("", "a", badges);
+      const button = figure("", "button", badges);
+      expect(await exposedNames()).toEqual([
+        "Store used 85 % 3 new Kept from 03:00",
+        "Store used 85 % 3 new Kept from 03:00",
+      ]);
+      for (const fig of [link, button]) {
+        (fig.querySelector("data") as HTMLElement).textContent = "86";
+      }
+      expect(await exposedNames()).toEqual([
+        "Store used 86 % 3 new Kept from 03:00",
+        "Store used 86 % 3 new Kept from 03:00",
+      ]);
+    },
+  );
+
+  it("draws a state tone's glyph and the chevron in CanvasText in forced colours", async () => {
+    await forceColours();
+    const probe = host("");
+    probe.style.color = "CanvasText";
+    const text = getComputedStyle(probe).color;
+    for (const tone of ["success", "warning", "danger"]) {
+      const fig = figure(`data-tone="${tone}"`, "button");
+      const value = fig.querySelector('[data-part="value"]') as Element;
+      expect(getComputedStyle(value, "::before").backgroundColor, tone).toBe(text);
+      expect(getComputedStyle(fig, "::after").backgroundColor, tone).toBe(text);
+    }
+  });
+
+  it("ends each part and badge of a figure that is a control in a spoken space that takes no room", () => {
+    const badges =
+      '<span class="cp-cluster" data-gap="tight"><span class="cp-chip">3 new</span><span class="cp-chip">Kept from 03:00</span></span>';
+    for (const tag of ["a", "button"]) {
+      const fig = figure("", tag, badges);
+      const [label, value, cluster] = [...fig.children] as Element[];
+      const [chip] = [...(cluster as Element).children] as Element[];
+      for (const part of [label, value, chip] as Element[]) {
+        const space = getComputedStyle(part, "::after");
+        expect([space.content, space.position], tag).toEqual(['"" / " "', "absolute"]);
+      }
+      expect(getComputedStyle(cluster as Element, "::after").content, tag).toBe("none");
+      expect(getComputedStyle(cluster?.lastElementChild as Element, "::after").content, tag).toBe(
+        "none",
+      );
+    }
+    const still = figure("", "div", badges).querySelector('[data-part="label"]') as Element;
+    expect(getComputedStyle(still, "::after").content).toBe("none");
+  });
+
   it("puts a sparkline beside the number at the figure's end, in the figure's slot", () => {
     const fig = figure('data-series="4"', "div", '<span class="cp-sparkline"></span>');
     const spark = fig.querySelector(".cp-sparkline") as HTMLElement;
@@ -882,7 +979,10 @@ describe("css/system.css figure", () => {
     expect(new DOMMatrix(getComputedStyle(fig).transform).a).toBeCloseTo(0.97, 6);
     fig.removeAttribute("data-cp-pressed");
     expect(getComputedStyle(fig).borderColor).toBe(ink("--cp-line"));
-    await userEvent.hover(fig);
+    // A real mouse over the button's middle: vitest 5.1's userEvent finds an
+    // element by a role and name it computes itself, which reads the spoken
+    // space's `"" / " "` as words.
+    await server.commands.move({ x: box(fig).left + 10, y: box(fig).top + 10 });
     expect(getComputedStyle(fig).borderColor).toBe(ink("--cp-border-strong"));
     fig.focus({ focusVisible: true });
     expect(getComputedStyle(fig).outlineStyle).toBe("solid");
@@ -1150,6 +1250,28 @@ describe("css/system.css meter", () => {
     expect(glyph(meter(store))).toBe("none");
     expect(glyph(meter(store.replace("300", "420")))).toContain("M12 9v4");
     expect(glyph(meter(store.replace("300", "470")))).toContain("m15 9-6 6");
+  });
+
+  it("fills every meter and draws each level's glyph in CanvasText in forced colours", async () => {
+    await forceColours();
+    const probe = host("");
+    probe.style.color = "CanvasText";
+    const text = getComputedStyle(probe).color;
+    const store = '<meter max="500" low="400" high="450" optimum="0" value="300"></meter>';
+    for (const [value, attrs] of [
+      ["300", ""],
+      ["300", 'data-series="2"'],
+      ["420", 'data-tone="success"'],
+      ["470", ""],
+    ] as const) {
+      const el = meter(store.replace("300", value), attrs);
+      const at = `${value} ${attrs}`;
+      expect(getComputedStyle(el.querySelector("meter") as Element).color, at).toBe(text);
+      if (value !== "300") {
+        const words = el.querySelector('[data-part="words"]') as Element;
+        expect(getComputedStyle(words, "::before").backgroundColor, at).toBe(text);
+      }
+    }
   });
 
   it("puts each mark's tick over the bar at its point and its words under it", () => {
@@ -4062,9 +4184,16 @@ describe("css/system.css", () => {
   it.skipIf(!emulates)("borders chips in forced colours", async () => {
     theme("light");
     const chip = host("cp-chip");
-    expect(getComputedStyle(chip).borderTopWidth).toBe("0px");
+    const button = build(
+      '<button type="button" class="cp-chip">Withheld</button>',
+    ).firstElementChild;
+    for (const c of [chip, button] as Element[]) {
+      expect(getComputedStyle(c).borderTopWidth).toBe("0px");
+    }
     await media("forced-colors", "active");
-    expect(getComputedStyle(chip).borderTopWidth).toBe("1px");
+    for (const c of [chip, button] as Element[]) {
+      expect(getComputedStyle(c).borderTopWidth).toBe("1px");
+    }
   });
 
   it("fills a selected row and leaves the others", () => {
@@ -5741,6 +5870,22 @@ describe("css/system.css feedback and steps", () => {
     delete root.dataset["pointer"];
   });
 
+  it("under 24rem takes the steps out of the Tab order and leaves the compact line", async () => {
+    theme("light");
+    const el = build(
+      '<div style="container-type: inline-size; inline-size: 20rem"><button type="button">Before</button><ol class="cp-steps"><li data-state="done"><a href="#a">Account</a><span class="cp-visually-hidden">, done</span></li><li data-state="current" aria-current="step">Sonarr</li></ol><p class="cp-steps-compact">Step 2 of 2<span class="cp-visually-hidden">: Account, done; Sonarr, current step</span></p><button type="button">After</button></div>',
+    );
+    const [before, after] = [...el.querySelectorAll("button")];
+    before?.focus();
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(after);
+    expect(getComputedStyle(el.querySelector(".cp-steps") as Element).display).toBe("none");
+    expect(getComputedStyle(el.querySelector(".cp-steps-compact") as Element).display).toBe(
+      "block",
+    );
+    el.remove();
+  });
+
   it("widens a steps gate, makes its panel the steps' container, and puts the primary at the row's end", () => {
     theme("light");
     const el = build(
@@ -6941,6 +7086,60 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(Math.abs(char(hebrew, -1).left - box.left)).toBeLessThanOrEqual(1);
     expect(shown(char(hebrew, -1), box)).toBe(true);
     expect(shown(char(hebrew, 0), box)).toBe(false);
+  });
+
+  it("draws a cut line that is a tip toggle button as the same text, cut at either end", () => {
+    theme("light");
+    const path = "/workspace/grelot/internal/server/webui";
+    const el = build(
+      `<span class="cp-truncate cp-mono" data-cut="start">${path}</span>` +
+        `<button type="button" class="cp-truncate cp-mono" data-cut="start">${path}</button>` +
+        `<span class="cp-truncate">${path}</span>` +
+        `<button type="button" class="cp-truncate">${path}</button>`,
+    );
+    el.style.setProperty("--cp-truncate-w", "8rem");
+    const [startSpan, startButton, endSpan, endButton] = [
+      ...el.querySelectorAll<HTMLElement>(".cp-truncate"),
+    ] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    for (const [span, button] of [
+      [startSpan, startButton],
+      [endSpan, endButton],
+    ] as const) {
+      const s = getComputedStyle(span);
+      const b = getComputedStyle(button);
+      for (const p of [
+        "fontFamily",
+        "fontSize",
+        "fontWeight",
+        "lineHeight",
+        "color",
+        "textAlign",
+        "textOverflow",
+        "paddingInlineStart",
+        "paddingBlockStart",
+        "borderInlineStartWidth",
+        "backgroundColor",
+      ] as const) {
+        expect(b[p], p).toBe(s[p]);
+      }
+      expect(button.getBoundingClientRect().width).toBeCloseTo(
+        span.getBoundingClientRect().width,
+        0,
+      );
+    }
+    const leaf = (line: HTMLElement, at: number) => {
+      const text = line.firstChild as Text;
+      const range = document.createRange();
+      const i = at < 0 ? text.length + at : at;
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      return range.getBoundingClientRect();
+    };
+    const box = startButton.getBoundingClientRect();
+    expect(Math.abs(leaf(startButton, -1).right - box.right)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(leaf(endButton, 0).left - endButton.getBoundingClientRect().left),
+    ).toBeLessThanOrEqual(1);
   });
 
   it("scrolls a virtual list inside its own 22rem, its rows in flow at the density's height", () => {
@@ -8292,6 +8491,73 @@ describe("css/system.css data tables", () => {
     const clock = getComputedStyle(kept, "::before");
     expect([clock.width, clock.height]).toEqual(["14px", "14px"]);
     expect(decodeURIComponent(clock.maskImage)).toContain("M12 6v6l4 2");
+  });
+
+  it("keeps each step's name inside its own column under WCAG text spacing, at every width", async () => {
+    const spacing = document.createElement("style");
+    spacing.textContent =
+      ".cp-track, .cp-track * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important }";
+    onTestFinished(() => {
+      spacing.remove();
+    });
+    // Each name's line boxes and its column's edges, beside its neighbours'.
+    const overlaps = (list: Element) =>
+      [...list.children].flatMap((li, i, all) => {
+        const range = document.createRange();
+        range.selectNodeContents(li);
+        const own = li.getBoundingClientRect();
+        const next = all[i + 1]?.getBoundingClientRect();
+        return [...range.getClientRects()]
+          .filter(
+            (r) =>
+              r.width > 0 &&
+              (r.left < own.left - 0.5 ||
+                r.right > own.right + 0.5 ||
+                (next !== undefined && r.right > next.left + 0.5)),
+          )
+          .map(() => li.textContent);
+      });
+    for (const [width, height] of [
+      [320, 700],
+      [768, 1024],
+      [1280, 720],
+    ] as const) {
+      await page.viewport(width, height);
+      for (const t of ["light", "dark"] as const) {
+        theme(t);
+        const el = build(
+          '<div style="inline-size: 14rem"><ol class="cp-track" role="list"><li data-state="done">Found</li><li data-state="done">Sent</li>' +
+            '<li data-state="current">Downloading</li><li data-state="todo">Imported</li></ol></div>',
+        );
+        const list = el.querySelector(".cp-track") as HTMLElement;
+        const at = `${String(width)} ${t}`;
+        const before = list.getBoundingClientRect().width;
+        expect(overlaps(list), at).toEqual([]);
+        document.head.append(spacing);
+        expect(list.getBoundingClientRect().width, at).toBe(before);
+        expect(overlaps(list), at).toEqual([]);
+        spacing.remove();
+        el.remove();
+      }
+    }
+  });
+
+  it("edges a compact track's button in ButtonBorder in forced colours, at the tier's height", async () => {
+    theme("light");
+    await forceColours();
+    const el = build(
+      '<button class="cp-track-compact" type="button"><span class="cp-icon" data-cp-icon="download"></span>Downloading</button>',
+    );
+    const button = el.querySelector("button") as Element;
+    const probe = host("");
+    probe.style.cssText = "forced-color-adjust: none; color: ButtonBorder";
+    const style = getComputedStyle(button);
+    expect([style.borderTopStyle, style.borderTopWidth, style.borderTopColor]).toEqual([
+      "solid",
+      "1px",
+      getComputedStyle(probe).color,
+    ]);
+    expect(button.getBoundingClientRect().height).toBe(24);
   });
 
   it("sizes a compact track's button to the tier's minimum, in the accent", () => {

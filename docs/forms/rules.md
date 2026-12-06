@@ -6,7 +6,7 @@ Rules that read as sentences with pickers in them, such as "When the audio is [J
 
 ```html
 <div class="cp-rules">
-  <ol>
+  <ol role="list">
     <li data-when="by default" data-fixed>
       <span data-part="when">By default,</span>
       <span data-part="verb">fetch</span>

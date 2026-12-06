@@ -7,7 +7,7 @@ An open conversation: its entries in time order, oldest at the top, with the com
 ```html
 <div class="cp-detail-body">
   <div class="cp-feed-head"><button class="cp-button" type="button">Show older</button></div>
-  <ol class="cp-feed" aria-label="Messages">
+  <ol class="cp-feed" role="list" aria-label="Messages">
     <li class="cp-feed-day"><time datetime="2026-11-11">11 November</time></li>
     <li class="cp-feed-entry">
       <header>
@@ -72,7 +72,7 @@ for (const t of list.querySelectorAll("time[datetime*='T']")) {
 Everything one person or agent has said or been told is a feed too, read newest first and never written in. It takes no `enhanceFeed`: nothing arrives while the reader is there, and the newest entry is at the top where the page opens. Each entry's origin is an `a.cp-filter-chip` in its `data-tone`, linking to its conversation, and Show older is the feed's last item, a `li.cp-list-foot` that [load-more](load-more.md) drives at its end edge.
 
 ```html
-<ol class="cp-feed" aria-label="History of @codex">
+<ol class="cp-feed" role="list" aria-label="History of @codex">
   <li class="cp-feed-day"><time datetime="2026-11-14">14 November</time></li>
   <li class="cp-feed-entry">
     <header>

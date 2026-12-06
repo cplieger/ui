@@ -44,20 +44,27 @@
   }
 }
 
-/* An info glyph (`.cp-info`): a focusable span inside the text it explains,
- * its words in data-cp-tip. It is the bare glyph in the text's secondary
- * ink, never a control's box. Its centre sits on the text's cap band: an
- * empty inline-block's baseline is its bottom edge, so it rises half a cap
- * less half its size. The ::after only widens a finger's target. */
+/* An info glyph (`.cp-info`): a button inside the text it explains, named
+ * by its visually hidden words, its tip in data-cp-tip. It is the bare glyph
+ * in the text's secondary ink, never a control's box. Its centre sits on the
+ * text's cap band: an inline flex box with no item in flow has its bottom
+ * edge as its baseline in every engine, where WebKit sets an inline-block
+ * button's 8px higher, so it rises half a cap less half its size. The ::after
+ * only widens a finger's target. */
 .cp-info {
   --cp-info-size: 1em;
 
   position: relative;
-  display: inline-block;
+  display: inline-flex;
   inline-size: var(--cp-info-size);
   block-size: var(--cp-info-size);
+  margin: 0;
   margin-inline-start: 0.25em;
+  padding: 0;
+  border: 0;
   border-radius: var(--cp-radius-round);
+  appearance: none;
+  background: none;
   color: var(--cp-ink-muted);
   vertical-align: calc(0.5cap - var(--cp-info-size) / 2);
   cursor: help;
@@ -95,7 +102,9 @@
     border: var(--cp-line-w) solid CanvasText;
   }
 
-  .cp-info {
-    color: CanvasText;
+  /* The glyph is the ::before's background seen through its mask, and a
+   * forced palette can paint a currentcolor background as Canvas. */
+  .cp-info::before {
+    background: CanvasText;
   }
 }

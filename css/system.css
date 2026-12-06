@@ -7379,6 +7379,24 @@ th[aria-sort="descending"] > .cp-sort::after {
   white-space: nowrap;
 }
 
+/* A cut line that is a tip toggle is a button drawn as the text it holds:
+ * a button sets its own font, spacing, alignment and box. :where keeps it
+ * under any rule that styles the line, such as .cp-mono's font. */
+:where(button.cp-truncate) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+  text-align: inherit;
+  text-indent: inherit;
+  text-transform: inherit;
+}
+
 /* Cut at its start, so a path's leaf stays in view: the line runs against
  * the text's own direction, where the ellipsis falls at the start. The
  * marks keep the text's direction for a leading or trailing "/" or ")",
@@ -9018,6 +9036,16 @@ div.cp-list-foot {
   color: var(--cp-shell-ink);
 }
 
+/* A chip that toggles its tip, as a share legend's, is a button drawn as
+ * any chip. As specific as .cp-chip, so the forced-colours border wins. */
+:where(button).cp-chip {
+  border: 0;
+  padding-block: 0;
+  line-height: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+}
+
 .cp-chip .cp-icon {
   --cp-icon-size: 0.875rem;
 }
@@ -10466,6 +10494,7 @@ div.cp-list-foot {
   display: grid;
   gap: var(--cp-space-1);
   color: var(--cp-ink-muted);
+  overflow-wrap: anywhere;
 }
 
 /* The current step fills from the line's start. */
@@ -10570,6 +10599,11 @@ div.cp-list-foot {
 
   .cp-kept::before {
     background: CanvasText;
+  }
+
+  /* Forced colours drop the accent ink that marks it a control. */
+  .cp-track-compact {
+    border: var(--cp-line-w) solid ButtonBorder;
   }
 
   .cp-track-compact:is([data-kept], :where(.cp-list-row, .cp-table tr)[data-kept] *) {
@@ -10850,6 +10884,16 @@ div.cp-list-foot {
   transform: scale(var(--cp-press-scale));
 }
 
+/* Firefox joins the words of two flex or grid boxes side by side in a name
+ * built from content ("upgrades33", "newKept"), so each part and badge of
+ * a control ends in a space only the name hears. Out of flow, it adds no
+ * gap and no room. */
+:is(button, a).cp-figure > :not(:last-child)::after,
+:is(button, a).cp-figure > .cp-cluster > :not(:last-child)::after {
+  content: "" / " ";
+  position: absolute;
+}
+
 /* A figure that opens something ends in a chevron, so it reads as a control
  * at rest: along the line for a page or a dialog, down for a list it
  * expands, turning while that list is open. */
@@ -10900,7 +10944,9 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 @media (forced-colors: active) {
-  .cp-figure > [data-part="value"]::before,
+  /* As specific as the tone rules, so it outranks their currentcolor, which
+   * Chromium's forced palette paints as Canvas. */
+  .cp-figure[data-tone] > [data-part="value"]::before,
   :is(button, a).cp-figure::after {
     background: CanvasText;
   }
@@ -10944,22 +10990,24 @@ button.cp-figure[aria-expanded="true"]::after {
   border: 0;
   border-radius: 2px;
   background: var(--cp-fill);
-  color: var(--cp-accent);
+  color: var(--cp-meter-fill, var(--cp-accent));
   overflow: clip;
 }
 
+/* The fill's colour is a property, so the forced-colours rule below sets
+ * color over every tone and level at the lowest specificity. */
 .cp-meter[data-series] meter,
 .cp-meter[data-tone] meter,
 .cp-meter meter:is([data-series], [data-tone]) {
-  color: var(--cp-tone-9);
+  --cp-meter-fill: var(--cp-tone-9);
 }
 
 .cp-meter meter[data-cp-level="suboptimum"] {
-  color: var(--cp-warning-9);
+  --cp-meter-fill: var(--cp-warning-9);
 }
 
 .cp-meter meter[data-cp-level="even-less-good"] {
-  color: var(--cp-danger-9);
+  --cp-meter-fill: var(--cp-danger-9);
 }
 
 /* Chromium's UA sheet makes the inner element a grid whose bar spans only
@@ -11059,8 +11107,9 @@ button.cp-figure[aria-expanded="true"]::after {
     color: CanvasText;
   }
 
+  /* As specific as the level rules, so it outranks their tone. */
   .cp-meter > [data-part="marks"] > span::before,
-  .cp-meter > [data-part="words"]::before {
+  .cp-meter[data-cp-level] > [data-part="words"]::before {
     forced-color-adjust: none;
     background: CanvasText;
   }
@@ -11770,7 +11819,9 @@ button.cp-figure[aria-expanded="true"]::after {
  * a link back, a line joining them. Each step carries data-state ("done",
  * "current" or "todo") and a visually hidden word for it, so the state is
  * never the glyph alone. In a box under 24rem the list gives way to
- * .cp-steps-compact, "Step 2 of 3". */
+ * .cp-steps-compact, "Step 2 of 3", whose visually hidden words name every
+ * step and its state, so a done step's link is no Tab stop that shows
+ * nothing and a screen reader still hears each step. */
 .cp-steps {
   display: flex;
   gap: var(--cp-space-2);
@@ -12993,20 +13044,27 @@ button.cp-figure[aria-expanded="true"]::after {
   }
 }
 
-/* An info glyph (`.cp-info`): a focusable span inside the text it explains,
- * its words in data-cp-tip. It is the bare glyph in the text's secondary
- * ink, never a control's box. Its centre sits on the text's cap band: an
- * empty inline-block's baseline is its bottom edge, so it rises half a cap
- * less half its size. The ::after only widens a finger's target. */
+/* An info glyph (`.cp-info`): a button inside the text it explains, named
+ * by its visually hidden words, its tip in data-cp-tip. It is the bare glyph
+ * in the text's secondary ink, never a control's box. Its centre sits on the
+ * text's cap band: an inline flex box with no item in flow has its bottom
+ * edge as its baseline in every engine, where WebKit sets an inline-block
+ * button's 8px higher, so it rises half a cap less half its size. The ::after
+ * only widens a finger's target. */
 .cp-info {
   --cp-info-size: 1em;
 
   position: relative;
-  display: inline-block;
+  display: inline-flex;
   inline-size: var(--cp-info-size);
   block-size: var(--cp-info-size);
+  margin: 0;
   margin-inline-start: 0.25em;
+  padding: 0;
+  border: 0;
   border-radius: var(--cp-radius-round);
+  appearance: none;
+  background: none;
   color: var(--cp-ink-muted);
   vertical-align: calc(0.5cap - var(--cp-info-size) / 2);
   cursor: help;
@@ -13044,8 +13102,10 @@ button.cp-figure[aria-expanded="true"]::after {
     border: var(--cp-line-w) solid CanvasText;
   }
 
-  .cp-info {
-    color: CanvasText;
+  /* The glyph is the ::before's background seen through its mask, and a
+   * forced palette can paint a currentcolor background as Canvas. */
+  .cp-info::before {
+    background: CanvasText;
   }
 }
 
@@ -13827,18 +13887,24 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 @media (any-hover: hover) {
   @scope (:root:not([data-pointer="coarse"])) {
     :where(a).cp-filter-chip:hover {
-      border-color: var(--cp-border-strong);
       background: var(--cp-fill);
     }
 
     :where(a).cp-filter-chip[data-tone]:hover {
-      border-color: transparent;
       background: var(--cp-tone-4);
     }
 
-    /* Forced colours would paint this ink as Canvas, so the mark keeps
-     * its system colour there. */
+    /* Forced colours keep a link's edge and mark in LinkText, which this
+     * edge and ink would outrank, so they apply only outside them. */
     @media (forced-colors: none) {
+      :where(a).cp-filter-chip:hover {
+        border-color: var(--cp-border-strong);
+      }
+
+      :where(a).cp-filter-chip[data-tone]:hover {
+        border-color: transparent;
+      }
+
       :where(a).cp-filter-chip:hover::after {
         background: var(--cp-ink);
       }
@@ -13866,7 +13932,8 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
     border-color: LinkText;
   }
 
-  :where(a).cp-filter-chip::after {
+  :where(a).cp-filter-chip::after,
+  :where(a).cp-filter-chip[data-tone]::after {
     background: LinkText;
   }
 }

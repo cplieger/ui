@@ -64,6 +64,23 @@ describe("the element vocabulary", () => {
     expect(render(md).innerHTML).toBe(html);
   });
 
+  it("gives a task list, which draws no markers, the list role WebKit would drop, and a plain list none", () => {
+    const el = render("- [x] done\n- [ ] todo\n\n1. one\n2. two");
+    const [tasks, plain] = el.querySelectorAll("ul, ol");
+    expect(tasks?.getAttribute("role")).toBe("list");
+    expect(plain?.hasAttribute("role")).toBe(false);
+  });
+
+  it("gives the list role only to a list, for a task item a sink opens outside one", () => {
+    const el = host();
+    const sink = createDomSink(el);
+    sink.open("list-item");
+    sink.open("list-item");
+    sink.open("checkbox");
+    sink.end();
+    expect(el.querySelector("[role]")).toBeNull();
+  });
+
   it("renders a task box disabled and named, checked when ticked", () => {
     const el = render("- [x] done\n- [ ] todo");
     const [done, todo] = el.querySelectorAll("input");
@@ -1222,9 +1239,9 @@ const COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
     EM: [],
     STRONG: [],
     DEL: [],
-    UL: [],
+    UL: ["role"],
     LI: [],
-    OL: ["start", "data-cp-digits"],
+    OL: ["start", "data-cp-digits", "role"],
     CODE: ["class", "data-math"],
     INPUT: ["type", "checked", "disabled", "aria-label"],
     TABLE: [],

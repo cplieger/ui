@@ -9,7 +9,7 @@ The script of a settings page, as [Settings](../design-settings.md) describes it
 ```html
 <div class="cp-settings">
   <nav class="cp-settings-nav" aria-label="Settings">
-    <ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">
+    <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact">
       <li><a class="cp-list-row" href="#connections"><span class="cp-cell-stack">Connections</span></a></li>
       <li><a class="cp-list-row" href="#checks"><span class="cp-cell-stack">Checks</span></a></li>
     </ul>

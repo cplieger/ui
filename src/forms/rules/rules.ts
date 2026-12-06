@@ -104,6 +104,11 @@ export function enhanceRules(rules: HTMLElement, options: RulesOptions): void {
   if (list === null || signal?.aborted === true) {
     return;
   }
+  // WebKit reads a list drawn with no markers as a group unless its role
+  // says list; a role the page gave stays.
+  if (!list.hasAttribute("role")) {
+    list.setAttribute("role", "list");
+  }
   const listen = until(signal);
   const when = (row: HTMLElement): string => row.dataset["when"] ?? "";
   const targetsOf = (row: HTMLElement): HTMLElement[] => [

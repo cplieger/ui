@@ -443,6 +443,12 @@ export function domSink(
         box.disabled = true;
         box.setAttribute("aria-label", "Task item");
         parent.into.append(box);
+        // A task item draws no marker, and WebKit reads a list drawn with
+        // no markers as a group unless its role says list.
+        const list = parent.into.closest("li")?.parentElement;
+        if (list?.matches("ul, ol") === true) {
+          list.setAttribute("role", "list");
+        }
         push(kind, box, box);
         return;
       }

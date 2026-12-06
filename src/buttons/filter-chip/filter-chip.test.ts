@@ -39,22 +39,20 @@ async function media(name: string, value: string): Promise<void> {
 }
 
 // Firefox and WebKit take no media emulation from a browser test, so there
-// the linked sheet's own reduced-motion blocks are switched on in place,
+// the linked sheet's own blocks for a feature are switched on in place,
 // keeping their place in the cascade, and put back after the test.
-async function reduceMotion(): Promise<void> {
-  if (emulates) {
-    await media("prefers-reduced-motion", "reduce");
-    return;
-  }
+function switchOn(feature: string, on: string, off: string): void {
   const link = document.querySelector<HTMLLinkElement>('link[href*="css/system.css"]');
   const flipped: [CSSMediaRule, string][] = [];
+  const onAt = new RegExp(`\\(${feature}:\\s*${on}\\)`, "g");
+  const offAt = new RegExp(`\\(${feature}:\\s*${off}\\)`, "g");
   const flip = (rules: CSSRuleList) => {
     for (const rule of rules) {
-      if (rule instanceof CSSMediaRule && /prefers-reduced-motion/.test(rule.media.mediaText)) {
+      if (rule instanceof CSSMediaRule && rule.media.mediaText.includes(feature)) {
         flipped.push([rule, rule.media.mediaText]);
         rule.media.mediaText = rule.media.mediaText
-          .replaceAll(/\(prefers-reduced-motion:\s*reduce\)/g, "(min-width: 0px)")
-          .replaceAll(/\(prefers-reduced-motion:\s*no-preference\)/g, "(max-width: -1px)");
+          .replaceAll(onAt, "(min-width: 0px)")
+          .replaceAll(offAt, "(max-width: -1px)");
       }
       if ("cssRules" in rule) {
         flip(rule.cssRules as CSSRuleList);
@@ -65,12 +63,30 @@ async function reduceMotion(): Promise<void> {
   if (rules !== undefined) {
     flip(rules);
   }
-  expect(flipped.length, "the sheet's reduced-motion blocks").toBeGreaterThan(0);
+  expect(flipped.length, `the sheet's ${feature} blocks`).toBeGreaterThan(0);
   onTestFinished(() => {
     for (const [rule, text] of flipped) {
       rule.media.mediaText = text;
     }
   });
+}
+
+async function reduceMotion(): Promise<void> {
+  if (emulates) {
+    await media("prefers-reduced-motion", "reduce");
+    return;
+  }
+  switchOn("prefers-reduced-motion", "reduce", "no-preference");
+}
+
+// Out of a real forced mode, Firefox and WebKit show what the sheet's
+// forced-colours blocks set, never the palette itself.
+async function forceColours(): Promise<void> {
+  if (emulates) {
+    await media("forced-colors", "active");
+    return;
+  }
+  switchOn("forced-colors", "active", "none");
 }
 
 describe("filter chip", () => {
@@ -257,21 +273,23 @@ describe("filter chip", () => {
     },
   );
 
-  it.skipIf(!emulates)(
-    "draws a link's edge and mark in LinkText in forced colours, hovered too",
-    async () => {
-      await media("forced-colors", "active");
-      root.setAttribute("data-pointer", "fine");
-      const host = build(STILL + button() + link());
-      const a = q(host, "a");
-      expect(getComputedStyle(q(host, "button")).borderTopColor).toBe(resolved("ButtonText"));
-      expect([getComputedStyle(a).borderTopColor, mark(a).backgroundColor]).toEqual([
+  it("draws a link's edge and mark in LinkText in forced colours, toned or hovered too", async () => {
+    await forceColours();
+    root.setAttribute("data-pointer", "fine");
+    const host = build(STILL + button() + link() + link(' data-tone="accent"'));
+    expect(getComputedStyle(q(host, "button")).borderTopColor).toBe(resolved("ButtonText"));
+    for (const a of host.querySelectorAll("a")) {
+      const at = a.getAttribute("data-tone") ?? "plain";
+      expect([getComputedStyle(a).borderTopColor, mark(a).backgroundColor], at).toEqual([
         resolved("LinkText"),
         resolved("LinkText"),
       ]);
       await userEvent.hover(a);
-      expect(mark(a).backgroundColor).toBe(resolved("LinkText"));
+      expect([getComputedStyle(a).borderTopColor, mark(a).backgroundColor], at).toEqual([
+        resolved("LinkText"),
+        resolved("LinkText"),
+      ]);
       await userEvent.unhover(a);
-    },
-  );
+    }
+  });
 });
