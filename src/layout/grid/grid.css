@@ -14,3 +14,13 @@
 .cp-grid[data-variant="fit"] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cp-grid-min)), 1fr));
 }
+
+.cp-grid[data-min="wide"] {
+  --cp-grid-min: 22rem;
+
+  gap: var(--cp-space-6);
+}
+
+.cp-grid > [data-span="row"] {
+  grid-column: 1 / -1;
+}

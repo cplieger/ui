@@ -62,6 +62,7 @@ data/cover/cover.css
 media/qr/qr.css
 media/video/video.css
 data/list-row/list-row.css
+data/list-row/list-scroll.css
 data/held-list/held-list.css
 data/keyed-list/keyed-list.css
 data/reorder/reorder.css

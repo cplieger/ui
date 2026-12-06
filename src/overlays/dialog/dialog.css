@@ -39,8 +39,9 @@
   }
 }
 
-/* Opened without its entrance, as on a page that loads with it open. */
-.cp-dialog[data-cp-still],
+/* Opened without its entrance, as on a page that loads with it open, or
+ * closing where it was drawn in place, with no exit. */
+.cp-dialog:is([data-cp-still], [data-cp-shut]),
 .cp-dialog[data-cp-still]::backdrop {
   transition: none;
 }
@@ -207,8 +208,31 @@
   }
 }
 
-.cp-dialog[data-variant="sheet"] > form {
+.cp-dialog[data-variant="sheet"] > :is(form, .cp-detail) {
   block-size: 100%;
+}
+
+/* A dialog opened without showModal() is drawn in the page's flow, so the
+ * variants' modal widths, the phone's square corners and the sheet's slide
+ * are restated or undone. */
+.cp-dialog[open]:not(:modal) {
+  position: static;
+  inline-size: min(32rem, 100%);
+  margin: 0;
+  border-radius: var(--cp-radius-overlay);
+  transition: none;
+}
+
+.cp-dialog[data-variant="confirm"][open]:not(:modal) {
+  inline-size: min(26rem, 100%);
+}
+
+.cp-dialog[data-variant="sheet"][open]:not(:modal) {
+  inline-size: min(26rem, 100%);
+  block-size: auto;
+  max-block-size: none;
+  border: var(--cp-line-w) solid var(--cp-line);
+  translate: none;
 }
 
 /* A dialog that keeps typed changes says no to a press outside, and

@@ -6,6 +6,7 @@
  * @module
  */
 
+import { copyInlineStyle } from "../../core/inline-style/inline-style.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { cancelRegion, writeRegion } from "../../feedback/announce/region.js";
 import { markKept } from "../../data/list-row/list-row.js";
@@ -357,8 +358,6 @@ function h<K extends keyof HTMLElementTagNameMap>(
 const icon = (name: string, tone?: string): HTMLElement =>
   h("span", { class: "cp-icon", "data-cp-icon": name, "data-tone": tone, "aria-hidden": "true" });
 
-/** A copy of an app's icon, its drawing set through the CSSOM, since a
- *  strict content policy refuses a copied `style` attribute. */
 const copyIcon = (from: Element): HTMLElement => {
   const span = h("span", {
     class: "cp-icon",
@@ -367,7 +366,7 @@ const copyIcon = (from: Element): HTMLElement => {
     "aria-hidden": "true",
   });
   if (from instanceof HTMLElement) {
-    span.style.cssText = from.style.cssText;
+    copyInlineStyle(from, span);
   }
   return span;
 };
@@ -453,7 +452,7 @@ function patch(old: Element, fresh: Element): Element {
     }
     // A strict content policy refuses a `style` set as an attribute.
     if (name === "style" && old instanceof HTMLElement && fresh instanceof HTMLElement) {
-      old.style.cssText = fresh.style.cssText;
+      copyInlineStyle(fresh, old);
     } else {
       old.setAttribute(name, value);
     }

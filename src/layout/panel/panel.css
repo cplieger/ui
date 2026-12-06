@@ -12,9 +12,14 @@
   overflow-x: auto;
 }
 
+/* Stretched taller than its children, as a grid or flex item is, a stack
+ * keeps them at their own heights from its start: a grid's rows would
+ * otherwise share the extra height. Before .cp-toolbar and .cp-heading-row,
+ * so an element that is also one of those keeps its own layout. */
 .cp-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--cp-space-4);
 }
 
