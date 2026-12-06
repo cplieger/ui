@@ -166,6 +166,31 @@ describe("enhanceReorder", () => {
     await expect.poll(() => polite?.textContent).toBe("ENGLISH 3/3");
   });
 
+  it("says only the last place of a held Alt and arrow", async () => {
+    installAnnouncer({ signal: life.signal });
+    const ol = list();
+    enhanceReorder(ol, { signal: life.signal });
+    const down = button(ol, "Japanese", "down");
+    down.focus();
+    for (let i = 0; i < 2; i++) {
+      down.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          altKey: true,
+          repeat: i > 0,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 33));
+    }
+    expect(order(ol)).toEqual(["English", "French", "Japanese"]);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+      "Japanese, position 3 of 3",
+    );
+  });
+
   it("moves the focused item with Alt and an arrow, except in a text field", async () => {
     const ol = list();
     const field = document.createElement("input");

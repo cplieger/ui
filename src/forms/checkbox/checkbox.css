@@ -35,6 +35,12 @@
   --cp-checkbox-size: 1.625rem;
 }
 
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-checkbox {
+    --cp-checkbox-size: 1.625rem;
+  }
+}
+
 /* A press goes down fast and comes back on the spring. */
 [data-cp-pressed] > .cp-checkbox:enabled {
   --cp-checkbox-press-dur: var(--cp-dur-press);

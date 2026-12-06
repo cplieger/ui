@@ -155,4 +155,4 @@ enhanceRowDetail(table, { signal: page.signal });
 
 ## Outcome
 
-A row action whose result is worth keeping in view, such as a download, settles into a `.cp-outcome` in its cell: a link to the result, in the success tone, or its failed `.cp-state` beside Retry. [outcome](../feedback/outcome.md) runs it.
+A row action whose result is worth keeping in view, such as a download, sits in a `.cp-outcome` that settles in its cell into a link to the result, in the success tone, or its failed `.cp-state` above Retry, holding one width throughout. [outcome](../feedback/outcome.md) runs it.

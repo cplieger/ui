@@ -255,8 +255,11 @@ function prepare(button: HTMLButtonElement): void {
     words.textContent = words.textContent.trim();
     button.append(words);
   }
-  if (button.querySelector(':scope > .cp-icon[data-part="busy"]') === null) {
+  const busy = button.querySelector<HTMLElement>(':scope > .cp-icon[data-part="busy"]');
+  if (busy === null) {
     words.before(glyph("spinner-arc", "busy"));
+  } else {
+    busy.dataset["cpIcon"] ??= "spinner-arc";
   }
 }
 

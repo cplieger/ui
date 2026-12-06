@@ -37,6 +37,82 @@ const HINT_MS = 6000;
 
 const copyKeys = (): string => (onApple() ? "⌘C" : "Ctrl+C");
 
+/** The attributes `watchOverflow` writes; it puts back the source's own. */
+const STOP = ["tabindex", "role", "aria-labelledby", "aria-label"] as const;
+type Stop = (typeof STOP)[number];
+
+/**
+ * While `code` overflows `box` it is a region the arrow keys scroll, named
+ * by its own label or else by the box's; a text that fits is no stop and
+ * keeps the attributes the page gave it. Written rather than left to the
+ * engine: a scroller an engine makes a stop has no role or name. Follows the
+ * box's size and name and the text's changes. A value the page writes later
+ * becomes its own, so a rename or a role it sets is never rewound.
+ */
+function watchOverflow(code: HTMLElement, box: Element, signal: AbortSignal | undefined): void {
+  const own = new Map<Stop, string | null>(STOP.map((name) => [name, code.getAttribute(name)]));
+  // The values this call wrote in place of the page's; any other is the page's.
+  const wrote = new Map<Stop, string | null>();
+  const adopt = (): void => {
+    for (const name of STOP) {
+      const now = code.getAttribute(name);
+      if (!wrote.has(name) || wrote.get(name) !== now) {
+        own.set(name, now);
+        wrote.delete(name);
+      }
+    }
+  };
+  const put = (name: Stop, value: string | null | undefined, mine: boolean): void => {
+    if (value === null || value === undefined) {
+      code.removeAttribute(name);
+    } else {
+      code.setAttribute(name, value);
+    }
+    if (mine) {
+      wrote.set(name, value ?? null);
+    } else {
+      wrote.delete(name);
+    }
+  };
+  const restore = (): void => {
+    adopt();
+    for (const [name, value] of own) {
+      put(name, value, false);
+    }
+  };
+  const sync = (): void => {
+    if (code.scrollWidth <= code.clientWidth) {
+      restore();
+      return;
+    }
+    adopt();
+    put("tabindex", "0", true);
+    put("role", "region", true);
+    const named = own.get("aria-labelledby") !== null || own.get("aria-label") !== null;
+    for (const name of ["aria-labelledby", "aria-label"] as const) {
+      if (named) {
+        put(name, own.get(name), false);
+      } else {
+        put(name, box.getAttribute(name), true);
+      }
+    }
+  };
+  const resized = new ResizeObserver(sync);
+  resized.observe(code);
+  const changed = new MutationObserver(sync);
+  changed.observe(code, { childList: true, characterData: true, subtree: true });
+  changed.observe(box, { attributeFilter: ["aria-labelledby", "aria-label"] });
+  signal?.addEventListener(
+    "abort",
+    () => {
+      resized.disconnect();
+      changed.disconnect();
+      restore();
+    },
+    { once: true },
+  );
+}
+
 async function write(text: string): Promise<boolean> {
   const clipboard = (globalThis as { readonly navigator?: { readonly clipboard?: Clipboard } })
     .navigator?.clipboard;
@@ -55,7 +131,8 @@ async function write(text: string): Promise<boolean> {
  * `button` keeps its word, Copy. It holds the copy drawing and a check
  * marked `data-part="done"`, shown while `data-cp-state="done"` turns it
  * green. Give `source`, `text` or both. With no `source`, a refused write
- * shows the text in the hint and selects it there.
+ * shows the text in the hint and selects it there. A `source` that is its
+ * named `.cp-code`'s own text is a named scroll region while it overflows.
  */
 export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): void {
   const { source, signal } = options;
@@ -66,6 +143,10 @@ export function enhanceCopy(button: HTMLButtonElement, options: CopyOptions): vo
     return;
   }
   const read = options.text ?? ((): string => source?.textContent ?? "");
+  const box = source?.parentElement;
+  if (source !== undefined && box?.matches(".cp-code") === true) {
+    watchOverflow(source, box, signal);
+  }
   let hint = options.hint;
   const made = hint === undefined;
   if (hint === undefined) {

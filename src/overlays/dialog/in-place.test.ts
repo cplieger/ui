@@ -74,7 +74,7 @@ describe.each(WIDTHS)("a %s drawn in place", (variant, width) => {
     const { dialog } = inPlace(variant);
     const cs = getComputedStyle(dialog);
     expect(dialog.getBoundingClientRect().width).toBe(width);
-    expect([cs.translate, cs.opacity, cs.scale, cs.display]).toEqual(["none", "1", "1", "block"]);
+    expect([cs.translate, cs.opacity, cs.scale, cs.display]).toEqual(["none", "1", "1", "flex"]);
   });
 
   it("fits a box narrower than the dialog", () => {

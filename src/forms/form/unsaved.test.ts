@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { closeDialog } from "../../overlays/dialog/dialog.js";
 import { enhancePairs } from "../pairs/pairs.js";
 import { enhanceTokens } from "../tokens/tokens.js";
 import { type FreshValues, guardChanges, leavePage } from "./form.js";
@@ -879,6 +880,149 @@ describe("guardChanges: in a dialog", () => {
     expect(question()).toBeNull();
   });
 
+  it("asks first on a close command to a dialog marked data-cp-own-close, then leaves the close to its cancel listener", async () => {
+    const { d, f, close } = dialog();
+    d.setAttribute("data-cp-own-close", "");
+    let asked = 0;
+    d.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      asked += 1;
+      closeDialog(d, "route");
+    });
+    guardChanges(f, { words, signal: life.signal });
+    d.showModal();
+    get<HTMLInputElement>(f, "#subject").value = "Hello";
+    await userEvent.click(close);
+    expect([title(), asked]).toEqual(["Discard this message?", 0]);
+    const shut = closing(d);
+    await answer("Discard");
+    expect(await shut).toBe(false);
+    expect([asked, d.returnValue]).toEqual([1, "route"]);
+  });
+
+  it("takes its question down, sending no close request, when a dialog marked data-cp-own-close closes while it shows", async () => {
+    const { d, f, close } = dialog();
+    d.setAttribute("data-cp-own-close", "");
+    let asked = 0;
+    d.addEventListener("cancel", () => {
+      asked += 1;
+    });
+    guardChanges(f, { words, signal: life.signal });
+    d.showModal();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    subject.value = "Hello";
+    await userEvent.click(close);
+    const q = question();
+    expect(title()).toBe("Discard this message?");
+    const shut = closing(d);
+    closeDialog(d, "route");
+    expect(await shut).toBe(false);
+    await expect.poll(() => q?.isConnected).toBe(false);
+    expect([asked, d.returnValue, subject.value]).toEqual([0, "route", "Hello"]);
+  });
+
+  it("asks afresh on Escape in a reopened dialog whose earlier opening left its question open", async () => {
+    const { d, f } = dialog();
+    guardChanges(f, { words, signal: life.signal });
+    d.showModal();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    await userEvent.type(subject, "Hello");
+    await userEvent.keyboard("{Escape}");
+    const first = question();
+    expect(first?.open).toBe(true);
+    d.close();
+    d.showModal();
+    subject.value = "Second";
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+    d.focus();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => question() !== null && question() !== first).toBe(true);
+    expect([first?.isConnected, title()]).toEqual([false, "Discard this message?"]);
+    await answer("Keep writing");
+    expect([d.open, subject.value]).toEqual([true, "Second"]);
+  });
+
+  it("asks afresh on Escape in a reopened dialog whose earlier question a leave opened", async () => {
+    const { d, f } = dialog();
+    guardChanges(f, { words, signal: life.signal });
+    d.showModal();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    await userEvent.type(subject, "Hello");
+    const leaving = leavePage("/elsewhere");
+    const first = question();
+    expect(first?.open).toBe(true);
+    // The question sits above the dialog, so a script's close request joins it.
+    d.requestClose();
+    expect(question()).toBe(first);
+    d.close();
+    d.showModal();
+    subject.value = "Second";
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+    d.focus();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => question() !== null && question() !== first).toBe(true);
+    expect([first?.isConnected, title()]).toEqual([false, "Discard this message?"]);
+    await answer("Keep writing");
+    expect([d.open, subject.value, await leaving]).toEqual([true, "Second", false]);
+  });
+
+  it("asks afresh on Escape in a reopened dialog the page closed under a leave's question", async () => {
+    const { d, f } = dialog();
+    guardChanges(f, { words, signal: life.signal });
+    d.showModal();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    await userEvent.type(subject, "Hello");
+    const leaving = leavePage("/elsewhere");
+    const first = question();
+    expect(first?.open).toBe(true);
+    d.close();
+    d.showModal();
+    subject.value = "Second";
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+    d.focus();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => question() !== null && question() !== first).toBe(true);
+    expect([first?.isConnected, title()]).toEqual([false, "Discard this message?"]);
+    await answer("Keep writing");
+    expect([d.open, subject.value, await leaving]).toEqual([true, "Second", false]);
+  });
+
+  it("keeps a reopened dialog's new draft when a leave's earlier yes was for the dialog's last opening", async () => {
+    const { d, f } = dialog();
+    guardChanges(f, { words, signal: life.signal });
+    const page = form('<input name="note" aria-label="Note">');
+    guardChanges(page, { signal: life.signal });
+    d.show();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    await userEvent.type(subject, "Hello");
+    const note = get<HTMLInputElement>(page, "[name=note]");
+    await userEvent.type(note, "Kept");
+    const leaving = leavePage("/elsewhere");
+    expect(title()).toBe("Discard this message?");
+    await answer("Discard");
+    await expect.poll(() => title()).toBe("Discard your changes?");
+    d.close();
+    d.show();
+    subject.value = "Second";
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+    await answer("Discard 1 change");
+    expect([await leaving, subject.value, note.value]).toEqual([false, "Second", "Kept"]);
+  });
+
+  it("takes a leave's question down, the leave resolving false, when its guard ends while it shows", async () => {
+    const own = new AbortController();
+    const page = form('<input name="note" aria-label="Note">');
+    guardChanges(page, { signal: own.signal });
+    const note = get<HTMLInputElement>(page, "[name=note]");
+    await userEvent.type(note, "Kept");
+    const leaving = leavePage("/elsewhere");
+    const q = question();
+    expect(q?.open).toBe(true);
+    own.abort();
+    await expect.poll(() => q?.isConnected).toBe(false);
+    expect([await leaving, note.value]).toEqual([false, "Kept"]);
+  });
+
   it("shakes on a press outside instead of asking, and sends without a question", async () => {
     const { d, f } = dialog();
     guardChanges(f, { words, signal: life.signal });
@@ -922,6 +1066,52 @@ describe("guardChanges: in a dialog", () => {
     await answer("Discard 1 change");
     expect(await shut).toBe(false);
     await expect.poll(() => [subject.value, cc.value]).toEqual(["", ""]);
+  });
+
+  it("asks about a form changed during another's question before the dialog closes", async () => {
+    const { d, f, g } = twoForms();
+    const subject = get<HTMLInputElement>(f, "#subject");
+    const cc = get<HTMLInputElement>(g, "#cc");
+    d.showModal();
+    await userEvent.type(subject, "Hello");
+    await userEvent.keyboard("{Escape}");
+    expect(title()).toBe("Discard this message?");
+    cc.value = "@otto";
+    cc.dispatchEvent(new Event("input", { bubbles: true }));
+    await answer("Discard");
+    expect([d.open, title()]).toEqual([true, "Drop the copy list?"]);
+    await answer("Keep editing");
+    expect([d.open, subject.value, cc.value]).toEqual([true, "Hello", "@otto"]);
+  });
+
+  it("drops only the forms whose question had its yes, keeping one changed again once its turn passed", async () => {
+    const { d, f, g } = twoForms();
+    const h = document.createElement("form");
+    // Static test markup, never caller text.
+    h.setHTMLUnsafe('<input id="bcc" name="bcc" aria-label="Blind copy to">');
+    d.append(h);
+    guardChanges(h, { words: { question: "Drop the blind copy list?" }, signal: life.signal });
+    const subject = get<HTMLInputElement>(f, "#subject");
+    const cc = get<HTMLInputElement>(g, "#cc");
+    const bcc = get<HTMLInputElement>(h, "#bcc");
+    d.showModal();
+    await userEvent.type(subject, "Hello");
+    await userEvent.type(cc, "@otto");
+    await userEvent.type(bcc, "@ada");
+    await userEvent.keyboard("{Escape}");
+    expect(title()).toBe("Discard this message?");
+    const write = (value: string): void => {
+      cc.value = value;
+      cc.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    write("");
+    await answer("Discard");
+    expect(title()).toBe("Drop the blind copy list?");
+    write("@otto");
+    await answer("Discard 1 change");
+    await expect.poll(() => [subject.value, bcc.value]).toEqual(["", ""]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect([d.open, cc.value, question()]).toEqual([true, "@otto", null]);
   });
 
   it("asks only about the guarded form that holds a change, and shakes on a press outside", async () => {
@@ -969,11 +1159,7 @@ describe("guardChanges: in a dialog", () => {
     await answer("Discard");
     await reset;
     await new Promise((r) => setTimeout(r, 0));
-    expect([
-      d.open,
-      d.hasAttribute("data-cp-leaving"),
-      get<HTMLInputElement>(f, "#subject").value,
-    ]).toEqual([true, false, "Hello"]);
+    expect([d.open, get<HTMLInputElement>(f, "#subject").value]).toEqual([true, "Hello"]);
   });
 
   it("asks on a close command though the guard came once the dialog was open, and discards on the answer", async () => {

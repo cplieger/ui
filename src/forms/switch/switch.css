@@ -26,6 +26,13 @@
   --cp-switch-h: 1.875rem;
 }
 
+@media (pointer: coarse) {
+  :root:not([data-pointer]) .cp-switch {
+    --cp-switch-w: 3.25rem;
+    --cp-switch-h: 1.875rem;
+  }
+}
+
 .cp-switch:dir(rtl) {
   --cp-switch-dir: -1;
 }

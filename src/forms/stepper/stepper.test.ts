@@ -73,6 +73,19 @@ describe("enhanceStepper", () => {
     await expect.poll(polite).toBe("4");
   });
 
+  it("says only the last value of a held press, with no run of the values before it", async () => {
+    installAnnouncer({ signal: life.signal });
+    const { s, plus } = stepper("1");
+    enhanceStepper(s, { signal: life.signal });
+    // A held Enter on a button presses it at each key repeat, about 33ms.
+    for (let i = 0; i < 6; i++) {
+      plus.click();
+      await new Promise((r) => setTimeout(r, 33));
+    }
+    await new Promise((r) => setTimeout(r, 150));
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("7");
+  });
+
   it("rolls the number over the field while it changes, and a keystroke ends the roll at once", async () => {
     const { s, input, plus } = stepper("3");
     enhanceStepper(s, { signal: life.signal });

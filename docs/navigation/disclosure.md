@@ -21,7 +21,7 @@ groupDisclosures(seasons, oneAtATime ? "seasons" : null);
 glideShow(batchBar, selected > 0);
 ```
 
-- A section stays open while it glides shut, so its content stays drawn, and shuts at the end. It carries `data-cp-closing` meanwhile, so its chevron can turn back as the close begins.
+- A section stays open while it glides shut, so its content stays drawn, and shuts at the end. It carries `data-cp-closing` meanwhile, so its chevron can turn back as the close begins. The height only falls as it glides shut and only rises as it glides open, on an ease-out with no overshoot, and the shut glide ends on the height the shut section keeps (its summary, padding and border), so nothing moves once it ends.
 - In a group sharing a `name`, opening one glides the open one shut. The browser's own group would shut the section just opened while a sibling still glides, so the group is kept under `data-cp-group`. Aborting `signal` gives the section the `name` of the group it is in then.
 - `groupDisclosures(sections, name)` puts sections in one group at run time, or with `null` lets each open on its own. Grouping keeps the first open section open and glides the others shut. A section not enhanced takes the `name` itself, and the browser shuts the others at once.
 - `glideShow(el, show)` glides any element in or out by its height, such as a bar that pushes the content under it.
@@ -31,8 +31,8 @@ glideShow(batchBar, selected > 0);
 
 A `<details>` takes one look in one of two forms, with one chevron that the stylesheet draws pointing down and turns by the form. A summary holds its words, and a count or a chip where it needs one, never a chevron of its own. The chevron turns as the section opens and turns back as the press to shut it lands.
 
-- Inline: any `<details>` outside an accordion, with no class. The summary reads in the accent with the chevron before its words, pointing the way the words run, and turning down while it is open. Its hit area reaches the minimum above and below its line, and its content starts 8px under it, indented to where the summary's words start, past the chevron. It suits one aside under a line of content, such as "What changed" under an event, "Show details" in a status block or a "Server" section of small figures.
-- Boxed: the sections of an accordion, below, for a set of sections a person scans, such as seasons. A lone boxed section is an accordion of one.
+- Inline: any `<details>` outside an accordion or a context panel, with no class. The summary reads in the accent with the chevron before its words, pointing the way the words run, and turning down while it is open. The summary is as tall as the minimum press area, its words centred in it, so sections stacked one under another never share a press area, and its content starts 8px under it, indented to where the summary's words start, past the chevron. It suits one aside under a line of content, such as "What changed" under a timeline's event, "Show as a table" under a [state history](../data/state-history.md), "Show details" in a status block or a "Server" section of small figures.
+- Boxed: the sections of an accordion, below, for a set of sections a person scans, such as seasons. A lone boxed section is an accordion of one. A [context panel](../layout/context-panel.md) below its docking width is a boxed section too, its chevron at its summary's end.
 
 ```html
 <p>Grabbed Arid's BD release.</p>

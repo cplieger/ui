@@ -11,6 +11,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { until } from "../../core/lifetime/lifetime.js";
 import { clearError, showError } from "../form/field-error.js";
+import { glyph } from "../../foundations/icons/glyph.js";
 
 /** The words the field writes and says. */
 export interface FilesWords {
@@ -40,6 +41,7 @@ export interface Files {
 }
 
 const OVER = "data-cp-over";
+let seq = 0;
 
 /** A size as people read it, "12 KB" or "4.2 MB", in binary units. */
 export function fileSize(bytes: number): string {
@@ -76,10 +78,6 @@ function fileRow(file: File): {
   body: HTMLSpanElement;
   end: HTMLSpanElement;
 } {
-  const glyph = document.createElement("span");
-  glyph.className = "cp-icon";
-  glyph.dataset["cpIcon"] = "file-text";
-  glyph.setAttribute("aria-hidden", "true");
   const name = document.createElement("span");
   name.className = "cp-cell-stack";
   name.textContent = file.name;
@@ -88,7 +86,7 @@ function fileRow(file: File): {
   end.textContent = fileSize(file.size);
   const row = document.createElement("div");
   row.className = "cp-list-row";
-  row.append(glyph, name, end);
+  row.append(glyph("file-text"), name, end);
   const item = document.createElement("li");
   item.append(row);
   return { item, row, body: name, end };
@@ -270,17 +268,6 @@ export interface UploadOptions {
   readonly signal?: AbortSignal;
 }
 
-function iconSpan(name: string, part?: string): HTMLSpanElement {
-  const icon = document.createElement("span");
-  icon.className = "cp-icon";
-  icon.dataset["cpIcon"] = name;
-  if (part !== undefined) {
-    icon.dataset["part"] = part;
-  }
-  icon.setAttribute("aria-hidden", "true");
-  return icon;
-}
-
 /**
  * Appends `file`'s row to `list`, its size under its name, and uploads it
  * through `send`: its state reads Uploading…, then Uploaded, or Not uploaded
@@ -309,16 +296,24 @@ export function uploadFile(
   };
   const signal = options.signal ?? new AbortController().signal;
   const { item, row, body, end } = fileRow(file);
-  // Focus lands on the row when its Retry leaves, so it never falls to the page.
+  // Focus lands on the row when its Retry leaves, so it never falls to the
+  // page, and the row is named by its file and state so that stop is heard.
   row.tabIndex = -1;
+  const id = `cp-upload-${String(++seq)}`;
+  const name = document.createElement("span");
+  name.id = `${id}-name`;
+  name.textContent = file.name;
   // The size moves under the name, so the end holds the state alone and a
   // failed row's Retry still leaves the name room at a phone's width.
   const line = document.createElement("small");
   line.textContent = fileSize(file.size);
-  body.append(line);
+  body.replaceChildren(name, line);
   const state = document.createElement("span");
   state.className = "cp-state";
+  state.id = `${id}-state`;
   end.replaceChildren(state);
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-labelledby", `${name.id} ${state.id}`);
   let retry: HTMLButtonElement | null = null;
   if (signal.aborted) {
     return item;
@@ -353,7 +348,7 @@ export function uploadFile(
     const roll = document.createElement("span");
     roll.className = "cp-roll";
     roll.textContent = words.retry;
-    button.append(iconSpan("refresh-cw"), iconSpan("spinner-arc", "busy"), roll);
+    button.append(glyph("refresh-cw"), glyph("spinner-arc", "busy"), roll);
     row.append(button);
     const cycle = enhanceConfirm(button, { busy: words.retrying, done: false, signal });
     button.addEventListener(
@@ -378,8 +373,8 @@ export function uploadFile(
   const settle = (result: UploadResult): void => {
     if (result.ok) {
       line.textContent = fileSize(file.size);
-      dropRetry();
       show("done", words.uploaded);
+      dropRetry();
       announce(words.saidUploaded(file.name));
       return;
     }

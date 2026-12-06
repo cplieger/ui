@@ -180,6 +180,6 @@
       "firefox",
       "webkit"
     ],
-    "vitestShards": 2
+    "vitestShards": 3
   }
 }

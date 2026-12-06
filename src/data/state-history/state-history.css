@@ -1,10 +1,12 @@
 /* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
  * the legend (data-part="legend") of each state's word after its swatch,
- * then a <details> holding the same observations as a table. */
+ * then a <details> in the inline disclosure look holding the same
+ * observations as a table. */
 .cp-state-history {
   display: grid;
   gap: var(--cp-space-2);
+  font-size: var(--cp-text-sm);
 }
 
 .cp-state-history > svg {
@@ -42,63 +44,8 @@
   background: var(--cp-tone-9);
 }
 
-/* The summary keeps its line, so its hit area reaches past it, sized rather
- * than inset so it never snaps under the minimum. */
-.cp-state-history > details > summary {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--cp-accent-11);
-  font-size: var(--cp-text-sm);
-  list-style: none;
-  cursor: pointer;
-}
-
-.cp-state-history > details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cp-state-history > details > summary::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline: 0;
-  block-size: var(--cp-hit-min);
-  translate: 0 -50%;
-}
-
-/* The chevron turns to point down, so a mirrored one turns the other way. */
-.cp-state-history > details > summary::before {
-  --cp-state-history-turn: 90deg;
-
-  content: "";
-  flex: none;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-  background: currentcolor;
-  mask: url("../icons/svg/chevron-right.svg") center / contain no-repeat;
-  transition: rotate 160ms var(--cp-ease-out);
-}
-
-.cp-state-history > details > summary:dir(rtl)::before {
-  --cp-state-history-turn: -90deg;
-
-  transform: scaleX(-1);
-}
-
-.cp-state-history > details[open]:not([data-cp-closing]) > summary::before {
-  rotate: var(--cp-state-history-turn);
-}
-
 .cp-state-history > details > .cp-panel {
   margin-block-start: var(--cp-space-3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-state-history > details > summary::before {
-    transition: none;
-  }
 }
 
 @media (forced-colors: active) {
@@ -115,9 +62,5 @@
 
   .cp-state-history > [data-part="legend"] > [data-tone]::before {
     border: var(--cp-line-w) solid CanvasText;
-  }
-
-  .cp-state-history > details > summary::before {
-    background: CanvasText;
   }
 }

@@ -129,7 +129,7 @@ export function explore(
 
   const say = (s: Selection, part: boolean): void => {
     if (model !== undefined) {
-      announce(spoken(model, s, words, part, panel?.name()));
+      announce(spoken(model, s, words, part, panel?.name()), "polite", { from: plot });
     }
   };
 

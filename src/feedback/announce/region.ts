@@ -9,26 +9,34 @@
  *  message twice is read twice. */
 const GAP_MS = 100;
 
-const pending = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+const pending = new Map<HTMLElement, { words: string; timer: ReturnType<typeof setTimeout> }>();
+
+/** Two sentences read with a pause between them. */
+export function sentences(a: string, b: string): string {
+  return /[.!?…:]$/u.test(a) ? `${a} ${b}` : `${a}. ${b}`;
+}
 
 /** Empties `region`, then writes `message` into it after the pause; a
  *  second message within the pause replaces the first. */
 export function writeRegion(region: HTMLElement, message: string): void {
   region.textContent = "";
-  clearTimeout(pending.get(region));
-  pending.set(
-    region,
-    setTimeout(() => {
+  clearTimeout(pending.get(region)?.timer);
+  pending.set(region, {
+    words: message,
+    timer: setTimeout(() => {
       pending.delete(region);
       region.textContent = message;
     }, GAP_MS),
-  );
+  });
 }
 
-/** Drops the message still waiting for `region`, if any. */
-export function cancelRegion(region: Element): void {
-  if (region instanceof HTMLElement) {
-    clearTimeout(pending.get(region));
-    pending.delete(region);
+/** Drops the message still waiting for `region`, if any, and returns it. */
+export function cancelRegion(region: Element): string | undefined {
+  if (!(region instanceof HTMLElement)) {
+    return undefined;
   }
+  const before = pending.get(region);
+  clearTimeout(before?.timer);
+  pending.delete(region);
+  return before?.words;
 }

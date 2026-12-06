@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceKeyedList, type KeyedListOptions } from "./keyed-list.js";
 
 let life = new AbortController();
@@ -398,6 +398,28 @@ describe("enhanceKeyedList", () => {
     list.reset(keysOf(5), 640);
     expect(count.textContent).toBe("5 of 640 titles");
     await expect.poll(polite).toBe("5 of 640 titles");
+  });
+
+  it("says only the last of counts settling 20ms apart, after another source's words", async () => {
+    const ul = virtualList();
+    const count = document.createElement("span");
+    document.body.append(count);
+    const list = enhance(ul, { keys: keysOf(640), count, settle: 0 });
+    const region = document.querySelector('[aria-live="polite"]') as HTMLElement;
+    const heard: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (region.textContent !== "") {
+        heard.push(region.textContent);
+      }
+    });
+    watch.observe(region, { childList: true, characterData: true, subtree: true });
+    list.reset(keysOf(5), 640);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    announce("Export finished");
+    list.reset(keysOf(6), 640);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    watch.disconnect();
+    expect(heard).toEqual(["Export finished. 6 of 640 titles"]);
   });
 
   it("writes a live update's count without saying it", async () => {
