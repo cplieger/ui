@@ -22,6 +22,10 @@
     skipWaiting(): Promise<void>;
     readonly clients: {
       get(id: string): Promise<(Client & { readonly id: string }) | undefined>;
+      matchAll(options: {
+        readonly type: "window";
+        readonly includeUncontrolled: true;
+      }): Promise<readonly { readonly id: string }[]>;
     };
     addEventListener(type: "install", listener: () => void): void;
     addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
@@ -279,17 +283,23 @@
     // A request from no tab is a worker's when tabs are open: its client is
     // the worker, whose creator the service worker cannot see, so it is every
     // tab's. It waits for the last tab, so a shared stream serves them all.
+    // matchAll, since clients.get waits until the client is execution-ready
+    // (https://w3c.github.io/ServiceWorker/#clients-get), which a module
+    // worker is not until its imports load: Firefox 159 never answered.
     event.respondWith(
-      scope.clients.get(event.clientId).then(async (client) => {
-        if (client === undefined || client.type === "window" || open.size === 0) {
-          return fetch(event.request);
-        }
-        owned.add(client.id);
-        if (pending.length > 0) {
-          await new Promise<void>((resolve) => allOpen.push(resolve));
-        }
-        return answer(event.request, [...open]);
-      }),
+      scope.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .then(async (windows) => {
+          const client = event.clientId;
+          if (client === "" || windows.some((each) => each.id === client) || open.size === 0) {
+            return fetch(event.request);
+          }
+          owned.add(client);
+          if (pending.length > 0) {
+            await new Promise<void>((resolve) => allOpen.push(resolve));
+          }
+          return answer(event.request, [...open]);
+        }),
     );
   });
 

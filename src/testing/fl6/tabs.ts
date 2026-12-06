@@ -677,11 +677,8 @@ interface Connection {
   readonly lastEventId: string | null;
 }
 
-async function control(s: Session, path: string, method: "GET" | "POST"): Promise<Response> {
-  if (s.options.control === undefined) {
-    throw new Error("missFrame: openTabs was given no control URL");
-  }
-  const url = new URL(path, new URL(s.options.control, location.href));
+async function control(base: URL, path: string, method: "GET" | "POST"): Promise<Response> {
+  const url = new URL(path, base);
   const answer = await fetch(url, { method, cache: "no-store" });
   if (!answer.ok) {
     throw new Error(`missFrame: ${method} ${url.href} answered ${String(answer.status)}`);
@@ -705,6 +702,10 @@ export async function missFrame(
     throw new Error("missFrame: no tabs");
   }
   const s = sessionOf(first);
+  if (s.options.control === undefined) {
+    throw new Error("missFrame: openTabs was given no control URL");
+  }
+  const base = new URL(s.options.control, location.href);
   for (const tab of tabs) {
     sessionOf(tab);
     if (tab.frames().length === 0) {
@@ -713,7 +714,7 @@ export async function missFrame(
       );
     }
   }
-  await control(s, "hold", "POST");
+  await control(base, "hold", "POST");
   let seen: readonly number[];
   let cursors: ReadonlySet<string | null>;
   let drop: { withheld: number; dropped: readonly string[] };
@@ -726,7 +727,7 @@ export async function missFrame(
         win === null ? [] : [framesOf(s, index).findLast((each) => each.id !== null)?.id ?? null],
       ),
     );
-    drop = (await (await control(s, "drop", "POST")).json()) as typeof drop;
+    drop = (await (await control(base, "drop", "POST")).json()) as typeof drop;
   }
   if (drop.withheld === 0) {
     throw new Error("missFrame: no frame was missed");
@@ -735,7 +736,7 @@ export async function missFrame(
   const known = new Set(drop.dropped);
   const start = performance.now();
   for (;;) {
-    const all = await log(s);
+    const all = await log(base);
     const at = Math.max(...all.flatMap((each, i) => (known.has(each.id) ? [i] : [])));
     const carried = all.slice(at + 1, at + 1 + known.size).map((each) => each.lastEventId);
     const resumed =
@@ -765,8 +766,8 @@ export async function missFrame(
   await settle(tabs);
 }
 
-async function log(s: Session): Promise<readonly Connection[]> {
-  const answer = (await (await control(s, "connections", "GET")).json()) as {
+async function log(base: URL): Promise<readonly Connection[]> {
+  const answer = (await (await control(base, "connections", "GET")).json()) as {
     connections: Connection[];
   };
   return answer.connections;

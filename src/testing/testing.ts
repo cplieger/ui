@@ -21,5 +21,5 @@ export {
   type Tab,
   type TabRequest,
 } from "./fl6/tabs.js";
-export { recordFeed, type FeedFrame, type TabFrame } from "./fl6/record.js";
+export { recordFeed, type DeliveringFeed, type FeedFrame, type TabFrame } from "./fl6/record.js";
 export { ELEMENTS, ICONS, SEED_PROPERTIES, STYLE_PROPERTIES, SYSTEM_CLASSES } from "./lists.gen.js";

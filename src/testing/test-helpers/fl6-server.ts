@@ -2,72 +2,47 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Plugin } from "vite";
 
-// A live app in miniature for the tabs tests, under /fl6/: a page that lists
-// the store's items, reads them on load and on each stream frame, records its
-// deliveries with recordFeed, and follows one stream, through a SharedWorker
-// where the page has one and on its own otherwise. The page's query breaks it
-// on purpose: stale resumes from the first cursor, norecord records nothing,
-// noread skips the reads; window.deaf set true stops the listening records.
-// The items read refuses a request without the fl6 cookie. Each fl6store
-// cookie has its own store, since every engine shares one server.
+// A live app in miniature under /fl6/: a page that lists the store's items,
+// re-reads them when its @cplieger/sse/feed marks them stale, and records the
+// feed's deliveries with recordFeed. The page's query breaks it on purpose:
+// stale sends an older cursor, norecord records nothing, noread never reads;
+// window.deaf set true loses the listening deliveries. The items read needs
+// the fl6 cookie; each fl6store cookie has its own store, as engines share
+// one server.
 
-const STREAM = `
-function connect(onFrame) {
-  const stale = new URLSearchParams(self.location.search).has("stale");
-  let first = null;
-  let last = null;
-  const open = async () => {
-    try {
-      const cursor = stale ? first : last;
-      const headers = cursor === null ? {} : { "last-event-id": cursor };
-      const answer = await fetch("/fl6/events", { headers, cache: "no-store" });
-      const reader = answer.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += value;
-        let end;
-        while ((end = buffer.indexOf("\\n\\n")) !== -1) {
-          const raw = buffer.slice(0, end);
-          buffer = buffer.slice(end + 2);
-          const frame = { event: "message", id: null, data: "" };
-          for (const line of raw.split("\\n")) {
-            const at = line.indexOf(": ");
-            if (at === -1) continue;
-            frame[line.slice(0, at)] = line.slice(at + 2);
-          }
-          if (frame.id !== null) {
-            last = frame.id;
-            first ??= frame.id;
-          }
-          onFrame(frame);
-        }
-      }
-    } catch {}
-    setTimeout(open, 50);
-  };
-  void open();
-}
+// Steps each Last-Event-ID the realm's fetch sends one offset back.
+const STALE_JS = `const real = globalThis.fetch;
+globalThis.fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  const id = headers.get("last-event-id");
+  if (id !== null) {
+    const at = id.lastIndexOf(":");
+    headers.set("last-event-id", id.slice(0, at + 1) + String(Number(id.slice(at + 1)) - 1));
+  }
+  return real(input, { ...init, headers });
+};
+`;
+
+const staleWorkerJs = (sse: string): string => `import "/fl6/stale.js";
+import "${sse}/feed/worker.ts";
 `;
 
 const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><title>fl6</title></head>
 <body><ul data-collection="items"></ul><script type="module" src="/fl6/page.js"></script></body></html>`;
 
-const PAGE_JS = `import { recordFeed } from "/src/testing/fl6/record.ts";
-${STREAM}
+// `sse` is the package's source as the dev server serves it.
+const pageJs = (sse: string): string => `import { recordFeed } from "/src/testing/fl6/record.ts";
+import { createFeed, FEED_VERSION } from "${sse}/feed/index.ts";
 const params = new URLSearchParams(location.search);
-let deliver = () => {};
-if (!params.has("norecord")) {
-  recordFeed((listener) => {
-    deliver = listener;
-  });
-}
+if (params.has("stale")) await import("/fl6/stale.js");
 const list = document.querySelector("[data-collection=items]");
-async function reread() {
+async function read() {
   const answer = await fetch("/fl6/api/items", { cache: "no-store" });
-  if (!answer.ok) { list.replaceChildren(); return; }
+  if (!answer.ok) {
+    list.replaceChildren();
+    return answer.headers;
+  }
   const { rows } = await answer.json();
   list.replaceChildren(...rows.map(({ key, value }) => {
     const row = document.createElement("li");
@@ -75,40 +50,35 @@ async function reread() {
     row.textContent = value;
     return row;
   }));
+  return answer.headers;
 }
-const onFrame = (frame) => {
-  if (frame.event !== "listening" && frame.event !== "changed") return;
-  if (!(window.deaf === true && frame.event === "listening")) {
-    deliver({ type: frame.event, data: frame.data, id: frame.id });
-  }
-  if (!params.has("noread")) void reread();
-};
-if (typeof SharedWorker === "function") {
-  window.streamMode = "shared";
-  const worker = new SharedWorker("/fl6/shared.js" + location.search);
-  worker.port.onmessage = (event) => onFrame(event.data);
-  worker.port.start();
-} else {
-  window.streamMode = "tab";
-  connect(onFrame);
-}
-void reread();
-`;
-
-// A tab that attaches late gets the latest listening frame, as the feed's
-// worker host retains it.
-const SHARED_JS = `${STREAM}
-const ports = [];
-let listening = null;
-onconnect = (event) => {
-  const port = event.ports[0];
-  ports.push(port);
-  if (listening !== null) port.postMessage(listening);
-};
-connect((frame) => {
-  if (frame.event === "listening") listening = frame;
-  for (const port of ports) port.postMessage(frame);
+const feed = createFeed({
+  feedVersion: FEED_VERSION,
+  kinds: { items: "items" },
+  logged: [],
+  catchUp: () => Promise.resolve({ ok: false, failure: "refused" }),
+  stream: {
+    path: "/fl6/events",
+    worker: params.has("stale") ? "/fl6/stale-worker.js" : "${sse}/feed/worker.ts",
+    type: "module",
+  },
 });
+window.streamMode = feed.attachment?.mode() === "worker" ? "shared" : "tab";
+if (!params.has("noread")) {
+  void read().then((seed) => {
+    const subscription = feed.watch("items", {
+      stale: () => read().then((headers) => subscription.seed(headers)),
+    }, seed);
+  });
+}
+if (!params.has("norecord")) {
+  recordFeed({
+    onDelivered: (listener, signal) =>
+      feed.onDelivered((frame) => {
+        if (!(window.deaf === true && frame.type === "listening")) listener(frame);
+      }, signal),
+  });
+}
 `;
 
 /** The body of /fl6/pixel.bin: bytes that are no UTF-8. */
@@ -167,6 +137,7 @@ const cookie = (req: IncomingMessage, name: string): string | undefined =>
 /** The /fl6/ app; POST /fl6/control/reset puts the store back to its two seed items. */
 export function fl6Server(): Plugin {
   const stores = new Map<string, Store>();
+  let sse = "";
   let store: Store = fresh();
   function fresh(): Store {
     return {
@@ -215,10 +186,13 @@ export function fl6Server(): Plugin {
         res.writeHead(200, { "content-type": "text/html" }).end(PAGE);
       },
       "GET /page.js": (_req, res) => {
-        res.writeHead(200, { "content-type": "text/javascript" }).end(PAGE_JS);
+        res.writeHead(200, { "content-type": "text/javascript" }).end(pageJs(sse));
       },
-      "GET /shared.js": (_req, res) => {
-        res.writeHead(200, { "content-type": "text/javascript" }).end(SHARED_JS);
+      "GET /stale.js": (_req, res) => {
+        res.writeHead(200, { "content-type": "text/javascript" }).end(STALE_JS);
+      },
+      "GET /stale-worker.js": (_req, res) => {
+        res.writeHead(200, { "content-type": "text/javascript" }).end(staleWorkerJs(sse));
       },
       "GET /go": (_req, res) => {
         res.writeHead(302, { location: "/fl6/page.html" }).end();
@@ -384,6 +358,9 @@ export function fl6Server(): Plugin {
   return {
     name: "fl6-server",
     configureServer(server) {
+      sse = new URL(".", import.meta.resolve("@cplieger/sse/feed")).pathname
+        .slice(server.config.root.length)
+        .replace(/\/feed\/$/, "");
       server.middlewares.use("/fl6", (req, res, next) => {
         const url = new URL(req.url ?? "/", "http://x");
         const route = routes.get(`${req.method ?? "GET"} ${url.pathname}`);
