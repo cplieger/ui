@@ -3008,6 +3008,213 @@ describe.each(browsers)("the gallery in %s", (name) => {
     expect(heard).toEqual(["1 entry", "2 entries"]);
   }, 60_000);
 
+  it("runs the overlays page's shortcuts from one map, with the list, the rows and the switch", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/overlays.html`);
+    await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
+    const card = tab.locator("#keys-sec .card");
+    const list = tab.locator("#keys");
+    const groups = () =>
+      list
+        .locator(".cp-keys > section")
+        .evaluateAll((s) =>
+          s.map((x) => [...x.querySelectorAll("h3, dt")].map((n) => n.textContent).join(", ")),
+        );
+    await tab.keyboard.press("?");
+    const open = await list.evaluate((d) => (d as HTMLDialogElement).open);
+    const drawn = await groups();
+    await tab.keyboard.press("Escape");
+    await tab.waitForFunction(() => !(document.getElementById("keys") as HTMLDialogElement).open);
+    const blur = () =>
+      tab.evaluate(() => {
+        (document.activeElement as HTMLElement).blur();
+      });
+    await blur();
+    await tab.keyboard.press("j");
+    await tab.keyboard.press("j");
+    await tab.keyboard.press("x");
+    const row = await tab.evaluate(() => document.activeElement?.textContent);
+    const boxes = await card
+      .getByRole("checkbox")
+      .evaluateAll((b) => b.map((x) => (x as HTMLInputElement).checked));
+    await card.getByRole("switch", { name: "Single-key shortcuts" }).click();
+    const off = await groups();
+    await blur();
+    await tab.keyboard.press("k");
+    const still = await tab.evaluate(() => document.activeElement?.localName);
+    await tab.keyboard.press("Control+k");
+    const palette = await tab.evaluate(
+      () => (document.getElementById("palette") as HTMLDialogElement).open,
+    );
+    await tab.close();
+    expect({ open, drawn, row, boxes, off, still, palette }).toEqual({
+      open: true,
+      drawn: [
+        "Anywhere, Command palette, Go to the command palette, This list",
+        "Library, Next row, Previous row, Select the row",
+      ],
+      row: "Mushishi",
+      boxes: [false, true, false],
+      off: ["Anywhere, Command palette"],
+      still: "body",
+      palette: true,
+    });
+  }, 60_000);
+
+  it("flips the header card's mark on five presses and turns its cog one tooth", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/navigation.html`);
+    const header = tab.locator(".card", { hasText: "Skip to the content" }).first();
+    const wordmark = header.locator(".cp-wordmark");
+    // The flip and the stars end within a second, so record them as they start.
+    await wordmark.evaluate((w) => {
+      const seen = { stars: 0, to: "" };
+      Object.assign(window, { seen });
+      new MutationObserver((records) => {
+        for (const r of records) {
+          for (const n of r.addedNodes) {
+            if (n instanceof HTMLElement && n.classList.contains("cp-sparkle")) {
+              seen.stars++;
+            }
+          }
+        }
+      }).observe(document.body, { childList: true });
+      w.addEventListener("click", () => {
+        const effect = w.querySelector(".cp-mark")?.getAnimations()[0]?.effect;
+        seen.to ||= String(
+          (effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)?.["rotate"] ?? "",
+        );
+      });
+    });
+    // In one task, so the five presses fall within 1.5 seconds under any load.
+    await wordmark.evaluate((w) => {
+      for (let i = 0; i < 5; i++) {
+        (w as HTMLElement).click();
+      }
+    });
+    const flip = await tab.evaluate(
+      () => (window as unknown as { seen: { stars: number; to: string } }).seen,
+    );
+    const settings = header.getByRole("button", { name: "Settings" });
+    await settings.evaluate((b) => {
+      b.addEventListener("click", () => {
+        const effect = b.querySelector(".cp-icon")?.getAnimations()[0]?.effect;
+        const to = (effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)?.["rotate"];
+        b.dataset["seen"] = String(parseFloat(String(to)) * 6);
+      });
+    });
+    await settings.click();
+    const cog = Number(await settings.getAttribute("data-seen"));
+    await tab.close();
+    expect({ flip, cog: Math.round(cog) }).toEqual({
+      flip: { stars: 14, to: "y 1turn" },
+      cog: 1,
+    });
+  }, 60_000);
+
+  it("rests the feedback page's loaders, and Play again or the full screen moves them again", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/feedback.html`);
+    // How many of each #progress card's loaders have an animation running.
+    const moving = (): Promise<number[][]> =>
+      tab.evaluate(() =>
+        [...document.querySelectorAll("#progress .card:has([data-replay])")].map((card) =>
+          [...card.querySelectorAll(".cp-loader")].map(
+            (l) =>
+              l.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
+          ),
+        ),
+      );
+    await expect.poll(moving, { timeout: 10_000, interval: 250 }).toEqual([[0, 0, 0], [0]]);
+    await tab.waitForTimeout(1500);
+    const rested = await moving();
+    // The gate's one status node stays through replays; its words change.
+    await tab.evaluate(() => {
+      const status = document.querySelector("#progress .cp-gate [role='status']") as Element;
+      const texts: string[] = [];
+      // window.status is the browser's own string, so the node goes by another name.
+      Object.assign(window, { gate: status, texts });
+      new MutationObserver(() => texts.push(status.textContent)).observe(status, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+    await tab.locator("#progress [data-full]").click();
+    await expect.poll(async () => (await moving())[1]?.[0]).toBeGreaterThan(0);
+    await tab.keyboard.press("Escape");
+    for (const button of await tab.locator("#progress [data-replay]").all()) {
+      await button.click();
+    }
+    await expect.poll(async () => (await moving()).flat().every((n) => n > 0)).toBe(true);
+    const replayed = await moving();
+    await tab.waitForTimeout(1700);
+    const status = await tab.evaluate(() => {
+      const w = window as unknown as { gate: Element; texts: string[] };
+      return {
+        same: document.querySelector("#progress .cp-gate [role='status']") === w.gate,
+        texts: w.texts.filter((t, i, all) => t !== all[i - 1]),
+      };
+    });
+    await tab.close();
+    expect(status).toEqual({
+      same: true,
+      texts: ["", "Connecting to Sonarr…"],
+    });
+    expect(rested).toEqual([[0, 0, 0], [0]]);
+    expect(replayed.map((card) => card.length)).toEqual([3, 1]);
+  }, 60_000);
+
+  it("stops the scripted demos on the Reduced motion switch, and plays them reduced after", async () => {
+    const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.goto(`${origin}/feedback.html`);
+    const scripted = (): Promise<number> =>
+      tab.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(
+              (a) =>
+                !(a instanceof CSSAnimation || a instanceof CSSTransition) &&
+                a.playState === "running",
+            ).length,
+      );
+    await tab.locator("#progress [data-replay]").first().click();
+    await expect.poll(scripted).toBeGreaterThan(0);
+    await tab.locator('.controls [name="motion"]').check();
+    const stopped = await scripted();
+    for (const button of await tab.locator("#progress [data-replay]").all()) {
+      await button.click();
+    }
+    const replayed = await scripted();
+    const pulses = await tab.evaluate(() =>
+      [...document.querySelectorAll("#progress .cp-loader[data-random]")].map(
+        (l) => getComputedStyle(l).animationName,
+      ),
+    );
+    await tab.goto(`${origin}/navigation.html`);
+    await tab.locator('.controls [name="motion"]').check();
+    const wordmark = tab
+      .locator(".card", { hasText: "Skip to the content" })
+      .first()
+      .locator(".cp-wordmark");
+    await wordmark.evaluate((w) => {
+      for (let i = 0; i < 5; i++) {
+        (w as HTMLElement).click();
+      }
+    });
+    const stars = await tab.evaluate(() => document.querySelectorAll(".cp-sparkle").length);
+    const flipped = await scripted();
+    await tab.close();
+    expect({ stopped, replayed, pulses, stars, flipped }).toEqual({
+      stopped: 0,
+      replayed: 0,
+      pulses: ["cp-loader-pulse", "cp-loader-pulse", "cp-loader-pulse"],
+      stars: 0,
+      flipped: 0,
+    });
+  }, 60_000);
+
   it.each(pageNames)(
     "runs %s's script to its end inside a sandboxed frame, as a preview tab shows it",
     async (page) => {

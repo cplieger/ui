@@ -4471,7 +4471,7 @@ describe("css/system.css overlays", () => {
     onTestFinished(() => {
       life.abort();
     });
-    enhancePalette(d, { onRun: () => undefined, key: null, signal: life.signal }).open();
+    enhancePalette(d, { onRun: () => undefined, signal: life.signal }).open();
     const row = d.querySelector(".cp-palette-field") as HTMLElement;
     const input = row.querySelector("input") as HTMLElement;
     expect(document.activeElement).toBe(input);
@@ -4672,12 +4672,289 @@ describe("css/system.css feedback and steps", () => {
     expect(loader.top + loader.height / 2).toBeCloseTo(box.top + box.height / 2, 0);
   });
 
+  it.each(["light", "dark"] as const)(
+    "edges each of a loader's shapes at 3:1 on every surface, grey harmony included, in %s",
+    (t) => {
+      theme(t);
+      root.style.setProperty("--cp-accent-h", "305");
+      root.style.setProperty("--cp-accent-c", "0");
+      root.style.setProperty("--cp-neutral-c", "0");
+      const el = build(
+        '<span class="cp-loader" aria-hidden="true"><span></span></span><span class="cp-loader" data-variant="trio"><span></span><span></span><span></span></span>',
+      );
+      const [single, trio] = [...el.querySelectorAll<HTMLElement>(".cp-loader")] as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      const shape = single.firstElementChild as HTMLElement;
+      const layers: [Element, string | undefined][] = [
+        [shape, "::before"],
+        [shape, "::after"],
+        [single, "::before"],
+        [single, "::after"],
+        [trio.firstElementChild as Element, undefined],
+        [trio.firstElementChild as Element, "::before"],
+      ];
+      for (const [e, p] of layers) {
+        const edge = /^(.+?) 0px 0px 0px (\S+) inset$/.exec(getComputedStyle(e, p).boxShadow);
+        expect(edge, `${p ?? "span"} edge`).not.toBeNull();
+        for (const surface of ["page", "raised", "sunken", "overlay"]) {
+          const probe = host("");
+          probe.style.color = `var(--cp-surface-${surface})`;
+          expect(
+            contrast(edge?.[1] ?? "", getComputedStyle(probe).color),
+            `${p ?? "span"} on ${surface}`,
+          ).toBeGreaterThanOrEqual(3);
+        }
+      }
+      root.style.removeProperty("--cp-accent-h");
+      root.style.removeProperty("--cp-accent-c");
+      root.style.removeProperty("--cp-neutral-c");
+    },
+  );
+
   it("twirls a loader through the harmony colours", () => {
     theme("light");
     const el = build('<span class="cp-loader" aria-hidden="true"><span></span></span>');
     expect(getComputedStyle(el.querySelector(".cp-loader > span") as Element).animationName).toBe(
       "cp-twirl-loop",
     );
+  });
+
+  it("shows harmony 2, 3, 1 and 4 in turn, a square, a circle, a square and a circle", () => {
+    theme("light");
+    const el = build('<span class="cp-loader" aria-hidden="true"><span></span></span>');
+    const loader = el.firstElementChild as HTMLElement;
+    const shape = loader.firstElementChild as HTMLElement;
+    // Top to bottom, the way they paint.
+    const layers: [Element, string][] = [
+      [shape, "::after"],
+      [shape, "::before"],
+      [loader, "::after"],
+      [loader, "::before"],
+    ];
+    const animations = loader.getAnimations({ subtree: true });
+    expect(animations.length).toBe(4);
+    const seen = [0, 1, 2, 3].map((quarter) => {
+      for (const a of animations) {
+        a.pause();
+        a.currentTime = quarter * 600;
+      }
+      const top = layers.find(([e, p]) => Number(getComputedStyle(e, p).opacity) > 0.999);
+      const style = top === undefined ? null : getComputedStyle(top[0], top[1]);
+      return [style?.backgroundColor, style?.borderTopLeftRadius, getComputedStyle(shape).rotate];
+    });
+    const harmony = (n: number) => {
+      const probe = host("");
+      probe.style.backgroundColor = `var(--cp-harmony-${String(n)})`;
+      return getComputedStyle(probe).backgroundColor;
+    };
+    expect(seen).toEqual([
+      [harmony(2), "30%", "0deg"],
+      [harmony(3), "50%", "90deg"],
+      [harmony(1), "30%", "180deg"],
+      [harmony(4), "50%", "270deg"],
+    ]);
+  });
+
+  it("centres a whole screen loading's three shapes over the name, its status line waiting 1.5s", () => {
+    theme("light");
+    const el = build(
+      '<main class="cp-gate"><span class="cp-loader" data-variant="trio" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span><strong>Release tracker</strong><p role="status">Connecting to Sonarr…</p></main>',
+    );
+    const gate = el.firstElementChild as HTMLElement;
+    const trio = gate.querySelector(".cp-loader") as HTMLElement;
+    const status = gate.querySelector("p") as HTMLElement;
+    const mid = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    };
+    const shapes = [...trio.children].map((s) => s.getBoundingClientRect());
+    expect(shapes.map((r) => [r.width, Math.round(r.top)])).toEqual(
+      shapes.map(() => [20, Math.round(shapes[0]?.top ?? 0)]),
+    );
+    expect((shapes[1]?.left ?? 0) - (shapes[0]?.right ?? 0)).toBe(12);
+    expect(mid(trio)[0]).toBeCloseTo(mid(gate)[0] ?? 0, 0);
+    // The status line waits 4px low until it rises in.
+    for (const a of status.getAnimations()) {
+      a.finish();
+    }
+    const box = gate.getBoundingClientRect();
+    const [top, bottom] = [trio.getBoundingClientRect().top, status.getBoundingClientRect().bottom];
+    expect(top - box.top).toBeCloseTo(box.bottom - bottom, 0);
+    const words = getComputedStyle(status);
+    expect([words.animationName, words.animationDelay, words.fontSize, words.color]).toEqual([
+      "cp-loader-status",
+      "1.5s",
+      getComputedStyle(host("", { style: "font-size: var(--cp-text-sm)" })).fontSize,
+      getComputedStyle(host("", { style: "color: var(--cp-ink-muted)" })).color,
+    ]);
+    expect(
+      trio.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName),
+    ).toEqual([
+      "cp-twirl-quarter",
+      "cp-twirl-round",
+      "cp-twirl-quarter",
+      "cp-twirl-round",
+      "cp-twirl-quarter",
+      "cp-twirl-round",
+    ]);
+  });
+
+  it.runIf(emulates)("pulses the whole loader under reduced motion, its layers still", async () => {
+    theme("light");
+    await media("prefers-reduced-motion", "reduce");
+    const el = build(
+      '<span class="cp-loader" aria-hidden="true"><span></span></span><span class="cp-loader" data-variant="trio"><span></span><span></span><span></span></span>',
+    );
+    for (const loader of el.querySelectorAll<HTMLElement>(".cp-loader")) {
+      expect(getComputedStyle(loader).animationName).toBe("cp-loader-pulse");
+      expect(
+        loader.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName),
+      ).toEqual(["cp-loader-pulse"]);
+    }
+  });
+
+  it("pulses a loader, a trio and a refresh line twice under reduced motion, resting at full opacity within 5 seconds", async () => {
+    theme("light");
+    await reduceMotion();
+    const el = build(
+      '<span class="cp-loader" aria-hidden="true"><span></span></span><span class="cp-loader" data-variant="trio"><span></span><span></span><span></span></span><div data-cp-load="refreshing"><p>Old rows</p></div>',
+    );
+    const ends = [...el.children].map((part) => {
+      const pulses = part
+        .getAnimations({ subtree: true })
+        .filter(
+          (a): a is CSSAnimation =>
+            a instanceof CSSAnimation && /^cp-load(er)?-pulse$/.test(a.animationName),
+        );
+      return pulses.map((a) => {
+        const timing = a.effect?.getComputedTiming();
+        const end = Number(timing?.endTime);
+        if (!Number.isFinite(end)) {
+          return { name: a.animationName, iterations: timing?.iterations, end };
+        }
+        a.pause();
+        a.currentTime = end - 1;
+        const pseudo = (a.effect as KeyframeEffect).pseudoElement;
+        const last = Number(getComputedStyle(part, pseudo).opacity);
+        a.finish();
+        return {
+          name: a.animationName,
+          iterations: timing?.iterations,
+          end,
+          last: last > 0.99,
+          rest: getComputedStyle(part, pseudo).opacity,
+        };
+      });
+    });
+    expect(ends).toEqual([
+      [{ name: "cp-loader-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-loader-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+      [{ name: "cp-load-pulse", iterations: 2, end: 4000, last: true, rest: "1" }],
+    ]);
+  });
+
+  it("stops a loader and a trio on their rest frames within 5 seconds, the status line still saying what loads", async () => {
+    theme("light");
+    const el = build(
+      '<span class="cp-loader" aria-hidden="true"><span></span></span><main class="cp-gate"><span class="cp-loader" data-variant="trio" role="progressbar" aria-label="Loading"><span></span><span></span><span></span></span><strong>Release tracker</strong><p role="status">Connecting to Sonarr…</p></main>',
+    );
+    const [single, trio] = [...el.querySelectorAll<HTMLElement>(".cp-loader")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const status = el.querySelector("p") as HTMLElement;
+    const all = () => [single, trio].flatMap((l) => l.getAnimations({ subtree: true }));
+    const ends = all().map((a) => Number(a.effect?.getComputedTiming().endTime));
+    expect(ends.length).toBe(10);
+    expect(ends.filter((end) => !(end <= 5000))).toEqual([]);
+    await new Promise((r) => setTimeout(r, 6000));
+    expect(all().filter((a) => a.playState === "running")).toEqual([]);
+    const opacity = (e: Element, p: string) => getComputedStyle(e, p).opacity;
+    const shape = single.firstElementChild as HTMLElement;
+    expect([
+      getComputedStyle(shape).rotate,
+      opacity(shape, "::before"),
+      opacity(shape, "::after"),
+      opacity(single, "::after"),
+    ]).toEqual(["none", "1", "0", "0"]);
+    for (const s of trio.children) {
+      expect([getComputedStyle(s).rotate, opacity(s, "::before")]).toEqual(["none", "1"]);
+    }
+    expect([status.textContent, getComputedStyle(status).opacity]).toEqual([
+      "Connecting to Sonarr…",
+      "1",
+    ]);
+  }, 15_000);
+
+  // An endless animation of a painted property re-runs style and paint every
+  // frame it shows, and a loader shows for as long as its work runs; these
+  // five run on the compositor.
+  it("animates only compositor properties in an endless animation or a loader's", () => {
+    const allowed = new Set(["transform", "opacity", "translate", "rotate", "scale"]);
+    const keyframes = new Map<string, CSSKeyframesRule[]>();
+    const uses: string[][] = [];
+    // A shorthand holding a var() leaves its longhands empty in the CSSOM, so
+    // each animation is read from the shorthand's words, split at top-level commas.
+    const animations = (style: CSSStyleDeclaration): string[][] => {
+      if (style.animationName !== "") {
+        const counts = style.animationIterationCount.split(",").map((n) => n.trim());
+        return style.animationName
+          .split(",")
+          .map((n, i) => [n.trim(), counts[i % counts.length] ?? ""]);
+      }
+      const parts: string[] = [];
+      let depth = 0;
+      let word = "";
+      for (const c of style.getPropertyValue("animation")) {
+        depth += c === "(" ? 1 : c === ")" ? -1 : 0;
+        if (c === "," && depth === 0) {
+          parts.push(word);
+          word = "";
+        } else {
+          word += c;
+        }
+      }
+      return [...parts, word].map((p) => p.trim().split(/\s+/));
+    };
+    const walk = (rules: CSSRuleList): void => {
+      for (const rule of rules) {
+        if (rule instanceof CSSKeyframesRule) {
+          keyframes.set(rule.name, [...(keyframes.get(rule.name) ?? []), rule]);
+          continue;
+        }
+        if (rule instanceof CSSStyleRule) {
+          const loader = rule.selectorText.includes(".cp-loader");
+          uses.push(
+            ...animations(rule.style).filter((words) => loader || words.includes("infinite")),
+          );
+        }
+        if ("cssRules" in rule) {
+          walk(rule.cssRules as CSSRuleList);
+        }
+      }
+    };
+    walk((sheet.sheet as CSSStyleSheet).cssRules);
+    const walked = new Set(uses.flat().filter((word) => keyframes.has(word)));
+    expect([...walked]).toEqual(
+      expect.arrayContaining(["cp-twirl-loop", "cp-twirl-quarter", "cp-loader-pulse"]),
+    );
+    const painted: string[] = [];
+    for (const name of walked) {
+      expect(keyframes.has(name), name).toBe(true);
+      for (const rule of keyframes.get(name) ?? []) {
+        for (const frame of rule.cssRules) {
+          const style = (frame as CSSKeyframeRule).style;
+          for (const property of style) {
+            if (!allowed.has(property) && property !== "animation-timing-function") {
+              painted.push(`${name} ${(frame as CSSKeyframeRule).keyText} ${property}`);
+            }
+          }
+        }
+      }
+    }
+    expect(painted).toEqual([]);
   });
 
   // WCAG 3 draft 2.6.1.4: a busy indicator stops moving within 5 seconds,
@@ -6888,7 +7165,7 @@ describe("css/system.css popup option row", () => {
       const d = el.querySelector("dialog") as HTMLDialogElement;
       d.style.transition = "none";
       popup = d;
-      enhancePalette(d, { onRun: () => undefined, key: null, signal }).open();
+      enhancePalette(d, { onRun: () => undefined, signal }).open();
     }
     // A closed combobox's first ArrowDown opens it on its first row; the
     // other popups open there.
