@@ -24,7 +24,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Why.** The browser already reports the primary pointer and updates the query when it changes, so the two scripts, their storage key and their listeners only repeated it.
 - **Search for.** `@cplieger/ui/pointer`, `applyPointerTier`, `installPointerTier`, `PointerTierOptions` and `PointerTierFollowOptions` in TypeScript and JavaScript; `data-pointer` and `dataset.pointer` in TypeScript, JavaScript, CSS and tests; and `@cplieger/ui/pointer` in a bundler's allow list for the pre-paint script. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
 - **Left alone.** An import of either subpath fails to resolve: delete the import and the call. A `data-pointer` an app still writes changes nothing, and app CSS keyed on it no longer matches: key it on `@media (pointer: coarse)` instead. A test that set `data-pointer` to measure the coarse sizes runs in a browser context with a touchscreen (Playwright's `hasTouch`) instead.
-- **Apps affected.** Every app whose pre-paint script calls `applyPointerTier` or whose startup calls `installPointerTier`.
+- **Apps affected.** Every app whose pre-paint script calls `applyPointerTier` or whose startup calls `installPointerTier`, and every app that writes `data-pointer` itself. marotte writes it from its pointer mode setting: after the bump that setting still sizes marotte's own controls but no longer reaches ui's, which follow `(pointer: coarse)`, so on a touchscreen laptop where the two disagree the two sets of controls differ in size.
 - **Check.** On a phone, open any screen: buttons and rows are 44px tall. On a desktop with a mouse, the same screen shows 32px buttons.
 - **Page templates.** None changed.
 
