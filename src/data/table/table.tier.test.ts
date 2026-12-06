@@ -359,7 +359,7 @@ describe("skeletonRow", () => {
       markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
       expect(kept.hasAttribute("data-kept")).toBe(true);
       const title = [...kept.cells].find((c) => !c.hasAttribute("data-col")) as Element;
-      const line = title.querySelector(":scope > .cp-cell-stack > small.cp-kept") as HTMLElement;
+      const line = title.querySelector(":scope > .cp-cell-stack > .cp-kept") as HTMLElement;
       expect(line.textContent).toMatch(/: Sonarr walk partial$/);
       expect(line.checkVisibility()).toBe(true);
       expect(line.getBoundingClientRect().top).toBeGreaterThanOrEqual(
@@ -399,7 +399,7 @@ describe("skeletonRow", () => {
       const label = kept.querySelector('[data-col="select"] > label') as HTMLElement;
       const box = label.getBoundingClientRect().toJSON() as unknown;
       markKept(kept, { from: Date.now(), reason: "Sonarr walk partial" });
-      expect(kept.querySelector(".cp-title-cell > .cp-cell-stack > small.cp-kept")).not.toBeNull();
+      expect(kept.querySelector(".cp-title-cell > .cp-cell-stack > .cp-kept")).not.toBeNull();
       expect(kept.cells[0]?.querySelector(".cp-kept")).toBeNull();
       expect(label.getBoundingClientRect().toJSON()).toEqual(box);
       const before = heights(t);

@@ -3,7 +3,12 @@ import { page, server, userEvent } from "vitest/browser";
 
 import { TIER } from "../../core/test-helpers/tier.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
-import { drawMarks, LINE_MARKS, reachIntoOtherLine } from "../../system/test-helpers/marks.js";
+import {
+  drawMarks,
+  inRowAction,
+  LINE_MARKS,
+  reachIntoOtherLine,
+} from "../../system/test-helpers/marks.js";
 import { markKept, skeletonListRow } from "./list-row.js";
 
 let sheet: HTMLLinkElement;
@@ -134,12 +139,16 @@ describe("skeletonListRow", () => {
     [
       "link",
       (title: string, lines: string) =>
-        `<li><a class="cp-list-row" href="#t"><span class="cp-cell-stack"><strong>${title}</strong>${lines}</span>${END}</a></li>`,
+        inRowAction(
+          `<li><a class="cp-list-row" href="#t"><span class="cp-cell-stack"><strong>${title}</strong>${lines}</span>${END}</a></li>`,
+        ),
     ],
     [
       "button",
       (title: string, lines: string) =>
-        `<li><button class="cp-list-row" type="button"><span class="cp-cell-stack"><strong>${title}</strong>${lines}</span>${END}</button></li>`,
+        inRowAction(
+          `<li><button class="cp-list-row" type="button"><span class="cp-cell-stack"><strong>${title}</strong>${lines}</span>${END}</button></li>`,
+        ),
     ],
   ] as const;
   // A stack's line holding any inline element keeps a line's height, two
@@ -592,7 +601,7 @@ describe.each(
   ).filter(([tier]) => tier === TIER),
 )("rows side by side under a %s pointer in a %s list", (tier, density, min) => {
   const glyph =
-    '<span class="cp-info" tabindex="0" role="img" aria-label="About" data-cp-tip="Kept"></span>';
+    '<button type="button" class="cp-info" data-cp-tip="Kept" data-cp-tip-toggle><span class="cp-visually-hidden">About</span></button>';
   const title = `<span>Frieren${glyph}</span>`;
   const muted = '<small>By <a href="#m">Sonarr</a></small>';
   const item = (lines: string) =>
@@ -737,7 +746,7 @@ describe.each(
 // follows them, keep their own presses under the stack's press boxes.
 describe.each([TIER])("a two-line row's other parts under a %s pointer", () => {
   const glyph =
-    '<span class="cp-info" tabindex="0" role="img" aria-label="About" data-cp-tip="Kept"></span>';
+    '<button type="button" class="cp-info" data-cp-tip="Kept" data-cp-tip-toggle><span class="cp-visually-hidden">About</span></button>';
   const link = '<small>By <a href="#m">S</a></small>';
   const kept = `<small>Kept${glyph}</small>`;
   const actions =

@@ -228,23 +228,30 @@ function makeStack(row: Element): Marked["made"] {
   return { stack, title };
 }
 
-/** Gives a line a title cell cuts its full words in a tip, which the keys
- *  and a tap reach outside a whole-row link or button. */
-function tip(line: HTMLElement, text: string): void {
-  if (line.closest(".cp-title-cell") === null) {
-    return;
+/** The kept line for `stack`, a `small`. A title cell cuts it, so its full
+ *  words go in a tip too; outside a whole-row link or button it is then a
+ *  tip toggle, a button named by its words, which the keys, a click and a
+ *  tap reach. */
+function keptLine(stack: Element, text: string): HTMLElement {
+  const cut = stack.closest(".cp-title-cell") !== null;
+  const toggle = cut && stack.closest("a.cp-list-row, button.cp-list-row") === null;
+  const line = document.createElement(toggle ? "button" : "small");
+  line.className = "cp-kept";
+  line.textContent = text;
+  if (cut) {
+    line.dataset["cpTip"] = text;
   }
-  line.dataset["cpTip"] = text;
-  if (line.closest("a.cp-list-row, button.cp-list-row") === null) {
-    line.tabIndex = 0;
+  if (toggle) {
+    line.setAttribute("type", "button");
     line.setAttribute("data-cp-tip-toggle", "");
   }
+  return line;
 }
 
 /**
  * Marks `row`, an item, a `.cp-list-row` or a `tr`, kept since `kept.from`
  * beside `kept.reason`, in muted ink: the `small` and `.cp-meta` lines of
- * its first `.cp-cell-stack` give way to a `small.cp-kept` line, whose clock
+ * its first `.cp-cell-stack` give way to a `.cp-kept` line, whose clock
  * the stylesheet draws; a row with no stack takes one round its title. The
  * time is the time of day when it is today's, else the date and time. Null
  * marks it fresh again. Throws a TypeError for an invalid date.
@@ -291,9 +298,7 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
   if (stack === undefined) {
     return;
   }
-  const line = document.createElement("small");
-  line.className = "cp-kept";
-  line.textContent = text;
+  const line = keptLine(stack, text);
   const hid: HTMLElement[] = [];
   for (const el of stack.querySelectorAll<HTMLElement>(
     ":scope > :is(small, .cp-meta):not([hidden])",
@@ -302,7 +307,6 @@ export function markKept(row: Element, kept: Kept | null, options: KeptOptions =
     hid.push(el);
   }
   stack.append(line);
-  tip(line, text);
   marked.set(target, { line, hid, made });
 }
 

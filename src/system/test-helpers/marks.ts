@@ -29,14 +29,23 @@ export const LINE_MARKS: readonly (readonly [string, string])[] = [
   ["a sparkline", '<span class="cp-sparkline" data-series="1"></span>'],
   [
     "an info glyph",
-    '<span class="cp-info" tabindex="0" role="img" aria-label="About sizes" data-cp-tip="On disk"></span>',
+    '<button type="button" class="cp-info" data-cp-tip="On disk" data-cp-tip-toggle><span class="cp-visually-hidden">About sizes</span></button>',
   ],
 ];
+
+/** `html` as it sits inside a whole-row link or button, where HTML lets no
+ *  button nest: an info glyph there is the glyph alone, a span. */
+export function inRowAction(html: string): string {
+  return html.replace(
+    /<button type="button" class="cp-info"[^>]*>.*?<\/button>/gv,
+    '<span class="cp-info" aria-hidden="true"></span>',
+  );
+}
 
 /** How far what each line of a two-line stack draws reaches into the other
  *  line's trimmed box, first line then second, then into what the other
  *  draws, in px: 0 when clear. A line's trimmed box is its content box, the
- *  padding being its clip's. */
+ *  padding being its clip's; a visually hidden element draws nothing. */
 export function reachIntoOtherLine(stack: Element): readonly [number, number, number] {
   const [first, second] = [...stack.children] as [HTMLElement, HTMLElement];
   const trimmed = (line: HTMLElement) => {
@@ -48,7 +57,9 @@ export function reachIntoOtherLine(stack: Element): readonly [number, number, nu
     };
   };
   const drawn = (line: HTMLElement) => {
-    const boxes = [...line.querySelectorAll("*")].map((el) => el.getBoundingClientRect());
+    const boxes = [...line.querySelectorAll("*:not(.cp-visually-hidden)")].map((el) =>
+      el.getBoundingClientRect(),
+    );
     return {
       top: Math.min(...boxes.map((box) => box.top)),
       bottom: Math.max(...boxes.map((box) => box.bottom)),

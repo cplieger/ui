@@ -34,7 +34,7 @@ function tipped(): HTMLElement {
   ul.className = "cp-list";
   ul.style.inlineSize = "40rem";
   ul.innerHTML =
-    '<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#frieren">Frieren</a><small>Checked 4 minutes ago</small></span><span tabindex="0" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</span></div></li>';
+    '<li><div class="cp-list-row"><span class="cp-cell-stack"><a href="#frieren">Frieren</a><small>Checked 4 minutes ago</small></span><button type="button" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</button></div></li>';
   document.body.append(ul);
   return ul.querySelector(".cp-list-row") as HTMLElement;
 }
@@ -64,7 +64,7 @@ describe("a row's tipped part with a real touchscreen", () => {
   it("toggles the part's tip at a tap and follows no action, while a tap at the row's far end follows it", async () => {
     const r = tipped();
     await settle();
-    const part = r.querySelector("span[tabindex]") as HTMLElement;
+    const part = r.querySelector("[data-cp-tip-toggle]") as HTMLElement;
     const heard = clicks();
     await server.commands.tap(centre(part));
     await expect.poll(tipSays).toBe("Step 2 of 4: grabbing");
@@ -101,7 +101,7 @@ describe.runIf(server.browser === "chromium")(
       const r = tipped();
       r.closest("ul")?.style.setProperty("margin-block", "40vh 200vh");
       await settle();
-      const part = r.querySelector("span[tabindex]") as HTMLElement;
+      const part = r.querySelector("[data-cp-tip-toggle]") as HTMLElement;
       const heard = clicks();
       // Timed 16ms apart and held 0.4s before the lift, so Chromium reads a
       // slow drag and flings nothing past the lift.
@@ -130,7 +130,7 @@ describe.runIf(server.browser === "chromium")(
       const r = tipped();
       await settle();
       const ul = r.closest("ul") as HTMLElement;
-      const part = r.querySelector("span[tabindex]") as HTMLElement;
+      const part = r.querySelector("[data-cp-tip-toggle]") as HTMLElement;
       const heard = clicks();
       const at = centre(part);
       await touch("touchStart", at);

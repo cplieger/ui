@@ -12,10 +12,11 @@
   white-space: nowrap;
 }
 
-/* A cut line that is a tip toggle is a button drawn as the text it holds:
- * a button sets its own font, spacing, alignment and box. :where keeps it
- * under any rule that styles the line, such as .cp-mono's font. */
-:where(button.cp-truncate) {
+/* A cut line that is a tip toggle, a .cp-truncate or a title cell's line
+ * (table.css), is a button drawn as the text it holds: a button sets its
+ * own font, spacing, alignment and box. :where keeps it under any rule
+ * that styles the line, such as .cp-mono's font or .cp-meta's ink. */
+:where(button.cp-truncate, .cp-title-cell > .cp-cell-stack > button) {
   margin: 0;
   padding: 0;
   border: 0;

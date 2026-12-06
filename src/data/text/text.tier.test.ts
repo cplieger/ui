@@ -58,7 +58,7 @@ it(`makes each link on a cell's muted lines a ${TIER} target of ${String(TARGET)
 });
 
 const GLYPH =
-  '<span class="cp-info" tabindex="0" role="img" aria-label="About" data-cp-tip="Kept"></span>';
+  '<button type="button" class="cp-info" data-cp-tip="Kept" data-cp-tip-toggle><span class="cp-visually-hidden">About</span></button>';
 
 /** Lines holding two link and glyph groups, in each order, with words or
  *  a `<span>` between the groups. Each glyph then has a link on both sides,
@@ -329,7 +329,7 @@ describe(`an info glyph in a two-line row's title under a ${TIER} pointer`, () =
     ["under a muted line", false],
   ])("takes a press %s across the tier's minimum on its side of the gap", (_name, first) => {
     const title =
-      '<span data-title>Frieren<span class="cp-info" tabindex="0" data-cp-tip="Kept"></span></span>';
+      '<span data-title>Frieren<button type="button" class="cp-info" data-cp-tip="Kept" data-cp-tip-toggle><span class="cp-visually-hidden">About</span></button></span>';
     const muted = '<small>By <a href="#m">Sonarr</a></small>';
     const host = build(
       `<div style="padding: 3rem 2rem">${STACKS[0][1](first ? title + muted : muted + title)}</div>`,

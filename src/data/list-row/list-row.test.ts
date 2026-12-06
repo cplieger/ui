@@ -397,7 +397,7 @@ describe("markKept", () => {
     markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
     const line = row.querySelector(".cp-kept") as HTMLElement;
     expect(line.dataset["cpTip"]).toBe("Kept from 03:00: Sonarr walk partial");
-    expect(line.tabIndex).toBe(0);
+    expect(line.matches('button[type="button"]:not([tabindex], [role], [aria-label])')).toBe(true);
     expect(line.hasAttribute("data-cp-tip-toggle")).toBe(true);
     markKept(row, { from: today(4, 30), reason: "Radarr is not answering" }, { locale: "en-GB" });
     expect(line.dataset["cpTip"]).toBe("Kept from 04:30: Radarr is not answering");
@@ -907,11 +907,11 @@ describe("installRowActions", () => {
     it("puts a focusable part over the row's action: its own target, its tip shown to a mouse's rest and kept by its click", async () => {
       const r = row(
         '<a href="#frieren">Frieren</a>',
-        '<span tabindex="0" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</span>',
+        '<button type="button" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</button>',
       );
       await settle();
       const link = r.querySelector("a") as HTMLAnchorElement;
-      const part = r.querySelector("span[tabindex]") as HTMLElement;
+      const part = r.querySelector("[data-cp-tip-toggle]") as HTMLElement;
       const at = centreIn(r, part);
       const box = r.getBoundingClientRect();
       expect(document.elementFromPoint(box.left + at.x, box.top + at.y)).toBe(part);
@@ -936,7 +936,7 @@ describe("installRowActions", () => {
     const tipped = () =>
       row(
         '<a href="#frieren">Frieren</a>',
-        '<span tabindex="0" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</span>',
+        '<button type="button" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</button>',
       );
 
     it("follows neither row's action when a row lands above the row a mouse press holds", async () => {
@@ -944,7 +944,7 @@ describe("installRowActions", () => {
       await settle();
       const ul = r.closest("ul") as HTMLElement;
       const link = r.querySelector("a") as HTMLAnchorElement;
-      const part = r.querySelector("span[tabindex]") as HTMLElement;
+      const part = r.querySelector("[data-cp-tip-toggle]") as HTMLElement;
       const at = centreIn(r, part);
       const heard = clicks(link);
       const landed = () => {
@@ -992,17 +992,17 @@ describe("installRowActions", () => {
       expect(heard).toEqual([link]);
     });
 
-    it("takes Enter on the row's link as its action, and on a tipped part as none", async () => {
+    it("takes Enter on the row's link as its action, and on a tip toggle as its tip's toggle, never the action", async () => {
       const r = tipped();
       await settle();
       const link = r.querySelector("a") as HTMLAnchorElement;
-      const part = r.querySelector("span[tabindex]") as HTMLElement;
+      const part = r.querySelector("[data-cp-tip-toggle]") as HTMLElement;
       const heard = clicks(link);
       part.focus({ focusVisible: true });
       expect(tipSays()).toBe("Step 2 of 4: grabbing");
       await userEvent.keyboard("{Enter}");
       expect(heard).toEqual([]);
-      expect(tipSays()).toBe("Step 2 of 4: grabbing");
+      expect(tipSays()).toBeNull();
       link.focus();
       await userEvent.keyboard("{Enter}");
       expect(heard).toEqual([link]);
@@ -1074,9 +1074,9 @@ describe("installRowActions", () => {
       expect(heard).toEqual([link]);
     });
 
-    it("keeps a row whole whose action sits inside a focusable cut line", async () => {
+    it("keeps a row whole whose action sits inside a cut line", async () => {
       const r = row(
-        '<span class="cp-truncate" tabindex="0" data-cp-tip-toggle data-cp-tip="Frieren: Beyond Journey\'s End"><a href="#frieren">Frieren: Beyond Journey\'s End</a></span>',
+        '<span class="cp-truncate"><a href="#frieren" data-cp-tip="Frieren: Beyond Journey\'s End">Frieren: Beyond Journey\'s End</a></span>',
       );
       await settle();
       const link = r.querySelector("a") as HTMLAnchorElement;

@@ -7,7 +7,7 @@ useSystemSheet();
 
 it(`keeps an info glyph's text size and gives a ${TIER} pointer a ${String(TARGET)}px target`, () => {
   const el = build(
-    '<p>Seeders<span class="cp-info" tabindex="0" role="img" aria-label="About seeders" data-cp-tip="People sharing the release right now" data-cp-tip-toggle></span></p>',
+    '<p>Seeders<button type="button" class="cp-info" data-cp-tip="People sharing the release right now" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button></p>',
   );
   const glyph = q(el, ".cp-info");
   const size = glyph.getBoundingClientRect().width;
