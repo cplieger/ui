@@ -5,7 +5,7 @@
 A list that holds its place. While the reader is in it, a change that would add rows or move them waits behind one line above the list, such as "3 newer rows · Show", so nothing moves under them. Show puts the rows in their places and moves focus to the first. A list whose new rows go at its end, a log oldest first, lets them in at once, since they land below the reader, and counts those the reader has not seen on the same line, pinned under the list, whose Show goes to the newest. A conversation's [feed](feed.md) counts its arrivals this way, on its New messages button. A row the app could not refresh is marked kept by `markKept()` in [list-row](list-row.md). It serves a `.cp-list` and the body of a `.cp-table` alike, and the app renders and changes every row itself.
 
 ```html
-<ul class="cp-list" aria-label="Activity">
+<ul class="cp-list" role="list" aria-label="Activity">
   <li>
     <div class="cp-list-row">
       <span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>

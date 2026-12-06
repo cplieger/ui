@@ -72,6 +72,16 @@ function make(box: HTMLElement, options: Partial<RulesOptions> = {}): number[] {
 const q = <E extends Element>(root: ParentNode, s: string) => root.querySelector(s) as E;
 
 describe("enhanceRules", () => {
+  it("gives its list the list role WebKit drops with the markers, keeping a role the page gave", () => {
+    const { box, list } = rules();
+    make(box);
+    expect(list.getAttribute("role")).toBe("list");
+    const own = rules();
+    own.list.setAttribute("role", "group");
+    make(own.box);
+    expect(own.list.getAttribute("role")).toBe("group");
+  });
+
   it("gives a rule its +, names it by its rule, and a fixed rule no remove of its own", () => {
     const { box } = rules();
     make(box);

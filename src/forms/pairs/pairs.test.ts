@@ -31,6 +31,16 @@ function pairs(): { box: HTMLElement; list: HTMLUListElement; add: HTMLButtonEle
 }
 
 describe("enhancePairs", () => {
+  it("gives its list the list role WebKit drops with the markers, keeping a role the page gave", () => {
+    const { box, list } = pairs();
+    enhancePairs(box);
+    expect(list.getAttribute("role")).toBe("list");
+    const own = pairs();
+    own.list.setAttribute("role", "group");
+    enhancePairs(own.box);
+    expect(own.list.getAttribute("role")).toBe("group");
+  });
+
   it("appends an empty row copied from the first, numbering its ids and their references", async () => {
     const { box, list, add } = pairs();
     let changes = 0;

@@ -7,7 +7,7 @@ Rows of two fields that belong together, such as path mappings from one app's pa
 ```html
 <div>
   <span class="cp-label" id="maps-l">Path mappings</span>
-  <ul class="cp-pairs" aria-labelledby="maps-l">
+  <ul class="cp-pairs" role="list" aria-labelledby="maps-l">
     <li>
       <div class="cp-field"><input class="cp-input" id="from-1" aria-label="Sonarr's path"><span class="cp-field-error" id="from-1-error" hidden>…</span></div>
       <span class="cp-icon" data-cp-icon="arrow-right" aria-hidden="true"></span>

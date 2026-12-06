@@ -479,6 +479,16 @@ describe("the panel's sections", () => {
     }
   });
 
+  it("gives each section's markerless list the list role WebKit would drop", () => {
+    const { panel, status } = mount();
+    status.update(full());
+    const lists = [...panel.querySelectorAll("section > .cp-list, section > .cp-cluster")];
+    expect(lists.length).toBeGreaterThan(1);
+    for (const list of lists) {
+      expect(list.getAttribute("role")).toBe("list");
+    }
+  });
+
   it("gives the foot's history link the hit size under a mouse and a finger", () => {
     const { panel, status } = mount();
     status.update(full());
@@ -1598,8 +1608,12 @@ describe("the starts", () => {
       installTooltips({ signal: life.signal, delay: 10 });
     });
 
-    const tap = (el: HTMLElement) =>
-      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    /** A tap on `el`: its press, its lift and its click. */
+    const tap = (el: HTMLElement) => {
+      for (const type of ["pointerdown", "pointerup", "click"]) {
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch" }));
+      }
+    };
     /** Opens `panel` and ends its fade-in from opacity 0, during which
      *  its controls show no tip, so no test waits out frames a busy host
      *  holds back. WebKit can list no transition yet right after
