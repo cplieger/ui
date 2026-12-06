@@ -616,6 +616,27 @@ describe("a timeline's event", () => {
   });
 });
 
+describe("a timeline's joining line", () => {
+  it("stops before a new-since marker and before a day's heading, and nowhere else", () => {
+    const ol = document.createElement("ol");
+    ol.className = "cp-list";
+    ol.dataset["variant"] = "timeline";
+    const event = '<li><div class="cp-list-row">Added</div></li>';
+    ol.innerHTML =
+      event +
+      event +
+      '<li class="cp-since">Since your last visit</li>' +
+      event +
+      event +
+      '<li><h3 class="cp-list-heading">Today</h3></li>' +
+      event +
+      event;
+    document.body.append(ol);
+    const lines = [...ol.children].map((li) => getComputedStyle(li, "::before").content !== "none");
+    expect(lines).toEqual([true, false, false, true, false, false, true, false]);
+  });
+});
+
 describe("installRowActions", () => {
   const life = new AbortController();
   const still = document.createElement("style");

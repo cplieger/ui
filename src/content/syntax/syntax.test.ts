@@ -242,6 +242,21 @@ describe("the syntax roles", () => {
     expect(getComputedStyle(pieces[0]!).display).toBe("inline");
   });
 
+  it("fills a changed line again once the block is drawn without its marks", () => {
+    root.setAttribute("data-theme", "light");
+    const block = host("cp-code");
+    block.dataset["variant"] = "block";
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    pre.append(code);
+    block.append(pre);
+    const changed = () => code.querySelector<HTMLElement>("[data-token='deleted']")!;
+    highlightInto(code, "-old word\n", "diff", { marks: [{ start: 1, end: 4 }] });
+    expect(getComputedStyle(changed()).display).toBe("inline");
+    highlightInto(code, "-old word\n", "diff");
+    expect(getComputedStyle(changed()).display).toBe("inline-block");
+  });
+
   it("keeps its forced-colour rule in every engine", () => {
     const forced = [...sheet.sheet!.cssRules].filter(
       (r): r is CSSMediaRule =>

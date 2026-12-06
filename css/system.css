@@ -6491,11 +6491,12 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* In a code block a changed line with no marks is one token, so its fill
  * spans the block's widest line (the code is as wide as that line); marks
- * split a line into several tokens, which keep the text's width. Not
+ * (highlightInto sets data-marked on their code) split a line into several
+ * tokens, which keep the text's width. Not
  * block: the newline after the token would open a blank row. */
 /* stylelint-disable-next-line selector-max-attribute -- the block, the marks and both line kinds are each an attribute */
 .cp-code[data-variant="block"]
-  code:not(:has([data-mark]))
+  code:not([data-marked])
   > :where([data-token="inserted"], [data-token="deleted"]) {
   display: inline-block;
   min-inline-size: 100%;
@@ -9149,7 +9150,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* A day's heading inside a timeline: the line joins one day's marks. */
 .cp-list[data-variant="timeline"] > li:has(> .cp-list-heading)::before,
-.cp-list[data-variant="timeline"]:has(.cp-list-heading) > li:has(+ li > .cp-list-heading)::before {
+.cp-list[data-variant="timeline"] > li:has(+ li > .cp-list-heading)::before {
   content: none;
 }
 
@@ -9525,7 +9526,7 @@ div.cp-list-foot {
 
 /* The joining line stops at the marker, which stands between two runs. */
 .cp-list[data-variant="timeline"] > li.cp-since::before,
-.cp-list[data-variant="timeline"]:has(> .cp-since) > li:has(+ .cp-since)::before {
+.cp-list[data-variant="timeline"] > li:has(+ .cp-since)::before {
   content: none;
 }
 
