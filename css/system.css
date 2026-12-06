@@ -12089,6 +12089,13 @@ button.cp-figure[aria-expanded="true"]::after {
   line-height: var(--cp-leading-body);
 }
 
+/* Firefox's focus scroll leaves a field whose box is already in the body
+ * where it is, past the scroll padding, so the field's ring counts as its
+ * own scroll margin, at no specificity, so a part's own margin wins. */
+:where(.cp-dialog .cp-dialog-body, .cp-dialog .cp-detail-body) * {
+  scroll-margin-block: calc(var(--cp-focus-w) + var(--cp-focus-offset));
+}
+
 :is(.cp-dialog-body, .cp-dialog .cp-detail-body) > .cp-button {
   justify-self: start;
 }

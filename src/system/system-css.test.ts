@@ -5586,6 +5586,11 @@ describe("css/system.css overlays", () => {
     const body = d.querySelector(".cp-dialog-body") as HTMLElement;
     const next = d.querySelector("#t-f3") as HTMLInputElement;
     (d.querySelector("#t-f2") as HTMLInputElement).focus({ preventScroll: true });
+    // Firefox scrolls to a field shown in a frame after showModal(), which would
+    // move the body after the line below has placed it.
+    for (let i = 0; i < 2; i++) {
+      await new Promise(requestAnimationFrame);
+    }
     // Its box 1px inside the fold and its ring past it: an engine scrolls only to
     // bring a box into the scrollport, less its scroll padding.
     body.scrollTop += next.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 1;
@@ -5594,8 +5599,6 @@ describe("css/system.css overlays", () => {
     const s = getComputedStyle(next);
     const ring = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
     expect(ring).toBe(4);
-    // Firefox under a full suite's load has brought the field into view later
-    // than two frames after the Tab, so the check waits for the scroll.
     await expect
       .poll(() => next.getBoundingClientRect().bottom + ring - body.getBoundingClientRect().bottom)
       .toBeLessThanOrEqual(0.5);
