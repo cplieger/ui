@@ -43,7 +43,7 @@ guard.saved();
 - A discard, the form's reset, puts the read's state back.
 - `enhanceSecret` returns `read(state)`, which shows a new state, such as the one a save answered, and drops a typed replacement or a Clear, their defaults included. Call it before `guard.saved()`.
 - `enhanceReveal` switches the field between `password` and `text`. The button keeps its name, such as "Show password", and `aria-pressed` says whether the text shows, while the drawing marked `data-part="on"` stands in for the other.
-- A secret that comes from the environment is a value set elsewhere, a `.cp-set-elsewhere` line: `<strong>` with its name, its `.cp-state` word in place of its value, which it never shows, then a neutral `.cp-chip` naming where it is set, such as "from `SONARR_API_KEY`".
+- Every secret the app uses is a secret field in its settings, never a value set elsewhere. The environment may seed one at first start, and the read then reports it as any other.
 - `signal` removes the listeners.
 
 ## Shown once

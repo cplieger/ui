@@ -4814,10 +4814,10 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   display: inline-block;
 }
 
-/* A value the page shows but another place owns, such as a config file, the
- * environment or an administrator: its name, its value or a secret's state,
- * and a chip naming where it is set. Nothing in it is a control, so the value
- * stays readable and selectable in the form's reading order. */
+/* A value the page shows but another place owns, such as a file on the host
+ * or an administrator: its name, its value and a chip naming where it is set.
+ * Nothing in it is a control, so the value stays readable and selectable in
+ * the form's reading order. */
 .cp-set-elsewhere {
   display: flex;
   flex-wrap: wrap;

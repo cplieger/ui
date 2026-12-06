@@ -2949,6 +2949,24 @@ describe.each(browsers)("the gallery in %s", (name) => {
     );
   }, 60_000);
 
+  it("sets a value elsewhere on the forms page only from a host file or an administrator, never a secret", async () => {
+    const tab = await (browser as Browser).newPage();
+    await tab.goto(`${origin}/forms.html`);
+    const lines = await tab.evaluate(() =>
+      [...document.querySelectorAll(".cp-set-elsewhere")].map((line) => ({
+        chip: line.querySelector(".cp-chip")?.textContent.trim(),
+        state: line.querySelector(".cp-state") !== null,
+      })),
+    );
+    await tab.close();
+    expect(lines).toEqual(
+      ["from config.yaml", "from config.yaml", "set by your administrator"].map((chip) => ({
+        chip,
+        state: false,
+      })),
+    );
+  }, 60_000);
+
   // An empty `required` field matches :invalid at rest, and Firefox and WebKit
   // then expose it as an invalid entry before anything was typed (WCAG 2.2
   // 3.3.1), so the composer marks its fields aria-required and checks on send.

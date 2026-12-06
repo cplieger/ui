@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A secret is never a value set elsewhere
+
+### `.cp-set-elsewhere` holds no secret's state
+
+- **Before and now.** A secret the server took from its environment was a `.cp-set-elsewhere` line: `<strong>` with its name, its `.cp-state` word, then a chip such as "from `SONARR_API_KEY`". That pattern is gone. Every secret is a `.cp-secret` field in the app's settings, which the environment may seed once at first start. A `.cp-set-elsewhere` line now shows only a value a file on the host the app documents, such as config.yaml, or an administrator sets.
+- **Why.** An app reads no product setting from its environment after first start, so a secret is always the app's own setting, and a line naming an environment variable sent the person to a place the app no longer reads.
+- **Search for.** `cp-set-elsewhere` holding a `cp-state` or a chip naming an environment variable, in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript. Replace each with a `.cp-secret` field, as [secret](forms/secret.md) shows, saved through the app's settings.
+- **Left alone.** The line still draws as before: the stylesheet did not change.
+- **Apps affected.** None known. No app in the fleet writes a `.cp-set-elsewhere` yet.
+- **Check.** Open Settings: each API key is a field with Replace, and no row reads "from" an environment variable.
+- **Page templates.** None changed.
+
 ## A secret field shows the read's state and can be cleared
 
 ### `.cp-secret` takes `set`, `not_set` or `unreadable`

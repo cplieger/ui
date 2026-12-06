@@ -1807,10 +1807,10 @@ describe("css/system.css", () => {
     const el = build(
       '<div style="inline-size: 20rem"><div class="cp-setting"><div><span class="cp-label">Data folder</span><span class="cp-help">Changes only at startup.</span></div>' +
         '<div class="cp-set-elsewhere"><code class="cp-mono">averyveryverylongvaluewithnoplacetobreakatallinsidethisrow</code><span class="cp-chip" data-tone="neutral">from config.yaml</span></div></div>' +
-        '<div class="cp-set-elsewhere"><strong>Sonarr API key</strong><span class="cp-state" data-tone="success">Set</span></div>' +
+        '<div class="cp-set-elsewhere"><strong>Sign-in by password</strong><span>Off</span><span class="cp-chip" data-tone="neutral">set by your administrator</span></div>' +
         '<span style="color: var(--cp-ink)"></span></div>',
     );
-    const [line, secret] = [...el.querySelectorAll(".cp-set-elsewhere")] as [
+    const [line, named] = [...el.querySelectorAll(".cp-set-elsewhere")] as [
       HTMLElement,
       HTMLElement,
     ];
@@ -1821,7 +1821,7 @@ describe("css/system.css", () => {
     expect(value.getBoundingClientRect().right).toBeLessThanOrEqual(
       (el.firstElementChild as Element).getBoundingClientRect().right + 0.5,
     );
-    const name = getComputedStyle(secret.querySelector("strong") as Element);
+    const name = getComputedStyle(named.querySelector("strong") as Element);
     expect([name.color, name.fontWeight]).toEqual([ink, "500"]);
   });
 
