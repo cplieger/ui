@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import type { AccountView, Result } from "./client.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
-import { Fake, PHONE, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
+import { Fake, PHONE, meWith, ok, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import {
   actions,
@@ -158,118 +158,50 @@ describe("mountSecurity: the screen", () => {
   });
 });
 
-describe("mountSecurity: a plain session", () => {
-  const plain = (): Fake =>
-    new Fake()
-      .answer(
-        "state",
-        ok({
-          setup_required: false,
-          password_login: true,
-          passkeys: false,
-          secure: false,
-          https_origin: "https://tracker.example",
-          https_required: [],
-        }),
-      )
-      .answer("me", ok(meWith({}, { session: { ...SESSION, secure: false } })));
-
-  it("reads Plain HTTP with the session's end", async () => {
-    const { region } = mount(plain());
-    await ready(region);
-    const line = region.querySelector("[data-part='plain-session']");
-    expect(line?.querySelector(".cp-state")?.textContent).toBe("Plain HTTP");
-    expect(line?.textContent).toContain("or when you close the browser.");
-  });
-
-  it("offers no Remove password, and holds Add a passkey as needing HTTPS with the way there", async () => {
-    const { fake, region } = mount(plain());
-    await ready(region);
-    expect(actions(rowOf(region, "Password"))).toEqual(["Change password…"]);
-    const add = named(rowOf(region, "Passkeys"), "Add a passkey");
-    expect(add.textContent.trim()).toBe("Add");
-    expect(add.getAttribute("aria-disabled")).toBe("true");
-    const help = document.getElementById(add.getAttribute("aria-describedby") ?? "");
-    expect(help?.textContent).toBe("Needs HTTPS. Open Release tracker over HTTPS.");
-    expect(help?.querySelector("a")?.getAttribute("href")).toMatch(/^https:\/\/tracker\.example\//);
-    // A held button stays focusable; Playwright refuses to press it.
-    add.click();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(fake.named("registerPasskey")).toHaveLength(0);
-  });
-});
-
-describe("mountSecurity: a plain session whose password needs HTTPS", () => {
-  const strict = ok({
+describe("mountSecurity: over plain HTTP", () => {
+  const plainState = ok({
     setup_required: false,
     password_login: true,
     passkeys: false,
     secure: false,
     https_origin: "https://tracker.example",
-    https_required: ["password"],
-  });
-  const plainMe = ok(meWith({}, { session: { ...SESSION, secure: false } }));
-
-  it("holds Change password as needing HTTPS and sends nothing from it", async () => {
-    const fake = new Fake().always("state", strict).answer("me", plainMe);
-    const { region } = mount(fake);
-    await ready(region);
-    const change = named(rowOf(region, "Password"), "Change password…");
-    expect(change.getAttribute("aria-disabled")).toBe("true");
-    change.click();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    expect(fake.named("setPassword")).toHaveLength(0);
   });
 
-  it("sends no password once the state it holds says a password needs HTTPS", async () => {
-    // A structural adapter may hand a state it changes later: the check
-    // right before the send reads it then.
-    const live = {
-      setup_required: false,
-      password_login: true,
-      passkeys: false,
-      secure: false,
-      https_required: [] as string[],
-    };
-    const fake = new Fake().always("state", ok(live)).always("me", plainMe);
+  it("draws only This app needs HTTPS, linked there, with no section", async () => {
+    const fake = new Fake().always("state", plainState);
+    const { region } = mount(fake, { app: "Release tracker" });
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    const link = region.querySelector<HTMLAnchorElement>(".cp-empty a");
+    expect(link?.textContent).toBe("Open Release tracker over HTTPS");
+    expect(link?.href.startsWith("https://tracker.example/")).toBe(true);
+    expect(region.querySelector("table")).toBeNull();
+    expect(region.querySelector("[data-part='plain-session']")).toBeNull();
+  });
+
+  it("draws the same when a read is refused with auth_https_required", async () => {
+    const fake = new Fake().always("me", refuse(403, "auth_https_required"));
+    const { region } = mount(fake, { app: "Release tracker" });
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("table")).toBeNull();
+    expect(noticeOf(region)).toBe("");
+  });
+
+  it("sends no password from a page that is not HTTPS, and says HTTPS is needed", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const fake = new Fake();
     const { region } = mount(fake);
     await ready(region);
     await press(rowOf(region, "Password"), "Change password…");
     const d = await dialogOf("Change password");
     await userEvent.fill(field(d, "current_password"), "old words here");
     await userEvent.fill(field(d, "password"), "lantern harbour quietly");
-    live.https_required.push("password");
     await userEvent.click(button(d, "Save password"));
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe("Needs HTTPS.");
-    });
-    expect(fake.named("setPassword")).toHaveLength(0);
-  });
-});
-
-describe("mountSecurity: a temporary-looking password on flagged plain HTTP", () => {
-  it("sends no current password that reads as temporary", async () => {
-    vi.stubGlobal("isSecureContext", false);
-    const flagged = ok({
-      setup_required: false,
-      password_login: true,
-      passkeys: false,
-      secure: false,
-      https_required: [],
-      temporary_password_https_only: true,
-    });
-    const plainMe = ok(meWith({}, { session: { ...SESSION, secure: false } }));
-    const fake = new Fake().always("state", flagged).always("me", plainMe);
-    const { region } = mount(fake);
-    await ready(region);
-    await press(rowOf(region, "Password"), "Change password…");
-    const d = await dialogOf("Change password");
-    await userEvent.fill(field(d, "current_password"), "abcd-efgh-ijkl-mnop");
-    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
-    await userEvent.click(button(d, "Save password"));
-    await vi.waitFor(() => {
-      expect(noticeOf(d)).toContain("This looks like a temporary password");
     });
     expect(fake.named("setPassword")).toHaveLength(0);
   });
@@ -703,7 +635,6 @@ describe("mountSecurity: the password", () => {
         oidc_provider: "Authelia",
         password_length: { min: 30, max: 64 },
         secure: true,
-        https_required: [],
       }),
     );
     const { region } = mount(fake);
@@ -982,7 +913,6 @@ describe("mountSecurity: the authenticator app", () => {
           oidc_provider: "Authelia",
           totp: true,
           secure: true,
-          https_required: [],
         }),
       )
       .answer("me", ok(meWith(methods)));
@@ -1234,7 +1164,6 @@ describe("mountSecurity: locks and single sign-on", () => {
         passkeys: true,
         oidc_provider: "Okta",
         secure: true,
-        https_required: [],
       }),
     );
     const { region } = mount(fake);

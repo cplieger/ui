@@ -62,7 +62,6 @@ export const everyMethod: StateResponse = {
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
-  https_required: [],
 };
 
 /** `s` with single sign-on off: no provider named. */
@@ -72,6 +71,10 @@ export function noSSO<S extends StateResponse>(s: S): Omit<S, "oidc_provider"> {
 }
 
 export const signedIn: SignedIn = { user: { username: "mika" } };
+
+/** A step that holds no method a screen runs: the screen starts again and
+ *  reads its state once more. */
+export const NO_STEP = ok({ pending: { ticket: "t0", next: "second_factor", methods: [] } });
 
 /** A person holding a password and a passkey, on an app with every method
  *  on, holding no second factor. */
@@ -86,13 +89,12 @@ const holdsAll: MethodsView = {
 };
 
 /** An HTTPS session signed in with a passkey, ending in hours. */
-export const SESSION = {
+const SESSION = {
   id: "s1",
   method: "passkey",
   auth_time: "2026-11-14T09:00:00Z",
   idle_deadline: "2099-01-01T12:00:00Z",
   absolute_deadline: "2099-01-01T18:00:00Z",
-  secure: true,
 } as const;
 
 export function meWith(
@@ -120,7 +122,6 @@ export const HERE: SessionView = {
   idle_deadline: "2099-01-01T12:00:00Z",
   absolute_deadline: "2099-01-01T18:00:00Z",
   current: true,
-  secure: true,
 };
 
 /** An active API key with no expiry. */
@@ -157,7 +158,6 @@ export const ALICE_USER: UserView = {
 export const TEMPORARY: TemporaryPasswordResponse = {
   password: "K7QM-2XRA-PL9D-4HVT", // gitleaks:allow
   expires_at: "2099-01-01T18:00:00Z",
-  https_only: false,
   dormant: false,
   password_kept: false,
 };
@@ -414,11 +414,7 @@ export class Fake {
       return { kind: "done", result: first };
     }
     const retry = async (): Promise<StepUpResult<T>> => ({ kind: "done", result: await action() });
-    const reason = reasonOf(first);
-    if (reason === "sign_in_again" && o.signInAgain !== undefined) {
-      return (await o.signInAgain()) ? retry() : { kind: "cancelled" };
-    }
-    if (reason !== undefined) {
+    if (reasonOf(first) !== undefined) {
       return { kind: "done", result: first };
     }
     const me = await c.me();
@@ -590,10 +586,6 @@ export class Fake {
         await call("sendSignals", [c]);
       },
       passkeyProof: (c) => call<ProofOutcome>("passkeyProof", [c]),
-      looksLikeTemporaryPassword: (value) => {
-        this.calls.push({ name: "looksLikeTemporaryPassword", args: [value] });
-        return /^[0-9a-z]{4}(?:[-\s]?[0-9a-z]{4}){3}$/i.test(value.trim());
-      },
       loginSecondPasskey: (c, ticket) =>
         call<PendingPasskeyOutcome>("loginSecondPasskey", [c, ticket]),
       loginSetPasskey: (c, ticket) => call<PendingPasskeyOutcome>("loginSetPasskey", [c, ticket]),

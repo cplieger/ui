@@ -25,16 +25,13 @@ import type {
   StepUpResult,
 } from "./client.js";
 import { codeField, sixDigits } from "./code.js";
-import { accountForm, actionButton, el, field, heading, passwordField } from "./dom.js";
+import { accountForm, actionButton, el, heading, passwordField } from "./dom.js";
 import { runDirect, type Runner } from "./run.js";
 import {
   cycle,
   holdFor,
-  httpsOriginOf,
   ingest,
   partsOf,
-  passwordNeedsHttps,
-  passwordSendable,
   read,
   slot,
   type Hold,
@@ -42,7 +39,7 @@ import {
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
-import { send, type Gate, type Why } from "./send.js";
+import { send, type Gate } from "./send.js";
 import { wordsOf } from "./words.js";
 
 export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOptions, "search"> {
@@ -53,13 +50,8 @@ export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOption
   /** The sentence naming the action, such as "Revoking a key needs a
    *  recent sign-in." */
   readonly reason: string;
-  /** The app's `state()` answer. Its `secure`, `password_login`,
-   *  `https_required` and `temporary_password_https_only` decide whether a
-   *  password may be sent here: absent, the step-up offers its password
-   *  and sends a fresh sign-in to the sign-in page. Its `oidc_provider`
-   *  names "Use Authelia" (default "Use single sign-on"). Its optional
-   *  `https_origin` decides nothing: it only names the app's HTTPS
-   *  address in the warning about a temporary password. */
+  /** The app's `state()` answer, whose `oidc_provider` names "Use
+   *  Authelia" (default "Use single sign-on"). */
   readonly state?: StateResponse;
   /** Where a single sign-on step-up comes back: the app's own path, which
    *  says what to open again there. Default: this page. */
@@ -152,8 +144,8 @@ export function stepUp<T, C extends StepUpClient>(
 }
 
 /**
- * @internal `stepUp`, reading the state through `policy` each time it
- * decides whether a password may go, so a screen's later read counts.
+ * @internal `stepUp`, reading the state through `policy` for the
+ * provider's name, so a screen's later read counts.
  * `operation` spans several writes' step-ups: this one's cancellation
  * aborts it, and once aborted it answers every later one cancelled.
  */
@@ -173,10 +165,6 @@ export async function stepUpOn<T, C extends StepUpClient>(
     return p.kind === "valid" ? p.state : undefined;
   };
   const provider = stated()?.oidc_provider ?? w.provider;
-  const recognise =
-    typeof (access as Partial<StepUpAccess<C>>).looksLikeTemporaryPassword === "function"
-      ? (value: string): boolean => access.looksLikeTemporaryPassword(value)
-      : undefined;
   const life = signal === undefined ? {} : { signal };
   // Aborts at the host's abort or the dialog's close.
   const latch = new AbortController();
@@ -223,40 +211,13 @@ export async function stepUpOn<T, C extends StepUpClient>(
     ended = { kind: "cancelled" };
     return true;
   };
-  // An absent state says nothing of the transport, so the server decides,
-  // except for a value the recogniser reads as temporary on plain HTTP
-  // (send's gate keeps that home); an invalid one sends no password, nor
-  // does flagged plain HTTP with nothing to tell a temporary password.
-  const passwordOk = (): boolean => {
-    const p = policy();
-    if (p.kind === "omitted") {
-      return true;
-    }
-    const s = stated();
-    return (
-      s !== undefined &&
-      passwordSendable(s, "ordinary") &&
-      (recognise !== undefined || s.secure || s.temporary_password_https_only !== true)
-    );
-  };
-  const wordsFor = (why: Exclude<Why, "ended">): string =>
-    why === "temporary"
-      ? w["signIn.looksTemporary"](httpsOriginOf(stated()?.https_origin))
-      : w["stepUp.https"];
-  const gate = (withheld: (why: Exclude<Why, "ended">) => void): Gate => ({
-    policy: policy(),
+  // A page that is not HTTPS sends no proof: access refuses each.
+  const through = stepUpCalls(client, run, blocked, {
     signal: latch.signal,
-    ...(recognise === undefined ? {} : { recognise }),
-    withheld,
+    withheld: () => {
+      ended = { kind: "failed", words: w["stepUp.https"] };
+    },
   });
-  const through = stepUpCalls(
-    client,
-    run,
-    blocked,
-    gate((why) => {
-      ended = { kind: "failed", words: wordsFor(why) };
-    }),
-  );
 
   // A later round replays the first refusal, so withStepUp reads `me()` and
   // asks again without sending the action a second time.
@@ -286,13 +247,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     }
     webauthn = support;
     const offer: Method[] = [];
-    if (
-      m.password &&
-      m.password_login &&
-      m.password_step_up !== false &&
-      has("password") &&
-      passwordOk()
-    ) {
+    if (m.password && m.password_login && m.password_step_up !== false && has("password")) {
       offer.push("password");
     }
     if (m.totp?.usable === true && has("second-factor")) {
@@ -363,106 +318,6 @@ export async function stepUpOn<T, C extends StepUpClient>(
     }
     ui.idle();
     return press(ui);
-  };
-
-  const signInAgain = async (): Promise<boolean> => {
-    // Over plain HTTP a temporary password must not be sent: with no state
-    // to say so, or no recogniser to check, only the sign-in page can. The
-    // page's own sign-in also stands in for a form this host does not
-    // mount or the app turned off.
-    const known = stated();
-    const flagged = known?.temporary_password_https_only === true;
-    if (known !== undefined && passwordNeedsHttps(known)) {
-      ended = { kind: "failed", words: w["stepUp.https"] };
-      return false;
-    }
-    if (
-      known === undefined ||
-      (flagged && recognise === undefined) ||
-      !has("password") ||
-      !known.password_login
-    ) {
-      ended = { kind: "failed", words: w["stepUp.signInPage"] };
-      return false;
-    }
-    const me = await read(() => through.me());
-    if (blocked()) {
-      return false;
-    }
-    if (!me.ok) {
-      ended = { kind: "failed", words: generic(me, w).text, refusal: me };
-      return false;
-    }
-    const username = me.data.user.username;
-    ui?.close();
-    const again = signInDialog(username);
-    ui = again;
-    for (;;) {
-      if ((await press(again)) === "cancel") {
-        ended = { kind: "cancelled" };
-        return false;
-      }
-      const password = again.password();
-      if (flagged && recognise?.(password) === true) {
-        again.say({ tone: "warning", text: wordsFor("temporary") });
-        again.idle();
-        again.focus();
-        continue;
-      }
-      let kept: Exclude<Why, "ended"> | undefined;
-      let answer: Result<unknown> | null;
-      try {
-        answer = await run(
-          "auth.sign_in",
-          send(
-            gate((why) => {
-              kept = why;
-            }),
-            "fresh-sign-in",
-            client,
-            { username, password },
-          ),
-        );
-      } catch {
-        answer = null;
-      }
-      if (blocked()) {
-        return false;
-      }
-      if (kept === "temporary") {
-        again.say({ tone: "warning", text: wordsFor(kept) });
-        again.idle();
-        again.focus();
-        continue;
-      }
-      if (kept !== undefined) {
-        ended = { kind: "failed", words: w["stepUp.https"] };
-        return false;
-      }
-      if (answer === null) {
-        again.say({ tone: "danger", text: w["generic.server"] });
-      } else if (answer.ok) {
-        // A sign-in may answer a further step, which this dialog does not
-        // hold.
-        if (Object.hasOwn(answer.data as object, "pending")) {
-          ended = { kind: "failed", words: w["stepUp.signInElsewhere"] };
-          return false;
-        }
-        return true;
-      } else {
-        switch (codeOf(answer)) {
-          case "auth_invalid_credentials":
-            again.fieldError("password", w["stepUp.wrong"]);
-            break;
-          case "auth_password_login_disabled":
-            ended = { kind: "failed", words: w["signIn.passwordOff"], refusal: answer };
-            return false;
-          default:
-            refused(again, answer);
-        }
-      }
-      again.idle();
-    }
   };
 
   /** Shows a refusal no field takes. */
@@ -565,7 +420,6 @@ export async function stepUpOn<T, C extends StepUpClient>(
         password: () => Promise.resolve(blocked() ? null : (ui?.password() ?? null)),
         code: () =>
           Promise.resolve(blocked() || ui === undefined ? null : (sixDigits(ui.code()) ?? null)),
-        signInAgain,
         ...(options.redirect === undefined ? {} : { redirect: options.redirect }),
         navigate: (url) => {
           if (!blocked()) {
@@ -913,73 +767,6 @@ export async function stepUpOn<T, C extends StepUpClient>(
         showError(input, text);
         input.focus();
         input.select();
-      },
-    };
-  }
-
-  function signInDialog(username: string): Dialog & { focus(): void } {
-    const f = frame(w["stepUp.signInTitle"]);
-    const name = field({
-      label: w["signIn.username"],
-      name: "username",
-      autocomplete: "username",
-      value: username,
-    });
-    name.input.readOnly = true;
-    const password = passwordField(
-      { label: w["signIn.password"], name: "password", autocomplete: "current-password" },
-      w["password.show"],
-    );
-    enhanceReveal(password.reveal, password.input, f.until);
-    const submit = actionButton(w["stepUp.signIn"], { primary: true, type: "submit" });
-    const confirm = enhanceConfirm(submit, {
-      busy: w["stepUp.signInBusy"],
-      done: false,
-      ...f.until,
-    });
-    f.stack.append(name.root, password.root);
-    f.footer.append(submit);
-    const c = control(f, () => [submit]);
-    password.input.addEventListener(
-      "input",
-      () => {
-        clearError(password.input);
-      },
-      f.until,
-    );
-    // What a press checked is what it sends, as in the step-up dialog.
-    let taken = "";
-    f.form.addEventListener(
-      "submit",
-      () => {
-        if (c.dismissed()) {
-          return;
-        }
-        const value = password.input.value;
-        if (value === "") {
-          showError(password.input, w["signIn.passwordEmpty"]);
-          password.input.focus();
-          return;
-        }
-        if (c.press(confirm, "password")) {
-          taken = value;
-        }
-      },
-      f.until,
-    );
-    password.input.focus();
-    return {
-      ...c,
-      offer: () => undefined,
-      focus: () => {
-        password.input.focus();
-      },
-      password: () => taken,
-      code: () => "",
-      fieldError(_which, text): void {
-        showError(password.input, text);
-        password.input.focus();
-        password.input.select();
       },
     };
   }

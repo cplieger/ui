@@ -48,12 +48,10 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   endsSession,
-  holdBy,
-  holdForHttps,
   httpsOriginOf,
-  isHeld,
   latest,
   leaver,
+  needsHttps,
   partsOf,
   question,
   read,
@@ -109,7 +107,6 @@ interface People {
   readonly list: readonly UserView[];
   readonly tokens: readonly TokenView[];
   readonly mode: SSOMode;
-  readonly httpsOrigin: string | undefined;
   readonly provider: string;
   readonly state: StateResponse;
   /** The key filter the people were read for. */
@@ -374,6 +371,10 @@ export function mountUsers<C extends UsersClient>(
       notices.show("danger", w["users.forbidden"]);
       return;
     }
+    if (codeOf(r) === "auth_https_required") {
+      content.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+      return;
+    }
     const said = genericSignedIn(r, w);
     notices.show(said.tone, said.text, retryButton(w["generic.retry"], again));
   };
@@ -401,6 +402,9 @@ export function mountUsers<C extends UsersClient>(
       has("invites") || has("admin-keys") ? read(() => client.adminTokens()) : undefined,
       has("admin-keys") ? keyReads.run(() => read(() => client.adminKeys()), takeKeys) : undefined,
     ]);
+    if (state.ok) {
+      httpsOrigin = httpsOriginOf(state.data.https_origin);
+    }
     if (!me.ok || !users.ok || !state.ok || tokenList?.ok === false) {
       return !me.ok ? me : !users.ok ? users : !state.ok ? state : (tokenList as Refusal);
     }
@@ -411,7 +415,6 @@ export function mountUsers<C extends UsersClient>(
         list: users.data,
         tokens: tokenList?.data ?? [],
         mode: state.data.sso ?? "alongside",
-        httpsOrigin: httpsOriginOf(state.data.https_origin),
         provider: state.data.oidc_provider ?? w.provider,
         state: state.data,
         key,
@@ -432,12 +435,11 @@ export function mountUsers<C extends UsersClient>(
       list = got.list;
       tokens = got.tokens;
       mode = got.mode;
-      httpsOrigin = got.httpsOrigin;
       provider = got.provider;
       policy = { kind: "valid", state: got.state };
       shownKey = got.key;
       drawPeople(got.viewer);
-      drawEveryKey(!got.viewer.session.secure);
+      drawEveryKey();
     },
   });
 
@@ -500,12 +502,9 @@ export function mountUsers<C extends UsersClient>(
   /** The heading, the bar, the people and the invites: everything a key's
    *  label is shown in, but the keys table. */
   function drawPeople(me: AccountView): void {
-    const plain = !me.session.secure;
-    const https = plain ? holdForHttps([], { httpsOrigin }, options.app, w) : undefined;
     h.textContent =
       shownKey === undefined ? w["users.title"] : w["users.reachedTitle"](keyLabel(shownKey));
-    const barHeld = drawBar(me, plain, https);
-    let held = false;
+    drawBar(me);
     const parts: Node[] = [];
     if (shownKey !== undefined) {
       const all = el("a", undefined, w["users.showAll"]);
@@ -541,55 +540,37 @@ export function mountUsers<C extends UsersClient>(
         w["table.scroll"],
       );
       for (const u of list) {
-        const actions = actionsOf(u, me, plain);
-        held ||= actions.some((a) => a.https === true);
-        t.body.append(row(u, me, actions, https, through));
+        t.body.append(row(u, me, actionsOf(u, me), through));
       }
       parts.push(t.root);
     }
-    // One "Needs HTTPS." line: beside Add user and Invite when they are
-    // held, else under the rows it holds.
-    if (https !== undefined && barHeld) {
-      bar.append(https);
-    }
-    content.replaceChildren(...parts, ...(https !== undefined && held && !barHeld ? [https] : []));
+    content.replaceChildren(...parts);
     drawInvites(me);
   }
 
-  /** Add user… and Invite…, held on a plain session; true when one is. */
-  function drawBar(me: AccountView, plain: boolean, https: HTMLElement | undefined): boolean {
+  /** Add user… and Invite…. */
+  function drawBar(me: AccountView): void {
     bar.replaceChildren();
     if (me.single_user === true) {
       bar.hidden = true;
-      return false;
+      return;
     }
     bar.hidden = false;
     const add = plainButton(w["users.add"], "plus");
     add.dataset["cpAction"] = "user-add";
     add.addEventListener("click", () => {
-      if (!isHeld(add)) {
-        addUser(add);
-      }
+      addUser(add);
     });
     const buttons = [add];
     if (has("invites")) {
       const invite = plainButton(w["users.invite"], "users");
       invite.dataset["cpAction"] = "user-invite";
       invite.addEventListener("click", () => {
-        if (!isHeld(invite)) {
-          inviteSomeone(invite);
-        }
+        inviteSomeone(invite);
       });
       buttons.push(invite);
     }
     bar.append(...buttons);
-    // access refuses an invite and a temporary password over plain HTTP,
-    // and adding a user ends in a temporary password.
-    if (plain && https !== undefined) {
-      holdBy(buttons, https);
-      return true;
-    }
-    return false;
   }
 
   /** The live invites, the key filter's alone while it is set. */
@@ -643,7 +624,7 @@ export function mountUsers<C extends UsersClient>(
   }
 
   /** Every account's keys, drawn once and read again after a change. */
-  function drawEveryKey(plain: boolean): void {
+  function drawEveryKey(): void {
     if (!has("admin-keys")) {
       return;
     }
@@ -655,11 +636,8 @@ export function mountUsers<C extends UsersClient>(
       {
         w,
         has,
-        app: options.app,
         signal,
         life,
-        plain,
-        httpsOrigin,
         scopes: undefined,
         keysElsewhere: undefined,
         keyNote: undefined,
@@ -702,7 +680,6 @@ export function mountUsers<C extends UsersClient>(
     u: UserView,
     me: AccountView,
     actions: readonly Action[],
-    https: HTMLElement | undefined,
     through: boolean,
   ): HTMLTableRowElement {
     const name = el("span", "cp-cluster");
@@ -740,12 +717,7 @@ export function mountUsers<C extends UsersClient>(
         : u.enabled
           ? stateMark("success", "circle-check", w["users.enabled"])
           : stateMark("neutral", "circle-x", w["users.disabled"]);
-    const [controls] = rowActions(
-      { w, app: options.app, httpsOrigin, life },
-      u.username,
-      actions,
-      https,
-    );
+    const controls = rowActions({ w, life }, u.username, actions);
     const tr = el("tr");
     tr.dataset["cpUser"] = String(u.id);
     tr.append(rowHead(lines.length === 0 ? name : cellStack(name, ...lines)), roleCell, signIn);
@@ -768,7 +740,7 @@ export function mountUsers<C extends UsersClient>(
   /** What the viewer may do to `u`: an admin who is not an owner sees an
    *  owner and cannot change them, and nobody acts on their own account
    *  here but to stop being an owner. */
-  function actionsOf(u: UserView, me: AccountView, plain: boolean): Action[] {
+  function actionsOf(u: UserView, me: AccountView): Action[] {
     const name = u.username;
     const id = String(u.id);
     const self = u.id === me.user.id;
@@ -826,7 +798,6 @@ export function mountUsers<C extends UsersClient>(
       actions.push({
         text: w["users.temporary"],
         key: `user-temporary-${id}`,
-        https: plain,
         run: (opener) => {
           temporary(u, opener, "auth.admin_temporary_password", (o) => issue(u.id, o));
         },
@@ -876,7 +847,6 @@ export function mountUsers<C extends UsersClient>(
         actions.push({
           text: w["users.relink"],
           key: `user-relink-${id}`,
-          https: plain,
           run: (opener) => {
             temporary(u, opener, "auth.admin_relink_oidc", (o) => relink(u.id, o));
           },
@@ -1135,10 +1105,7 @@ export function mountUsers<C extends UsersClient>(
       : until === undefined
         ? w["users.temporaryGiveUntimed"](u.username)
         : w["users.temporaryGive"](u.username, until);
-    const more = [
-      ...(!t.dormant && t.https_only ? [w["users.temporaryHttps"](origin)] : []),
-      ...(t.dormant && t.password_kept ? [w["users.passwordKept"](u.username)] : []),
-    ];
+    const more = [...(t.dormant && t.password_kept ? [w["users.passwordKept"](u.username)] : [])];
     await showSecret(
       {
         title: w["users.temporaryShown"](u.username),

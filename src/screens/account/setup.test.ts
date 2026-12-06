@@ -6,7 +6,15 @@ import type { AccountAction } from "./run.js";
 import { mountSetup, type SetupOptions } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
-import { Fake, noAnswer, ok, refuse, signedIn, type FakeClient } from "./test-helpers/fake.js";
+import {
+  Fake,
+  noAnswer,
+  ok,
+  refuse,
+  signedIn,
+  type FakeClient,
+  NO_STEP,
+} from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { dialogOf } from "./test-helpers/security.js";
@@ -43,7 +51,6 @@ const SETUP: StateResponse = {
   password_login: true,
   passkeys: true,
   secure: true,
-  https_required: [],
 };
 
 type Options = Partial<Omit<SetupOptions<FakeClient>, "client" | "access">>;
@@ -205,54 +212,10 @@ describe("mountSetup: the form", () => {
 });
 
 describe("mountSetup: over plain HTTP", () => {
-  it("draws the password setup with the HTTPS line and the shorter session on a relaxed app", async () => {
+  it("shows no form, only the way to HTTPS", async () => {
     const fake = new Fake().answer(
       "state",
-      ok({
-        ...SETUP,
-        passkeys: false,
-        secure: false,
-        https_required: ["passkeys"],
-        plain_session: { idle_seconds: 1800, absolute_seconds: 43200 },
-        https_origin: "https://tracker.example",
-      }),
-    );
-    const { region } = mount(fake);
-    await drawn(region);
-    expect(input(region, "password")).not.toBeNull();
-    expect(button(region, "passkey")).toBeUndefined();
-    const https = region.querySelector("[data-part='https']");
-    expect(https?.textContent).toBe("Passkeys need HTTPS. Open Release tracker over HTTPS.");
-    const link = https?.querySelector("a") as HTMLAnchorElement;
-    expect(new URL(link.href).origin).toBe("https://tracker.example");
-    expect(region.querySelector("[data-part='plain-session']")?.textContent).toBe(
-      "You stay signed in for up to 12 hours, 30 minutes when idle, until you close the browser.",
-    );
-  });
-
-  it("says the line alone when the app named no HTTPS address", async () => {
-    const fake = new Fake().answer(
-      "state",
-      ok({ ...SETUP, passkeys: false, secure: false, https_required: ["passkeys"] }),
-    );
-    const { region } = mount(fake);
-    await drawn(region);
-    const https = region.querySelector("[data-part='https']");
-    expect(https?.textContent).toBe("Passkeys need HTTPS.");
-    expect(https?.querySelector("a")).toBeNull();
-  });
-
-  it("shows no form on a strict app, only the way to HTTPS", async () => {
-    const fake = new Fake().answer(
-      "state",
-      ok({
-        ...SETUP,
-        password_login: false,
-        passkeys: false,
-        secure: false,
-        https_required: ["password", "setup", "passkeys"],
-        https_origin: "https://tracker.example",
-      }),
+      ok({ ...SETUP, secure: false, https_origin: "https://tracker.example" }),
     );
     const { region } = mount(fake);
     await drawn(region);
@@ -265,19 +228,19 @@ describe("mountSetup: over plain HTTP", () => {
     expect(new URL(link.href).origin).toBe("https://tracker.example");
   });
 
-  it("draws an HTTPS page as it is, whatever https_required says", async () => {
-    const fake = new Fake().answer("state", ok({ ...SETUP, secure: true, https_required: [] }));
+  it("says the sentence alone when the app named no HTTPS address", async () => {
+    const fake = new Fake().answer("state", ok({ ...SETUP, secure: false }));
     const { region } = mount(fake);
     await drawn(region);
-    expect(region.querySelector("[data-part='https'], [data-part='plain-session']")).toBeNull();
-    expect(button(region, "Create with a passkey")).toBeDefined();
+    expect(region.querySelector(".cp-empty")?.textContent).toBe("This app needs HTTPS.");
+    expect(region.querySelector(".cp-empty a")).toBeNull();
   });
 });
 
 describe("mountSetup: a plain page whose state reads it as secure", () => {
-  it("sends no password where setup needs HTTPS, and asks for HTTPS", async () => {
+  it("sends no password, and asks for HTTPS", async () => {
     vi.stubGlobal("isSecureContext", false);
-    const fake = new Fake().answer("state", ok({ ...SETUP, https_required: ["setup"] }));
+    const fake = new Fake().answer("state", ok(SETUP));
     const { region } = mount(fake);
     await drawn(region);
     await create(region);
@@ -285,40 +248,6 @@ describe("mountSetup: a plain page whose state reads it as secure", () => {
       expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
     });
     expect(region.querySelector("form")).toBeNull();
-    expect(fake.named("setupPassword")).toHaveLength(0);
-  });
-});
-
-describe("mountSetup: a temporary-looking password on flagged plain HTTP", () => {
-  it("sends no new password that reads as temporary", async () => {
-    vi.stubGlobal("isSecureContext", false);
-    const fake = new Fake().answer(
-      "state",
-      ok({ ...SETUP, secure: false, https_required: [], temporary_password_https_only: true }),
-    );
-    const { region } = mount(fake);
-    await drawn(region);
-    await fillIn(region, "abcd-efgh-ijkl-mnop");
-    await userEvent.click(button(region, "Create account"));
-    await vi.waitFor(() => {
-      expect(noticeOf(region)?.textContent).toContain("This looks like a temporary password");
-    });
-    expect(fake.named("setupPassword")).toHaveLength(0);
-  });
-
-  it("sends no password and asks for HTTPS when the access module cannot tell one", async () => {
-    vi.stubGlobal("isSecureContext", false);
-    const fake = new Fake().answer(
-      "state",
-      ok({ ...SETUP, secure: false, https_required: [], temporary_password_https_only: true }),
-    );
-    const { looksLikeTemporaryPassword: _, ...blind } = fake.access();
-    const { region } = mount(fake, { access: blind } as Options);
-    await drawn(region);
-    await create(region);
-    await vi.waitFor(() => {
-      expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
-    });
     expect(fake.named("setupPassword")).toHaveLength(0);
   });
 });
@@ -552,8 +481,6 @@ describe("mountSetup: creating the account", () => {
         ok({
           ...SETUP,
           secure: false,
-          password_login: false,
-          https_required: ["password", "setup"],
         }),
       )
       .answer("setupPassword", refuse(403, "auth_https_required"));
@@ -575,11 +502,9 @@ describe("mountSetup: creating the account", () => {
         ok({
           ...SETUP,
           secure: false,
-          password_login: false,
-          https_required: ["password", "setup"],
         }),
       )
-      .always("setupPassword", refuse(403, "auth_https_required"));
+      .always("setupPassword", NO_STEP);
     const { region } = mount(fake);
     await drawn(region);
     await create(region);
@@ -1123,30 +1048,6 @@ describe("pageHost", () => {
       expect(pageHost(hostname)).toEqual({ hostname, ipOrLocalhost });
     });
   }
-});
-
-describe("mountSetup: a re-read refused once the form is drawn", () => {
-  it("keeps the form and its values under the notice, and Retry draws it again", async () => {
-    const fake = new Fake()
-      .answer("state", ok(SETUP), refuse(503, "auth_unavailable"), ok(SETUP))
-      .answer("setupPassword", refuse(403, "auth_https_required"));
-    const { region } = mount(fake);
-    await drawn(region);
-    await create(region);
-    await vi.waitFor(() => {
-      expect(noticeOf(region)?.querySelector("[data-cp-action='retry']")).not.toBeNull();
-    });
-    expect(region.querySelector("form")).not.toBeNull();
-    expect(input(region, "username").value).toBe("mika");
-    await userEvent.click(
-      noticeOf(region)!.querySelector<HTMLElement>("[data-cp-action='retry']")!,
-    );
-    await vi.waitFor(() => {
-      expect(fake.named("state")).toHaveLength(3);
-      expect(noticeOf(region)).toBeNull();
-    });
-    expect(region.querySelector("form")).not.toBeNull();
-  });
 });
 
 describe("mountSetup: once one way made the account", () => {

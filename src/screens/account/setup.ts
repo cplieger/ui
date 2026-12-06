@@ -55,14 +55,10 @@ import {
   httpsOriginOf,
   needsHttps,
   partsOf,
-  plainLines,
   retryButton,
   slot,
-  transportOf,
   type Hold,
   type ScreenOptions,
-  type Transport,
-  ingest,
   readState,
 } from "./screen.js";
 import { send, watched } from "./send.js";
@@ -194,6 +190,12 @@ export function mountSetup<C extends SetupClient>(
 
   /** What a write's answer leaves for the next draw to say. */
   let said: Said | undefined;
+  /** "This app needs HTTPS" in place of the forms: access refuses every
+   *  credential route over plain HTTP. */
+  const https = (): void => {
+    holdable = [];
+    body.replaceChildren(needsHttps({ httpsOrigin: httpsOriginOf(stated?.https_origin) }, app, w));
+  };
   const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
     content: body,
     scope: stack,
@@ -227,25 +229,19 @@ export function mountSetup<C extends SetupClient>(
         alreadyDone();
         return;
       }
-      const t = transportOf(s);
-      const required = s.https_required;
-      if (t.plain && (required.includes("setup") || required.includes("password"))) {
-        body.replaceChildren(needsHttps(t, app, w));
+      if (!s.secure) {
+        https();
         return;
       }
       passwordLength = passwordLengthOf(s);
       webauthn = can;
-      const passkey = has("setup-passkey") && s.passkeys && can && !t.plain;
+      const passkey = has("setup-passkey") && s.passkeys && can;
       if (!has("password") && !passkey) {
-        if (t.plain && has("setup-passkey") && s.passkeys) {
-          body.replaceChildren(needsHttps(t, app, w));
-        } else {
-          body.replaceChildren();
-          notices.show("neutral", w["setup.noWay"]);
-        }
+        body.replaceChildren();
+        notices.show("neutral", w["setup.noWay"]);
         return;
       }
-      draw(t, passkey);
+      draw(passkey);
       if (words !== undefined) {
         notices.show(words.tone, words.text);
       }
@@ -257,12 +253,10 @@ export function mountSetup<C extends SetupClient>(
     return part.load();
   };
 
-  const draw = (t: Transport, passkey: boolean): void => {
+  const draw = (passkey: boolean): void => {
     holdable = [];
     const f = setupForm();
     const nodes: Node[] = [f.form];
-    const offered: ("passkeys" | "oidc")[] = has("setup-passkey") ? ["passkeys"] : [];
-    nodes.push(...plainLines(t, offered, app, w));
     if (passkey) {
       nodes.push(el("hr"), passkeyButton(f));
     }
@@ -395,12 +389,7 @@ export function mountSetup<C extends SetupClient>(
     const request = { ...tokenOf(f), username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const recognise = access.looksLikeTemporaryPassword;
-    const gate = watched({
-      policy: ingest(stated),
-      signal: until,
-      ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
-    });
+    const gate = watched({ signal: until });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -436,13 +425,8 @@ export function mountSetup<C extends SetupClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (gate.why() === "temporary" && recognise !== undefined) {
-      notices.show("warning", w["signIn.looksTemporary"](httpsOriginOf(stated?.https_origin)));
-      f.password.focus();
-    } else if (gate.why() !== undefined && stated !== undefined) {
-      // This plain page's state keeps the password home, whatever its
-      // `secure` said.
-      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
+    if (gate.why() !== undefined) {
+      https();
     } else if (answer === null) {
       notices.show("danger", w["generic.server"], resubmit(f));
     } else if (!answer.ok) {
@@ -461,7 +445,7 @@ export function mountSetup<C extends SetupClient>(
           webauthn,
           username: request.username,
           passwordLength,
-          policy: () => ingest(stated),
+          https,
           has,
           finish: () => {
             taken.abort();
@@ -520,7 +504,7 @@ export function mountSetup<C extends SetupClient>(
         alreadyDone();
         return;
       case "auth_https_required":
-        void load();
+        https();
         return;
       case "auth_forbidden":
         if (reasonOf(r) === "no_usable_method") {

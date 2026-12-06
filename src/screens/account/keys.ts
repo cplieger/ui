@@ -29,16 +29,7 @@ import {
 import { instantDate, readInstant } from "./instant.js";
 import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
-import {
-  duration,
-  holdBy,
-  holdFor,
-  holdForHttps,
-  isHeld,
-  question,
-  retryButton,
-  slot,
-} from "./screen.js";
+import { duration, holdFor, isHeld, question, retryButton, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 import { showSecret } from "./shown.js";
 import type { StepUpAnswer } from "./step-up.js";
@@ -91,18 +82,7 @@ export function checkScopes(scopes: KeyScopes | undefined): void {
 /** What a keys table reads from the screen it is part of. */
 export type KeysCtx = Pick<
   Ctx<SecurityClient>,
-  | "w"
-  | "has"
-  | "app"
-  | "signal"
-  | "life"
-  | "plain"
-  | "httpsOrigin"
-  | "scopes"
-  | "keysElsewhere"
-  | "keyNote"
-  | "write"
-  | "settle"
+  "w" | "has" | "signal" | "life" | "scopes" | "keysElsewhere" | "keyNote" | "write" | "settle"
 >;
 
 /** The calls a keys table makes. */
@@ -279,9 +259,7 @@ export function drawKeys(
     schedule();
     const now = Date.now();
     const parts: Node[] = [];
-    // One "Needs HTTPS." line for Create key and every row's Rotate.
-    const https = ctx.plain ? holdForHttps([], ctx, ctx.app, w) : undefined;
-    const create = createControl(https);
+    const create = createControl();
     if (list.length === 0) {
       const empty = el("div", "cp-empty");
       empty.append(
@@ -293,9 +271,6 @@ export function drawKeys(
       return;
     }
     parts.push(...create);
-    if (https !== undefined && ctx.keysElsewhere !== undefined) {
-      parts.push(https);
-    }
     const scoped = picked || list.some((k) => k.scopes.length > 0);
     const invites = new Map(list.map((k) => [k.id, invitesOf(k.id)]));
     const detailed = [...invites.values()].some((i) => i.length > 0);
@@ -315,9 +290,7 @@ export function drawKeys(
       w["table.scroll"],
     );
     for (const k of list) {
-      t.body.append(
-        ...row(k, now, scoped, https, detailed ? (invites.get(k.id) ?? []) : undefined),
-      );
+      t.body.append(...row(k, now, scoped, detailed ? (invites.get(k.id) ?? []) : undefined));
     }
     parts.push(t.root);
     content.replaceChildren(...parts);
@@ -352,7 +325,7 @@ export function drawKeys(
   };
 
   /** Create key…, or the host's line where keys are made elsewhere. */
-  const createControl = (https: HTMLElement | undefined): Node[] => {
+  const createControl = (): Node[] => {
     if (own === undefined) {
       return [];
     }
@@ -368,19 +341,13 @@ export function drawKeys(
     b.addEventListener(
       "click",
       () => {
-        if (!isHeld(b)) {
-          createKey(b, own.create);
-        }
+        createKey(b, own.create);
       },
       ctx.life,
     );
     const bar = el("div", "cp-cluster");
     bar.append(b);
-    if (https === undefined) {
-      return [bar];
-    }
-    holdBy([b], https);
-    return [bar, https];
+    return [bar];
   };
 
   /** `k`'s row, and with `invites` its detail row when it has any. */
@@ -388,7 +355,6 @@ export function drawKeys(
     k: KeyView,
     now: number,
     scoped: boolean,
-    https: HTMLElement | undefined,
     invites: readonly TokenView[] | undefined,
   ): HTMLTableRowElement[] => {
     const name = labelOf(k);
@@ -425,7 +391,6 @@ export function drawKeys(
         text: w["keys.rotate"],
         key: `key-rotate-${String(k.id)}`,
         label: w["keys.rotateLabel"](name),
-        https: ctx.plain,
         run: (opener) => {
           void rotate(k, opener, own.rotate);
         },
@@ -440,7 +405,7 @@ export function drawKeys(
         void revoke(k, opener);
       },
     });
-    const [controls] = rowActions(ctx, name, actions, https);
+    const controls = rowActions(ctx, name, actions);
 
     let state: Node;
     if (expired) {

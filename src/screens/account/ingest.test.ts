@@ -23,15 +23,12 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const { https_required: _, ...withoutRequired } = everyMethod;
-
 /** State answers a structural adapter may hand over, none of them valid:
  *  each must draw as a refused read and send nothing. */
 const invalid: readonly (readonly [string, unknown])[] = [
   ["an explicit null", null],
   ['secure as the string "false"', { ...everyMethod, secure: "false" }],
-  ["no https_required", withoutRequired],
-  ["an unknown https_required name", { ...everyMethod, https_required: ["everything"] }],
+  ["no secure", (({ secure: _, ...rest }) => rest)(everyMethod)],
   ["a numeric provider", { ...everyMethod, oidc_provider: 7 }],
   ["an unknown sso mode", { ...everyMethod, sso: "sometimes" }],
 ];
@@ -169,7 +166,7 @@ describe.each(invalid)("state validated at ingestion: %s", (_name, state) => {
     await refusedRead(r, fake);
   });
 
-  it("stepUp offers no password for a passed state", async () => {
+  it("stepUp names no provider from a passed state", async () => {
     const fake = new Fake();
     void stepUp(() => Promise.resolve(refuse(403, "auth_recent_auth_required")), {
       client: fake.client,
@@ -183,8 +180,6 @@ describe.each(invalid)("state validated at ingestion: %s", (_name, state) => {
       expect(found?.open).toBe(true);
       return found as HTMLDialogElement;
     });
-    const password = d.querySelector("input[name='password']");
-    expect(password === null || password.closest("[hidden]") !== null).toBe(true);
-    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(d.textContent).toContain("Use single sign-on");
   });
 });

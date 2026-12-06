@@ -41,7 +41,6 @@ export function proofWays<C>(
   access: SecurityAccess<C>,
   o: {
     readonly webauthn: boolean;
-    readonly secure: boolean;
     readonly has: (p: "second-factor" | "passkeys") => boolean;
   },
 ): { readonly code: boolean; readonly passkey: boolean } {
@@ -52,7 +51,6 @@ export function proofWays<C>(
       m.passkey_count > 0 &&
       m.passkeys_available &&
       o.webauthn &&
-      o.secure &&
       o.has("passkeys"),
   };
 }

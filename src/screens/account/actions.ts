@@ -10,7 +10,7 @@ import { enhanceMenu } from "../../overlays/menu/menu.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { cell, el, rowButton, uid } from "./dom.js";
-import { holdBy, holdForHttps, isHeld } from "./screen.js";
+import { isHeld } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
 /** One thing a row's person can do. */
@@ -28,32 +28,24 @@ export interface Action {
   readonly danger?: boolean;
   /** The row's name added to its accessible name, as "Rename Phone". */
   readonly label?: string;
-  /** Held on this plain session, since it needs HTTPS. */
-  readonly https?: boolean;
   /** `confirm` is the control's own busy cycle, absent in a menu. */
   readonly run: (opener: HTMLElement, confirm: Confirm | undefined) => void;
 }
 
 interface ActionsCtx {
   readonly w: AccountWords;
-  readonly app: string;
-  readonly httpsOrigin: string | undefined;
   readonly life: { readonly signal?: AbortSignal };
 }
 
-/** The actions cell of the row named `name`, and the "Needs HTTPS." line
- *  its held actions name, for the row's state column; with `shared`, they
- *  name that line, which the caller shows once for every row. */
+/** The actions cell of the row named `name`. */
 export function rowActions(
   ctx: ActionsCtx,
   name: string,
   actions: readonly Action[],
-  shared?: HTMLElement,
-): [HTMLTableCellElement, HTMLElement | undefined] {
+): HTMLTableCellElement {
   const { w } = ctx;
   const td = cell();
   td.dataset["col"] = "actions";
-  const held: HTMLElement[] = [];
   const [only] = actions;
   if (actions.length === 1 && only !== undefined) {
     const label = only.label ?? (only.short === undefined ? undefined : only.text);
@@ -79,9 +71,6 @@ export function rowActions(
       },
       ctx.life,
     );
-    if (only.https === true) {
-      held.push(b);
-    }
     td.append(b);
   } else if (actions.length > 1) {
     const more = el("button", "cp-button");
@@ -104,9 +93,6 @@ export function rowActions(
       if (a.danger === true) {
         item.dataset["tone"] = "danger";
       }
-      if (a.https === true) {
-        held.push(item);
-      }
       chosen.set(item, a);
       menu.append(item);
     }
@@ -120,14 +106,7 @@ export function rowActions(
     });
     td.append(more, menu);
   }
-  if (held.length === 0) {
-    return [td, undefined];
-  }
-  if (shared !== undefined) {
-    holdBy(held, shared);
-    return [td, undefined];
-  }
-  return [td, holdForHttps(held, ctx, ctx.app, w)];
+  return td;
 }
 
 /** A row's first cell, its header. */

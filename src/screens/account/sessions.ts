@@ -12,8 +12,8 @@ import { rowActions, rowHead, type Action } from "./actions.js";
 import { codeOf } from "./answer.js";
 import type { Refusal, SecurityClient, SessionView } from "./client.js";
 import { deviceName } from "./device.js";
-import { earliest, readInstant } from "./instant.js";
-import { actionButton, cell, cellStack, clockAt, el, stateMark, table, time } from "./dom.js";
+import { readInstant } from "./instant.js";
+import { actionButton, cell, cellStack, el, table, time } from "./dom.js";
 import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { cycle, question, read, retryButton, slot } from "./screen.js";
@@ -83,14 +83,6 @@ export function drawSessions<C extends SecurityClient>(
       if (s.current) {
         lines.push(w["sessions.this"]);
       }
-      if (!s.secure) {
-        const plain = el("span", "cp-cluster");
-        plain.append(
-          stateMark("warning", "lock", w["security.plain"]),
-          w["sessions.plainUntil"](clockAt(earliest(s.idle_deadline, s.absolute_deadline))),
-        );
-        lines.push(plain);
-      }
       const actions: Action[] = [];
       if (has("session-rename")) {
         actions.push({
@@ -111,7 +103,7 @@ export function drawSessions<C extends SecurityClient>(
           revoke(s, name, opener);
         },
       });
-      const [controls] = rowActions(ctx, name, actions);
+      const controls = rowActions(ctx, name, actions);
       const last = lastActivity(s.last_activity, ctx.life);
       const address = cell();
       address.dataset["priority"] = "low";

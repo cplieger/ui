@@ -51,15 +51,14 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsOriginOf,
   needsHttps,
   partsOf,
   retryButton,
   slot,
   ssoOffered,
-  transportOf,
   type Hold,
   type ScreenOptions,
-  ingest,
   readState,
 } from "./screen.js";
 import { send, sendable, watched } from "./send.js";
@@ -184,6 +183,12 @@ export function mountInvite<C extends InviteClient>(
 
   /** What a write's answer leaves for the next draw to say. */
   let said: Said | undefined;
+  /** "This app needs HTTPS" in place of the forms: access refuses every
+   *  credential route over plain HTTP. */
+  const https = (): void => {
+    holdable = [];
+    body.replaceChildren(needsHttps({ httpsOrigin: httpsOriginOf(stated?.https_origin) }, app, w));
+  };
   const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
     content: body,
     scope: stack,
@@ -212,11 +217,8 @@ export function mountInvite<C extends InviteClient>(
       const words = said;
       said = undefined;
       notices.clear();
-      const t = transportOf(s);
-      // access refuses an invite's acceptance over plain HTTP.
-      if (t.plain) {
-        holdable = [];
-        body.replaceChildren(needsHttps(t, app, w));
+      if (!s.secure) {
+        https();
         return;
       }
       passwordLength = passwordLengthOf(s);
@@ -341,7 +343,7 @@ export function mountInvite<C extends InviteClient>(
     const request = { token, username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const gate = watched({ policy: ingest(stated), signal: until });
+    const gate = watched({ signal: until });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -369,11 +371,8 @@ export function mountInvite<C extends InviteClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (gate.why() !== undefined && stated !== undefined) {
-      // The state read this page's requests as secure, but the page is
-      // plain HTTP, where access refuses an invite's acceptance.
-      holdable = [];
-      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
+    if (gate.why() !== undefined) {
+      https();
     } else if (answer === null) {
       notices.show("danger", w["generic.server"]);
     } else if (!answer.ok) {
@@ -392,7 +391,7 @@ export function mountInvite<C extends InviteClient>(
           webauthn,
           username: request.username,
           passwordLength,
-          policy: () => ingest(stated),
+          https,
           has,
           finish: (result) => {
             taken.abort();
@@ -466,7 +465,7 @@ export function mountInvite<C extends InviteClient>(
         notices.show("warning", w.auth_breach_check_unavailable);
         return;
       case "auth_https_required":
-        void load();
+        https();
         return;
       case "auth_oidc_unavailable":
         notices.show("danger", w.auth_oidc_unavailable);
@@ -513,7 +512,7 @@ export function mountInvite<C extends InviteClient>(
           () =>
             attempt(
               "auth.invite_accept_oidc",
-              send({ policy: ingest(stated), signal: until }, "invite-oidc", client, {
+              send({ signal: until }, "invite-oidc", client, {
                 token,
               }),
             ),

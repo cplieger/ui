@@ -27,10 +27,10 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   endsSession,
-  holdForHttps,
   httpsOriginOf,
   leaver,
   latest,
+  needsHttps,
   read,
   retryButton,
   slot,
@@ -110,9 +110,10 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   let provider = w.provider;
-  /** The last `state()` answer, which every password route reads as it
-   *  sends. Nothing sends before the first read draws. */
+  /** The last `state()` answer, which names the step-up's provider. */
   let policy: Policy = { kind: "invalid" };
+  /** The app's HTTPS address, from the last `state()` read. */
+  let httpsOrigin: string | undefined;
   const level = options.level ?? 2;
   const life = signal === undefined ? {} : { signal };
   const navigate =
@@ -191,6 +192,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     signal,
     read: async () => {
       const [state, me] = await Promise.all([readState(client), read(() => client.me())]);
+      httpsOrigin = state.ok ? httpsOriginOf(state.data.https_origin) : undefined;
       if (!me.ok || !state.ok) {
         return me.ok ? (state as Refusal) : me;
       }
@@ -202,6 +204,10 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       if (!root.isConnected) {
         region.replaceChildren(root);
+      }
+      if (codeOf(r) === "auth_https_required") {
+        content.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+        return;
       }
       const said = genericSignedIn(r, w);
       notices.show(said.tone, said.text, retryButton(w["generic.retry"], again));
@@ -217,11 +223,11 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         region.replaceChildren(root);
       }
       current = state.sso ?? "alongside";
-      draw(me, httpsOriginOf(state.https_origin));
+      draw(me);
     },
   });
 
-  function draw(me: AccountView, httpsOrigin: string | undefined): void {
+  function draw(me: AccountView): void {
     // One form's readiness reads: a newer choice drops an older one's answer.
     const checks = latest(signal);
     const form = accountForm("cp-form");
@@ -245,16 +251,8 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     const owns = changes(me);
     const help = line("cp-help", owns ? w["settings.help"] : w["auth_forbidden.not_owner"]);
     help.id = uid("sso-help");
-    const described = [help.id];
     const parts: HTMLElement[] = [set, help];
-    // access refuses the readiness read and the change over plain HTTP.
-    if (!me.session.secure) {
-      set.disabled = true;
-      const https = holdForHttps([], { httpsOrigin }, options.app, w);
-      described.push(https.id);
-      parts.push(https);
-    }
-    set.setAttribute("aria-describedby", described.join(" "));
+    set.setAttribute("aria-describedby", help.id);
     const readiness = slot(el("div"), () => radios.find((r) => r.checked));
     readiness.root.dataset["part"] = "readiness";
     const apply = actionButton(w["settings.apply"], { primary: true, type: "submit" });

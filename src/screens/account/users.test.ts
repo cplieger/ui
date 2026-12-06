@@ -2,16 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { KeyView, StateResponse, TokenView, UserView } from "./client.js";
-import {
-  ALICE_USER,
-  BACKUP,
-  Fake,
-  SESSION,
-  TEMPORARY,
-  meWith,
-  ok,
-  refuse,
-} from "./test-helpers/fake.js";
+import { ALICE_USER, BACKUP, Fake, TEMPORARY, meWith, ok, refuse } from "./test-helpers/fake.js";
 import {
   actions,
   answerQuestion,
@@ -71,7 +62,6 @@ const STATE: StateResponse = {
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
-  https_required: [],
 };
 
 /** Checks the `.cp-choice` box worded `text` in `root`. */
@@ -309,7 +299,6 @@ describe("mountUsers", () => {
     const shown = await dialogOf("Temporary password for alice");
     expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
     expect(shown.textContent).toContain("Give alice this temporary password. It works once, until");
-    expect(shown.textContent).not.toContain("plain address");
     expect(fake.named("adminTemporaryPassword")[0]?.args).toEqual([
       2,
       { ttl_hours: 24, revoke_passkeys: true },
@@ -430,30 +419,16 @@ describe("mountUsers", () => {
     }
   });
 
-  it("adds the HTTPS sentence when the password works only there", async () => {
-    const fake = people(ME, ALICE_USER).answer(
-      "adminTemporaryPassword",
-      ok({ ...TEMPORARY, https_only: true, https_origin: "https://tracker.example" }),
-    );
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const shown = await dialogOf("Temporary password for alice");
-    expect(shown.textContent).toContain(
-      "Enter it on https://tracker.example. It does not work on the plain address.",
-    );
-  });
-
   it("names this page's address when the answer's HTTPS address is not an HTTPS origin", async () => {
     const fake = people(ME, ALICE_USER).answer(
       "adminTemporaryPassword",
-      ok({ ...TEMPORARY, https_only: true, https_origin: "javascript:alert(1)" }),
+      ok({ ...TEMPORARY, dormant: true, https_origin: "javascript:alert(1)" }),
     );
     const { region } = mount(fake);
     await press(await rowOf(region, "alice"), "Issue a temporary password…");
     await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
     const shown = await dialogOf("Temporary password for alice");
-    expect(shown.textContent).toContain(`Enter it on ${location.origin}.`);
+    expect(shown.textContent).toContain(`enter this temporary password on ${location.origin}.`);
     expect(shown.textContent).not.toContain("javascript:");
   });
 
@@ -571,18 +546,14 @@ describe("mountUsers", () => {
     expect(fake.named("adminUsers")).toHaveLength(2);
   });
 
-  it("holds Issue on a plain session with Needs HTTPS", async () => {
-    const fake = people(ME, ALICE_USER).always(
-      "me",
-      ok(meWith({}, { owner: true, session: { ...SESSION, secure: false } })),
-    );
+  it("draws only This app needs HTTPS when the list is refused with auth_https_required", async () => {
+    const fake = new Fake().always("adminUsers", refuse(403, "auth_https_required"));
     const { region } = mount(fake);
-    const row = await rowOf(region, "alice");
-    const item = [...row.querySelectorAll<HTMLElement>("[role='menuitem']")].find(
-      (i) => i.textContent === "Issue a temporary password…",
-    );
-    expect(item?.getAttribute("aria-disabled")).toBe("true");
-    expect(region.textContent).toContain("Needs HTTPS.");
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("table")).toBeNull();
+    expect(region.querySelector("[data-cp-action='retry']")).toBeNull();
   });
 
   it("says only an admin can see the users when the list is refused", async () => {
@@ -855,22 +826,6 @@ describe("mountUsers", () => {
     expect(shown.textContent).toContain("Send this link to the person you invite. It works once.");
     expect(fake.named("adminInvite")).toHaveLength(1);
     expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
-  });
-
-  it("holds Add user and Invite on a plain session", async () => {
-    const fake = people(ME).always(
-      "me",
-      ok(meWith({}, { owner: true, session: { ...SESSION, secure: false } })),
-    );
-    const { region } = mount(fake);
-    const add = await vi.waitFor(() => button(region, "Add user…"));
-    expect(add.getAttribute("aria-disabled")).toBe("true");
-    expect(button(region, "Invite…").getAttribute("aria-disabled")).toBe("true");
-    expect(document.getElementById(add.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "Needs HTTPS.",
-    );
-    add.click();
-    expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
   it("offers no Add user, Invite or invites in an app with one account", async () => {

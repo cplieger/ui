@@ -49,7 +49,6 @@ it("finds every function the screens call in the access module", () => {
   const called = [
     "loginSecondPasskey",
     "loginSetPasskey",
-    "looksLikeTemporaryPassword",
     "passkeyProof",
     "passkeySupport",
     "pendingPasskey",

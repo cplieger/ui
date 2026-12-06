@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import type { KeyView } from "./client.js";
 import type { KeyScopes } from "./keys.js";
-import { BACKUP, Fake, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
+import { BACKUP, Fake, ok, refuse } from "./test-helpers/fake.js";
 import {
   actions,
   answerQuestion,
@@ -913,34 +913,5 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("holds Create key and Rotate on a plain session, with the way to HTTPS", async () => {
-    const fake = new Fake()
-      .answer(
-        "state",
-        ok({
-          setup_required: false,
-          password_login: true,
-          passkeys: false,
-          secure: false,
-          https_origin: "https://tracker.example",
-          https_required: [],
-        }),
-      )
-      .answer("me", ok(meWith({}, { session: { ...SESSION, secure: false } })))
-      .answer("keys", ok([BACKUP]));
-    const { region } = mount(fake, { parts: [...KEY_PARTS] });
-    const row = await keyRow(region, "backup script");
-    const create = region.querySelector("[data-cp-action='key-create']") as HTMLElement;
-    expect(create.getAttribute("aria-disabled")).toBe("true");
-    expect(
-      document.getElementById(create.getAttribute("aria-describedby") ?? "")?.textContent,
-    ).toBe("Needs HTTPS. Open Release tracker over HTTPS.");
-    const rotate = row.querySelector("[data-cp-action='key-rotate-12']") as HTMLElement;
-    expect(rotate.getAttribute("aria-disabled")).toBe("true");
-    // One line serves Create key and every row's Rotate.
-    expect(rotate.getAttribute("aria-describedby")).toBe(create.getAttribute("aria-describedby"));
-    expect(region.querySelectorAll("[data-part='keys'] .cp-help")).toHaveLength(1);
   });
 });

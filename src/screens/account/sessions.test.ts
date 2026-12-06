@@ -36,7 +36,6 @@ const LAN: SessionView = {
   method: "password",
   last_activity: "2026-11-13T08:00:00Z",
   current: false,
-  secure: false,
 };
 
 /** The sessions table's rows, once it is drawn. */
@@ -55,7 +54,7 @@ const sessionsSection = (region: HTMLElement): HTMLElement =>
 const three = (): Fake => new Fake().answer("sessions", ok([LAN, PHONE_SESSION, HERE]));
 
 describe("mountSecurity: sessions", () => {
-  it("draws sessions whose times are no instant, a plain one's end from the time that reads", async () => {
+  it("draws sessions whose times are no instant", async () => {
     const odd: SessionView = {
       ...LAN,
       idle_deadline: "soon",
@@ -67,7 +66,6 @@ describe("mountSecurity: sessions", () => {
     });
     const rows = await sessionRows(region);
     expect(rows).toHaveLength(2);
-    expect(rows[1]?.cells[0]?.textContent).toContain("or when the browser closes");
     expect(rows[1]?.cells[0]?.textContent).not.toContain("soon");
     expect(rows[1]?.cells[2]?.textContent).toBe("2026-11-13 08:00");
   });
@@ -84,9 +82,7 @@ describe("mountSecurity: sessions", () => {
     expect(rows[0]?.cells[1]?.textContent).toBe("a passkey");
     expect(rows[0]?.cells[3]?.querySelector(".cp-mono")?.textContent).toBe("192.0.2.10");
     expect(rows[0]?.cells[2]?.querySelector("time")?.dateTime).toBe("2026-11-14T09:30:00.000Z");
-    const plain = rows[2]?.cells[0]?.querySelector(".cp-state");
-    expect(plain?.textContent).toBe("Plain HTTP");
-    expect(rows[2]?.cells[0]?.textContent).toContain("or when the browser closes");
+    expect(rows[2]?.cells[0]?.querySelector(".cp-state")).toBeNull();
     expect(actions(rows[1] as HTMLElement)).toEqual(["Rename…", "Sign out"]);
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
   });

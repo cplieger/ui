@@ -87,9 +87,8 @@ export function drawMethods<C extends SecurityClient>(
     notes.dataset["part"] = "notice";
   }
   const notices = slot(notes);
-  const plain = !me.session.secure;
   const dormant = me.sso_only === true && me.owner !== true;
-  const ways = proofWays(m, access, { webauthn: ctx.webauthn, secure: !plain, has });
+  const ways = proofWays(m, access, { webauthn: ctx.webauthn, has });
   const needsProof = m.second_factor_held === true;
   const lockOf = (method: string): boolean =>
     m.locks.some((l) => l.method === method && (l.untrusted || l.trusted));
@@ -120,12 +119,11 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.change"],
         short: w["password.changeShort"],
         key: "password-change",
-        https: !ctx.passwordAllowed(),
         run: (opener) => {
           passwordDialog("change", opener);
         },
       });
-      if (!plain && (m.passkey_count > 0 || m.oidc_linked)) {
+      if (m.passkey_count > 0 || m.oidc_linked) {
         actions.push({
           text: w["password.remove"],
           key: "password-remove",
@@ -140,7 +138,6 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.set"],
         short: w["password.setShort"],
         key: "password-set",
-        https: !ctx.passwordAllowed(),
         run: (opener) => {
           passwordDialog("set", opener);
         },
@@ -164,7 +161,7 @@ export function drawMethods<C extends SecurityClient>(
       !dormant &&
       m.passkeys_available &&
       ctx.webauthn &&
-      (plain || !needsProof || ways.code || ways.passkey)
+      (!needsProof || ways.code || ways.passkey)
     ) {
       actions.push({
         text: w["passkeys.add"],
@@ -172,7 +169,6 @@ export function drawMethods<C extends SecurityClient>(
         key: "passkey-add",
         icon: "plus",
         busy: w["passkeys.addBusy"],
-        https: plain,
         run: (_opener, confirm) => {
           addPasskey(confirm);
         },
@@ -209,7 +205,6 @@ export function drawMethods<C extends SecurityClient>(
         short: w["totp.setUpShort"],
         key: "totp-set-up",
         busy: w["totp.loading"],
-        https: plain,
         run: (_opener, confirm) => {
           factor(false, confirm);
         },
@@ -220,7 +215,6 @@ export function drawMethods<C extends SecurityClient>(
         text: w["totp.replace"],
         key: "totp-replace",
         busy: w["totp.loading"],
-        https: plain,
         run: (_opener, confirm) => {
           factor(true, confirm);
         },
@@ -278,13 +272,12 @@ export function drawMethods<C extends SecurityClient>(
       !dormant &&
       m.recovery_code &&
       client.regenerateRecoveryCode !== undefined &&
-      (plain || ways.code || ways.passkey)
+      (ways.code || ways.passkey)
     ) {
       actions.push({
         text: w["recoveryCode.replaceLabel"],
         short: w["recoveryCode.replace"],
         key: "recovery-code-replace",
-        https: plain,
         run: (opener) => {
           replaceRecoveryCode(opener);
         },
@@ -319,7 +312,6 @@ export function drawMethods<C extends SecurityClient>(
         text: w["oidc.link"](provider),
         key: "oidc-link",
         busy: w["oidc.linkBusy"],
-        https: plain,
         run: (_opener, confirm) => {
           linkProvider(confirm);
         },
@@ -346,10 +338,9 @@ export function drawMethods<C extends SecurityClient>(
     w["table.scroll"],
   );
   for (const r of rows) {
-    const [controls, help] = rowActions(ctx, r.name, r.actions);
-    const state = help === undefined ? r.state : cellStack(r.state, help);
+    const controls = rowActions(ctx, r.name, r.actions);
     const tr = el("tr");
-    tr.append(rowHead(r.name), cell(state), controls);
+    tr.append(rowHead(r.name), cell(r.state), controls);
     t.body.append(tr);
   }
   const content = el("div", "cp-stack");
@@ -397,22 +388,19 @@ export function drawMethods<C extends SecurityClient>(
             renamePasskey(k, nameNode, opener);
           },
         });
-        if (k.removable !== false && (plain || !needsProof || ways.code || ways.passkey)) {
+        if (k.removable !== false && (!needsProof || ways.code || ways.passkey)) {
           actions.push({
             text: w["passkeys.remove"],
             key: `passkey-remove-${String(k.id)}`,
             label: w["passkeys.removeLabel"](nameOf(k)),
             danger: true,
-            // Over plain HTTP only a code proves the second factor.
-            https: plain && needsProof && !ways.code,
             run: (opener) => {
               removePasskey(k, opener);
             },
           });
         }
       }
-      const [controls, help] = rowActions(ctx, nameOf(k), actions);
-      const whereCell = help === undefined ? where : cellStack(where, help);
+      const controls = rowActions(ctx, nameOf(k), actions);
       const last = cell(
         k.last_used_at === undefined ? w["passkeys.never"] : time(k.last_used_at, DAY),
       );
@@ -420,7 +408,7 @@ export function drawMethods<C extends SecurityClient>(
       const added = cell(time(k.created_at, DAY));
       added.dataset["priority"] = "mid";
       const tr = el("tr");
-      tr.append(rowHead(nameNode), added, last, cell(whereCell), controls);
+      tr.append(rowHead(nameNode), added, last, cell(where), controls);
       p.body.append(tr);
     }
     return [h, p.root];
@@ -453,23 +441,15 @@ export function drawMethods<C extends SecurityClient>(
     return ctx.settle(answer, notices);
   }
 
-  /** `send`'s gate for a password in `d`: a password the state no longer
-   *  lets cross keeps `d` open, saying so; `held` is then true. */
+  /** `send`'s gate for a password in `d`: a page that is not HTTPS keeps
+   *  `d` open, saying so; `held` is then true. */
   function withheldIn(d: FormDialog): Gate & { readonly held: boolean } {
     let held = false;
-    const recognise = (access as Partial<typeof access>).looksLikeTemporaryPassword;
     return {
-      policy: ctx.policy(),
       signal: ctx.signal,
-      ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
-      withheld: (why) => {
+      withheld: () => {
         held = true;
-        d.notices.show(
-          "warning",
-          why === "temporary" && recognise !== undefined
-            ? w["signIn.looksTemporary"](ctx.httpsOrigin)
-            : w["security.needsHttps"],
-        );
+        d.notices.show("warning", w["security.needsHttps"]);
       },
       get held() {
         return held;
@@ -577,10 +557,6 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       d.notices.clear();
-      if (!ctx.passwordAllowed()) {
-        d.notices.show("warning", w["security.needsHttps"]);
-        return;
-      }
       const request = {
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,

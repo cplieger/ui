@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 
 import type { Pending } from "./client.js";
 import { continueSignIn } from "./pending.js";
-import { ingest, slot } from "./screen.js";
+import { slot } from "./screen.js";
 import { wordsOf } from "./words.js";
 import type { AccountAction } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
@@ -639,7 +639,6 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
         oidc_provider: "Authelia",
         password_length: { min: 12, max: 64 },
         secure: true,
-        https_required: [],
       }),
     );
     const { panel } = await stepped(fake, choose);
@@ -943,57 +942,14 @@ describe("continueSignIn: once the step signed in", () => {
   });
 });
 
-describe("continueSignIn: a ticket the transport policy contradicts", () => {
-  const strict = {
-    setup_required: false,
-    password_login: true,
-    passkeys: true,
-    secure: false,
-    https_required: ["password"],
-    totp: true,
-  } as const;
-
-  it("draws no new password form a set_credential ticket offers where a password needs HTTPS", async () => {
-    const fake = new Fake();
-    const body = document.createElement("div");
-    const box = document.createElement("div");
-    document.body.append(body, box);
-    continueSignIn(
-      {
-        client: fake.client,
-        access: fake.access(),
-        words: wordsOf(),
-        run: (_name, work) => work(),
-        body,
-        notices: slot(box),
-        webauthn: true,
-        username: "mika",
-        passwordLength: { min: 8, max: 64 },
-        policy: () => ingest(strict),
-        has: () => true,
-        finish: () => undefined,
-        take: () => undefined,
-        restart: () => undefined,
-        handed: new AbortController().signal,
-      },
-      { pending: { ticket: "t1", next: "set_credential", methods: ["password", "passkey"] } },
-    );
-    await vi.waitFor(() => {
-      expect(body.querySelector("button")).not.toBeNull();
-    });
-    expect(body.querySelector("input[name='new_password']")).toBeNull();
-    expect(body.textContent).toContain("Register a passkey");
-    expect(fake.named("loginSetPassword")).toHaveLength(0);
-  });
-});
-
-describe("continueSignIn: a temporary-looking new password on flagged plain HTTP", () => {
-  it("sends no new password that reads as temporary", async () => {
+describe("continueSignIn: a page that is not HTTPS", () => {
+  it("sends no new password and hands the screen its HTTPS refusal", async () => {
     vi.stubGlobal("isSecureContext", false);
     const fake = new Fake();
     const body = document.createElement("div");
     const box = document.createElement("div");
     document.body.append(body, box);
+    let https = 0;
     continueSignIn(
       {
         client: fake.client,
@@ -1005,15 +961,9 @@ describe("continueSignIn: a temporary-looking new password on flagged plain HTTP
         webauthn: true,
         username: "mika",
         passwordLength: { min: 8, max: 64 },
-        policy: () =>
-          ingest({
-            setup_required: false,
-            password_login: true,
-            passkeys: true,
-            secure: false,
-            https_required: [],
-            temporary_password_https_only: true,
-          }),
+        https: () => {
+          https += 1;
+        },
         has: () => true,
         finish: () => undefined,
         take: () => undefined,
@@ -1027,10 +977,10 @@ describe("continueSignIn: a temporary-looking new password on flagged plain HTTP
       expect(i).not.toBeNull();
       return i as HTMLInputElement;
     });
-    await userEvent.fill(fresh, "abcd-efgh-ijkl-mnop");
+    await userEvent.fill(fresh, "lantern harbour quietly");
     fresh.form?.requestSubmit();
     await vi.waitFor(() => {
-      expect(box.textContent).toContain("This looks like a temporary password");
+      expect(https).toBe(1);
     });
     expect(fake.named("loginSetPassword")).toHaveLength(0);
     body.remove();
@@ -1060,15 +1010,7 @@ describe("continueSignIn: the mounted parts", () => {
         webauthn: true,
         username: "mika",
         passwordLength: { min: 8, max: 64 },
-        policy: () =>
-          ingest({
-            setup_required: false,
-            password_login: true,
-            passkeys: true,
-            secure: true,
-            https_required: [],
-            totp: true,
-          }),
+        https: () => undefined,
         has: (p) => parts.includes(p),
         finish: () => undefined,
         take: () => undefined,

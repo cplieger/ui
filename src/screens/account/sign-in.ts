@@ -1,9 +1,9 @@
 /**
  * sign-in.ts — the sign-in screen: password, passkey and single sign-on, in
  * the gate page's panel, with each answer's words as
- * docs/design-account.md "Sign-in" lists them, the states a plain request
- * and the single sign-on mode give it, and the steps after a password that
- * needs more (`pending.ts`).
+ * docs/design-account.md "Sign-in" lists them, the states the single
+ * sign-on mode gives it, and the steps after a password that needs more
+ * (`pending.ts`).
  * @module
  */
 
@@ -57,29 +57,21 @@ import {
   cleanAddress,
   cycle,
   holdFor,
-  holdForHttps,
-  httpsLink,
+  httpsOriginOf,
   needsHttps,
   partsOf,
-  passwordNeedsHttps,
-  passwordSendable,
-  plainLines,
   nextPath,
   read,
   retryButton,
   sleep,
   slot,
   ssoOffered,
-  transportOf,
   type Hold,
   type ScreenOptions,
-  type Transport,
   readState,
   stateOf,
-  ingest,
-  type Policy,
 } from "./screen.js";
-import { send, sendable, type Gate, type Why } from "./send.js";
+import { send, sendable, watched } from "./send.js";
 import { wordsOf } from "./words.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
@@ -125,9 +117,8 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
 }
 
 /** How the password form takes a temporary password: a switch under the
- *  field, as its only use, a line saying it works only over HTTPS, or not
- *  at all. */
-type Temporary = "switch" | "only" | "https" | "none";
+ *  field, as its only use, or not at all. */
+type Temporary = "switch" | "only" | "none";
 
 /** What the screen draws from. */
 interface Loaded {
@@ -219,14 +210,17 @@ export function mountSignIn<C extends SignInClient>(
   let holdable: HTMLElement[] = [];
   let conditionalOn = false;
   let waiting: AbortController | undefined;
-  let transport: Transport = { plain: false, withheld: [] };
-  /** A plain screen that must not send a temporary password. */
-  let precheck = false;
+  /** The app's HTTPS address, from the last `state()` answer. */
+  let httpsOrigin: string | undefined;
   let webauthn = false;
   let passwordLength = passwordLengthOf(undefined);
-  /** The last `state()` answer, which the forms are drawn from. */
-  let stated: StateResponse | undefined;
-  const policy = (): Policy => ingest(stated);
+  /** "This app needs HTTPS" in place of the forms: access refuses every
+   *  credential route over plain HTTP. */
+  const https = (): void => {
+    holdable = [];
+    stopConditional();
+    body.replaceChildren(needsHttps({ httpsOrigin }, app, w));
+  };
   let opened = false;
   let typed = options.username;
   let ssoLinkNode: HTMLAnchorElement | undefined;
@@ -318,11 +312,9 @@ export function mountSignIn<C extends SignInClient>(
   ): void => {
     notices.clear();
     webauthn = support.webauthn;
-    stated = s;
-    transport = transportOf(s);
+    httpsOrigin = httpsOriginOf(s.https_origin);
     provider = s.oidc_provider ?? w.provider;
     passwordLength = passwordLengthOf(s);
-    precheck = transport.plain && s.temporary_password_https_only === true;
     let said = after ?? opening();
     opened = true;
     if (pending?.ok === false) {
@@ -332,9 +324,8 @@ export function mountSignIn<C extends SignInClient>(
     if (title !== undefined) {
       title.textContent = linking ? w["link.title"] : w["signIn.title"];
     }
-    if (passwordNeedsHttps(s)) {
-      holdable = [];
-      body.replaceChildren(needsHttps(transport, app, w));
+    if (!s.secure) {
+      https();
       if (said !== undefined) {
         notices.show(said.tone, said.text);
       }
@@ -367,10 +358,7 @@ export function mountSignIn<C extends SignInClient>(
     if (!has("temporary-password") || s.totp === undefined) {
       return "none";
     }
-    if (!s.password_login) {
-      return transport.plain ? "none" : "only";
-    }
-    return s.temporary_password_https_only === true ? "https" : "switch";
+    return s.password_login ? "switch" : "only";
   };
 
   /** Draws the methods that are on into `into`; false when none is. */
@@ -436,7 +424,6 @@ export function mountSignIn<C extends SignInClient>(
     if (has("single-sign-on")) {
       offered.push("oidc");
     }
-    nodes.push(...plainLines(transport, offered, app, w));
     const hint = options.recoveryHint ?? w["signIn.recoveryHint"];
     if (hint !== false) {
       const foot = line("cp-meta", hint);
@@ -538,10 +525,8 @@ export function mountSignIn<C extends SignInClient>(
       conditionalOn = false;
       ssoLinkNode = undefined;
       local = sendable(client, "admin-link");
-      if (local && passwordSendable(s, "temporary")) {
+      if (local) {
         methods.append(adminLinkForm(linkContext()));
-      } else if (local) {
-        methods.append(line("cp-help", w["signIn.temporaryHttps"](transport.httpsOrigin)));
       }
     } else {
       local = draw(
@@ -598,7 +583,7 @@ export function mountSignIn<C extends SignInClient>(
     held,
     take,
     taken: taken.signal,
-    policy,
+    https,
     ...life,
   });
 
@@ -659,17 +644,7 @@ export function mountSignIn<C extends SignInClient>(
       });
     }
     form.append(submit);
-    // A JavaScript or cast adapter can lack the recogniser: Sign in is
-    // held and says why, where each press would otherwise throw. Off
-    // `holdable`, so a rate limit's end cannot release it.
-    const unguarded =
-      precheck &&
-      typeof (access as Partial<SignInAccess<C>>).looksLikeTemporaryPassword !== "function";
-    if (unguarded) {
-      form.append(holdForHttps([submit], transport, app, w));
-    } else {
-      holdable.push(submit);
-    }
+    holdable.push(submit);
     const parts: PasswordForm = {
       form,
       summary,
@@ -692,7 +667,7 @@ export function mountSignIn<C extends SignInClient>(
     form.addEventListener(
       "submit",
       () => {
-        if (!unguarded && !held()) {
+        if (!held()) {
           void signIn(parts);
         }
       },
@@ -701,8 +676,8 @@ export function mountSignIn<C extends SignInClient>(
     return parts;
   };
 
-  /** The temporary password's label, help, switch or HTTPS line, inside
-   *  the password field's `root`. */
+  /** The temporary password's label, help and switch, inside the password
+   *  field's `root`. */
   const temporaryParts = (
     temporary: Exclude<Temporary, "none">,
     root: HTMLElement,
@@ -729,12 +704,6 @@ export function mountSignIn<C extends SignInClient>(
       set(on);
     };
     root.append(help);
-    if (temporary === "https") {
-      help.textContent = w["signIn.temporaryHttps"](transport.httpsOrigin);
-      help.dataset["part"] = "temporary-https";
-      input.setAttribute("aria-describedby", help.id);
-      return;
-    }
     apply(temporary === "only");
     if (temporary === "only") {
       return;
@@ -764,8 +733,8 @@ export function mountSignIn<C extends SignInClient>(
   };
 
   const signIn = async (f: PasswordForm): Promise<void> => {
-    // One read: the recogniser and the autofill's abort listeners run host
-    // code that may change the fields before the request is sent.
+    // One read: the autofill's abort listeners run host code that may
+    // change the fields before the request is sent.
     const credentials = { username: f.username.value, password: f.password.value };
     const empty: FieldError[] = [];
     if (credentials.username.trim() === "") {
@@ -779,25 +748,10 @@ export function mountSignIn<C extends SignInClient>(
       return;
     }
     notices.clear();
-    // Over plain HTTP a temporary password would cross in clear, and the
-    // server cancelling it afterwards cannot stop a replay of it.
-    if (precheck && access.looksLikeTemporaryPassword(credentials.password)) {
-      notices.show("warning", w["signIn.looksTemporary"](transport.httpsOrigin));
-      f.password.focus();
-      return;
-    }
     stopConditional();
     typed = credentials.username;
     const temporary = f.temporary();
-    let kept: Exclude<Why, "ended"> | undefined;
-    const gate: Gate = {
-      policy: policy(),
-      signal: until,
-      recognise: (v) => access.looksLikeTemporaryPassword(v),
-      withheld: (why) => {
-        kept = why;
-      },
-    };
+    const gate = watched({ signal: until });
     const login = (): Promise<Result<PasswordAnswer> | null> =>
       attempt(
         "auth.sign_in",
@@ -832,14 +786,8 @@ export function mountSignIn<C extends SignInClient>(
     if (!signedInNow && taken.signal.aborted) {
       return;
     }
-    if (kept === "temporary") {
-      notices.show("warning", w["signIn.looksTemporary"](transport.httpsOrigin));
-      f.password.focus();
-    } else if (kept !== undefined && stated !== undefined) {
-      // The state read this page's requests as secure, but the page is
-      // plain HTTP, where this state keeps a password home.
-      holdable = [];
-      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
+    if (gate.why() !== undefined) {
+      https();
       return;
     } else if (answer === null) {
       notices.show("danger", w["generic.server"]);
@@ -855,7 +803,7 @@ export function mountSignIn<C extends SignInClient>(
           webauthn,
           username: credentials.username,
           passwordLength,
-          policy,
+          https,
           has,
           finish,
           take,
@@ -901,23 +849,9 @@ export function mountSignIn<C extends SignInClient>(
             : w["signIn.noUsableMethod"],
         );
         return;
-      case "auth_https_required": {
-        if (reason === "temporary_password_exposed") {
-          notices.show(
-            "danger",
-            w["auth_https_required.temporary_password_exposed"](transport.httpsOrigin),
-          );
-          return;
-        }
-        const words = document.createDocumentFragment();
-        words.append(w["signIn.nextNeedsHttps"]);
-        const link = httpsLink(transport, app, w);
-        if (link !== undefined) {
-          words.append(" ", link, ".");
-        }
-        notices.show("warning", words);
+      case "auth_https_required":
+        https();
         return;
-      }
       case "auth_forbidden":
         if (reason === "no_usable_method") {
           notices.show("danger", w["signIn.noUsableMethod"]);
