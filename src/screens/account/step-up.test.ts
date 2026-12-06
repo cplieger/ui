@@ -559,18 +559,43 @@ describe("stepUp: a passkey and single sign-on", () => {
     expect(fake.named("stepUpPasskeyFinish")).toHaveLength(0);
   });
 
-  it("leaves for the provider with the host's return path, and never runs the action again", async () => {
+  it("leaves for the provider's answered address, the action held in the continuation, never in the return path", async () => {
     const { fake, sent, went, answer } = start(new Fake(), [recent], {
-      redirect: "/settings/account?confirm=revoke-key-12",
+      redirect: "/settings/account",
+      resume: { action: "key-revoke-12" },
     });
     const d = await dialogOf();
     await userEvent.click(button(d, "Use Authelia"));
     expect(await answer).toEqual({ kind: "redirecting" });
+    expect(fake.named("continuation.put")[0]?.args).toEqual([{ action: "key-revoke-12" }, 600_000]);
     expect(fake.named("oidcStartStepUp")[0]?.args).toEqual([
-      { redirect: "/settings/account?confirm=revoke-key-12" },
+      { redirect: `/settings/account?continue=${"n".repeat(22)}` },
     ]);
     expect(went).toEqual(["https://id.example/authorize?state=s1"]);
     expect(sent()).toBe(1);
+  });
+
+  it("returns by default to this page's path alone, holding nothing with no action to resume", async () => {
+    const { fake, answer } = start(new Fake());
+    await userEvent.click(button(await dialogOf(), "Use Authelia"));
+    expect(await answer).toEqual({ kind: "redirecting" });
+    expect(fake.named("oidcStartStepUp")[0]?.args).toEqual([{ redirect: location.pathname }]);
+    expect(fake.named("continuation.put")).toHaveLength(0);
+  });
+
+  it("refuses a return path that carries a query, a fragment or another origin", () => {
+    for (const redirect of ["/a?confirm=revoke-key-12", "/a#x", "//evil.example/a", "a", ""]) {
+      expect(
+        () =>
+          stepUp(() => Promise.resolve(ok("x")), {
+            client: new Fake().client,
+            access: new Fake().access(),
+            reason: REASON,
+            redirect,
+          }),
+        redirect,
+      ).toThrow(RangeError);
+    }
   });
   it("names the provider from the state it is given, and says single sign-on with none", async () => {
     const named = start(new Fake(), [recent], { state: { ...everyMethod, oidc_provider: "Okta" } });

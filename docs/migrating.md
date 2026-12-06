@@ -26,6 +26,18 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Open Account and security over plain HTTP. It shows only "This app needs HTTPS." with the link, and the sessions table, the methods and the keys are absent.
 - **Page templates.** None changed.
 
+## A single sign-on step-up returns to a fixed path
+
+### `redirect` is a bare path, and the action rides the continuation
+
+- **Before and now.** `stepUp`, `mountSecurity`, `mountUsers` and `mountAccessSettings` returned from a single sign-on step-up to `redirect`, default this page's path, query and fragment, and a host put the pending action in it, such as `?confirm=revoke-key-12`. Now `redirect` must be a path on this origin with no query or fragment, else a `RangeError`, and its default is this page's path alone. `StepUpAccess` requires `continuation`. Account and security and Users hold the pressed action in it and reopen that action's question or form, empty, on the return. `stepUp` takes `resume`, a value it holds the same way.
+- **Why.** A return address must carry no action name or typed value, and the return must never run an action by itself.
+- **Search for.** `redirect:` passed to `stepUp`, `mountSecurity`, `mountUsers` or `mountAccessSettings` with a `?` or `#`, and `confirm=` in TypeScript, JavaScript and end-to-end tests; an app's own `access` object for these screens or `stepUp`, test doubles included, which needs `continuation`. An app that passes `import * as access` from `@cplieger/access` changes nothing there. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A `redirect` with a query throws at mount, so the screen draws nothing. An `access` object without `continuation` fails to compile. A host that read `?confirm=` on the return never sees it.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. The provider's address has no action in its return, and coming back opens the Revoke question again with nothing revoked.
+- **Page templates.** None changed.
+
 ## A question answers only through its answer button
 
 ### `ask()` stays open for a cancelled or buttonless submission

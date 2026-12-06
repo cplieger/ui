@@ -1204,6 +1204,29 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
+  it("only focuses a held action that writes at once on the return, and sends nothing", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "passkey-add" };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(document.activeElement?.getAttribute("data-cp-action")).toBe("passkey-add");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("registerPasskey")).toHaveLength(0);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("reads no continuation from a page that is no step-up's return", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "oidc-unlink" };
+    const { region } = mount(fake, { search: `?continue=${"n".repeat(22)}` });
+    await ready(region);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("continuation.take")).toHaveLength(0);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
   it("words a failed link that comes back", async () => {
     const { region } = mount(new Fake(), { search: "?auth_error=auth_identity_taken" });
     await ready(region);

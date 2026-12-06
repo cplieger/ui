@@ -22,6 +22,9 @@ export interface Action {
   readonly short?: string;
   /** Marks its control with `data-cp-action`, for focus after a redraw. */
   readonly key: string;
+  /** It asks before it writes, so a step-up's return may press it again
+   *  (`reopen`). */
+  readonly asks?: boolean;
   /** Its busy words, when it runs a request in place. */
   readonly busy?: string;
   readonly icon?: IconName;
@@ -54,6 +57,7 @@ export function rowActions(
       ...(label === undefined ? {} : { label }),
     });
     b.dataset["cpAction"] = only.key;
+    b.toggleAttribute("data-cp-asks", only.asks === true);
     if (only.danger === true) {
       b.dataset["tone"] = "danger";
     }
@@ -90,6 +94,7 @@ export function rowActions(
       item.type = "button";
       item.setAttribute("role", "menuitem");
       item.dataset["cpAction"] = a.key;
+      item.toggleAttribute("data-cp-asks", a.asks === true);
       if (a.danger === true) {
         item.dataset["tone"] = "danger";
       }

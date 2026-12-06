@@ -232,6 +232,8 @@ export class Fake {
   readonly oidcPrefix = "/api/auth/oidc";
   /** What `takeFragmentToken` answers. */
   fragment: string | undefined;
+  /** What `continuation.take` answers. */
+  continued: unknown;
   readonly #queued = new Map<string, Answer[]>();
   readonly #defaults = new Map<string, Answer>([
     ["state", ok(everyMethod)],
@@ -595,6 +597,16 @@ export class Fake {
         return this.fragment;
       },
       readOIDCReturn: readReturn,
+      continuation: {
+        put: (value, maxAgeMs) => {
+          this.calls.push({ name: "continuation.put", args: [value, maxAgeMs] });
+          return "n".repeat(22);
+        },
+        take: (search) => {
+          this.calls.push({ name: "continuation.take", args: [search] });
+          return this.continued;
+        },
+      },
       withStepUp: (c, action, o) => this.#withStepUp(c, action, o),
       oidcSignInURL: (c, redirect) =>
         `${c.oidcPrefix}/start/signin${redirect === undefined ? "" : `?${new URLSearchParams({ redirect }).toString()}`}`,

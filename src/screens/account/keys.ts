@@ -338,6 +338,7 @@ export function drawKeys(
     }
     const b = plainButton(w["keys.create"], "plus");
     b.dataset["cpAction"] = "key-create";
+    b.toggleAttribute("data-cp-asks", true);
     b.addEventListener(
       "click",
       () => {
@@ -380,6 +381,7 @@ export function drawKeys(
       actions.push({
         text: w["keys.rename"],
         key: `key-rename-${String(k.id)}`,
+        asks: true,
         label: w["keys.renameLabel"](name),
         run: (opener) => {
           rename(k, nameNode, opener, own.rename);
@@ -390,6 +392,7 @@ export function drawKeys(
       actions.push({
         text: w["keys.rotate"],
         key: `key-rotate-${String(k.id)}`,
+        asks: true,
         label: w["keys.rotateLabel"](name),
         run: (opener) => {
           void rotate(k, opener, own.rotate);
@@ -399,6 +402,7 @@ export function drawKeys(
     actions.push({
       text: w["keys.revoke"],
       key: `key-revoke-${String(k.id)}`,
+      asks: true,
       label: w["keys.revokeLabel"](name),
       danger: true,
       run: (opener) => {

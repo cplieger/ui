@@ -535,6 +535,24 @@ describe("mountUsers", () => {
     expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { role: "admin" }]);
   });
 
+  it("reopens a held delete's question on a step-up's return, and deletes nothing by itself", async () => {
+    const fake = people(ME, ALICE_USER);
+    fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}` };
+    mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await dialogOf("Delete alice?");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("adminDeleteUser")).toHaveLength(0);
+  });
+
+  it("leaves a continuation another screen held for that screen", async () => {
+    const fake = people(ME, ALICE_USER);
+    fake.continued = { screen: "security", action: `user-delete-${String(ALICE_USER.id)}` };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await rowOf(region, "alice");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
   it("re-reads the list after a change, so the row facts are the server's", async () => {
     const fake = people(ME, ALICE_USER);
     const { region } = mount(fake);

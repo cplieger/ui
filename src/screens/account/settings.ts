@@ -23,6 +23,7 @@ import type {
 } from "./client.js";
 import { accountForm, actionButton, el, heading, line, uid } from "./dom.js";
 import { screenPart } from "./part.js";
+import { returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
@@ -52,7 +53,9 @@ export interface AccessSettingsOptions<C extends AccessSettingsClient>
   readonly app: string;
   /** The heading's level. Default 2. */
   readonly level?: number;
-  /** Where a single sign-on step-up comes back. Default: this page. */
+  /** Where a single sign-on step-up comes back: a path on this origin
+   *  with no query or fragment, else a `RangeError`. Default: this
+   *  page's path. */
   readonly redirect?: string;
 }
 
@@ -121,7 +124,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     ((url: string) => {
       location.assign(url);
     });
-  const redirect = options.redirect ?? location.pathname + location.search + location.hash;
+  const redirect = returnPath(options.redirect);
   const leave = leaver(options, navigate);
   installAnnouncer(life);
   installDialogs(life);

@@ -26,6 +26,7 @@ import type {
 } from "./client.js";
 import { codeField, sixDigits } from "./code.js";
 import { accountForm, actionButton, el, heading, passwordField } from "./dom.js";
+import { returnPath } from "./resume.js";
 import { runDirect, type Runner } from "./run.js";
 import {
   cycle,
@@ -53,9 +54,13 @@ export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOption
   /** The app's `state()` answer, whose `oidc_provider` names "Use
    *  Authelia" (default "Use single sign-on"). */
   readonly state?: StateResponse;
-  /** Where a single sign-on step-up comes back: the app's own path, which
-   *  says what to open again there. Default: this page. */
+  /** Where a single sign-on step-up comes back: a path on this origin
+   *  with no query or fragment, else a `RangeError`. Default: this
+   *  page's path. */
   readonly redirect?: string;
+  /** A JSON value a single sign-on step-up holds for its return, which
+   *  reads it with `access.continuation.take(location.search)`. */
+  readonly resume?: unknown;
   /** Takes focus as the dialog closes. Default: what had focus as it
    *  opened. */
   readonly opener?: HTMLElement;
@@ -77,15 +82,21 @@ type Offer = readonly Method[];
 
 const ENDED = { ok: false, status: 0, error: "step-up ended" } as const;
 
+/** How long `resume` waits for the return: a provider round trip that
+ *  may include signing in there. */
+const HOLD_MS = 600_000;
+
 /** The client `withStepUp` is handed: the calls `@cplieger/access`'s
  *  `withStepUp` makes, each on `client` itself. Its step-up writes go
  *  through `run` and `send`'s gate; a read made or answered once `blocked`
- *  answers true rejects, so no write or browser prompt follows it. */
+ *  answers true rejects, so no write or browser prompt follows it. A
+ *  single sign-on start returns to `back()`, whatever `withStepUp` asks. */
 function stepUpCalls<C extends object>(
   client: C,
   run: Runner,
   blocked: () => boolean,
   gate: Gate,
+  back: () => string,
 ): C {
   const host = client as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
   const stop = (): Promise<never> => Promise.reject(new Error("step-up ended"));
@@ -101,7 +112,7 @@ function stepUpCalls<C extends object>(
   const calls = {
     me: read("me"),
     stepUpPasskeyBegin: read("stepUpPasskeyBegin"),
-    oidcStartStepUp: read("oidcStartStepUp"),
+    oidcStartStepUp: () => read("oidcStartStepUp")({ redirect: back() }),
     stepUpPassword: (r: unknown) =>
       run("auth.step_up", send(gate, "step-up-password", client as never, r as never)),
     stepUpCode: (...args: unknown[]) =>
@@ -139,13 +150,15 @@ export function stepUp<T, C extends StepUpClient>(
   action: (cancelled: AbortSignal) => Promise<Result<T>>,
   options: StepUpOptions<C>,
 ): Promise<StepUpAnswer<T>> {
+  const redirect = returnPath(options.redirect);
   const policy = ingest(options.state);
-  return stepUpOn(action, options, () => policy);
+  return stepUpOn(action, { ...options, redirect }, () => policy);
 }
 
 /**
  * @internal `stepUp`, reading the state through `policy` for the
- * provider's name, so a screen's later read counts.
+ * provider's name, so a screen's later read counts. `options.redirect`
+ * is `returnPath`'s.
  * `operation` spans several writes' step-ups: this one's cancellation
  * aborts it, and once aborted it answers every later one cancelled.
  */
@@ -156,6 +169,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
   operation?: AbortController,
 ): Promise<StepUpAnswer<T>> {
   const { client, access, signal } = options;
+  const redirect = options.redirect ?? location.pathname;
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
@@ -211,13 +225,31 @@ export async function stepUpOn<T, C extends StepUpClient>(
     ended = { kind: "cancelled" };
     return true;
   };
+  /** The return path, naming the continuation that holds `resume`. A tab
+   *  with no `sessionStorage` returns holding nothing. */
+  const back = (): string => {
+    if (options.resume === undefined) {
+      return redirect;
+    }
+    try {
+      return `${redirect}?continue=${access.continuation.put(options.resume, HOLD_MS)}`;
+    } catch {
+      return redirect;
+    }
+  };
   // A page that is not HTTPS sends no proof: access refuses each.
-  const through = stepUpCalls(client, run, blocked, {
-    signal: latch.signal,
-    withheld: () => {
-      ended = { kind: "failed", words: w["stepUp.https"] };
+  const through = stepUpCalls(
+    client,
+    run,
+    blocked,
+    {
+      signal: latch.signal,
+      withheld: () => {
+        ended = { kind: "failed", words: w["stepUp.https"] };
+      },
     },
-  });
+    back,
+  );
 
   // A later round replays the first refusal, so withStepUp reads `me()` and
   // asks again without sending the action a second time.
@@ -420,7 +452,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
         password: () => Promise.resolve(blocked() ? null : (ui?.password() ?? null)),
         code: () =>
           Promise.resolve(blocked() || ui === undefined ? null : (sixDigits(ui.code()) ?? null)),
-        ...(options.redirect === undefined ? {} : { redirect: options.redirect }),
+        redirect,
         navigate: (url) => {
           if (!blocked()) {
             navigate(url);

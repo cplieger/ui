@@ -778,6 +778,45 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     expect(await keyRows(region)).toHaveLength(1);
   });
 
+  it("holds the pressed revoke in the continuation for a single sign-on step-up, never in the return path", async () => {
+    const fake = new Fake()
+      .answer("keys", ok([CI, CHILD, BACKUP]))
+      .answer("revokeKey", refuse(403, "auth_recent_auth_required"));
+    const { region, went } = mount(fake, {
+      parts: [...KEY_PARTS, "single-sign-on"],
+      redirect: "/settings/account",
+    });
+    await press(await keyRow(region, "ci"), "Revoke…");
+    await userEvent.click(button(await dialogOf("Revoke ci and the key it minted?"), "Revoke key"));
+    await userEvent.click(button(await dialogOf("Confirm it is you"), "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(went).toHaveLength(1);
+    });
+    expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
+      screen: "security",
+      action: "key-revoke-14",
+    });
+    expect(fake.named("oidcStartStepUp")[0]?.args).toEqual([
+      { redirect: `/settings/account?continue=${"n".repeat(22)}` },
+    ]);
+  });
+
+  it("reopens the held revoke's question on the return, empty, and revokes nothing by itself", async () => {
+    const fake = new Fake().answer("keys", ok([CI, CHILD, BACKUP]));
+    fake.continued = { screen: "security", action: "key-revoke-14" };
+    const search = `?oidc=stepped_up&continue=${"n".repeat(22)}`;
+    const { region } = mount(fake, { parts: [...KEY_PARTS], search });
+    const q = await dialogOf("Revoke ci and the key it minted?");
+    expect(fake.named("continuation.take")[0]?.args).toEqual([search]);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("revokeKey")).toHaveLength(0);
+    await userEvent.click(button(q, "Revoke key"));
+    await vi.waitFor(() => {
+      expect(noticeOf(keysSection(region))).toBe("ci is revoked.");
+    });
+    expect(fake.named("revokeKey")).toHaveLength(1);
+  });
+
   it("keeps a revoked key gone when a read sent before the revoke answers after it", async () => {
     const late = Promise.withResolvers<unknown>();
     const fresh: KeyView = { ...BACKUP, id: 20, label: "ci" };

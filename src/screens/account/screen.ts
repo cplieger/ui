@@ -152,6 +152,7 @@ export function cleanAddress(): void {
   url.searchParams.delete("oidc");
   url.searchParams.delete("auth_error");
   url.searchParams.delete("arrived");
+  url.searchParams.delete("continue");
   if (url.href !== location.href) {
     history.replaceState(history.state, "", url);
   }

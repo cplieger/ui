@@ -57,6 +57,7 @@ import {
   type Slot,
   readState,
 } from "./screen.js";
+import { pressed, reopen, resumed, returnPath } from "./resume.js";
 import { drawSessions, type SessionsSection } from "./sessions.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
@@ -74,7 +75,9 @@ export interface SecurityOptions<C extends SecurityClient> extends ScreenOptions
   /** The app's passkey relying party ID. Default: a passkey is usable here
    *  when this page's host is its `rp_id` or under it. */
   readonly rpId?: string;
-  /** Where linking single sign-on comes back. Default: this page. */
+  /** Where linking single sign-on and a single sign-on step-up come
+   *  back: a path on this origin with no query or fragment, else a
+   *  `RangeError`. Default: this page's path. */
   readonly redirect?: string;
   /** The scopes Create key… offers. Default: none, so a key is made with
    *  no scope. */
@@ -183,17 +186,23 @@ export function mountSecurity<C extends SecurityClient>(
     ((url: string) => {
       location.assign(url);
     });
-  const back = access.readOIDCReturn(options.search ?? location.search);
+  const search = options.search ?? location.search;
+  const back = access.readOIDCReturn(search);
   if (back.kind !== "none") {
     cleanAddress();
   }
-  const redirect = options.redirect ?? location.pathname + location.search + location.hash;
+  const redirect = returnPath(options.redirect);
+  const again = resumed(access.continuation, search, "security");
   const host = location.hostname;
   const usableHere = (rpId: string): boolean =>
     options.rpId === undefined ? host === rpId || host.endsWith(`.${rpId}`) : options.rpId === rpId;
   installAnnouncer(life);
   installDialogs(life);
   installTooltips(life);
+  const held = pressed(region, "security", life);
+  if (again !== undefined) {
+    reopen(region, again, life);
+  }
 
   const top = el("div", "cp-stack");
   /** The first section's heading, where focus goes when its control is
@@ -255,14 +264,16 @@ export function mountSecurity<C extends SecurityClient>(
     name: AccountAction,
     reason: string,
     work: () => Promise<Result<T>>,
-  ): Promise<StepUpAnswer<T>> =>
-    stepUpOn(
+  ): Promise<StepUpAnswer<T>> => {
+    const resume = held();
+    return stepUpOn(
       () => attempt(name, work),
       {
         client,
         access,
         reason,
         run,
+        ...(resume === undefined ? {} : { resume }),
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
         ...(signal === undefined ? {} : { signal }),
@@ -271,6 +282,7 @@ export function mountSecurity<C extends SecurityClient>(
       },
       () => policy,
     );
+  };
 
   const settle = (
     answer: StepUpAnswer<unknown>,

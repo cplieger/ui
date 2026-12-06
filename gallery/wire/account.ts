@@ -983,6 +983,7 @@ function stepUpFake(script: StepUpScript): {
   };
   const access: StepUpAccess<StepUpClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    continuation: held,
     async withStepUp<T>(
       c: StepUpClient,
       action: () => Promise<Result<T>>,
@@ -1059,6 +1060,9 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
     });
   });
 }
+
+/** A gallery card holds nothing across a provider it never leaves for. */
+const held = { put: () => "gallerygallerygallery0", take: () => undefined };
 
 interface Account {
   me: AccountView;
@@ -2290,6 +2294,7 @@ function usersFake(o: {
   };
   const access: StepUpAccess<UsersClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    continuation: held,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },
@@ -2397,6 +2402,7 @@ function settingsFake(o: {
   };
   const access: StepUpAccess<AccessSettingsClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    continuation: held,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },

@@ -65,4 +65,6 @@ it("finds every function the screens call in the access module", () => {
   for (const name of called) {
     expect(typeof access[name], name).toBe("function");
   }
+  expect(typeof access.continuation.put).toBe("function");
+  expect(typeof access.continuation.take).toBe("function");
 });

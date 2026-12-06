@@ -44,6 +44,7 @@ import {
 } from "./dom.js";
 import { drawKeys, type KeysSection } from "./keys.js";
 import { screenPart } from "./part.js";
+import { pressed, reopen, resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
@@ -77,7 +78,9 @@ export interface UsersOptions<C extends UsersClient> extends ScreenOptions, Sign
   /** The heading's level; the invites and keys sections take the next.
    *  Default 2. */
   readonly level?: number;
-  /** Where a single sign-on step-up comes back. Default: this page. */
+  /** Where a single sign-on step-up comes back: a path on this origin
+   *  with no query or fragment, else a `RangeError`. Default: this
+   *  page's path. */
   readonly redirect?: string;
   /** The app's invite page, which reads the link's `#token=`. Default
    *  "/invite"; a path that reads as no URL or as no page of this page's
@@ -209,11 +212,17 @@ export function mountUsers<C extends UsersClient>(
     ((url: string) => {
       location.assign(url);
     });
-  const redirect = options.redirect ?? location.pathname + location.search + location.hash;
+  const search = options.search ?? location.search;
+  const redirect = returnPath(options.redirect);
+  const again = resumed(access.continuation, search, "users");
   const onQuery = options.onQuery ?? writeAddress;
   const leave = leaver(options, navigate);
   installAnnouncer(life);
   installDialogs(life);
+  const held = pressed(region, "users", life);
+  if (again !== undefined) {
+    reopen(region, again, life);
+  }
 
   const root = el("section", "cp-stack");
   const h = heading(level, w["users.title"]);
@@ -235,7 +244,7 @@ export function mountUsers<C extends UsersClient>(
   let list: readonly UserView[] = [];
   let keys: readonly KeyView[] = [];
   let tokens: readonly TokenView[] = [];
-  let filter = keyOf(options.search ?? location.search);
+  let filter = keyOf(search);
   let mode: SSOMode = "alongside";
   let httpsOrigin: string | undefined;
   let keysView: KeysSection | undefined;
@@ -278,14 +287,16 @@ export function mountUsers<C extends UsersClient>(
     work: () => Promise<Result<T>>,
     reason = w["users.recent"],
     operation?: AbortController,
-  ): Promise<StepUpAnswer<T>> =>
-    stepUpOn(
+  ): Promise<StepUpAnswer<T>> => {
+    const resume = held();
+    return stepUpOn(
       () => attempt(name, work),
       {
         client,
         access,
         reason,
         run,
+        ...(resume === undefined ? {} : { resume }),
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
         ...(signal === undefined ? {} : { signal }),
@@ -295,6 +306,7 @@ export function mountUsers<C extends UsersClient>(
       () => policy,
       operation,
     );
+  };
 
   /** The users routes' own refusals, else the shared words; undefined when
    *  the answer only re-reads the list. */
@@ -558,6 +570,7 @@ export function mountUsers<C extends UsersClient>(
     bar.hidden = false;
     const add = plainButton(w["users.add"], "plus");
     add.dataset["cpAction"] = "user-add";
+    add.toggleAttribute("data-cp-asks", true);
     add.addEventListener("click", () => {
       addUser(add);
     });
@@ -565,6 +578,7 @@ export function mountUsers<C extends UsersClient>(
     if (has("invites")) {
       const invite = plainButton(w["users.invite"], "users");
       invite.dataset["cpAction"] = "user-invite";
+      invite.toggleAttribute("data-cp-asks", true);
       invite.addEventListener("click", () => {
         inviteSomeone(invite);
       });
@@ -763,6 +777,7 @@ export function mountUsers<C extends UsersClient>(
       actions.push({
         text: w["users.edit"],
         key: `user-edit-${id}`,
+        asks: true,
         label: w["users.editTitle"](name),
         run: (opener) => {
           edit(u, opener);
@@ -774,6 +789,7 @@ export function mountUsers<C extends UsersClient>(
         actions.push({
           text: w["users.removeOwner"],
           key: `user-owner-${id}`,
+          asks: true,
           run: (opener) => {
             void setOwner(u, false, opener);
           },
@@ -782,6 +798,7 @@ export function mountUsers<C extends UsersClient>(
         actions.push({
           text: w["users.makeOwner"],
           key: `user-owner-${id}`,
+          asks: true,
           run: (opener) => {
             void setOwner(u, true, opener);
           },
@@ -798,6 +815,7 @@ export function mountUsers<C extends UsersClient>(
       actions.push({
         text: w["users.temporary"],
         key: `user-temporary-${id}`,
+        asks: true,
         run: (opener) => {
           temporary(u, opener, "auth.admin_temporary_password", (o) => issue(u.id, o));
         },
@@ -808,6 +826,7 @@ export function mountUsers<C extends UsersClient>(
       actions.push({
         text: w["users.reset"],
         key: `user-reset-${id}`,
+        asks: true,
         danger: true,
         run: (opener) => {
           void ask(opener, {
@@ -828,6 +847,7 @@ export function mountUsers<C extends UsersClient>(
         actions.push({
           text: w["users.unlink"],
           key: `user-unlink-${id}`,
+          asks: true,
           danger: true,
           run: (opener) => {
             void ask(opener, {
@@ -847,6 +867,7 @@ export function mountUsers<C extends UsersClient>(
         actions.push({
           text: w["users.relink"],
           key: `user-relink-${id}`,
+          asks: true,
           run: (opener) => {
             temporary(u, opener, "auth.admin_relink_oidc", (o) => relink(u.id, o));
           },
@@ -857,6 +878,7 @@ export function mountUsers<C extends UsersClient>(
       actions.push({
         text: w["users.delete"],
         key: `user-delete-${id}`,
+        asks: true,
         danger: true,
         run: (opener) => {
           void ask(opener, {

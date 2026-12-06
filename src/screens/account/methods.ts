@@ -119,6 +119,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.change"],
         short: w["password.changeShort"],
         key: "password-change",
+        asks: true,
         run: (opener) => {
           passwordDialog("change", opener);
         },
@@ -127,6 +128,7 @@ export function drawMethods<C extends SecurityClient>(
         actions.push({
           text: w["password.remove"],
           key: "password-remove",
+          asks: true,
           danger: true,
           run: (opener) => {
             dropPassword(opener);
@@ -138,6 +140,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.set"],
         short: w["password.setShort"],
         key: "password-set",
+        asks: true,
         run: (opener) => {
           passwordDialog("set", opener);
         },
@@ -225,6 +228,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["totp.remove"],
         short: w["totp.removeShort"],
         key: "totp-remove",
+        asks: true,
         danger: true,
         run: (opener) => {
           removeFactor(opener);
@@ -278,6 +282,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["recoveryCode.replaceLabel"],
         short: w["recoveryCode.replace"],
         key: "recovery-code-replace",
+        asks: true,
         run: (opener) => {
           replaceRecoveryCode(opener);
         },
@@ -302,6 +307,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["oidc.unlinkLabel"](provider),
         short: w["oidc.unlink"],
         key: "oidc-unlink",
+        asks: true,
         danger: true,
         run: (opener) => {
           unlinkProvider(opener);
@@ -383,6 +389,7 @@ export function drawMethods<C extends SecurityClient>(
         actions.push({
           text: w["passkeys.rename"],
           key: `passkey-rename-${String(k.id)}`,
+          asks: true,
           label: w["passkeys.renameLabel"](nameOf(k)),
           run: (opener) => {
             renamePasskey(k, nameNode, opener);
@@ -392,6 +399,7 @@ export function drawMethods<C extends SecurityClient>(
           actions.push({
             text: w["passkeys.remove"],
             key: `passkey-remove-${String(k.id)}`,
+            asks: true,
             label: w["passkeys.removeLabel"](nameOf(k)),
             danger: true,
             run: (opener) => {

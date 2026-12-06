@@ -149,7 +149,7 @@ An action that needs a recent sign-in runs through `withStepUp`. When the server
 
 A person who holds a second factor steps up with it, not a password. If a stale page sends the password anyway, the dialog says "Step up with your code or passkey." and keeps the code and passkey only.
 
-Single sign-on leaves the page, so `withStepUp` cannot run the action again. Put the pending action in the redirect path, such as `?confirm=revoke-key-12`. On the return with `stepped_up`, open that action's confirmation again with focus on it, and never run a destructive action by itself after a redirect.
+Single sign-on leaves the page, so `withStepUp` cannot run the action again. The step-up navigates only to the URL access's start route answers, and returns to a fixed path on this origin with no query or fragment. The pressed action is held in `@cplieger/access`'s `continuation`, a `sessionStorage` entry under a nonce that is spent on read, and only `?continue=<nonce>` rides the return. The address never carries an action name or anything the person typed. On the return with `stepped_up`, the screen reopens that action's question or form, empty. An action that writes at once, such as "Add a passkey", only takes focus. Nothing runs by itself after a redirect.
 
 An `auth_recent_auth_required` with reason `reenable_needs_other_method` opens no dialog. The method's row says "Sign in with another method first, then turn this one back on."
 

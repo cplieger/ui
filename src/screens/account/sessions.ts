@@ -88,6 +88,7 @@ export function drawSessions<C extends SecurityClient>(
         actions.push({
           text: w["sessions.rename"],
           key: `session-rename-${s.id}`,
+          asks: true,
           label: w["sessions.renameLabel"](name),
           run: (opener) => {
             rename(s, nameNode, opener);

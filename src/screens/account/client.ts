@@ -339,8 +339,16 @@ export interface StepUpClient {
   }): Promise<Result<PasswordAnswer>>;
 }
 
+/** `@cplieger/access`'s `continuation`: a value held in this tab's
+ *  `sessionStorage` under a nonce, spent on read. */
+export interface Continuation {
+  put(value: unknown, maxAgeMs: number): string;
+  take(search: string): unknown;
+}
+
 /** The `@cplieger/access` functions a step-up calls. */
 export interface StepUpAccess<C> {
+  readonly continuation: Continuation;
   withStepUp<T>(
     c: C,
     action: () => Promise<Result<T>>,
