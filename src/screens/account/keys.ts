@@ -537,6 +537,8 @@ export function drawKeys(
   const inviteList = (invites: readonly TokenView[]): HTMLElement => {
     const ul = el("ul", "cp-stack");
     ul.dataset["gap"] = "tight";
+    // A list that draws no marker is a list to WebKit only by its role.
+    ul.setAttribute("role", "list");
     for (const i of invites) {
       ul.append(
         el(

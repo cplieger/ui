@@ -287,6 +287,8 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       box.dataset["gap"] = "tight";
       const list = el("ul", "cp-stack");
       list.dataset["gap"] = "tight";
+      // A list that draws no marker is a list to WebKit only by its role.
+      list.setAttribute("role", "list");
       for (const l of lines) {
         list.append(el("li", undefined, l));
       }
