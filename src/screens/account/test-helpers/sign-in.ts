@@ -9,14 +9,15 @@ import { page, userEvent } from "vitest/browser";
 
 import { mountSignIn, type SignInOptions } from "../sign-in.js";
 import { Fake, type FakeClient } from "./fake.js";
+import { loadFonts } from "./fonts.js";
 import { reduceMotion } from "./motion.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
 
-/** Loads the system stylesheet before each test, as an app's page links
- *  it, and ends each test's screen and page after it. Call once at the top
- *  of a test file. */
+/** Loads the system stylesheet and its fonts before each test, as an
+ *  app's page links them, and ends each test's screen and page after it.
+ *  Call once at the top of a test file. */
 export function useSignIn(): void {
   beforeEach(async () => {
     reduceMotion();
@@ -30,6 +31,7 @@ export function useSignIn(): void {
     });
     document.head.append(sheet);
     await loaded;
+    await loadFonts();
   });
 
   afterEach(async () => {

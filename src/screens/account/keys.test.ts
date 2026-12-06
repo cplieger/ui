@@ -179,7 +179,9 @@ describe("mountSecurity: API keys", () => {
       expect(panel.tabIndex).toBe(0);
     });
     panel.focus();
-    panel.scrollLeft = 40;
+    // Inside the overflow: a position at its end would ask the redrawn
+    // table to be as wide as this one to the pixel.
+    panel.scrollLeft = Math.floor((panel.scrollWidth - panel.clientWidth) / 2);
     const left = panel.scrollLeft;
     expect(left).toBeGreaterThan(0);
     window.dispatchEvent(new FocusEvent("focus"));

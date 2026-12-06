@@ -4553,9 +4553,13 @@ describe("css/system.css buttons and arrangements", () => {
         })
         .catch(() => undefined);
       await new Promise((r) => setTimeout(r, 900));
+      // The old words leave the roll when its slide's finished promise
+      // resolves, in a rendering update a loaded host can run after a timer.
+      const words = b.querySelector(".cp-roll") as Element;
+      await Promise.all(words.getAnimations({ subtree: true }).map((a) => a.finished));
       sampling = false;
       expect(b.hasAttribute("data-cp-state")).toBe(false);
-      expect((b.querySelector(".cp-roll") as Element).textContent).toBe(fails ? "Retry" : rest);
+      expect(words.textContent).toBe(fails ? "Retry" : rest);
       expect([...seen.entries()], JSON.stringify([...seen.entries()])).toHaveLength(1);
     });
   }
@@ -5702,6 +5706,12 @@ describe("css/system.css overlays", () => {
     const inner = `${String(Number.parseFloat(dcs.borderTopLeftRadius) - Number.parseFloat(dcs.borderTopWidth))}px`;
     expect([cs.borderTopLeftRadius, cs.borderTopRightRadius]).toEqual([inner, inner]);
     expect([cs.borderBottomLeftRadius, cs.borderBottomRightRadius]).toEqual(["0px", "0px"]);
+    // The row's ring follows focus inside the palette: off while the
+    // listbox holds focus, back on once the field does.
+    (d.querySelector('[role="listbox"]') as HTMLElement).focus();
+    expect(getComputedStyle(row).outlineStyle).toBe("none");
+    input.focus();
+    expect(getComputedStyle(row).outlineStyle).toBe("solid");
     await userEvent.keyboard("{Escape}");
     expect(document.activeElement).toBe(opener);
     // Read once the close settles: on a loaded host WebKit has still drawn the

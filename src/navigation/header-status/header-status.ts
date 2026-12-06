@@ -602,7 +602,7 @@ export function createHeaderStatus(
       s.append(
         h("h3", { class: "cp-list-heading", id: `${id}-${name}`, tabindex: "-1" }),
         // WebKit reads a list drawn with no markers as a group unless its
-        // role says list.
+        // role says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
         h("ul", {
           class: "cp-list",
           role: "list",

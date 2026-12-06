@@ -730,9 +730,10 @@ const NOT_LISTS = (path: Path): readonly unknown[] => [
   unread(new Array<number>(MOST_ENTRIES(path) + 1)),
 ];
 
-// Copies of `list` that lie about their entries once read: one whose own
-// iterator throws, and one whose length reads 4e9 after its first read.
-function liars(list: readonly unknown[]): readonly unknown[] {
+// Copies of the list at `path` that lie about their entries once read: one
+// whose own iterator throws, and one whose length reads one past the most it
+// holds after its first read, finite so a loop re-reading it still ends.
+function liars(list: readonly unknown[], path: Path): readonly unknown[] {
   const iterated = [...list];
   Object.defineProperty(iterated, Symbol.iterator, {
     value: () => {
@@ -742,7 +743,9 @@ function liars(list: readonly unknown[]): readonly unknown[] {
   let reads = 0;
   const growing = new Proxy([...list], {
     get: (target, key) =>
-      key === "length" && reads++ > 0 ? 4e9 : (Reflect.get(target, key) as unknown),
+      key === "length" && reads++ > 0
+        ? MOST_ENTRIES(path) + 1
+        : (Reflect.get(target, key) as unknown),
   });
   return [iterated, growing];
 }
@@ -821,7 +824,7 @@ describe("a chart spec", () => {
       const spec = SPECS[k];
       const drawn = exercise(spec, "UTC", false);
       for (const path of lists(spec)) {
-        for (const liar of liars(at(spec, path) as readonly unknown[])) {
+        for (const liar of liars(at(spec, path) as readonly unknown[], path)) {
           expect(exercise(mutate(spec, [[path, liar]]), "UTC", false), named(path)).toBe(drawn);
         }
       }

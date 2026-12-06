@@ -1645,6 +1645,30 @@ describe("enhanceListDetail", () => {
     };
   };
 
+  /** The end of the page's next scroll. A key's scroll runs smoothly
+   *  after its event returns, and under load it can stand still for more
+   *  frames than `scrollStill` waits before it moves again. Firefox 159
+   *  fires no scrollend for a wheel's scroll, so a wheel cannot use it. */
+  const scrollEnd = (): Promise<unknown> =>
+    new Promise((r) => {
+      addEventListener("scrollend", r, { once: true });
+    });
+
+  /** The end of the page's scroll that carries it past `y`. A PageDown
+   *  scrolls less than a page and more than two thirds of one, so past two
+   *  pages is where a burst of three ends, whether each press's scroll
+   *  merged into the one running or ran after it. */
+  const scrolledPast = (y: number): Promise<undefined> =>
+    new Promise((r) => {
+      const ended = (): void => {
+        if (scrollY > y) {
+          removeEventListener("scrollend", ended);
+          r(undefined);
+        }
+      };
+      addEventListener("scrollend", ended);
+    });
+
   /** Frames until the page's scroll stops moving. */
   const scrollStill = async (): Promise<void> => {
     let y = Number.NaN;
@@ -1671,6 +1695,7 @@ describe("enhanceListDetail", () => {
         [
           "wheel",
           "PageDown",
+          "PageDown three times",
           "Control",
           "Shift",
           "NumLock",
@@ -1709,9 +1734,19 @@ describe("enhanceListDetail", () => {
           await moved;
           break;
         }
-        case "PageDown":
-          await userEvent.keyboard("{PageDown}{PageDown}{PageDown}");
+        case "PageDown": {
+          const ended = scrollEnd();
+          await userEvent.keyboard("{PageDown}");
+          await ended;
           break;
+        }
+        case "PageDown three times": {
+          s.rows[2]!.parentElement!.style.marginBlockEnd = "400vh";
+          const ended = scrolledPast(before + 2 * innerHeight);
+          await userEvent.keyboard("{PageDown}{PageDown}{PageDown}");
+          await ended;
+          break;
+        }
         case "Control":
         case "Shift":
         case "NumLock":
@@ -1747,7 +1782,7 @@ describe("enhanceListDetail", () => {
       await task();
       const focused = focuses();
       expect(s.api.key).toBe("row-0");
-      if (input === "wheel" || input === "PageDown") {
+      if (input === "wheel" || input === "PageDown" || input === "PageDown three times") {
         expect(y, "the reader scrolled").toBeGreaterThan(before + 100);
         expect(scrollY, "the page where the reader scrolled it").toBe(y);
         expect(document.activeElement, "focus still on the heading").toBe(s.head());
