@@ -33,7 +33,7 @@ A `.cp-cover` before the title block makes the row an item's hero: the poster, 7
     <h1>Frieren: Beyond Journey's End</h1>
     <p data-part="alt-title" lang="ja">葬送のフリーレン</p>
     <p class="cp-cluster cp-meta"><span>TV, 2023</span><span>28 episodes</span></p>
-    <ul class="cp-stack" data-gap="tight">
+    <ul class="cp-stack" role="list" data-gap="tight">
       <li><span class="cp-state" data-tone="success">On the best release</span> in Sonarr</li>
     </ul>
     <nav class="cp-cluster" data-gap="tight" aria-label="Frieren elsewhere">
