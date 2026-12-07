@@ -20,7 +20,6 @@ import { frameNames, pageNames, templateNames } from "../build.js";
 import { serveGallery, type Served } from "../serve.js";
 
 const ENGINES: Record<string, BrowserType> = { chromium, firefox, webkit };
-const browsers = (process.env["CPLIEGER_BROWSERS"] ?? "chromium").split(",");
 const SYSTEM_DIR = join(import.meta.dirname, "..", "..", "docs", "system");
 const SYSTEM_SCREENS = readdirSync(SYSTEM_DIR).filter((file) => file.endsWith(".html"));
 
@@ -242,8 +241,6 @@ const countEnhancers: Plugin = {
 };
 /** Where the counted bundles are: gallery.js and frame.js built with countEnhancers. */
 let counted = "";
-
-let served: Served | undefined;
 let origin = "";
 
 /** Each element of `selector` whose words hold less than `least` against
@@ -1006,43 +1003,47 @@ function installProbe(): void {
 // page call it.
 declare const cpProbe: () => Probe;
 
-/** Registers the gallery suite for the engine `name`, skipped unless
- *  CPLIEGER_BROWSERS names it: serves the gallery, launches that engine and
- *  runs every check in it. Each engine has its own test file, so CI's shards
- *  share the three out. */
+/** Registers the gallery's checks in engine `name`, one engine per test
+ *  file: vitest runs a file's tests in series and files in parallel. */
 export function galleryTests(name: string): void {
-  describe.skipIf(!browsers.includes(name))(`the gallery in ${name}`, () => {
-    beforeAll(async () => {
-      served = await serveGallery(async (out) => {
-        counted = join(out, "counted");
-        await build({
-          entryPoints: [
-            { in: join(import.meta.dirname, "..", "main.ts"), out: "gallery" },
-            { in: join(import.meta.dirname, "..", "frame.ts"), out: "frame" },
-          ],
-          bundle: true,
-          format: "esm",
-          platform: "browser",
-          outdir: counted,
-          ignoreAnnotations: true,
-          logLevel: "warning",
-          plugins: [countEnhancers],
-        });
-        const page = await readFile(join(out, "index.html"), "utf8");
-        await writeFile(
-          join(out, "review-fixture.html"),
-          page
-            .replace(/(<meta name="gallery-classes" content=")[^"]*/, `$1${REVIEW_CLASSES}`)
-            .replace(/<main[\s\S]*<\/main>/, REVIEW_MAIN),
-        );
+  let served: Served | undefined;
+
+  beforeAll(async () => {
+    served = await serveGallery(async (out) => {
+      counted = join(out, "counted");
+      await build({
+        entryPoints: [
+          { in: join(import.meta.dirname, "..", "main.ts"), out: "gallery" },
+          { in: join(import.meta.dirname, "..", "frame.ts"), out: "frame" },
+        ],
+        bundle: true,
+        format: "esm",
+        platform: "browser",
+        outdir: counted,
+        ignoreAnnotations: true,
+        logLevel: "warning",
+        plugins: [countEnhancers],
       });
-      origin = served.origin;
-    }, 60_000);
-
-    afterAll(async () => {
-      await served?.close();
+      const page = await readFile(join(out, "index.html"), "utf8");
+      await writeFile(
+        join(out, "review-fixture.html"),
+        page
+          .replace(/(<meta name="gallery-classes" content=")[^"]*/, `$1${REVIEW_CLASSES}`)
+          .replace(/<main[\s\S]*<\/main>/, REVIEW_MAIN),
+      );
     });
+    origin = served.origin;
+  }, 60_000);
 
+  // Runs after the engine's browser closes; close() waits for open requests,
+  // so the set holds what every check asked for, not only the checks before
+  // "finds every file the pages ask for".
+  afterAll(async () => {
+    await served?.close();
+    expect([...(served?.missing ?? [])]).toEqual([]);
+  });
+
+  describe(`the gallery in ${name}`, () => {
     let browser: Browser | undefined;
 
     beforeAll(async () => {
@@ -4319,33 +4320,73 @@ export function galleryTests(name: string): void {
           subtree: true,
         });
       });
+      const status = () =>
+        tab.evaluate(() => {
+          const w = window as unknown as { gate: Element; texts: string[] };
+          return {
+            same: document.querySelector("#progress .cp-gate [role='status']") === w.gate,
+            texts: w.texts.filter((t, i, all) => t !== all[i - 1]),
+          };
+        });
+      const said = { same: true, texts: ["", "Connecting to Sonarr…"] };
       await tab.locator("#progress [data-full]").click();
       await expect.poll(async () => (await moving())[1]?.[0]).toBeGreaterThan(0);
       await tab.keyboard.press("Escape");
+      await expect.poll(status, { timeout: 5_000 }).toEqual(said);
       for (const button of await tab.locator("#progress [data-replay]").all()) {
         await button.click();
       }
       await expect.poll(async () => (await moving()).flat().every((n) => n > 0)).toBe(true);
       const replayed = await moving();
-      await tab.waitForTimeout(1700);
-      const status = await tab.evaluate(() => {
-        const w = window as unknown as { gate: Element; texts: string[] };
-        return {
-          same: document.querySelector("#progress .cp-gate [role='status']") === w.gate,
-          // The full screen and Play again each clear the words and say them
-          // again 1.5 s later, so how often they show depends on the clicks' pace.
-          words: [...new Set(w.texts)],
-          last: w.texts.at(-1),
-        };
-      });
+      await expect
+        .poll(status, { timeout: 5_000 })
+        .toEqual({ same: true, texts: [...said.texts, ...said.texts] });
       await tab.close();
-      expect(status).toEqual({
-        same: true,
-        words: ["", "Connecting to Sonarr…"],
-        last: "Connecting to Sonarr…",
-      });
+
       expect(rested).toEqual([[0, 0, 0], [0]]);
       expect(replayed.map((card) => card.length)).toEqual([3, 1]);
+    }, 60_000);
+
+    // The page promises the gate's status line at 1.5 seconds; on the page's
+    // own clock, paused, a later line fails here however fast the runner is.
+    it("speaks the feedback gate's status line at 1.5 seconds, counted from its last replay", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      const start = new Date("2026-01-01T00:00:00Z").getTime();
+      await tab.clock.install({ time: start });
+      await tab.goto(`${origin}/feedback.html`);
+      await tab.clock.pauseAt(start + 10_000);
+      const gate = tab.locator("#progress .card:has(.cp-gate)");
+      await gate.locator("[role='status']").evaluate((node) => {
+        Object.assign(window, { gate: node });
+      });
+      const line = () =>
+        tab.evaluate(() => {
+          const node = document.querySelector("#progress .cp-gate [role='status']");
+          return {
+            same: node === (window as unknown as { gate: Element }).gate,
+            words: node?.textContent ?? null,
+          };
+        });
+      const said = { same: true, words: "Connecting to Sonarr…" };
+      const quiet = { same: true, words: "" };
+      const replay = gate.locator("[data-replay]");
+      const seen = [await line()];
+      await replay.click();
+      seen.push(await line());
+      await tab.clock.runFor(1_499);
+      seen.push(await line());
+      await tab.clock.runFor(1);
+      seen.push(await line());
+      // A replay while the line is pending starts its 1.5 seconds again.
+      await replay.click();
+      await tab.clock.runFor(1_000);
+      await replay.click();
+      await tab.clock.runFor(1_499);
+      seen.push(await line());
+      await tab.clock.runFor(1);
+      seen.push(await line());
+      await tab.close();
+      expect(seen).toEqual([said, quiet, quiet, said, quiet, said]);
     }, 60_000);
 
     it("stops the scripted demos on the Reduced motion switch, and plays them reduced after", async () => {

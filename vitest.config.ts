@@ -6,7 +6,7 @@ import { extname, join, normalize } from "node:path";
 
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
-import type { BrowserCommand } from "vitest/node";
+import { BaseSequencer, type BrowserCommand, type TestSpecification } from "vitest/node";
 
 /** `at`, in the test frame's coordinates, in the page's. */
 async function inPage(
@@ -209,8 +209,30 @@ function submitProbe(): Plugin {
   };
 }
 
+const GALLERY = /\/gallery\/gallery\.\w+\.node\.test\.ts$/;
+
+/** Gives each engine's gallery file, the longest file of its engine, a CI
+ *  shard of its own, and shards the other files as vitest does. */
+class EngineSequencer extends BaseSequencer {
+  override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const { index, count } = this.ctx.config.shard ?? { index: 1, count: 1 };
+    const galleries = files
+      .filter((file) => GALLERY.test(file.moduleId))
+      .toSorted((a, b) => (a.moduleId < b.moduleId ? -1 : 1));
+    if (galleries.length > count) {
+      throw new Error(
+        `${String(galleries.length)} gallery files need cplieger.vitestShards of at least ${String(galleries.length)}, not ${String(count)}`,
+      );
+    }
+    const own = galleries[index - 1];
+    const rest = await super.shard(files.filter((file) => !galleries.includes(file)));
+    return own === undefined ? rest : [own, ...rest];
+  }
+}
+
 export default defineConfig({
   test: {
+    sequence: { sequencer: EngineSequencer },
     projects: [
       {
         plugins: [submitProbe()],
@@ -265,7 +287,12 @@ export default defineConfig({
           name: "node",
           environment: "node",
           isolate: true,
-          exclude: EXCLUDE,
+          exclude: [
+            ...EXCLUDE,
+            ...(["chromium", "firefox", "webkit"] as const)
+              .filter((engine) => !ENGINES.includes(engine))
+              .map((engine) => `gallery/gallery.${engine}.node.test.ts`),
+          ],
           include: ["src/**/*.node.test.ts", "gallery/*.node.test.ts"],
         },
       },
