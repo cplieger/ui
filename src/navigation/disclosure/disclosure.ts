@@ -21,8 +21,7 @@ const EASE_OUT = "cubic-bezier(0.2, 0, 0, 1)";
 const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
 
 const glides = new WeakMap<HTMLElement, Animation>();
-/** Each enhanced section to its summary. */
-const enhanced = new WeakMap<HTMLDetailsElement, HTMLElement>();
+const enhanced = new WeakSet<HTMLDetailsElement>();
 
 /** Glides `el`'s height from `from` to `to` pixels, then runs `done`. The
  *  end height holds until `done` commits the open or shut state. */
@@ -80,15 +79,18 @@ function shut(d: HTMLDetailsElement, summary: HTMLElement): void {
  * Glides `details` open and shut on a press of its summary. A `name` it
  * shares with other sections makes them one at a time: the browser's own
  * group would force shut the section just opened while a sibling is still
- * gliding, so the group is kept here under `data-cp-group`.
+ * gliding, so the group is kept here under `data-cp-group`. The listener
+ * sits on `details`, capturing, and answers a press of whichever summary is
+ * its first child then, so a summary a re-render replaces keeps the glide
+ * and a listener on the summary sees the press already handled. A second
+ * call on an enhanced `details` does nothing until its signal aborts.
  */
 export function enhanceDisclosure(
   details: HTMLDetailsElement,
   options: DisclosureOptions = {},
 ): void {
   const { signal } = options;
-  const summary = summaryOf(details);
-  if (summary === null || signal?.aborted === true) {
+  if (summaryOf(details) === null || signal?.aborted === true || enhanced.has(details)) {
     return;
   }
   const name = details.getAttribute("name");
@@ -96,10 +98,19 @@ export function enhanceDisclosure(
     details.removeAttribute("name");
     details.dataset["cpGroup"] = name;
   }
-  enhanced.set(details, summary);
-  summary.addEventListener(
+  enhanced.add(details);
+  details.addEventListener(
     "click",
     (e) => {
+      // A press in a nested section's summary is that section's.
+      const summary = summaryOf(details);
+      if (
+        summary === null ||
+        !(e.target instanceof Element) ||
+        e.target.closest("summary") !== summary
+      ) {
+        return;
+      }
       e.preventDefault();
       if (details.open && !details.hasAttribute(CLOSING)) {
         shut(details, summary);
@@ -111,9 +122,9 @@ export function enhanceDisclosure(
       if (group !== undefined) {
         const root = details.getRootNode() as Document | ShadowRoot;
         for (const other of root.querySelectorAll<HTMLDetailsElement>("details[data-cp-group]")) {
-          const otherSummary = enhanced.get(other);
+          const otherSummary = enhanced.has(other) ? summaryOf(other) : null;
           if (
-            otherSummary !== undefined &&
+            otherSummary !== null &&
             other !== details &&
             other.dataset["cpGroup"] === group &&
             other.open &&
@@ -126,7 +137,7 @@ export function enhanceDisclosure(
       details.open = true;
       glide(details, from, details.getBoundingClientRect().height);
     },
-    until(signal),
+    until(signal, true),
   );
   signal?.addEventListener(
     "abort",
@@ -162,8 +173,7 @@ export function groupDisclosures(
 ): void {
   let kept = false;
   for (const d of sections) {
-    const summary = enhanced.get(d);
-    if (summary === undefined) {
+    if (!enhanced.has(d)) {
       if (name === null) {
         d.removeAttribute("name");
       } else {
@@ -177,7 +187,8 @@ export function groupDisclosures(
     }
     d.dataset["cpGroup"] = name;
     if (d.open && !d.hasAttribute(CLOSING)) {
-      if (kept) {
+      const summary = summaryOf(d);
+      if (kept && summary !== null) {
         shut(d, summary);
       }
       kept = true;

@@ -44,7 +44,7 @@ function ciList(...args: string[]): { name?: string; file: string; projectName: 
   }
 }
 
-// See galleryChecks' JSDoc in test-helpers/checks.ts. The suite names come
+// See galleryTests' JSDoc in test-helpers/suite.ts. The suite names come
 // from collecting the files (--no-static-parse), because each wrapper
 // registers its checks through an imported function.
 it("runs each engine's gallery once, in its own file on its own CI shard, in parallel", () => {

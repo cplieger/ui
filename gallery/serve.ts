@@ -24,7 +24,7 @@ export interface Served {
 }
 
 /** Serves `dir` on a free local port. `/framed/<page>` answers a page that
- *  frames `<page>.html` the way a preview tab does. */
+ *  frames `<page>.html`, 1200 by 800, the way a preview tab does. */
 async function serve(dir: string): Promise<Served> {
   const missing = new Set<string>();
   const server = createServer((req, res) => {
@@ -34,7 +34,7 @@ async function serve(dir: string): Promise<Served> {
     if (framed !== null) {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(
-        `<link rel="icon" href="data:,"><iframe sandbox="allow-scripts" src="/${framed[1] ?? ""}.html"></iframe>`,
+        `<link rel="icon" href="data:,"><iframe sandbox="allow-scripts" width="1200" height="800" src="/${framed[1] ?? ""}.html"></iframe>`,
       );
       return;
     }
@@ -68,10 +68,12 @@ async function serve(dir: string): Promise<Served> {
   };
 }
 
-/** Builds the gallery into a temporary folder and serves it; `close` removes the folder. */
-export async function serveGallery(): Promise<Served> {
+/** Builds the gallery into a temporary folder, runs `prepare` on it (to add
+ *  a test's own page), and serves it; `close` removes the folder. */
+export async function serveGallery(prepare?: (out: string) => Promise<void>): Promise<Served> {
   const out = await mkdtemp(join(tmpdir(), "ui-gallery-"));
   await buildGallery(out);
+  await prepare?.(out);
   const served = await serve(out);
   return {
     ...served,

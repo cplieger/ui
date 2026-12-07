@@ -1,6 +1,6 @@
 /**
- * controls.ts — the gallery's switchers, disclosures, popups and questions,
- * on the library's modules.
+ * controls.ts — the gallery's switchers, disclosures, popups, questions and
+ * zoom, on the library's modules.
  */
 
 import { announce } from "@cplieger/ui/announce";
@@ -9,6 +9,7 @@ import { closeDialog } from "@cplieger/ui/dialog";
 import { enhanceDisclosure } from "@cplieger/ui/disclosure";
 import { guardChanges } from "@cplieger/ui/form";
 import { createIcons } from "@cplieger/ui/icons";
+import { roll } from "@cplieger/ui/roll";
 import { enhanceTabs } from "@cplieger/ui/tabs";
 import { toast } from "@cplieger/ui/toast";
 import { enhanceTokens } from "@cplieger/ui/tokens";
@@ -209,5 +210,33 @@ for (const form of document.querySelectorAll<HTMLFormElement>("form[data-guard-m
       closeDialog(dialog, "sent");
     }
     toast({ kind: "success", title: "Message sent" });
+  });
+}
+
+// The zoom's number rolls to each step, and a press on it goes back to 100%.
+for (const value of document.querySelectorAll<HTMLButtonElement>("[data-demo-zoom]")) {
+  const line = value.querySelector<HTMLElement>(".cp-roll");
+  const [out, , inn] = value.parentElement?.querySelectorAll("button") ?? [];
+  if (line === null || out === undefined || inn === undefined) {
+    continue;
+  }
+  let zoom = 100;
+  const to = (next: number): void => {
+    const z = Math.min(200, Math.max(50, next));
+    if (z === zoom) {
+      return;
+    }
+    roll(line, `${String(z)}%`, { down: z < zoom });
+    zoom = z;
+    announce(`Zoom ${String(z)}%`);
+  };
+  out.addEventListener("click", () => {
+    to(zoom - 10);
+  });
+  inn.addEventListener("click", () => {
+    to(zoom + 10);
+  });
+  value.addEventListener("click", () => {
+    to(100);
   });
 }

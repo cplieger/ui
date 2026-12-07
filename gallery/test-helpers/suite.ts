@@ -1,13 +1,16 @@
 import { readdirSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { build, type Plugin } from "esbuild";
 import {
   chromium,
   firefox,
   webkit,
   type Browser,
   type BrowserType,
+  type ElementHandle,
   type Frame,
   type Page,
 } from "playwright";
@@ -127,6 +130,15 @@ const requiredWithoutMark = (): string[] => {
   );
 };
 
+// The cards of a page whose stylesheet, by its gallery-classes list, draws
+// `loader` and the chrome classes `card` and `stage`.
+const REVIEW_CLASSES = "card loader stage";
+const REVIEW_MAIN = `<main class="play">
+<article class="card" id="legacy"><h2>Legacy</h2><div class="stage"><span class="loader"></span></div></article>
+<article class="card" id="library"><h2>Library</h2><div class="stage"><span class="cp-loader"></span></div></article>
+<article class="card" id="footer"><h2>Footer</h2><p>Text</p><footer><span class="loader"></span></footer></article>
+</main>`;
+
 /** Runs in the page: the start of each form owning a control that matches `field`
  *  whose method or a submitter's formmethod is not dialog, and whether `#su-key` is
  *  owned by a form it holds. A control belongs to its `.form`, so one outside the form
@@ -185,7 +197,179 @@ const misnamedAccounts = (): string[] =>
     return name === (text === "" ? "Account" : `${text}, account`) ? [] : [`${name} / ${text}`];
   });
 
+// The library's source with each `export function enhance…` wrapped to count
+// its calls per element in `globalThis.cpCalls`, so a test sees every owner
+// of a control: the gallery's calls and a component's calls inside the library.
+// The helper is a function declaration, hoisted above the module's own exports.
+const COUNT_CALLS = `
+function cpCountCalls(name, enhance) {
+  return function (el, ...rest) {
+    const calls = (globalThis.cpCalls ??= new Map());
+    if (el instanceof Element) {
+      const seen = calls.get(el) ?? {};
+      seen[name] = (seen[name] ?? 0) + 1;
+      calls.set(el, seen);
+    }
+    return enhance.call(this, el, ...rest);
+  };
+}
+`;
+const countEnhancers: Plugin = {
+  name: "count-enhancers",
+  setup(on) {
+    on.onLoad({ filter: /[\\/]src[\\/].*\.ts$/ }, async ({ path }) => {
+      const source = await readFile(path, "utf8");
+      const names = [
+        ...new Set([...source.matchAll(/^export function (enhance\w+)/gm)].map((m) => m[1] ?? "")),
+      ];
+      if (names.length === 0) {
+        return undefined;
+      }
+      let contents = source;
+      for (const name of names) {
+        contents = contents.replace(
+          new RegExp(`^export function ${name}\\b`, "gm"),
+          `function ${name}Raw`,
+        );
+      }
+      for (const name of names) {
+        contents += `\nexport const ${name} = cpCountCalls("${name}", ${name}Raw);`;
+      }
+      return { contents: contents + COUNT_CALLS, loader: "ts" };
+    });
+  },
+};
+/** Where the counted bundles are: gallery.js and frame.js built with countEnhancers. */
+let counted = "";
 let origin = "";
+
+/** Each element of `selector` whose words hold less than `least` against
+ *  the first painted background at or above it, in `theme`, as "theme
+ *  words: ratio". */
+async function lowContrast(
+  tab: Page,
+  selector: string,
+  theme: string,
+  least: number,
+): Promise<string[]> {
+  return tab.evaluate(
+    ([sel, t, want]) => {
+      document.documentElement.dataset["theme"] = t;
+      const ctx = document.createElement("canvas").getContext("2d", {
+        willReadFrequently: true,
+      }) as CanvasRenderingContext2D;
+      const rgba = (css: string): number[] => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        return [...ctx.getImageData(0, 0, 1, 1).data];
+      };
+      // WCAG 2.2 relative luminance, https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
+      const lum = (c: number[]): number => {
+        const [r = 0, g = 0, b = 0] = c.map((v) => {
+          const s = v / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const under = (e: Element): number[] => {
+        for (let at: Element | null = e; at !== null; at = at.parentElement) {
+          const c = rgba(getComputedStyle(at).backgroundColor);
+          if ((c[3] ?? 0) > 0) {
+            return c;
+          }
+        }
+        return [255, 255, 255, 255];
+      };
+      return [...document.querySelectorAll(sel)].flatMap((e) => {
+        const bg = under(e);
+        const fg = rgba(getComputedStyle(e).color);
+        const a = (fg[3] ?? 255) / 255;
+        const ink = [0, 1, 2].map((i) => (fg[i] ?? 0) * a + (bg[i] ?? 0) * (1 - a));
+        const [hi, lo] = [lum(ink), lum(bg)].sort((x, y) => y - x);
+        const ratio = ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+        return ratio < want ? [`${t} ${e.textContent.trim()}: ${ratio.toFixed(2)}`] : [];
+      });
+    },
+    [selector, theme, least] as const,
+  );
+}
+
+interface Outline {
+  /** Each landmark as its role and quoted name, as `navigation "Main"`. */
+  readonly landmarks: string[];
+  /** Each link's words, lower-cased with punctuation dropped, and its document. */
+  readonly links: { name: string; to: string }[];
+}
+
+/** The landmarks and links of the page and of each frame in it, the page
+ *  first, from the accessibility tree a screen reader lists them from. A
+ *  frame under `inert` or `aria-hidden` is out of that tree, so it lists none. */
+async function outline(tab: Page): Promise<Outline[]> {
+  const docs: Outline[] = [];
+  for (const frame of tab.frames()) {
+    const hidden =
+      frame.parentFrame() !== null &&
+      (await (
+        await frame.frameElement()
+      ).evaluate((e) => (e as Element).closest('[inert], [aria-hidden="true"]') !== null));
+    if (hidden) {
+      continue;
+    }
+    const lines = (await frame.locator("body").ariaSnapshot()).split("\n");
+    const landmarks: string[] = [];
+    const links: { name: string; to: string }[] = [];
+    for (const [i, line] of lines.entries()) {
+      const landmark = /^\s*- '?(banner|main|navigation)(?: ("[^"]*"))?/.exec(line);
+      if (landmark !== null) {
+        landmarks.push(
+          landmark[2] === undefined ? (landmark[1] ?? "") : `${landmark[1] ?? ""} ${landmark[2]}`,
+        );
+      }
+      const link = /^\s*- '?link "([^"]*)"/.exec(line);
+      const url = /^\s*- \/url: "?([^"]*)"?$/.exec(lines[i + 1] ?? "");
+      if (link !== null && url !== null) {
+        const to = new URL(url[1] ?? "", frame.url());
+        to.hash = "";
+        const name = (link[1] ?? "")
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, " ")
+          .trim();
+        links.push({ name, to: to.href });
+      }
+    }
+    docs.push({ landmarks, links });
+  }
+  return docs;
+}
+
+/** Resolves once the page's loading regions have drawn: the count of
+ *  `aria-busy` regions has held still for 1.5 s, or at once when none is
+ *  busy. A demo that never answers stays busy, so the count, not zero, is
+ *  the signal. */
+async function drawn(tab: Page): Promise<void> {
+  await tab.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const busy = (): number => document.querySelectorAll('[aria-busy="true"]').length;
+        let last = busy();
+        if (last === 0) {
+          resolve();
+          return;
+        }
+        let still = 0;
+        const tick = setInterval(() => {
+          const now = busy();
+          still = now === last ? still + 100 : 0;
+          last = now;
+          if (still >= 1500) {
+            clearInterval(tick);
+            resolve();
+          }
+        }, 100);
+      }),
+  );
+}
 
 type Kind = "self" | "one" | "none" | "many";
 interface Point {
@@ -815,11 +999,33 @@ declare const cpProbe: () => Probe;
 
 /** Registers the gallery's checks in engine `name`, one engine per test
  *  file: vitest runs a file's tests in series and files in parallel. */
-export function galleryChecks(name: string): void {
+export function galleryTests(name: string): void {
   let served: Served | undefined;
 
   beforeAll(async () => {
-    served = await serveGallery();
+    served = await serveGallery(async (out) => {
+      counted = join(out, "counted");
+      await build({
+        entryPoints: [
+          { in: join(import.meta.dirname, "..", "main.ts"), out: "gallery" },
+          { in: join(import.meta.dirname, "..", "frame.ts"), out: "frame" },
+        ],
+        bundle: true,
+        format: "esm",
+        platform: "browser",
+        outdir: counted,
+        ignoreAnnotations: true,
+        logLevel: "warning",
+        plugins: [countEnhancers],
+      });
+      const page = await readFile(join(out, "index.html"), "utf8");
+      await writeFile(
+        join(out, "review-fixture.html"),
+        page
+          .replace(/(<meta name="gallery-classes" content=")[^"]*/, `$1${REVIEW_CLASSES}`)
+          .replace(/<main[\s\S]*<\/main>/, REVIEW_MAIN),
+      );
+    });
     origin = served.origin;
   }, 60_000);
 
@@ -875,7 +1081,7 @@ export function galleryChecks(name: string): void {
       async (page) => {
         const report: Record<string, unknown> = {};
         for (const width of [1440, 390]) {
-          const tab = await browser!.newPage({ viewport: { width, height: 900 } });
+          const tab = await (browser as Browser).newPage({ viewport: { width, height: 900 } });
           const errors: string[] = [];
           tab.on("pageerror", (e) => errors.push(e.message));
           await tab.goto(`${origin}/${page}.html`);
@@ -918,7 +1124,7 @@ export function galleryChecks(name: string): void {
     );
 
     it("names an account button by its initials, or Account alone over an empty avatar", async () => {
-      const tab = await browser!.newPage();
+      const tab = await (browser as Browser).newPage();
       const button = (name: string, text: string): string =>
         `<button class="cp-button cp-account" type="button" aria-label="${name}"><span class="cp-avatar" data-size="sm">${text}</span></button>`;
       await tab.setContent(
@@ -936,7 +1142,7 @@ export function galleryChecks(name: string): void {
     });
 
     it("fills the sign-in page's gate panel with the account screen, refusing a wrong password in its words", async () => {
-      const tab = await browser!.newPage();
+      const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/sign-in.html`);
       const panel = tab.locator("main.cp-gate > .cp-panel");
       // The screen draws its form once the demo's state read answers.
@@ -957,7 +1163,7 @@ export function galleryChecks(name: string): void {
     // WCAG 3.2.1 On Focus and 2.4.3 Focus Order: a demo that fills and sends a
     // card's form moves focus, so it waits for that card's Run.
     it("moves focus on the account page only by Tab, and a card's Run runs its demo with focus in the card", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/account.html`);
       const card = (title: string) =>
         tab
@@ -1005,7 +1211,7 @@ export function galleryChecks(name: string): void {
 
     // WCAG 2.4.6: a value that resets on a press says so in its description.
     it("describes the buttons page's zoom value as resetting to 100%, by keyboard and by pointer", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/buttons.html`);
       const value = tab.getByRole("group", { name: "Zoom" }).locator(".cp-stepper-value");
       // The description accname computes from aria-describedby's targets.
@@ -1040,7 +1246,7 @@ export function galleryChecks(name: string): void {
     // A demo starts on a press, never on view: the Jobs card's endings are
     // polite messages said over whatever the reader does on another card.
     it("keeps the data page's jobs still and silent until Run the jobs is pressed", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       // Every nonempty write to an announcer region from the page's start.
       await tab.addInitScript(() => {
         const heard: string[] = [];
@@ -1078,7 +1284,7 @@ export function galleryChecks(name: string): void {
 
     // A danger toast stays until dismissed, past a passing toast's 7 seconds.
     it("raises a danger toast that stays from the feedback page's Danger, stays", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/feedback.html`);
       await tab.getByRole("button", { name: "Danger, stays" }).click();
       const raised = tab.locator('.cp-toast[data-kind="danger"]');
@@ -1091,7 +1297,7 @@ export function galleryChecks(name: string): void {
 
     // A final failure leaves its sentence in the cell with no Retry and no link.
     it("fails the data page's third Download for good, its sentence alone in the cell", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/data.html`);
       const download = tab.getByRole("button", { name: "Download [Kaizoku] Frieren S01E04" });
       // Found by its row: the button turns inert once the failure is final.
@@ -1119,7 +1325,7 @@ export function galleryChecks(name: string): void {
     // WCAG 2.4.6 Headings and Labels: each card mounts its own copy of a
     // screen, so a 320px window gives many cards an "API keys, table" region.
     it("gives every region on the account page its own name in a 320px window", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 320, height: 800 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 320, height: 800 } });
       await tab.goto(`${origin}/account.html`);
       const tables = tab.locator(".card .cp-panel[role='region']");
       await expect.poll(() => tables.count(), { timeout: 10_000 }).toBeGreaterThan(1);
@@ -1141,7 +1347,7 @@ export function galleryChecks(name: string): void {
     // The demo server maps a name as access does: a lone U+FEFF is refused, never
     // trimmed to empty.
     it("keeps the stored display name when the account page's demo server refuses a lone U+FEFF", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/account.html`);
       const card = (title: string) =>
         tab
@@ -1178,7 +1384,7 @@ export function galleryChecks(name: string): void {
 
     // A key label of spaces is refused on rename as on create.
     it("keeps the stored key label when the account page's demo server refuses one of spaces", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/account.html`);
       const keys = tab
         .locator(".card")
@@ -1228,7 +1434,7 @@ export function galleryChecks(name: string): void {
     // The demo server's fixed rules: any joiner and the sample name "invalid" are
     // refused; access owns the real username rules.
     it("refuses a joiner and the sample name on the account page's demo server", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/account.html`);
       const whole = tab
         .locator(".card")
@@ -1264,7 +1470,7 @@ export function galleryChecks(name: string): void {
     // The plain step-up card's app lets no temporary password cross plain HTTP.
     // The count reads the notice alone: the dialog's live region repeats it.
     it("holds a temporary-looking password in the plain step-up card's sign-in, keeping its dialog open", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/account.html`);
       // Account and security draws a Change password… of its own once its read
       // lands, so the button is picked by its card.
@@ -1296,7 +1502,7 @@ export function galleryChecks(name: string): void {
       const wrong: string[] = [];
       let floated = 0;
       for (const page of ["forms", "settings", "overlays"]) {
-        const tab = await browser!.newPage();
+        const tab = await (browser as Browser).newPage();
         await tab.goto(`${origin}/${page}.html`);
         const seen = await tab.evaluate(() => {
           const out = { floated: 0, wrong: [] as string[] };
@@ -1330,14 +1536,14 @@ export function galleryChecks(name: string): void {
     it.runIf(name === "chromium")(
       "restyles under a tenth of the page, not all of it, once a node is added to a chart",
       async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         await tab.goto(`${origin}/charts.html`);
         // A font load restyles the whole tree in Blink, so the page settles and
         // flushes before the bracketed insertion.
         await tab.evaluate(async () => {
           await document.fonts.ready;
           await new Promise(requestAnimationFrame);
-          getComputedStyle(document.body).getPropertyValue("color");
+          void getComputedStyle(document.body).color;
         });
         const cdp = await tab.context().newCDPSession(tab);
         const events: Record<string, unknown>[] = [];
@@ -1345,11 +1551,11 @@ export function galleryChecks(name: string): void {
         const done = new Promise((ok) => cdp.once("Tracing.tracingComplete", ok));
         await cdp.send("Tracing.start", { categories: "devtools.timeline" });
         const page = await tab.evaluate(() => {
-          const plot = document.querySelector('.cp-chart > [data-part="plot"]')!;
-          getComputedStyle(plot).getPropertyValue("color");
+          const plot = document.querySelector('.cp-chart > [data-part="plot"]') as Element;
+          void getComputedStyle(plot).color;
           console.timeStamp("insert:start");
           plot.append(document.createElement("span"));
-          getComputedStyle(plot).getPropertyValue("color");
+          void getComputedStyle(plot).color;
           console.timeStamp("insert:end");
           return document.getElementsByTagName("*").length;
         });
@@ -1384,7 +1590,7 @@ export function galleryChecks(name: string): void {
     it.each([...pageNames, ...frameNames, ...templateNames])(
       "keeps %s's tip toggles named buttons, any under aria-hidden out of the keyboard's reach, each info glyph bare on its text's cap band",
       async (page) => {
-        const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         await tab.goto(`${origin}/${page}.html`);
         await tab.evaluate(() => document.fonts.ready.then(() => undefined));
         const wrong = await tab.evaluate(() => {
@@ -1423,7 +1629,7 @@ export function galleryChecks(name: string): void {
             if (!g.checkVisibility()) {
               continue;
             }
-            const text = g.parentElement!;
+            const text = g.parentElement as HTMLElement;
             const probe = document.createElement("span");
             Object.assign(probe.style, {
               display: "inline-block",
@@ -1471,7 +1677,7 @@ export function galleryChecks(name: string): void {
     it.each([...pageNames, ...frameNames, ...templateNames])(
       "keeps %s's markerless lists a list in Safari, and each avatar out of the name beside it or an image named alone",
       async (page) => {
-        const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         await tab.goto(`${origin}/${page}.html`);
         const wrong = await tab.evaluate(() => {
           const found: string[] = [];
@@ -1517,16 +1723,16 @@ export function galleryChecks(name: string): void {
     );
 
     it("states a component's failing rule in its details, beside how often it is checked, with no glyph on its state", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/navigation.html`);
       const blocks = await tab.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>('ul.cp-list[aria-labelledby^="cs-"]')].map(
           (ul) => {
-            const details = ul.querySelector("details")!;
+            const details = ul.querySelector("details") as HTMLDetailsElement;
             details.open = true;
             const facts = [...ul.querySelectorAll(".cp-facts > dt")].map((dt) => [
               dt.textContent.trim(),
-              dt.nextElementSibling!.textContent.trim(),
+              (dt.nextElementSibling as Element).textContent.trim(),
               (dt as HTMLElement).checkVisibility(),
             ]);
             const outside = (s: string) =>
@@ -1551,23 +1757,19 @@ export function galleryChecks(name: string): void {
       expect(blocks.map((b) => b.name)).toEqual(Object.keys(rule));
       for (const b of blocks) {
         const at = b.facts.findIndex(([dt]) => dt === "Checked");
-        expect(b.facts[at + 1], `${String(b.name)} rule beside Checked`).toEqual([
+        expect(b.facts[at + 1], `${b.name} rule beside Checked`).toEqual([
           "Fails after",
           rule[b.name as keyof typeof rule],
           true,
         ]);
-        expect([b.stateGlyphs, b.tips, b.stateTip], `${String(b.name)} glyphs`).toEqual([
-          0,
-          0,
-          false,
-        ]);
+        expect([b.stateGlyphs, b.tips, b.stateTip], `${b.name} glyphs`).toEqual([0, 0, false]);
       }
     }, 60_000);
 
     it.each([...pageNames, ...frameNames, ...templateNames])(
       "changes nothing on %s under the mouse but its controls",
       async (page) => {
-        const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         await tab.goto(`${origin}/${page}.html`);
         await tab.evaluate(() => document.fonts.ready.then(() => undefined));
         await tab.evaluate(installProbe);
@@ -1619,7 +1821,7 @@ export function galleryChecks(name: string): void {
     it.each([...pageNames, ...frameNames, ...templateNames])(
       "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
       async (page) => {
-        const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         // A live demo, such as a job that ends, changes a row's kind and
         // moves the rows under it mid-sweep, so the page's repeating timers
         // never run here.
@@ -1910,7 +2112,7 @@ export function galleryChecks(name: string): void {
 
       /** Runs `steps` on a tab `width` wide and reports each step that broke an invariant. */
       const run = async (width: number, fresh: boolean, steps: readonly Step[]) => {
-        const tab = await browser!.newPage({ viewport: { width, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width, height: 800 } });
         await tab.addInitScript(helpers);
         const errors: string[] = [];
         tab.on("pageerror", (e) => errors.push(e.message));
@@ -1978,13 +2180,7 @@ export function galleryChecks(name: string): void {
                       a.setAttribute("href", href);
                       a.textContent = "Open";
                       box.append(a);
-                      addEventListener(
-                        "click",
-                        (e) => {
-                          e.preventDefault();
-                        },
-                        { once: true },
-                      );
+                      addEventListener("click", (e) => e.preventDefault(), { once: true });
                     } else {
                       const img = document.createElement("img");
                       Object.assign(img, {
@@ -2610,7 +2806,7 @@ export function galleryChecks(name: string): void {
       );
 
       it("keeps the app's own keys in each entry's state through a press, Close and Forward", async () => {
-        const tab = await browser!.newPage({ viewport: { width: W, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: W, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${M}`);
         await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
@@ -2638,7 +2834,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("keeps the list a wide Close showed closed through a reload", async () => {
-        const tab = await browser!.newPage({ viewport: { width: W, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: W, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${M}`);
         await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
@@ -2670,7 +2866,7 @@ export function galleryChecks(name: string): void {
             current: [...(root?.querySelectorAll("a.cp-list-row[aria-current]") ?? [])].map((a) =>
               a.getAttribute("href"),
             ),
-            focus: ((el) => el?.getAttribute("href") ?? (el?.id === "" ? el.tagName : el?.id))(
+            focus: ((el) => el?.getAttribute("href") ?? (el?.id || el?.tagName))(
               document.activeElement,
             ),
             app: (history.state as Record<string, unknown> | null)?.["app"],
@@ -2696,8 +2892,7 @@ export function galleryChecks(name: string): void {
             return (
               detail.parentElement === home &&
               (home === root || dialog.open) &&
-              (f === undefined ||
-                (el?.getAttribute("href") ?? (el?.id === "" ? el.tagName : el?.id)) === f)
+              (f === undefined || (el?.getAttribute("href") ?? (el?.id || el?.tagName)) === f)
             );
           },
           { a: address, f: focus },
@@ -2724,7 +2919,7 @@ export function galleryChecks(name: string): void {
       ] as const)(
         "replaces the entry on a press on another row while one is open, so Close ends on the list, %s",
         async (_, target, name) => {
-          const tab = await browser!.newPage({
+          const tab = await (browser as Browser).newPage({
             viewport: { width: 1280, height: 800 },
           });
           await tab.goto(`${origin}/index.html`);
@@ -2777,7 +2972,7 @@ export function galleryChecks(name: string): void {
       );
 
       it("leaves a press on another row to the browser when the page's base opens a new window", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${N}`);
         await wired(tab);
@@ -2812,7 +3007,7 @@ export function galleryChecks(name: string): void {
        *  attribute (a row, or a link added to the detail when `inDetail`), presses
        *  it, then Close, reading the address, history and scroll after each. */
       const pressDownload = async (width: number, href: string, inDetail = false) => {
-        const tab = await browser!.newPage({ viewport: { width, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${N}`);
         await wired(tab);
@@ -2899,7 +3094,7 @@ export function galleryChecks(name: string): void {
       };
 
       it("closes onto the list after a press on another row as soon as the detail shows", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         try {
           await tab.goto(`${origin}/index.html`);
           await tab.goto(`${origin}${N}`);
@@ -2932,7 +3127,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("closes with one Back to the list when the app writes the list's draft as a row press leaves it", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         try {
           await tab.goto(`${origin}/index.html`);
           await tab.goto(`${origin}${N}`);
@@ -2940,9 +3135,7 @@ export function galleryChecks(name: string): void {
           const before = await tab.evaluate(() => {
             navigation.addEventListener(
               "navigate",
-              () => {
-                navigation.updateCurrentEntry({ state: { draft: 17 } });
-              },
+              () => navigation.updateCurrentEntry({ state: { draft: 17 } }),
               { once: true },
             );
             return history.length;
@@ -2971,7 +3164,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("closes with one Back after a reload when another same-origin frame opened a row too", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 1700 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 1700 } });
         try {
           await tab.goto(`${origin}/index.html`);
           await tab.evaluate(async (url) => {
@@ -3032,7 +3225,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("listens once for the disposal of a row's entry however often it is traversed", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         try {
           await tab.addInitScript(() => {
             const counts = new Map<string, number>();
@@ -3071,7 +3264,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("pushes the list's address on Close when the host moved the list's entry to a row before a fragment navigation", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         try {
           await tab.goto(`${origin}/index.html`);
           await tab.goto(`${origin}${N}`);
@@ -3100,7 +3293,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("leaves the string and the Map an app pushed as its entries' state through Back", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         try {
           await tab.goto(`${origin}/index.html`);
           await tab.goto(`${origin}${N}`);
@@ -3109,13 +3302,7 @@ export function galleryChecks(name: string): void {
             // Registered after the router's, so it reads the state the router left.
             const back = () =>
               new Promise<unknown>((resolve) => {
-                addEventListener(
-                  "popstate",
-                  () => {
-                    resolve(history.state);
-                  },
-                  { once: true },
-                );
+                addEventListener("popstate", () => resolve(history.state), { once: true });
                 history.back();
               });
             const shown = (s: unknown) => (s instanceof Map ? ["Map", [...s]] : s);
@@ -3133,7 +3320,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("closes with one Back to the list from a row whose state the app replaced with a string, and keeps it", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         try {
           await tab.goto(`${origin}/index.html`);
           await tab.goto(`${origin}${N}`);
@@ -3154,13 +3341,7 @@ export function galleryChecks(name: string): void {
           const state = await tab.evaluate(
             () =>
               new Promise<unknown>((resolve) => {
-                addEventListener(
-                  "popstate",
-                  () => {
-                    resolve(history.state);
-                  },
-                  { once: true },
-                );
+                addEventListener("popstate", () => resolve(history.state), { once: true });
                 history.forward();
               }),
           );
@@ -3171,7 +3352,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("leaves the state of an entry the page index's link makes as the browser made it", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         try {
           await tab.goto(`${origin}/index.html`);
           await tab.goto(`${origin}${N}`);
@@ -3179,13 +3360,7 @@ export function galleryChecks(name: string): void {
           const state = await tab.evaluate(async () => {
             // Registered after the router's, so it reads the state the router left.
             const arrived = new Promise<unknown>((resolve) => {
-              addEventListener(
-                "hashchange",
-                () => {
-                  resolve(history.state);
-                },
-                { once: true },
-              );
+              addEventListener("hashchange", () => resolve(history.state), { once: true });
             });
             document.querySelector<HTMLAnchorElement>('.g-index a[href="#tabs"]')?.click();
             return arrived;
@@ -3197,7 +3372,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("keeps the app's self-referential state through a press on another row, and Close is one Back", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         try {
           await tab.goto(`${origin}/index.html`);
           await tab.goto(`${origin}${N}`);
@@ -3236,7 +3411,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("closes with one Back to the list after a reload of a row whose state the app replaced with a string", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         try {
           await tab.goto(`${origin}/index.html`);
           await tab.goto(`${origin}${N}`);
@@ -3270,7 +3445,7 @@ export function galleryChecks(name: string): void {
       ] as const)(
         "closes with one Back to the list inside a sandboxed frame after %s, and Back then leaves the page",
         async (_, how) => {
-          const tab = await browser!.newPage({
+          const tab = await (browser as Browser).newPage({
             viewport: { width: 1280, height: 800 },
           });
           try {
@@ -3313,7 +3488,7 @@ export function galleryChecks(name: string): void {
       );
 
       it("ends on the list on Back after a press on another row while one is open", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${N}`);
         await wired(tab);
@@ -3334,7 +3509,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("closes onto the list after a deep link and a press on another row, and Back reopens the last", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${N}#md/frieren`);
         await wired(tab);
@@ -3359,7 +3534,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("closes a loaded entry onto the list, focusing its row, and keeps the app's key on it", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${N}#md/mushishi`);
         await wired(tab);
@@ -3396,7 +3571,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("closes onto the list from a phone's load, focusing the row, and Back reopens it", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 390, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${N}#md/mushishi`);
         await wired(tab);
@@ -3422,7 +3597,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("closes onto the list after a wide load moves into the phone's sheet, focusing the row", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${N}#md/mushishi`);
         await wired(tab);
@@ -3448,7 +3623,7 @@ export function galleryChecks(name: string): void {
       }, 60_000);
 
       it("ends on the page index's link target, its top in view, when the detail closes", async () => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${N}`);
         await wired(tab);
@@ -3473,7 +3648,7 @@ export function galleryChecks(name: string): void {
        *  `bottom` px below the band the sticky bar's scroll padding keeps clear,
        *  and presses its open row there. */
       const pressShown = async (bottom: number, target?: string) => {
-        const tab = await browser!.newPage({ viewport: { width: 1280, height: 800 } });
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1280, height: 800 } });
         await tab.goto(`${origin}/index.html`);
         await tab.goto(`${origin}${N}#md/mushishi`);
         await wired(tab);
@@ -3568,7 +3743,7 @@ export function galleryChecks(name: string): void {
       for (const contrast of ["no-preference", "more"] as const) {
         for (const theme of ["light", "dark"]) {
           for (const width of [1440, 390]) {
-            const tab = await browser!.newPage({
+            const tab = await (browser as Browser).newPage({
               viewport: { width, height: 900 },
               contrast,
             });
@@ -3620,7 +3795,9 @@ export function galleryChecks(name: string): void {
             const floor = contrast === "more" ? 7 : 4.5;
             for (const { text, ratio } of ratios) {
               if (ratio < floor) {
-                low.push(`${contrast} ${theme} ${String(width)}: ${text} ${ratio.toFixed(2)}`);
+                low.push(
+                  `${contrast} ${theme} ${String(width)}: ${String(text)} ${ratio.toFixed(2)}`,
+                );
               }
             }
           }
@@ -3633,7 +3810,7 @@ export function galleryChecks(name: string): void {
     // WAI-ARIA 1.2 prohibits aria-label on a label, which has no role, so only the label's own text
     // names its radio in every engine.
     it("names the settings page's accent swatches by their labels' own words", async () => {
-      const tab = await browser!.newPage();
+      const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/settings.html`);
       const swatches = await tab.evaluate(() =>
         [...document.querySelectorAll<HTMLInputElement>("input[name='g-accent']")].map((radio) => ({
@@ -3643,7 +3820,7 @@ export function galleryChecks(name: string): void {
       );
       await tab.close();
       expect(swatches).toEqual(
-        ["Blue", "Green", "Terracotta", "Violet", "Pink", "Teal"].map((words) => ({
+        ["Blue", "Green", "Terracotta", "Teal", "Violet", "Pink"].map((words) => ({
           words,
           labelNamed: false,
         })),
@@ -3654,7 +3831,7 @@ export function galleryChecks(name: string): void {
     // then expose it as an invalid entry before anything was typed (WCAG 2.2
     // 3.3.1), so the composer marks its fields aria-required and checks on send.
     it("reads no field of the messages composer as invalid before anything is typed", async () => {
-      const tab = await browser!.newPage();
+      const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/messages.html`);
       const fields = await tab.evaluate(() =>
         [...document.querySelectorAll<HTMLInputElement>("#msg-compose .cp-input")].map((field) => ({
@@ -3678,7 +3855,7 @@ export function galleryChecks(name: string): void {
     }, 60_000);
 
     it("finds each required field that shows no Required mark", async () => {
-      const tab = await browser!.newPage();
+      const tab = await (browser as Browser).newPage();
       await tab.setContent(`<!doctype html>
         <div class="cp-field"><label for="a">A</label><input id="a" aria-required="true"><span class="cp-help">Required.</span></div>
         <div class="cp-field"><label for="b">B <span class="cp-required">(Required)</span></label><input id="b" aria-required="true"><span class="cp-help">From the provider.</span></div>
@@ -3722,7 +3899,7 @@ export function galleryChecks(name: string): void {
     it.each([...pageNames, ...templateNames])(
       "shows Required on every required field of %s",
       async (page) => {
-        const tab = await browser!.newPage();
+        const tab = await (browser as Browser).newPage();
         await tab.goto(`${origin}/${page}.html`);
         const missing = await tab.evaluate(requiredWithoutMark);
         await tab.close();
@@ -3732,7 +3909,7 @@ export function galleryChecks(name: string): void {
     );
 
     it("finds a sending form by an image submitter or a control outside it", async () => {
-      const tab = await browser!.newPage();
+      const tab = await (browser as Browser).newPage();
       await tab.setContent(`<!doctype html>
         <form id="image" method="dialog"><input name="key"><input type="image" formmethod="get" alt="Go"></form>
         <form id="outside" method="get"></form><input type="password" name="pass" form="outside">
@@ -3761,7 +3938,7 @@ export function galleryChecks(name: string): void {
     ])(
       "keeps every credential form of %s off the network with no script",
       async (page) => {
-        const context = await browser!.newContext({ javaScriptEnabled: false });
+        const context = await (browser as Browser).newContext({ javaScriptEnabled: false });
         const tab = await context.newPage();
         await tab.goto(
           page.startsWith("docs/system/")
@@ -3783,7 +3960,7 @@ export function galleryChecks(name: string): void {
     );
 
     it("names the provider on each access settings card whose state has one", async () => {
-      const tab = await browser!.newPage();
+      const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/account.html`);
       const legend = (card: string) =>
         tab.locator(`[data-access-settings-demo='${card}'] legend`).first().textContent();
@@ -3805,7 +3982,7 @@ export function galleryChecks(name: string): void {
     it.each(SYSTEM_SCREENS)(
       "shows Required on every required field of the reference screen %s",
       async (file) => {
-        const tab = await browser!.newPage();
+        const tab = await (browser as Browser).newPage();
         await tab.goto(pathToFileURL(join(SYSTEM_DIR, file)).href);
         const missing = await tab.evaluate(requiredWithoutMark);
         await tab.close();
@@ -3815,7 +3992,7 @@ export function galleryChecks(name: string): void {
     );
 
     it("shows a template's destination as a route change, focus on its h1", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/templates/app.html`);
       const item = tab.locator(".cp-header .cp-nav-item:not([aria-current])").first();
       const label = await item.locator(".cp-nav-label").textContent();
@@ -3833,7 +4010,7 @@ export function galleryChecks(name: string): void {
     // WCAG 4.1.3: a result count that follows a choice is a status message, so it reaches a
     // screen reader without focus moving to the button that shows it.
     it("says a staged filter sheet's result count as each choice changes it", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/overlays.html`);
       await tab.click("[commandfor='d-filters'][command='show-modal']");
       const said = async (choice: string, want: string): Promise<string | undefined> => {
@@ -3847,12 +4024,13 @@ export function galleryChecks(name: string): void {
     }, 60_000);
 
     it("says the jump field's count once typing stops, one entry in the singular", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/navigation.html`);
       const said = async (text: string, want: string): Promise<string | undefined> => {
         await tab.fill("#jump-in", "");
         await tab.locator("#jump-in").pressSequentially(text);
-        return heardIn(tab, "[data-cp-politeness='polite']", want);
+        // The page's own region: each dialog has its pair, the shortcut list's too.
+        return heardIn(tab, "[data-cp-politeness='polite']:not(dialog *)", want);
       };
       // The card's three entries: Frieren alone holds "fri", Mushishi and the Heron hold "m".
       const heard = [await said("fri", "1 entry"), await said("m", "2 entries")];
@@ -3861,7 +4039,7 @@ export function galleryChecks(name: string): void {
     }, 60_000);
 
     it("runs the overlays page's shortcuts from one map, with the list, the rows and the switch", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/overlays.html`);
       await tab.waitForFunction(() => document.querySelector("[data-build]") !== null);
       const card = tab.locator("#keys-sec .card");
@@ -3914,9 +4092,9 @@ export function galleryChecks(name: string): void {
     }, 60_000);
 
     it("flips the header card's mark on five presses and turns its cog one tooth", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/navigation.html`);
-      const header = tab.locator(".card", { hasText: "Skip to the content" }).first();
+      const header = tab.locator(".card", { hasText: "Skip to Next status" }).first();
       const wordmark = header.locator(".cp-wordmark");
       // The flip and the stars end within a second, so record them as they start.
       await wordmark.evaluate((w) => {
@@ -3965,7 +4143,7 @@ export function galleryChecks(name: string): void {
     }, 60_000);
 
     it("rests the feedback page's loaders, and Play again or the full screen moves them again", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/feedback.html`);
       // How many of each #progress card's loaders have an animation running.
       const moving = (): Promise<number[][]> =>
@@ -3982,7 +4160,7 @@ export function galleryChecks(name: string): void {
       const rested = await moving();
       // The gate's one status node stays through replays; its words change.
       await tab.evaluate(() => {
-        const status = document.querySelector("#progress .cp-gate [role='status']")!;
+        const status = document.querySelector("#progress .cp-gate [role='status']") as Element;
         const texts: string[] = [];
         // window.status is the browser's own string, so the node goes by another name.
         Object.assign(window, { gate: status, texts });
@@ -4014,6 +4192,7 @@ export function galleryChecks(name: string): void {
         .poll(status, { timeout: 5_000 })
         .toEqual({ same: true, texts: [...said.texts, ...said.texts] });
       await tab.close();
+
       expect(rested).toEqual([[0, 0, 0], [0]]);
       expect(replayed.map((card) => card.length)).toEqual([3, 1]);
     }, 60_000);
@@ -4021,7 +4200,7 @@ export function galleryChecks(name: string): void {
     // The page promises the gate's status line at 1.5 seconds; on the page's
     // own clock, paused, a later line fails here however fast the runner is.
     it("speaks the feedback gate's status line at 1.5 seconds, counted from its last replay", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       const start = new Date("2026-01-01T00:00:00Z").getTime();
       await tab.clock.install({ time: start });
       await tab.goto(`${origin}/feedback.html`);
@@ -4061,7 +4240,7 @@ export function galleryChecks(name: string): void {
     }, 60_000);
 
     it("stops the scripted demos on the Reduced motion switch, and plays them reduced after", async () => {
-      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/feedback.html`);
       const scripted = (): Promise<number> =>
         tab.evaluate(
@@ -4090,7 +4269,7 @@ export function galleryChecks(name: string): void {
       await tab.goto(`${origin}/navigation.html`);
       await tab.locator('.controls [name="motion"]').check();
       const wordmark = tab
-        .locator(".card", { hasText: "Skip to the content" })
+        .locator(".card", { hasText: "Skip to Next status" })
         .first()
         .locator(".cp-wordmark");
       await wordmark.evaluate((w) => {
@@ -4110,10 +4289,1342 @@ export function galleryChecks(name: string): void {
       });
     }, 60_000);
 
+    it("shuts a section whose glide the Reduced motion switch cuts short", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/navigation.html`);
+      const section = tab.locator("[data-disclosures] > details").first();
+      await section.locator("summary").click();
+      await expect.poll(() => section.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(true);
+      // The press and the switch land in one task, well inside the 240 ms glide.
+      await section.evaluate((d) => {
+        d.querySelector("summary")?.click();
+        document.querySelector<HTMLInputElement>('.controls [name="motion"]')?.click();
+      });
+      const state = (): Promise<{ open: boolean; closing: boolean }> =>
+        section.evaluate((d) => ({
+          open: (d as HTMLDetailsElement).open,
+          closing: d.hasAttribute("data-cp-closing"),
+        }));
+      await expect.poll(state, { timeout: 2000 }).toEqual({ open: false, closing: false });
+      await tab.close();
+    }, 60_000);
+
+    it.each(pageNames)(
+      "runs the library's pointer tier and press on %s, a held header link marked",
+      async (page) => {
+        const tab = await (browser as Browser).newPage();
+        await tab.goto(`${origin}/${page}.html`);
+        const link = tab.locator(".g-nav a").first();
+        const box = await link.boundingBox();
+        if (box === null) {
+          throw new Error("the header's first link has no box");
+        }
+        await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await tab.mouse.down();
+        const state = {
+          tier: await tab.evaluate(() => document.documentElement.dataset["pointer"]),
+          pressed: await link.getAttribute("data-cp-pressed"),
+        };
+        await tab.close();
+        expect(state).toEqual({ tier: "fine", pressed: "" });
+      },
+      60_000,
+    );
+
+    it("marks a button while a mouse or Space holds it, and clears it on release", async () => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/buttons.html`);
+      const button = tab.locator("main button.cp-button:not(:disabled)").first();
+      await button.scrollIntoViewIfNeeded();
+      const box = await button.boundingBox();
+      if (box === null) {
+        throw new Error("the buttons page's first button has no box");
+      }
+      const pressed = (): Promise<string | null> => button.getAttribute("data-cp-pressed");
+      const released = (): Promise<unknown> =>
+        button.evaluate(
+          (b) =>
+            new Promise<void>((done) => {
+              const check = (): void => {
+                if (b.hasAttribute("data-cp-pressed")) {
+                  requestAnimationFrame(check);
+                } else {
+                  done();
+                }
+              };
+              check();
+            }),
+        );
+      await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await tab.mouse.down();
+      const byMouse = await pressed();
+      await tab.mouse.up();
+      await released();
+      await button.focus();
+      await tab.keyboard.down(" ");
+      const byKey = await pressed();
+      await tab.keyboard.up(" ");
+      await released();
+      const after = await pressed();
+      await tab.close();
+      expect({ byMouse, byKey, after }).toEqual({ byMouse: "", byKey: "", after: null });
+    }, 60_000);
+
+    it("runs the page chrome: controls, ladders, frames and the full-screen preview", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/index.html`);
+      const landmark = await tab.getByRole("complementary", { name: "Gallery controls" }).count();
+      await tab.selectOption('.controls [name="theme"]', "dark");
+      await tab.check('.controls [name="motion"]');
+      const index = await tab.evaluate(() => ({
+        theme: document.documentElement.dataset["theme"],
+        motion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+        ladders: [...document.querySelectorAll(".g-ladder")].map((r) => r.children.length),
+      }));
+      await tab.goto(`${origin}/layouts.html`);
+      const frame = tab.locator(".g-shell[data-frame-name]").first();
+      await frame.getByRole("radio", { name: "Phone, 390px" }).check();
+      const frames = await tab.evaluate(() => ({
+        groups: [...document.querySelectorAll(".g-shell[data-frame-name]")].map(
+          (s) => s.querySelectorAll(':scope > [role="radiogroup"] input[type="radio"]').length,
+        ),
+        first: document.querySelector(".g-shell-page")?.getAttribute("aria-label"),
+      }));
+      await tab.goto(`${origin}/feedback.html`);
+      const screen = tab.locator(".screen").first();
+      await tab.locator("[data-full]").first().click();
+      const opened = await screen.evaluate((s) => s.classList.contains("is-full"));
+      await tab.keyboard.press("Escape");
+      const closed = await screen.evaluate((s) => s.classList.contains("is-full"));
+      await tab.close();
+      expect({ landmark, index, frames, opened, closed }).toEqual({
+        landmark: 1,
+        index: { theme: "dark", motion: true, ladders: [14, 14, 14, 14, 14] },
+        frames: { groups: [3], first: "Settings, at 390px" },
+        opened: true,
+        closed: false,
+      });
+    }, 60_000);
+
+    it("gives every gallery control a target of 24px or more on a phone", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+      await tab.goto(`${origin}/index.html`);
+      const small = await tab.evaluate(() =>
+        [...document.querySelectorAll("aside.controls :is(select, input)")].flatMap((c) => {
+          const r = c.getBoundingClientRect();
+          const size = `${r.width.toFixed(1)}x${r.height.toFixed(1)}`;
+          return r.width < 24 || r.height < 24 ? [`${c.getAttribute("name") ?? ""} ${size}`] : [];
+        }),
+      );
+      await tab.close();
+      expect(small).toEqual([]);
+    }, 60_000);
+
+    it("keeps every gallery control clear of the bottom bar on a phone", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+      await tab.goto(`${origin}/index.html`);
+      const covered = await tab.evaluate(() =>
+        [...document.querySelectorAll("aside.controls :is(select, input)")].flatMap((c) => {
+          const r = c.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return hit === c || c.contains(hit) ? [] : [c.getAttribute("name") ?? ""];
+        }),
+      );
+      await tab.close();
+      expect(covered).toEqual([]);
+    }, 60_000);
+
+    it.each([320, 390])(
+      "keeps the settings page's save bar above the gallery controls at %ipx, Save pressable",
+      async (width) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width, height: 700 } });
+        await tab.goto(`${origin}/settings.html`);
+        await tab.locator("#st-night").click();
+        const bar = tab.locator("form[data-settings] .cp-savebar");
+        await bar.waitFor();
+        // At the form's top, so the bar sticks to the window's foot.
+        await tab.evaluate(() => {
+          document.querySelector("form[data-settings]")?.scrollIntoView();
+        });
+        const save = bar.locator("button[type='submit']");
+        const hit = await save.evaluate((b) => {
+          const r = b.getBoundingClientRect();
+          const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return at === b || b.contains(at);
+        });
+        await save.click({ timeout: 5_000 });
+        await tab.close();
+        expect(hit).toBe(true);
+      },
+      60_000,
+    );
+
+    it.each(pageNames)(
+      "moves focus on %s from its first Tab stop, a skip link, to its main, and the next Tab into it",
+      async (page) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/${page}.html`);
+        // A page that puts focus in its main on load, as the search screen's
+        // field does, still has the skip link first in its Tab order.
+        if (await tab.evaluate(() => document.activeElement !== document.body)) {
+          await tab.locator("body > a.cp-skip").focus();
+        } else {
+          await tab.keyboard.press("Tab");
+        }
+        const first = await tab.evaluate(() => {
+          const at = document.activeElement;
+          const order = [
+            ...document.querySelectorAll<HTMLElement>(
+              "a[href], button, input, select, textarea, summary, [tabindex]",
+            ),
+          ].find((el) => el.tabIndex >= 0 && el.checkVisibility({ visibilityProperty: true }));
+          return at instanceof HTMLAnchorElement && at.classList.contains("cp-skip") && order === at
+            ? at.getAttribute("href")
+            : (at?.outerHTML.slice(0, 60) ?? "");
+        });
+        // The skip link leaves the address alone: a page routed by its
+        // fragment, as messages is, keeps its open entry.
+        const address = tab.url();
+        await tab.keyboard.press("Enter");
+        const onMain = await tab.evaluate(
+          () => document.activeElement === document.querySelector("body > main"),
+        );
+        await tab.keyboard.press("Tab");
+        const inMain = await tab.evaluate(
+          () => document.querySelector("body > main")?.contains(document.activeElement) ?? false,
+        );
+        const main = await tab.evaluate(
+          () => `#${document.querySelector("body > main")?.id ?? ""}`,
+        );
+        const kept = tab.url() === address;
+        await tab.close();
+        expect({ first, onMain, inMain, kept }).toEqual({
+          first: main,
+          onMain: true,
+          inMain: true,
+          kept: true,
+        });
+      },
+      60_000,
+    );
+
+    it("moves focus from the navigation page's demo skip link past its header to Next status", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/navigation.html`);
+      const skip = tab.locator(".g-mini-header > .cp-skip");
+      await skip.focus();
+      await tab.keyboard.press("Enter");
+      const focused = await tab.evaluate(() => document.activeElement?.textContent.trim());
+      await tab.close();
+      expect(focused).toBe("Next status");
+    }, 60_000);
+
+    it("reaches the last dark glyph of the scriptless icons by keyboard from the index page on a phone", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+      await tab.goto(`${origin}/index.html`);
+      const link = tab.getByRole("link", {
+        name: "Open every glyph with no script, in both themes",
+      });
+      await link.focus();
+      await tab.keyboard.press("Enter");
+      await tab.waitForURL(/frame-icons\.html$/);
+      // Under load an End pressed before the fonts settle can scroll nothing.
+      await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+      await tab.keyboard.press("End");
+      const last = tab.locator("[data-theme='dark'] .cp-icon").last();
+      await expect
+        .poll(() =>
+          last.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= innerHeight;
+          }),
+        )
+        .toBe(true);
+      await tab.close();
+    }, 60_000);
+
+    it("moves focus to the phone frame's heading as a bottom bar destination shows its screen", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+      await tab.goto(`${origin}/frame-bottom-nav.html`);
+      const item = tab.locator(".cp-nav-item:not([aria-current])").first();
+      const label = await item.locator(".cp-nav-label").textContent();
+      await item.focus();
+      await tab.keyboard.press("Enter");
+      const state = await tab.evaluate(() => ({
+        heading: document.querySelector("main h1")?.textContent,
+        focused: document.activeElement === document.querySelector("main h1"),
+      }));
+      await tab.close();
+      expect(state).toEqual({ heading: label, focused: true });
+    }, 60_000);
+
+    it("takes the navigation page's header Search button and Ctrl K to the jump field", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/navigation.html`);
+      await tab.getByRole("button", { name: "Search, Ctrl K" }).click();
+      const pressed = await tab.evaluate(() => document.activeElement?.id);
+      await tab.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+      });
+      await tab.keyboard.press("ControlOrMeta+k");
+      const chord = await tab.evaluate(() => document.activeElement?.id);
+      await tab.close();
+      expect({ pressed, chord }).toEqual({ pressed: "jump-in", chord: "jump-in" });
+    }, 60_000);
+
+    it("presses a scripted template's theme toggle into the dark theme and back", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/templates/app.html`);
+      const toggle = tab.locator(".cp-toggle[data-kind='theme']");
+      const read = () =>
+        tab.evaluate(() => [
+          document.documentElement.dataset["theme"],
+          document.querySelector(".cp-toggle[data-kind='theme']")?.getAttribute("aria-pressed"),
+        ]);
+      await toggle.click();
+      const dark = await read();
+      await toggle.click();
+      const light = await read();
+      await tab.close();
+      expect({ dark, light }).toEqual({ dark: ["dark", "true"], light: ["light", "false"] });
+    }, 60_000);
+
+    it("stops focus and scrolling above the gallery controls at every width", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/index.html`);
+      const short: string[] = [];
+      for (const width of [1440, 700, 390, 320]) {
+        await tab.setViewportSize({ width, height: 800 });
+        const [pad, bar] = await tab.evaluate(async () => {
+          await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+          const top = document.querySelector("aside.controls")?.getBoundingClientRect().top ?? 0;
+          const end = getComputedStyle(document.documentElement).scrollPaddingBlockEnd;
+          return [Number.parseFloat(end), innerHeight - top];
+        });
+        if (!(pad >= bar)) {
+          short.push(`${String(width)}: ${String(pad)} under ${String(bar)}`);
+        }
+      }
+      await tab.close();
+      expect(short).toEqual([]);
+    }, 60_000);
+
+    it("keeps the gallery controls' field corners concentric with the bar's at every width", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/index.html`);
+      const off: string[] = [];
+      for (const width of [1440, 390]) {
+        await tab.setViewportSize({ width, height: 800 });
+        off.push(
+          ...(await tab.evaluate((w) => {
+            const bar = document.querySelector("aside.controls");
+            if (!bar) {
+              return ["no bar"];
+            }
+            const b = bar.getBoundingClientRect();
+            const declared = Number.parseFloat(getComputedStyle(bar).borderTopLeftRadius);
+            // CSS Backgrounds 3 "Overlapping Curves": radii scale down to fit the box.
+            const used =
+              declared * Math.min(1, b.width / (2 * declared), b.height / (2 * declared));
+            return [...bar.querySelectorAll("select, input")].flatMap((f) => {
+              const r = f.getBoundingClientRect();
+              const own = Number.parseFloat(getComputedStyle(f).borderTopLeftRadius);
+              if (own >= Math.min(r.width, r.height) / 2) {
+                return [];
+              }
+              const v = Math.min(r.top - b.top, b.bottom - r.bottom);
+              const h = Math.min(r.left - b.left, b.right - r.right);
+              const inArc = v <= used + 0.75 && h <= used + 0.75;
+              const nests = Math.abs(v - h) <= 0.75 && Math.abs(own - (used - v)) <= 0.75;
+              const name = f.getAttribute("name") ?? "";
+              return inArc && !nests
+                ? [`${String(w)} ${name}: ${own} in ${used} at ${v}, ${h}`]
+                : [];
+            });
+          }, width)),
+        );
+      }
+      await tab.close();
+      expect(off).toEqual([]);
+    }, 60_000);
+
+    it("writes the gallery controls' choices at 7:1 or more under more contrast", async () => {
+      const tab = await (browser as Browser).newPage({
+        viewport: { width: 1440, height: 900 },
+        contrast: "more",
+      });
+      await tab.goto(`${origin}/index.html`);
+      const low: string[] = [];
+      for (const theme of ["light", "dark"]) {
+        low.push(...(await lowContrast(tab, "aside.controls select", theme, 7)));
+      }
+      await tab.close();
+      expect(low).toEqual([]);
+    }, 60_000);
+
+    it.each(pageNames)(
+      "names %s's banner and main apart from its frames', its main by its heading",
+      async (page) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/${page}.html`);
+        const docs = await outline(tab);
+        const heading = await tab.evaluate(() =>
+          document.querySelector("main h1")?.textContent.trim().replace(/\s+/g, " "),
+        );
+        await tab.close();
+        const landmarks = docs.flatMap((d) =>
+          d.landmarks.filter((l) => l.startsWith("banner") || l.startsWith("main")),
+        );
+        expect({
+          twice: landmarks.filter((l, i) => landmarks.indexOf(l) !== i),
+          main: docs[0]?.landmarks.find((l) => l.startsWith("main")),
+        }).toEqual({ twice: [], main: `main "${heading ?? ""}"` });
+      },
+      60_000,
+    );
+
+    // WCAG 2.4.6 and 4.1.2: a card's review badges are drawn content, and an
+    // accessible name takes a pseudo-element's content, so each says nothing.
+    it("names each data card's heading, and what it labels, by its words alone", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/data.html`);
+      const headings = tab.locator(".card[data-build] > h2");
+      const named: string[] = [];
+      for (const h of await headings.all()) {
+        const words = ((await h.textContent()) ?? "").replace(/\s+/g, " ").trim();
+        const id = await h.getAttribute("id");
+        const labelled = id === null ? [] : await tab.locator(`[aria-labelledby="${id}"]`).all();
+        for (const el of [h, ...labelled]) {
+          const name = /"(.*)"/.exec((await el.ariaSnapshot()).split("\n")[0] ?? "")?.[1] ?? "";
+          named.push(`${words} -> ${name}`);
+        }
+      }
+      await tab.close();
+      expect(named.length).toBeGreaterThan(10);
+      expect(named.filter((n) => n.split(" -> ")[0] !== n.split(" -> ")[1])).toEqual([]);
+    }, 60_000);
+
+    it.each(pageNames)(
+      "names no link on %s or in its frames as another leading elsewhere",
+      async (page) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/${page}.html`);
+        await drawn(tab);
+        const docs = await outline(tab);
+        await tab.close();
+        // WCAG 2.4.9 reads a link's purpose from its words, so one name leads to
+        // one document; a fragment is a place in that document.
+        const leads = new Map<string, Set<string>>();
+        for (const link of docs.flatMap((d) => d.links)) {
+          leads.set(link.name, (leads.get(link.name) ?? new Set()).add(link.to));
+        }
+        expect(
+          [...leads].flatMap(([name, to]) =>
+            to.size > 1 ? [`${name}: ${[...to].join(" ")}`] : [],
+          ),
+        ).toEqual([]);
+      },
+      60_000,
+    );
+
+    // WCAG 2.4.7: a frame holding nothing to operate would be a Tab stop that shows no focus.
+    it.each(pageNames)(
+      "keeps %s's frames with nothing to focus out of the tab order",
+      async (page) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/${page}.html`);
+        const stops: string[] = [];
+        for (const frame of tab.frames().slice(1)) {
+          const focusable = await frame.evaluate(
+            () =>
+              document.querySelector(
+                'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])',
+              ) !== null,
+          );
+          const element = await frame.frameElement();
+          const out = await element.evaluate(
+            (e) =>
+              (e as HTMLElement).tabIndex < 0 || (e as HTMLElement).closest("[inert]") !== null,
+          );
+          if (!focusable && !out) {
+            stops.push((await element.getAttribute("src")) ?? "");
+          }
+        }
+        await tab.close();
+        expect(stops).toEqual([]);
+      },
+      60_000,
+    );
+
+    it("stops the icon grid's spinner-arc under reduced motion", async () => {
+      const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+      await tab.goto(`${origin}/index.html`);
+      const spinning = await tab.evaluate(() => {
+        const spinner = document.querySelector('.g-icons .cp-icon[data-cp-icon="spinner-arc"]');
+        return spinner === null
+          ? null
+          : spinner
+              .getAnimations()
+              .filter((a) => a instanceof CSSAnimation && a.playState === "running")
+              .map((a) => (a as CSSAnimation).animationName);
+      });
+      await tab.close();
+      expect(spinning).toEqual([]);
+    }, 60_000);
+
+    // What a page shows under reduced motion: the library's loader pulse, its
+    // scripts' reading and its press scale, all from prefers-reduced-motion.
+    const motionLook = (): {
+      pulse: number[];
+      moving: number;
+      script: boolean;
+      press: string;
+    } => {
+      const loader = document.querySelector("#empty .cp-loader");
+      const running =
+        loader?.getAnimations({ subtree: true }).filter((a) => a.playState === "running") ?? [];
+      const pulse = running.filter((a) => (a as CSSAnimation).animationName === "cp-loader-pulse");
+      return {
+        pulse: pulse.map((a) => Number(a.effect?.getTiming().duration)),
+        moving: running.length - pulse.length,
+        script: matchMedia("(prefers-reduced-motion: reduce)").matches,
+        press: getComputedStyle(document.documentElement)
+          .getPropertyValue("--cp-press-scale")
+          .trim(),
+      };
+    };
+
+    it("shows the library's reduced-motion looks under the Reduced motion switch, in a preview tab's sandbox", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/framed/feedback`);
+      const frame = tab.frames()[1];
+      if (frame === undefined) {
+        throw new Error("no framed page");
+      }
+      await frame.check('.controls [name="motion"]');
+      const reduced = await frame.evaluate(motionLook);
+      await frame.uncheck('.controls [name="motion"]');
+      const full = await frame.evaluate(motionLook);
+      await tab.close();
+      expect({ reduced, full: { ...full, moving: full.moving > 0 } }).toEqual({
+        reduced: { pulse: [2000], moving: 0, script: true, press: "1" },
+        full: { pulse: [], moving: true, script: false, press: "0.97" },
+      });
+    }, 60_000);
+
+    it("starts the Reduced motion switch at the system's setting, and turns motion back on", async () => {
+      const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+      await tab.goto(`${origin}/feedback.html`);
+      const motion = tab.locator('.controls [name="motion"]');
+      const checked = await motion.isChecked();
+      const system = await tab.evaluate(motionLook);
+      await motion.uncheck();
+      const full = await tab.evaluate(motionLook);
+      await tab.close();
+      expect({ checked, system, full: { ...full, moving: full.moving > 0 } }).toEqual({
+        checked: true,
+        system: { pulse: [2000], moving: 0, script: true, press: "1" },
+        full: { pulse: [], moving: true, script: false, press: "0.97" },
+      });
+    }, 60_000);
+
+    it("carries the Reduced motion switch into the page's frames", async () => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/navigation.html`);
+      await tab.check('.controls [name="motion"]');
+      const frame = tab.frames().find((f) => f.url().endsWith("/frame-bottom-nav.html"));
+      const look = (): Promise<{ script: boolean; press: string } | undefined> =>
+        frame === undefined
+          ? Promise.resolve(undefined)
+          : frame.evaluate(() => ({
+              script: matchMedia("(prefers-reduced-motion: reduce)").matches,
+              press: getComputedStyle(document.documentElement)
+                .getPropertyValue("--cp-press-scale")
+                .trim(),
+            }));
+      await expect.poll(look).toEqual({ script: true, press: "1" });
+      await tab.uncheck('.controls [name="motion"]');
+      await expect.poll(look).toEqual({ script: false, press: "0.97" });
+      await tab.close();
+    }, 60_000);
+
+    // The language's reduced motion keeps fades and drops movement (css/system.css,
+    // "Motion"); roll() changes its words at once.
+    it("keeps the gallery's own effects to fades under reduced motion", async () => {
+      const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+      await tab.goto(`${origin}/settings.html`);
+      const effects = await tab.evaluate(() => {
+        const probe = document.createElement("div");
+        probe.innerHTML =
+          '<button class="cp-button btn-done"><span class="roll"><span>Save</span></span></button>' +
+          '<button class="cp-button btn-done" data-state="done"><span class="cp-icon" data-cp-icon="check"></span></button>' +
+          '<nav class="cp-settings-nav"><a href="#x" data-dirty>X</a></nav>';
+        document.body.append(probe);
+        const style = (selector: string, pseudo?: string): CSSStyleDeclaration =>
+          getComputedStyle(probe.querySelector(selector) as Element, pseudo);
+        const read = {
+          done: style(".btn-done").transitionProperty,
+          roll: style(".roll").transitionProperty,
+          line: style(".roll > span").transitionProperty,
+          dirty: style("a[data-dirty]", "::after").animationName,
+          check: style(".btn-done[data-state='done'] .cp-icon").animationName,
+        };
+        probe.remove();
+        return read;
+      });
+      await tab.close();
+      expect(effects).toEqual({
+        done: "background-color, color",
+        roll: "none",
+        line: "none",
+        dirty: "cp-fade-in",
+        check: "cp-fade-in",
+      });
+    }, 60_000);
+
+    it("keeps the library's theme cross-fade under reduced motion, where the theme toggle reveals no circle", async () => {
+      const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+      await tab.goto(`${origin}/navigation.html`);
+      const fades = await tab.evaluate(async () => {
+        if (!("startViewTransition" in document)) {
+          return true;
+        }
+        document.querySelector<HTMLButtonElement>("[data-theme-toggle]")?.click();
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        return document
+          .getAnimations()
+          .some((a) =>
+            ((a.effect as KeyframeEffect | null)?.pseudoElement ?? "").startsWith(
+              "::view-transition-old(root)",
+            ),
+          );
+      });
+      await tab.close();
+      expect(fades).toBe(true);
+    }, 60_000);
+
+    it("paints each of the feedback page's loader shapes in both themes", async () => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/feedback.html`);
+      const bare: string[] = [];
+      for (const theme of ["light", "dark"]) {
+        await tab.evaluate((t) => {
+          document.documentElement.dataset["theme"] = t;
+        }, theme);
+        bare.push(
+          ...(await tab.evaluate(
+            (t) =>
+              [...document.querySelectorAll(".cp-loader > span")].flatMap((shape, n) =>
+                getComputedStyle(shape).backgroundColor === "rgba(0, 0, 0, 0)" &&
+                getComputedStyle(shape, "::before").backgroundColor === "rgba(0, 0, 0, 0)"
+                  ? [`${t} ${String(n)}`]
+                  : [],
+              ),
+            theme,
+          )),
+        );
+      }
+      await tab.close();
+      expect(bare).toEqual([]);
+    }, 60_000);
+
+    // WCAG 2.4.3 and 2.4.11: focus stays on what covers the page, and 4.1.2 names it.
+    it("opens the feedback page's full screen as a modal dialog named for its app, keeping focus in it", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/feedback.html`);
+      const button = tab.getByRole("button", { name: "View full screen" });
+      // Past a modal dialog's last stop Tab may go to the browser's own
+      // controls, where no page element holds focus; never to the page behind.
+      const inside = (): Promise<boolean> =>
+        tab.evaluate(() => {
+          const at = document.activeElement;
+          return at === null || at === document.body || at.closest("dialog:modal") !== null;
+        });
+      await button.focus();
+      await tab.keyboard.press("Enter");
+      const dialog = tab.getByRole("dialog", { name: "Release tracker, full screen" });
+      const opened = await dialog.count();
+      const named = /^- dialog "([^"]*)"/.exec(await dialog.ariaSnapshot())?.[1];
+      const focused = [await inside()];
+      for (let i = 0; i < 3; i += 1) {
+        await tab.keyboard.press("Tab");
+        focused.push(await inside());
+      }
+      await tab.keyboard.press("Escape");
+      const back = await button.evaluate((b) => b === document.activeElement);
+      const shut = await dialog.count();
+      await button.click();
+      await tab.mouse.click(40, 40);
+      const clicked = {
+        open: await tab.evaluate(() => document.querySelector("dialog:modal") !== null),
+        back: await button.evaluate((b) => b === document.activeElement),
+        full: await tab.locator(".screen.is-full").count(),
+      };
+      await tab.close();
+      expect({ opened, named, focused, back, shut, clicked }).toEqual({
+        opened: 1,
+        named: "Release tracker, full screen",
+        focused: [true, true, true, true],
+        back: true,
+        shut: 0,
+        clicked: { open: false, back: true, full: 0 },
+      });
+    }, 60_000);
+
+    // WCAG 2.4.7: a control whose ring shows at rest shows no change when focused. An inert
+    // node is not exposed to accessibility APIs, https://html.spec.whatwg.org/multipage/interaction.html#inert-subtrees
+    // (Playwright's aria snapshot does not apply inert, so the test reads the attribute).
+    it("keeps the Focus card's ringed demo out of the tab order and the accessibility tree", async () => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/index.html`);
+      const demos = await tab.locator(".g-focus-demo").evaluateAll((all) =>
+        all.map((e) => {
+          (e as HTMLElement).focus();
+          return { focused: document.activeElement === e, inert: e.closest("[inert]") !== null };
+        }),
+      );
+      await tab.close();
+      expect(demos).toEqual([
+        { focused: false, inert: true },
+        { focused: false, inert: true },
+      ]);
+    }, 60_000);
+
+    // WCAG 2.4.13: a scroller clips at its padding box, which a ring drawn outside the link crosses.
+    it("draws each gallery nav link's whole focus ring inside the scrolling nav", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/scope.html`);
+      await tab.keyboard.press("Shift");
+      const wrong = await tab.evaluate(() => {
+        const nav = document.querySelector(".g-nav") as HTMLElement;
+        const box = nav.getBoundingClientRect();
+        return [...nav.querySelectorAll<HTMLElement>(":scope > .cp-nav-item")].flatMap((link) => {
+          link.focus();
+          const s = getComputedStyle(link);
+          const r = link.getBoundingClientRect();
+          const width = parseFloat(s.outlineWidth);
+          const out = parseFloat(s.outlineOffset) + width;
+          const name = link.textContent.trim();
+          if (!link.matches(":focus-visible") || s.outlineStyle !== "solid" || width < 2) {
+            return [`${name}: no ring`];
+          }
+          return r.top - out < box.top - 0.5 ||
+            r.bottom + out > box.bottom + 0.5 ||
+            r.left - out < box.left - 0.5 ||
+            r.right + out > box.right + 0.5
+            ? [`${name}: clipped`]
+            : [];
+        });
+      });
+      await tab.close();
+      expect(wrong).toEqual([]);
+    }, 60_000);
+
+    it("names no navigation on the navigation page as its frame names one, each skip link for its place", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/navigation.html`);
+      const [page, ...frames] = await outline(tab);
+      await tab.close();
+      const navs = (d: Outline | undefined) =>
+        d?.landmarks.filter((l) => l.startsWith("navigation")) ?? [];
+      const framed = frames.flatMap(navs);
+      const skip = (d: Outline | undefined) =>
+        d?.links.filter((l) => l.name.startsWith("skip to")).map((l) => l.name) ?? [];
+      expect({
+        navs: navs(page).filter((n) => framed.includes(n)),
+        skips: [skip(page), ...frames.map(skip)],
+      }).toEqual({
+        navs: [],
+        skips: [["skip to the page content", "skip to next status"], ["skip to the content"]],
+      });
+    }, 60_000);
+
+    it("names the overlays page's Filters button by its words and its count", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/overlays.html`);
+      const trigger = tab.locator('button[popovertarget="p-filters"]:not([popovertargetaction])');
+      const named = async () => ({
+        label: await trigger.getAttribute("aria-label"),
+        // Engines differ on a space where an inline box ends before a comma.
+        name: /^- button "([^"]*)"/.exec(await trigger.ariaSnapshot())?.[1]?.replace(/ ,/g, ","),
+      });
+      const two = await named();
+      // The panel's own clicks, not a pointer's: the panel glides as it opens.
+      const press = (selector: string) =>
+        tab
+          .locator(selector)
+          .first()
+          .evaluate((e) => {
+            (e as HTMLElement).click();
+          });
+      await press('button[popovertarget="p-filters"]:not([popovertargetaction])');
+      await press("#p-filters [data-panel-clear]");
+      const none = await named();
+      await press("#p-filters .cp-checkbox");
+      const one = await named();
+      await tab.close();
+      expect({ two, none, one }).toEqual({
+        two: { label: null, name: "Filters, 2 on" },
+        none: { label: null, name: "Filters" },
+        one: { label: null, name: "Filters, 1 on" },
+      });
+    }, 60_000);
+
+    it("writes the ladders' numbers and the frames' words at 4.5:1 or more in both themes", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      const low: string[] = [];
+      for (const [page, words] of [
+        ["index", ".g-ladder > span:not(:first-child)"],
+        ["layouts", ".f-box > small"],
+      ] as const) {
+        await tab.goto(`${origin}/${page}.html`);
+        for (const theme of ["light", "dark"]) {
+          low.push(...(await lowContrast(tab, words, theme, 4.5)));
+        }
+      }
+      const ladders = await tab.goto(`${origin}/index.html`).then(() =>
+        tab.evaluate(() => {
+          const box = document.querySelector(".g-ladders");
+          return [
+            box?.getAttribute("role"),
+            box?.getAttribute("tabindex"),
+            box?.getAttribute("aria-label"),
+          ];
+        }),
+      );
+      await tab.close();
+      expect({ low, ladders }).toEqual({
+        low: [],
+        ladders: ["region", "0", "Ladders: Colour ladders"],
+      });
+    }, 60_000);
+
+    it("draws the series card with ranked bars in its slots and badges the scope page built", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/index.html`);
+      const card = tab.locator(".card", { hasText: "In use: a series" });
+      const series = await card.evaluate((c) => {
+        const paint = (css: string) => {
+          const probe = document.createElement("i");
+          probe.style.setProperty("color", css);
+          document.body.append(probe);
+          const colour = getComputedStyle(probe).color;
+          probe.remove();
+          return colour;
+        };
+        const fills = [...c.querySelectorAll<HTMLElement>('[data-part="bar"] > span')];
+        return {
+          build: c.dataset["build"],
+          widths: fills.map((f) => Math.round(f.getBoundingClientRect().width)),
+          colours: fills.map(
+            (f, i) =>
+              getComputedStyle(f).backgroundColor === paint(`var(--cp-series-${String(i + 1)})`),
+          ),
+        };
+      });
+      await tab.goto(`${origin}/scope.html`);
+      const scope = await tab.evaluate(() => document.body.dataset["build"]);
+      await tab.close();
+      // 6rem bars at 16px: 96px for the largest, the rest in proportion.
+      expect({ ...series, scope }).toEqual({
+        build: "built",
+        widths: [96, 79, 52, 38],
+        colours: [true, true, true, true],
+        scope: "built",
+      });
+    }, 60_000);
+
+    it("says only what the header status module says as the header card steps through its states", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/navigation.html`);
+      const card = tab.locator(".card", { hasText: "Skip to Next status" }).first();
+      const pill = card.locator(".cp-header-status");
+      // Every message the page's announcer regions take, in turn.
+      await tab.evaluate(() => {
+        const said: string[] = [];
+        Object.assign(window, { said });
+        new MutationObserver((records) => {
+          for (const r of records) {
+            const region = r.target;
+            if (
+              region instanceof HTMLElement &&
+              region.parentElement?.hasAttribute("data-cp-live-regions") === true &&
+              region.textContent !== ""
+            ) {
+              said.push(region.textContent);
+            }
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      const pills: string[] = [];
+      for (const words of ["Working: 3", "1 warning", "2 problems", "Offline", "All good"]) {
+        await card.getByRole("button", { name: "Next status" }).click();
+        await expect
+          .poll(() => pill.locator(":scope > span:not([data-part])").textContent())
+          .toBe(words);
+        // The announcer says a message after its 100ms pause.
+        await tab.waitForTimeout(300);
+        pills.push(`${(await pill.getAttribute("data-state")) ?? ""} ${words}`);
+      }
+      const said = await tab.evaluate(() => (window as unknown as { said: string[] }).said);
+      await tab.close();
+      expect({ pills, said }).toEqual({
+        pills: [
+          "working Working: 3",
+          "warning 1 warning",
+          "problem 2 problems",
+          "offline Offline",
+          "ok All good",
+        ],
+        said: [
+          "1 warning: The Nyaa indexer is slow",
+          "2 problems: Sonarr rejected the API key",
+          "Offline",
+          "All good",
+        ],
+      });
+    }, 60_000);
+
+    it.each([...pageNames, ...frameNames, ...templateNames])(
+      "flips each shown section on %s on each of two presses of its summary, gliding it shut",
+      async (page) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/${page}.html`);
+        await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+        // Handles, not indexes: a virtual list drops a row a press scrolls away.
+        const sections = (await tab
+          .locator("details:has(> summary)")
+          .elementHandles()) as ElementHandle<HTMLDetailsElement>[];
+        // Each shown section a press did not flip once its glide ended, or shut
+        // with no glide: enhanceDisclosure alone marks a section it glides shut.
+        const wrong: string[] = [];
+        for (const [i, section] of sections.entries()) {
+          const summary = await section.$(":scope > summary");
+          if (
+            summary === null ||
+            !(await section.evaluate((d) => d.isConnected)) ||
+            !(await summary.isVisible())
+          ) {
+            continue;
+          }
+          for (let press = 0; press < 2; press++) {
+            const before = await section.evaluate((d) => {
+              const seen = { closing: false };
+              const watch = new MutationObserver(() => {
+                seen.closing ||= d.hasAttribute("data-cp-closing");
+              });
+              watch.observe(d, { attributeFilter: ["data-cp-closing"] });
+              Object.assign(window, { seen, watch });
+              return d.open;
+            });
+            await summary.click();
+            const after = await section.evaluate(
+              (d) =>
+                new Promise<{ open: boolean; closing: boolean }>((done) => {
+                  const check = (): void => {
+                    if (d.getAnimations().length === 0 && !d.hasAttribute("data-cp-closing")) {
+                      const w = window as unknown as {
+                        seen: { closing: boolean };
+                        watch: MutationObserver;
+                      };
+                      w.watch.disconnect();
+                      done({ open: d.open, closing: w.seen.closing });
+                    } else {
+                      requestAnimationFrame(check);
+                    }
+                  };
+                  requestAnimationFrame(check);
+                }),
+            );
+            const said = `section ${String(i)}, press ${String(press + 1)}`;
+            if (after.open === before) {
+              wrong.push(`${said}: stayed ${before ? "open" : "shut"}`);
+            } else if (before && !after.closing) {
+              wrong.push(`${said}: shut with no glide`);
+            }
+          }
+        }
+        await tab.close();
+        expect(wrong).toEqual([]);
+      },
+      120_000,
+    );
+
+    // One owner per control: its page's wiring or the component that makes it.
+    // Counted at the enhancer, so a second call a guard ignores still fails.
+    it.each([...pageNames, ...frameNames, ...templateNames])(
+      "enhances each control on %s once, through load, rows drawn later and a route and Back",
+      async (page) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        for (const file of ["gallery.js", "frame.js"]) {
+          await tab.route(`**/${file}`, (route) =>
+            route.fulfill({
+              path: join(counted, file),
+              contentType: "text/javascript",
+              headers: { "access-control-allow-origin": "*" },
+            }),
+          );
+        }
+        await tab.goto(`${origin}/${page}.html`);
+        await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+        // Runs in each frame: each element an enhancer took twice, and each shown
+        // control no enhancer took. A popover shows by its opener.
+        const check = (): string[] => {
+          const calls =
+            (globalThis as unknown as { cpCalls?: Map<Element, Record<string, number>> }).cpCalls ??
+            new Map<Element, Record<string, number>>();
+          const said = (el: Element): string =>
+            el.id === "" ? el.outerHTML.slice(0, 90) : `#${el.id}`;
+          const wrong = [...calls].flatMap(([el, seen]) =>
+            Object.entries(seen)
+              .filter(([, n]) => n > 1)
+              .map(([name, n]) => `${said(el)}: ${name} ${String(n)} times`),
+          );
+          const shown = (el: HTMLElement): boolean =>
+            el.checkVisibility() ||
+            (el.id !== "" &&
+              [...document.querySelectorAll(`[popovertarget="${CSS.escape(el.id)}"]`)].some((o) =>
+                o.checkVisibility(),
+              ));
+          // The enhancers of `names` that took `el` or, when `up`, an ancestor.
+          const owners = (el: Element, names: readonly string[], up: boolean): string[] => {
+            const found: string[] = [];
+            for (let at: Element | null = el; at !== null; at = up ? at.parentElement : null) {
+              const seen = calls.get(at);
+              found.push(...names.filter((name) => (seen?.[name] ?? 0) > 0));
+            }
+            return found;
+          };
+          const wanted: readonly (readonly [string, readonly string[], boolean])[] = [
+            ["details:has(> summary)", ["enhanceDisclosure"], false],
+            [".cp-menu[popover]", ["enhanceMenu"], false],
+            [".cp-segmented", ["enhancePill"], false],
+            [".cp-popover[data-variant='panel']", ["enhancePanel"], false],
+            // A video's seek bar is its player's.
+            ["input.cp-range", ["enhanceRange", "enhanceVideo"], true],
+          ];
+          for (const [selector, names, up] of wanted) {
+            for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+              const found = owners(el, names, up);
+              if (found.length > 1) {
+                wrong.push(`${said(el)}: owned by ${found.join(" and ")}`);
+              } else if (found.length === 0 && shown(el)) {
+                wrong.push(`${said(el)}: no ${names.join(" or ")}`);
+              }
+            }
+          }
+          return wrong;
+        };
+        const frames = async (step: string): Promise<string[]> => {
+          const wrong: string[] = [];
+          for (const frame of tab.frames()) {
+            const name =
+              frame === tab.mainFrame() ? "" : ` in ${frame.url().split("/").pop() ?? ""}`;
+            wrong.push(...(await frame.evaluate(check)).map((w) => `${step}${name}: ${w}`));
+          }
+          return wrong;
+        };
+        const settle = (): Promise<void> => tab.waitForTimeout(400);
+        const wrong = await frames("load");
+        // Every scroller at its end, so a virtual or held list draws its later rows.
+        for (const frame of tab.frames()) {
+          await frame.evaluate(() => {
+            for (const el of document.querySelectorAll("*")) {
+              if (el.scrollHeight > el.clientHeight) {
+                el.scrollTop = el.scrollHeight;
+              }
+            }
+            scrollTo(0, document.documentElement.scrollHeight);
+          });
+        }
+        await settle();
+        wrong.push(...(await frames("later rows")));
+        const row = tab.locator('a.cp-list-row[href^="#"]:visible').first();
+        if ((await row.count()) > 0) {
+          await row.click();
+          await settle();
+          await tab.goBack();
+          await settle();
+          wrong.push(...(await frames("route and Back")));
+        }
+        await tab.close();
+        expect([...new Set(wrong)]).toEqual([]);
+      },
+      120_000,
+    );
+
+    it("opens the navigation page's closed Account menu on ArrowUp at its last item, Sign out", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/navigation.html`);
+      await tab.locator('[popovertarget="m-account"]').focus();
+      await tab.keyboard.press("ArrowUp");
+      // Read once the opening toggle has run and moved focus.
+      await tab.waitForFunction(() =>
+        document.querySelector("#m-account")?.contains(document.activeElement),
+      );
+      await tab.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+      const focused = await tab.evaluate(() => document.activeElement?.textContent.trim());
+      await tab.close();
+      expect(focused).toBe("Sign out");
+    }, 60_000);
+
+    it("says the media page's seek bar value as elapsed of total time while its thumb is dragged", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/media.html`);
+      const seek = tab.locator("#video-preview input.cp-range");
+      await seek.scrollIntoViewIfNeeded();
+      await tab.waitForFunction(() => {
+        const video = document.querySelector<HTMLVideoElement>("#video-preview video");
+        return video !== null && Number.isFinite(video.duration) && video.duration > 0;
+      });
+      const box = await seek.boundingBox();
+      if (box === null) {
+        throw new Error("the seek bar has no box");
+      }
+      const y = box.y + box.height / 2;
+      await tab.mouse.move(box.x + 4, y);
+      await tab.mouse.down();
+      await tab.mouse.move(box.x + box.width * 0.6, y, { steps: 5 });
+      const during = await seek.getAttribute("aria-valuetext");
+      await tab.mouse.up();
+      await tab.close();
+      expect(during).toMatch(/^\d+:\d\d of \d+:\d\d$/);
+    }, 60_000);
+
+    it("slides one pill in each of the layouts page's seven width pickers", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/layouts.html`);
+      const pills = await tab.evaluate(() =>
+        [...document.querySelectorAll('.cp-segmented[aria-label$=": width"]')].map(
+          (g) => g.querySelectorAll(":scope > .cp-pill").length,
+        ),
+      );
+      await tab.close();
+      expect(pills).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    }, 60_000);
+
+    it("rolls the buttons page's zoom up, down and back to 100% on a press", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/buttons.html`);
+      const zoom = tab.getByRole("group", { name: "Zoom" });
+      const value = zoom.locator("[data-demo-zoom]");
+      // Each line the roll brings in, with the way it enters, read as it starts.
+      await value.evaluate((b) => {
+        const seen: string[] = [];
+        Object.assign(window, { seen });
+        new MutationObserver((records) => {
+          for (const r of records) {
+            for (const n of r.addedNodes) {
+              const effect = (n as Element).getAnimations()[0]?.effect as
+                KeyframeEffect | undefined;
+              const from = String(effect?.getKeyframes()[0]?.["translate"] ?? "");
+              const y = Number.parseFloat(from.split(" ")[1] ?? "0");
+              seen.push(`${n.textContent} ${y > 0 ? "up" : y < 0 ? "down" : "still"}`);
+            }
+          }
+        }).observe(b.querySelector(".cp-roll") as Element, { childList: true });
+      });
+      await zoom.getByRole("button", { name: "Zoom in" }).click();
+      await zoom.getByRole("button", { name: "Zoom out" }).click();
+      await zoom.getByRole("button", { name: "Zoom out" }).click();
+      await value.click();
+      const seen = await tab.evaluate(() => (window as unknown as { seen: string[] }).seen);
+      await tab.close();
+      // The first is the bare text taken into a line before the first roll.
+      expect(seen).toEqual(["100% still", "110% up", "100% down", "90% down", "100% up"]);
+    }, 60_000);
+
+    it("highlights a whole search word on the search page when a shorter word is its start", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/search.html`);
+      const input = tab.getByRole("textbox", { name: "Search the library and releases" });
+      await input.fill("re");
+      await input.press("Enter");
+      await input.fill("release");
+      await tab.waitForFunction(() => {
+        const results = document.getElementById("results");
+        return (
+          results?.hasAttribute("aria-busy") === false && results.querySelector("mark") !== null
+        );
+      });
+      const firsts = await tab
+        .locator('#results > li[data-kind="release"]:not([hidden]) small')
+        .evaluateAll((smalls) => smalls.map((s) => s.querySelector("mark")?.textContent ?? ""));
+      await tab.close();
+      expect(firsts).toEqual(["Release", "Release", "Release"]);
+    }, 60_000);
+
+    it("runs the settings page's appearance on the theme module and the accent's swatches", async () => {
+      const tab = await (browser as Browser).newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: "dark",
+      });
+      await tab.goto(`${origin}/settings.html`);
+      const appearance = tab.locator("#st-appearance");
+      const theme = appearance.getByRole("radiogroup", { name: "Theme" });
+      const accent = appearance.getByRole("radiogroup", { name: "Accent colour" });
+      const state = () =>
+        tab.evaluate(() => ({
+          theme: document.documentElement.dataset["theme"],
+          chosen: document.querySelector<HTMLInputElement>('[name="g-theme"]:checked')?.value,
+          saved: document.querySelector<HTMLInputElement>('[name="g-theme"]:checked')
+            ?.defaultChecked,
+          select: document.querySelector<HTMLSelectElement>('.controls [name="theme"]')?.value,
+        }));
+      // A reveal marks <html> while it runs; record it as it starts.
+      await tab.evaluate(() => {
+        const seen = { reveal: false };
+        Object.assign(window, { seen });
+        new MutationObserver(() => {
+          seen.reveal ||= document.documentElement.hasAttribute("data-cp-reveal");
+        }).observe(document.documentElement, { attributes: true });
+      });
+      const system = await theme.locator("label").first().innerText();
+      const start = await state();
+      await theme.getByRole("radio", { name: "Dark", exact: true }).check();
+      await tab.waitForFunction(() => document.documentElement.dataset["theme"] === "dark");
+      const dark = await state();
+      const reveal = await tab.evaluate(
+        () =>
+          (window as unknown as { seen: { reveal: boolean } }).seen.reveal ||
+          !("startViewTransition" in document),
+      );
+      await theme.getByRole("radio", { name: "System (now dark)" }).check();
+      const followed = await state();
+      await tab.selectOption('.controls [name="theme"]', "light");
+      const pinned = await state();
+      await accent.getByRole("radio", { name: "Violet" }).check();
+      const violet = await tab.evaluate(() => ({
+        hue: document.documentElement.style.getPropertyValue("--cp-accent-h"),
+        control: document.querySelector<HTMLInputElement>('.controls [name="hue"]')?.value,
+        chroma: document.documentElement.style.getPropertyValue("--cp-accent-c"),
+        fill: Math.round(
+          Number.parseFloat(
+            document
+              .querySelector<HTMLInputElement>('.controls [name="hue"]')
+              ?.style.getPropertyValue("--cp-range-fill") ?? "",
+          ),
+        ),
+        swatches: new Set(
+          [...document.querySelectorAll("#st-appearance .cp-swatch")].map(
+            (s) => getComputedStyle(s).backgroundColor,
+          ),
+        ).size,
+      }));
+      await tab.evaluate(() => {
+        const hue = document.querySelector<HTMLInputElement>('.controls [name="hue"]');
+        if (hue !== null) {
+          hue.value = "200";
+          hue.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      });
+      const teal = {
+        checked: await accent.getByRole("radio", { name: "Teal" }).isChecked(),
+        chroma: await tab.evaluate(() =>
+          document.documentElement.style.getPropertyValue("--cp-accent-c"),
+        ),
+      };
+      await tab.evaluate(() => {
+        const hue = document.querySelector<HTMLInputElement>('.controls [name="hue"]');
+        if (hue !== null) {
+          hue.value = "120";
+          hue.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      });
+      const off = await accent.locator("input:checked").count();
+      await tab.close();
+      expect({ system, start, dark, reveal, followed, pinned, violet, teal, off }).toEqual({
+        system: "System (now dark)",
+        start: { theme: "light", chosen: "light", saved: true, select: "light" },
+        dark: { theme: "dark", chosen: "dark", saved: true, select: "dark" },
+        reveal: true,
+        followed: { theme: "dark", chosen: "system", saved: true, select: "dark" },
+        pinned: { theme: "light", chosen: "light", saved: true, select: "light" },
+        violet: { hue: "300", control: "300", chroma: "0.13", fill: 84, swatches: 6 },
+        teal: { checked: true, chroma: "0.09" },
+        off: 0,
+      });
+    }, 60_000);
+
+    it("shows the forms page's Date and time card under Mockups and hides it under Built", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/forms.html`);
+      const card = tab.locator(".card", {
+        has: tab.locator(":scope > h2", { hasText: /^Date and time$/ }),
+      });
+      const shown: Record<string, boolean> = {};
+      for (const show of ["built", "mockup"]) {
+        await tab.selectOption('.controls [name="show"]', show);
+        shown[show] = await card.isVisible();
+      }
+      await tab.close();
+      expect(shown).toEqual({ built: false, mockup: true });
+    }, 60_000);
+
+    // WCAG 1.3.1: a card's review status is text a screen reader reads, beside
+    // its heading, never in the heading's name.
+    it.each([
+      ["forms", "Date and time", "Mockup"],
+      ["data", "Active filters and the count", "Built"],
+    ])(
+      "reads %s's %s card's status, %s, apart from its heading",
+      async (page, title, status) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/${page}.html`);
+        const card = tab.locator(".card", {
+          has: tab.locator(":scope > h2", { hasText: new RegExp(`^${title}$`) }),
+        });
+        const heading = await card.locator(":scope > h2").ariaSnapshot();
+        const marks = await card.locator(":scope > .g-marks").textContent();
+        await tab.close();
+        expect({ heading, marks: marks?.replace(/\s+/g, " ").trim() }).toEqual({
+          heading: `- heading "${title}" [level=2]`,
+          marks: expect.stringContaining(status) as string,
+        });
+      },
+      60_000,
+    );
+
+    it("marks both of the media page's proposal cards To review", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/media.html`);
+      const marks = await tab.evaluate(() =>
+        [...document.querySelectorAll("#proposal .card")].map((c) =>
+          (c.querySelector(":scope > .g-marks")?.textContent ?? "").includes("To review"),
+        ),
+      );
+      await tab.close();
+      expect(marks).toEqual([true, true]);
+    }, 60_000);
+
+    it("marks a card Mockup while it holds a class the gallery's stylesheet draws", async () => {
+      const tab = await (browser as Browser).newPage();
+      const errors: string[] = [];
+      tab.on("pageerror", (e) => errors.push(e.message));
+      await tab.goto(`${origin}/review-fixture.html`);
+      await tab
+        .waitForFunction(() => document.querySelector("[data-build]") !== null, null, {
+          timeout: 10_000,
+        })
+        .catch(() => undefined);
+      const builds = await tab.$$eval(".card", (cards) =>
+        cards.map((c) => [c.id, c.getAttribute("data-build")]),
+      );
+      await tab.close();
+      expect({ errors, builds }).toEqual({
+        errors: [],
+        builds: [
+          ["legacy", "mockup"],
+          ["library", "built"],
+          ["footer", "built"],
+        ],
+      });
+    }, 60_000);
+
     it.each(pageNames)(
       "runs %s's script to its end inside a sandboxed frame, as a preview tab shows it",
       async (page) => {
-        const tab = await browser!.newPage();
+        const tab = await (browser as Browser).newPage();
         const errors: string[] = [];
         tab.on("pageerror", (e) => errors.push(e.message));
         await tab.goto(`${origin}/framed/${page}`);

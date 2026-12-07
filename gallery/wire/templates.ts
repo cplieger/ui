@@ -1,6 +1,7 @@
 import { announce } from "@cplieger/ui/announce";
 import { enhanceConfirm } from "@cplieger/ui/confirm";
 import { enhanceConnectionTest } from "@cplieger/ui/connection-test";
+import { enhancePill } from "@cplieger/ui/pill";
 import { enhanceTokens } from "@cplieger/ui/tokens";
 
 const WIDTHS = [
@@ -46,6 +47,7 @@ for (const [n, view] of [
     group.append(option);
   }
   view.before(group);
+  enhancePill(group);
   new ResizeObserver(fit).observe(view);
   fit();
 }
@@ -261,7 +263,7 @@ function mark(node: HTMLElement, words: readonly string[]): void {
     texts.push(walker.currentNode as Text);
   }
   // Alternation takes the first word that matches, so a longer word goes first.
-  const longest = [...words].sort((a, b) => b.length - a.length);
+  const longest = words.toSorted((a, b) => b.length - a.length);
   const re = new RegExp(
     longest.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
     "gi",

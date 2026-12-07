@@ -1,3 +1,3 @@
-import { galleryChecks } from "./test-helpers/checks.js";
+import { galleryTests } from "./test-helpers/suite.js";
 
-galleryChecks("webkit");
+galleryTests("webkit");
