@@ -823,8 +823,12 @@ export function galleryChecks(name: string): void {
     origin = served.origin;
   }, 60_000);
 
+  // Runs after the engine's browser closes; close() waits for open requests,
+  // so the set holds what every check asked for, not only the checks before
+  // "finds every file the pages ask for".
   afterAll(async () => {
     await served?.close();
+    expect([...(served?.missing ?? [])]).toEqual([]);
   });
 
   describe(`the gallery in ${name}`, () => {
