@@ -747,6 +747,11 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
         },
         { ...on, once: true },
       );
+      // An assigned srcObject wins over src
+      // (https://html.spec.whatwg.org/multipage/media.html#location-of-the-media-resource).
+      if (video.srcObject !== null) {
+        video.srcObject = null;
+      }
       video.src = src;
       // Under preload="none" or "metadata" a browser can wait for playback to
       // be asked for before it fetches the metadata or the data the move

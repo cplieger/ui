@@ -1073,6 +1073,29 @@ describe("enhanceVideo", () => {
     await expect.poll(() => play.getAttribute("aria-label")).toBe("Pause");
   });
 
+  it("moves a playing stream's video to the place and playback of the source load() gives", async () => {
+    const { video, handle } = await pane();
+    const canvas = document.createElement("canvas");
+    const stream = canvas.captureStream();
+    canvas.getContext("2d")?.fillRect(0, 0, 1, 1);
+    try {
+      video.srcObject = stream;
+      await video.play();
+      const url = await sample();
+      const moved = next(video, "seeked");
+      handle.load(url, 4);
+      await expect.poll(() => video.currentSrc).toBe(url);
+      expect(video.srcObject).toBeNull();
+      await moved;
+      expect(video.currentTime).toBeCloseTo(4, 1);
+      await advancing(video);
+    } finally {
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+    }
+  });
+
   it("keeps a replaced load()'s place and playback for the call that replaced it", async () => {
     const { video, play, handle } = await pane();
     await playingAt(video, play, 1);
