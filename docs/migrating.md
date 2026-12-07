@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A page that cannot run a passkey offers none
+
+### No passkey choice on a page with no WebAuthn, at an IP address, or after a refused ceremony
+
+- **Before and now.** The account screens offered a passkey wherever the server and `passkeySupport()` allowed one, and a ceremony that failed with `SecurityError` said `auth_origin_refused`'s words. Sign-in, the second step, setup, invites, Account and security, the second-factor proof and step-up now offer no passkey on a page that is not a secure context, has no `PublicKeyCredential` or sits at an IP-address host. A ceremony that fails with `SecurityError` says the new word `passkey.untrusted`, "Passkeys work only at the app's HTTPS address, so this page does not offer them.", and every passkey choice leaves the page until it reloads. `auth_origin_refused` now words only the server's code.
+- **Why.** WebAuthn refuses an IP-address host in every browser, and Chromium and Firefox refuse a page whose certificate they do not trust, even after the person clicks through. A passkey button there could only fail.
+- **Search for.** `AccountWords` in TypeScript, where an app keeps a complete translation, which adds `passkey.untrusted`. `Passkeys do not work at this address` and `auth_origin_refused` in TypeScript and JavaScript tests and end-to-end tests that expect it after a passkey ceremony. End-to-end tests that open the app at `127.0.0.1` or another IP address and expect a passkey: open it at `localhost` or a hostname. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` without `passkey.untrusted` fails to compile. An app that overrides `auth_origin_refused` and not `passkey.untrusted` shows the English default after a refused ceremony.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the sign-in page at the app's IP address and port over HTTPS. It offers the password form and no "Sign in with a passkey".
+- **Page templates.** None changed.
+
 ## removeAnchorName takes out only the names addAnchorName added
 
 ### `removeAnchorName` leaves an element's own names

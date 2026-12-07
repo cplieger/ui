@@ -47,6 +47,7 @@ After a password sign-in, call `storePasswordCredential` so the browser offers t
 | passkey `timeout`, `ceremony-expired` | a warning notice | "The passkey request ran out of time. Try again." |
 | passkey `unknown-credential` | a warning notice | "That passkey is not registered here. Try another one, or sign in another way." |
 | passkey `verification-failed` | a danger notice | "That passkey could not be checked. Try again." |
+| passkey `failed` `SecurityError` | a danger notice, and the page offers no passkey from then on | "Passkeys work only at the app's HTTPS address, so this page does not offer them." |
 | `auth_origin_refused` | a danger notice | "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL." |
 
 The countdown announces its start and its end only. A lockout never shows on the first step, because the server answers a locked method as a wrong password.
@@ -102,6 +103,16 @@ An app may answer over plain HTTP. Its state then says what needs HTTPS, and the
 - A temporary password works only over HTTPS. Over plain HTTP there is no switch, the line "A temporary password works only on `https://tracker.example`." sits beside the field, and a typed value that looks like one is never sent: "This looks like a temporary password, which works only on `https://tracker.example`. If this is your password, sign in there." An access module without the recogniser holds Sign in instead, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link when the app gives its HTTPS address, and sends nothing.
 - In Account and security, the session line and the session's row read "Plain HTTP" as a warning `.cp-state`, with its end. Each action that needs HTTPS stays in place, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link. Remove password is not offered at all.
 - A recent sign-in over plain HTTP is a fresh password sign-in: a dialog "Sign in again to continue" with the username fixed, after which the action runs once more. A typed value that looks like a temporary password is never sent, under the same words as sign-in's. When the screen cannot check, because it has no state or no recogniser, it sends nothing and says "Sign out, then sign in again on the sign-in page to do this."
+
+## A page that cannot run a passkey
+
+No screen offers a passkey where the browser cannot run one: no passkey button, autofill, second step, setup choice, "Add a passkey", proof or step-up way. Password, the authenticator app and single sign-on stay offered. A page cannot run a passkey when:
+
+- it is not a secure context, or the browser has no `PublicKeyCredential`;
+- its host is an IP address, such as an app's own certificate on `https://192.168.1.10:8443`, which WebAuthn refuses in every browser ([WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/#sctn-createCredential), "valid domain");
+- a ceremony on it failed with `SecurityError`, the browser refusing passkeys for this page's origin or certificate. The screen says once "Passkeys work only at the app's HTTPS address, so this page does not offer them.", and every passkey choice leaves the page until it reloads.
+
+A certificate the browser does not trust shows only as a ceremony's refusal: no browser tells a page about it beforehand.
 
 ## First run and invites
 
