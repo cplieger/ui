@@ -869,6 +869,14 @@ describe("enhanceVideo", () => {
       landed: 7.5,
     },
     {
+      name: "an unbounded length whose first range ends before it, the whole clip at canplay",
+      known: "canplay",
+      unbounded: true,
+      ranges: (phase) => (phase === "canplay" ? undefined : [[0, 1]]),
+      at: "canplay",
+      landed: 7.5,
+    },
+    {
       name: "a range still ending before it at canplay, the nearest place it holds",
       known: "loadedmetadata",
       ranges: () => [[0, 1]],
@@ -1152,6 +1160,55 @@ describe("enhanceVideo", () => {
     await moved;
     expect(log, "one seek").toHaveLength(1);
     expect(log[0], "to the place at the failed load()").toBeCloseTo(before, 2);
+    await advancing(video);
+  });
+
+  it("keeps paused the next source of a video paused before its failed source's error", async () => {
+    const { root, video, play, handle } = await pane();
+    await playingAt(video, play, 3);
+    handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
+    play.click();
+    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    const moved = next(video, "seeked");
+    handle.load(await sample());
+    await moved;
+    expect(video.paused, "the person's Pause holds").toBe(true);
+  });
+
+  it("keeps paused a playing video's new source once its signal aborts before the metadata", async () => {
+    const { video, play, handle } = await pane();
+    await playingAt(video, play, 3);
+    const source = await sample();
+    const ready = next(video, "canplay");
+    handle.load(source);
+    life.abort();
+    await ready;
+    expect(video.paused).toBe(true);
+  });
+
+  it("leaves playing a new source that started before its signal aborts", async () => {
+    const { video, play, handle } = await pane();
+    await playingAt(video, play, 3);
+    const source = await sample();
+    handle.load(source);
+    await advancing(video);
+    life.abort();
+    expect(video.paused).toBe(false);
+    await advancing(video);
+  });
+
+  it("leaves playing the host's play() after a pause, once its signal aborts before the metadata", async () => {
+    const { video, play, handle } = await pane();
+    await playingAt(video, play, 3);
+    const source = await sample();
+    const paused = next(video, "pause");
+    handle.load(source);
+    video.pause();
+    await paused;
+    const played = next(video, "play");
+    void video.play();
+    await played;
+    life.abort();
     await advancing(video);
   });
 

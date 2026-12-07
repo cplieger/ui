@@ -618,7 +618,8 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
 
   /** The move a load() makes once its source's length is known. */
   let pending:
-    { readonly stop: AbortController; readonly from: number; resume: boolean } | undefined;
+    | { readonly stop: AbortController; readonly from: number; resume: boolean; asking: boolean }
+    | undefined;
 
   // An ancestor's `visibility: hidden` keeps the pane's box, and the default
   // check passes it (https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility).
@@ -645,6 +646,10 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   // After the setup, so a signal that has already aborted undoes it.
   whenAborted(signal, () => {
     dead = true;
+    // Its own play() would start the new source at 0 once the move is gone.
+    if (pending?.asking === true) {
+      video.pause();
+    }
     shown.disconnect();
     resized?.disconnect();
     bar.remove();
@@ -691,7 +696,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       // its move would otherwise land on the next source.
       pending?.stop.abort();
       const stop = new AbortController();
-      const job = { stop, from, resume };
+      const job = { stop, from, resume, asking: false };
       pending = job;
       const on = {
         signal: signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]),
@@ -710,7 +715,8 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       // so the move waits for a length and a range holding its place.
       const holds = (): boolean => {
         const end = total();
-        const to = Math.min(from, end);
+        // An unbounded stream's last range end is no length to clamp to.
+        const to = Number.isFinite(video.duration) ? Math.min(from, end) : from;
         const { seekable } = video;
         for (let i = 0; end > 0 && i < seekable.length; i += 1) {
           if (seekable.start(i) <= to && to <= seekable.end(i)) {
@@ -747,6 +753,20 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
         },
         { ...on, once: true },
       );
+      // The person's last Play or Pause, which a failed source keeps for the
+      // next call; an engine can pause the failed source itself.
+      for (const type of ["play", "pause"]) {
+        video.addEventListener(
+          type,
+          () => {
+            if (video.error === null) {
+              job.resume = type === "play";
+            }
+            job.asking &&= type === "play";
+          },
+          on,
+        );
+      }
       // An assigned srcObject wins over src
       // (https://html.spec.whatwg.org/multipage/media.html#location-of-the-media-resource).
       if (video.srcObject !== null) {
@@ -757,7 +777,11 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       // be asked for before it fetches the metadata or the data the move
       // waits for (https://html.spec.whatwg.org/multipage/media.html#attr-media-preload).
       if (resume && onScreen()) {
-        video.play().catch(() => undefined);
+        job.asking = true;
+        const settled = (): void => {
+          job.asking = false;
+        };
+        video.play().then(settled, settled);
       } else {
         job.resume = false;
       }
