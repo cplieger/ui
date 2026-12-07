@@ -4018,6 +4018,48 @@ export function galleryChecks(name: string): void {
       expect(replayed.map((card) => card.length)).toEqual([3, 1]);
     }, 60_000);
 
+    // The page promises the gate's status line at 1.5 seconds; on the page's
+    // own clock, paused, a later line fails here however fast the runner is.
+    it("speaks the feedback gate's status line at 1.5 seconds, counted from its last replay", async () => {
+      const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+      const start = new Date("2026-01-01T00:00:00Z").getTime();
+      await tab.clock.install({ time: start });
+      await tab.goto(`${origin}/feedback.html`);
+      await tab.clock.pauseAt(start + 10_000);
+      const gate = tab.locator("#progress .card:has(.cp-gate)");
+      await gate.locator("[role='status']").evaluate((node) => {
+        Object.assign(window, { gate: node });
+      });
+      const line = () =>
+        tab.evaluate(() => {
+          const node = document.querySelector("#progress .cp-gate [role='status']");
+          return {
+            same: node === (window as unknown as { gate: Element }).gate,
+            words: node?.textContent ?? null,
+          };
+        });
+      const said = { same: true, words: "Connecting to Sonarr…" };
+      const quiet = { same: true, words: "" };
+      const replay = gate.locator("[data-replay]");
+      const seen = [await line()];
+      await replay.click();
+      seen.push(await line());
+      await tab.clock.runFor(1_499);
+      seen.push(await line());
+      await tab.clock.runFor(1);
+      seen.push(await line());
+      // A replay while the line is pending starts its 1.5 seconds again.
+      await replay.click();
+      await tab.clock.runFor(1_000);
+      await replay.click();
+      await tab.clock.runFor(1_499);
+      seen.push(await line());
+      await tab.clock.runFor(1);
+      seen.push(await line());
+      await tab.close();
+      expect(seen).toEqual([said, quiet, quiet, said, quiet, said]);
+    }, 60_000);
+
     it("stops the scripted demos on the Reduced motion switch, and plays them reduced after", async () => {
       const tab = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/feedback.html`);
