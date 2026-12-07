@@ -303,7 +303,12 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       const box = el("div", "cp-stack");
       box.dataset["gap"] = "tight";
       const list = el("ul", "cp-stack");
+      // WebKit reads a list drawn with no markers as a group unless its role
+      // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+      list.setAttribute("role", "list");
       list.dataset["gap"] = "tight";
+      // A list that draws no marker is a list to WebKit only by its role.
+      list.setAttribute("role", "list");
       for (const l of lines) {
         list.append(el("li", undefined, l));
       }

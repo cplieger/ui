@@ -16,7 +16,7 @@ This page covers the settings page every app has. It builds on [Design patterns]
 
 A category saves in one of two ways, never both:
 
-- **At once**, for a preference that is safe to change and easy to change back, such as the theme, notifications or density. The control's new state is the confirmation, with no toast. A change the server refuses goes back, and an error toast says why, with Retry.
+- **At once**, for a preference that is safe to change and easy to change back, such as the theme, notifications or density. The control's new state is the confirmation, with no toast. A change the server refuses goes back, and a danger toast says why, with Retry.
 - **With Save**, for settings that are checked together, need a restart, or reach other people or services, such as connections, providers or sign-in. While any change waits, a `.cp-savebar` at the bottom of the form names the count, such as "3 unsaved changes", with "Discard" and the primary "Save changes". A category with waiting changes carries a dot in the list. Leaving with changes asks first, through [form](forms/form.md#unsaved-changes)'s `guardChanges`, whose `within` accepts every category's address and Settings' own, so moving between categories keeps the changes and their dots, and only a link out of Settings asks. Errors follow the [form rules](design-patterns.md#forms), with the summary and each field's error. The guard decides what waits, from each field's saved value as its default, and [settings](layout/settings.md) paints the bar, its count and the dots from it. After a save, the saved values become the defaults, so Discard, the count and the dots start from them.
 
 An error the summary lists names its category before its field, such as "Account and security: Display name", and its link opens that category first. An error with no field of its own, such as two sources sharing one address, is listed under its category's link, and an error about the whole document, such as a newer copy saved elsewhere, is a banner `.cp-notice`, as [form](forms/form.md) describes.
@@ -41,7 +41,8 @@ While any saved change waits for a restart, a warning `.cp-notice` with reasons 
 
 ## Appearance
 
-- The theme is a `.cp-segmented` choice of System, Light and Dark, saved at once through [`@cplieger/ui/theme`](core/theme.md). While System is chosen, its label says what the system shows now, such as "System (now dark)", which `onSystemChange` keeps true.
+- The theme is a `.cp-segmented` choice of System, Light and Dark, each led by its icon, `monitor`, `sun` and `moon`, saved at once through [`@cplieger/ui/theme`](core/theme.md). The System label says what the system shows now, such as "System (now dark)", which `onSystemChange` keeps true. The change runs through [`viewTransition`](core/view-transition.md) with `from` the chosen segment, so the new look grows from it.
+- An accent the person picks, where an app offers one, is a `.cp-segmented` with `data-variant="icons"`: each segment holds a `.cp-swatch` with `data-tone="accent"`, whose `--cp-tone-h` and `--cp-tone-c` the app sets through the CSSOM, and its name in `.cp-visually-hidden` words and a tooltip. Each hue and chroma pair passes the [seed rules](design-colour.md#seeds): inside the envelope, and about 30 degrees from every status hue, so no accent reads as danger or success. The choice sets `--cp-accent-h` and `--cp-accent-c` at once.
 - The header may carry a theme toggle, a `.cp-toggle` with `data-kind="theme"` from [toggle](buttons/toggle.md), named "Dark theme" and pressed while the theme is dark, so one press switches between light and dark. System stays a choice on this page.
 
 ## Words

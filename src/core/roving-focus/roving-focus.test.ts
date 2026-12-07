@@ -212,6 +212,21 @@ describe("enhanceRovingFocus", () => {
     expect(document.activeElement).toBe(rows[3]?.link);
   });
 
+  it("focuses a pressed item that took no focus without scrolling its group", () => {
+    const { bar, buttons } = toolbar(["Bold", "Italic", "Link", "Quote", "Code"]);
+    bar.style.cssText = "display: flex; inline-size: 8rem; overflow-x: auto;";
+    for (const b of buttons) {
+      b.style.cssText = "flex: none; inline-size: 5rem;";
+    }
+    enhanceRovingFocus(bar, { signal: life.signal });
+    const pressed = buttons[3] as HTMLElement;
+    pressed.click();
+    expect({ focused: document.activeElement === pressed, scrolled: bar.scrollLeft }).toEqual({
+      focused: true,
+      scrolled: 0,
+    });
+  });
+
   it("leaves focus where a press on a row's control put it", () => {
     const list = document.createElement("ul");
     const li = document.createElement("li");

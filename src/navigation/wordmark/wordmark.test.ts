@@ -123,24 +123,6 @@ const size = (el: Element) => {
 };
 
 it.each([
-  ["fine", 24],
-  ["coarse", 44],
-] as const)(
-  "keeps a %s pointer's minimum press width when a narrow screen drops the name",
-  async (tier, min) => {
-    await page.viewport(308, 560);
-    onTestFinished(() => page.viewport(1280, 720));
-    root.dataset["pointer"] = tier;
-    const host = build(header('<span class="cp-mark" aria-hidden="true">R</span>'));
-    const link = q(host, "a");
-    const mark = q(host, ".cp-mark").getBoundingClientRect();
-    const box = link.getBoundingClientRect();
-    expect([box.width, box.height]).toEqual([min, min]);
-    expect(mark.left).toBeCloseTo(box.left, 0);
-  },
-);
-
-it.each([
   [308, "a letter beside a narrow screen's hidden name"],
   [1280, "a letter beside the name"],
 ] as const)("names the link home by its words at %i px, %s", async (width, _what) => {

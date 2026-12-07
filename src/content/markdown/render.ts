@@ -8,6 +8,7 @@
  */
 
 import { enhanceCopy } from "../../forms/copy/copy.js";
+import { glyph } from "../../foundations/icons/glyph.js";
 import { detectLanguage } from "../highlight/detect.js";
 import { highlightInto } from "../highlight/dom.js";
 import { languageName, resolveLanguage } from "../highlight/languages.js";
@@ -318,14 +319,7 @@ export function domSink(
     copy.type = "button";
     copy.setAttribute("data-variant", "quiet");
     copy.setAttribute("data-size", "sm");
-    const glyph = el("span");
-    glyph.className = "cp-icon";
-    glyph.setAttribute("aria-hidden", "true");
-    const check = el("span");
-    check.className = "cp-icon";
-    check.setAttribute("data-part", "done");
-    check.setAttribute("aria-hidden", "true");
-    copy.append(glyph, check, "Copy");
+    copy.append(glyph("copy", undefined, doc), glyph("check", "done", doc), "Copy");
     actions.append(copy);
     bar.append(label, actions);
     const pre = el("pre");
@@ -450,7 +444,8 @@ export function domSink(
         box.setAttribute("aria-label", "Task item");
         parent.into.append(box);
         // A task item draws no marker, and WebKit reads a list drawn with
-        // no markers as a group unless its role says list.
+        // no markers as a group unless its role says list:
+        // https://scottohara.me/blog/2019/01/12/lists-and-safari.html
         const list = parent.into.closest("li")?.parentElement;
         if (list?.matches("ul, ol") === true) {
           list.setAttribute("role", "list");

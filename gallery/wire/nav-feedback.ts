@@ -1,65 +1,124 @@
 /**
  * nav-feedback.ts — the gallery's wiring for the navigation and feedback
- * cards that run on the library: the header's account menu and its status
- * demo, the jump field, the rail's filters, the content tabs, the
- * accordion, the toasts, the status chip that changes, and the look of the
- * frames that show the bottom bar.
+ * cards that run on the library: the header's status demo, the jump field,
+ * the rail's filters, the content tabs, the accordion, the toasts, the status
+ * chip that changes, and the look of the frames that show the bottom bar.
  */
 
 import { announce, installAnnouncer } from "@cplieger/ui/announce";
 import { flashChip } from "@cplieger/ui/chip";
 import { enhanceCombobox } from "@cplieger/ui/combobox";
 import { enhanceDisclosure, groupDisclosures } from "@cplieger/ui/disclosure";
-import { enhanceMenu } from "@cplieger/ui/menu";
+import { createHeaderStatus, type StatusModel, type StatusWork } from "@cplieger/ui/header-status";
+import { enhanceShortcuts } from "@cplieger/ui/shortcuts";
 import { enhanceTabs } from "@cplieger/ui/tabs";
 import { toast, type ToastKind, type ToastOptions } from "@cplieger/ui/toast";
 
 installAnnouncer();
 
-for (const menu of document.querySelectorAll<HTMLElement>(".cp-header .cp-menu, #m-season")) {
-  enhanceMenu(menu, {
-    onSelect: (item) => {
-      const title = item.dataset["say"];
-      if (title !== undefined) {
-        toast({ title });
-      }
-    },
-  });
+// The header's search button and Ctrl K take the reader to the page's
+// search, the jump field; ? lists the key.
+const jump = document.getElementById("jump-in");
+const navKeys = document.getElementById("nav-keys");
+if (jump !== null) {
+  const search = (): void => {
+    jump.focus();
+  };
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-demo-search]")) {
+    button.addEventListener("click", search);
+  }
+  if (navKeys instanceof HTMLDialogElement) {
+    enhanceShortcuts(
+      [{ keys: "Mod+K", label: "Search the library", group: "Anywhere", run: search }],
+      {
+        list: navKeys,
+      },
+    );
+  }
 }
-
-const STATES = [
-  { state: "ok", words: "All good" },
-  { state: "working", words: "Working: 3" },
-  { state: "warning", words: "1 warning" },
-  { state: "problem", words: "2 problems", detail: "Full check 3 of 8" },
-  { state: "offline", words: "Offline" },
-] as const;
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-status-demo]")) {
   const card = button.closest(".card");
-  const status = card?.querySelector<HTMLElement>(".cp-header-status");
-  const heading = card?.querySelector<HTMLElement>(".cp-status-panel > h2");
-  if (status === null || status === undefined) {
+  const pill = card?.querySelector<HTMLButtonElement>("button.cp-header-status");
+  const panel = card?.querySelector<HTMLElement>(".cp-status-panel");
+  if (pill === null || pill === undefined || panel === null || panel === undefined) {
     continue;
   }
+  const minutes = (n: number): number => Date.now() - n * 60_000;
+  const quiet: StatusModel = {
+    conditions: [],
+    work: [],
+    next: "Next full check at 03:00",
+    recent: [{ id: "answered", words: "Sonarr and Radarr answered", at: minutes(2) }],
+  };
+  const scan = (id: string, title: string, value: number, max: number): StatusWork => ({
+    id,
+    title,
+    value,
+    max,
+  });
+  // The module turns a lost stream offline after `offlineAfter`; at 0 the
+  // Offline step shows at once.
+  const status = createHeaderStatus({ button: pill, panel }, { offlineAfter: 0 });
+  const steps: (() => void)[] = [
+    () => {
+      status.update(quiet);
+      status.connection("live");
+    },
+    () => {
+      status.update({
+        ...quiet,
+        work: [
+          scan("sonarr", "Scanning Sonarr", 12, 40),
+          scan("radarr", "Scanning Radarr", 3, 25),
+          scan("full", "Full check", 3, 8),
+        ],
+      });
+    },
+    () => {
+      status.update({
+        ...quiet,
+        conditions: [
+          {
+            id: "nyaa",
+            level: "warning",
+            title: "The Nyaa indexer is slow",
+            reasons: ["Its answers take 8 seconds"],
+            since: minutes(10),
+          },
+        ],
+      });
+    },
+    () => {
+      status.update({
+        ...quiet,
+        conditions: [
+          {
+            id: "sonarr",
+            level: "problem",
+            title: "Sonarr rejected the API key",
+            reasons: ["It answers 401 Unauthorized"],
+            since: minutes(30),
+          },
+          {
+            id: "seadex",
+            level: "problem",
+            title: "SeaDex is not answering",
+            since: minutes(5),
+          },
+        ],
+        work: [scan("full", "Full check", 3, 8)],
+      });
+    },
+    () => {
+      status.connection("lost");
+    },
+  ];
+  steps[0]?.();
   let at = 0;
   button.addEventListener("click", () => {
-    at = (at + 1) % STATES.length;
-    const next = STATES[at] ?? STATES[0];
-    status.dataset["state"] = next.state;
-    const words = document.createElement("span");
-    words.textContent = next.words;
-    status.replaceChildren(words);
-    if ("detail" in next) {
-      const detail = document.createElement("span");
-      detail.dataset["part"] = "detail";
-      detail.textContent = next.detail;
-      status.append(detail);
-    }
-    if (heading !== null && heading !== undefined) {
-      heading.textContent = next.words;
-    }
-    announce(next.words);
+    at = (at + 1) % steps.length;
+    steps[at]?.();
   });
 }
 
@@ -162,8 +221,8 @@ const PRESETS: Record<ToastKind, ToastOptions> = {
     title: "AniList is slow to answer",
     body: "Verdicts may be up to an hour old.",
   },
-  error: {
-    kind: "error",
+  danger: {
+    kind: "danger",
     title: "Sonarr refused the API key",
     body: "Paste a new key in Settings, then Sources.",
   },
@@ -253,6 +312,7 @@ for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe[data-fr
         theme: root.dataset["theme"],
         accent: root.style.getPropertyValue("--cp-accent-h"),
         neutral: root.style.getPropertyValue("--cp-neutral-h"),
+        motion: root.dataset["motion"],
       },
       "*",
     );
@@ -264,7 +324,7 @@ for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe[data-fr
   });
   new MutationObserver(send).observe(root, {
     attributes: true,
-    attributeFilter: ["data-theme", "style"],
+    attributeFilter: ["data-theme", "data-motion", "style"],
   });
   send();
 }

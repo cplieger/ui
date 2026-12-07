@@ -130,27 +130,25 @@ async function capture(): Promise<void> {
   try {
     for (const shot of SHOTS) {
       const [width, height] = shot.size;
+      // A touchscreen makes `(pointer: coarse)` match, as on a phone.
       const page = await browser.newPage({
         viewport: { width, height },
         deviceScaleFactor: shot.scale ?? 1,
+        hasTouch: shot.pointer === "coarse",
       });
       await page.goto(`${origin}/docs/system/${shot.page}.html`);
-      // What an app's prepaint script and pointer listener write.
-      await page.evaluate(
-        ([theme, pointer]) => {
-          document.documentElement.dataset["theme"] = theme;
-          document.documentElement.dataset["pointer"] = pointer;
-          for (const t of document.querySelectorAll('[data-kind="theme"]')) {
-            t.setAttribute("aria-pressed", String(theme === "dark"));
-          }
-          // A static page cannot declare a mixed checkbox; the app's code sets it.
-          for (const box of document.querySelectorAll<HTMLInputElement>("[data-mixed]")) {
-            box.indeterminate = true;
-          }
-          return document.fonts.ready.then(() => undefined);
-        },
-        [shot.theme, shot.pointer] as const,
-      );
+      // What an app's prepaint script writes.
+      await page.evaluate((theme) => {
+        document.documentElement.dataset["theme"] = theme;
+        for (const t of document.querySelectorAll('[data-kind="theme"]')) {
+          t.setAttribute("aria-pressed", String(theme === "dark"));
+        }
+        // A static page cannot declare a mixed checkbox; the app's code sets it.
+        for (const box of document.querySelectorAll<HTMLInputElement>("[data-mixed]")) {
+          box.indeterminate = true;
+        }
+        return document.fonts.ready.then(() => undefined);
+      }, shot.theme);
       await page.screenshot({
         path: join(IMAGES, `${shot.image}.png`),
         animations: "disabled",

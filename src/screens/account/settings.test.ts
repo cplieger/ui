@@ -176,6 +176,8 @@ describe("mountAccessSettings", () => {
       "5 accounts' local sign-in turns dormant",
       "2 temporary passwords are withdrawn",
     ]);
+    // The lines draw no marker, so WebKit reads them as a list only by role.
+    expect(region.querySelector("[data-part='readiness'] ul")?.getAttribute("role")).toBe("list");
     expect(
       region.querySelector("[data-part='readiness'] .cp-notice")?.getAttribute("data-tone"),
     ).toBe("warning");

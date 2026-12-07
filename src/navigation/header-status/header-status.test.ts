@@ -374,6 +374,7 @@ describe("what it says", () => {
     status.update(model({ work: [job("a")] }));
     expect(said()).toBe("");
     status.update(model({ conditions: [problem("p")] }));
+    expect(said()).toBe("1 problem: p failed");
     status.update(model({ work: [job("a")] }));
     status.update(model({}));
     expect(said()).toBe("All good");
@@ -489,22 +490,16 @@ describe("the panel's sections", () => {
     }
   });
 
-  it("gives the foot's history link the hit size under a mouse and a finger", () => {
+  it("gives the foot's history link the hit size under a mouse", () => {
     const { panel, status } = mount();
     status.update(full());
     panel.showPopover();
     const link = panel.querySelector("footer > a") as HTMLElement;
     // offsetHeight, since the panel's entry scales its box.
     expect(link.offsetHeight).toBeGreaterThanOrEqual(24);
-    document.documentElement.dataset["pointer"] = "coarse";
-    try {
-      expect(link.offsetHeight).toBeGreaterThanOrEqual(44);
-    } finally {
-      delete document.documentElement.dataset["pointer"];
-    }
   });
 
-  it("draws a one-line row a menu item tall under a mouse, a finger's under touch", () => {
+  it("draws a one-line row a menu item tall under a mouse", () => {
     const { panel, status } = mount();
     status.update(
       model({
@@ -533,20 +528,11 @@ describe("the panel's sections", () => {
     expect(two.textContent).toContain("Sonarr took 9 s");
     const inset = () => Number.parseFloat(getComputedStyle(two).paddingBlockStart);
     // offsetHeight, since the panel's entry scales its box.
-    try {
-      for (const tier of ["fine", "coarse"] as const) {
-        document.documentElement.dataset["pointer"] = tier;
-        for (const r of one) {
-          expect(r.offsetHeight, `${tier} ${r.textContent ?? ""}`).toBe(option.offsetHeight);
-        }
-        expect(inset(), tier).toBeGreaterThan(0);
-      }
-      expect(option.offsetHeight).toBeGreaterThanOrEqual(44);
-      document.documentElement.dataset["pointer"] = "fine";
-      expect(option.offsetHeight).toBeLessThan(44);
-    } finally {
-      delete document.documentElement.dataset["pointer"];
+    for (const r of one) {
+      expect(r.offsetHeight, r.textContent ?? "").toBe(option.offsetHeight);
     }
+    expect(inset()).toBeGreaterThan(0);
+    expect(option.offsetHeight).toBeLessThan(44);
   });
 
   it("leaves out every empty section", () => {
@@ -1608,18 +1594,13 @@ describe("the starts", () => {
       installTooltips({ signal: life.signal, delay: 10 });
     });
 
-    /** A tap on `el`: its press, its lift and its click. */
-    const tap = (el: HTMLElement) => {
-      for (const type of ["pointerdown", "pointerup", "click"]) {
-        el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch" }));
-      }
-    };
-    /** Opens `panel` and ends its fade-in from opacity 0, during which
-     *  its controls show no tip, so no test waits out frames a busy host
-     *  holds back. WebKit can list no transition yet right after
-     *  showPopover, so each poll finishes what is listed by then. */
+    /** Opens `panel` from its header button, which anchors it in view as
+     *  a tap on the button does, and ends its fade-in from opacity 0,
+     *  during which its controls show no tip, so no test waits out frames
+     *  a busy host holds back. WebKit can list no transition yet right
+     *  after showPopover, so each poll finishes what is listed by then. */
     const open = async (panel: HTMLElement) => {
-      panel.showPopover();
+      panel.showPopover({ source: document.querySelector(".cp-header-status") as HTMLElement });
       await expect
         .poll(() => {
           for (const a of panel.getAnimations()) {
@@ -1630,7 +1611,7 @@ describe("the starts", () => {
         .toBe("1");
     };
 
-    it("shows an unavailable start's reason as its tip to a mouse, the keys and a tap", async () => {
+    it("shows an unavailable start's reason as its tip to a mouse and the keys", async () => {
       const { panel, status } = mount();
       status.update(moving(1));
       await open(panel);
@@ -1651,36 +1632,6 @@ describe("the starts", () => {
       expect(tip().matches(":popover-open")).toBe(true);
       expect(tip().textContent).toBe(reason);
       r.blur();
-      expect(tip().matches(":popover-open")).toBe(false);
-      tap(r);
-      expect(tip().matches(":popover-open")).toBe(true);
-      expect(tip().textContent).toBe(reason);
-      tap(r);
-      expect(tip().matches(":popover-open")).toBe(false);
-    });
-
-    it("keeps an unavailable start's tapped tip on it across an update", async () => {
-      const { panel, status } = mount();
-      status.update(moving(1));
-      await open(panel);
-      const r = startButton(panel, "r");
-      const own = r.getAttribute("aria-describedby");
-      tap(r);
-      expect(tip().matches(":popover-open")).toBe(true);
-      const at = anchor(r);
-      expect(at).not.toBe("");
-      status.update(moving(2));
-      expect(startButton(panel, "r")).toBe(r);
-      expect(anchor(r)).toBe(at);
-      expect(r.getAttribute("aria-describedby")).toBe(own);
-      expect(tip().matches(":popover-open")).toBe(true);
-    });
-
-    it("leaves a tap on a start that can run to the start", async () => {
-      const { panel, status } = mount();
-      status.update(moving(1));
-      await open(panel);
-      tap(startButton(panel, "q"));
       expect(tip().matches(":popover-open")).toBe(false);
     });
 

@@ -46,20 +46,6 @@
   gap: 0.125rem;
 }
 
-/* The buttons the rules make hold no icon: the stylesheet draws + and ×. */
-.cp-rules [data-part] .cp-button:empty::before {
-  content: "";
-  inline-size: var(--cp-icon-ui);
-  block-size: var(--cp-icon-ui);
-  background: currentcolor;
-  mask: url("../icons/svg/x.svg") center / contain no-repeat;
-}
-
-/* As specific as the × rule above and later in the file, so + wins on the add. */
-.cp-rules [data-part] [data-add-target]:empty::before {
-  mask-image: url("../icons/svg/plus.svg");
-}
-
 .cp-rules select.cp-input {
   min-block-size: var(--cp-control-h-sm);
   padding-block: 0;
@@ -89,11 +75,5 @@
 @media (prefers-reduced-motion: reduce) {
   .cp-rules [data-cp-added] {
     animation-name: cp-fade-in;
-  }
-}
-
-@media (forced-colors: active) {
-  .cp-rules [data-part] .cp-button:empty::before {
-    background: ButtonText;
   }
 }

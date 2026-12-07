@@ -101,13 +101,47 @@ th[aria-sort="descending"] > .cp-sort::after {
   padding-block: var(--cp-cover-inset);
 }
 
+/* One line each, cut with an ellipsis as a list row's are, so a row's
+ * height is known before its data and a loading row (skeletonRow) matches
+ * it. Each line takes the column's width, so marks past its last letter
+ * are drawn and the ellipsis comes only where the words run out of room.
+ * Its clip sits 0.125em past each end, as a .cp-truncate's (text.css). */
 .cp-title-cell > .cp-cell-stack {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
   padding-block: 0;
 }
 
-.cp-title-cell > .cp-cover {
+.cp-title-cell > .cp-cell-stack > * {
+  max-inline-size: calc(100% + 0.25em);
+  margin-inline: -0.125em;
+  padding-inline: 0.125em;
+  overflow-inline: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-title-cell > :is(.cp-cover, .cp-skeleton) {
   flex: none;
   inline-size: var(--cp-cover-row-w);
+}
+
+.cp-title-cell > .cp-skeleton {
+  block-size: auto;
+  aspect-ratio: 2 / 3;
+}
+
+.cp-table tr[data-skeleton] > td > .cp-skeleton {
+  inline-size: 70%;
+}
+
+.cp-table tr[data-skeleton] .cp-cell-stack {
+  flex: 1;
+  justify-items: stretch;
+}
+
+.cp-title-cell > .cp-cell-stack > :where(.cp-skeleton + .cp-skeleton:last-child) {
+  inline-size: 50%;
 }
 
 .cp-title-cell > .cp-cover > .cp-icon {
@@ -145,7 +179,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* Row selection: a native checkbox in a label that fills its cell, so the
- * hit area reaches the tier's minimum. */
+ * hit area reaches the tier's minimum. A cell's row height holds its line,
+ * so the label is the row less the line, or the row grows by it. */
 .cp-table [data-col="select"] {
   inline-size: 1%;
   padding: 0;
@@ -155,7 +190,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   display: flex;
   align-items: center;
   min-inline-size: var(--cp-hit-min);
-  min-block-size: max(var(--cp-hit-min), var(--cp-row-h));
+  min-block-size: max(var(--cp-hit-min), var(--cp-row-h) - var(--cp-line-w));
   padding-inline: var(--cp-space-3) var(--cp-space-2);
   cursor: pointer;
 }
@@ -261,7 +296,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     th:not([aria-sort]) > .cp-sort:hover::after {
       opacity: 0.4;
     }
@@ -303,6 +338,31 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 @container (width < 44rem) {
   .cp-table [data-priority="mid"] {
+    display: none;
+  }
+
+  /* The title cell is the column that gives, so the table fits its box.
+   * Contained, the stack adds no width to the column; it fills what the
+   * other columns leave. */
+  .cp-title-cell > .cp-cell-stack {
+    flex: 1;
+    contain: inline-size;
+  }
+
+  /* A row's worded action keeps only its icon; its aria-label names it,
+   * and it presses by its fill as an icon-only button does. An icon that
+   * is a part (busy, done, on), shown only in its state, or a hidden one is
+   * no icon to keep: without its words that button would be blank. */
+  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- the column, the name, a part and a hidden icon are each an attribute */
+  :where(.cp-table [data-col="actions"])
+    .cp-button[aria-label]:has(> .cp-icon:where(:not([data-part], [hidden]))) {
+    --cp-press-scale: 1;
+  }
+
+  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- as above */
+  :where(.cp-table [data-col="actions"])
+    .cp-button[aria-label]:has(> .cp-icon:where(:not([data-part], [hidden])))
+    > .cp-roll {
     display: none;
   }
 }

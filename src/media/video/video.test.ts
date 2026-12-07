@@ -41,6 +41,16 @@ async function sample(): Promise<string> {
   return objectUrl(clip);
 }
 
+// 640x360 frames of one grey, made with `ffmpeg -f lavfi -i
+// color=c=0x808080:s=640x360:r=24:d=4 -c:v libvpx-vp9 -crf 30 -b:v 0 -an`,
+// so no frame an engine draws carries a cue plate's colour.
+const GREY = new URL("./testdata/grey.webm", import.meta.url).href;
+let plain: Blob | undefined;
+async function grey(): Promise<string> {
+  plain ??= await (await fetch(GREY)).blob();
+  return objectUrl(plain);
+}
+
 function trackElement(): HTMLTrackElement {
   const track = document.createElement("track");
   track.kind = "subtitles";
@@ -846,13 +856,17 @@ describe("enhanceVideo", () => {
 
 describe("enhanceVideo captions", () => {
   const sheet = document.createElement("link");
+  // A plate colour no picture, frame or control shares; paint only, so every
+  // box keeps the place the shipped stylesheet gives it.
+  const plate = document.createElement("style");
+  plate.textContent = ".cp-video > video::cue { background: rgb(255 0 255); }";
   beforeAll(async () => {
     sheet.rel = "stylesheet";
     sheet.href = new URL("../../../css/system.css", import.meta.url).href;
     const loaded = new Promise((resolve) => {
       sheet.addEventListener("load", resolve, { once: true });
     });
-    document.head.append(sheet);
+    document.head.append(sheet, plate);
     await loaded;
     // Gecko keeps a cue box laid out in the fallback font after the web font
     // swaps in, so the cues are drawn on a page already set in it (measured:
@@ -863,6 +877,7 @@ describe("enhanceVideo captions", () => {
   });
   afterAll(() => {
     sheet.remove();
+    plate.remove();
   });
 
   /** --cp-space-3 in CSS pixels. */
@@ -904,25 +919,22 @@ describe("enhanceVideo captions", () => {
   };
 
   /** The CSS pixels between the video's top and bottom edges and the box the
-   *  showing caption paints, and the height of the topmost painted box, found
-   *  against a shot with `track` hidden. */
+   *  showing caption paints, and the height of the topmost painted box, read
+   *  off one shot: the rows holding a pixel of the magenta cue plate, alone or
+   *  blended at an edge. Nothing else in the shot carries that hue: the grey
+   *  picture, a black frame, the white text, or the grey gradient Chromium
+   *  draws over a full-screen video's foot. */
   async function caption(
     video: HTMLVideoElement,
-    track: TextTrack,
   ): Promise<{ above: number; below: number; first: number }> {
     await drawn();
-    const shown = await pixels(video);
-    track.mode = "hidden";
-    await drawn();
-    const bare = await pixels(video);
-    track.mode = "showing";
-    await drawn();
+    const shot = await pixels(video);
     const rows: number[] = [];
-    for (let y = 0; y < shown.height; y++) {
-      for (let x = 0; x < shown.width; x++) {
-        const i = (y * shown.width + x) * 4;
-        const d = (k: number) => Math.abs((shown.data[i + k] ?? 0) - (bare.data[i + k] ?? 0));
-        if (d(0) + d(1) + d(2) > 60) {
+    for (let y = 0; y < shot.height; y++) {
+      for (let x = 0; x < shot.width; x++) {
+        const i = (y * shot.width + x) * 4;
+        const [r, g, b] = [shot.data[i] ?? 0, shot.data[i + 1] ?? 0, shot.data[i + 2] ?? 0];
+        if (Math.min(r, b) - g > 60) {
           rows.push(y);
           break;
         }
@@ -933,12 +945,12 @@ describe("enhanceVideo captions", () => {
     if (top === undefined || bottom === undefined) {
       throw new Error("no caption painted");
     }
-    const scale = video.getBoundingClientRect().height / shown.height;
+    const scale = video.getBoundingClientRect().height / shot.height;
     const run = rows.findIndex((y, i) => y !== top + i);
     const first = run === -1 ? rows.length : run;
     return {
       above: top * scale,
-      below: (shown.height - 1 - bottom) * scale,
+      below: (shot.height - 1 - bottom) * scale,
       first: first * scale,
     };
   }
@@ -977,7 +989,7 @@ describe("enhanceVideo captions", () => {
     const loaded = new Promise((resolve) => {
       video.addEventListener("loadeddata", resolve, { once: true });
     });
-    handle.load(await sample());
+    handle.load(await grey());
     await loaded;
     await seeked(video, 1);
     return { root, video, track };
@@ -1032,8 +1044,8 @@ describe("enhanceVideo captions", () => {
     }
   });
 
-  // One test per situation: each caption read takes two screenshots, and on a
-  // loaded host eight of them outlast one test's time limit. The last field
+  // One test per situation: on a loaded host one screenshot can take seconds,
+  // and eight of them outlast one test's time limit. The last field
   // says whether the video is the full-screen element through the read.
   const situations: readonly (readonly [
     string,
@@ -1067,11 +1079,11 @@ describe("enhanceVideo captions", () => {
   ] as const) {
     for (const [situation, arrange, full] of situations) {
       it(`keeps a ${lines} caption the space-3 margin off the bottom edge ${situation}`, async () => {
-        const { root, video, track } = await captioned([cue(text)]);
+        const { root, video } = await captioned([cue(text)]);
         await arrange(root, video);
         const m = margin();
         expect(m).toBeGreaterThan(0);
-        expect((await caption(video, track)).below).toBeGreaterThanOrEqual(m);
+        expect((await caption(video)).below).toBeGreaterThanOrEqual(m);
         expect(document.fullscreenElement).toBe(full ? video : null);
       });
     }
@@ -1079,11 +1091,11 @@ describe("enhanceVideo captions", () => {
 
   it("leaves a caption the app placed on the top line where it is, uncut", async () => {
     const auto = await captioned([cue("A caption line")]);
-    const lifted = await caption(auto.video, auto.track);
+    const lifted = await caption(auto.video);
     const height = auto.video.getBoundingClientRect().height - lifted.above - lifted.below;
     const top = cue("A caption line", 0);
-    const { video, track } = await captioned([top]);
-    const placed = await caption(video, track);
+    const { video } = await captioned([top]);
+    const placed = await caption(video);
     expect(placed.above).toBeLessThan(1);
     // A box pushed past the top edge is clipped there, so it paints fewer rows.
     expect(video.getBoundingClientRect().height - placed.above - placed.below).toBeCloseTo(
@@ -1095,10 +1107,10 @@ describe("enhanceVideo captions", () => {
 
   it("leaves a placed caption uncut beside an auto one, which only a cue line lifts", async () => {
     const lone = await captioned([cue("A caption line")]);
-    const height = (await caption(lone.video, lone.track)).first;
+    const height = (await caption(lone.video)).first;
     const top = cue("A caption line", 0);
-    const { video, track } = await captioned([cue("A caption line"), top]);
-    const both = await caption(video, track);
+    const { video } = await captioned([cue("A caption line"), top]);
+    const both = await caption(video);
     expect(both.above).toBeLessThan(1);
     expect(both.first).toBeCloseTo(height, 0);
     // The caption area moves only while every caption on screen is auto-placed.
@@ -1111,24 +1123,24 @@ describe("enhanceVideo captions", () => {
     const stop = new AbortController();
     const cues = [cue("A caption line"), cue("And another one")];
     const own = cues.map(lineOf);
-    const { video, track } = await captioned(cues, stop.signal);
-    expect((await caption(video, track)).below).toBeGreaterThanOrEqual(margin());
+    const { video } = await captioned(cues, stop.signal);
+    expect((await caption(video)).below).toBeGreaterThanOrEqual(margin());
     stop.abort();
     expect(cues.map(lineOf)).toEqual(own);
-    expect((await caption(video, track)).below).toBeLessThan(1);
+    expect((await caption(video)).below).toBeLessThan(1);
   });
 
   it("lifts a seated caption the app sets back to auto, and gives its first line back on abort", async () => {
     const stop = new AbortController();
     const auto = cue("A caption line");
     const first = lineOf(auto);
-    const { root, video, track } = await captioned([auto], stop.signal);
-    expect((await caption(video, track)).below).toBeGreaterThanOrEqual(margin());
+    const { root, video } = await captioned([auto], stop.signal);
+    expect((await caption(video)).below).toBeGreaterThanOrEqual(margin());
     // The app places the cue, then hands it back to the browser.
     auto.line = 0;
     auto.line = "auto";
     root.style.maxInlineSize = "24rem";
-    expect((await caption(video, track)).below).toBeGreaterThanOrEqual(margin());
+    expect((await caption(video)).below).toBeGreaterThanOrEqual(margin());
     stop.abort();
     expect(lineOf(auto)).toEqual(first);
   });
@@ -1140,19 +1152,19 @@ describe("enhanceVideo captions", () => {
     track.removeCue(old);
     expect(lineOf(old)).toEqual(own);
     track.addCue(cue("A caption line\nand the line under it"));
-    expect((await caption(video, track)).below).toBeGreaterThanOrEqual(margin());
+    expect((await caption(video)).below).toBeGreaterThanOrEqual(margin());
   });
 
   it("gives a track's captions their own line back once another track shows", async () => {
     const first = cue("A caption line");
     const own = lineOf(first);
     const { video, track } = await captioned([first]);
-    expect((await caption(video, track)).below).toBeGreaterThanOrEqual(margin());
+    expect((await caption(video)).below).toBeGreaterThanOrEqual(margin());
     const next = video.addTextTrack("subtitles", "日本語", "ja");
     next.addCue(cue("Another language"));
     track.mode = "disabled";
     next.mode = "showing";
     await expect.poll(() => lineOf(first)).toEqual(own);
-    expect((await caption(video, next)).below).toBeGreaterThanOrEqual(margin());
+    expect((await caption(video)).below).toBeGreaterThanOrEqual(margin());
   });
 });

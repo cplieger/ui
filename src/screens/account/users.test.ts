@@ -316,6 +316,53 @@ describe("mountUsers", () => {
     await userEvent.click(button(shown, "Done"));
   });
 
+  it("issues one temporary password when the form is sent again as its dialog closes", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Issue a temporary password…");
+    const d = await dialogOf("Issue a temporary password for alice");
+    const form = d.querySelector("form")!;
+    // The first change to the dialog after the write is its close.
+    const again = new MutationObserver(() => {
+      again.disconnect();
+      form.requestSubmit();
+    });
+    await userEvent.click(button(d, "Issue"));
+    await vi.waitFor(() => {
+      expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
+    });
+    again.observe(d, { attributes: true, attributeFilter: ["open"] });
+    const shown = await dialogOf("Temporary password for alice");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
+    expect(
+      [...document.querySelectorAll("dialog.cp-dialog h2")].filter(
+        (h) => h.textContent === "Temporary password for alice",
+      ),
+    ).toHaveLength(1);
+    await userEvent.click(button(shown, "Done"));
+  });
+
+  it("issues nothing when the form is sent as Cancel closes its dialog", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake);
+    await press(await rowOf(region, "alice"), "Issue a temporary password…");
+    const d = await dialogOf("Issue a temporary password for alice");
+    const form = d.querySelector("form")!;
+    const cancel = button(d, "Cancel");
+    // Runs after the dialog's own Cancel listener, as its exit starts.
+    cancel.addEventListener("click", () => {
+      form.requestSubmit();
+    });
+    const shut = new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    await userEvent.click(cancel);
+    await shut;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fake.named("adminTemporaryPassword")).toHaveLength(0);
+  });
+
   it("shows a temporary password once when the step-up dialog is closed while issuing it is in flight", async () => {
     const fake = people(ME, ALICE_USER).answer(
       "adminTemporaryPassword",
@@ -1167,11 +1214,20 @@ describe("mountUsers, who a key reached", () => {
       return b!;
     });
     expect(open.getAttribute("aria-label")).toBe("1 live invite from ci and the keys it minted");
-    const detail = document.getElementById(open.getAttribute("aria-controls")!)!;
-    expect(detail.hidden).toBe(true);
+    expect(document.getElementById(open.getAttribute("aria-controls")!)?.hidden).toBe(true);
     await userEvent.click(open);
-    expect(detail.hidden).toBe(false);
+    // A later read of the keys may draw the table again, the row kept open,
+    // so the open row is found afresh.
+    const detail = await vi.waitFor(() => {
+      const b = keys.querySelector<HTMLButtonElement>("[data-col='expand'] button");
+      expect(b?.getAttribute("aria-expanded")).toBe("true");
+      const d = document.getElementById(b!.getAttribute("aria-controls")!);
+      expect(d?.hidden).toBe(false);
+      return d!;
+    });
     expect(detail.textContent).toMatch(/^Invite as Admin, made .+, works until .+$/);
+    // The invites draw no marker, so WebKit reads them as a list only by role.
+    expect(detail.querySelector("ul")?.getAttribute("role")).toBe("list");
     expect(keys.querySelectorAll("[data-col='expand'] button")).toHaveLength(2);
   });
 

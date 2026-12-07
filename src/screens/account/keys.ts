@@ -512,7 +512,12 @@ export function drawKeys(
   /** The live invites under a key, never their secrets. */
   const inviteList = (invites: readonly TokenView[]): HTMLElement => {
     const ul = el("ul", "cp-stack");
+    // WebKit reads a list drawn with no markers as a group unless its role
+    // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+    ul.setAttribute("role", "list");
     ul.dataset["gap"] = "tight";
+    // A list that draws no marker is a list to WebKit only by its role.
+    ul.setAttribute("role", "list");
     for (const i of invites) {
       ul.append(
         el(
@@ -589,7 +594,7 @@ export function drawKeys(
           if (got === undefined) {
             return;
           }
-          const made = kept(d, got.answer, (r) => {
+          const made = await kept(d, got.answer, (r) => {
             switch (codeOf(r)) {
               case "auth_key_label_taken":
                 showError(label.input, w.auth_key_label_taken(text));
@@ -647,18 +652,18 @@ export function drawKeys(
    * `stay` shows on a field keeps the dialog open; any other closes it and
    * shows in the section's notices.
    */
-  function kept(
+  async function kept(
     d: FormDialog,
     answer: StepUpAnswer<KeyCreated>,
     stay: (r: Refusal) => boolean,
-  ): KeyCreated | undefined {
+  ): Promise<KeyCreated | undefined> {
     if (answer.kind === "cancelled") {
       return undefined;
     }
     if (answer.kind === "done" && !answer.result.ok && stay(answer.result)) {
       return undefined;
     }
-    d.close();
+    await d.close();
     if (answer.kind === "done" && answer.result.ok) {
       return answer.result.data;
     }

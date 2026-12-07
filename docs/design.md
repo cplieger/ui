@@ -21,9 +21,8 @@ The stylesheet fixes the controls, the navigation, the type, the spacing, the ra
 2. Put `class="cp"` on `<html>`. Without it the file defines custom properties and fonts and styles only the `.cp-*` classes your markup uses, so an app can adopt it one subtree at a time. A `.cp` subtree takes the page's `color-scheme`, so set `color-scheme` on a page that themes itself, or `data-theme` on the subtree to pin it. Only `.cp` on `<html>` follows the system by default. Inside `.cp`, the `hidden` attribute always hides, even on a class that sets `display`.
 3. Set your seeds in your own unlayered `:root`, after the import. The steps are computed on `:root`, so a seed set on another element changes nothing there. To colour one region differently, give it a tone.
 4. Set `data-theme="light"` or `data-theme="dark"` on `<html>` before first paint from an external blocking script. `@cplieger/ui/theme` writes this attribute. With no attribute, the page follows the operating system.
-5. Set `data-pointer` from the same script with `applyPointerTier` from [`@cplieger/ui/pointer`](core/pointer.md), and follow each real pointer at startup with `installPointerTier` from `@cplieger/ui/pointer/follow`, as [Touch and mouse](#touch-and-mouse) shows.
-6. Call `installPress()` from [`@cplieger/ui/press`](core/press.md) at startup, so a press shows under a finger too, and `installRadioFocus()` from [`@cplieger/ui/radio-focus`](core/radio-focus.md), so Safari keeps the focus ring on a radio the arrow keys reach.
-7. Set `lang` on `<html>`, and `dir` when the interface language reads right to left.
+5. Call `installPress()` from [`@cplieger/ui/press`](core/press.md) at startup, so a press shows under a finger too, and `installRadioFocus()` from [`@cplieger/ui/radio-focus`](core/radio-focus.md), so Safari keeps the focus ring on a radio the arrow keys reach.
+6. Set `lang` on `<html>`, and `dir` when the interface language reads right to left.
 
 ```css
 :root {
@@ -33,21 +32,19 @@ The stylesheet fixes the controls, the navigation, the type, the spacing, the ra
 }
 ```
 
-The pre-paint script of steps 4 and 5 is an external blocking `<script src>` in `<head>`:
+The pre-paint script of step 4 is an external blocking `<script src>` in `<head>`:
 
 ```ts
 import { applyTheme } from "@cplieger/ui/theme";
-import { applyPointerTier } from "@cplieger/ui/pointer";
 
 applyTheme({ storageKey: "app-theme" });
-applyPointerTier({ storageKey: "app.pointer" });
 ```
 
-Both modules import nothing, so the script carries those two files and nothing else. A bundler that bounds what a script may reach holds it there with an allow list of the two subpaths: `Allow: ["@cplieger/ui/theme", "@cplieger/ui/pointer"]`.
+The module imports nothing, so the script carries that one file and nothing else. A bundler that bounds what a script may reach holds it there with an allow list of the one subpath: `Allow: ["@cplieger/ui/theme"]`.
 
 A JSR install reads the stylesheet, fonts and icons from the package files `css/`, `fonts/`, `icons/svg/` and `icons/marks/`.
 
-The stylesheet needs `contrast-color()`, `light-dark()`, relative `oklch()`, `color-mix()`, `@scope` and container queries, which ship in Chrome 147, Firefox 146 and Safari 26.4 and later.
+The stylesheet needs `contrast-color()`, `light-dark()`, relative `oklch()`, `color-mix()`, `@scope` and container queries, which ship in Chrome 147, Firefox 146 and Safari 26.4 and later. It also needs `text-box`, which ships in Chrome 133, Firefox 154 and Safari 18.2: an older engine lays a two-line row, a timeline entry and a badge out untrimmed, still usable but taller (a list row under 1px, a title cell without a cover up to 19px), with glyph press areas under 24px and a timeline glyph off its cap band.
 
 ## Colour
 
@@ -84,23 +81,18 @@ Inside a region, an element follows its own box. A heading row's toolbar takes a
 
 ## Touch and mouse
 
-Width and input are separate, since a tablet can have a trackpad and a laptop a touchscreen. The stylesheet sizes controls from `data-pointer` on `<html>`:
+Width and input are separate, since a tablet can have a trackpad and a laptop a touchscreen. The stylesheet sizes controls from the device's primary pointer, the [`pointer`](https://drafts.csswg.org/mediaqueries-4/#pointer) media feature, with no script:
 
-| `data-pointer` | Controls | Table rows | Hit area |
+| Primary pointer | Controls | Table rows | Hit area |
 | --- | --- | --- | --- |
-| `fine` | 32px, 26px small | 36px | 24px at least |
-| `coarse` | 44px, small too | 48px | 44px at least |
+| `fine` or none, such as a mouse, a trackpad or a keyboard | 32px, 26px small | 36px | 24px at least |
+| `coarse`, such as a finger | 44px, small too | 48px | 44px at least |
 
 The hit area binds every control, the header's account button and wordmark among them. A link inside a line of text, such as an author's name at the head of an entry, a value in a facts list or a chip's words, is an inline target: it keeps its line's height, which the inline exception of [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) allows.
 
-[`@cplieger/ui/pointer`](core/pointer.md) sets it. `applyPointerTier` writes a first value from the pre-paint script, and `installPointerTier` from `@cplieger/ui/pointer/follow` follows each real pointer, a mouse or a trackpad as `fine` and a finger or a pen as `coarse`:
+The browser reports the primary pointer and updates the media feature when it changes, so the layout follows with nothing to install. A touchscreen laptop whose primary pointer is its trackpad keeps the mouse sizes when tapped.
 
-```ts
-applyPointerTier({ storageKey: "app.pointer" }); // pre-paint
-installPointerTier({ storageKey: "app.pointer" }); // at startup
-```
-
-Hover styles apply under `@media (any-hover: hover)` while `data-pointer` is not `coarse`, so a tapped control keeps no hover fill. Pressed and focus styles apply on every tier. A press scales the control to 97%, except an icon-only button, which takes the pressed fill instead, since a scaled 18px icon blurs on a 1x screen. A checkbox or radio pressed through its label scales to 88% and springs back. On touch an input stays at 16px so iOS does not zoom.
+Hover styles apply under `@media (any-hover: hover)` while the primary pointer is not `coarse`, so a tapped control keeps no hover fill. Pressed and focus styles apply on every tier. A press scales the control to 97%, except an icon-only button, which takes the pressed fill instead, since a scaled 18px icon blurs on a 1x screen. A checkbox or radio pressed through its label scales to 88% and springs back. On touch an input stays at 16px so iOS does not zoom.
 
 A press is drawn from `:active` and from the `data-cp-pressed` that [press](core/press.md) sets, since iOS Safari gives a tapped control no `:active`. Controls take `touch-action: manipulation`, so a fast second tap never zooms the page.
 

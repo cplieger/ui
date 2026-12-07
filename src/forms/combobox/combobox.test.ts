@@ -136,6 +136,15 @@ describe("enhanceCombobox", () => {
     expect(active(input)).toBe("Monster");
   });
 
+  it("makes the first option active only for the text autoActivate's test passes", async () => {
+    const { input } = combo({ autoActivate: (t) => t.length > 1 });
+    input.focus();
+    await userEvent.keyboard("M");
+    expect(active(input)).toBe(null);
+    await userEvent.keyboard("o");
+    expect(active(input)).toBe("Monster");
+  });
+
   it("accepts an option on a press and keeps focus in the field", async () => {
     const { input, list, accepted } = combo();
     input.focus();

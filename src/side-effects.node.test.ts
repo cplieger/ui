@@ -53,8 +53,6 @@ const PURE = [
   "/palette",
   "/panel",
   "/pill",
-  "/pointer",
-  "/pointer/follow",
   "/popconfirm",
   "/press",
   "/proposal",

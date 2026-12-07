@@ -29,7 +29,6 @@ afterEach(() => {
   }
   root.classList.remove("cp");
   root.removeAttribute("data-theme");
-  root.removeAttribute("data-pointer");
 });
 
 interface Hero {

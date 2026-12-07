@@ -19,6 +19,7 @@ import {
 } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { reduceMotion } from "./test-helpers/motion.js";
+import { firstNotice } from "./test-helpers/notices.js";
 import { dialogOf } from "./test-helpers/security.js";
 import { pageHost, type PageHost } from "./words.js";
 
@@ -492,10 +493,9 @@ describe("mountSetup: creating the account", () => {
       );
     const { region } = mount(fake);
     await drawn(region);
+    const first = firstNotice(region);
     await create(region);
-    await vi.waitFor(() => {
-      expect(noticeOf(region)?.textContent).toBe("Too many attempts. Try again in 0:42.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:42.");
     expect(button(region, "Create account").getAttribute("aria-disabled")).toBe("true");
     expect(button(region, "Create with a passkey").getAttribute("aria-disabled")).toBe("true");
     // A held button stays pressable, so the press goes past the browser's
@@ -1260,12 +1260,11 @@ describe("mountSetup: once one way made the account", () => {
     const { done, options } = counted();
     const { region } = mount(fake, options);
     await drawn(region);
+    const first = firstNotice(region);
     await fillIn(region);
     await userEvent.click(button(region, "Create with a passkey"));
     await userEvent.click(button(region, "Create account"));
-    await vi.waitFor(() => {
-      expect(noticeOf(region)?.textContent).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     releasePasskey();
     await vi.waitFor(() => {
       expect(done).toEqual([1, 0]);

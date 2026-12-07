@@ -1,14 +1,17 @@
 /**
  * table.ts — the parts of a `.cp-table` that need a script. `enhanceSort()`
  * runs its sortable headers, `enhanceBatchBar()` the `.cp-batchbar` over its
- * selection, and `enhanceRowDetail()` the detail row under a row that
- * explains itself.
+ * selection, `enhanceRowDetail()` the detail row under a row that explains
+ * itself, and `skeletonRow()` and `skeletonRows()` give the rows standing
+ * for those that load.
  * @module
  */
 
 import { announce } from "../../feedback/announce/announce.js";
 import { reducedMotion, until } from "../../core/lifetime/lifetime.js";
 import { glideShow } from "../../navigation/disclosure/disclosure.js";
+
+export { skeletonRow, skeletonRows } from "./skeleton-row.js";
 
 /** A column's order, as `aria-sort` writes it. */
 export type SortOrder = "ascending" | "descending";
@@ -170,7 +173,7 @@ export function enhanceSort(table: HTMLTableElement, options: SortOptions = {}):
         onSort(header, order);
       }
       name();
-      announce(sortedWords(nameOf(button as HTMLElement), order));
+      announce(sortedWords(nameOf(button as HTMLElement), order), "polite", { from: table });
     },
     until(signal),
   );
@@ -386,7 +389,7 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
       const text = selected > 0 ? words.count(selected) : words.cleared();
       if (text !== said) {
         said = text;
-        announce(text);
+        announce(text, "polite", { from: bar });
       }
       if (selected !== told.count || everything !== told.everything) {
         told = { count: selected, everything };

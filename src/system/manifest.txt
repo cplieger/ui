@@ -7,7 +7,6 @@ foundations/colour/roles.css
 foundations/type/type.css
 foundations/space/space.css
 foundations/shape/shape.css
-core/pointer/pointer.css
 foundations/motion/motion.css
 foundations/depth/depth.css
 foundations/base/base.css
@@ -65,7 +64,6 @@ data/list-row/list-row.css
 data/list-row/list-scroll.css
 data/held-list/held-list.css
 data/keyed-list/keyed-list.css
-data/load-more/load-more.css
 data/reorder/reorder.css
 data/feed/feed.css
 feedback/chip/chip.css

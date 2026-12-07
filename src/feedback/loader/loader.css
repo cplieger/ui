@@ -23,8 +23,8 @@
 .cp-loader:not([data-variant])::before,
 .cp-loader:not([data-variant])::after {
   grid-area: 1 / 1;
-  inline-size: var(--cp-loader-shape);
-  block-size: var(--cp-loader-shape);
+  inline-size: min(var(--cp-loader-shape), var(--cp-mark-max, var(--cp-loader-shape)));
+  block-size: min(var(--cp-loader-shape), var(--cp-mark-max, var(--cp-loader-shape)));
 }
 
 .cp-loader > span {

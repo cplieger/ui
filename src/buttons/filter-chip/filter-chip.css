@@ -52,6 +52,13 @@
   opacity: 1;
 }
 
+/* Under reduced motion the check takes its width at once and only fades. */
+@media (prefers-reduced-motion: reduce) {
+  .cp-filter-chip:where(:not(a)) > .cp-icon {
+    transition: opacity 160ms var(--cp-ease-out);
+  }
+}
+
 .cp-filter-chip:active,
 .cp-filter-chip[data-cp-pressed] {
   transform: scale(var(--cp-press-scale));
@@ -103,7 +110,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     :where(a).cp-filter-chip:hover {
       background: var(--cp-fill);
     }
@@ -131,14 +138,6 @@
         background: currentcolor;
       }
     }
-  }
-}
-
-/* Under reduced motion the check appears at its width at once and only
- * fades in, so the words move without a glide. */
-@media (prefers-reduced-motion: reduce) {
-  .cp-filter-chip:where(:not(a)) > .cp-icon {
-    transition: opacity 160ms var(--cp-ease-out);
   }
 }
 

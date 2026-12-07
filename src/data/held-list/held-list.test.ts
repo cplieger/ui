@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { userEvent } from "vitest/browser";
 
 import { rollText } from "../../core/roll/roll.js";
-import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceKeyedList } from "../keyed-list/keyed-list.js";
 import { enhanceHeldList, type HeldListOptions } from "./held-list.js";
 
@@ -363,6 +363,27 @@ describe("enhanceHeldList", () => {
     held.change(() => undefined);
     await userEvent.click(showButton() as HTMLButtonElement);
     expect(document.activeElement).toBe(ul);
+  });
+
+  it("says only the last of counts settling 20ms apart, after another source's words", async () => {
+    const ul = list();
+    const held = enhance(ul, { settle: 0 });
+    const region = document.querySelector('[aria-live="polite"]') as Element;
+    const heard: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (region.textContent !== "") {
+        heard.push(region.textContent);
+      }
+    });
+    watch.observe(region, { childList: true, characterData: true, subtree: true });
+    ul.querySelector("a")?.focus();
+    held.change(() => undefined);
+    await new Promise((done) => setTimeout(done, 20));
+    announce("Export finished");
+    held.change(() => undefined);
+    await new Promise((done) => setTimeout(done, 250));
+    watch.disconnect();
+    expect(heard).toEqual(["Export finished. 2 newer rows"]);
   });
 
   it("says the count politely once it settles, not at each change", async () => {

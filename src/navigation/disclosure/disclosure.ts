@@ -49,11 +49,25 @@ function summaryOf(d: HTMLDetailsElement): HTMLElement | null {
   return d.querySelector<HTMLElement>(":scope > summary");
 }
 
+/** The height `d` takes once shut: its start edge to its summary's end, the
+ *  summary's end margin, then its end padding and border. The glide ends
+ *  here, so the shut state draws the glide's last frame and nothing jumps
+ *  back after it. */
+function shutHeight(d: HTMLDetailsElement, summary: HTMLElement): number {
+  const style = getComputedStyle(d);
+  const end =
+    Number.parseFloat(style.paddingBlockEnd) + Number.parseFloat(style.borderBlockEndWidth);
+  // A shut section's hidden content box is its own formatting context, so
+  // the summary's end margin stops at it, inside the section, in every form.
+  const margin = Number.parseFloat(getComputedStyle(summary).marginBlockEnd);
+  return summary.getBoundingClientRect().bottom - d.getBoundingClientRect().top + margin + end;
+}
+
 /** Glides `d` shut, keeping it open while it shrinks so its content stays
  *  drawn; the open state flips at the end. */
-function shut(d: HTMLDetailsElement): void {
+function shut(d: HTMLDetailsElement, summary: HTMLElement): void {
   const from = d.getBoundingClientRect().height;
-  const to = summaryOf(d)?.getBoundingClientRect().height ?? 0;
+  const to = shutHeight(d, summary);
   d.setAttribute(CLOSING, "");
   glide(d, from, to, () => {
     d.removeAttribute(CLOSING);
@@ -65,15 +79,18 @@ function shut(d: HTMLDetailsElement): void {
  * Glides `details` open and shut on a press of its summary. A `name` it
  * shares with other sections makes them one at a time: the browser's own
  * group would force shut the section just opened while a sibling is still
- * gliding, so the group is kept here under `data-cp-group`.
+ * gliding, so the group is kept here under `data-cp-group`. The listener
+ * sits on `details`, capturing, and answers a press of whichever summary is
+ * its first child then, so a summary a re-render replaces keeps the glide
+ * and a listener on the summary sees the press already handled. A second
+ * call on an enhanced `details` does nothing until its signal aborts.
  */
 export function enhanceDisclosure(
   details: HTMLDetailsElement,
   options: DisclosureOptions = {},
 ): void {
   const { signal } = options;
-  const summary = summaryOf(details);
-  if (summary === null || signal?.aborted === true) {
+  if (summaryOf(details) === null || signal?.aborted === true || enhanced.has(details)) {
     return;
   }
   const name = details.getAttribute("name");
@@ -82,12 +99,21 @@ export function enhanceDisclosure(
     details.dataset["cpGroup"] = name;
   }
   enhanced.add(details);
-  summary.addEventListener(
+  details.addEventListener(
     "click",
     (e) => {
+      // A press in a nested section's summary is that section's.
+      const summary = summaryOf(details);
+      if (
+        summary === null ||
+        !(e.target instanceof Element) ||
+        e.target.closest("summary") !== summary
+      ) {
+        return;
+      }
       e.preventDefault();
       if (details.open && !details.hasAttribute(CLOSING)) {
-        shut(details);
+        shut(details, summary);
         return;
       }
       const from = details.getBoundingClientRect().height;
@@ -96,20 +122,22 @@ export function enhanceDisclosure(
       if (group !== undefined) {
         const root = details.getRootNode() as Document | ShadowRoot;
         for (const other of root.querySelectorAll<HTMLDetailsElement>("details[data-cp-group]")) {
+          const otherSummary = enhanced.has(other) ? summaryOf(other) : null;
           if (
+            otherSummary !== null &&
             other !== details &&
             other.dataset["cpGroup"] === group &&
             other.open &&
             !other.hasAttribute(CLOSING)
           ) {
-            shut(other);
+            shut(other, otherSummary);
           }
         }
       }
       details.open = true;
       glide(details, from, details.getBoundingClientRect().height);
     },
-    until(signal),
+    until(signal, true),
   );
   signal?.addEventListener(
     "abort",
@@ -159,8 +187,9 @@ export function groupDisclosures(
     }
     d.dataset["cpGroup"] = name;
     if (d.open && !d.hasAttribute(CLOSING)) {
-      if (kept) {
-        shut(d);
+      const summary = summaryOf(d);
+      if (kept && summary !== null) {
+        shut(d, summary);
       }
       kept = true;
     }

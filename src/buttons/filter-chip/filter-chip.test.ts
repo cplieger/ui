@@ -14,7 +14,6 @@ import {
 
 useSystemSheet();
 
-const root = document.documentElement;
 const CHECK = '<span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>';
 const button = (pressed = false) =>
   `<button class="cp-filter-chip" type="button" aria-pressed="${String(pressed)}">${CHECK}Releases</button>`;
@@ -131,12 +130,6 @@ describe("filter chip", () => {
     expect(box(a).height).toBe(26);
   });
 
-  it("is 44px tall under a finger, as the button is", () => {
-    root.setAttribute("data-pointer", "coarse");
-    const host = build(button() + link());
-    expect([box(q(host, "button")).height, box(q(host, "a")).height]).toEqual([44, 44]);
-  });
-
   it("draws a chevron after an in-app link's words, 4px after them, in the muted ink", async () => {
     const host = build(button() + link());
     const a = q(host, "a");
@@ -189,27 +182,7 @@ describe("filter chip", () => {
     expect([icon.width, icon.height, icon.opacity]).toEqual(["14px", "14px", "1"]);
   });
 
-  it("fills a link, strengthens its edge and inks its mark under a mouse, not a finger", async () => {
-    root.setAttribute("data-pointer", "fine");
-    const a = q(build(STILL + link()), "a");
-    await userEvent.hover(a);
-    const cs = getComputedStyle(a);
-    expect([cs.borderTopColor, cs.backgroundColor, mark(a).backgroundColor]).toEqual([
-      resolved("var(--cp-border-strong)"),
-      resolved("var(--cp-fill)"),
-      resolved("var(--cp-ink)"),
-    ]);
-    root.setAttribute("data-pointer", "coarse");
-    expect([cs.borderTopColor, cs.backgroundColor, mark(a).backgroundColor]).toEqual([
-      resolved("var(--cp-line)"),
-      "rgba(0, 0, 0, 0)",
-      resolved("var(--cp-ink-muted)"),
-    ]);
-    await userEvent.unhover(a);
-  });
-
   it("paints a toned link in its tone's wash and ink, with no edge, a deeper wash under a mouse", async () => {
-    root.setAttribute("data-pointer", "fine");
     const host = build(STILL + link(' data-tone="success"') + '<span data-tone="success"></span>');
     const a = q(host, "a");
     const tone = q(host, "span[data-tone]");
@@ -234,19 +207,26 @@ describe("filter chip", () => {
     await userEvent.unhover(a);
   });
 
-  it("shows the check at once on a press under reduced motion, moving nothing", async () => {
+  it("shows a pressed chip's check at its width at once under reduced motion, fading it in", async () => {
     await reduceMotion();
     const chip = q(build(button()), "button");
     const check = q(chip, ".cp-icon");
     // Reading the style at rest makes the press a change the browser transitions.
     expect(getComputedStyle(check).width).toBe("0px");
     chip.setAttribute("aria-pressed", "true");
-    const moving = check
-      .getAnimations()
-      .filter((a) => a instanceof CSSTransition && a.transitionProperty !== "opacity");
-    expect(moving.map((a) => (a as CSSTransition).transitionProperty)).toEqual([]);
-    const cs = getComputedStyle(check);
-    expect([cs.width, cs.marginInlineEnd]).toEqual(["14px", "4px"]);
+    chip.setAttribute("data-cp-pressed", "");
+    const running = [chip, check].flatMap((el) => el.getAnimations());
+    const name = (a: Animation) => (a instanceof CSSTransition ? a.transitionProperty : a.id);
+    expect(running.map(name).filter((p) => /^(inline-size|width|margin)/.test(p))).toEqual([]);
+    expect(getComputedStyle(check).width).toBe("14px");
+    expect(check.getAnimations().map(name)).toContain("opacity");
+    const short = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--cp-dur-short"),
+    );
+    expect(short).toBe(160);
+    for (const a of running) {
+      expect(Number(a.effect?.getTiming().duration), name(a)).toBeLessThanOrEqual(short);
+    }
   });
 
   it("presses a link as it presses the button", () => {
@@ -270,7 +250,6 @@ describe("filter chip", () => {
 
   it("draws a link's edge and mark in LinkText in forced colours, toned or hovered too", async () => {
     await forceColours();
-    root.setAttribute("data-pointer", "fine");
     const host = build(STILL + button() + link() + link(' data-tone="accent"'));
     expect(getComputedStyle(q(host, "button")).borderTopColor).toBe(resolved("ButtonText"));
     for (const a of host.querySelectorAll("a")) {
