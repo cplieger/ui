@@ -4542,16 +4542,21 @@ export function galleryTests(name: string): void {
       await link.focus();
       await tab.keyboard.press("Enter");
       await tab.waitForURL(/frame-icons\.html$/);
-      // Under load an End pressed before the fonts settle can scroll nothing.
+      // Under load an End pressed before the new page takes keys or settles
+      // its layout scrolls nothing, or short of the end: End is idempotent,
+      // so each poll presses it again.
       await tab.evaluate(() => document.fonts.ready.then(() => undefined));
-      await tab.keyboard.press("End");
       const last = tab.locator("[data-theme='dark'] .cp-icon").last();
       await expect
-        .poll(() =>
-          last.evaluate((el) => {
-            const r = el.getBoundingClientRect();
-            return r.top >= 0 && r.bottom <= innerHeight;
-          }),
+        .poll(
+          async () => {
+            await tab.keyboard.press("End");
+            return last.evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              return r.top >= 0 && r.bottom <= innerHeight;
+            });
+          },
+          { timeout: 10_000 },
         )
         .toBe(true);
       await tab.close();
@@ -4870,14 +4875,21 @@ export function galleryTests(name: string): void {
           return true;
         }
         document.querySelector<HTMLButtonElement>("[data-theme-toggle]")?.click();
-        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-        return document
-          .getAnimations()
-          .some((a) =>
-            ((a.effect as KeyframeEffect | null)?.pseudoElement ?? "").startsWith(
-              "::view-transition-old(root)",
-            ),
-          );
+        // The cross-fade starts once the transition captures the new look,
+        // which a loaded renderer can take many frames to reach.
+        const fading = (): boolean =>
+          document
+            .getAnimations()
+            .some((a) =>
+              ((a.effect as KeyframeEffect | null)?.pseudoElement ?? "").startsWith(
+                "::view-transition-old(root)",
+              ),
+            );
+        const deadline = performance.now() + 5_000;
+        while (!fading() && performance.now() < deadline) {
+          await new Promise((done) => requestAnimationFrame(done));
+        }
+        return fading();
       });
       await tab.close();
       expect(fades).toBe(true);
@@ -5545,6 +5557,7 @@ export function galleryTests(name: string): void {
     // its heading, never in the heading's name.
     it.each([
       ["forms", "Date and time", "Mockup"],
+      ["forms", "Text area", "Built"],
       ["data", "Active filters and the count", "Built"],
     ])(
       "reads %s's %s card's status, %s, apart from its heading",

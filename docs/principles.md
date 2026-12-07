@@ -45,7 +45,7 @@ Every element works with a finger, a mouse and a keyboard, and follows the last 
 
 ## The gallery is the finish line
 
-`gallery/` shows each element on a card, and the card is the element's reference. Every card runs on the library's own code, so a change to an element in `src/` shows on its card. A change meant to leave the look alone is checked against the cards before and after.
+`gallery/` shows each element on a card, and the card is the element's reference. A card marked Built runs on the library's own code alone, so a change to an element in `src/` shows on its card; a card marked Mockup still takes some of its look from `gallery/gallery.css`. A change meant to leave the look alone is checked against the cards before and after.
 
 ## Apps compose, the library supplies
 

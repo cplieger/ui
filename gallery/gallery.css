@@ -1,11 +1,4 @@
-/* Motion and personality for the gallery's cards. Everything reads the
- * system's tokens; under prefers-reduced-motion, which the page's "Reduced
- * motion" switch stands in for (motion.ts), only the fades stay.
- *
- * Every effect starts from a press, a change or a selection, so a finger,
- * a mouse and a key all get it. Hover only ever adds to a mouse; nothing
- * depends on it. A press is [data-cp-pressed], which @cplieger/ui/press sets
- * for every input, because :active fails under a finger on iOS. */
+/* The gallery's page around the cards, and the few looks Mockup cards still take from it. */
 
 :root {
   --cp-accent-h: 255;
@@ -185,8 +178,8 @@
 }
 
 /* Gallery: the recurring elements and the standard layouts, built on
- * css/system and the motion above: native elements first, CSS for the
- * look, script only where the platform has no behaviour. */
+ * css/system: native elements first, CSS for the look, script only where
+ * the platform has no behaviour. */
 
 /* Page frame: a header nav shared by every gallery page */
 

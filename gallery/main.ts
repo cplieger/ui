@@ -1,5 +1,5 @@
 /**
- * main.ts — the gallery's script. Every card runs on the library's modules,
+ * main.ts — the gallery's script. The cards run on the library's modules,
  * imported here and in `wire/` as an app imports them.
  */
 
