@@ -262,7 +262,11 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
 
   const seekTo = (at: number): void => {
     const end = total();
-    video.currentTime = Math.max(0, Number.isFinite(end) ? Math.min(at, end) : at);
+    const to = Math.max(0, Number.isFinite(end) ? Math.min(at, end) : at);
+    // A non-finite currentTime throws (https://webidl.spec.whatwg.org/#es-double).
+    if (Number.isFinite(to)) {
+      video.currentTime = to;
+    }
     drawTime(video.currentTime);
   };
 
@@ -766,9 +770,11 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       video.addEventListener(
         "loadedmetadata",
         () => {
-          // A seek to 0 on a fresh source would fire a needless `seeking`.
-          if (from === 0 || holds()) {
-            settle(from > 0);
+          // A seek to 0 on a fresh source would fire a needless `seeking`, but
+          // a URL's fragment (#t=8) can have started it elsewhere.
+          const there = from === 0 && video.currentTime === 0 && !video.seeking;
+          if (there || holds()) {
+            settle(!there);
             return;
           }
           // WebKit's GStreamer backend reports a 0 length until the first
@@ -809,6 +815,9 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
         };
         video.play().then(settled, settled);
       } else {
+        // A new resource can autoplay; pausing after src clears that
+        // (https://html.spec.whatwg.org/multipage/media.html#internal-pause-steps).
+        video.pause();
         wants = false;
       }
     },

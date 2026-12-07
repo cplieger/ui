@@ -1121,6 +1121,49 @@ describe("enhanceVideo", () => {
     }
   });
 
+  it("starts at 0 a load() given 0 for a source whose URL starts it later", async () => {
+    const { video, handle } = await pane();
+    const log = seeks(video);
+    handle.load(`${await sample()}#t=8`, 0);
+    await afterModule(video, "canplay");
+    await expect.poll(() => video.seeking).toBe(false);
+    expect(log, "one seek, to 0").toEqual([0]);
+    expect(video.currentTime).toBe(0);
+  });
+
+  it("keeps where it starts a source given Infinity whose seekable range has no end", async () => {
+    const { video, handle } = await pane();
+    const log = lengthless(video, undefined, { unbounded: true, ranges: () => [[0, Infinity]] });
+    const { errors, stop } = listenerErrors();
+    try {
+      handle.load(await sample(), Infinity);
+      await afterModule(video, "canplay");
+      expect(errors, "no error from a listener").toEqual([]);
+      expect(log.writes, "no seek").toEqual([]);
+      expect(handle.position).toBe(0);
+    } finally {
+      stop();
+    }
+  });
+
+  it("keeps paused through readiness the new source of a paused autoplay video", async () => {
+    const { video, handle } = await pane();
+    video.autoplay = true;
+    let plays = 0;
+    video.addEventListener("play", () => {
+      plays += 1;
+    });
+    const ready = next(video, "canplaythrough");
+    handle.load(await sample());
+    await ready;
+    // Chromium starts an autoplay a frame after canplaythrough (measured).
+    for (let i = 0; i < 3; i += 1) {
+      await new Promise(requestAnimationFrame);
+    }
+    expect(plays, "no play event").toBe(0);
+    expect(video.paused).toBe(true);
+  });
+
   it("carries on playing a video that was playing when a new source loads", async () => {
     const { video, play, handle } = await pane();
     await userEvent.click(play);
