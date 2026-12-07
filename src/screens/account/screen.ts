@@ -436,14 +436,18 @@ export function httpsEnd(host: AbortSignal | undefined): {
 
 /** "This app needs HTTPS", with the way there when the app named one:
  *  what a screen draws in place of its forms on a plain request, which
- *  every credential route refuses. */
+ *  every credential route refuses. `reopen` says to open the link the
+ *  person was sent again, since its token is never carried over. */
 export function needsHttps(
-  t: { readonly httpsOrigin?: string | undefined },
+  t: { readonly httpsOrigin?: string | undefined; readonly reopen?: boolean },
   app: string,
   w: AccountWords,
 ): HTMLElement {
   const box = el("div", "cp-empty");
   box.append(glyph("lock"), el("p", undefined, w["plain.needed"]));
+  if (t.reopen === true) {
+    box.append(el("p", undefined, w["plain.reopen"]));
+  }
   const link = httpsLink(t, app, w);
   if (link !== undefined) {
     link.className = "cp-button";

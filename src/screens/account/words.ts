@@ -164,6 +164,8 @@ export interface AccountWords {
   readonly auth_second_factor_unavailable: string;
   readonly "plain.needed": string;
   readonly "plain.open": (app: string) => string;
+  /** Under "This app needs HTTPS." on a screen opened from a sent link. */
+  readonly "plain.reopen": string;
   readonly "plain.hours": (n: number) => string;
   readonly "plain.minutes": (n: number) => string;
 
@@ -1053,6 +1055,7 @@ export const defaultAccountWords: AccountWords = {
 
   "plain.needed": "This app needs HTTPS.",
   "plain.open": (app) => `Open ${app} over HTTPS`,
+  "plain.reopen": "Then open the link you were sent again, with https:// in place of http://.",
   "plain.hours": (n) => (n === 1 ? "1 hour" : `${String(n)} hours`),
   "plain.minutes": (n) => (n === 1 ? "1 minute" : `${String(n)} minutes`),
 

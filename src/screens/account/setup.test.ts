@@ -12,6 +12,7 @@ import {
   NO_STEP,
   noAnswer,
   ok,
+  httpsPage,
   plainLocalhost,
   refuse,
   signedIn,
@@ -161,6 +162,29 @@ describe("mountSetup: the form", () => {
     expect(fake.calls[0]?.name).toBe("takeFragmentToken");
     await drawn(region);
     expect(input(region, "token").value).toBe("tok-9f2");
+  });
+
+  it("leaves the link's token on a plain page, links no token, and fills it at the HTTPS mount", async () => {
+    const fake = new Fake().always(
+      "state",
+      ok({ ...SETUP, secure: false, https_origin: "https://tracker.example" }),
+    );
+    fake.fragment = "tok-9f2";
+    plainLocalhost();
+    const first = mount(fake, withToken);
+    await drawn(first.region);
+    expect(fake.named("takeFragmentToken")).toHaveLength(0);
+    expect(first.region.querySelector(".cp-empty")?.textContent).toContain(
+      "Then open the link you were sent again, with https:// in place of http://.",
+    );
+    expect(first.region.querySelector<HTMLAnchorElement>(".cp-empty a")?.href).not.toContain(
+      "tok-9f2",
+    );
+    httpsPage();
+    fake.always("state", ok(SETUP));
+    const second = mount(fake, withToken);
+    await drawn(second.region);
+    expect(input(second.region, "token").value).toBe("tok-9f2");
   });
 
   it("asks for no token, and reads no fragment, when the app needs none", async () => {

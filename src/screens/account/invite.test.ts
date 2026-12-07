@@ -11,6 +11,7 @@ import {
   NO_STEP,
   noSSO,
   ok,
+  httpsPage,
   plainLocalhost,
   refuse,
   signedIn,
@@ -215,6 +216,34 @@ describe("mountInvite: a plain page whose state reads it as secure", () => {
 });
 
 describe("mountInvite: the token", () => {
+  it("leaves the link's token on a plain page, links no token, and reads it at the HTTPS mount", async () => {
+    const fake = new Fake().always(
+      "state",
+      ok({ ...EVERY, secure: false, https_origin: "https://tracker.example" }),
+    );
+    fake.fragment = "inv-from-link";
+    plainLocalhost();
+    const first = mount(fake, {}, null);
+    await drawn(first.panel);
+    expect(fake.named("takeFragmentToken")).toHaveLength(0);
+    expect(emptyOf(first.panel)).toContain(
+      "Then open the link you were sent again, with https:// in place of http://.",
+    );
+    const link = first.panel.querySelector<HTMLAnchorElement>(".cp-empty a");
+    expect(link?.href.startsWith("https://tracker.example/")).toBe(true);
+    expect(link?.href).not.toContain("inv-from-link");
+    httpsPage();
+    fake.always("state", ok(EVERY));
+    const second = mount(fake, {}, null);
+    await drawn(second.panel);
+    await accept(second.panel);
+    await vi.waitFor(() => {
+      expect(fake.named("inviteAcceptPassword")[0]?.args[0]).toMatchObject({
+        token: "inv-from-link",
+      });
+    });
+  });
+
   it("reads the link's token and sends it with the account", async () => {
     const fake = new Fake();
     fake.fragment = "inv-from-link";

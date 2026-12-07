@@ -64,6 +64,16 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Open the sign-in page on `http://localhost:<port>`. It shows only "This app needs HTTPS." and no form.
 - **Page templates.** None changed.
 
+### An invite or setup link over plain HTTP keeps its token
+
+- **Before and now.** `mountInvite` and `mountSetup` took the link's `#token=` from the address bar on any page, so following "Open Release tracker over HTTPS" from a plain page opened an invite with no token, which said the link does not work. On a plain page they now leave the token in the address bar, draw only the HTTPS refusal, and add `plain.reopen`, "Then open the link you were sent again, with https:// in place of http://.". The HTTPS link never carries the token.
+- **Why.** The HTTPS address comes from a read over plain HTTP, so a token sent there could reach an address an attacker chose.
+- **Search for.** Nothing: the screens change on their own. An app with its own `words` adds `plain.reopen` if it words every key.
+- **Left alone.** An app that passes `token` itself still gets the refusal and the line.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open an invite link with `http://`. The screen shows the HTTPS refusal with the line to open the link again, and the address bar keeps `#token=`.
+- **Page templates.** None changed.
+
 ### A refusal over plain HTTP ends the whole screen
 
 - **Before and now.** A write refused with `auth_https_required` showed "Needs HTTPS." in its notice or dialog, Users replaced only its list, and a refused first `state()` read offered Retry. Each account screen now ends on that refusal: its requests, the passkey autofill, its dialogs and its listeners stop, and the region holds only "This app needs HTTPS." with the link. `AccountWords` loses `security.needsHttps`.

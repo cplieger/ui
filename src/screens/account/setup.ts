@@ -123,7 +123,11 @@ export function mountSetup<C extends SetupClient>(
     });
   const life = { signal };
   // Before anything else runs, so the token leaves the address bar at once.
-  const linked = options.token === undefined ? undefined : access.takeFragmentToken("token");
+  // A plain page leaves it there, for the person to open over HTTPS.
+  const linked =
+    options.token === undefined || !secureTransport()
+      ? undefined
+      : access.takeFragmentToken("token");
   installAnnouncer(life);
   installTooltips(life);
 
@@ -200,7 +204,13 @@ export function mountSetup<C extends SetupClient>(
     plainEnd.end();
     region.removeAttribute("aria-busy");
     notices.clear();
-    body.replaceChildren(needsHttps({ httpsOrigin: httpsOriginOf(stated?.https_origin) }, app, w));
+    body.replaceChildren(
+      needsHttps(
+        { httpsOrigin: httpsOriginOf(stated?.https_origin), reopen: options.token !== undefined },
+        app,
+        w,
+      ),
+    );
   };
   const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
     content: body,

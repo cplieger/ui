@@ -114,7 +114,12 @@ export function mountInvite<C extends InviteClient>(
     });
   const life = { signal };
   // Before anything else runs, so the token leaves the address bar at once.
-  const token = (options.token ?? access.takeFragmentToken("token") ?? "").trim();
+  // A plain page leaves it there, for the recipient to open over HTTPS.
+  const token = (
+    options.token ??
+    (secureTransport() ? access.takeFragmentToken("token") : undefined) ??
+    ""
+  ).trim();
   installAnnouncer(life);
   installTooltips(life);
 
@@ -193,7 +198,9 @@ export function mountInvite<C extends InviteClient>(
     plainEnd.end();
     panel.removeAttribute("aria-busy");
     notices.clear();
-    body.replaceChildren(needsHttps({ httpsOrigin: httpsOriginOf(stated?.https_origin) }, app, w));
+    body.replaceChildren(
+      needsHttps({ httpsOrigin: httpsOriginOf(stated?.https_origin), reopen: true }, app, w),
+    );
   };
   const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
     content: body,
@@ -244,7 +251,7 @@ export function mountInvite<C extends InviteClient>(
   });
   /** Reads `state()` and draws the screen from it, saying `next` over it. */
   const load = (next?: Said): Promise<boolean> => {
-    if (token === "") {
+    if (token === "" && secureTransport()) {
       broken(w["invite.broken"]);
       return Promise.resolve(false);
     }
