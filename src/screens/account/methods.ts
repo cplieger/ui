@@ -13,6 +13,7 @@ import {
   checkLength,
   codeOf,
   passwordMisfit,
+  passkeyMiss,
   passwordWords,
   reasonOf,
   retryAfter,
@@ -43,6 +44,7 @@ import {
 } from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
 import { instantDate, readInstant } from "./instant.js";
+import { noteRefusal, passkeysWork } from "./passkey-page.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
 import { nameRefused } from "./rename.js";
@@ -88,7 +90,10 @@ export function drawMethods<C extends SecurityClient>(
   }
   const notices = slot(notes);
   const dormant = me.sso_only === true && me.owner !== true;
-  const ways = proofWays(m, access, { webauthn: ctx.webauthn, has });
+  const ways = proofWays(m, access, {
+    webauthn: ctx.webauthn && passkeysWork("get"),
+    has,
+  });
   const needsProof = m.second_factor_held === true;
   const lockOf = (method: string): boolean =>
     m.locks.some((l) => l.method === method && (l.untrusted || l.trusted));
@@ -124,7 +129,13 @@ export function drawMethods<C extends SecurityClient>(
           passwordDialog("change", opener);
         },
       });
-      if (m.passkey_count > 0 || m.oidc_linked) {
+      // A passkey this page cannot run would leave no way in here.
+      const keyHere =
+        m.passkey_count > 0 &&
+        ctx.webauthn &&
+        passkeysWork("get") &&
+        passkeys.some((k) => ctx.usableHere(k.rp_id));
+      if (keyHere || m.oidc_linked) {
         actions.push({
           text: w["password.remove"],
           key: "password-remove",
@@ -160,12 +171,13 @@ export function drawMethods<C extends SecurityClient>(
     if (lockOf("passkey")) {
       actions.push(unlock("passkey", w["methods.reenable"]));
     }
-    if (
+    const addable =
       !dormant &&
       m.passkeys_available &&
       ctx.webauthn &&
-      (!needsProof || ways.code || ways.passkey)
-    ) {
+      passkeysWork("create") &&
+      (!needsProof || ways.code || ways.passkey);
+    if (addable) {
       actions.push({
         text: w["passkeys.add"],
         short: w["passkeys.addShort"],
@@ -188,7 +200,7 @@ export function drawMethods<C extends SecurityClient>(
     rows.push({
       name,
       state:
-        !m.password && count === 1 && !m.oidc_linked && !dormant
+        !m.password && count === 1 && !m.oidc_linked && addable
           ? cellStack(state, w["passkeys.second"])
           : state,
       actions,
@@ -743,10 +755,14 @@ export function drawMethods<C extends SecurityClient>(
             "auth.passkey_add",
             w["passkeys.recentAdd"],
             async () => {
-              const outcome =
-                proof === undefined
-                  ? await access.registerPasskey(client)
-                  : await access.registerPasskey(client, proof);
+              // A proof's refusal can retire passkeys while its dialog stays.
+              const outcome: RegisterOutcome = !passkeysWork("create")
+                ? { kind: "failed", error: "SecurityError" }
+                : noteRefusal(
+                    proof === undefined
+                      ? await access.registerPasskey(client)
+                      : await access.registerPasskey(client, proof),
+                  );
               return outcome.kind === "failed" && typeof outcome.error !== "string"
                 ? outcome.error
                 : { ok: true as const, data: outcome };
@@ -765,33 +781,17 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       const outcome = a.result.data;
-      const said = registered(outcome);
       if (outcome.kind === "registered") {
         void issuedCode(outcome.recovery_code).then(() => {
           done(w["passkeys.added"], "passkey-add");
         });
-      } else if (said !== undefined) {
+        return;
+      }
+      const said = passkeyMiss(outcome, w);
+      if (said !== undefined && "tone" in said) {
         notices.show(said.tone, said.text);
       }
     });
-  }
-
-  function registered(outcome: RegisterOutcome): Said | undefined {
-    switch (outcome.kind) {
-      case "registered":
-      case "cancelled":
-        return undefined;
-      case "duplicate":
-      case "not-discoverable":
-        return { tone: "warning", text: w[`register.${outcome.kind}`] };
-      case "timeout":
-        return { tone: "warning", text: w["passkey.timeout"] };
-      case "failed":
-        return {
-          tone: "danger",
-          text: outcome.error === "SecurityError" ? w.auth_origin_refused : w["passkey.failed"],
-        };
-    }
   }
 
   function renamePasskey(k: PasskeyView, node: HTMLElement, opener: HTMLElement): void {

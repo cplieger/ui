@@ -116,6 +116,18 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. The provider's address has no action in its return, and coming back opens the Revoke question again with nothing revoked.
 - **Page templates.** None changed.
 
+## A page that cannot run a passkey offers none
+
+### No passkey choice on a page with no WebAuthn, off HTTPS, at a host access refuses, or after a refused ceremony
+
+- **Before and now.** The account screens offered a passkey wherever the server and `passkeySupport()` allowed one, and a ceremony that failed with `SecurityError` said `auth_origin_refused`'s words. Sign-in, the second step, setup, invites, Account and security, the second-factor proof and step-up now offer no passkey on a page that is not a secure context, has no `PublicKeyCredential`, is not served over `https:` (`http://localhost` included), sits at an IP address, a single-label host other than `localhost` or a host with a trailing dot, or whose permissions policy denies the operation. A ceremony that fails with `SecurityError` says the new word `passkey.refused`, and every passkey control on the page leaves at once until it reloads. Where a passkey was the only way, sign-in, the second step, linking, step-up and setup say the new word `passkey.untrusted` in place of `signIn.off`, `signIn.noUsableMethod`, `stepUp.none` and `setup.noWay`; a browser with no WebAuthn keeps `signIn.off` and `setup.noWay`. Sign-in with password sign-in off offers no temporary password there and says the new word `signIn.temporaryHere`. Remove password needs single sign-on or a passkey that runs here. `auth_origin_refused` now words only the server's code.
+- **Why.** WebAuthn refuses an IP-address host in every browser, and Chromium and Firefox refuse a page whose certificate they do not trust, even after the person clicks through. A passkey button there could only fail. Firefox's certificate refusal is a `SecurityError` and drops the choice. Chromium's is a `NotAllowedError`, which `@cplieger/access` 1.0.0-dev.20 reads as a closed prompt, so on a Chromium page at a hostname with an untrusted certificate the choice stays and each try ends with no words.
+- **Search for.** `AccountWords` in TypeScript, where an app keeps a complete translation, which adds `passkey.untrusted`, `passkey.refused` and `signIn.temporaryHere`. `Passkeys do not work at this address` and `auth_origin_refused` in TypeScript and JavaScript tests and end-to-end tests that expect it after a passkey ceremony. End-to-end tests that open the app at `127.0.0.1` or another IP address and expect a passkey: open it at `localhost` or a hostname. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` without the new words fails to compile. An app that overrides `auth_origin_refused` and not `passkey.refused` shows the English default after a refused ceremony. End-to-end tests served over `http://localhost` see no passkey: serve them over HTTPS.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the sign-in page at the app's IP address and port over HTTPS. It offers the password form and no "Sign in with a passkey".
+- **Page templates.** None changed.
+
 ## removeAnchorName takes out only the names addAnchorName added
 
 ### `removeAnchorName` leaves an element's own names

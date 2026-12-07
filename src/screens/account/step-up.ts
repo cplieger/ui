@@ -26,6 +26,7 @@ import type {
 } from "./client.js";
 import { codeField, sixDigits } from "./code.js";
 import { accountForm, actionButton, el, heading, passwordField } from "./dom.js";
+import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { returnPath } from "./resume.js";
 import { runDirect, type Runner } from "./run.js";
 import {
@@ -226,6 +227,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
   /** The last press, whichever prompt took it. */
   let last: StepUpChoice | undefined;
   let offered: Offer = [];
+  /** Only this page kept a passkey out of the offer. */
+  let hidden = false;
+  const over = new AbortController();
   let ended: StepUpAnswer<T> | undefined;
   let refusal: Result<T> | undefined;
   let replay: Result<T> | undefined;
@@ -299,7 +303,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
     if (m.totp?.usable === true && has("second-factor")) {
       offer.push("totp");
     }
-    if (m.passkey_count > 0 && m.passkeys_available && webauthn && has("passkeys")) {
+    const passkey = m.passkey_count > 0 && m.passkeys_available && webauthn && has("passkeys");
+    hidden = passkey && !passkeysWork("get");
+    if (passkey && !hidden) {
       offer.push("passkey");
     }
     if (m.oidc_linked && m.oidc_available && has("single-sign-on")) {
@@ -327,8 +333,10 @@ export async function stepUpOn<T, C extends StepUpClient>(
       return { kind: "cancelled" };
     }
     d.offer(offer);
-    return offered.length === 0 ? { kind: "failed", words: w["stepUp.none"] } : undefined;
+    return offered.length === 0 ? { kind: "failed", words: none() } : undefined;
   };
+
+  const none = (): string => w[hidden ? "passkey.untrusted" : "stepUp.none"];
 
   const press = async (d: Dialog): Promise<StepUpChoice> => {
     const got = await d.next();
@@ -350,10 +358,16 @@ export async function stepUpOn<T, C extends StepUpClient>(
     }
     if (ui === undefined) {
       if (offer.length === 0) {
-        ended = { kind: "failed", words: w["stepUp.none"] };
+        ended = { kind: "failed", words: none() };
         return "cancel";
       }
-      ui = stepUpDialog(offer);
+      const opened = stepUpDialog(offer);
+      ui = opened;
+      whenRefused(() => {
+        if (ui === opened) {
+          drop(opened, "passkey");
+        }
+      }, over.signal);
       return press(ui);
     }
     ui.offer(offer);
@@ -447,7 +461,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
   };
 
   const missed = (d: Dialog, miss: PasskeyMiss): void => {
-    const said = passkeyMiss(miss, w);
+    const said = passkeyMiss(noteRefusal(miss), w);
     if (said === undefined) {
       return;
     }
@@ -800,10 +814,14 @@ export async function stepUpOn<T, C extends StepUpClient>(
       ...c,
       offer(next: Offer): void {
         const before = mode;
+        const lost = methods.contains(document.activeElement);
         offer = next;
         draw(false);
-        if (mode !== before) {
+        if (mode !== before || (lost && !methods.contains(document.activeElement))) {
           draw(true);
+          if (!f.dialog.contains(document.activeElement)) {
+            f.cancel.focus();
+          }
         }
       },
       password: () => taken.password,
@@ -829,6 +847,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
   try {
     return await flow();
   } finally {
+    over.abort();
     signal?.removeEventListener("abort", onAbort);
   }
 

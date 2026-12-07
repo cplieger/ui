@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { Result } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import {
@@ -37,6 +38,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  _resetForTest();
   life.abort();
   life = new AbortController();
   sheet.remove();
@@ -1025,5 +1027,63 @@ describe("stepUp: the client the access helper gets", () => {
     });
     expect(answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(read).toEqual(await fake.client.me());
+  });
+});
+
+describe("stepUp: a page that cannot run a passkey", () => {
+  const REFUSED =
+    "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
+  const UNTRUSTED =
+    "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.";
+
+  it("offers no passkey in a browser with no passkeys", async () => {
+    start(new Fake().answer("passkeySupport", { webauthn: false, conditional: false }));
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+  });
+
+  it("drops the passkey for the page's life once the browser refuses it for the page", async () => {
+    const fake = new Fake().answer("passkeyAssertion", { kind: "failed", error: "SecurityError" });
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+    await userEvent.click(button(d, "Cancel"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await gone();
+    start();
+    const again = await dialogOf();
+    expect(buttons(again)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+    expect(noticeOf(again)).toBe("");
+  });
+
+  it("keeps the passkey on a page that can run one", async () => {
+    start();
+    const d = await dialogOf();
+    expect(buttons(d)).toContain("Use a passkey");
+  });
+
+  it("says where passkeys work, keeping the session, when a passkey is the only way here", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().answer("me", ok(meWith({ password: false, oidc_linked: false })));
+    const { answer } = start(fake);
+    expect(await answer).toEqual({ kind: "failed", words: UNTRUSTED });
+  });
+
+  it("moves focus to Cancel once the browser refuses a passkey-only step-up", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ password: false, oidc_linked: false })))
+      .answer("passkeyAssertion", { kind: "failed", error: "SecurityError" });
+    start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(buttons(d)).toEqual(["Cancel"]);
+    expect(document.activeElement).toBe(button(d, "Cancel"));
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
+import { _resetForTest, noteRefusal } from "./passkey-page.js";
 import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import {
@@ -32,6 +33,12 @@ import {
 } from "./test-helpers/sign-in.js";
 
 useSignIn();
+
+const REFUSED =
+  "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
+
+const UNTRUSTED =
+  "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.";
 
 describe("mountSignIn: the panel", () => {
   it("never submits a form natively once its signal aborts", async () => {
@@ -650,11 +657,7 @@ describe("mountSignIn: passkey", () => {
       "danger",
       "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
     ],
-    [
-      { kind: "failed", error: "SecurityError" },
-      "danger",
-      "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
-    ],
+    [{ kind: "failed", error: "SecurityError" }, "danger", REFUSED],
     [
       { kind: "failed", error: "UnknownError" },
       "danger",
@@ -856,11 +859,6 @@ describe("mountSignIn: passkey", () => {
       { ok: false, status: 503, error: "unavailable", code: "auth_unavailable" },
       "Sign-in is unavailable right now. Try again in a few seconds.",
     ],
-    [
-      "a relying party that does not fit the host",
-      "SecurityError",
-      "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
-    ],
   ] as const)(
     "asks the autofill once after %s, and once more per press",
     async (_, error, words) => {
@@ -880,6 +878,19 @@ describe("mountSignIn: passkey", () => {
       expect(noticeOf(panel)?.textContent).toBe(words);
     },
   );
+
+  it("stops the autofill and drops the passkey once the browser refuses it for the page", async () => {
+    const fake = new Fake()
+      .answer("passkeySupport", { webauthn: true, conditional: true })
+      .always("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await new Promise((done) => setTimeout(done, 1000));
+    expect(fake.named("signInWithPasskey")).toHaveLength(1);
+    expect(noticeOf(panel)?.textContent).toBe(REFUSED);
+    expect(input(panel, "username").getAttribute("autocomplete")).toBe("username");
+    expect(button(panel, "passkey")).toBeUndefined();
+  });
 
   it("says the server failed when the autofill's write throws, and does not ask again", async () => {
     const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
@@ -1741,5 +1752,150 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     await later();
     expect(fake.named("state")).toHaveLength(2);
     expect(fake.named("signInWithPasskey")).toHaveLength(asked);
+  });
+});
+
+describe("mountSignIn: a page that cannot run a passkey", () => {
+  it("drops the passkey for the page's life once the browser refuses it for the page, saying why once", async () => {
+    const fake = new Fake().answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(REFUSED);
+    });
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(input(panel, "password")).not.toBeNull();
+    endScreen();
+    panel.remove();
+    const again = mount();
+    await drawn(again.panel);
+    expect(button(again.panel, "passkey")).toBeUndefined();
+    expect(noticeOf(again.panel)).toBeNull();
+  });
+
+  const passkeyOnlyState = {
+    setup_required: false,
+    password_login: false,
+    passkeys: true,
+    secure: true,
+    https_required: [],
+  };
+  const passkeyOnly = ok(passkeyOnlyState);
+
+  it("keeps saying why a passkey-only sign-in offers nothing once the browser refuses it", async () => {
+    const fake = new Fake()
+      .always("state", passkeyOnly)
+      .answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(REFUSED);
+    });
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(panel.textContent).toContain(UNTRUSTED);
+  });
+
+  it("says why a passkey-only sign-in offers nothing on a page refused before", async () => {
+    noteRefusal({ kind: "failed", error: "SecurityError" });
+    const { panel } = mount(new Fake().always("state", passkeyOnly));
+    await drawn(panel);
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(panel.textContent).toContain(UNTRUSTED);
+  });
+
+  it("says sign-in is off for a passkey-only sign-in in a browser with no passkeys", async () => {
+    const fake = new Fake()
+      .always("state", passkeyOnly)
+      .answer("passkeySupport", { webauthn: false, conditional: false });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(noticeOf(panel)?.textContent).toBe("Sign-in is turned off. Ask the app's admin.");
+  });
+
+  it("keeps the passkey on a page that can run one", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    expect(button(panel, "Sign in with a passkey")).toBeDefined();
+  });
+
+  it("records a refusal that answers after the screen ended, for the next screen", async () => {
+    const fake = new Fake().answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const release = fake.hold("signInWithPasskey");
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    endScreen();
+    panel.remove();
+    release();
+    await vi.waitFor(() => {
+      expect(fake.named("signInWithPasskey")).toHaveLength(1);
+    });
+    await nextTask();
+    const again = mount();
+    await drawn(again.panel);
+    expect(button(again.panel, "passkey")).toBeUndefined();
+  });
+
+  it("drops the refused passkey even when the state cannot be read again", async () => {
+    const fake = new Fake()
+      .answer("state", ok({ ...passkeyOnlyState, password_login: true }), noAnswer)
+      .answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(REFUSED);
+    });
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(input(panel, "password")).not.toBeNull();
+  });
+
+  it.each(["http://localhost/", "https://nas/", "https://tracker.example./"])(
+    "offers no passkey and runs no ceremony at %s",
+    async (url) => {
+      _resetForTest(url);
+      const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
+      const { panel } = mount(fake);
+      await drawn(panel);
+      expect(button(panel, "passkey")).toBeUndefined();
+      expect(input(panel, "password")).not.toBeNull();
+      await nextTask();
+      expect(fake.named("signInWithPasskey")).toHaveLength(0);
+    },
+  );
+
+  it("spends no temporary password whose only replacement is a passkey this page cannot run", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().always("state", ok({ ...passkeyOnlyState, totp: false }));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(input(panel, "password")).toBeNull();
+    expect(panel.textContent).toContain(UNTRUSTED);
+    expect(fake.named("loginPassword")).toHaveLength(0);
+  });
+
+  it("says where a temporary password works when single sign-on stays offered", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().always(
+      "state",
+      ok({ ...passkeyOnlyState, totp: false, oidc_provider: "Authelia" }),
+    );
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(input(panel, "password")).toBeNull();
+    expect(button(panel, "Authelia")).toBeDefined();
+    expect(panel.textContent).toContain(
+      "A temporary password works only when the app is opened at its HTTPS hostname.",
+    );
+  });
+
+  it("keeps an arrival notice and says why a passkey-only page offers nothing", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const { panel } = mount(new Fake().always("state", passkeyOnly), { arrived: "signed-out" });
+    await drawn(panel);
+    expect(noticeOf(panel)?.textContent).toBe("You signed out.");
+    expect(panel.textContent).toContain(UNTRUSTED);
   });
 });

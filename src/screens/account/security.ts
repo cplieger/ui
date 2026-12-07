@@ -37,6 +37,7 @@ import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
 import { drawMethods } from "./methods.js";
 import { drawProfile } from "./profile.js";
 import { screenPart } from "./part.js";
+import { passkeysWork, whenRefused } from "./passkey-page.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cleanAddress,
@@ -506,7 +507,8 @@ export function mountSecurity<C extends SecurityClient>(
     policy = { kind: "valid", state: state.data };
     provider = state.data.oidc_provider ?? w.provider;
     const passkeys = keys?.ok === true ? keys.data : [];
-    if (has("passkeys") && support.webauthn) {
+    const webauthn = support.webauthn && passkeysWork("get");
+    if (has("passkeys") && webauthn) {
       void access.sendSignals(client);
     }
     ctx = {
@@ -524,7 +526,7 @@ export function mountSecurity<C extends SecurityClient>(
       usableHere,
       appTotp: state.data.totp === true,
       passwordLength: passwordLengthOf(state.data),
-      webauthn: support.webauthn,
+      webauthn,
       scopes: options.scopes,
       keysElsewhere: options.keysCreatedElsewhere,
       keyNote: options.keyNote,
@@ -539,6 +541,9 @@ export function mountSecurity<C extends SecurityClient>(
       top.append(profile.root);
     }
     account.show({ me, passkeys, state: state.data });
+    whenRefused(() => {
+      account.redraw();
+    }, life.signal);
     if (anyMethod) {
       top.append(methods.root);
     }

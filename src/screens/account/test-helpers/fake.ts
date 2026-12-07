@@ -7,6 +7,7 @@
 import { beforeEach, vi } from "vitest";
 
 import { codeOf, reasonOf } from "../answer.js";
+import { _resetForTest } from "../passkey-page.js";
 import type {
   AccessSettingsClient,
   AccountView,
@@ -51,6 +52,9 @@ import type {
   UserView,
   UsersClient,
 } from "../client.js";
+
+// The account tests run on an HTTP page; the screens see an HTTPS one.
+_resetForTest();
 
 interface Call {
   readonly name: string;

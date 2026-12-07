@@ -47,6 +47,9 @@ import {
   has_token_room,
   is_inline_token,
   idx_of_token,
+  quote_count,
+  quote_marker,
+  release_code,
   end_tokens_to_len,
   end_tokens_to_indent,
   open_columns,
@@ -60,6 +63,8 @@ import {
   heading_from_level,
   NEWLINE,
   MAYBE_ANGLE,
+  COMMENT,
+  COMMENT_BLOCK,
   MAYBE_EQ_BLOCK,
   HREF,
   SRC,
@@ -93,7 +98,7 @@ const DELIMITER_ROW_CHARS = new Set(["-", " ", "\t", "|", ":"]);
 
 /** What may open a block right after a list marker; the root context reads
  *  the rest of the line, and gives back to the item what opens none. */
-const ITEM_STARTS = new Set("`~#>-*+_|0123456789".split(""));
+const ITEM_STARTS = new Set("`~#>-*+_|<0123456789".split(""));
 
 /** A line after a table's rows that opens with one of these may start
  *  another block, which breaks the table; any other line is a row. */
@@ -121,6 +126,69 @@ const BREAKS_TABLE = new Set([
   "8",
   "9",
 ]);
+
+/** CommonMark 4.6's type 6 tag names. */
+const HTML_BLOCK_NAMES = new Set(
+  (
+    "address article aside base basefont blockquote body caption center col colgroup dd details " +
+    "dialog dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 " +
+    "head header hr html iframe legend li link main menu menuitem nav noframes ol optgroup option " +
+    "p param search section summary table tbody td tfoot th thead title tr track ul"
+  ).split(" "),
+);
+const HTML_RAW_NAMES = new Set(["pre", "script", "style", "textarea"]);
+/** Each type's end condition; types 6 and 7 end at a blank line. */
+const HTML_BLOCK_ENDS = ["", "</", "-->", "?>", ">", "]]>", "\n"];
+
+/** Which of CommonMark 4.6's HTML block start conditions 1 to 6 the text of a line from its `<`
+ *  meets, 0 for none, or -1 while a further character could decide. Type 7, a complete tag alone
+ *  on its line, is not told apart. */
+function html_block_type(s: string): number {
+  if (s.startsWith("<!--")) {
+    return 2;
+  }
+  if (s.startsWith("<?")) {
+    return 3;
+  }
+  if (s.startsWith("<![CDATA[")) {
+    return 5;
+  }
+  if (/^<![A-Za-z]/u.test(s)) {
+    return 4;
+  }
+  if ("<![CDATA[".startsWith(s) || "<!--".startsWith(s) || s === "</") {
+    return -1;
+  }
+  const m = /^<(\/?)([A-Za-z][A-Za-z0-9]*)([\s\S]*)$/u.exec(s);
+  if (m === null) {
+    return 0;
+  }
+  const [, slash = "", tag = "", rest = ""] = m;
+  const name = tag.toLowerCase();
+  if (rest === "") {
+    return tag.length <= 10 ? -1 : 0;
+  }
+  if (/^[ \t\n>]/u.test(rest)) {
+    return slash === "" && HTML_RAW_NAMES.has(name) ? 1 : HTML_BLOCK_NAMES.has(name) ? 6 : 0;
+  }
+  if (!HTML_BLOCK_NAMES.has(name) || !rest.startsWith("/")) {
+    return 0;
+  }
+  return rest === "/" ? -1 : rest.startsWith("/>") ? 6 : 0;
+}
+
+/** Marks the line `s` opened, of HTML block `type`, as one no comment opens in. */
+function start_raw(p: Parser, type: number, s: string): void {
+  const name = /^<([A-Za-z]+)/u.exec(s)?.[1]?.toLowerCase() ?? "";
+  p.raw_end = (HTML_BLOCK_ENDS[type] ?? "") + (type === 1 ? name + ">" : "");
+  p.raw_tail = s.toLowerCase().slice(-11);
+  p.raw_done = p.raw_tail.endsWith(p.raw_end);
+  let len = p.len;
+  while (len > 0 && p.tokens[len] !== BLOCKQUOTE && p.tokens[len] !== LIST_ITEM) {
+    len -= 1;
+  }
+  p.raw_len = len;
+}
 
 function is_hex_digit(cc: number): boolean {
   return is_digit(cc) || (cc >= 65 && cc <= 70) || (cc >= 97 && cc <= 102);
@@ -284,6 +352,15 @@ function gap_item(p: Parser): number {
   return item;
 }
 
+/** The quotes open at depth `idx` or below. */
+function quotes_to(p: Parser, idx: number): number {
+  let n = 0;
+  for (let i = 1; i <= idx; i += 1) {
+    n += p.tokens[i] === BLOCKQUOTE ? 1 : 0;
+  }
+  return n;
+}
+
 /** Opens the fence `pending` holds, `fence_start` characters of `ch` then
  *  its info string, at the line's indent past its containers. */
 function open_fence(p: Parser, ch: "`" | "~", pending_with_char: string): void {
@@ -309,7 +386,12 @@ function open_fence(p: Parser, ch: "`" | "~", pending_with_char: string): void {
 }
 
 export function handleRootContext(p: Parser, char: string, pending_with_char: string): boolean {
-  switch (pending_head(p)) {
+  const head = pending_head(p);
+  // Four columns past the open items opens no block: indented code, or a paragraph's text
+  // (CommonMark 4.4).
+  const indented =
+    head !== undefined && !" \t\n".includes(head) && p.indent_len - open_columns(p) >= 4;
+  switch (indented ? "indented" : head) {
     case undefined:
       p.pending = char;
       return true;
@@ -324,6 +406,9 @@ export function handleRootContext(p: Parser, char: string, pending_with_char: st
       p.indent_len += 4;
       return true;
     case "\n": {
+      if (p.raw_end === "\n") {
+        p.raw_end = "";
+      }
       // A blank line in a list item: the next line decides whether the item goes on (CommonMark 5.2).
       const item = p.token === LINE_BREAK ? gap_item(p) : -1;
       if (item !== -1) {
@@ -375,7 +460,10 @@ export function handleRootContext(p: Parser, char: string, pending_with_char: st
       }
       break;
     case ">": {
-      const next_blockquote_idx = idx_of_token(p, BLOCKQUOTE, p.blockquote_idx + 1);
+      let next_blockquote_idx = idx_of_token(p, BLOCKQUOTE, p.blockquote_idx + 1);
+      if (!quote_marker(p, quotes_to(p, p.blockquote_idx), p.indent_len)) {
+        next_blockquote_idx = -1;
+      }
       if (next_blockquote_idx === -1) {
         end_tokens_to_indent(p, p.indent_len);
         if (!add_token(p, BLOCKQUOTE)) {
@@ -495,6 +583,35 @@ export function handleRootContext(p: Parser, char: string, pending_with_char: st
       hold(p, char);
       return true;
     }
+    case "<": {
+      // A line opening with `<!--` is an HTML block of type 2, which interrupts a paragraph; the
+      // other raw blocks stay text (CommonMark 4.6).
+      const type = html_block_type(pending_with_char);
+      if (type === -1) {
+        hold(p, char);
+        return true;
+      }
+      if (p.raw_end !== "" || type !== 2) {
+        if (type > 0 && p.raw_end === "") {
+          start_raw(p, type, pending_with_char);
+        }
+        break;
+      }
+      {
+        // A lazy line continues only a paragraph, so the quotes its `>` markers left out end here
+        // (CommonMark 5.1).
+        const lazy = idx_of_token(p, BLOCKQUOTE, p.blockquote_idx + 1);
+        if (lazy !== -1) {
+          end_tokens_to_len(p, lazy - 1);
+        }
+      }
+      end_tokens_to_indent(p, p.indent_len);
+      clear_root_pending(p);
+      p.comment_len = p.len;
+      p.comment_dashes = 2;
+      p.token = COMMENT_BLOCK;
+      return true;
+    }
     case "+":
       if (char !== " ") {
         break;
@@ -592,7 +709,11 @@ export function handleRootContext(p: Parser, char: string, pending_with_char: st
     p.token = p.tokens[p.len] as Token;
   } else if (p.token === LINE_BREAK && !p.item_gap) {
     p.token = p.tokens[p.len] as Token;
-    emit_leaf(p, LINE_BREAK);
+    if (p.code_held === "") {
+      emit_leaf(p, LINE_BREAK);
+    } else {
+      p.code_held += "\n";
+    }
   } else {
     if (p.item_gap) {
       p.token = p.tokens[p.len] as Token;
@@ -876,10 +997,29 @@ export function handleCodeFence(p: Parser, char: string, pending_with_char: stri
   p.pending = "";
 }
 
+/** Code span text, held from a `<` that may open `<!--` until the span's closer decides
+ *  whether it is code or a comment; `end_token_or_unresolved` owns the other outcome. */
+function code_text(p: Parser, s: string): void {
+  for (const ch of s) {
+    if (p.code_held === "" && ch !== "<") {
+      p.textBuf += ch;
+      continue;
+    }
+    p.code_held += ch;
+    if (p.code_held.length <= 4 && !"<!--".startsWith(p.code_held)) {
+      const keep = ch === "<" ? 1 : 0;
+      p.textBuf += p.code_held.slice(0, p.code_held.length - keep);
+      p.code_held = p.code_held.slice(p.code_held.length - keep);
+    }
+  }
+}
+
 export function handleCodeInline(p: Parser, char: string, pending_with_char: string): void {
   switch (char) {
     case "`":
       if (pending_with_char.length === p.fence_start + (pending_head(p) === " " ? 1 : 0)) {
+        release_code(p, p.code_held);
+        p.code_held = "";
         add_text(p);
         end_token(p);
         p.pending = "";
@@ -889,25 +1029,56 @@ export function handleCodeInline(p: Parser, char: string, pending_with_char: str
       }
       return;
     case "\n":
-      p.textBuf += p.pending;
+      code_text(p, p.pending);
+      if (p.code_held.length < 4) {
+        p.textBuf += p.code_held;
+        p.code_held = "";
+      }
       p.pending = "";
       p.token = LINE_BREAK;
       p.blockquote_idx = 0;
       add_text(p);
       return;
     case " ":
-      p.textBuf += p.pending;
+      code_text(p, p.pending);
       p.pending = char;
       return;
     default:
-      p.textBuf += pending_with_char;
+      code_text(p, pending_with_char);
       p.pending = "";
   }
+}
+
+/** The spaces after a list marker, held in `indent`, join the marker up to four; five or more
+ *  leave it one and start indented code (CommonMark 5.2). */
+function item_padding(p: Parser, char: string): boolean {
+  if (char === " " || char === "\t") {
+    p.indent += char;
+    p.indent_len += char === " " ? 1 : 4;
+    return true;
+  }
+  const pad = p.indent_len;
+  p.indent = "";
+  p.indent_len = 0;
+  if (pad >= 4 && char !== "\n") {
+    p.token = LINE_BREAK;
+    p.item_gap = true;
+    p.indent_len = open_columns(p) + pad;
+    p.write(p, char);
+    return true;
+  }
+  if (char !== "\n") {
+    p.spaces[p.len] = Math.min(255, (p.spaces[p.len] ?? 0) + pad);
+  }
+  return false;
 }
 
 export function handleMaybeTask(p: Parser, char: string, pending_with_char: string): boolean {
   switch (p.pending.length) {
     case 0:
+      if (item_padding(p, char)) {
+        return true;
+      }
       if (ITEM_STARTS.has(char)) {
         // An item's first line may open a block: a fence, a heading, a quote, a list (CommonMark 5.2).
         p.item_start = true;
@@ -1088,6 +1259,15 @@ function enclosing_idx(p: Parser, wanted: readonly Token[]): number {
 
 const LABEL_TOKENS: readonly Token[] = [LINK, IMAGE];
 const CELL_TOKENS: readonly Token[] = [TABLE_CELL];
+const LINE_TOKENS: readonly Token[] = [
+  TABLE_CELL,
+  HEADING_1,
+  HEADING_2,
+  HEADING_3,
+  HEADING_4,
+  HEADING_5,
+  HEADING_6,
+];
 
 /** CommonMark 2.4: a backslash escapes only ASCII punctuation, and is a literal before anything
  *  else. */
@@ -1129,11 +1309,31 @@ function new_dest(): DestScan {
     escaped: false,
     spaced: false,
     closer: "",
+    newline: false,
   };
 }
 
 function is_space_or_tab(ch: string): boolean {
   return ch === " " || ch === "\t";
+}
+
+/** Whether a line ending read now fails the link: a destination holds none, and a blank line
+ *  ends the whole run (CommonMark 6.3). */
+function dest_breaks(d: DestScan, ch: string): boolean {
+  if (ch !== "\n") {
+    if (!is_space_or_tab(ch)) {
+      d.newline = false;
+    }
+    return false;
+  }
+  if (
+    d.newline ||
+    (d.phase !== DEST_GAP && d.phase !== DEST_TITLE && d.phase !== DEST_AFTER_TITLE)
+  ) {
+    return true;
+  }
+  d.newline = true;
+  return false;
 }
 
 /** Reads one character of the run. */
@@ -1190,7 +1390,7 @@ function dest_feed(d: DestScan, ch: string): void {
       d.url += ch;
       return;
     case DEST_GAP:
-      if (is_space_or_tab(ch)) {
+      if (is_space_or_tab(ch) || ch === "\n") {
         d.spaced = true;
         return;
       }
@@ -1206,7 +1406,7 @@ function dest_feed(d: DestScan, ch: string): void {
       }
       return;
     case DEST_AFTER_TITLE:
-      if (!is_space_or_tab(ch)) {
+      if (!is_space_or_tab(ch) && ch !== "\n") {
         d.phase = DEST_WHOLE;
       }
       return;
@@ -1216,7 +1416,7 @@ function dest_feed(d: DestScan, ch: string): void {
 }
 
 /** Whether a `)` read now belongs to the run instead of closing the link: escaped, inside `<…>`,
- *  after an unbalanced `(`, or as the closer of a `(…)` title. */
+ *  after an unbalanced `(`, or in a title, which only its own closer ends. */
 function dest_keeps_paren(d: DestScan): boolean {
   if (d.escaped) {
     return true;
@@ -1228,21 +1428,42 @@ function dest_keeps_paren(d: DestScan): boolean {
     case DEST_BARE:
       return d.depth > 0;
     case DEST_TITLE:
-      return d.closer === ")";
+      return true;
     default:
       return false;
   }
 }
 
+/** A run after `](` that is no destination goes back to inline parsing, the label's `[` with it,
+ *  before any `href` or `src` is emitted. */
+function dest_fail(p: Parser, char: string): void {
+  const run = p.pending;
+  p.pending = "";
+  end_token_unresolved(p);
+  p.textBuf += "]";
+  p.dest_replay += 1;
+  p.write(p, run.slice(1) + char);
+  p.dest_replay -= 1;
+}
+
 export function handleLinkOrImage(p: Parser, char: string, pending_with_char: string): boolean {
   if (p.dest !== null) {
     const d = p.dest;
+    if (dest_breaks(d, char)) {
+      dest_fail(p, char);
+      return true;
+    }
     if (char !== ")" || dest_keeps_paren(d)) {
       dest_feed(d, char);
       hold(p, char);
       return true;
     }
-    const whole = d.phase === DEST_WHOLE || (d.phase === DEST_TITLE && d.closer !== ")");
+    const whole = d.phase === DEST_WHOLE;
+    // A run kept whole holds a raw space; with a `<`, which no URL holds either, it is text.
+    if (whole && p.pending.includes("<")) {
+      dest_fail(p, char);
+      return true;
+    }
     const type = p.token === LINK ? HREF : SRC;
     // Decoded here, before the sink's gate judges it: see `decode_entities`.
     p.sink.attr(type, decode_entities(whole ? p.pending.slice(2) : d.url));
@@ -1269,7 +1490,7 @@ export function handleLinkOrImage(p: Parser, char: string, pending_with_char: st
       return true;
     }
     add_text(p);
-    if (char === "(") {
+    if (char === "(" && p.dest_replay < 2) {
       p.pending = pending_with_char;
       p.dest = new_dest();
     } else {
@@ -1333,7 +1554,8 @@ function endRawURL(p: Parser, trailing: string): void {
 
 /** `url_tail` is `splitRawURLTail(pending).tail`, kept per character (see `Parser`). */
 export function handleRawURL(p: Parser, char: string): void {
-  if (char === " " || char === "\n" || char === "\\") {
+  // GFM 6.9: `<` ends an extended autolink.
+  if (char === " " || char === "\n" || char === "\\" || char === "<") {
     endRawURL(p, char);
   } else if (RAW_URL_TAIL.has(char) || isCJKPunctuation(char)) {
     // A CJK separator followed by a backtick proves the URL ended: RFC 3986 excludes the backtick.
@@ -1382,36 +1604,53 @@ function can_continue_angle(pending: string, char: string): boolean {
   return char !== "\t" && char !== "\n" && char !== "<";
 }
 
+/** Emits the autolink `pending` holds from its `<` up to `char`, a `>`; false where it is none. */
+function autolink(p: Parser, char: string): boolean {
+  // Decoded before the shape test and before the href, for the same reason a destination is: a
+  // gate that only ever sees the encoded spelling passes it.
+  const label = decode_entities(p.pending.slice(1));
+  const url = autolink_url(label);
+  if (url === null || enclosing_idx(p, LABEL_TOKENS) !== -1) {
+    return false;
+  }
+  add_text(p);
+  p.token = p.tokens[p.len] as Token;
+  if (!has_token_room(p.len, 1)) {
+    // Past the cap the run is the text that was typed, brackets included.
+    p.textBuf += p.pending + char;
+    p.pending = "";
+    return true;
+  }
+  add_inline_token(p, LINK, "<");
+  p.textBuf += label;
+  add_text(p);
+  p.sink.attr(HREF, url);
+  end_token(p);
+  p.pending = "";
+  return true;
+}
+
 /** Hold an angle-bracket run until the `>` decides what it is: a line break, an autolink, or
  *  escaped text. */
 export function handleMaybeAngle(p: Parser, char: string, pending_with_char: string): boolean {
+  if (pending_with_char === "<!--" && !p.no_comment && p.raw_end === "") {
+    p.pending = pending_with_char;
+    comment_reset(p);
+    p.comment_auto = true;
+    p.comment_dashes = 2;
+    p.token = COMMENT;
+    return true;
+  }
   if (char === ">") {
-    if (BR_CANDIDATE.test(p.pending)) {
+    // An image's description is its alt text, which holds no element.
+    if (BR_CANDIDATE.test(p.pending) && p.tokens[p.len] !== IMAGE) {
       add_text(p);
       p.token = p.tokens[p.len] as Token;
       emit_leaf(p, LINE_BREAK);
       p.pending = "";
       return true;
     }
-    // Decoded before the shape test and before the href, for the same reason a destination is: a
-    // gate that only ever sees the encoded spelling passes it.
-    const label = decode_entities(p.pending.slice(1));
-    const url = autolink_url(label);
-    if (url !== null && enclosing_idx(p, LABEL_TOKENS) === -1) {
-      add_text(p);
-      p.token = p.tokens[p.len] as Token;
-      if (!has_token_room(p.len, 1)) {
-        // Past the cap the run is the text that was typed, brackets included.
-        p.textBuf += p.pending + char;
-        p.pending = "";
-        return true;
-      }
-      add_inline_token(p, LINK, "<");
-      p.textBuf += label;
-      add_text(p);
-      p.sink.attr(HREF, url);
-      end_token(p);
-      p.pending = "";
+    if (autolink(p, char)) {
       return true;
     }
   } else if (can_continue_angle(p.pending, char)) {
@@ -1423,6 +1662,227 @@ export function handleMaybeAngle(p: Parser, char: string, pending_with_char: str
   p.pending = p.pending.slice(1);
   p.write(p, char);
   return true;
+}
+
+function comment_reset(p: Parser): void {
+  p.comment_line = -1;
+  p.comment_head = "";
+  p.comment_esc = false;
+  p.comment_tick = 0;
+  p.comment_fence = 0;
+  p.comment_auto = false;
+}
+
+/** Hold an inline HTML comment until its `-->` drops it. Two dashes start the run, so `<!-->` and
+ *  `<!--->` close at once (CommonMark 6.6). */
+export function handleComment(p: Parser, char: string): void {
+  if (p.comment_line !== -1 && comment_line_start(p, char)) {
+    return;
+  }
+  if (char === ">" && p.comment_dashes >= 2) {
+    comment_reset(p);
+    p.token = p.tokens[p.len] as Token;
+    p.pending = "";
+    // What follows has the `>` before it, for CommonMark 6.2's lookbehind.
+    p.prev_is_word = false;
+    return;
+  }
+  if (char === ">" && p.comment_auto && autolink(p, char)) {
+    comment_reset(p);
+    return;
+  }
+  const cell_end = comment_cell_end(p, char);
+  // GFM splits a table row into cells before inline parsing, and a heading is one line.
+  if (
+    (char === "\n" && (p.at_end || enclosing_idx(p, LINE_TOKENS) !== -1)) ||
+    (cell_end && enclosing_idx(p, CELL_TOKENS) !== -1)
+  ) {
+    comment_text(p, char);
+    return;
+  }
+  // An image's description reads no line structure.
+  if (char === "\n" && p.tokens[p.len] !== IMAGE) {
+    p.comment_line = 0;
+    p.comment_cols = 0;
+  }
+  p.comment_auto &&= !" \t\n<>".includes(char);
+  p.comment_dashes = char === "-" ? p.comment_dashes + 1 : 0;
+  hold(p, char);
+}
+
+/** Reads `char` as `table_row_cells` splits a row; true for a `|` that ends the cell. */
+function comment_cell_end(p: Parser, char: string): boolean {
+  if (p.comment_esc) {
+    p.comment_esc = false;
+    return false;
+  }
+  if (char === "`") {
+    p.comment_tick += 1;
+    return false;
+  }
+  if (p.comment_tick > 0) {
+    if (p.comment_fence === 0) {
+      p.comment_fence = p.comment_tick;
+    } else if (p.comment_fence === p.comment_tick) {
+      p.comment_fence = 0;
+    }
+    p.comment_tick = 0;
+  }
+  p.comment_esc = char === "\\";
+  return char === "|" && p.comment_fence === 0;
+}
+
+/** Reads a comment's line start: the indent and quote markers, then enough text to tell whether
+ *  a block opens, which ends the paragraph and so the comment (CommonMark 6.6). False once the
+ *  line goes on as the comment's text, with `char` still to read. */
+function comment_line_start(p: Parser, char: string): boolean {
+  if (p.comment_head === "") {
+    const cols = Math.max(0, p.comment_cols);
+    if (char === " " || char === "\t") {
+      // The space after a `>` is the marker's (CommonMark 5.1).
+      p.comment_cols = cols + (char === "\t" ? 4 : 1) + (p.comment_cols === -1 ? -1 : 0);
+      hold(p, char);
+      return true;
+    }
+    if (char === ">" && quote_marker(p, p.comment_line, cols)) {
+      p.comment_line += 1;
+      p.comment_cols = -1;
+      hold(p, char);
+      return true;
+    }
+    if (char === "\n") {
+      comment_text(p, char);
+      return true;
+    }
+  }
+  const dashes = /-*$/u.exec(p.comment_head)?.[0].length ?? 0;
+  const opens =
+    char === ">" && dashes >= 2 && dashes === p.comment_head.length
+      ? false
+      : line_opens_block(p, p.comment_head + char);
+  if (opens === null) {
+    p.comment_head += char;
+    hold(p, char);
+    return true;
+  }
+  if (opens) {
+    comment_text(p, char);
+    return true;
+  }
+  p.comment_line = -1;
+  p.comment_head = "";
+  p.comment_dashes = dashes;
+  return false;
+}
+
+/** Whether the line `head` starts, past a comment's line prefix, opens a block that interrupts a
+ *  paragraph (CommonMark 4 and 5), or null while more of it could decide. A line that continues
+ *  every open container meets the stricter rules for a list item interrupting a paragraph. */
+function line_opens_block(p: Parser, head: string): boolean | null {
+  let cols = Math.max(0, p.comment_cols);
+  let strict = p.comment_line === quote_count(p);
+  let seen = 0;
+  for (let i = 1; i <= p.len && strict; i += 1) {
+    if (p.tokens[i] === BLOCKQUOTE) {
+      seen += 1;
+    } else if (p.tokens[i] === LIST_ITEM && seen === p.comment_line) {
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+      const need = p.spaces[i]!;
+      strict = cols >= need;
+      cols -= strict ? need : 0;
+    }
+  }
+  if (cols >= 4) {
+    return false;
+  }
+  switch (head.charAt(0)) {
+    case ">":
+      return true;
+    case "#":
+      return /^#{1,6}[ \t\n]/u.test(head) ? true : /^#{1,6}$/u.test(head) ? null : false;
+    case "~":
+      return head.startsWith("~~~") ? true : /^~{1,2}$/u.test(head) ? null : false;
+    case "`":
+      if (/^`{3,}[^`]*\n$/u.test(head)) {
+        return true;
+      }
+      return /^`{1,2}$|^`{3,}[^`\n]*$/u.test(head) ? null : false;
+    case "<": {
+      const type = html_block_type(head);
+      return type === -1 ? null : type > 0;
+    }
+    case "-":
+    case "*":
+    case "_":
+    case "+":
+      if (/^([-*_])(?:[ \t]*\1){2,}[ \t]*\n$/u.test(head)) {
+        return true;
+      }
+      if (/^[-*+][ \t]+[^ \t\n]/u.test(head)) {
+        return true;
+      }
+      if (/^[-*+][ \t]*\n$/u.test(head)) {
+        return !strict;
+      }
+      return /^(?:-[ \t-]*|\*[ \t*]*|_[ \t_]*|\+[ \t]*)$/u.test(head) ? null : false;
+    default: {
+      const m = /^(\d{1,9})[.)](?:[ \t]+[^ \t\n]|[ \t]*\n$)/u.exec(head);
+      if (m !== null) {
+        return !strict || (!head.endsWith("\n") && Number(m[1]) === 1);
+      }
+      return /^\d{1,9}(?:[.)][ \t]*)?$/u.test(head) ? null : false;
+    }
+  }
+}
+
+/** Re-reads a held comment that never found its `-->` as text. */
+function comment_text(p: Parser, char: string): void {
+  comment_reset(p);
+  p.token = p.tokens[p.len] as Token;
+  p.textBuf += "<";
+  const rest = p.pending.slice(1) + char;
+  p.pending = "";
+  p.no_comment = true;
+  p.write(p, rest);
+  p.no_comment = false;
+}
+
+/** Drop a comment block up to its `-->`, or to the end of its container, which the line reader
+ *  decides. The rest of the `-->` line is read as a line of its own, indent included, and the
+ *  line after it gets no lazy continuation (CommonMark 4.6, 5.1). */
+export function handleCommentBlock(p: Parser, char: string): void {
+  if (p.comment_dashes === -1) {
+    if (char === " " || char === "\t") {
+      p.indent += char;
+      p.indent_len += char === " " ? 1 : 4;
+      return;
+    }
+    p.comment_len = -1;
+    if (char === "\n") {
+      p.indent = "";
+      p.indent_len = 0;
+      p.token = NEWLINE;
+      return;
+    }
+    // What follows opens a block, at the content column of the item the comment is in.
+    p.token = LINE_BREAK;
+    p.item_gap = true;
+    p.indent_len += open_columns(p);
+    p.write(p, char);
+    return;
+  }
+  if (char === "\n") {
+    p.comment_dashes = 0;
+    p.token = NEWLINE;
+    return;
+  }
+  if (char === ">" && p.comment_dashes >= 2) {
+    p.comment_dashes = -1;
+    p.indent = "";
+    p.indent_len = 0;
+    return;
+  }
+  p.comment_dashes = char === "-" ? p.comment_dashes + 1 : 0;
 }
 
 /** Hold a candidate entity or numeric character reference from its `&` until a `;` decodes it or
@@ -1518,8 +1978,13 @@ export function handleCommon(p: Parser, char: string, pending_with_char: string)
       }
       break;
     case "<":
-      if (p.token !== IMAGE && p.token !== EQUATION_BLOCK && p.token !== EQUATION_INLINE) {
+      if (p.token !== EQUATION_BLOCK && p.token !== EQUATION_INLINE) {
         add_text(p);
+        if (char === "<") {
+          // No angle construct holds a `<`, so only the second one may open one.
+          p.textBuf += "<";
+          return true;
+        }
         p.pending = pending_with_char;
         p.token = MAYBE_ANGLE;
         return true;
@@ -1543,9 +2008,7 @@ export function handleCommon(p: Parser, char: string, pending_with_char: string)
       if (p.token === IMAGE) {
         break;
       }
-      if (char === "\n") {
-        // A code span cannot open on a line's last character, so the held backticks are literal
-        // text.
+      if (char === "\n" && p.at_end) {
         p.fence_start = 0;
         break;
       }
@@ -1558,10 +2021,14 @@ export function handleCommon(p: Parser, char: string, pending_with_char: string)
         // The space after the opening run is dropped from the content, so it is part of the
         // delimiter for restoration purposes.
         add_inline_token(p, CODE_INLINE, "`".repeat(p.fence_start) + (char === " " ? " " : ""));
-        if (char !== " " && char !== "\n") {
-          p.textBuf += char;
-        }
         p.pending = "";
+        if (char === "\n") {
+          // A span goes on across a line ending (CommonMark 6.1); the next line's start decides.
+          p.token = LINE_BREAK;
+          p.blockquote_idx = 0;
+        } else if (char !== " ") {
+          code_text(p, char);
+        }
       }
       return true;
     case "_":

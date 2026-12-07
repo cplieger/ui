@@ -4532,6 +4532,10 @@ export function galleryTests(name: string): void {
       await tab.locator("[data-full]").first().click();
       const opened = await screen.evaluate((s) => s.classList.contains("is-full"));
       await tab.keyboard.press("Escape");
+      // The dialog's close event, which takes the class off, is a task queued after Escape's.
+      await expect
+        .poll(() => screen.evaluate((s) => s.classList.contains("is-full")), { timeout: 5_000 })
+        .toBe(false);
       const closed = await screen.evaluate((s) => s.classList.contains("is-full"));
       await tab.close();
       expect({ landmark, index, frames, opened, closed }).toEqual({

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { AccountView, Result } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -1297,5 +1298,172 @@ describe("mountSecurity: locks and single sign-on", () => {
       expect(noticeOf(region)).toBe("Authelia is unlinked.");
     });
     expect(fake.named("oidcUnlink")).toHaveLength(1);
+  });
+});
+
+describe("mountSecurity: a page that cannot run a passkey", () => {
+  const REFUSED =
+    "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
+
+  it("drops Add a passkey for the page's life once the browser refuses it for the page", async () => {
+    const fake = new Fake().answer("registerPasskey", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(REFUSED);
+    });
+    expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
+    endScreen();
+    region.remove();
+    const again = mount();
+    await ready(again.region);
+    expect(actions(rowOf(again.region, "Passkeys"))).not.toContain("Add a passkey");
+    expect(noticeOf(again.region)).toBe("");
+  });
+
+  it("drops Use a passkey from the proof dialog once the browser refuses it, keeping the code", async () => {
+    const fake = new Fake()
+      .answer(
+        "me",
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(words(d)).toEqual(["Cancel", "Confirm"]);
+    expect(field(d, "code")).toHaveFocus();
+  });
+
+  it("moves focus to Cancel once the browser refuses a passkey-only proof", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ second_factor_held: true })))
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(words(d)).toEqual(["Cancel"]);
+    expect(button(d, "Cancel")).toHaveFocus();
+  });
+
+  it("keeps Add a passkey on a page that can run one", async () => {
+    const { region } = mount();
+    await ready(region);
+    expect(actions(rowOf(region, "Passkeys"))).toContain("Add a passkey");
+  });
+
+  it("offers no refused passkey when Add's proof opens again after Cancel", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            recovery_code: true,
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    await userEvent.click(button(d, "Cancel"));
+    await vi.waitFor(() => {
+      expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
+    });
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const again = await dialogOf("Confirm with your second factor");
+    expect(words(again)).toEqual(["Cancel", "Confirm"]);
+    expect(fake.named("passkeyProof")).toHaveLength(1);
+  });
+
+  it("closes the proof on a locked code once the refused passkey is gone, recommending no passkey", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            recovery_code: true,
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" })
+      .answer("regenerateRecoveryCode", refuse(401, "auth_code_invalid", "method_locked"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    await userEvent.fill(field(d, "code"), "246810");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(d.isConnected).toBe(false);
+    });
+    expect(document.body.textContent).not.toContain("Sign in with a passkey to unlock it");
+  });
+
+  it("offers no Remove password on an IP address when its only other way is a passkey", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().answer(
+      "me",
+      ok(meWith({ oidc_linked: false, totp: { enrolled: true, usable: true, removable: true } })),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    expect(actions(rowOf(region, "Password"))).toEqual(["Change password…"]);
+  });
+
+  it("offers no Remove password when the only passkey belongs to another address", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ oidc_linked: false })))
+      .answer("passkeys", ok([{ ...PHONE, rp_id: "tracker.example" }]));
+    const { region } = mount(fake);
+    await ready(region);
+    expect(actions(rowOf(region, "Password"))).toEqual(["Change password…"]);
+  });
+
+  it("keeps Remove password with a passkey this page can run", async () => {
+    const fake = new Fake().answer("me", ok(meWith({ oidc_linked: false })));
+    const { region } = mount(fake);
+    await ready(region);
+    expect(actions(rowOf(region, "Password"))).toContain("Remove password…");
+  });
+
+  it("suggests no second passkey where Add cannot run", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().answer("me", ok(meWith({ password: false, oidc_linked: false })));
+    const { region } = mount(fake);
+    await ready(region);
+    expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
+    expect(rowOf(region, "Passkeys").textContent).not.toContain("Add a second passkey");
   });
 });
