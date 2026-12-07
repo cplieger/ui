@@ -6,7 +6,7 @@ import { extname, join, normalize } from "node:path";
 
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
-import type { BrowserCommand } from "vitest/node";
+import { BaseSequencer, type BrowserCommand, type TestSpecification } from "vitest/node";
 
 /** Moves the mouse to `at`, in the test frame's coordinates. A command of
  *  its own, because vitest ticks a test's fake clock 50ms every 50ms while
@@ -162,8 +162,30 @@ function submitProbe(): Plugin {
   };
 }
 
+const GALLERY = /\/gallery\/gallery\.\w+\.node\.test\.ts$/;
+
+/** Gives each engine's gallery file, the longest file of its engine, a CI
+ *  shard of its own, and shards the other files as vitest does. */
+class EngineSequencer extends BaseSequencer {
+  override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const { index, count } = this.ctx.config.shard ?? { index: 1, count: 1 };
+    const galleries = files
+      .filter((file) => GALLERY.test(file.moduleId))
+      .toSorted((a, b) => (a.moduleId < b.moduleId ? -1 : 1));
+    if (galleries.length > count) {
+      throw new Error(
+        `${String(galleries.length)} gallery files need cplieger.vitestShards of at least ${String(galleries.length)}, not ${String(count)}`,
+      );
+    }
+    const own = galleries[index - 1];
+    const rest = await super.shard(files.filter((file) => !galleries.includes(file)));
+    return own === undefined ? rest : [own, ...rest];
+  }
+}
+
 export default defineConfig({
   test: {
+    sequence: { sequencer: EngineSequencer },
     projects: [
       {
         plugins: [submitProbe()],
