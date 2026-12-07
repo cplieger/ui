@@ -37,16 +37,17 @@ export interface Video {
   readonly position: number;
   /** Loads `src`, such as a MediaSource object URL, in place of the video's
    *  source or stream, and moves to `at` seconds once a seekable range holds
-   *  that place; a video that was playing carries on, a paused one stays
-   *  paused. Default `at`: where the video is now; not a number is 0. A call
-   *  made before an earlier call's move, or after its source failed, replaces
-   *  that move and, by default, its `at`, keeping a failed call's playback.
-   *  Only this call keeps the place and playback; a source the app gives the
-   *  element itself is the app's to place and play. */
+   *  it, or at canplay to the nearest held place. A video playing in a shown
+   *  pane carries on, any other stays paused. Default `at`: where the video
+   *  is now, or where a call still waiting to move was going; not a number is
+   *  0. After a source failed, the video plays if its last Play or Pause
+   *  before the failure was Play. Only this call keeps the place and playback;
+   *  a source the app gives the element itself is the app's to place and play. */
   load(src: string, at?: number): void;
-  /** Pauses the video and drops the playback a pending `load()` would resume,
-   *  for a pane the app hides in a way the module does not see, such as by
-   *  `visibility`. */
+  /** Pauses the video, and the next `load()` with it. Call it for a pane the
+   *  app hides in a way the module does not see, such as by `visibility`, and
+   *  for any pause the app makes after a source failed, which `video.pause()`
+   *  does not carry to the next `load()`. */
   pause(): void;
 }
 
@@ -622,21 +623,36 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     video.textTracks.addEventListener(type, applyOffset, listen);
   }
 
-  /** The move a load() makes once its source's length is known. */
+  /** The latest load() still waiting to move, and whether its own play() is unsettled. */
   let pending:
-    | { readonly stop: AbortController; readonly from: number; resume: boolean; asking: boolean }
-    | undefined;
+    { readonly stop: AbortController; readonly from: number; asking: boolean } | undefined;
+  // The last Play or Pause made while no source had failed, which a load()
+  // after a failure resumes: an engine can pause a failed source itself, as
+  // Chromium does.
+  let wants = !video.paused && !video.ended;
+  for (const type of ["play", "pause"]) {
+    video.addEventListener(
+      type,
+      () => {
+        if (video.error === null) {
+          wants = type === "play";
+        }
+        if (pending !== undefined) {
+          pending.asking &&= type === "play";
+        }
+      },
+      listen,
+    );
+  }
 
   // An ancestor's `visibility: hidden` keeps the pane's box, and the default
   // check passes it (https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility).
   const onScreen = (): boolean => root.checkVisibility({ visibilityProperty: true });
-  // A pending call ignores a failed source's pause, which an engine can make
-  // itself, so a hide or the app's pause drops its playback here.
+  // `wants` ignores a pause once the source has failed, so a hide or the
+  // app's pause clears it here.
   const halt = (): void => {
     video.pause();
-    if (pending !== undefined) {
-      pending.resume = false;
-    }
+    wants = false;
   };
   // A closed pane stops the video where it is, so reopening carries on.
   const shown = new ResizeObserver(() => {
@@ -697,13 +713,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       if (dead) {
         return;
       }
-      // A pending load asked for playback as it was called, so the element's
-      // own state since then is the person's last word; a source that failed
-      // can leave it paused.
-      const resume =
-        pending === undefined || video.error === null
-          ? !video.paused && !video.ended
-          : pending.resume;
+      const resume = video.error === null ? !video.paused && !video.ended : wants;
       // NaN, which a currentTime write refuses, starts at 0.
       const asked = at ?? pending?.from ?? video.currentTime;
       const from = asked > 0 ? asked : 0;
@@ -711,15 +721,13 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       // its move would otherwise land on the next source.
       pending?.stop.abort();
       const stop = new AbortController();
-      const job = { stop, from, resume, asking: false };
+      const job = { stop, from, asking: false };
       pending = job;
       const on = {
         signal: signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]),
       };
       const settle = (move: boolean): void => {
-        if (pending === job) {
-          pending = undefined;
-        }
+        pending = undefined;
         stop.abort();
         if (move) {
           seekTo(from);
@@ -768,20 +776,6 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
         },
         { ...on, once: true },
       );
-      // The person's last Play or Pause, which a failed source keeps for the
-      // next call; an engine can pause the failed source itself.
-      for (const type of ["play", "pause"]) {
-        video.addEventListener(
-          type,
-          () => {
-            if (video.error === null) {
-              job.resume = type === "play";
-            }
-            job.asking &&= type === "play";
-          },
-          on,
-        );
-      }
       // An assigned srcObject wins over src
       // (https://html.spec.whatwg.org/multipage/media.html#location-of-the-media-resource).
       if (video.srcObject !== null) {
@@ -798,7 +792,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
         };
         video.play().then(settled, settled);
       } else {
-        job.resume = false;
+        wants = false;
       }
     },
   };

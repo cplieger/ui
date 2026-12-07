@@ -41,6 +41,16 @@ async function sample(): Promise<string> {
   return objectUrl(clip);
 }
 
+/** The sample with its bytes past 40% overwritten, so it plays, then fails. */
+async function failsMidway(): Promise<string> {
+  clip ??= await (await fetch(SAMPLE)).blob();
+  const bytes = new Uint8Array(await clip.arrayBuffer());
+  for (let i = Math.floor(bytes.length * 0.4); i < bytes.length; i += 1) {
+    bytes[i] = (i * 151) & 0xff;
+  }
+  return objectUrl(new Blob([bytes], { type: "video/webm" }));
+}
+
 // 640x360 frames of one grey, made with `ffmpeg -f lavfi -i
 // color=c=0x808080:s=640x360:r=24:d=4 -c:v libvpx-vp9 -crf 30 -b:v 0 -an`,
 // so no frame an engine draws carries a cue plate's colour.
@@ -909,8 +919,8 @@ describe("enhanceVideo", () => {
         "loadedmetadata",
         () => {
           root.hidden = true;
-          // Observers report in the order they were made, so the pane's own
-          // has run when this one reports.
+          // Made and observing after the pane's own observer, so that one has
+          // run when this one reports.
           const after = new ResizeObserver(() => {
             after.disconnect();
             resolve();
@@ -937,8 +947,8 @@ describe("enhanceVideo", () => {
         "loadeddata",
         () => {
           root.hidden = true;
-          // Observers report in the order they were made, so the pane's own
-          // has run when this one reports.
+          // Made and observing after the pane's own observer, so that one has
+          // run when this one reports.
           const after = new ResizeObserver(() => {
             after.disconnect();
             resolve();
@@ -1163,6 +1173,17 @@ describe("enhanceVideo", () => {
     await advancing(video);
   });
 
+  it("resumes the playback a source that failed after its move had on the next load()", async () => {
+    const { root, video, play, handle } = await pane();
+    await playingAt(video, play, 1);
+    handle.load(await failsMidway(), 0);
+    await expect.poll(() => root.hasAttribute("data-cp-error"), { timeout: 10_000 }).toBe(true);
+    const moved = next(video, "seeked");
+    handle.load(await sample());
+    await moved;
+    await advancing(video);
+  });
+
   it("keeps paused the next source of a video paused before its failed source's error", async () => {
     const { root, video, play, handle } = await pane();
     await playingAt(video, play, 3);
@@ -1182,8 +1203,8 @@ describe("enhanceVideo", () => {
     await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
     const closed = new Promise<void>((resolve) => {
       root.hidden = true;
-      // Observers report in the order they were made, so the pane's own
-      // has run when this one reports.
+      // Made and observing after the pane's own observer, so that one has
+      // run when this one reports.
       const after = new ResizeObserver(() => {
         after.disconnect();
         resolve();
@@ -1612,9 +1633,9 @@ describe("enhanceVideo captions", () => {
   }
 
   /** Armed before a change: the first resize delivery after `el` leaves the
-   *  box it has now. Observers are notified in the order they were made
-   *  (https://drafts.csswg.org/resize-observer/#broadcast-active-resize-observations),
-   *  so the pane's own observer has re-seated its cues by then. */
+   *  box it has now. Made and observing after the pane's own observer, which
+   *  every engine then delivers first (https://github.com/w3c/csswg-drafts/issues/4518),
+   *  so the pane has re-seated its cues by then. */
   function resized(el: Element): Promise<void> {
     const { width, height } = el.getBoundingClientRect();
     return new Promise((resolve) => {
