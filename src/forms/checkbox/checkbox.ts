@@ -2,7 +2,8 @@
  * checkbox.ts — `enhanceSelectAll()` ties a checkbox that stands for a group,
  * such as "All of these" or a table's header box, to the group's boxes: a
  * press checks or clears every box that can change, and the box shows
- * checked, a dash or empty as all, some or none of them are on.
+ * checked, a dash or empty as all, some or none of them are on, again
+ * after a form's reset puts the boxes back.
  * @module
  */
 
@@ -68,6 +69,23 @@ export function enhanceSelectAll(
       }
     },
     listen,
+  );
+  // A form's reset fires no change event, leaves `indeterminate` alone and
+  // runs after its listeners, any of which may cancel it, so the box is set
+  // from the group a task later.
+  all.ownerDocument.addEventListener(
+    "reset",
+    (e) => {
+      const form = e.target;
+      if (form === all.form || [...boxes()].some((b) => b.form === form)) {
+        setTimeout(() => {
+          if (!e.defaultPrevented && signal?.aborted !== true) {
+            sync();
+          }
+        });
+      }
+    },
+    { ...listen, capture: true },
   );
   sync();
   return sync;

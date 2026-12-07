@@ -2,8 +2,8 @@
  * textarea.ts — `enhanceTextarea()` counts a text area's characters, or what
  * `measure` counts, against its limit when it has one, marks it invalid once
  * past it, grows it with its text where the engine cannot size it to its
- * content (`field-sizing`), and can send its form on Ctrl+Enter or
- * Command+Enter.
+ * content (`field-sizing`), does all three again after its form's reset,
+ * and can send its form on Ctrl+Enter or Command+Enter.
  * @module
  */
 
@@ -99,6 +99,21 @@ export function enhanceTextarea(area: HTMLTextAreaElement, options: TextareaOpti
   };
   const listen = until(signal);
   area.addEventListener("input", update, listen);
+  // A form's reset fires no input event and runs after its listeners, any
+  // of which may cancel it, so the area is counted again a task later.
+  area.ownerDocument.addEventListener(
+    "reset",
+    (e) => {
+      if (e.target === area.form) {
+        setTimeout(() => {
+          if (!e.defaultPrevented && signal?.aborted !== true) {
+            update();
+          }
+        });
+      }
+    },
+    { ...listen, capture: true },
+  );
   if (options.submitOnModEnter === true) {
     area.addEventListener(
       "keydown",

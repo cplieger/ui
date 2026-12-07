@@ -5,9 +5,9 @@
  * review" while its design waits for the owner (`data-new` in the page,
  * removed once he approves it). A card the class list cannot judge, drawn
  * by a gallery rule on library classes, simulating a component or showing
- * an action that does nothing, says so by `data-mockup`. Each status is text in a `.g-marks` line
- * after the card's heading, apart from its name; wire/chrome.ts's Show
- * control narrows the page to one of these.
+ * an action that does nothing, says so by `data-mockup`. Each status is
+ * text in a `.g-marks` line after the card's heading, apart from its name;
+ * wire/chrome.ts's Show control narrows the page to one of these.
  */
 
 /** Gallery classes that frame or arrange a demo and draw no element: the

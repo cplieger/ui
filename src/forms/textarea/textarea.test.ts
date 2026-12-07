@@ -65,6 +65,44 @@ describe("enhanceTextarea", () => {
     expect(a.getAttribute("aria-invalid")).toBe("true");
   });
 
+  it("counts, marks and sizes its form's text again after an uncancelled reset", async () => {
+    const { a, count } = area("ok");
+    // The markup's text, which a reset puts back.
+    a.defaultValue = "ok";
+    const form = document.createElement("form");
+    form.append(a, count);
+    document.body.append(form);
+    enhanceTextarea(a, { max: 6, count, signal: life.signal });
+    const first = a.offsetHeight;
+    const shown = (): (string | boolean | null)[] => [
+      count.textContent,
+      a.getAttribute("aria-invalid"),
+      count.hasAttribute("data-cp-over"),
+    ];
+    a.focus();
+    await userEvent.keyboard("{End}{Enter}a{Enter}b{Enter}c{Enter}d{Enter}e");
+    expect(shown()).toEqual(["12 / 6", "true", true]);
+    // Where the engine sizes the area itself, its height follows the text
+    // with no script.
+    const grows = CSS.supports("field-sizing", "content");
+    if (!grows) {
+      expect(a.offsetHeight).toBeGreaterThan(first);
+    }
+    form.reset();
+    await expect.poll(shown).toEqual(["2 / 6", null, false]);
+    if (!grows) {
+      expect(a.offsetHeight).toBe(first);
+    }
+    // A cancelled reset leaves the count where it is.
+    await userEvent.keyboard("{End}12345");
+    form.addEventListener("reset", (e) => {
+      e.preventDefault();
+    });
+    form.reset();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(shown()).toEqual(["7 / 6", "true", true]);
+  });
+
   it("takes the count's words from the caller", () => {
     const { a, count } = area("abc");
     enhanceTextarea(a, {
