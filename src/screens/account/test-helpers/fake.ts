@@ -57,8 +57,6 @@ interface Call {
   readonly args: readonly unknown[];
 }
 
-/** `state()`'s default answer: every method on, single sign-on by Authelia. */
-
 // vitest serves the page from http://localhost, a secure context the screens
 // read as plain HTTP; a test of plain HTTP stubs `origin` back.
 beforeEach(() => {
@@ -76,6 +74,7 @@ export function plainLocalhost(): void {
   vi.stubGlobal("origin", location.origin);
 }
 
+/** `state()`'s default answer: every method on, single sign-on by Authelia. */
 export const everyMethod: StateResponse = {
   setup_required: false,
   password_login: true,
