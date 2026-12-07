@@ -19,9 +19,12 @@ export function clearError(field: Control): void {
 }
 
 /** Shows `message` as `field`'s error, as `reportErrors` does for one field,
- *  without the summary or a move of focus. */
+ *  without the summary or a move of focus; its form's reset clears it. */
 export function showError(field: Control, message: string): void {
   show(field, message);
+  if (field.form !== null) {
+    clearOnReset(field.form);
+  }
 }
 
 export interface FieldError {
@@ -188,13 +191,42 @@ function nameGroup(host: HTMLElement, name: HTMLElement, description?: HTMLEleme
   }
 }
 
+/** Each reported form's latest summary and notice, which its reset hides. */
+const shown = new WeakMap<HTMLFormElement, { summary?: HTMLElement; notice?: HTMLElement }>();
+
+/** Once per form: a reset puts back the saved values, so once it has run and
+ *  no listener cancelled it, what `reportErrors` and `showError` showed goes. */
+function clearOnReset(form: HTMLFormElement): void {
+  if (shown.has(form)) {
+    return;
+  }
+  shown.set(form, {});
+  form.addEventListener("reset", (e) => {
+    setTimeout(() => {
+      if (e.defaultPrevented) {
+        return;
+      }
+      for (const f of form.querySelectorAll<Control>(`[${MARK}="form"]`)) {
+        clear(f);
+      }
+      const { summary, notice } = shown.get(form) ?? {};
+      for (const el of [summary, notice]) {
+        if (el !== undefined) {
+          el.hidden = true;
+        }
+      }
+    });
+  });
+}
+
 /**
  * Shows `errors` on `form` and clears what an earlier call or `showError`
  * showed that `errors` no longer names (docs/forms/form.md says which stay).
  * A field's error is the `.cp-field-error` its `aria-describedby` names,
  * else `#<its id>-error`, else one made after it. One field's error alone
  * opens what hides its field and focuses it; any other mix the summary, or
- * for form errors alone the notice. An empty list hides both.
+ * for form errors alone the notice. An empty list hides both, as does the
+ * form's reset once it has run uncancelled.
  */
 export function reportErrors(
   form: HTMLFormElement,
@@ -202,6 +234,8 @@ export function reportErrors(
   options: ReportOptions,
 ): void {
   const { summary, notice } = options;
+  clearOnReset(form);
+  shown.set(form, notice === undefined ? { summary } : { summary, notice });
   const fields = errors.filter((e): e is FieldError => "field" in e);
   const named = new Set(fields.map((e) => e.field));
   for (const f of form.querySelectorAll<Control>(`[${MARK}="form"]`)) {

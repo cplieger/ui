@@ -1,10 +1,11 @@
 /**
  * review.ts — marks each gallery card for the owner's review: "Built" when
- * it runs on the library alone, "Mockup" while it still draws with the
- * gallery's own CSS, and "To review" while its design waits for the owner
- * (`data-new` in the page, removed once he approves it). A card drawn by
- * a gallery rule on library classes alone, which the class list cannot
- * see, says so by `data-mockup`. Each status is text in a `.g-marks` line
+ * its element's look and behaviour come from the library's public API
+ * alone, "Mockup" while it still draws with the gallery's own CSS, and "To
+ * review" while its design waits for the owner (`data-new` in the page,
+ * removed once he approves it). A card the class list cannot judge, drawn
+ * by a gallery rule on library classes, simulating a component or showing
+ * an action that does nothing, says so by `data-mockup`. Each status is text in a `.g-marks` line
  * after the card's heading, apart from its name; wire/chrome.ts's Show
  * control narrows the page to one of these.
  */

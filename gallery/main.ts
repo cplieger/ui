@@ -137,10 +137,15 @@ for (const box of all<HTMLElement>("[data-tokens]")) {
 for (const search of all<HTMLElement>("[data-wire='search']")) {
   enhanceSearch(search);
 }
-// A text area names its limit by data-max and its count by data-count.
-for (const area of all<HTMLTextAreaElement>("textarea[data-max]")) {
+// A text area names its limit by data-max and its count by data-count; one
+// with neither that no wire module owns says data-wire="textarea".
+for (const area of all<HTMLTextAreaElement>("textarea[data-max], textarea[data-wire='textarea']")) {
   const count = document.getElementById(area.dataset["count"] ?? "");
-  enhanceTextarea(area, { max: Number(area.dataset["max"]), ...(count === null ? {} : { count }) });
+  const max = area.dataset["max"];
+  enhanceTextarea(area, {
+    ...(max === undefined ? {} : { max: Number(max) }),
+    ...(count === null ? {} : { count }),
+  });
 }
 // A range names its output by data-out.
 for (const range of all<HTMLInputElement>("[data-wire='range']")) {

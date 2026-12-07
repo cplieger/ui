@@ -37,8 +37,8 @@
   background: var(--cp-surface-raised);
 }
 
-/* Headings an agent wrote keep the prose sizes. */
-.card h2:not(:where(.cp-prose h2)) {
+/* A card's own caption, never a heading inside the component it shows. */
+.card > h2 {
   font-size: var(--cp-text-md);
   display: flex;
   align-items: baseline;
@@ -67,7 +67,7 @@
   text-align: center;
 }
 
-.card footer {
+.card > footer {
   color: var(--cp-ink-muted);
   font-size: var(--cp-text-xs);
   line-height: var(--cp-leading-body);

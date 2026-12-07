@@ -2194,13 +2194,16 @@ describe("css/system.css", () => {
     },
   );
 
-  it("grows a text area from three lines to ten, then scrolls", () => {
+  it("grows a text area from 2.2 controls tall to ten lines, then scrolls", () => {
     theme("light");
     const el = build('<textarea class="cp-input" rows="1"></textarea>');
     const a = el.querySelector("textarea") as HTMLTextAreaElement;
     const lh = Number.parseFloat(getComputedStyle(a).lineHeight);
+    const root = getComputedStyle(document.documentElement);
+    const control =
+      Number.parseFloat(root.getPropertyValue("--cp-control-h")) * Number.parseFloat(root.fontSize);
     const h = () => a.getBoundingClientRect().height;
-    expect(h()).toBeGreaterThanOrEqual(lh * 3);
+    expect(h()).toBeCloseTo(control * 2.2, 0);
     a.value = "line\n".repeat(30);
     a.style.blockSize = "auto";
     expect(h()).toBeLessThanOrEqual(lh * 10 + 32);

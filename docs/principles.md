@@ -45,7 +45,7 @@ Every element works with a finger, a mouse and a keyboard, and follows the last 
 
 ## The gallery is the finish line
 
-`gallery/` shows each element on a card, and the card is the element's reference. A card marked Built runs on the library's own code alone, so a change to an element in `src/` shows on its card; a card marked Mockup still takes some of its look from `gallery/gallery.css`. A change meant to leave the look alone is checked against the cards before and after.
+`gallery/` shows each element on a card, and the card is the element's reference. A card marked Built shows its element's look and behaviour through the library's public classes and modules alone, so a change to an element in `src/` shows on its card. The sample data, the made-up server behind a callback and the frame around the card are the gallery's. A card is marked Mockup while any of its look comes from `gallery/gallery.css`, a component on it is simulated rather than the library's, or an action it shows does nothing. A change meant to leave the look alone is checked against the cards before and after.
 
 ## Apps compose, the library supplies
 

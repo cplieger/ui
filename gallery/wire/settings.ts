@@ -2,8 +2,8 @@
  * settings.ts — the gallery's wiring for the forms page's file fields, the
  * upload dialog, Add a source, the pair rows, Reset to default, the
  * settings categories with their unsaved changes, the errors across them,
- * the settings page's form, and its appearance's theme and accent, on the
- * library's modules.
+ * the settings page's form, passkeys and sessions, and its appearance's
+ * theme and accent, on the library's modules.
  */
 
 import { enhanceConfirm } from "@cplieger/ui/confirm";
@@ -14,7 +14,6 @@ import {
   reportErrors,
   showError,
   type Control,
-  type FreshValues,
   type ReportedError,
 } from "@cplieger/ui/form";
 import { enhanceSettings } from "@cplieger/ui/settings";
@@ -201,121 +200,271 @@ if (across instanceof HTMLFormElement) {
   });
 }
 
-const unsaved = document.getElementById("sc-form");
-if (unsaved instanceof HTMLFormElement) {
-  const settings = enhanceSettings(unsaved);
-  const guard = guardChanges(unsaved, {
+/** One form's persisted settings by field name, as the made-up server
+ *  stores them: never the appearance, which applies at once. */
+type Payload = Readonly<Record<string, string | boolean>>;
+
+/** A field's check: the sentence that names its fix, or null when valid. */
+type Check = readonly [field: Control, check: (value: string) => string | null];
+
+interface SavedForm {
+  readonly form: HTMLFormElement;
+  readonly summary: HTMLElement;
+  /** The warning that another device saved while a change waits. */
+  readonly notice: HTMLElement;
+  /** The button that plays the other device's save. */
+  readonly trigger: HTMLElement;
+  readonly payload: () => Payload;
+  readonly checks: readonly Check[];
+  /** What the other device saves. */
+  readonly elsewhere: Payload;
+}
+
+const STALE =
+  "These settings changed on another device while you were editing. Load the latest, then save again.";
+
+/**
+ * A settings form saved to a made-up server, as an app saves its own: each
+ * field checked on leaving it and at Save; a save naming the revision it
+ * started from, refused when the server holds a newer one; only the values
+ * the server answers it stored taken as saved; and another device's save
+ * loaded at once, or after the notice's press while a change waits.
+ */
+function wireSaving(o: SavedForm): void {
+  const { form, summary, notice, trigger } = o;
+  const settings = enhanceSettings(form);
+  const guard = guardChanges(form, {
     words: { question: "Leave without saving?" },
     onChange: settings.paint,
   });
   settings.paint(guard.changes());
-  // What the made-up server answers it saved: the form as it was sent.
-  const values = (): FreshValues =>
-    Object.fromEntries(
-      [...unsaved.querySelectorAll<HTMLInputElement>("input[name]")].map((i) => [
-        i.name,
-        i.type === "checkbox" ? i.checked : i.value,
-      ]),
-    );
-  const button = unsaved.querySelector<HTMLButtonElement>('button[type="submit"]');
-  const save = button === null ? null : enhanceConfirm(button, { busy: "Saving…", done: "Saved" });
-  unsaved.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const sent = values();
-    void save?.run(async () => {
-      await new Promise((r) => setTimeout(r, 900));
-      guard.saved(sent);
-    });
+  const server = { revision: 1, values: o.payload() };
+  let base = server.revision;
+  const save = enhanceConfirm(form.querySelector('button[type="submit"]') as HTMLButtonElement, {
+    busy: "Saving…",
+    done: "Saved",
   });
-  const notice = document.getElementById("sc-notice");
-  const load = (): void => {
-    const kept = guard.rebase({ every: "60" });
-    if (notice !== null) {
-      notice.hidden = true;
+  const report = (errors: readonly ReportedError[]): void => {
+    reportErrors(form, errors, {
+      summary,
+      heading: (n) =>
+        n === 1
+          ? "1 error to fix before this saves"
+          : `${String(n)} errors to fix before this saves`,
+    });
+  };
+  for (const [field, check] of o.checks) {
+    field.addEventListener("blur", () => {
+      const message = check(field.value);
+      if (message === null) {
+        clearError(field);
+      } else {
+        showError(field, message);
+      }
+    });
+    field.addEventListener("input", () => {
+      if (field.hasAttribute("aria-invalid") && check(field.value) === null) {
+        clearError(field);
+      }
+    });
+  }
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const errors: ReportedError[] = o.checks.flatMap(([field, check]) => {
+      const message = check(field.value);
+      return message === null ? [] : [{ field, message }];
+    });
+    if (base !== server.revision) {
+      errors.unshift({ message: STALE });
     }
+    report(errors);
+    if (errors.length > 0) {
+      return;
+    }
+    const sent = o.payload();
+    const from = base;
+    save
+      .run(async () => {
+        await new Promise((r) => setTimeout(r, 900));
+        if (from !== server.revision) {
+          throw new Error(STALE);
+        }
+        server.revision += 1;
+        server.values = sent;
+        base = server.revision;
+        guard.saved(server.values);
+      })
+      .catch((err: unknown) => {
+        report([{ message: err instanceof Error ? err.message : "The settings did not save." }]);
+      });
+  });
+  const load = (): void => {
+    base = server.revision;
+    const kept = guard.rebase(server.values);
+    notice.hidden = true;
+    // Its stale-copy error went with the old copy.
+    summary.hidden = true;
     toast({
       kind: "success",
       title: "Loaded the latest",
       ...(kept === 0 ? {} : { body: "Your changes are still here." }),
     });
   };
-  notice?.querySelector("[data-rebase]")?.addEventListener("click", load);
-  document.querySelector('[data-elsewhere="sc-form"]')?.addEventListener("click", () => {
+  notice.querySelector("[data-rebase]")?.addEventListener("click", () => {
+    const held = notice.contains(document.activeElement);
+    load();
+    if (held) {
+      const [first] = guard.changes();
+      (first instanceof HTMLElement ? first : trigger).focus();
+    }
+  });
+  trigger.addEventListener("click", () => {
+    server.revision += 1;
+    server.values = { ...server.values, ...o.elsewhere };
     if (guard.count === 0) {
       load();
-    } else if (notice !== null) {
+    } else {
       notice.hidden = false;
     }
   });
 }
 
-// The settings page's form: Save stops at an empty display name, else plays
-// its busy and done words and takes what it sent as saved; a save on another
-// device loads at once, or after the notice's press while a change waits.
-const page = document.getElementById("st-form");
-if (page instanceof HTMLFormElement) {
-  const settings = enhanceSettings(page);
-  const guard = guardChanges(page, {
-    words: { question: "Leave without saving?" },
-    onChange: settings.paint,
+const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const required =
+  (message: string) =>
+  (value: string): string | null =>
+    value.trim() === "" ? message : null;
+
+if (document.getElementById("sc-form") !== null) {
+  const every = byId<HTMLInputElement>("sc-every");
+  wireSaving({
+    form: byId("sc-form"),
+    summary: byId("sc-summary"),
+    notice: byId("sc-notice"),
+    trigger: document.querySelector('[data-elsewhere="sc-form"]') as HTMLElement,
+    payload: () => ({
+      sonarr: byId<HTMLInputElement>("sc-sonarr").value,
+      night: byId<HTMLInputElement>("sc-night").checked,
+      every: every.value,
+      name: byId<HTMLInputElement>("sc-name").value,
+    }),
+    checks: [[every, (v) => (Number(v) >= 5 ? null : "Enter 5 minutes or more.")]],
+    elsewhere: { every: "60" },
   });
-  settings.paint(guard.changes());
-  const name = document.getElementById("st-name") as HTMLInputElement;
-  const summary = document.getElementById("st-summary") as HTMLElement;
-  const button = page.querySelector<HTMLButtonElement>('button[type="submit"]');
-  const save = button === null ? null : enhanceConfirm(button, { busy: "Saving…", done: "Saved" });
-  page.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const errors =
-      name.value.trim() === ""
-        ? [{ field: name, message: "Enter a name: it shows on your sessions." }]
-        : [];
-    reportErrors(page, errors, {
-      summary,
-      heading: (n) =>
-        n === 1 ? "1 setting needs a fix before this saves" : `${String(n)} settings need a fix`,
-    });
-    if (errors.length > 0) {
+}
+
+if (document.getElementById("st-form") !== null) {
+  const name = byId<HTMLInputElement>("st-name");
+  wireSaving({
+    form: byId("st-form"),
+    summary: byId("st-summary"),
+    notice: byId("st-elsewhere"),
+    trigger: document.querySelector('[data-elsewhere="st-form"]') as HTMLElement,
+    payload: () => ({
+      interval: byId<HTMLSelectElement>("st-interval").value,
+      night: byId<HTMLInputElement>("st-night").checked,
+      seeders: byId<HTMLInputElement>("st-seed").value,
+      n1: byId<HTMLInputElement>("st-n1").checked,
+      n2: byId<HTMLInputElement>("st-n2").checked,
+      n3: byId<HTMLInputElement>("st-n3").checked,
+      name: name.value,
+    }),
+    checks: [[name, required("Enter a name: it shows on your sessions.")]],
+    elsewhere: { interval: "6 hours" },
+  });
+}
+
+// The settings page's passkeys and sessions, on a made-up account: Remove
+// and Sign out take their row away, Add a passkey adds one from its
+// template, and Sign out every other session names how many it signs out,
+// then takes them all.
+const nameOf = (row: Element): string =>
+  row.querySelector(".cp-cell-stack > span")?.textContent ?? "";
+const passkeys = document.getElementById("st-passkeys");
+const addKey = document.getElementById("st-add-key");
+const keyRow = document.getElementById("st-key-row");
+if (passkeys !== null && addKey !== null && keyRow instanceof HTMLTemplateElement) {
+  let made = 0;
+  const empty = (): void => {
+    byId("st-no-keys").hidden = passkeys.querySelector("li") !== null;
+  };
+  passkeys.addEventListener("click", (e) => {
+    const row = e.target instanceof Element ? e.target.closest("button")?.closest("li") : null;
+    if (row === null || row === undefined) {
       return;
     }
-    // What the made-up server answers it saved: the form as it was sent.
-    const sent: Record<string, string | boolean> = {};
-    for (const f of page.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
-      "input[name], select[name]",
-    )) {
-      if (f instanceof HTMLSelectElement || (f.type !== "checkbox" && f.type !== "radio")) {
-        sent[f.name] = f.value;
-      } else if (f.type === "checkbox") {
-        sent[f.name] = f.checked;
-      } else if (f.checked) {
-        sent[f.name] = f.value;
+    row.remove();
+    empty();
+    addKey.focus();
+    toast({ kind: "success", title: `${nameOf(row)} passkey removed` });
+  });
+  addKey.addEventListener("click", () => {
+    made += 1;
+    const name = `New passkey ${String(made)}`;
+    const row = keyRow.content.cloneNode(true) as DocumentFragment;
+    const words = row.querySelector(".cp-cell-stack > span");
+    if (words !== null) {
+      words.textContent = name;
+    }
+    row.querySelector("button")?.setAttribute("aria-label", `Remove ${name}`);
+    passkeys.append(row);
+    empty();
+    toast({ kind: "success", title: `${name} added` });
+  });
+}
+
+const sessions = document.getElementById("st-sessions");
+const others = document.getElementById("d-others");
+const signOutAll = document.querySelector<HTMLButtonElement>(
+  '[commandfor="d-others"][command="show-modal"]',
+);
+if (sessions !== null && others instanceof HTMLDialogElement && signOutAll !== null) {
+  const heading = byId("st-sessions-h");
+  const rest = (): HTMLLIElement[] =>
+    [...sessions.querySelectorAll("li")].filter((li) => li.querySelector("button") !== null);
+  /** Names the dialog's count and sessions, and hides its button with none
+   *  left, sending focus there to the list's heading. */
+  const recount = (): void => {
+    const left = rest();
+    const what = left.length === 1 ? "1 other session" : `${String(left.length)} other sessions`;
+    byId("d-others-title").textContent = `Sign out ${what}?`;
+    byId("d-others-body").textContent =
+      `${left.map(nameOf).join(", ")} will need to sign in again.`;
+    others.dataset["says"] = `${what} signed out`;
+    if (left.length === 0) {
+      const held = document.activeElement === signOutAll;
+      signOutAll.hidden = true;
+      if (held) {
+        heading.focus();
       }
     }
-    void save?.run(async () => {
-      await new Promise((r) => setTimeout(r, 900));
-      guard.saved(sent);
-    });
-  });
-  const notice = document.getElementById("st-elsewhere");
-  const load = (): void => {
-    const kept = guard.rebase({ interval: "6 hours" });
-    if (notice !== null) {
-      notice.hidden = true;
-    }
-    toast({
-      kind: "success",
-      title: "Loaded the latest",
-      ...(kept === 0 ? {} : { body: "Your changes are still here." }),
-    });
   };
-  notice?.querySelector("[data-rebase]")?.addEventListener("click", load);
-  document.querySelector('[data-elsewhere="st-form"]')?.addEventListener("click", () => {
-    if (guard.count === 0) {
-      load();
-    } else if (notice !== null) {
-      notice.hidden = false;
+  sessions.addEventListener("click", (e) => {
+    const row = e.target instanceof Element ? e.target.closest("button")?.closest("li") : null;
+    if (row === null || row === undefined) {
+      return;
+    }
+    row.remove();
+    (signOutAll.hidden || rest().length === 0 ? heading : signOutAll).focus();
+    recount();
+    toast({ kind: "success", title: `${nameOf(row)} signed out` });
+  });
+  // Read at the answer's submit: by the dialog's close event, which
+  // overlays.ts toasts its data-says at, returnValue may read "" again.
+  let confirmed = false;
+  others.addEventListener("submit", (e) => {
+    confirmed = e.submitter instanceof HTMLButtonElement && e.submitter.value === "delete";
+  });
+  others.addEventListener("close", () => {
+    if (confirmed) {
+      confirmed = false;
+      for (const li of rest()) {
+        li.remove();
+      }
+      recount();
     }
   });
+  recount();
 }
 
 // The settings page's theme and accent apply at once, so each new choice is

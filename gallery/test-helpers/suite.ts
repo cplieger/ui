@@ -4448,6 +4448,399 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
+    describe("the settings page's form, as an app copies it", () => {
+      const open = async (options: Parameters<Browser["newPage"]>[0] = {}) => {
+        const tab = await (browser as Browser).newPage({
+          viewport: { width: 1440, height: 900 },
+          ...options,
+        });
+        await tab.goto(`${origin}/settings.html`);
+        const bar = tab.locator("#st-form .cp-savebar");
+        return {
+          tab,
+          bar,
+          save: bar.locator('button[type="submit"]'),
+          name: tab.locator("#st-name"),
+          count: () => tab.evaluate(() => document.querySelectorAll("#st-form .cp-dot").length),
+        };
+      };
+      const invalid = (tab: Page) =>
+        tab.evaluate(() => {
+          const name = document.getElementById("st-name");
+          return {
+            invalid: name?.getAttribute("aria-invalid") ?? null,
+            error: document.getElementById("st-name-error")?.hidden ?? true,
+          };
+        });
+
+      it("marks Display name required and clears its error once valid, on blur, input or Discard", async () => {
+        const { tab, save, name, bar } = await open();
+        const marks = await name.evaluate((el) => ({
+          required: el.getAttribute("aria-required"),
+          help: el.parentElement?.querySelector(".cp-help")?.textContent,
+        }));
+        await name.fill("");
+        await save.click();
+        const stopped = await invalid(tab);
+        await name.fill("Christophe");
+        const typed = await invalid(tab);
+        await name.fill("");
+        await tab.locator("#st-night").focus();
+        const left = await invalid(tab);
+        await bar.getByRole("button", { name: "Discard" }).click();
+        await expect.poll(() => invalid(tab)).toEqual({ invalid: null, error: true });
+        const discarded = { value: await name.inputValue(), bar: await bar.isHidden() };
+        await tab.close();
+        expect({ marks, stopped, typed, left, discarded }).toEqual({
+          marks: { required: "true", help: "Required." },
+          stopped: { invalid: "true", error: false },
+          typed: { invalid: null, error: true },
+          left: { invalid: "true", error: false },
+          discarded: { value: "Christophe", bar: true },
+        });
+      }, 60_000);
+
+      it("refuses a save over another device's newer copy, keeps the edit, and saves after loading the latest", async () => {
+        const { tab, save, name, bar } = await open();
+        await tab.locator("#st-n3").click();
+        await name.fill("");
+        await tab.getByRole("button", { name: "Simulate a change elsewhere" }).click();
+        const notice = tab.locator("#st-elsewhere");
+        await notice.waitFor();
+        await save.click();
+        const summary = tab.locator("#st-summary");
+        await summary.waitFor();
+        const refused = {
+          said: await summary.innerText(),
+          focused: await tab.evaluate(() => document.activeElement?.id),
+          state: await save.getAttribute("data-cp-state"),
+        };
+        await summary.getByRole("link", { name: "Account and security: Display name" }).click();
+        const linked = await tab.evaluate(() => document.activeElement?.id);
+        await name.fill("Christophe");
+        // By keyboard, so focus was on the button the notice hides.
+        await notice.getByRole("button", { name: "Load the latest and keep my changes" }).focus();
+        await tab.keyboard.press("Enter");
+        await expect.poll(() => notice.isHidden()).toBe(true);
+        const loaded = {
+          focused: await tab.evaluate(() => document.activeElement?.id),
+          interval: await tab.locator("#st-interval").inputValue(),
+          n3: await tab.locator("#st-n3").isChecked(),
+          summary: await summary.isHidden(),
+        };
+        await save.click();
+        await expect.poll(() => bar.isHidden(), { timeout: 10_000 }).toBe(true);
+        const saved = await tab.evaluate(() => ({
+          n3: document.querySelector<HTMLInputElement>("#st-n3")?.defaultChecked,
+          interval: document.querySelector<HTMLSelectElement>("#st-interval")?.value,
+        }));
+        await tab.close();
+        expect({ refused, linked, loaded, saved }).toEqual({
+          refused: {
+            said: expect.stringMatching(
+              /^2 errors to fix before this saves\n[\s\S]*another device[\s\S]*Account and security: Display name/,
+            ) as unknown,
+            focused: "st-summary",
+            state: null,
+          },
+          linked: "st-name",
+          loaded: { focused: "st-n3", interval: "6 hours", n3: true, summary: true },
+          saved: { n3: true, interval: "6 hours" },
+        });
+      }, 60_000);
+
+      it("refuses a save that started before another device saved, the change still waiting", async () => {
+        const { tab, save, bar } = await open();
+        await tab.locator("#st-n3").click();
+        await save.click();
+        await tab.getByRole("button", { name: "Simulate a change elsewhere" }).click();
+        const summary = tab.locator("#st-summary");
+        await summary.waitFor({ timeout: 10_000 });
+        const after = {
+          said: await summary.innerText(),
+          bar: await bar.isHidden(),
+          saved: await tab.evaluate(
+            () => document.querySelector<HTMLInputElement>("#st-n3")?.defaultChecked,
+          ),
+        };
+        await tab.close();
+        expect(after).toEqual({
+          said: expect.stringContaining("changed on another device") as unknown,
+          bar: false,
+          saved: false,
+        });
+      }, 60_000);
+
+      it("loads another device's save at once with nothing waiting", async () => {
+        const { tab, bar } = await open();
+        await tab.getByRole("button", { name: "Simulate a change elsewhere" }).click();
+        await tab.locator(".cp-toast", { hasText: "Loaded the latest" }).waitFor();
+        const state = {
+          notice: await tab.locator("#st-elsewhere").isHidden(),
+          interval: await tab.locator("#st-interval").inputValue(),
+          bar: await bar.isHidden(),
+        };
+        await tab.close();
+        expect(state).toEqual({ notice: true, interval: "6 hours", bar: true });
+      }, 60_000);
+
+      it("keeps an appearance choice made during a save applied and saved, and only the other edit waiting", async () => {
+        const { tab, save, bar } = await open();
+        await tab.locator("#st-n3").click();
+        await save.click();
+        await tab.locator("#st-appearance label", { hasText: "Violet" }).click();
+        await tab.locator("#st-n2").click();
+        await expect
+          .poll(() => save.getAttribute("data-cp-state"), { timeout: 10_000 })
+          .toBe("done");
+        await expect
+          .poll(() => bar.locator('[data-part="count"]').innerText(), { timeout: 10_000 })
+          .toBe("1 unsaved change");
+        const violet = await tab.evaluate(() => {
+          const r = document.querySelector<HTMLInputElement>('[name="g-accent"][value="300"]');
+          return { checked: r?.checked, saved: r?.defaultChecked };
+        });
+        await bar.getByRole("button", { name: "Discard" }).click();
+        // Saved holds a moment before the bar leaves.
+        await expect.poll(() => bar.isHidden(), { timeout: 10_000 }).toBe(true);
+        const after = await tab.evaluate(() => ({
+          violet: document.querySelector<HTMLInputElement>('[name="g-accent"][value="300"]')
+            ?.checked,
+          hue: document.documentElement.style.getPropertyValue("--cp-accent-h"),
+          n2: document.querySelector<HTMLInputElement>("#st-n2")?.checked,
+          n3: document.querySelector<HTMLInputElement>("#st-n3")?.checked,
+        }));
+        await tab.close();
+        expect({ violet, after }).toEqual({
+          violet: { checked: true, saved: true },
+          after: { violet: true, hue: "300", n2: true, n3: true },
+        });
+      }, 60_000);
+
+      it("shows Minimum seeders' value again after Discard, from the first and a newly saved value", async () => {
+        const { tab, save, bar } = await open();
+        const seed = tab.locator("#st-seed");
+        const shown = () =>
+          tab.evaluate(() => ({
+            value: document.querySelector<HTMLInputElement>("#st-seed")?.value,
+            output: document.querySelector("#st-seed-out")?.textContent,
+            tip: document.querySelector("#st-seed")?.parentElement?.querySelector(".cp-range-tip")
+              ?.textContent,
+          }));
+        await seed.fill("20");
+        await bar.getByRole("button", { name: "Discard" }).click();
+        await expect.poll(shown).toEqual({ value: "5", output: "5", tip: "5" });
+        await seed.fill("20");
+        await save.click();
+        await expect.poll(() => bar.isHidden(), { timeout: 10_000 }).toBe(true);
+        await seed.fill("30");
+        await bar.getByRole("button", { name: "Discard" }).click();
+        await expect.poll(shown).toEqual({ value: "20", output: "20", tip: "20" });
+        await tab.close();
+      }, 60_000);
+
+      it("plays Save's busy and done words and icons, under full and reduced motion", async () => {
+        for (const reducedMotion of ["no-preference", "reduce"] as const) {
+          const { tab, save, bar } = await open({ reducedMotion });
+          await tab.locator("#st-n3").click();
+          const look = () =>
+            save.evaluate((b) => ({
+              words: b.querySelector(".cp-roll")?.textContent.trim(),
+              busy: b.querySelector<HTMLElement>('[data-part="busy"]')?.checkVisibility(),
+              done: b.querySelector<HTMLElement>('[data-part="done"]')?.checkVisibility(),
+            }));
+          await save.click();
+          await expect
+            .poll(look, { timeout: 5_000 })
+            .toEqual({ words: "Saving…", busy: true, done: false });
+          await expect
+            .poll(look, { timeout: 10_000 })
+            .toEqual({ words: "Saved", busy: false, done: true });
+          await expect.poll(() => bar.isHidden(), { timeout: 10_000 }).toBe(true);
+          await tab.close();
+        }
+      }, 60_000);
+
+      it("asks before a header link leaves with a change, staying on Keep editing and going on Discard", async () => {
+        const { tab } = await open();
+        await tab.locator("#st-n3").click();
+        const unload = () =>
+          tab.evaluate(() => {
+            const e = new Event("beforeunload", { cancelable: true });
+            dispatchEvent(e);
+            return e.defaultPrevented;
+          });
+        const dirty = await unload();
+        const forms = tab.locator(".g-header a[href='forms.html']");
+        await forms.click();
+        await tab.getByRole("button", { name: "Keep editing" }).click();
+        const kept = { url: tab.url(), n3: await tab.locator("#st-n3").isChecked() };
+        await forms.click();
+        await tab.getByRole("button", { name: "Discard 1 change" }).click();
+        await tab.waitForURL(/forms\.html$/);
+        const clean = await (async () => {
+          await tab.goto(`${origin}/settings.html`);
+          return unload();
+        })();
+        await tab.close();
+        expect({
+          dirty,
+          kept: { ...kept, url: kept.url.endsWith("settings.html") },
+          clean,
+        }).toEqual({
+          dirty: true,
+          kept: { url: true, n3: true },
+          clean: false,
+        });
+      }, 60_000);
+
+      it("moves to a category from the phone's select only on Enter after an arrow key", async () => {
+        const { tab } = await open({ viewport: { width: 390, height: 844 } });
+        const select = tab.getByRole("combobox", { name: "Category" });
+        await select.focus();
+        const top = () => tab.evaluate(() => Math.round(scrollY));
+        const before = await top();
+        await tab.keyboard.press("ArrowDown");
+        await tab.waitForTimeout(300);
+        const waited = await top();
+        await tab.keyboard.press("Enter");
+        await expect
+          .poll(() =>
+            tab.evaluate(() => {
+              const r = document.getElementById("st-checks")?.getBoundingClientRect();
+              return r !== undefined && r.top >= 0 && r.top < innerHeight / 2;
+            }),
+          )
+          .toBe(true);
+        await tab.close();
+        expect(waited).toBe(before);
+      }, 60_000);
+
+      it("validates and saves in a preview tab's sandboxed frame", async () => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/framed/settings`);
+        const frame = tab.frames()[1];
+        if (frame === undefined) {
+          throw new Error("no framed page");
+        }
+        const save = frame.locator('#st-form button[type="submit"]');
+        await frame.locator("#st-n3").click();
+        await frame.locator("#st-name").fill("");
+        await save.click();
+        const invalid = await frame.locator("#st-name").getAttribute("aria-invalid");
+        await frame.locator("#st-name").fill("Christophe");
+        await save.click();
+        await expect
+          .poll(() => save.getAttribute("data-cp-state"), { timeout: 10_000 })
+          .toBe("done");
+        await tab.close();
+        expect(invalid).toBe("true");
+      }, 60_000);
+
+      it("adds and removes passkeys and signs sessions out on its made-up account", async () => {
+        const { tab } = await open();
+        const keys = tab.locator("#st-passkeys > li");
+        const sessions = tab.locator("#st-sessions > li");
+        const all = tab.getByRole("button", { name: "Sign out every other session…" });
+        await tab.getByRole("button", { name: "Add a passkey" }).click();
+        const added = await keys.count();
+        await tab.getByRole("button", { name: "Remove This Mac" }).click();
+        await tab.getByRole("button", { name: "Remove New passkey 1" }).click();
+        const removed = {
+          keys: await keys.count(),
+          none: await tab.locator("#st-no-keys").isVisible(),
+        };
+        await all.click();
+        const asked = await tab.locator("#d-others-title").innerText();
+        await tab.getByRole("button", { name: "Sign it out" }).click();
+        await tab.locator(".cp-toast", { hasText: "1 other session signed out" }).waitFor();
+        const signedOut = { sessions: await sessions.count(), all: await all.isHidden() };
+        const source = await tab.getByRole("link", { name: "Add a source" }).getAttribute("href");
+        const said = await tab.getByText("The next check starts at 14:30").count();
+        await tab.close();
+        expect({ added, removed, asked, signedOut, source, said }).toEqual({
+          added: 2,
+          removed: { keys: 0, none: true },
+          asked: "Sign out 1 other session?",
+          signedOut: { sessions: 1, all: true },
+          source: "forms.html#form",
+          said: 0,
+        });
+      }, 60_000);
+    });
+
+    it("refuses a save on the forms page's categories over another device's newer copy", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/forms.html`);
+      await tab.locator("#sc-name").fill("Chris");
+      await tab.locator('[data-elsewhere="sc-form"]').click();
+      await tab.locator("#sc-notice").waitFor();
+      await tab.locator('#sc-form button[type="submit"]').click();
+      const refused = tab.locator("#sc-summary");
+      await refused.waitFor();
+      const said = await refused.innerText();
+      await tab.close();
+      expect(said).toContain("changed on another device");
+    }, 60_000);
+
+    it("styles no heading or footer inside the Messages and Overlays components as a card's caption", async () => {
+      const looks: Record<string, string[]> = {};
+      for (const page of ["messages", "overlays"]) {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/${page}.html`);
+        // Each component beside a copy of its markup outside any card.
+        looks[page] = await tab.evaluate(() => {
+          const read = (el: Element): string => {
+            const c = getComputedStyle(el);
+            return [c.display, c.gap, c.fontSize, c.fontWeight, c.lineHeight].join(" ");
+          };
+          const outside = document.createElement("div");
+          document.body.append(outside);
+          const differs: string[] = [];
+          for (const part of document.querySelectorAll(".card > :not(h2, footer, .g-marks)")) {
+            const copy = part.cloneNode(true) as Element;
+            outside.replaceChildren(copy);
+            const mine = [...part.querySelectorAll("h2, footer")];
+            const theirs = [...copy.querySelectorAll("h2, footer")];
+            for (const [i, el] of mine.entries()) {
+              const other = theirs[i];
+              if (other !== undefined && read(el) !== read(other)) {
+                differs.push(`${el.localName}#${el.id}: ${read(el)}`);
+              }
+            }
+          }
+          outside.remove();
+          return differs;
+        });
+        await tab.close();
+      }
+      expect(looks).toEqual({ messages: [], overlays: [] });
+    }, 60_000);
+
+    it("grows the Content and Overlays text areas no wire module owns with their text", async () => {
+      const grown: Record<string, boolean> = {};
+      for (const [page, id] of [
+        ["content", "md-live"],
+        ["overlays", "d-message-body"],
+      ] as const) {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/${page}.html`);
+        grown[id] = await tab.evaluate((id) => {
+          const area = document.getElementById(id) as HTMLTextAreaElement;
+          const host = area.closest("dialog");
+          if (host instanceof HTMLDialogElement) {
+            host.show();
+          }
+          const empty = area.offsetHeight;
+          area.value = Array.from({ length: 9 }, (_, i) => `Line ${String(i)}`).join("\n");
+          area.dispatchEvent(new Event("input", { bubbles: true }));
+          return area.offsetHeight > empty;
+        }, id);
+        await tab.close();
+      }
+      expect(grown).toEqual({ "md-live": true, "d-message-body": true });
+    }, 60_000);
+
     it.each([320, 390])(
       "keeps the settings page's save bar above the gallery controls at %ipx, Save pressable",
       async (width) => {
@@ -4542,20 +4935,26 @@ export function galleryTests(name: string): void {
       await link.focus();
       await tab.keyboard.press("Enter");
       await tab.waitForURL(/frame-icons\.html$/);
-      // Under load an End pressed before the new page takes keys or settles
-      // its layout scrolls nothing, or short of the end: End is idempotent,
-      // so each poll presses it again.
-      await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+      // An End pressed before the new page takes keys, or before its layout
+      // settles, scrolls nothing or short of the end, so it waits for both.
+      await tab.evaluate(async () => {
+        await document.fonts.ready;
+        for (let h = -1, quiet = 0; quiet < 3 || !document.hasFocus();) {
+          await new Promise(requestAnimationFrame);
+          const now = document.documentElement.scrollHeight;
+          quiet = now === h ? quiet + 1 : 0;
+          h = now;
+        }
+      });
+      await tab.keyboard.press("End");
       const last = tab.locator("[data-theme='dark'] .cp-icon").last();
       await expect
         .poll(
-          async () => {
-            await tab.keyboard.press("End");
-            return last.evaluate((el) => {
+          () =>
+            last.evaluate((el) => {
               const r = el.getBoundingClientRect();
               return r.top >= 0 && r.bottom <= innerHeight;
-            });
-          },
+            }),
           { timeout: 10_000 },
         )
         .toBe(true);
@@ -5558,15 +5957,18 @@ export function galleryTests(name: string): void {
     it.each([
       ["forms", "Date and time", "Mockup"],
       ["forms", "Text area", "Built"],
+      ["layouts", "Settings", "Mockup"],
       ["data", "Active filters and the count", "Built"],
     ])(
       "reads %s's %s card's status, %s, apart from its heading",
       async (page, title, status) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         await tab.goto(`${origin}/${page}.html`);
-        const card = tab.locator(".card", {
-          has: tab.locator(":scope > h2", { hasText: new RegExp(`^${title}$`) }),
-        });
+        const card = tab
+          .locator(".card", {
+            has: tab.locator(":scope > h2", { hasText: new RegExp(`^${title}$`) }),
+          })
+          .first();
         const heading = await card.locator(":scope > h2").ariaSnapshot();
         const marks = await card.locator(":scope > .g-marks").textContent();
         await tab.close();

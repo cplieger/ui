@@ -3,7 +3,7 @@
     <div class="cp-heading-row">
       <div>
         <h1 tabindex="-1">Settings</h1>
-        <p class="cp-meta">Empty the display name and save: Save stops at the field, in Account and security.</p>
+        <p class="cp-meta">Empty the display name and save: Save stops at the field, in Account and security. Simulate a change elsewhere with a change waiting, then save: the save is refused until you load the latest.</p>
       </div>
       <div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button" data-elsewhere="st-form">Simulate a change elsewhere</button></div>
     </div>
@@ -38,26 +38,28 @@
         </section>
 
         <section class="cp-stack" id="st-sources" aria-labelledby="st-sources-h">
-          <div class="cp-heading-row"><h2 id="st-sources-h">Sources</h2><div class="cp-toolbar"><button class="cp-button" type="button" data-toast-kind="info"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a source</button></div></div>
+          <div class="cp-heading-row"><h2 id="st-sources-h">Sources</h2><div class="cp-toolbar"><a class="cp-button" href="forms.html#form"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a source</a></div></div>
           <ul class="cp-list" role="list" aria-labelledby="st-sources-h">
-            <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack"><span>Sonarr</span><small>http://sonarr.lan:8989, 351 series</small></span><span data-part="end"><span class="cp-state" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Answering</span></span><button class="cp-button" data-size="sm" type="button" aria-label="Edit Sonarr">Edit</button></div></li>
-            <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack"><span>Radarr</span><small>http://radarr.lan:7878, not answering since <time data-ago="5400"></time></small></span><span data-part="end"><span class="cp-state" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Not answering</span></span><button class="cp-button" data-size="sm" type="button" aria-label="Edit Radarr">Edit</button></div></li>
+            <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack"><span>Sonarr</span><small>http://sonarr.lan:8989, 351 series</small></span><span data-part="end"><span class="cp-state" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Answering</span></span><a class="cp-button" data-size="sm" href="forms.html#form" aria-label="Edit Sonarr">Edit</a></div></li>
+            <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack"><span>Radarr</span><small>http://radarr.lan:7878, not answering since <time data-ago="5400"></time></small></span><span data-part="end"><span class="cp-state" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Not answering</span></span><a class="cp-button" data-size="sm" href="forms.html#form" aria-label="Edit Radarr">Edit</a></div></li>
           </ul>
         </section>
 
         <section class="cp-stack" id="st-account" aria-labelledby="st-account-h">
           <h2 id="st-account-h">Account and security</h2>
           <div class="cp-panel cp-stack">
-            <div class="cp-field"><label class="cp-label" for="st-name">Display name</label><input class="cp-input" id="st-name" name="name" type="text" value="Christophe"></div>
-            <h3 class="cp-label">Passkeys</h3>
-            <ul class="cp-list" role="list">
-              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="key-round" aria-hidden="true"></span><span class="cp-cell-stack"><span>This Mac</span><small>Added <time data-ago="2592000"></time></small></span><button class="cp-button" data-size="sm" type="button">Remove</button></div></li>
+            <div class="cp-field"><label class="cp-label" for="st-name">Display name</label><input class="cp-input" id="st-name" name="name" type="text" value="Christophe" aria-required="true" aria-describedby="st-name-help"><span class="cp-help" id="st-name-help">Required.</span></div>
+            <h3 class="cp-label" id="st-passkeys-h">Passkeys</h3>
+            <ul class="cp-list" role="list" id="st-passkeys" aria-labelledby="st-passkeys-h">
+              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="key-round" aria-hidden="true"></span><span class="cp-cell-stack"><span>This Mac</span><small>Added <time data-ago="2592000"></time></small></span><button class="cp-button" data-size="sm" type="button" aria-label="Remove This Mac">Remove</button></div></li>
             </ul>
-            <div><button class="cp-button" type="button"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a passkey</button></div>
-            <h3 class="cp-label">Sessions</h3>
-            <ul class="cp-list" role="list">
+            <p class="cp-meta" id="st-no-keys" hidden>No passkeys: you sign in with your password.</p>
+            <template id="st-key-row"><li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="key-round" aria-hidden="true"></span><span class="cp-cell-stack"><span></span><small>Added just now</small></span><button class="cp-button" data-size="sm" type="button">Remove</button></div></li></template>
+            <div><button class="cp-button" type="button" id="st-add-key"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a passkey</button></div>
+            <h3 class="cp-label" id="st-sessions-h" tabindex="-1">Sessions</h3>
+            <ul class="cp-list" role="list" id="st-sessions" aria-labelledby="st-sessions-h">
               <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="monitor" aria-hidden="true"></span><span class="cp-cell-stack"><span>Firefox on Linux</span><small>This device</small></span></div></li>
-              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span><span class="cp-cell-stack"><span>Safari on iPad</span><small>Last active <time data-ago="10800"></time></small></span><button class="cp-button" data-size="sm" type="button">Sign out</button></div></li>
+              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span><span class="cp-cell-stack"><span>Safari on iPad</span><small>Last active <time data-ago="10800"></time></small></span><button class="cp-button" data-size="sm" type="button" aria-label="Sign out Safari on iPad">Sign out</button></div></li>
             </ul>
             <div><button class="cp-button" data-variant="primary" data-tone="danger" type="button" commandfor="d-others" command="show-modal">Sign out every other session…</button></div>
           </div>

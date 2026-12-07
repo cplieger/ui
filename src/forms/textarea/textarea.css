@@ -1,10 +1,14 @@
-/* A text area grows with its text up to ten lines, then scrolls. Where the
- * engine cannot size it to its content, @cplieger/ui/textarea does. */
+/* A text area, 2.2 controls tall when empty, grows with its text up to ten
+ * lines, then scrolls. Where the engine cannot size it to its content,
+ * @cplieger/ui/textarea does. The minimum is whole pixels: a fractional one
+ * leaves a scroller's end, such as a feed's pinned composer, a fraction
+ * short of where scrolling can reach. */
 textarea.cp-input {
   field-sizing: content;
-  min-block-size: calc(3lh + 2 * var(--cp-space-2));
+  min-block-size: round(calc(var(--cp-control-h) * 2.2), 1px);
   max-block-size: calc(10lh + 2 * var(--cp-space-2));
   padding-block: var(--cp-space-2);
+  line-height: var(--cp-leading-body);
   resize: vertical;
 }
 
