@@ -13,6 +13,7 @@ import {
   checkLength,
   codeOf,
   passwordMisfit,
+  passkeyMiss,
   passwordWords,
   reasonOf,
   retryAfter,
@@ -21,7 +22,6 @@ import {
 import type {
   AccountView,
   PasskeyView,
-  RegisterOutcome,
   Refusal,
   SecondFactorProof,
   SecurityClient,
@@ -43,7 +43,7 @@ import {
 } from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
 import { instantDate, readInstant } from "./instant.js";
-import { passkeysWork, refusePasskeys } from "./passkey-page.js";
+import { passkeysWork } from "./passkey-page.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
 import { nameRefused } from "./rename.js";
@@ -774,37 +774,20 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       const outcome = a.result.data;
-      const said = registered(outcome);
       if (outcome.kind === "registered") {
         void issuedCode(outcome.recovery_code).then(() => {
           done(w["passkeys.added"], "passkey-add");
         });
-      } else if (said !== undefined) {
+        return;
+      }
+      const said = passkeyMiss(outcome, w);
+      if (said !== undefined && "tone" in said) {
         notices.show(said.tone, said.text);
         if (!passkeysWork()) {
           void ctx.refresh();
         }
       }
     });
-  }
-
-  function registered(outcome: RegisterOutcome): Said | undefined {
-    switch (outcome.kind) {
-      case "registered":
-      case "cancelled":
-        return undefined;
-      case "duplicate":
-      case "not-discoverable":
-        return { tone: "warning", text: w[`register.${outcome.kind}`] };
-      case "timeout":
-        return { tone: "warning", text: w["passkey.timeout"] };
-      case "failed":
-        if (outcome.error === "SecurityError") {
-          refusePasskeys();
-          return { tone: "danger", text: w["passkey.untrusted"] };
-        }
-        return { tone: "danger", text: w["passkey.failed"] };
-    }
   }
 
   function renamePasskey(k: PasskeyView, node: HTMLElement, opener: HTMLElement): void {

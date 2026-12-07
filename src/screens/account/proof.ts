@@ -163,9 +163,7 @@ export async function withProof<C, T>(
     }
     if (!passkeysWork()) {
       passkey.remove();
-      if (codeOffered) {
-        code.input.focus();
-      }
+      (codeOffered ? code.input : d.cancel).focus();
     }
   };
   /** Sends `proof`; true once the dialog may close. */

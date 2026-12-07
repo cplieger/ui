@@ -108,11 +108,13 @@ An app may answer over plain HTTP. Its state then says what needs HTTPS, and the
 
 No screen offers a passkey where the browser cannot run one: no passkey button, autofill, second step, setup choice, "Add a passkey", proof or step-up way. Password, the authenticator app and single sign-on stay offered. A page cannot run a passkey when:
 
-- it is not a secure context, or the browser has no `PublicKeyCredential`;
+- it is not a secure context, or the browser has no `PublicKeyCredential`, so `passkeySupport()` answers no `webauthn`;
 - its host is an IP address, such as an app's own certificate on `https://192.168.1.10:8443`, which WebAuthn refuses in every browser ([WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/#sctn-createCredential), "valid domain");
 - a ceremony on it failed with `SecurityError`, the browser refusing passkeys for this page's origin or certificate. The screen says once "Passkeys work only at the app's HTTPS address, so this page does not offer them.", and every passkey choice leaves the page until it reloads.
 
-A certificate the browser does not trust shows only as a ceremony's refusal: no browser tells a page about it beforehand.
+Where a passkey was the only way, sign-in and setup say those words in place of "Sign-in is turned off. Ask the app's admin." and "This page cannot create the first account. Ask the app's admin."
+
+A certificate the browser does not trust shows only as a ceremony's refusal: no browser tells a page about it beforehand. Firefox refuses with `SecurityError`, so the passkey leaves the page after the first try. Chromium refuses with `NotAllowedError`, which `@cplieger/access` 1.0.0-dev.20 reads as the person closing the prompt: the passkey stays offered, and each try ends with no words. WebKit does not refuse a ceremony for a certificate.
 
 ## First run and invites
 

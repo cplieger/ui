@@ -1299,17 +1299,6 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
   const UNTRUSTED =
     "Passkeys work only at the app's HTTPS address, so this page does not offer them.";
 
-  it.each([
-    ["a plain page", "isSecureContext", false],
-    ["a page with no PublicKeyCredential", "PublicKeyCredential", undefined],
-  ] as const)("offers no Add a passkey on %s", async (_, name, value) => {
-    vi.stubGlobal(name, value);
-    const { region } = mount();
-    await ready(region);
-    expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
-    expect(actions(rowOf(region, "Password"))).toContain("Change password…");
-  });
-
   it("drops Add a passkey for the page's life once the browser refuses it for the page", async () => {
     const fake = new Fake().answer("registerPasskey", { kind: "failed", error: "SecurityError" });
     const { region } = mount(fake);
@@ -1351,8 +1340,23 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     expect(field(d, "code")).toHaveFocus();
   });
 
+  it("moves focus to Cancel once the browser refuses a passkey-only proof", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ second_factor_held: true })))
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(UNTRUSTED);
+    });
+    expect(words(d)).toEqual(["Cancel"]);
+    expect(button(d, "Cancel")).toHaveFocus();
+  });
+
   it("keeps Add a passkey on a page that can run one", async () => {
-    expect(globalThis.isSecureContext).toBe(true);
     const { region } = mount();
     await ready(region);
     expect(actions(rowOf(region, "Passkeys"))).toContain("Add a passkey");

@@ -1135,19 +1135,23 @@ describe("continueSignIn: the mounted parts", () => {
 });
 
 describe("continueSignIn: a page that cannot run a passkey", () => {
-  it.each([
-    ["a plain page", "isSecureContext", false],
-    ["a page with no PublicKeyCredential", "PublicKeyCredential", undefined],
-  ] as const)("offers no passkey step on %s", async (_, name, value) => {
-    vi.stubGlobal(name, value);
-    const { panel } = await stepped(new Fake());
-    expect(input(panel, "code")).not.toBeNull();
+  it("drops the passkey step once the browser refuses it for the page, keeping the code", async () => {
+    const fake = new Fake().answer("loginSecondPasskey", {
+      kind: "failed",
+      error: "SecurityError",
+    });
+    const { panel } = await stepped(fake);
+    await userEvent.click(button(panel, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "Passkeys work only at the app's HTTPS address, so this page does not offer them.",
+      );
+    });
     expect(button(panel, "Use a passkey")).toBeUndefined();
-    expect(button(panel, "Use your recovery code")).toBeDefined();
+    expect(input(panel, "code")).not.toBeNull();
   });
 
   it("keeps the passkey step on a page that can run one", async () => {
-    expect(globalThis.isSecureContext).toBe(true);
     const { panel } = await stepped(new Fake());
     expect(button(panel, "Use a passkey")).toBeDefined();
   });

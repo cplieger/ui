@@ -1346,12 +1346,8 @@ describe("stepUp: a page that cannot run a passkey", () => {
   const UNTRUSTED =
     "Passkeys work only at the app's HTTPS address, so this page does not offer them.";
 
-  it.each([
-    ["a plain page", "isSecureContext", false],
-    ["a page with no PublicKeyCredential", "PublicKeyCredential", undefined],
-  ] as const)("offers no passkey on %s", async (_, name, value) => {
-    vi.stubGlobal(name, value);
-    start();
+  it("offers no passkey in a browser with no passkeys", async () => {
+    start(new Fake().answer("passkeySupport", { webauthn: false, conditional: false }));
     const d = await dialogOf();
     expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
   });
@@ -1375,7 +1371,6 @@ describe("stepUp: a page that cannot run a passkey", () => {
   });
 
   it("keeps the passkey on a page that can run one", async () => {
-    expect(globalThis.isSecureContext).toBe(true);
     start();
     const d = await dialogOf();
     expect(buttons(d)).toContain("Use a passkey");

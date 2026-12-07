@@ -357,7 +357,13 @@ export function mountSignIn<C extends SignInClient>(
       temporary,
       mode: s.sso ?? "alongside",
     });
-    const shown = drawn ? said : { tone: "neutral" as const, text: w["signIn.off"] };
+    // Only this page hid the passkey here, so signIn.off would be wrong.
+    const untrusted = s.passkeys && has("passkeys") && support.webauthn;
+    const shown = drawn
+      ? said
+      : untrusted
+        ? (said ?? { tone: "danger" as const, text: w["passkey.untrusted"] })
+        : { tone: "neutral" as const, text: w["signIn.off"] };
     if (shown !== undefined) {
       notices.show(shown.tone, shown.text);
     }

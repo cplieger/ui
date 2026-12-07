@@ -18,6 +18,7 @@ import {
   genericAfter,
   passwordLengthOf,
   passwordMisfit,
+  passkeyMiss,
   passwordWords,
   reasonOf,
   retryAfter,
@@ -47,7 +48,7 @@ import {
 import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
-import { passkeysWork, refusePasskeys } from "./passkey-page.js";
+import { passkeysWork } from "./passkey-page.js";
 import { continueSignIn } from "./pending.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
@@ -211,7 +212,7 @@ export function mountSetup<C extends SetupClient>(
         return undefined;
       }
       return state.ok
-        ? { ok: true, data: { state: state.data, webauthn: support.webauthn && passkeysWork() } }
+        ? { ok: true, data: { state: state.data, webauthn: support.webauthn } }
         : state;
     },
     // `said` stays for the draw Retry brings.
@@ -236,10 +237,14 @@ export function mountSetup<C extends SetupClient>(
       }
       passwordLength = passwordLengthOf(s);
       webauthn = can;
-      const passkey = has("setup-passkey") && s.passkeys && can && !t.plain;
+      const passkey = has("setup-passkey") && s.passkeys && can && passkeysWork() && !t.plain;
       if (!has("password") && !passkey) {
         if (t.plain && has("setup-passkey") && s.passkeys) {
           body.replaceChildren(needsHttps(t, app, w));
+        } else if (has("setup-passkey") && s.passkeys && can) {
+          body.replaceChildren();
+          const shown = words ?? { tone: "danger", text: w["passkey.untrusted"] };
+          notices.show(shown.tone, shown.text);
         } else {
           body.replaceChildren();
           notices.show("neutral", w["setup.noWay"]);
@@ -592,14 +597,20 @@ export function mountSetup<C extends SetupClient>(
             return;
           } else if (outcome === null) {
             notices.show("danger", w["generic.server"]);
-          } else if (outcome.kind !== "failed") {
-            ceremonyRefused(outcome.kind);
-          } else if (typeof outcome.error === "string") {
-            ceremonyRefused(outcome.error);
           } else {
-            setupRefused(outcome.error, f);
+            const said = passkeyMiss(outcome, w);
+            if (said !== undefined && "ok" in said) {
+              setupRefused(said, f);
+            } else if (said !== undefined) {
+              notices.show(said.tone, said.text);
+            }
           }
-          if (!passkeysWork()) {
+          if (passkeysWork()) {
+            return;
+          }
+          if (f.password === undefined) {
+            body.replaceChildren();
+          } else {
             button.previousElementSibling?.remove();
             button.remove();
             f.username.focus();
@@ -609,32 +620,6 @@ export function mountSetup<C extends SetupClient>(
       life,
     );
     return button;
-  };
-
-  /** Shows a passkey ceremony that ended without an answer from the
-   *  server: its outcome, or the browser's `DOMException` name. */
-  const ceremonyRefused = (kind: string): void => {
-    switch (kind) {
-      case "cancelled":
-        return;
-      case "timeout":
-      case "ceremony-expired":
-        notices.show("warning", w[`passkey.${kind}`]);
-        return;
-      case "duplicate":
-      case "not-discoverable":
-        notices.show("warning", w[`register.${kind}`]);
-        return;
-      case "verification-failed":
-        notices.show("danger", w["passkey.verification-failed"]);
-        return;
-      case "SecurityError":
-        refusePasskeys();
-        notices.show("danger", w["passkey.untrusted"]);
-        return;
-      default:
-        notices.show("danger", w["passkey.failed"]);
-    }
   };
 
   /** The step after a password setup: Add a passkey, or Skip. */
@@ -692,14 +677,15 @@ export function mountSetup<C extends SetupClient>(
             return;
           } else if (outcome === null) {
             notices.show("danger", w["generic.server"]);
-          } else if (outcome.kind !== "failed") {
-            ceremonyRefused(outcome.kind);
-          } else if (typeof outcome.error === "string") {
-            ceremonyRefused(outcome.error);
-          } else if (codeOf(outcome.error) === "auth_origin_refused") {
-            notices.show("danger", w.auth_origin_refused);
           } else {
-            notices.show("danger", generic(outcome.error, w).text);
+            const said = passkeyMiss(outcome, w);
+            if (said !== undefined && !("ok" in said)) {
+              notices.show(said.tone, said.text);
+            } else if (said !== undefined && codeOf(said) === "auth_origin_refused") {
+              notices.show("danger", w.auth_origin_refused);
+            } else if (said !== undefined) {
+              notices.show("danger", generic(said, w).text);
+            }
           }
           if (!passkeysWork()) {
             add.remove();
