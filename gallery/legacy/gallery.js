@@ -1,7 +1,6 @@
 import { toast } from "@cplieger/ui/toast";
 
 // The gallery's own behaviour for the cards that do not run on src/ yet, in plain DOM.
-const root = document.documentElement;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Gallery behaviour: what the platform lacks, one small enhancer each, with
