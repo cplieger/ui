@@ -45,7 +45,7 @@ Every element works with a finger, a mouse and a keyboard, and follows the last 
 
 ## The gallery is the finish line
 
-`gallery/` shows each element on a card, and the card is the element's reference. An element is done when its card looks and behaves the same from the library's own code. Until then the card runs the gallery's own version from `gallery/legacy/`, so a change to that element in `src/` does not show on it. A change meant to leave the look alone is checked against the cards before and after.
+`gallery/` shows each element on a card, and the card is the element's reference. Every card runs on the library's own code, so a change to an element in `src/` shows on its card. A change meant to leave the look alone is checked against the cards before and after.
 
 ## Apps compose, the library supplies
 

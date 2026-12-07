@@ -2,7 +2,8 @@
  * settings.ts — the gallery's wiring for the forms page's file fields, the
  * upload dialog, Add a source, the pair rows, Reset to default, the
  * settings categories with their unsaved changes, the errors across them,
- * and the appearance's theme and accent, on the library's modules.
+ * the settings page's form, and its appearance's theme and accent, on the
+ * library's modules.
  */
 
 import { enhanceConfirm } from "@cplieger/ui/confirm";
@@ -240,6 +241,75 @@ if (unsaved instanceof HTMLFormElement) {
   };
   notice?.querySelector("[data-rebase]")?.addEventListener("click", load);
   document.querySelector('[data-elsewhere="sc-form"]')?.addEventListener("click", () => {
+    if (guard.count === 0) {
+      load();
+    } else if (notice !== null) {
+      notice.hidden = false;
+    }
+  });
+}
+
+// The settings page's form: Save stops at an empty display name, else plays
+// its busy and done words and takes what it sent as saved; a save on another
+// device loads at once, or after the notice's press while a change waits.
+const page = document.getElementById("st-form");
+if (page instanceof HTMLFormElement) {
+  const settings = enhanceSettings(page);
+  const guard = guardChanges(page, {
+    words: { question: "Leave without saving?" },
+    onChange: settings.paint,
+  });
+  settings.paint(guard.changes());
+  const name = document.getElementById("st-name") as HTMLInputElement;
+  const summary = document.getElementById("st-summary") as HTMLElement;
+  const button = page.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const save = button === null ? null : enhanceConfirm(button, { busy: "Saving…", done: "Saved" });
+  page.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const errors =
+      name.value.trim() === ""
+        ? [{ field: name, message: "Enter a name: it shows on your sessions." }]
+        : [];
+    reportErrors(page, errors, {
+      summary,
+      heading: (n) =>
+        n === 1 ? "1 setting needs a fix before this saves" : `${String(n)} settings need a fix`,
+    });
+    if (errors.length > 0) {
+      return;
+    }
+    // What the made-up server answers it saved: the form as it was sent.
+    const sent: Record<string, string | boolean> = {};
+    for (const f of page.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      "input[name], select[name]",
+    )) {
+      if (f instanceof HTMLSelectElement || (f.type !== "checkbox" && f.type !== "radio")) {
+        sent[f.name] = f.value;
+      } else if (f.type === "checkbox") {
+        sent[f.name] = f.checked;
+      } else if (f.checked) {
+        sent[f.name] = f.value;
+      }
+    }
+    void save?.run(async () => {
+      await new Promise((r) => setTimeout(r, 900));
+      guard.saved(sent);
+    });
+  });
+  const notice = document.getElementById("st-elsewhere");
+  const load = (): void => {
+    const kept = guard.rebase({ interval: "6 hours" });
+    if (notice !== null) {
+      notice.hidden = true;
+    }
+    toast({
+      kind: "success",
+      title: "Loaded the latest",
+      ...(kept === 0 ? {} : { body: "Your changes are still here." }),
+    });
+  };
+  notice?.querySelector("[data-rebase]")?.addEventListener("click", load);
+  document.querySelector('[data-elsewhere="st-form"]')?.addEventListener("click", () => {
     if (guard.count === 0) {
       load();
     } else if (notice !== null) {

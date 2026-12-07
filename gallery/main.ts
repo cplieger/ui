@@ -1,8 +1,6 @@
 /**
- * main.ts — the gallery's script. It runs `legacy/`, the gallery's own
- * versions of the elements whose cards do not run on `src/` yet; as an
- * element moves into the library, its card imports the library's module here
- * as an app does, and its legacy version goes.
+ * main.ts — the gallery's script. Every card runs on the library's modules,
+ * imported here and in `wire/` as an app imports them.
  */
 
 import { installAnnouncer } from "@cplieger/ui/announce";
@@ -28,7 +26,6 @@ import { enhanceToggle } from "@cplieger/ui/toggle";
 import { installTooltips } from "@cplieger/ui/tooltip";
 import { viewTransition } from "@cplieger/ui/view-transition";
 
-import "./legacy/gallery.js";
 import "./wire/feed.js";
 import "./wire/conversations.js";
 import { markCards } from "./review.js";

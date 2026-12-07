@@ -128,7 +128,7 @@ export function drawnClasses(css: string): string[] {
 
 /** The classes the gallery's own stylesheet draws, for review.ts. */
 async function galleryClasses(): Promise<string> {
-  return drawnClasses(await readFile(join(HERE, "legacy", "gallery.css"), "utf8")).join(" ");
+  return drawnClasses(await readFile(join(HERE, "gallery.css"), "utf8")).join(" ");
 }
 
 /** `body` with its `<main>` named by its first `<h1>`, given an id when it
@@ -269,7 +269,7 @@ export async function buildGallery(out = join(HERE, "dist")): Promise<void> {
     ignoreAnnotations: true,
     logLevel: "warning",
   });
-  await cp(join(HERE, "legacy", "gallery.css"), join(out, "gallery.css"));
+  await cp(join(HERE, "gallery.css"), join(out, "gallery.css"));
   await cp(join(HERE, "media"), join(out, "media"), { recursive: true });
   await cp(join(ROOT, "css", "system.css"), join(out, "css", "system.css"));
   await cp(join(ROOT, "fonts"), join(out, "fonts"), { recursive: true });

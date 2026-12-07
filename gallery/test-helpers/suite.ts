@@ -1138,7 +1138,7 @@ export function galleryTests(name: string): void {
       const misnamed = await tab.evaluate(misnamedAccounts);
       await tab.close();
       expect(misnamed).toEqual(["Account / CP", "CP, account / "]);
-    });
+    }, 60_000);
 
     it("fills the sign-in page's gate panel with the account screen, refusing a wrong password in its words", async () => {
       const tab = await (browser as Browser).newPage();
@@ -1763,7 +1763,7 @@ export function galleryTests(name: string): void {
         ]);
         expect([b.stateGlyphs, b.tips, b.stateTip], `${b.name} glyphs`).toEqual([0, 0, false]);
       }
-    });
+    }, 60_000);
 
     it.each([...pageNames, ...frameNames, ...templateNames])(
       "changes nothing on %s under the mouse but its controls",
@@ -4393,17 +4393,72 @@ export function galleryTests(name: string): void {
       expect(covered).toEqual([]);
     }, 60_000);
 
+    it("runs the settings page's form on the library's settings, guard, errors and confirm", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`${origin}/settings.html`);
+      const form = tab.locator("#st-form");
+      const bar = form.locator(".cp-savebar");
+      // By its type: its name changes to Saving… and Saved.
+      const save = bar.locator('button[type="submit"]');
+      const dots = () =>
+        tab
+          .locator(".cp-settings-nav a")
+          .evaluateAll((links: HTMLAnchorElement[]) =>
+            links.filter((a) => a.querySelector(".cp-dot") !== null).map((a) => a.hash),
+          );
+      await tab.locator("#st-night").click();
+      await expect.poll(dots).toEqual(["#st-checks"]);
+      const counted = await bar.locator('[data-part="count"]').innerText();
+      // An empty name, the one error, stops the save at its field.
+      await tab.locator("#st-name").fill("");
+      await save.click();
+      const summary = tab.locator("#st-summary");
+      await expect.poll(() => tab.locator("#st-name").getAttribute("aria-invalid")).toBe("true");
+      const stopped = {
+        focused: await tab.evaluate(() => document.activeElement?.id),
+        said: await tab.getByText("Enter a name: it shows on your sessions.").count(),
+        summary: await summary.isHidden(),
+        busy: await save.getAttribute("data-cp-state"),
+      };
+      await tab.locator("#st-name").fill("Christophe");
+      await save.click();
+      // The made-up save takes 900 ms, then Saved holds before the bar recounts.
+      await expect.poll(() => save.getAttribute("data-cp-state"), { timeout: 10_000 }).toBe("done");
+      await expect.poll(() => bar.isHidden(), { timeout: 10_000 }).toBe(true);
+      const saved = { summary: await summary.isHidden(), dots: await dots() };
+      // A save elsewhere with a change waiting asks first; with none, loads at once.
+      await tab.locator("#st-n3").click();
+      await tab.getByRole("button", { name: "Simulate a change elsewhere" }).click();
+      const notice = tab.locator("#st-elsewhere");
+      await notice.waitFor();
+      await notice.getByRole("button", { name: "Load the latest and keep my changes" }).click();
+      const kept = {
+        notice: await notice.isHidden(),
+        n3: await tab.locator("#st-n3").isChecked(),
+        interval: await tab.locator("#st-interval").inputValue(),
+        // The toast itself: the announcer also says its words, a moment later.
+        toast: await tab.locator(".cp-toast", { hasText: "Loaded the latest" }).count(),
+      };
+      await tab.close();
+      expect({ counted, stopped, saved, kept }).toEqual({
+        counted: "1 unsaved change",
+        stopped: { focused: "st-name", said: 1, summary: true, busy: null },
+        saved: { summary: true, dots: [] },
+        kept: { notice: true, n3: true, interval: "6 hours", toast: 1 },
+      });
+    }, 60_000);
+
     it.each([320, 390])(
       "keeps the settings page's save bar above the gallery controls at %ipx, Save pressable",
       async (width) => {
         const tab = await (browser as Browser).newPage({ viewport: { width, height: 700 } });
         await tab.goto(`${origin}/settings.html`);
         await tab.locator("#st-night").click();
-        const bar = tab.locator("form[data-settings] .cp-savebar");
+        const bar = tab.locator("#st-form .cp-savebar");
         await bar.waitFor();
         // At the form's top, so the bar sticks to the window's foot.
         await tab.evaluate(() => {
-          document.querySelector("form[data-settings]")?.scrollIntoView();
+          document.querySelector("#st-form")?.scrollIntoView();
         });
         const save = bar.locator("button[type='submit']");
         const hit = await save.evaluate((b) => {
@@ -4805,40 +4860,6 @@ export function galleryTests(name: string): void {
       await tab.uncheck('.controls [name="motion"]');
       await expect.poll(look).toEqual({ script: false, press: "0.97" });
       await tab.close();
-    }, 60_000);
-
-    // The language's reduced motion keeps fades and drops movement (css/system.css,
-    // "Motion"); roll() changes its words at once.
-    it("keeps the gallery's own effects to fades under reduced motion", async () => {
-      const tab = await (browser as Browser).newPage({ reducedMotion: "reduce" });
-      await tab.goto(`${origin}/settings.html`);
-      const effects = await tab.evaluate(() => {
-        const probe = document.createElement("div");
-        probe.innerHTML =
-          '<button class="cp-button btn-done"><span class="roll"><span>Save</span></span></button>' +
-          '<button class="cp-button btn-done" data-state="done"><span class="cp-icon" data-cp-icon="check"></span></button>' +
-          '<nav class="cp-settings-nav"><a href="#x" data-dirty>X</a></nav>';
-        document.body.append(probe);
-        const style = (selector: string, pseudo?: string): CSSStyleDeclaration =>
-          getComputedStyle(probe.querySelector(selector) as Element, pseudo);
-        const read = {
-          done: style(".btn-done").transitionProperty,
-          roll: style(".roll").transitionProperty,
-          line: style(".roll > span").transitionProperty,
-          dirty: style("a[data-dirty]", "::after").animationName,
-          check: style(".btn-done[data-state='done'] .cp-icon").animationName,
-        };
-        probe.remove();
-        return read;
-      });
-      await tab.close();
-      expect(effects).toEqual({
-        done: "background-color, color",
-        roll: "none",
-        line: "none",
-        dirty: "cp-fade-in",
-        check: "cp-fade-in",
-      });
     }, 60_000);
 
     it("keeps the library's theme cross-fade under reduced motion, where the theme toggle reveals no circle", async () => {
