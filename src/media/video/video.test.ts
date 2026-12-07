@@ -263,6 +263,31 @@ async function advancing(video: HTMLVideoElement): Promise<void> {
   expect(video.paused).toBe(false);
 }
 
+/** Armed before load(): where the first seek on `src` lands, read at its
+ *  `seeked`, so an earlier seek or a later one cannot stand in for it. */
+function landing(video: HTMLVideoElement, src: string): Promise<number> {
+  return new Promise((resolve) => {
+    const seeking = (): void => {
+      if (video.currentSrc === src) {
+        video.removeEventListener("seeking", seeking);
+        video.addEventListener("seeked", () => resolve(video.currentTime), { once: true });
+      }
+    };
+    video.addEventListener("seeking", seeking);
+  });
+}
+
+/** Resolves once `video` has landed at `at` and plays on from there. Only
+ *  the last played range starts there: an engine can play a few milliseconds
+ *  from 0 before a move made at the first frame's data (measured). */
+async function playsFrom(video: HTMLVideoElement, landed: Promise<number>, at: number) {
+  expect(await landed, "where the seek landed").toBeCloseTo(at, 1);
+  await advancing(video);
+  expect(video.currentTime, "on from where it landed").toBeGreaterThan(at);
+  const last = video.played.length - 1;
+  expect(video.played.start(last), "where playback started").toBeCloseTo(at, 1);
+}
+
 /** Holds each `type` event the browser fires at `video` until the returned
  *  call fires it again, as a delivery after a later change would come. */
 function late(video: HTMLVideoElement, type: string): () => void {
@@ -624,9 +649,9 @@ describe("enhanceVideo", () => {
 
   /** Gives `video` a 0 length until `known`, as WebKit's GStreamer backend
    *  can (video.ts load()), or with `unbounded` an unbounded one seekable to 0.
-   *  `withheld` holds the data until play(): fetch "idle" by the metadata,
-   *  "suspend" in a later task, still "loading", or "none" with the metadata
-   *  held too, as preload="none" allows. `ranges` gives `seekable` for each
+   *  `withheld` sets preload="metadata" and holds the data until play(): fetch
+   *  "idle" by the metadata, "suspend" in a later task, still "loading"; or
+   *  "none" sets preload="none" and holds the metadata too. `ranges` gives `seekable` for each
    *  phase after load, the browser's own where it gives none. Logs each seek
    *  and play() with its phase; armed before load(), so each phase turns first. */
   function lengthless(
@@ -642,6 +667,9 @@ describe("enhanceVideo", () => {
       ranges?: (phase: Phase) => readonly Span[] | undefined;
     } = {},
   ): { writes: [number, Phase][]; plays: Phase[] } {
+    if (withheld !== undefined) {
+      video.preload = withheld === "none" ? "none" : "metadata";
+    }
     const own = HTMLMediaElement.prototype;
     const duration = Object.getOwnPropertyDescriptor(own, "duration")?.get;
     const seekable = Object.getOwnPropertyDescriptor(own, "seekable")?.get;
@@ -801,17 +829,14 @@ describe("enhanceVideo", () => {
   it("plays a new source that holds its metadata until playback is asked for, from where the video was", async () => {
     const { video, play, handle } = await pane();
     await playingAt(video, play, 3);
-    video.preload = "none";
     const log = lengthless(video, "loadedmetadata", { withheld: "none" });
-    const done = Promise.all([next(video, "seeked"), next(video, "playing")]);
     const source = await sample();
+    const landed = landing(video, source);
     const from = video.currentTime;
     handle.load(source);
-    await done;
+    await playsFrom(video, landed, from);
     expect(log.plays, "one play(), at load()").toEqual(["load"]);
     expect(log.writes, "one seek, at the metadata").toEqual([[from, "loadedmetadata"]]);
-    expect(handle.position).toBeGreaterThanOrEqual(from);
-    expect(video.paused).toBe(false);
   });
 
   for (const withheld of ["idle", "suspend", "loading"] as const) {
@@ -819,16 +844,14 @@ describe("enhanceVideo", () => {
       const { video, play, handle } = await pane();
       await playingAt(video, play, 3);
       const log = lengthless(video, "loadeddata", { withheld });
-      const done = Promise.all([next(video, "seeked"), next(video, "playing")]);
       const source = await sample();
+      const landed = landing(video, source);
       // Read in load()'s own task, where the playing clip's position holds still.
       const from = video.currentTime;
       handle.load(source);
-      await done;
+      await playsFrom(video, landed, from);
       expect(log.plays, "one play(), at load()").toEqual(["load"]);
       expect(log.writes, "one seek, once the length is known").toEqual([[from, "loadeddata"]]);
-      expect(handle.position).toBeGreaterThanOrEqual(from);
-      expect(video.paused).toBe(false);
     });
   }
 
@@ -887,7 +910,7 @@ describe("enhanceVideo", () => {
     phase === "canplay" ? undefined : [];
   const seekableCases: readonly {
     name: string;
-    known: Phase;
+    known: Phase | undefined;
     unbounded?: boolean;
     ranges: (phase: Phase) => readonly Span[] | undefined;
     at: Phase;
@@ -948,6 +971,14 @@ describe("enhanceVideo", () => {
       landed: 7.5,
     },
     {
+      name: "a length that stays unbounded, a range holding it from the first frame's data",
+      known: undefined,
+      unbounded: true,
+      ranges: (phase) => (phase === "loadedmetadata" ? [[0, 1]] : [[0, 12]]),
+      at: "loadeddata",
+      landed: 7.5,
+    },
+    {
       name: "a range still ending before it at canplay, the nearest place it holds",
       known: "loadedmetadata",
       ranges: () => [[0, 1]],
@@ -967,6 +998,10 @@ describe("enhanceVideo", () => {
       }
       expect(log.writes, "one seek, once a range holds the place").toEqual([[7.5, at]]);
       expect(video.currentTime, "where the browser's seek landed").toBeCloseTo(landed, 1);
+      expect(log.plays, "a paused video stays paused").toEqual([]);
+      expect(Number.isFinite(video.duration), "whether a length is known").toBe(
+        known !== undefined,
+      );
     });
   }
 
@@ -1374,13 +1409,12 @@ describe("enhanceVideo", () => {
     await playingAt(video, play, 1);
     const [a, b] = [await sample(), await sample()];
     const log = seeks(video);
-    const moved = next(video, "seeked");
+    const landed = landing(video, b);
     handle.load(a, 4);
     handle.load(b);
-    await moved;
+    await playsFrom(video, landed, 4);
     expect(video.currentSrc).toBe(b);
     expect(log, "one seek, to the replaced call's place").toEqual([4]);
-    await advancing(video);
   });
 
   it("keeps paused the next source of a video paused while its 0-length source loaded", async () => {
@@ -1420,12 +1454,11 @@ describe("enhanceVideo", () => {
     await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
     expect(handle.position, "the failed source reset the element").toBeLessThan(before);
     const ready = await sample();
-    const moved = next(video, "seeked");
+    const landed = landing(video, ready);
     handle.load(ready);
-    await moved;
+    await playsFrom(video, landed, before);
     expect(log, "one seek").toHaveLength(1);
     expect(log[0], "to the place at the failed load()").toBeCloseTo(before, 2);
-    await advancing(video);
   });
 
   it("resumes the playback a source that failed after its move had on the next load()", async () => {
@@ -2020,12 +2053,6 @@ describe("enhanceVideo captions", () => {
     return { rows, left, right };
   }
 
-  /** The CSS pixels a plate in `hue` spans, 0 when none is painted. */
-  const spread = (video: HTMLVideoElement, shot: ImageData, hue: Hue): number => {
-    const { left, right } = scan(shot, hue);
-    return (Math.max(0, right - left + 1) * video.getBoundingClientRect().height) / shot.height;
-  };
-
   function measured(video: HTMLVideoElement, shot: ImageData, hue: Hue): Painted {
     const { rows, left, right } = scan(shot, hue);
     const top = rows[0];
@@ -2275,6 +2302,11 @@ describe("enhanceVideo captions", () => {
   });
 
   it("gives a track's captions their own line back once another track shows", async () => {
+    const reference = await captioned([cue("<c.ja>Next</c>")]);
+    const alone = await pixels(reference.video);
+    const hue = scan(alone, cyan).rows.length > 0 ? cyan : magenta;
+    const other = hue === cyan ? magenta : cyan;
+    const japaneseAlone = measured(reference.video, alone, hue);
     const first = cue("A caption line that runs wide across the picture");
     const own = lineOf(first);
     const { video, track } = await captioned([first]);
@@ -2292,11 +2324,12 @@ describe("enhanceVideo captions", () => {
     expect(lineOf(first)).toEqual(own);
     expect(track.activeCues?.length ?? 0).toBe(0);
     const shot = await pixels(video);
-    const japanese = measured(video, shot, plates);
+    const japanese = measured(video, shot, hue);
     expect(japanese.below).toBeGreaterThanOrEqual(margin());
-    // The English plate is wide and magenta in every engine; the Japanese
-    // one is narrow, so no English pixel is left on the picture.
-    expect(japanese.wide).toBeLessThan(english.wide / 2);
-    expect(spread(video, shot, magenta)).toBeLessThan(english.wide / 2);
+    // Painted as the Japanese caption alone is, so no English plate is left.
+    expect(Math.abs(japanese.above - japaneseAlone.above), "above").toBeLessThanOrEqual(1);
+    expect(Math.abs(japanese.below - japaneseAlone.below), "below").toBeLessThanOrEqual(1);
+    expect(Math.abs(japanese.wide - japaneseAlone.wide), "wide").toBeLessThanOrEqual(1);
+    expect(scan(shot, other).rows.length, "no plate in the other hue").toBe(0);
   });
 });
