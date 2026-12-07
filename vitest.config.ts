@@ -153,6 +153,9 @@ function submitProbe(): Plugin {
           .writeHead(200, { "content-type": "text/html" })
           .end("<!doctype html><title>sent</title>");
       });
+      server.middlewares.use("/__submit-redirect", (req, res) => {
+        res.writeHead(307, { location: `/__submit-hit/${idOf(req.url)}` }).end();
+      });
       server.middlewares.use("/__submit-log", (req, res) => {
         res
           .writeHead(200, { "content-type": "application/json" })

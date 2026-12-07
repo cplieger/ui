@@ -83,8 +83,8 @@
                 <li><a class="cp-list-row" href="#"><span class="cp-cell-stack">Sign-in</span></a></li>
               </ul>
             </nav>
-            <!-- slot: category: the open category's form; guardChanges from @cplieger/ui/form counts its changes -->
-            <form class="cp-stack" action="#" method="post" novalidate>
+            <!-- slot: category: the open category's form; guardChanges from @cplieger/ui/form counts its changes; method="dialog" sends nothing natively, so the app's script saves it with redirect: "error", since it may hold a secret -->
+            <form class="cp-stack" method="dialog" novalidate>
               <!-- slot: category heading -->
               <h2>Connections</h2>
               <!-- slot: errors: the form's summary, which reportErrors fills and focuses -->

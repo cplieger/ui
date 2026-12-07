@@ -40,6 +40,18 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Open Settings with a stored API key whose seal does not open. Its row reads "Saved, but it cannot be read" in red, with Replace and Clear.
 - **Page templates.** `templates/settings.html`: the Sonarr API key's `data-cp-state` is `"set"` and its state span is `data-part="state"`.
 
+## The page templates send no credential natively
+
+### `gate-steps.html` takes no key, and `settings.html` posts nothing
+
+- **Before and now.** The steps form of the gate page asked for Sonarr's API key in a form that posts with no script, and the settings page's form had `method="post"`. The steps form now takes no key, token or password, and says to add the key in Settings once setup is done. The settings form is `method="dialog"`, so the browser sends nothing natively, and the app's script saves it with `redirect: "error"`. The connection-test example sends its check with `redirect: "error"` too.
+- **Why.** A form that posts natively sends a key over whatever transport the page has, and a 307 or 308 sends its body on to another address.
+- **Search for.** A copy of `gate-steps.html` or `settings.html` in an app's HTML or Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`): an `<input>` for a key, token or password inside a `.cp-gate` form, and `method="post"` on a settings form. In TypeScript, a `fetch` that sends such a form without `redirect: "error"`.
+- **Left alone.** A copied steps form still posts its key natively, and a settings form still posts natively when its script does not stop the submit.
+- **Apps affected.** None known.
+- **Check.** Submit the settings form with its script blocked. The network panel shows no request.
+- **Page templates.** `gate-steps.html` and `settings.html`.
+
 ## The account screens over plain HTTP draw only the refusal
 
 ### An `http://localhost` page counts as plain HTTP

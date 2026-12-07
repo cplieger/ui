@@ -64,6 +64,33 @@ function answer(): {
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+describe("enhanceConnectionTest, as its guide sends the check", () => {
+  it("fails a check the server redirects, and the redirect's target gets no request", async () => {
+    const form = document.createElement("form");
+    const button = document.createElement("button");
+    const status = document.createElement("span");
+    form.append(button, status);
+    document.body.append(form);
+    const id = crypto.randomUUID();
+    const test = enhanceConnectionTest(button, status, {
+      run: async (signal) => {
+        const r = await fetch(`/__submit-redirect/${id}`, {
+          method: "POST",
+          body: new FormData(form),
+          redirect: "error",
+          signal,
+        });
+        return (await r.json()) as ConnectionTestResult;
+      },
+      signal: life.signal,
+    });
+    await userEvent.click(button);
+    await expect.poll(() => test.state()).toBe("failed");
+    const hits = (await (await fetch(`/__submit-log/${id}`)).json()) as number;
+    expect(hits).toBe(0);
+  });
+});
+
 describe("enhanceConnectionTest", () => {
   it("never submits its form, and makes the status a polite live region", () => {
     const { button, status } = form();

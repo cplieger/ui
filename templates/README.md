@@ -48,7 +48,7 @@ The app page with no rail, whose main holds the heading and `.cp-settings`, as [
 | heading | the `<h1>` "Settings" |
 | notices | a `.cp-notice` per condition of every category, such as a restart that waits |
 | categories | `nav.cp-settings-nav` of a plain compact `.cp-list`, one `a.cp-list-row` per category, each its own address; the open one `aria-current="page"`, one with unsaved changes a `.cp-dot` and the hidden words ", unsaved changes" |
-| category | the open category's `<form>` |
+| category | the open category's `<form method="dialog">`, which sends nothing natively: the app's script saves it with `redirect: "error"`, since it may hold a secret |
 | category heading | its `<h2>` |
 | errors | the form's danger `.cp-notice` summary, hidden until a save fails |
 | groups | a `<section>` with its `<h3>` over a `.cp-panel` of `.cp-setting` rows |
@@ -79,7 +79,7 @@ A page outside the frame for one short task, `main.cp-gate`.
 | Region | Slots, in order |
 | --- | --- |
 | brand | |
-| panel | steps (`ol.cp-steps`, a done step a link back to its address, the current one `aria-current="step"`, each state in hidden words; `p.cp-steps-compact` replaces it at compact width, its hidden words naming every step and its state), heading (the step's number and task in its `<h1 tabindex="-1">`, which takes focus when an app moves between steps by its own route), notices (a `.cp-notice` for the step as a whole), form (the step's fields), actions (`data-part="actions"`: Back, a link to the step before, first; the one primary last) |
+| panel | steps (`ol.cp-steps`, a done step a link back to its address, the current one `aria-current="step"`, each state in hidden words; `p.cp-steps-compact` replaces it at compact width, its hidden words naming every step and its state), heading (the step's number and task in its `<h1 tabindex="-1">`, which takes focus when an app moves between steps by its own route), notices (a `.cp-notice` for the step as a whole), form (the step's fields, never a key, token or password: the form posts with no script, so a credential is set in Settings over HTTPS once setup is done), actions (`data-part="actions"`: Back, a link to the step before, first; the one primary last) |
 | foot | the about line |
 
 ## A message with no script: `gate-message.html`
