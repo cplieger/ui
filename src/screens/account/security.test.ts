@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import type { AccountView, Result } from "./client.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
-import { Fake, PHONE, meWith, ok, refuse } from "./test-helpers/fake.js";
+import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import {
   actions,
@@ -190,20 +190,18 @@ describe("mountSecurity: over plain HTTP", () => {
     expect(noticeOf(region)).toBe("");
   });
 
-  it("sends no password from a page that is not HTTPS, and says HTTPS is needed", async () => {
-    vi.stubGlobal("isSecureContext", false);
+  it.each([
+    ["http://localhost", plainLocalhost],
+    ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],
+  ])("reads no account on %s, and draws only This app needs HTTPS", async (_page, serve) => {
+    serve();
     const fake = new Fake();
-    const { region } = mount(fake);
-    await ready(region);
-    await press(rowOf(region, "Password"), "Change password…");
-    const d = await dialogOf("Change password");
-    await userEvent.fill(field(d, "current_password"), "old words here");
-    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
-    await userEvent.click(button(d, "Save password"));
+    const { region } = mount(fake, { app: "Release tracker" });
     await vi.waitFor(() => {
-      expect(noticeOf(d)).toBe("Needs HTTPS.");
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
     });
-    expect(fake.named("setPassword")).toHaveLength(0);
+    expect(region.querySelector("table, form, input")).toBeNull();
+    expect([fake.named("me"), fake.named("passkeys")]).toEqual([[], []]);
   });
 });
 

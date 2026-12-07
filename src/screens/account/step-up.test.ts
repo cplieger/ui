@@ -7,11 +7,13 @@ import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import {
   everyMethod,
   Fake,
+  httpsPage,
+  type FakeClient,
   meWith,
   noSSO,
   ok,
+  plainLocalhost,
   refuse,
-  type FakeClient,
 } from "./test-helpers/fake.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 
@@ -126,6 +128,17 @@ describe("stepUp: no step-up needed", () => {
     expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(document.querySelector("dialog")).toBeNull();
     expect(fake.named("me")).toHaveLength(0);
+  });
+
+  it("runs no action and reads no account on an http://localhost page", async () => {
+    plainLocalhost();
+    const { fake, answer } = start(new Fake(), [ok("revoked")]);
+    const got = await answer;
+    expect(got.kind === "failed" ? [got.words, got.refusal?.code] : got).toEqual([
+      "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
+      "auth_https_required",
+    ]);
+    expect([fake.named("me"), document.querySelector("dialog")]).toEqual([[], null]);
   });
 
   it("passes a refusal that carries a reason through, since a step-up cannot cure it", async () => {
@@ -791,6 +804,7 @@ describe("stepUp: cancelling", () => {
 
   it("takes no press while Cancel's exit plays", async () => {
     vi.unstubAllGlobals();
+    httpsPage();
     const { fake, sent, answer } = start();
     const d = await dialogOf();
     await userEvent.fill(field(d, "password"), "lantern harbour");
@@ -897,6 +911,7 @@ describe("stepUp: no work outlives its dialog", () => {
 
   it("shows no error and moves no focus on an empty submit while Cancel's exit plays", async () => {
     vi.unstubAllGlobals();
+    httpsPage();
     const { answer } = start();
     const d = await dialogOf();
     const password = field(d, "password");

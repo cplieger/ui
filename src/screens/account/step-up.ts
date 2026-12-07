@@ -40,7 +40,7 @@ import {
   type ScreenOptions,
   type Slot,
 } from "./screen.js";
-import { send, type Gate } from "./send.js";
+import { PLAIN, secureTransport, send, type Gate } from "./send.js";
 import { wordsOf } from "./words.js";
 
 export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOptions, "search"> {
@@ -144,7 +144,8 @@ interface Dialog {
  * `action` once more. `action` gets a signal that aborts once the host's
  * signal aborts or the dialog closes; a write it hands its runner after
  * that abort is the host's. An ok answer `action` returns still comes back
- * after a dialog close.
+ * after a dialog close. On a page `secureTransport` refuses, nothing runs and
+ * it fails with `auth_https_required`.
  */
 export function stepUp<T, C extends StepUpClient>(
   action: (cancelled: AbortSignal) => Promise<Result<T>>,
@@ -184,6 +185,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
   const latch = new AbortController();
   if (signal?.aborted === true || operation?.signal.aborted === true) {
     return { kind: "cancelled" };
+  }
+  if (!secureTransport()) {
+    return { kind: "failed", words: w["stepUp.https"], refusal: PLAIN };
   }
   latch.signal.addEventListener(
     "abort",

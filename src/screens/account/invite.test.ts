@@ -7,12 +7,13 @@ import type { AccountAction, Runner } from "./run.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import {
   Fake,
-  noSSO,
-  ok,
-  refuse,
-  signedIn,
   type FakeClient,
   NO_STEP,
+  noSSO,
+  ok,
+  plainLocalhost,
+  refuse,
+  signedIn,
 } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 
@@ -190,16 +191,16 @@ describe("mountInvite: the panel", () => {
 });
 
 describe("mountInvite: a plain page whose state reads it as secure", () => {
-  it("sends no password and asks for HTTPS", async () => {
-    vi.stubGlobal("isSecureContext", false);
+  it.each([
+    ["http://localhost", plainLocalhost],
+    ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],
+  ])("draws no form on %s and asks for HTTPS", async (_page, serve) => {
+    serve();
     const fake = new Fake().answer("state", ok(EVERY));
     const { panel } = mount(fake);
     await drawn(panel);
-    await accept(panel);
-    await vi.waitFor(() => {
-      expect(emptyOf(panel)).toContain("This app needs HTTPS");
-    });
-    expect(panel.querySelector("form")).toBeNull();
+    expect(emptyOf(panel)).toContain("This app needs HTTPS");
+    expect(panel.querySelector("form, input")).toBeNull();
     expect(fake.named("inviteAcceptPassword")).toHaveLength(0);
   });
 });

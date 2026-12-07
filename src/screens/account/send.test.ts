@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { send, Withheld, type Gate, type Route } from "./send.js";
 import { stepUp } from "./step-up.js";
-import { everyMethod, Fake, ok, refuse } from "./test-helpers/fake.js";
+import { everyMethod, Fake, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { button, dialogOf, field, useScreen } from "./test-helpers/security.js";
 import { defaultAccountWords } from "./words.js";
 
@@ -132,6 +132,18 @@ describe("send", () => {
     },
   );
 
+  it.each(cases)(
+    "sends no %s from an http://localhost page, a secure context on plain HTTP",
+    async (route, request) => {
+      plainLocalhost();
+      const { client, calls } = counting();
+      await expect(send({}, route, client as never, request as never)()).rejects.toEqual(
+        new Withheld("https"),
+      );
+      expect(calls).toEqual([]);
+    },
+  );
+
   it.each(cases)("sends no %s once its flow ended", async (route, request) => {
     served(true);
     const { client, calls } = counting();
@@ -145,7 +157,7 @@ describe("send", () => {
 
 const recent = refuse(403, "auth_recent_auth_required");
 describe("a step-up on the page's transport", () => {
-  it("sends no password from a plain HTTP page, and says HTTPS is needed", async () => {
+  it("runs nothing from a plain HTTP page, and says HTTPS is needed", async () => {
     served(false);
     const fake = new Fake();
     let n = 0;
@@ -157,15 +169,13 @@ describe("a step-up on the page's transport", () => {
       navigate: () => undefined,
       signal: life.signal,
     });
-    const up = await dialogOf("Confirm it is you");
-    await userEvent.fill(field(up, "password"), "lantern harbour");
-    await userEvent.click(button(up, "Confirm"));
-    await expect(answer).resolves.toEqual({
-      kind: "failed",
-      words: defaultAccountWords["stepUp.https"],
-    });
-    expect(fake.named("stepUpPassword")).toHaveLength(0);
-    expect(n).toBe(1);
+    const got = await answer;
+    expect(got.kind === "failed" ? [got.words, got.refusal?.code] : got).toEqual([
+      defaultAccountWords["stepUp.https"],
+      "auth_https_required",
+    ]);
+    expect([fake.named("me"), fake.named("stepUpPassword"), n]).toEqual([[], [], 0]);
+    expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
   it("sends the password from an HTTPS page", async () => {

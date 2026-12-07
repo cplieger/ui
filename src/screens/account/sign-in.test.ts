@@ -4,7 +4,15 @@ import { page, userEvent } from "vitest/browser";
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
-import { Fake, noAnswer, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import {
+  Fake,
+  noAnswer,
+  noSSO,
+  ok,
+  plainLocalhost,
+  refuse,
+  signedIn,
+} from "./test-helpers/fake.js";
 import { formsOf, sendsOnSubmitCall, submitsNatively } from "./test-helpers/native.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
@@ -1083,18 +1091,21 @@ describe("mountSignIn: over plain HTTP", () => {
     expect(panel.querySelector(".cp-empty a")).toBeNull();
   });
 
-  it("sends no password from a plain page whose state reads it as secure, and asks for HTTPS", async () => {
-    vi.stubGlobal("isSecureContext", false);
-    const fake = new Fake().answer("state", ok({ ...plain, secure: true }));
-    const { panel } = mount(fake, { app: "Release tracker" });
-    await drawn(panel);
-    await signIn(panel);
-    await vi.waitFor(() => {
+  it.each([
+    ["http://localhost", plainLocalhost],
+    ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],
+  ])(
+    "draws no form on %s whose state reads it as secure, and asks for HTTPS",
+    async (_page, serve) => {
+      serve();
+      const fake = new Fake().answer("state", ok({ ...plain, secure: true }));
+      const { panel } = mount(fake, { app: "Release tracker" });
+      await drawn(panel);
       expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
-    });
-    expect(panel.querySelector("form")).toBeNull();
-    expect(fake.named("loginPassword")).toHaveLength(0);
-  });
+      expect(panel.querySelector("form, input")).toBeNull();
+      expect(fake.named("loginPassword")).toHaveLength(0);
+    },
+  );
 
   it("draws only This app needs HTTPS when a step answers auth_https_required", async () => {
     const fake = new Fake().answer("loginPassword", refuse(403, "auth_https_required"));

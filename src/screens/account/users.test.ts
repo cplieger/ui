@@ -2,7 +2,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { KeyView, StateResponse, TokenView, UserView } from "./client.js";
-import { ALICE_USER, BACKUP, Fake, TEMPORARY, meWith, ok, refuse } from "./test-helpers/fake.js";
+import {
+  ALICE_USER,
+  BACKUP,
+  Fake,
+  meWith,
+  ok,
+  plainLocalhost,
+  refuse,
+  TEMPORARY,
+} from "./test-helpers/fake.js";
 import {
   actions,
   answerQuestion,
@@ -572,6 +581,21 @@ describe("mountUsers", () => {
     });
     expect(region.querySelector("table")).toBeNull();
     expect(region.querySelector("[data-cp-action='retry']")).toBeNull();
+  });
+
+  it("reads no one on an http://localhost page, and draws only This app needs HTTPS", async () => {
+    plainLocalhost();
+    const fake = new Fake();
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("table, form, button")).toBeNull();
+    expect([fake.named("me"), fake.named("adminUsers"), fake.named("adminTokens")]).toEqual([
+      [],
+      [],
+      [],
+    ]);
   });
 
   it("says only an admin can see the users when the list is refused", async () => {

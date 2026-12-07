@@ -42,6 +42,16 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ## The account screens over plain HTTP draw only the refusal
 
+### An `http://localhost` page counts as plain HTTP
+
+- **Before and now.** The account screens sent a credential from any secure context, so an `http://localhost` port, which the browser reads as one, drew the forms. A screen now draws its forms, reads the account and sends a credential only when the page's own origin is `https:` and it is a secure context (`secureTransport()`). An `http://localhost` port, or an HTTPS page framed under a plain one, draws only "This app needs HTTPS." with the link to `state()`'s `https_origin`, and `stepUp` there runs nothing and answers `"failed"` with `auth_https_required`. The sign-in screen checks its `next` option as it checks the `next` query value.
+- **Why.** Access refuses every credential over plain HTTP, loopback included, and a session cookie the browser keeps for `localhost` could otherwise ride the first account read.
+- **Search for.** An app or its tests that open the account screens on `http://localhost` or `http://127.0.0.1`, in TypeScript, Playwright and vitest configs. Serve them over HTTPS, or, in a test double, stub `origin` to an `https:` one.
+- **Left alone.** Over a loopback HTTP port the screens draw the refusal, and no form or account read runs.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the sign-in page on `http://localhost:<port>`. It shows only "This app needs HTTPS." and no form.
+- **Page templates.** None changed.
+
 ### `looksLikeTemporaryPassword` leaves the access types
 
 - **Before and now.** `SignInAccess` and `StepUpAccess` required `looksLikeTemporaryPassword(value): boolean`, and `PendingAccess`, with `SetupAccess` and `InviteAccess`, took it as optional. `SecurityAccess` and the `access` of `mountUsers` and `mountAccessSettings`, which extend `StepUpAccess`, required it too. None of them has it now, and no screen calls it. `StepUpCallbacks.signInAgain` is gone too.

@@ -70,6 +70,15 @@ import { clearError, showError } from "@cplieger/ui/form";
 import { qrCode } from "@cplieger/ui/qr";
 import { toast } from "@cplieger/ui/toast";
 
+// The gallery serves its fake screens from a loopback HTTP port, which the
+// screens refuse as plain HTTP; the demo reads its page as HTTPS instead.
+if (location.protocol === "http:" && ["127.0.0.1", "localhost"].includes(location.hostname)) {
+  Object.defineProperty(globalThis, "origin", {
+    value: location.origin.replace(/^http:/, "https:"),
+    configurable: true,
+  });
+}
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Every method on but single sign-on. */

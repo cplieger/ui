@@ -57,6 +57,7 @@ import {
   type Slot,
   readState,
 } from "./screen.js";
+import { PLAIN, secureTransport } from "./send.js";
 import { pressed, reopen, resumed, returnPath } from "./resume.js";
 import { drawSessions, type SessionsSection } from "./sessions.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
@@ -368,6 +369,9 @@ export function mountSecurity<C extends SecurityClient>(
       if (ctx === undefined) {
         return undefined;
       }
+      if (!secureTransport()) {
+        return PLAIN;
+      }
       const [state, got, keys] = await Promise.all([
         readState(client),
         read(() => client.me()),
@@ -435,9 +439,10 @@ export function mountSecurity<C extends SecurityClient>(
         top.replaceChildren(session, notices.root, sketch());
       });
     }, life);
+    const secure = secureTransport();
     const [state, got, support] = await Promise.all([
       readState(client),
-      read(() => client.me()),
+      secure ? read(() => client.me()) : PLAIN,
       access.passkeySupport(),
     ]);
     const keys = got.ok ? await readPasskeys() : undefined;
@@ -463,7 +468,7 @@ export function mountSecurity<C extends SecurityClient>(
     notices.clear();
     top.replaceChildren(session, notices.root);
     httpsOrigin = state.ok ? httpsOriginOf(state.data.https_origin) : undefined;
-    if (state.ok && !state.data.secure) {
+    if (!secureTransport() || (state.ok && !state.data.secure)) {
       top.append(needsHttps({ httpsOrigin }, options.app, w));
       return;
     }

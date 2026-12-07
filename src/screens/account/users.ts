@@ -64,6 +64,7 @@ import {
   type Slot,
   readState,
 } from "./screen.js";
+import { PLAIN, secureTransport } from "./send.js";
 import { showSecret } from "./shown.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf } from "./words.js";
@@ -407,6 +408,11 @@ export function mountUsers<C extends UsersClient>(
    *  list, no longer known whole. */
   const readAll = async (): Promise<Result<People>> => {
     const key = filter;
+    if (!secureTransport()) {
+      const state = await readState(client);
+      httpsOrigin = state.ok ? httpsOriginOf(state.data.https_origin) : undefined;
+      return PLAIN;
+    }
     const [state, me, users, tokenList] = await Promise.all([
       readState(client),
       read(() => client.me()),

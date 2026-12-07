@@ -40,6 +40,7 @@ import {
   type SignedOutOptions,
   readState,
 } from "./screen.js";
+import { PLAIN, secureTransport } from "./send.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
@@ -194,7 +195,10 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     notices,
     signal,
     read: async () => {
-      const [state, me] = await Promise.all([readState(client), read(() => client.me())]);
+      const [state, me] = await Promise.all([
+        readState(client),
+        secureTransport() ? read(() => client.me()) : PLAIN,
+      ]);
       httpsOrigin = state.ok ? httpsOriginOf(state.data.https_origin) : undefined;
       if (!me.ok || !state.ok) {
         return me.ok ? (state as Refusal) : me;

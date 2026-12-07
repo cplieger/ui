@@ -61,7 +61,7 @@ import {
   type ScreenOptions,
   readState,
 } from "./screen.js";
-import { send, watched } from "./send.js";
+import { secureTransport, send, watched } from "./send.js";
 import { pageHost, wordsOf } from "./words.js";
 
 export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
@@ -229,7 +229,7 @@ export function mountSetup<C extends SetupClient>(
         alreadyDone();
         return;
       }
-      if (!s.secure) {
+      if (!s.secure || !secureTransport()) {
         https();
         return;
       }

@@ -4,6 +4,8 @@
  * next of the answers queued for it, else its default.
  */
 
+import { beforeEach, vi } from "vitest";
+
 import { codeOf, reasonOf } from "../answer.js";
 import type {
   AccessSettingsClient,
@@ -56,6 +58,24 @@ interface Call {
 }
 
 /** `state()`'s default answer: every method on, single sign-on by Authelia. */
+
+// vitest serves the page from http://localhost, a secure context the screens
+// read as plain HTTP; a test of plain HTTP stubs `origin` back.
+beforeEach(() => {
+  httpsPage();
+});
+
+/** Serves the test from an `https:` origin, as every test starts. */
+export function httpsPage(): void {
+  vi.stubGlobal("origin", location.origin.replace(/^http:/, "https:"));
+}
+
+/** Serves the test from vitest's real `http://localhost` page: a secure
+ *  context on plain HTTP. */
+export function plainLocalhost(): void {
+  vi.stubGlobal("origin", location.origin);
+}
+
 export const everyMethod: StateResponse = {
   setup_required: false,
   password_login: true,

@@ -71,7 +71,7 @@ import {
   readState,
   stateOf,
 } from "./screen.js";
-import { send, sendable, watched } from "./send.js";
+import { secureTransport, send, sendable, watched } from "./send.js";
 import { wordsOf } from "./words.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
@@ -280,7 +280,7 @@ export function mountSignIn<C extends SignInClient>(
           ? readState(client)
           : Promise.resolve(stateOf(options.state)),
         access.passkeySupport(),
-        linking ? read(readPending) : Promise.resolve(undefined),
+        linking && secureTransport() ? read(readPending) : Promise.resolve(undefined),
       ]);
       if (isTaken()) {
         return undefined;
@@ -324,7 +324,7 @@ export function mountSignIn<C extends SignInClient>(
     if (title !== undefined) {
       title.textContent = linking ? w["link.title"] : w["signIn.title"];
     }
-    if (!s.secure) {
+    if (!s.secure || !secureTransport()) {
       https();
       if (said !== undefined) {
         notices.show(said.tone, said.text);

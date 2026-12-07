@@ -8,12 +8,13 @@ import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
 import {
   Fake,
-  noAnswer,
-  ok,
-  refuse,
-  signedIn,
   type FakeClient,
   NO_STEP,
+  noAnswer,
+  ok,
+  plainLocalhost,
+  refuse,
+  signedIn,
 } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { reduceMotion } from "./test-helpers/motion.js";
@@ -238,16 +239,16 @@ describe("mountSetup: over plain HTTP", () => {
 });
 
 describe("mountSetup: a plain page whose state reads it as secure", () => {
-  it("sends no password, and asks for HTTPS", async () => {
-    vi.stubGlobal("isSecureContext", false);
+  it.each([
+    ["http://localhost", plainLocalhost],
+    ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],
+  ])("draws no form on %s, and asks for HTTPS", async (_page, serve) => {
+    serve();
     const fake = new Fake().answer("state", ok(SETUP));
     const { region } = mount(fake);
     await drawn(region);
-    await create(region);
-    await vi.waitFor(() => {
-      expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
-    });
-    expect(region.querySelector("form")).toBeNull();
+    expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
+    expect(region.querySelector("form, input")).toBeNull();
     expect(fake.named("setupPassword")).toHaveLength(0);
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { Readiness } from "./client.js";
-import { Fake, meWith, ok, refuse } from "./test-helpers/fake.js";
+import { Fake, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
 import type { AccountAction, Runner } from "./run.js";
@@ -387,6 +387,17 @@ describe("mountAccessSettings", () => {
     expect(region.querySelector("fieldset")).toBeNull();
     expect(region.querySelector("[data-cp-action='retry']")).toBeNull();
     expect(fake.named("adminSSOReadiness")).toHaveLength(0);
+  });
+
+  it("reads no account on an http://localhost page, and draws only This app needs HTTPS", async () => {
+    plainLocalhost();
+    const fake = owned();
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("fieldset")).toBeNull();
+    expect([fake.named("me"), fake.named("adminSSOReadiness")]).toEqual([[], []]);
   });
 
   it("draws the newer of two loads when the older answers last", async () => {

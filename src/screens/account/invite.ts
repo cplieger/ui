@@ -61,7 +61,7 @@ import {
   type ScreenOptions,
   readState,
 } from "./screen.js";
-import { send, sendable, watched } from "./send.js";
+import { secureTransport, send, sendable, watched } from "./send.js";
 import { wordsOf } from "./words.js";
 
 export interface InviteOptions<C extends InviteClient> extends ScreenOptions {
@@ -217,7 +217,7 @@ export function mountInvite<C extends InviteClient>(
       const words = said;
       said = undefined;
       notices.clear();
-      if (!s.secure) {
+      if (!s.secure || !secureTransport()) {
         https();
         return;
       }

@@ -3,12 +3,13 @@
  * recovery credential, a sign-in step's code, an invite, and a step-up's
  * proof. `send` hands the runner a closure that decides, as the runner
  * calls it, whether the call may go: the flow is on, and the page is
- * HTTPS. No other file calls these client methods.
+ * HTTPS (`secureTransport`). No other file calls these client methods.
  * @module
  */
 
 import type {
   InviteClient,
+  Refusal,
   PasswordAnswer,
   PendingClient,
   Result,
@@ -160,6 +161,25 @@ export function watched(gate: Omit<Gate, "withheld">): Gate & {
   };
 }
 
+/**
+ * True when the page's own address is `https:` and the browser reads it as
+ * a secure context. An `http://localhost` port is a secure context too, and
+ * a framed HTTPS page under a plain parent is not one; access refuses
+ * either a credential, so the screens send and draw none there.
+ */
+export function secureTransport(): boolean {
+  return globalThis.isSecureContext && globalThis.origin.startsWith("https:");
+}
+
+/** The answer access gives a credential call over plain HTTP, for a screen
+ *  that decides before sending one. */
+export const PLAIN: Refusal = {
+  ok: false,
+  status: 403,
+  error: "auth_https_required",
+  code: "auth_https_required",
+};
+
 /** True when `client` has the method `route` calls. */
 export function sendable(client: object, route: Route): boolean {
   return typeof (client as Record<string, unknown>)[METHOD[route]] === "function";
@@ -180,7 +200,7 @@ export function send<R extends Route>(
     if (gate.signal?.aborted === true) {
       return Promise.reject(new Withheld("ended"));
     }
-    if (!globalThis.isSecureContext) {
+    if (!secureTransport()) {
       gate.withheld?.("https");
       return Promise.reject(new Withheld("https"));
     }
