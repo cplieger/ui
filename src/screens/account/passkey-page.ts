@@ -89,8 +89,8 @@ export function whenRefused(retire: () => void, signal?: AbortSignal): void {
   );
 }
 
-// deadset:ignore DS1004 -- test seam: the page's refusal mark, and the
-// address and policy it answers for, null for the test page's own
+/** Test seam: clears the page's refusal mark and sets the address and
+ *  policy it answers for, null for the test page's own. */
 export function _resetForTest(
   url: string | null = "https://localhost/",
   policy?: PolicyView,
