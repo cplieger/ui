@@ -35,14 +35,14 @@ export interface Video {
   offset: number;
   /** The video's current time, in seconds. */
   readonly position: number;
-  /** Loads `src`, such as a MediaSource object URL, in place of the video's
-   *  source or stream, and moves to `at` seconds once a seekable range holds
-   *  it, or at canplay to the nearest held place. A video playing in a shown
-   *  pane carries on, any other stays paused. Default `at`: where the video
-   *  is now, or where a call still waiting to move was going; not a number is
-   *  0. After a source failed, the video plays if its last Play or Pause
-   *  before the failure was Play. Only this call keeps the place and playback;
-   *  a source the app gives the element itself is the app's to place and play. */
+  /** Loads `src` in place of the video's source or stream and moves to `at`
+   *  seconds once a seekable range holds it, or at canplay to the nearest held
+   *  place, paused or playing. A video playing in a shown pane asks to play on,
+   *  which the browser can refuse; any other stays paused. Default `at`: where
+   *  the video is now, or where a call still waiting to move was going; not a
+   *  number is 0. After a source failed, it plays if its last Play or Pause
+   *  before the failure was Play. A source the app gives the element itself is
+   *  the app's to place and play, though a move still waiting can land on it. */
   load(src: string, at?: number): void;
   /** Pauses the video, and the next `load()` with it, and hands playback to
    *  the app at once: a `video.play()` after it is the app's, which an abort
