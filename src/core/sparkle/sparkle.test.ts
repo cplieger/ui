@@ -53,6 +53,17 @@ async function paint(el: Element): Promise<(x: number, y: number) => number[]> {
 
 const stars = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(".cp-sparkle")];
 
+/** How far each star on the page flies. */
+const reach = (): number[] =>
+  stars().map((s) => {
+    const end = (s.getAnimations()[0]?.effect as KeyframeEffect).getKeyframes()[1];
+    const [x, y] = String(end?.["transform"])
+      .match(/translate\(([-\d.e]+)px, ([-\d.e]+)px\)/)
+      ?.slice(1)
+      .map(Number) ?? [NaN, NaN];
+    return Math.hypot(x ?? 0, y ?? 0);
+  });
+
 describe("sparkle", () => {
   it("throws hidden stars from the target's centre, in the harmony colours", () => {
     const b = target();
@@ -201,15 +212,6 @@ describe("sparkle", () => {
   });
 
   it("flies as under a finger where the primary pointer is coarse, and as under a mouse where it is fine", () => {
-    const reach = (): number[] =>
-      stars().map((s) => {
-        const end = (s.getAnimations()[0]?.effect as KeyframeEffect).getKeyframes()[1];
-        const [x, y] = String(end?.["transform"])
-          .match(/translate\(([-\d.e]+)px, ([-\d.e]+)px\)/)
-          ?.slice(1)
-          .map(Number) ?? [NaN, NaN];
-        return Math.hypot(x ?? 0, y ?? 0);
-      });
     primaryPointer("coarse");
     sparkle(target(), { count: 12 });
     expect(Math.min(...reach())).toBeGreaterThanOrEqual(44);
@@ -218,6 +220,24 @@ describe("sparkle", () => {
     sparkle(target(), { count: 12 });
     expect(Math.max(...reach())).toBeLessThan(44);
   });
+
+  it.each([
+    ["coarse", "fine"],
+    ["fine", "coarse"],
+  ] as const)(
+    "flies for the %s tier the root states over a %s primary pointer",
+    (stated, primary) => {
+      primaryPointer(primary);
+      document.documentElement.dataset["pointer"] = stated;
+      try {
+        sparkle(target(), { count: 12 });
+        const far = reach();
+        expect(stated === "coarse" ? Math.min(...far) >= 44 : Math.max(...far) < 44).toBe(true);
+      } finally {
+        delete document.documentElement.dataset["pointer"];
+      }
+    },
+  );
 
   it.each([
     [{ count: -1 }],
