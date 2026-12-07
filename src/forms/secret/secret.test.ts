@@ -165,8 +165,10 @@ describe("enhanceSecret", () => {
 
   it("read shows the state a save answered and drops what waited", async () => {
     const { form, secret, input, replace, wipe } = saved();
+    form.addEventListener("submit", (e) => e.preventDefault());
     const field = enhanceSecret(secret, { signal: life.signal });
     await userEvent.click(wipe);
+    form.requestSubmit();
     field.read("not_set");
     expect([secret.dataset["cpState"], ...looks(secret)]).toEqual([
       "not_set",
@@ -180,6 +182,7 @@ describe("enhanceSecret", () => {
     await userEvent.click(replace);
     await userEvent.keyboard("new-key");
     input.defaultValue = "new-key";
+    form.requestSubmit();
     field.read("set");
     expect([secret.dataset["cpState"], input.value, input.defaultValue, input.disabled]).toEqual([
       "set",
@@ -187,6 +190,146 @@ describe("enhanceSecret", () => {
       "",
       true,
     ]);
+  });
+});
+
+describe("enhanceSecret, its wire and its saves", () => {
+  const SENTINEL = "sk-live-4242-sentinel";
+
+  it("names no refused state in its error or the page, at the start and after a save", () => {
+    const { secret } = saved(SENTINEL);
+    let error: unknown;
+    try {
+      enhanceSecret(secret, { signal: life.signal });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(TypeError);
+    expect(String(error)).not.toContain(SENTINEL);
+    expect(document.body.outerHTML).not.toContain(SENTINEL);
+    secret.dataset["cpState"] = "set";
+    const field = enhanceSecret(secret, { signal: life.signal });
+    let late: unknown;
+    try {
+      field.read(SENTINEL as "set");
+    } catch (e) {
+      late = e;
+    }
+    expect(late).toBeInstanceOf(TypeError);
+    expect(String(late)).not.toContain(SENTINEL);
+    expect(document.body.outerHTML).not.toContain(SENTINEL);
+  });
+
+  it("sends no path in clear from a box the browser restored checked", async () => {
+    const { form, secret, wipe } = saved();
+    const box = form.querySelector("input[name='clear']") as HTMLInputElement;
+    box.checked = true;
+    enhanceSecret(secret, { signal: life.signal });
+    expect([
+      new FormData(form).getAll("clear"),
+      box.disabled,
+      box.getAttribute("autocomplete"),
+    ]).toEqual([[], true, "off"]);
+    box.disabled = false;
+    box.checked = true;
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect([new FormData(form).getAll("clear"), wipe.getAttribute("aria-pressed")]).toEqual([
+      [],
+      "false",
+    ]);
+    await userEvent.click(wipe);
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(new FormData(form).getAll("clear")).toEqual(["sonarr.key"]);
+  });
+
+  it("keeps a Clear chosen while an earlier save was busy", async () => {
+    const { form, secret, input, replace, wipe } = saved();
+    form.addEventListener("submit", (e) => e.preventDefault());
+    const field = enhanceSecret(secret, { signal: life.signal });
+    await userEvent.click(replace);
+    await userEvent.keyboard("first-key");
+    const sent = new FormData(form);
+    form.requestSubmit();
+    await userEvent.click(wipe);
+    field.read("set");
+    expect([sent.get("key"), secret.dataset["cpState"], input.value]).toEqual([
+      "first-key",
+      "clear",
+      "",
+    ]);
+    expect(new FormData(form).getAll("clear")).toEqual(["sonarr.key"]);
+    form.requestSubmit();
+    field.read("not_set");
+    expect([secret.dataset["cpState"], new FormData(form).getAll("clear")]).toEqual([
+      "not_set",
+      [],
+    ]);
+  });
+
+  it("keeps a replacement typed while an earlier save was busy", async () => {
+    const { form, secret, input, replace } = saved();
+    form.addEventListener("submit", (e) => e.preventDefault());
+    const field = enhanceSecret(secret, { signal: life.signal });
+    await userEvent.click(replace);
+    await userEvent.keyboard("first");
+    form.requestSubmit();
+    await userEvent.keyboard("-then-more");
+    field.read("set");
+    expect([secret.dataset["cpState"], input.value, input.disabled]).toEqual([
+      "edit",
+      "first-then-more",
+      false,
+    ]);
+  });
+
+  it("reads a save's outcome per path: kept leaves the state, replaced is set, cleared is not set", async () => {
+    const { form, secret, replace, wipe } = saved("unreadable");
+    form.addEventListener("submit", (e) => e.preventDefault());
+    const field = enhanceSecret(secret, { signal: life.signal });
+    field.saved("kept");
+    expect(secret.dataset["cpState"]).toBe("unreadable");
+    await userEvent.click(replace);
+    await userEvent.keyboard("new-key");
+    form.requestSubmit();
+    field.saved("replaced");
+    expect(looks(secret).slice(0, 2)).toEqual(["lock", "Saved"]);
+    await userEvent.click(wipe);
+    form.requestSubmit();
+    field.saved("cleared");
+    expect([secret.dataset["cpState"], new FormData(form).getAll("clear")]).toEqual([
+      "not_set",
+      [],
+    ]);
+    expect(() => field.saved("cleared-elsewhere" as "kept")).toThrow(TypeError);
+  });
+
+  it("stops a save with the field open and empty, and says so on the field", async () => {
+    const { form, secret, input, replace } = saved();
+    const other = document.createElement("input");
+    other.name = "check-every";
+    other.value = "30";
+    form.append(other);
+    let sends = 0;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sends += 1;
+    });
+    enhanceSecret(secret, { signal: life.signal });
+    await userEvent.click(replace);
+    other.value = "45";
+    form.requestSubmit();
+    expect([sends, input.getAttribute("aria-invalid"), document.activeElement]).toEqual([
+      0,
+      "true",
+      input,
+    ]);
+    expect(form.querySelector(".cp-field-error")?.textContent).toBe(
+      "Type the new value, or choose Keep saved value.",
+    );
+    await userEvent.keyboard("k");
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    form.requestSubmit();
+    expect(sends).toBe(1);
   });
 });
 
