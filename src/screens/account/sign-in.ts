@@ -38,7 +38,7 @@ import type {
 } from "./client.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { headingOr } from "./focus.js";
-import { passkeysWork } from "./passkey-page.js";
+import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { screenPart } from "./part.js";
 import {
   accountForm,
@@ -224,6 +224,8 @@ export function mountSignIn<C extends SignInClient>(
   /** A plain screen that must not send a temporary password. */
   let precheck = false;
   let webauthn = false;
+  /** A temporary password's replacement passkey can run on this page. */
+  let creatable = false;
   let passwordLength = passwordLengthOf(undefined);
   /** The last `state()` answer, which the forms are drawn from. */
   let stated: StateResponse | undefined;
@@ -318,7 +320,11 @@ export function mountSignIn<C extends SignInClient>(
     after: Said | undefined,
   ): void => {
     notices.clear();
-    webauthn = support.webauthn && passkeysWork();
+    webauthn = support.webauthn;
+    const usable = webauthn && passkeysWork("get");
+    creatable = has("passkeys") && webauthn && passkeysWork("create");
+    // Only this page hid the passkey, so signIn.off would be wrong.
+    const hidden = s.passkeys && has("passkeys") && webauthn && !usable;
     stated = s;
     transport = transportOf(s);
     provider = s.oidc_provider ?? w.provider;
@@ -343,7 +349,7 @@ export function mountSignIn<C extends SignInClient>(
     }
     const temporary = temporaryOf(s);
     if (pending?.ok === true && linking) {
-      drawLink(s, pending.data, webauthn, support.conditional, temporary);
+      drawLink(s, pending.data, usable, support.conditional, temporary, hidden);
       if (said !== undefined) {
         notices.show(said.tone, said.text);
       }
@@ -351,23 +357,26 @@ export function mountSignIn<C extends SignInClient>(
     }
     const drawn = draw({
       password: (s.password_login && has("password")) || temporary === "only",
-      passkey: s.passkeys && has("passkeys") && webauthn,
+      passkey: s.passkeys && has("passkeys") && usable,
       sso: ssoOffered(s) && has("single-sign-on"),
       conditional: support.conditional,
       temporary,
       mode: s.sso ?? "alongside",
     });
-    // Only this page hid the passkey here, so signIn.off would be wrong.
-    const untrusted = s.passkeys && has("passkeys") && support.webauthn;
-    const shown = drawn
-      ? said
-      : untrusted
-        ? (said ?? { tone: "danger" as const, text: w["passkey.untrusted"] })
-        : { tone: "neutral" as const, text: w["signIn.off"] };
+    if (!drawn && hidden) {
+      body.replaceChildren(line("", w["passkey.untrusted"]));
+    } else if (drawn && hidden && withheld(s)) {
+      body.append(line("cp-help", w["signIn.temporaryHere"]));
+    }
+    const shown = drawn || hidden ? said : { tone: "neutral" as const, text: w["signIn.off"] };
     if (shown !== undefined) {
       notices.show(shown.tone, shown.text);
     }
   };
+
+  /** Whether only this page withheld a temporary password. */
+  const withheld = (s: StateResponse): boolean =>
+    has("temporary-password") && s.totp !== undefined && !s.password_login && !transport.plain;
 
   const temporaryOf = (s: StateResponse): Temporary => {
     // A server with temporary passwords always sends `totp`.
@@ -375,7 +384,8 @@ export function mountSignIn<C extends SignInClient>(
       return "none";
     }
     if (!s.password_login) {
-      return transport.plain ? "none" : "only";
+      // Its only replacement is then a passkey.
+      return transport.plain || !creatable ? "none" : "only";
     }
     return s.temporary_password_https_only === true ? "https" : "switch";
   };
@@ -533,6 +543,7 @@ export function mountSignIn<C extends SignInClient>(
     passkeys: boolean,
     conditional: boolean,
     temporary: Temporary,
+    hidden: boolean,
   ): void => {
     const mode = s.sso ?? "alongside";
     const existing = el("section", "cp-stack");
@@ -578,7 +589,7 @@ export function mountSignIn<C extends SignInClient>(
       nodes.push(createSection(linkContext(), pending));
     }
     if (nodes.length === 1) {
-      nodes.push(line("", w["signIn.off"]));
+      nodes.push(line("", w[hidden ? "passkey.untrusted" : "signIn.off"]));
     }
     body.replaceChildren(...nodes);
   };
@@ -959,7 +970,9 @@ export function mountSignIn<C extends SignInClient>(
     const mine = new AbortController();
     waiting = mine;
     void attempt("auth.sign_in_passkey", () =>
-      access.signInWithPasskey(client, { mediation: "conditional", signal: mine.signal }),
+      access
+        .signInWithPasskey(client, { mediation: "conditional", signal: mine.signal })
+        .then(noteRefusal),
     ).then((outcome) => {
       if (signal?.aborted === true) {
         return;
@@ -1006,10 +1019,17 @@ export function mountSignIn<C extends SignInClient>(
         notices.clear();
         // The browser runs one passkey request at a time.
         stopConditional();
+        if (!passkeysWork("get")) {
+          notices.show("danger", w["passkey.refused"]);
+          return;
+        }
         const drawn = part.life();
         void cycle(
           confirm,
-          () => attempt("auth.sign_in_passkey", () => access.signInWithPasskey(client)),
+          () =>
+            attempt("auth.sign_in_passkey", () =>
+              access.signInWithPasskey(client).then(noteRefusal),
+            ),
           (outcome) => outcome?.kind === "signed-in",
           take,
         ).then((got) => {
@@ -1045,13 +1065,19 @@ export function mountSignIn<C extends SignInClient>(
     }
     if ("ok" in said) {
       refused(said);
-    } else if (passkeysWork()) {
-      notices.show(said.tone, said.text);
     } else {
-      conditionalOn = false;
-      void load(said);
+      notices.show(said.tone, said.text);
     }
   };
+
+  whenRefused(() => {
+    stopConditional();
+    const shown = part.drawn();
+    if (shown !== undefined && !isTaken()) {
+      said = { tone: "danger", text: w["passkey.refused"] };
+      part.show(shown);
+    }
+  }, until);
 
   const ssoLink = (primary: boolean, text: string): HTMLAnchorElement => {
     const link = el("a", "cp-button");

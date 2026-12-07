@@ -7,6 +7,7 @@
  */
 
 import type { LogEntryView } from "./client.js";
+import { isIPHostname } from "./passkey-page.js";
 
 /** The page's address, for words that depend on how it was reached. */
 export interface PageHost {
@@ -61,6 +62,9 @@ export interface AccountWords {
   /** On a plain screen where a temporary password cannot finish; `origin`
    *  is the app's HTTPS address when it named one. */
   readonly "signIn.temporaryHttps": (origin: string | undefined) => string;
+  /** A temporary password this page withholds, since its replacement
+   *  passkey cannot run here. */
+  readonly "signIn.temporaryHere": string;
   /** The refusal before sending a typed value that reads as a temporary
    *  password, on such a screen. */
   readonly "signIn.looksTemporary": (origin: string | undefined) => string;
@@ -790,9 +794,12 @@ export interface AccountWords {
   readonly "passkey.unknown-credential": string;
   readonly "passkey.verification-failed": string;
   readonly "passkey.failed": string;
-  /** A ceremony the browser refused for this page, which then offers no
-   *  passkey. */
+  /** A page that cannot run passkeys, so it offers none. */
   readonly "passkey.untrusted": string;
+  /** A ceremony the browser refused for this page, which then offers no
+   *  passkey: a certificate it does not trust, or a public URL that does
+   *  not fit the address. */
+  readonly "passkey.refused": string;
 }
 
 const outOfTime = "The passkey request ran out of time. Try again.";
@@ -972,6 +979,8 @@ export const defaultAccountWords: AccountWords = {
   "signIn.ownPassword": "Use your own password",
   "signIn.temporaryLabel": "Temporary password",
   "signIn.temporaryHelp": "An admin gave it to you. You choose your own password next.",
+  "signIn.temporaryHere":
+    "A temporary password works only when the app is opened at its HTTPS hostname.",
   "signIn.temporaryHttps": (origin) =>
     origin === undefined
       ? "A temporary password works only over HTTPS. Open the app over HTTPS to use one."
@@ -1756,7 +1765,9 @@ export const defaultAccountWords: AccountWords = {
   "passkey.verification-failed": "That passkey could not be checked. Try again.",
   "passkey.failed": "The passkey request did not finish. Try again, or sign in another way.",
   "passkey.untrusted":
-    "Passkeys work only at the app's HTTPS address, so this page does not offer them.",
+    "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.",
+  "passkey.refused":
+    "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.",
 };
 
 /** The defaults with `overrides` on top. */
@@ -1764,13 +1775,7 @@ export function wordsOf(overrides: Partial<AccountWords> = {}): AccountWords {
   return { ...defaultAccountWords, ...overrides };
 }
 
-/** Reads `hostname` (a `location.hostname`) into a `PageHost`. The URL
- *  parser has already written an IPv4 address as four decimal parts and
- *  put an IPv6 one in brackets. */
+/** Reads `hostname` (a `location.hostname`) into a `PageHost`. */
 export function pageHost(hostname: string): PageHost {
-  const ipOrLocalhost =
-    hostname === "localhost" ||
-    hostname.startsWith("[") ||
-    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
-  return { hostname, ipOrLocalhost };
+  return { hostname, ipOrLocalhost: hostname === "localhost" || isIPHostname(hostname) };
 }

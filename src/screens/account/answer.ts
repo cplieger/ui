@@ -14,7 +14,6 @@ import type {
   RegisterMiss,
   StateResponse,
 } from "./client.js";
-import { refusePasskeys } from "./passkey-page.js";
 import type { AccountWords } from "./words.js";
 
 /** What a screen shows for an answer: a notice's tone and words. */
@@ -146,8 +145,7 @@ export function passwordWords(r: Refusal, w: AccountWords, length: PasswordLengt
 
 /** The words for a passkey ceremony that confirmed or bound no one, the
  *  server's refusal for the caller to word, or undefined for a prompt the
- *  person closed. A `SecurityError`, the browser refusing passkeys on this
- *  page, marks the page through `refusePasskeys`. */
+ *  person closed. */
 export function passkeyMiss(
   outcome: PasskeyMiss | RegisterMiss,
   w: AccountWords,
@@ -168,11 +166,10 @@ export function passkeyMiss(
       if (typeof outcome.error !== "string") {
         return outcome.error;
       }
-      if (outcome.error === "SecurityError") {
-        refusePasskeys();
-        return { tone: "danger", text: w["passkey.untrusted"] };
-      }
-      return { tone: "danger", text: w["passkey.failed"] };
+      return {
+        tone: "danger",
+        text: w[outcome.error === "SecurityError" ? "passkey.refused" : "passkey.failed"],
+      };
   }
 }
 

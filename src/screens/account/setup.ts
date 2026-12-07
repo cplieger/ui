@@ -48,7 +48,7 @@ import {
 import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
-import { passkeysWork } from "./passkey-page.js";
+import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { continueSignIn } from "./pending.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
@@ -237,7 +237,8 @@ export function mountSetup<C extends SetupClient>(
       }
       passwordLength = passwordLengthOf(s);
       webauthn = can;
-      const passkey = has("setup-passkey") && s.passkeys && can && passkeysWork() && !t.plain;
+      const passkey =
+        has("setup-passkey") && s.passkeys && can && passkeysWork("create") && !t.plain;
       if (!has("password") && !passkey) {
         if (t.plain && has("setup-passkey") && s.passkeys) {
           body.replaceChildren(needsHttps(t, app, w));
@@ -432,7 +433,7 @@ export function mountSetup<C extends SetupClient>(
         !handed &&
         has("passkeys") &&
         webauthn &&
-        passkeysWork() &&
+        passkeysWork("create") &&
         (await options.offerPasskey?.()) === true;
       if (ended()) {
         return;
@@ -566,6 +567,18 @@ export function mountSetup<C extends SetupClient>(
   const passkeyButton = (f: SetupForm): HTMLButtonElement => {
     const button = actionButton(w["setup.passkey"], { icon: "key-round" });
     holdable.push(button);
+    whenRefused(() => {
+      const focused = document.activeElement === button;
+      if (f.password === undefined) {
+        body.replaceChildren();
+        return;
+      }
+      button.previousElementSibling?.remove();
+      button.remove();
+      if (focused) {
+        f.username.focus();
+      }
+    }, part.life());
     const confirm = enhanceConfirm(button, {
       busy: w["setup.passkeyBusy"],
       done: w["setup.done"],
@@ -581,7 +594,10 @@ export function mountSetup<C extends SetupClient>(
         const request = { ...tokenOf(f), username: f.username.value };
         void cycle(
           confirm,
-          () => attempt("auth.setup_passkey", () => access.setupWithPasskey(client, request)),
+          () =>
+            attempt("auth.setup_passkey", () =>
+              access.setupWithPasskey(client, request).then(noteRefusal),
+            ),
           (outcome) => outcome?.kind === "signed-in",
           () => {
             taken.abort();
@@ -605,16 +621,6 @@ export function mountSetup<C extends SetupClient>(
               notices.show(said.tone, said.text);
             }
           }
-          if (passkeysWork()) {
-            return;
-          }
-          if (f.password === undefined) {
-            body.replaceChildren();
-          } else {
-            button.previousElementSibling?.remove();
-            button.remove();
-            f.username.focus();
-          }
         });
       },
       life,
@@ -625,6 +631,7 @@ export function mountSetup<C extends SetupClient>(
   /** The step after a password setup: Add a passkey, or Skip. */
   const offerPasskey = (): void => {
     notices.show("success", w["setup.created"]);
+    const invitation = el("p", undefined, w["setup.offer"]);
     const add = actionButton(w["setup.offerAdd"], { icon: "key-round", primary: true });
     const skip = el("button", "cp-button", w["setup.offerSkip"]);
     skip.type = "button";
@@ -653,7 +660,7 @@ export function mountSetup<C extends SetupClient>(
         notices.clear();
         void cycle(
           confirm,
-          () => attempt("auth.passkey_add", () => access.registerPasskey(client)),
+          () => attempt("auth.passkey_add", () => access.registerPasskey(client).then(noteRefusal)),
           (outcome) => outcome?.kind === "registered",
         ).then((got) => {
           if (got === undefined) {
@@ -687,7 +694,8 @@ export function mountSetup<C extends SetupClient>(
               notices.show("danger", generic(said, w).text);
             }
           }
-          if (!passkeysWork()) {
+          if (!passkeysWork("create")) {
+            invitation.remove();
             add.remove();
             skip.focus();
           }
@@ -697,7 +705,7 @@ export function mountSetup<C extends SetupClient>(
     );
     const actions = el("div", "cp-cluster");
     actions.append(add, skip);
-    part.lend().replaceChildren(el("p", undefined, w["setup.offer"]), actions);
+    part.lend().replaceChildren(invitation, actions);
     add.focus();
   };
 

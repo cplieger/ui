@@ -1343,8 +1343,10 @@ describe("stepUp: the client the access helper gets", () => {
 });
 
 describe("stepUp: a page that cannot run a passkey", () => {
+  const REFUSED =
+    "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
   const UNTRUSTED =
-    "Passkeys work only at the app's HTTPS address, so this page does not offer them.";
+    "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.";
 
   it("offers no passkey in a browser with no passkeys", async () => {
     start(new Fake().answer("passkeySupport", { webauthn: false, conditional: false }));
@@ -1358,7 +1360,7 @@ describe("stepUp: a page that cannot run a passkey", () => {
     const d = await dialogOf();
     await userEvent.click(button(d, "Use a passkey"));
     await vi.waitFor(() => {
-      expect(noticeOf(d)).toBe(UNTRUSTED);
+      expect(noticeOf(d)).toBe(REFUSED);
     });
     expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
     await userEvent.click(button(d, "Cancel"));
@@ -1374,5 +1376,26 @@ describe("stepUp: a page that cannot run a passkey", () => {
     start();
     const d = await dialogOf();
     expect(buttons(d)).toContain("Use a passkey");
+  });
+
+  it("says where passkeys work, keeping the session, when a passkey is the only way here", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().answer("me", ok(meWith({ password: false, oidc_linked: false })));
+    const { answer } = start(fake);
+    expect(await answer).toEqual({ kind: "failed", words: UNTRUSTED });
+  });
+
+  it("moves focus to Cancel once the browser refuses a passkey-only step-up", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ password: false, oidc_linked: false })))
+      .answer("passkeyAssertion", { kind: "failed", error: "SecurityError" });
+    start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(buttons(d)).toEqual(["Cancel"]);
+    expect(document.activeElement).toBe(button(d, "Cancel"));
   });
 });

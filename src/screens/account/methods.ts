@@ -22,6 +22,7 @@ import {
 import type {
   AccountView,
   PasskeyView,
+  RegisterOutcome,
   Refusal,
   SecondFactorProof,
   SecurityClient,
@@ -43,7 +44,7 @@ import {
 } from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
 import { instantDate, readInstant } from "./instant.js";
-import { passkeysWork } from "./passkey-page.js";
+import { noteRefusal, passkeysWork } from "./passkey-page.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
 import { nameRefused } from "./rename.js";
@@ -90,8 +91,11 @@ export function drawMethods<C extends SecurityClient>(
   const notices = slot(notes);
   const plain = !me.session.secure;
   const dormant = me.sso_only === true && me.owner !== true;
-  const webauthn = ctx.webauthn && passkeysWork();
-  const ways = proofWays(m, access, { webauthn, secure: !plain, has });
+  const ways = proofWays(m, access, {
+    webauthn: ctx.webauthn && passkeysWork("get"),
+    secure: !plain,
+    has,
+  });
   const needsProof = m.second_factor_held === true;
   const lockOf = (method: string): boolean =>
     m.locks.some((l) => l.method === method && (l.untrusted || l.trusted));
@@ -127,7 +131,13 @@ export function drawMethods<C extends SecurityClient>(
           passwordDialog("change", opener);
         },
       });
-      if (!plain && (m.passkey_count > 0 || m.oidc_linked)) {
+      // A passkey this page cannot run would leave no way in here.
+      const keyHere =
+        m.passkey_count > 0 &&
+        ctx.webauthn &&
+        passkeysWork("get") &&
+        passkeys.some((k) => ctx.usableHere(k.rp_id));
+      if (!plain && (keyHere || m.oidc_linked)) {
         actions.push({
           text: w["password.remove"],
           key: "password-remove",
@@ -162,12 +172,13 @@ export function drawMethods<C extends SecurityClient>(
     if (lockOf("passkey")) {
       actions.push(unlock("passkey", w["methods.reenable"]));
     }
-    if (
+    const addable =
       !dormant &&
       m.passkeys_available &&
-      webauthn &&
-      (plain || !needsProof || ways.code || ways.passkey)
-    ) {
+      ctx.webauthn &&
+      passkeysWork("create") &&
+      (plain || !needsProof || ways.code || ways.passkey);
+    if (addable) {
       actions.push({
         text: w["passkeys.add"],
         short: w["passkeys.addShort"],
@@ -189,7 +200,7 @@ export function drawMethods<C extends SecurityClient>(
     rows.push({
       name,
       state:
-        !m.password && count === 1 && !m.oidc_linked && !dormant
+        !m.password && count === 1 && !m.oidc_linked && addable
           ? cellStack(state, w["passkeys.second"])
           : state,
       actions,
@@ -754,10 +765,14 @@ export function drawMethods<C extends SecurityClient>(
       () =>
         proved(needsProof, w["proof.add"], (proof) =>
           ctx.write("auth.passkey_add", w["passkeys.recentAdd"], async () => {
-            const outcome =
-              proof === undefined
-                ? await access.registerPasskey(client)
-                : await access.registerPasskey(client, proof);
+            // A proof's refusal can retire passkeys while its dialog stays.
+            const outcome: RegisterOutcome = !passkeysWork("create")
+              ? { kind: "failed", error: "SecurityError" }
+              : noteRefusal(
+                  proof === undefined
+                    ? await access.registerPasskey(client)
+                    : await access.registerPasskey(client, proof),
+                );
             return outcome.kind === "failed" && typeof outcome.error !== "string"
               ? outcome.error
               : { ok: true as const, data: outcome };
@@ -783,9 +798,6 @@ export function drawMethods<C extends SecurityClient>(
       const said = passkeyMiss(outcome, w);
       if (said !== undefined && "tone" in said) {
         notices.show(said.tone, said.text);
-        if (!passkeysWork()) {
-          void ctx.refresh();
-        }
       }
     });
   }
