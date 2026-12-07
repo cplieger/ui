@@ -91,16 +91,15 @@
   padding-block: var(--cp-space-3);
 }
 
-.cp-notice > strong:has(~ ul) {
-  --cp-notice-glyph: var(--cp-tone-11);
-
+.cp-notice > strong:has(~ ul),
+.cp-notice > ul ~ strong {
   display: flex;
   align-items: center;
   gap: var(--cp-space-2);
 }
 
-.cp-notice > strong > .cp-icon {
-  color: var(--cp-notice-glyph, currentcolor);
+.cp-notice:has(> ul) > strong > .cp-icon {
+  color: var(--cp-tone-11);
 }
 
 .cp-notice > ul {
@@ -109,7 +108,8 @@
   line-height: var(--cp-leading-body);
 }
 
-.cp-notice > ul ~ small {
+.cp-notice > ul ~ small,
+.cp-notice > small:has(~ ul) {
   color: var(--cp-tone-11);
   font-size: var(--cp-text-xs);
 }

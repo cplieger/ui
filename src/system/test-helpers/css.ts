@@ -4,13 +4,19 @@ import { userEvent } from "vitest/browser";
 const root = document.documentElement;
 const hosts: HTMLElement[] = [];
 
-/** Links `css/system.css` once for the calling test file, the way an app's
- *  page links it, and after each test removes what `build` added and resets
- *  the theme. Call it at the file's top level. Linking per test
+/** Links `css/system.css` once for the calling test file or `describe`, the
+ *  way an app's page links it, and after each test removes what `build`
+ *  added and resets the theme. `still` turns every transition off, for a
+ *  test that reads a state's end at once. Linking per test
  *  instead times hooks out under three engines' load. */
-export function useSystemSheet(): void {
+export function useSystemSheet(options: { readonly still?: boolean } = {}): void {
   let sheet: HTMLLinkElement | undefined;
+  const still = document.createElement("style");
+  still.textContent = "*, ::before, ::after { transition: none !important; }";
   beforeAll(async () => {
+    if (options.still === true) {
+      document.head.append(still);
+    }
     const el = document.createElement("link");
     el.rel = "stylesheet";
     el.href = new URL("../../../css/system.css", import.meta.url).href;
@@ -43,6 +49,7 @@ export function useSystemSheet(): void {
   });
   afterAll(() => {
     sheet?.remove();
+    still.remove();
     root.classList.remove("cp");
   });
 }

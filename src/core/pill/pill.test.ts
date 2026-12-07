@@ -142,7 +142,6 @@ describe("enhancePill", () => {
     enhancePill(group, { signal: life.signal });
     life.abort();
     expect(pillOf(group)).toBeNull();
-    expect(group.hasAttribute("data-cp-pill")).toBe(false);
     enhancePill(group, { signal: AbortSignal.abort() });
     expect(pillOf(group)).toBeNull();
   });
@@ -215,14 +214,13 @@ describe("enhancePill with the stylesheet", () => {
       '[aria-current="page"]',
     ],
   ])(
-    "marks %s, stacks every choice above the pill and paints no fill on the chosen one",
+    "stacks every choice of %s above the pill and paints no fill on the chosen one",
     async (_, markup, chosenSelector) => {
       document.body.innerHTML = markup;
       const group = document.body.firstElementChild as HTMLElement;
       const chosen = group.querySelector(`:scope > ${chosenSelector}`) as HTMLElement;
       expect(getComputedStyle(chosen).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
       enhancePill(group, { signal: life.signal });
-      expect(group.hasAttribute("data-cp-pill")).toBe(true);
       expect(getComputedStyle(group).position).toBe("relative");
       const choices = [...group.children].filter((c) => !c.classList.contains("cp-pill"));
       expect(choices.length).toBeGreaterThan(1);
@@ -235,4 +233,24 @@ describe("enhancePill with the stylesheet", () => {
       expect(getComputedStyle(chosen).boxShadow).toBe("none");
     },
   );
+
+  it("draws a served pill's group as an enhanced one, then takes that pill over", async () => {
+    document.body.innerHTML =
+      '<nav class="cp-tabs" aria-label="Item"><span class="cp-pill" aria-hidden="true"></span><a href="#a">Episodes</a><a href="#b" aria-current="page">Subtitles</a><a href="#c">History</a></nav>';
+    const group = document.body.firstElementChild as HTMLElement;
+    const served = pillOf(group);
+    const links = [...group.querySelectorAll("a")];
+    const current = links[1] as HTMLElement;
+    await Promise.all(current.getAnimations().map((a) => a.finished));
+    expect(getComputedStyle(group).position).toBe("relative");
+    expect(links.map((a) => getComputedStyle(a).zIndex)).toEqual(["1", "1", "1"]);
+    expect(getComputedStyle(current).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    enhancePill(group, { signal: life.signal });
+    expect(group.querySelectorAll(".cp-pill")).toHaveLength(1);
+    expect(pillOf(group)).toBe(served);
+    expect(at(served)).toEqual(box(current));
+    (links[1] as HTMLElement).removeAttribute("aria-current");
+    (links[2] as HTMLElement).setAttribute("aria-current", "page");
+    await expect.poll(() => at(served)).toEqual(box(links[2] as HTMLElement));
+  });
 });

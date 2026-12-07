@@ -15,9 +15,8 @@ export interface PillOptions {
 }
 
 const STILL = "data-cp-still";
-// The stylesheet keys the choices' rules on it: a :has(> .cp-pill) there
-// would restyle them on every mutation in the page.
-const MARK = "data-cp-pill";
+// The pills enhancePill runs: a group served with a .cp-pill is not yet bound.
+const running = new WeakSet<Element>();
 const TAB = ':scope > [role="tab"]';
 const LINK = ":scope > a";
 
@@ -45,20 +44,24 @@ function chosen(group: HTMLElement, kind: Kind): HTMLElement | null {
 
 /**
  * Adds the pill to `group`, a `.cp-segmented`, a `.cp-tabs` tablist or a
- * `nav.cp-tabs` of links, once. It follows a radio's `change`, a tab's
- * `aria-selected` and a link's `aria-current`, whatever script sets it.
+ * `nav.cp-tabs` of links, once, or takes over the `.cp-pill` the page was
+ * served with. It follows a radio's `change`, a tab's `aria-selected` and a
+ * link's `aria-current`, whatever script sets it.
  */
 export function enhancePill(group: HTMLElement, options: PillOptions = {}): void {
   const { signal } = options;
   const listen = until(signal);
-  if (signal?.aborted === true || group.querySelector(":scope > .cp-pill") !== null) {
+  const served = group.querySelector<HTMLElement>(":scope > .cp-pill");
+  if (signal?.aborted === true || (served !== null && running.has(served))) {
     return;
   }
-  const pill = document.createElement("span");
-  pill.className = "cp-pill";
-  pill.setAttribute("aria-hidden", "true");
-  group.prepend(pill);
-  group.setAttribute(MARK, "");
+  const pill = served ?? document.createElement("span");
+  if (served === null) {
+    pill.className = "cp-pill";
+    pill.setAttribute("aria-hidden", "true");
+    group.prepend(pill);
+  }
+  running.add(pill);
 
   const kind = kindOf(group);
   let frame = 0;
@@ -135,7 +138,6 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
       selection.disconnect();
       cancelAnimationFrame(frame);
       pill.remove();
-      group.removeAttribute(MARK);
     },
     { once: true },
   );

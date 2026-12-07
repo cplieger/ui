@@ -51,6 +51,7 @@
   --cp-icon-size: 0.875rem;
 }
 
-.cp-listbox [role="option"] > .cp-cover ~ small {
+.cp-listbox [role="option"] > .cp-cover ~ small,
+.cp-listbox [role="option"] > small:has(~ .cp-cover) {
   margin-inline-start: 0;
 }

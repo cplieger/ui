@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { cdp, page, server, userEvent } from "vitest/browser";
 
 import { enhanceConfirm } from "../buttons/confirm/confirm.js";
+import { enhancePill } from "../core/pill/pill.js";
 import { installRadioFocus } from "../core/radio-focus/radio-focus.js";
 import { enhanceShareBar } from "../data/share-bar/share-bar.js";
 import { enhanceMeter } from "../data/meter/meter.js";
@@ -2405,7 +2406,7 @@ describe("css/system.css", () => {
   it("fills a selected tab itself until the pill is there, then paints the pill only", () => {
     theme("light");
     const strip = (pill: boolean) =>
-      `<div class="cp-tabs" role="tablist" aria-label="Item"${pill ? ' data-cp-pill><span class="cp-pill" aria-hidden="true"></span>' : ">"}` +
+      `<div class="cp-tabs" role="tablist" aria-label="Item">${pill ? '<span class="cp-pill" aria-hidden="true"></span>' : ""}` +
       '<button class="cp-tab" role="tab" type="button" aria-selected="true">Episodes</button>' +
       '<button class="cp-tab" role="tab" type="button" aria-selected="false">History</button></div>';
     const el = build(strip(false) + strip(true));
@@ -2427,18 +2428,30 @@ describe("css/system.css", () => {
   it("moves the pill at once under reduced motion", async () => {
     await reduceMotion();
     theme("light");
-    const el = build(
-      '<div class="cp-tabs" role="tablist" aria-label="Item"><span class="cp-pill" aria-hidden="true"></span>' +
-        '<button class="cp-tab" role="tab" type="button" aria-selected="true">Episodes</button></div>',
-    );
-    const pill = el.querySelector(".cp-pill") as HTMLElement;
-    pill.style.setProperty("--cp-pill-w", "80px");
-    pill.style.setProperty("--cp-pill-h", "32px");
-    pill.getBoundingClientRect();
-    pill.style.setProperty("--cp-pill-x", "120px");
-    pill.style.setProperty("--cp-pill-w", "100px");
+    const strip = build(
+      '<div class="cp-tabs" role="tablist" aria-label="Item">' +
+        '<button class="cp-tab" role="tab" type="button" aria-selected="true">Episodes</button>' +
+        '<button class="cp-tab" role="tab" type="button" aria-selected="false">History of the series</button></div>',
+    ).firstElementChild as HTMLElement;
+    const life = new AbortController();
+    onTestFinished(() => {
+      life.abort();
+    });
+    enhancePill(strip, { signal: life.signal });
+    const pill = strip.querySelector(".cp-pill") as HTMLElement;
+    const [first, second] = [...strip.querySelectorAll<HTMLElement>(".cp-tab")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const rect = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      // enhancePill places it from offset* values, whole pixels.
+      return [r.left, r.top, r.width, r.height].map(Math.round);
+    };
+    first.setAttribute("aria-selected", "false");
+    second.setAttribute("aria-selected", "true");
+    await expect.poll(() => rect(pill)).toEqual(rect(second));
     expect(pill.getAnimations()).toEqual([]);
-    expect(pill.getBoundingClientRect().width).toBe(100);
   });
 
   it.skipIf(!emulates)(

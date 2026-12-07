@@ -28,7 +28,7 @@ highlightInto(rowCode, line, "ts", { marks: [{ start: 6, end: 11 }], markClass: 
 
 - Every function that takes `lang` resolves it first, so `"go"`, `"golang"` and `"main.go"` agree. An unknown or empty `lang` gives uncoloured text.
 - `TOKEN_KINDS` is `keyword`, `string`, `comment`, `number`, `punctuation`, `key`, `inserted` and `deleted`, in that order.
-- `marks` are half-open ranges of offsets, ascending and not overlapping, such as a diff's changed words. A token a mark's edge crosses is split, each piece keeping its kind. A marked piece is a `span[data-mark]`, with `markClass` as its class when given. Empty ranges are ignored. While the element holds a marked piece it carries `data-marked`, which a `.cp-code` block's changed-line fill reads, and a write with no marks clears it.
+- `marks` are half-open ranges of offsets, ascending and not overlapping, such as a diff's changed words. A token a mark's edge crosses is split, each piece keeping its kind. A marked piece is a `span[data-mark]`, with `markClass` as its class when given. Empty ranges are ignored.
 - `highlightInto` builds with the element's own document, so it can colour an element in another frame.
 
 ## Languages

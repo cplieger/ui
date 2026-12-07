@@ -124,3 +124,44 @@ describe("notice", () => {
     expect(contrast(a.color, a.backgroundColor)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe("a notice with reasons", () => {
+  const notice = (inner: string): HTMLElement =>
+    q(build(`<div class="cp-notice" data-tone="warning">${inner}</div>`), ".cp-notice");
+  const HEAD = '<strong><span class="cp-icon"></span>Restart</strong>';
+  const LIST = "<ul><li>Port</li></ul>";
+  const FOOT = "<small>Saved.</small>";
+
+  it.each([
+    ["head, list, foot", HEAD + LIST + FOOT],
+    ["foot, list, head", FOOT + LIST + HEAD],
+  ])(
+    "draws its head as a row in the tone's glyph ink and its foot small, in the order %s",
+    (_, inner) => {
+      const el = notice(inner);
+      expect(getComputedStyle(q(el, "strong")).display).toBe("flex");
+      expect(getComputedStyle(q(el, "strong > .cp-icon")).color).toBe(
+        resolved("var(--cp-warning-11)"),
+      );
+      expect(getComputedStyle(q(el, "small")).color).toBe(resolved("var(--cp-warning-11)"));
+      expect(getComputedStyle(q(el, "small")).fontSize).toBe("13px");
+    },
+  );
+
+  it("leaves a notice with no list its words' own look, and an app's icon colour", () => {
+    const el = notice(
+      '<style>.app-icon { color: orange; }</style><strong><span class="cp-icon app-icon"></span>Restart</strong><span class="cp-icon"></span>' +
+        FOOT,
+    );
+    expect(getComputedStyle(q(el, "strong")).display).toBe("block");
+    expect(getComputedStyle(q(el, ".app-icon")).color).toBe(resolved("orange"));
+    expect(getComputedStyle(q(el, "small")).color).toBe(getComputedStyle(el).color);
+  });
+
+  it("inks a head icon of its own tone in that tone", () => {
+    const el = notice(
+      '<strong><span class="cp-icon" data-tone="danger"></span>Restart</strong>' + LIST,
+    );
+    expect(getComputedStyle(q(el, ".cp-icon")).color).toBe(resolved("var(--cp-danger-11)"));
+  });
+});

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceRange } from "./range.js";
 
 let life = new AbortController();
@@ -124,4 +125,31 @@ describe("enhanceRange", () => {
       false,
     ]);
   });
+});
+
+describe("a slider's tip", () => {
+  useSystemSheet({ still: true });
+
+  const INPUT = '<input class="cp-range" type="range" aria-label="Volume">';
+  const TIP = '<span class="cp-range-tip">50</span>';
+  // A later rule a class short of each branch, as an app's page could add.
+  const LATER = "<style>.app .cp-range-row .cp-range-tip { opacity: 0; }</style>";
+
+  it.each([
+    ["after", INPUT + TIP],
+    ["before", TIP + INPUT],
+  ])(
+    "shows a tip %s the slider while it is held or keyboard-focused, and hides it otherwise",
+    async (_, inner) => {
+      const el = build(`${LATER}<div class="app"><div class="cp-range-row">${inner}</div></div>`);
+      const tip = (): string => getComputedStyle(q(el, ".cp-range-tip")).opacity;
+      expect(tip()).toBe("0");
+      q(el, ".cp-range-row").toggleAttribute("data-cp-held", true);
+      expect(tip()).toBe("1");
+      q(el, ".cp-range-row").removeAttribute("data-cp-held");
+      await userEvent.keyboard("{Tab}");
+      expect(document.activeElement).toBe(q(el, ".cp-range"));
+      expect(tip()).toBe("1");
+    },
+  );
 });

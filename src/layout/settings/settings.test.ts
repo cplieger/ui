@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cdp, server, userEvent } from "vitest/browser";
+import { cdp, page as frame, server, userEvent } from "vitest/browser";
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { enhanceRovingFocus } from "../../core/roving-focus/roving-focus.js";
 import { guardChanges } from "../../forms/form/form.js";
+import { build, q, useSystemSheet } from "../../system/test-helpers/css.js";
 import { enhanceSettings } from "./settings.js";
 
 let life = new AbortController();
@@ -1432,5 +1433,27 @@ describe("enhanceSettings on the unsaved-changes guard", () => {
       expect(bar.hidden).toBe(true);
     });
     expect((fields[1] as HTMLInputElement).value).toBe("60");
+  });
+});
+
+describe("a narrow settings nav", () => {
+  useSystemSheet();
+
+  afterEach(async () => {
+    await frame.viewport(1280, 720);
+  });
+
+  const LIST = '<ul class="cp-list"><li>General</li></ul>';
+  const FIELD = '<div class="cp-field"></div>';
+
+  it.each([
+    ["after", LIST + FIELD],
+    ["before", FIELD + LIST],
+  ])("swaps its links for a select %s them, and keeps them with no select", async (_, inner) => {
+    await frame.viewport(390, 800);
+    const nav = (html: string): HTMLElement =>
+      build(`<div class="cp-settings"><nav class="cp-settings-nav">${html}</nav></div>`);
+    expect(getComputedStyle(q(nav(inner), ".cp-list")).display).toBe("none");
+    expect(getComputedStyle(q(nav(LIST), ".cp-list")).display).toBe("flex");
   });
 });

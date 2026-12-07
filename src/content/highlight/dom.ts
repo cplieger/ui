@@ -24,9 +24,8 @@ export interface HighlightOptions {
  * resolves to in a `span[data-token="<kind>"]`, uncoloured text as bare text
  * nodes. A token a mark's edge crosses is split, each piece keeping its kind,
  * and a marked piece is a `span[data-mark]` (with `markClass`); one both
- * coloured and marked is one span with both, and `el` carries `data-marked`
- * while it holds one. An unknown or empty `lang` writes the text uncoloured,
- * its marks still split out.
+ * coloured and marked is one span with both. An unknown or empty `lang`
+ * writes the text uncoloured, its marks still split out.
  */
 export function highlightInto(
   el: Element,
@@ -39,7 +38,6 @@ export function highlightInto(
   const out = doc.createDocumentFragment();
   let at = 0;
   let m = 0;
-  let marked = false;
   for (const t of tokenize(code, lang)) {
     const end = at + t.text.length;
     let cut = at;
@@ -60,7 +58,6 @@ export function highlightInto(
         }
         if (inMark) {
           span.setAttribute("data-mark", "");
-          marked = true;
           if (options.markClass !== undefined && options.markClass !== "") {
             span.setAttribute("class", options.markClass);
           }
@@ -73,5 +70,4 @@ export function highlightInto(
     at = end;
   }
   el.replaceChildren(out);
-  el.toggleAttribute("data-marked", marked);
 }

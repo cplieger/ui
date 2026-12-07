@@ -146,15 +146,6 @@ describe("highlightInto with marks", () => {
     const el = code();
     highlightInto(el, "ab", "", { marks: [{ start: 1, end: 1 }] });
     expect(pieces(el)).toEqual([["text", "ab"]]);
-    expect(el.hasAttribute("data-marked")).toBe(false);
-  });
-
-  it("marks the element while it holds a marked piece", () => {
-    const el = code();
-    highlightInto(el, "-old word", "diff", { marks: [{ start: 1, end: 4 }] });
-    expect(el.getAttribute("data-marked")).toBe("");
-    highlightInto(el, "-old word", "diff");
-    expect(el.hasAttribute("data-marked")).toBe(false);
   });
 });
 

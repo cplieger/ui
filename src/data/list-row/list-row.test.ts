@@ -11,6 +11,7 @@ import {
 import { userEvent } from "vitest/browser";
 
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { installRowActions, markKept, skeletonListRow } from "./list-row.js";
 
 let sheet: HTMLLinkElement;
@@ -635,6 +636,22 @@ describe("a timeline's joining line", () => {
     const lines = [...ol.children].map((li) => getComputedStyle(li, "::before").content !== "none");
     expect(lines).toEqual([true, false, false, true, false, false, true, false]);
   });
+
+  it("stops over a later rule a class short of its own", () => {
+    const style = document.createElement("style");
+    style.textContent = '.app .cp-list[data-variant="timeline"] > li::before { content: "x"; }';
+    const app = document.createElement("div");
+    app.className = "app";
+    // Static test markup, never caller text.
+    app.setHTMLUnsafe(
+      '<ol class="cp-list" data-variant="timeline"><li><div class="cp-list-row">Added</div></li><li class="cp-since">Since</li><li><div class="cp-list-row">Added</div></li><li><h3 class="cp-list-heading">Today</h3></li></ol>',
+    );
+    document.body.append(style, app);
+    const lines = [...app.querySelectorAll("li")].map(
+      (li) => getComputedStyle(li, "::before").content,
+    );
+    expect([lines[0], lines[2]]).toEqual(["none", "none"]);
+  });
 });
 
 describe("installRowActions", () => {
@@ -1125,5 +1142,46 @@ describe("installRowActions", () => {
     const rest = fill(two.cells[0] as Element);
     await userEvent.hover(two.cells[0] as Element, { position: { x: 1, y: 1 } });
     expect(fill(two.cells[0] as Element)).toBe(rest);
+  });
+});
+
+describe("a list row's parts", () => {
+  useSystemSheet({ still: true });
+
+  const row = (inner: string, attrs = ""): HTMLElement =>
+    build(`<ul class="cp-list"><li><div class="cp-list-row"${attrs}>${inner}</div></li></ul>`);
+  const STACK = '<span class="cp-cell-stack">Upload</span>';
+  const ACTION = '<button class="cp-button" type="button">Retry</button>';
+
+  it.each([
+    ["before", STACK + ACTION],
+    ["after", ACTION + STACK],
+  ])("lets its words %s its own action shrink to 4rem, and not without one", (_, inner) => {
+    const stack = getComputedStyle(q(row(inner), ".cp-cell-stack"));
+    expect([stack.flexGrow, stack.flexBasis]).toEqual(["1", "64px"]);
+    expect(getComputedStyle(q(row(STACK), ".cp-cell-stack")).flexBasis).not.toBe("64px");
+  });
+
+  const ONE =
+    '<span class="cp-cell-stack">Frieren</span><button class="cp-button" type="button" aria-label="Open" data-cp-stretch><span class="cp-icon"></span></button>';
+
+  it("lifts a one-action row's plain button under the mouse, pressed too, and not at rest", async () => {
+    const el = row(ONE, " data-cp-row-action");
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(resolved("var(--cp-fill)"));
+    await userEvent.hover(q(el, ".cp-button"));
+    const raised = resolved("var(--cp-surface-raised)");
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(raised);
+    q(el, ".cp-button").toggleAttribute("data-cp-pressed", true);
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(raised);
+  });
+
+  it("lifts it over a later rule a class short of its own", async () => {
+    const el = build(
+      `<style>.app .cp-list li .cp-button:not([data-variant]) { background: red; }</style><div class="app"><ul class="cp-list"><li><div class="cp-list-row" data-cp-row-action>${ONE}</div></li></ul></div>`,
+    );
+    await userEvent.hover(q(el, ".cp-button"));
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(
+      resolved("var(--cp-surface-raised)"),
+    );
   });
 });

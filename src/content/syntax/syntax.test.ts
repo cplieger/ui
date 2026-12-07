@@ -257,6 +257,23 @@ describe("the syntax roles", () => {
     expect(getComputedStyle(changed()).display).toBe("inline-block");
   });
 
+  it("draws a served diff's marks as the highlighter does, and follows a mark added or removed", () => {
+    root.setAttribute("data-theme", "light");
+    const block = host("cp-code");
+    block.dataset["variant"] = "block";
+    // Static test markup, never caller text: a server's rendering of one marked and one plain line.
+    block.setHTMLUnsafe(
+      '<pre><code><span data-token="deleted">-</span><span data-token="deleted" data-mark="">old</span><span data-token="deleted"> word</span>\n<span data-token="inserted">+new word</span>\n</code></pre>',
+    );
+    const lines = [...block.querySelectorAll<HTMLElement>("[data-token]")];
+    const shown = (): string[] => lines.map((l) => getComputedStyle(l).display);
+    expect(shown()).toEqual(["inline", "inline", "inline", "inline"]);
+    lines[1]!.removeAttribute("data-mark");
+    expect(shown()).toEqual(["inline-block", "inline-block", "inline-block", "inline-block"]);
+    lines[3]!.setAttribute("data-mark", "");
+    expect(shown()).toEqual(["inline", "inline", "inline", "inline"]);
+  });
+
   it("keeps its forced-colour rule in every engine", () => {
     const forced = [...sheet.sheet!.cssRules].filter(
       (r): r is CSSMediaRule =>

@@ -865,7 +865,8 @@
   flex-wrap: wrap;
 }
 
-.cp-list-row > .cp-cell-stack:has(~ .cp-button) {
+.cp-list-row > .cp-cell-stack:has(~ .cp-button),
+.cp-list-row > .cp-button ~ .cp-cell-stack {
   flex: 1 1 4rem;
 }
 
@@ -1041,7 +1042,8 @@
 
 /* A day's heading inside a timeline: the line joins one day's marks. */
 .cp-list[data-variant="timeline"] > li:has(> .cp-list-heading)::before,
-.cp-list[data-variant="timeline"] > li:has(+ li > .cp-list-heading)::before {
+/* The doubled class holds each stop at its (0,4,x). */
+.cp-list.cp-list[data-variant="timeline"] > li:has(+ li > .cp-list-heading)::before {
   content: none;
 }
 
@@ -1204,20 +1206,15 @@ button.cp-list-row[aria-pressed] .cp-badge {
       text-decoration-color: currentcolor;
     }
 
-    .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover) {
-      --cp-row-lift: 1;
+    /* A plain button shares the row's hover fill and would vanish; lift it
+     * to the raised surface. One that confirms in place keeps its state's. */
+    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
+    .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
+      .cp-button:not([data-variant], [data-cp-state]) {
+      --cp-chart-surface: var(--cp-surface-raised);
+
+      background: var(--cp-surface-raised);
     }
-  }
-}
-
-/* A plain button shares the fill of a row that sets --cp-row-lift and would
- * vanish; lift it to the raised surface. One that confirms in place keeps
- * its state's. The doubled class outranks the button's hover and press fills. */
-@container style(--cp-row-lift: 1) {
-  :is(.cp-list-row, .cp-table tr) .cp-button.cp-button:not([data-variant], [data-cp-state]) {
-    --cp-chart-surface: var(--cp-surface-raised);
-
-    background: var(--cp-surface-raised);
   }
 }
 
@@ -1422,7 +1419,7 @@ div.cp-list-foot {
 
 /* The joining line stops at the marker, which stands between two runs. */
 .cp-list[data-variant="timeline"] > li.cp-since::before,
-.cp-list[data-variant="timeline"] > li:has(+ .cp-since)::before {
+.cp-list.cp-list[data-variant="timeline"] > li:has(+ .cp-since)::before {
   content: none;
 }
 

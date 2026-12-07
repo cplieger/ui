@@ -2423,3 +2423,50 @@ describe("enhanceListDetail", () => {
     expect(() => enhanceListDetail(root)).toThrow(TypeError);
   });
 });
+
+describe("the open entry's table row", () => {
+  const paint = (value: string): string => {
+    const probe = document.createElement("span");
+    probe.style.color = value;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  };
+  const CLEAR = "rgba(0, 0, 0, 0)";
+  const fills = (el: Element): string[][] =>
+    [...el.querySelectorAll("tr")].map((tr) =>
+      [...tr.cells].map((c) => getComputedStyle(c).backgroundColor),
+    );
+
+  it.each([
+    ["a .cp-table", ' class="cp-table"'],
+    ["a plain table", ""],
+  ])("fills its cells, row header too, in %s, and follows aria-current", (_, attrs) => {
+    const root = document.createElement("div");
+    root.className = "cp-list-detail";
+    // Static test markup, never caller text.
+    root.setHTMLUnsafe(
+      `<table${attrs}><tbody><tr><th scope="row"><a href="#a" aria-current="true">A</a></th><td>1</td></tr><tr><th scope="row"><a href="#b">B</a></th><td>2</td></tr></tbody></table>`,
+    );
+    document.body.append(root);
+    const s = paint("var(--cp-selected)");
+    expect(fills(root)).toEqual([
+      [s, s],
+      [CLEAR, CLEAR],
+    ]);
+    const a = root.querySelector('[href="#a"]') as HTMLElement;
+    const b = root.querySelector('[href="#b"]') as HTMLElement;
+    a.removeAttribute("aria-current");
+    b.setAttribute("aria-current", "true");
+    expect(fills(root)).toEqual([
+      [CLEAR, CLEAR],
+      [s, s],
+    ]);
+    b.removeAttribute("aria-current");
+    expect(fills(root)).toEqual([
+      [CLEAR, CLEAR],
+      [CLEAR, CLEAR],
+    ]);
+  });
+});

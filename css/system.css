@@ -3250,7 +3250,8 @@
     display: grid;
   }
 
-  .cp-settings-nav > .cp-list:has(~ .cp-field) {
+  .cp-settings-nav > .cp-list:has(~ .cp-field),
+  .cp-settings-nav > .cp-field ~ .cp-list {
     display: none;
   }
 
@@ -3742,7 +3743,7 @@ a.cp-wordmark {
     clip-path: inset(0.25rem 0.375rem round var(--cp-radius-surface));
   }
 
-  .cp-nav[data-cp-pill] > .cp-nav-item[aria-current]::before {
+  .cp-nav > .cp-pill ~ .cp-nav-item[aria-current]::before {
     content: none;
   }
 
@@ -4527,7 +4528,8 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   display: block;
 }
 
-.cp-choices > legend:has(+ .cp-button) {
+/* :is(legend) holds the rule at (0,2,2). */
+.cp-choices > legend:is(legend):has(+ .cp-button) {
   display: flex;
   float: inline-start;
   align-items: center;
@@ -4574,17 +4576,18 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 }
 
 .cp-choice small {
-  color: var(--cp-ink-muted);
+  color: var(--cp-choice-caption, var(--cp-ink-muted));
   font-size: var(--cp-text-xs);
 }
 
+/* The row's state reaches its captions and field labels through the two
+ * properties, wherever they sit in it. */
 .cp-choice:has(> :disabled) {
+  --cp-choice-caption: currentcolor;
+  --cp-choice-cursor: not-allowed;
+
   color: var(--cp-ink-disabled);
   cursor: not-allowed;
-}
-
-.cp-choice > :disabled ~ * small {
-  color: inherit;
 }
 
 /* A radio's own field, such as "Every [30] minutes": its words and the
@@ -4604,11 +4607,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 }
 
 .cp-choice-field > label {
-  cursor: pointer;
-}
-
-.cp-choice > :disabled ~ .cp-choice-field > label {
-  cursor: inherit;
+  cursor: var(--cp-choice-cursor, pointer);
 }
 
 .cp-choice-field > .cp-input {
@@ -5046,7 +5045,8 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
 
 /* Hidden, not only clear, so an empty field has no clear button to tab to
  * or to hear. */
-.cp-search > .cp-input:placeholder-shown ~ .cp-button {
+.cp-search > .cp-input:placeholder-shown ~ .cp-button,
+.cp-search > .cp-button:has(~ .cp-input:placeholder-shown) {
   visibility: hidden;
   opacity: 0;
   scale: 0.6;
@@ -5232,8 +5232,10 @@ textarea.cp-input {
   translate: 50% 0;
 }
 
-.cp-range-row[data-cp-held] > .cp-range-tip,
-.cp-range-row > .cp-range:focus-visible ~ .cp-range-tip {
+/* The doubled attribute holds the held branch at the keyboard branches' (0,4,0). */
+.cp-range-row[data-cp-held][data-cp-held] > .cp-range-tip,
+.cp-range-row > .cp-range:focus-visible ~ .cp-range-tip,
+.cp-range-row > .cp-range-tip:has(~ .cp-range:focus-visible) {
   opacity: 1;
 }
 
@@ -5837,23 +5839,16 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-icon-size: 1rem;
 }
 
-/* A row's state sets its fill on the row, and its cells paint it: a :has()
- * on the row itself restyles one element where one left of `> td` restyles
- * every cell of the page on any DOM write (Blink's
- * StyleEngine::InvalidateElementAffectedByHas). */
-.cp-table tr {
-  --cp-row-fill: transparent;
-}
-
-.cp-table :is(td, th) {
-  background: var(--cp-row-fill);
-}
-
 /* The row a keyboard is in takes the fill a pointer gives it, so a person
  * tabbing through a row's actions sees which row they act on. */
-.cp-table tbody tr:has(:focus-visible) {
-  --cp-row-fill: var(--cp-fill);
-  --cp-row-lift: 1;
+.cp-table tbody tr:has(:focus-visible) > :is(td, th) {
+  background: var(--cp-fill);
+}
+
+.cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state]) {
+  --cp-chart-surface: var(--cp-surface-raised);
+
+  background: var(--cp-surface-raised);
 }
 
 /* A number column, and a bar column (ranked-bars), hugs its widest cell, as
@@ -5898,8 +5893,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A header row's select-all box is a th, so only a body row takes the fill. */
-.cp-table tr:has(> td[data-col="select"] input:checked) {
-  --cp-row-fill: var(--cp-selected);
+.cp-table tr:has(> td[data-col="select"] input:checked) > :is(td, th) {
+  background: var(--cp-selected);
 }
 
 /* The actions for the selected rows, above the table, with their count. */
@@ -5997,9 +5992,21 @@ th[aria-sort="descending"] > .cp-sort::after {
       opacity: 0.4;
     }
 
-    .cp-table tbody tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover) {
-      --cp-row-fill: var(--cp-fill);
-      --cp-row-lift: 1;
+    /* stylelint-disable-next-line selector-max-pseudo-class -- the fill keys on the stretched action, :where keeps the row rule's specificity */
+    .cp-table tbody tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover) > :is(td, th) {
+      background: var(--cp-fill);
+    }
+
+    /* A plain button in a row shares the row's hover fill and would vanish;
+     * lift it to the raised surface. Only a resting button: one that
+     * confirms in place keeps the fill its busy or done state gives it. */
+    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
+    .cp-table
+      tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
+      .cp-button:not([data-variant], [data-cp-state]) {
+      --cp-chart-surface: var(--cp-surface-raised);
+
+      background: var(--cp-surface-raised);
     }
   }
 }
@@ -6487,15 +6494,26 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* In a code block a changed line with no marks is one token, so its fill
  * spans the block's widest line (the code is as wide as that line); marks
- * (highlightInto sets data-marked on their code) split a line into several
- * tokens, which keep the text's width. Not
- * block: the newline after the token would open a blank row. */
-/* stylelint-disable-next-line selector-max-attribute -- the block, the marks and both line kinds are each an attribute */
-.cp-code[data-variant="block"]
-  code:not([data-marked])
+ * split a line into several tokens, which keep the text's width. Not
+ * block: the newline after the token would open a blank row. The code
+ * sets the lines' look, so a :has() on it restyles one element. */
+.cp-code[data-variant="block"] code {
+  --cp-diff-display: inline-block;
+  --cp-diff-min: 100%;
+}
+
+.cp-code[data-variant="block"] code:has([data-mark]) {
+  --cp-diff-display: inline;
+  --cp-diff-min: auto;
+}
+
+/* The doubled attribute holds the rule at (0,3,1). */
+/* stylelint-disable-next-line selector-max-attribute -- the block and both line kinds are each an attribute */
+.cp-code[data-variant="block"][data-variant]
+  code
   > :where([data-token="inserted"], [data-token="deleted"]) {
-  display: inline-block;
-  min-inline-size: 100%;
+  display: var(--cp-diff-display);
+  min-inline-size: var(--cp-diff-min);
 }
 
 @media (forced-colors: active) {
@@ -8970,7 +8988,8 @@ th[aria-sort="descending"] > .cp-sort::after {
   flex-wrap: wrap;
 }
 
-.cp-list-row > .cp-cell-stack:has(~ .cp-button) {
+.cp-list-row > .cp-cell-stack:has(~ .cp-button),
+.cp-list-row > .cp-button ~ .cp-cell-stack {
   flex: 1 1 4rem;
 }
 
@@ -9146,7 +9165,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* A day's heading inside a timeline: the line joins one day's marks. */
 .cp-list[data-variant="timeline"] > li:has(> .cp-list-heading)::before,
-.cp-list[data-variant="timeline"] > li:has(+ li > .cp-list-heading)::before {
+/* The doubled class holds each stop at its (0,4,x). */
+.cp-list.cp-list[data-variant="timeline"] > li:has(+ li > .cp-list-heading)::before {
   content: none;
 }
 
@@ -9309,20 +9329,15 @@ button.cp-list-row[aria-pressed] .cp-badge {
       text-decoration-color: currentcolor;
     }
 
-    .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover) {
-      --cp-row-lift: 1;
+    /* A plain button shares the row's hover fill and would vanish; lift it
+     * to the raised surface. One that confirms in place keeps its state's. */
+    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
+    .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
+      .cp-button:not([data-variant], [data-cp-state]) {
+      --cp-chart-surface: var(--cp-surface-raised);
+
+      background: var(--cp-surface-raised);
     }
-  }
-}
-
-/* A plain button shares the fill of a row that sets --cp-row-lift and would
- * vanish; lift it to the raised surface. One that confirms in place keeps
- * its state's. The doubled class outranks the button's hover and press fills. */
-@container style(--cp-row-lift: 1) {
-  :is(.cp-list-row, .cp-table tr) .cp-button.cp-button:not([data-variant], [data-cp-state]) {
-    --cp-chart-surface: var(--cp-surface-raised);
-
-    background: var(--cp-surface-raised);
   }
 }
 
@@ -9527,7 +9542,7 @@ div.cp-list-foot {
 
 /* The joining line stops at the marker, which stands between two runs. */
 .cp-list[data-variant="timeline"] > li.cp-since::before,
-.cp-list[data-variant="timeline"] > li:has(+ .cp-since)::before {
+.cp-list.cp-list[data-variant="timeline"] > li:has(+ .cp-since)::before {
   content: none;
 }
 
@@ -10311,16 +10326,15 @@ div.cp-list-foot {
   padding-block: var(--cp-space-3);
 }
 
-.cp-notice > strong:has(~ ul) {
-  --cp-notice-glyph: var(--cp-tone-11);
-
+.cp-notice > strong:has(~ ul),
+.cp-notice > ul ~ strong {
   display: flex;
   align-items: center;
   gap: var(--cp-space-2);
 }
 
-.cp-notice > strong > .cp-icon {
-  color: var(--cp-notice-glyph, currentcolor);
+.cp-notice:has(> ul) > strong > .cp-icon {
+  color: var(--cp-tone-11);
 }
 
 .cp-notice > ul {
@@ -10329,7 +10343,8 @@ div.cp-list-foot {
   line-height: var(--cp-leading-body);
 }
 
-.cp-notice > ul ~ small {
+.cp-notice > ul ~ small,
+.cp-notice > small:has(~ ul) {
   color: var(--cp-tone-11);
   font-size: var(--cp-text-xs);
 }
@@ -10734,10 +10749,7 @@ div.cp-list-foot {
 
 /* The open entry: its row in a table, or its own element in a list, carries
  * aria-current="true". */
-.cp-list-detail tr:has([aria-current="true"]) {
-  --cp-row-fill: var(--cp-selected);
-}
-
+.cp-list-detail tr:has([aria-current="true"]) > :is(td, th),
 .cp-list-detail [aria-current="true"]:not(td *) {
   background: var(--cp-selected);
 }
@@ -13770,7 +13782,8 @@ button.cp-figure[aria-expanded="true"]::after {
   --cp-icon-size: 0.875rem;
 }
 
-.cp-listbox [role="option"] > .cp-cover ~ small {
+.cp-listbox [role="option"] > .cp-cover ~ small,
+.cp-listbox [role="option"] > small:has(~ .cp-cover) {
   margin-inline-start: 0;
 }
 
@@ -14458,7 +14471,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
     border-radius 0s var(--cp-dur-medium);
 }
 
-.cp-split > .cp-button[data-cp-state]:first-child {
+.cp-split > .cp-button[data-cp-state]:first-child,
+.cp-split > .cp-button:first-child:has(~ [data-cp-state]) {
   margin-inline-end: calc(-1 * var(--cp-caret-w));
   padding-inline-end: calc(var(--cp-control-pad-x) + var(--cp-caret-w));
   border-start-end-radius: var(--cp-radius-control);
@@ -14472,7 +14486,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
     border-radius 0s;
 }
 
-.cp-split > [data-cp-state] ~ .cp-button:last-child {
+.cp-split > [data-cp-state] ~ .cp-button:last-child,
+.cp-split > .cp-button[data-cp-state]:last-child {
   visibility: hidden;
   border-inline-start-color: transparent;
   transition:
@@ -14486,7 +14501,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
   transition: opacity 120ms var(--cp-ease-out) 120ms;
 }
 
-.cp-split > [data-cp-state] ~ :last-child > .cp-icon {
+.cp-split > [data-cp-state] ~ :last-child > .cp-icon,
+.cp-split > [data-cp-state]:last-child > .cp-icon {
   opacity: 0;
   transition: opacity 90ms var(--cp-ease-out);
 }
@@ -15067,7 +15083,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
  * segment, a tab strip's selected tab or a nav's current link. Placed by
  * row and column, so a wrapped choice slides to its line. Once it is
  * there, the choices paint no fill of their own. */
-:is(.cp-segmented, .cp-tabs)[data-cp-pill] {
+:is(.cp-segmented, .cp-tabs):has(> .cp-pill) {
   position: relative;
 }
 
@@ -15112,15 +15128,17 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   left: 0;
 }
 
-.cp-segmented[data-cp-pill] > label,
-.cp-tabs[data-cp-pill] > .cp-tab,
-.cp-tabs[data-cp-pill] > a {
+/* The pill is the group's first child, whether enhancePill added it or the
+ * page was served with it. */
+.cp-segmented > .cp-pill ~ label,
+.cp-tabs > .cp-pill ~ .cp-tab,
+.cp-tabs > .cp-pill ~ a {
   z-index: 1;
 }
 
-.cp-segmented[data-cp-pill] > label:has(:checked),
-.cp-tabs[data-cp-pill] > .cp-tab[aria-selected="true"],
-.cp-tabs[data-cp-pill] > a[aria-current="page"] {
+.cp-segmented > .cp-pill ~ label:has(:checked),
+.cp-tabs > .cp-pill ~ .cp-tab[aria-selected="true"],
+.cp-tabs > .cp-pill ~ a[aria-current="page"] {
   background: transparent;
   box-shadow: none;
 }

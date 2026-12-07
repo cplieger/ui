@@ -22,7 +22,8 @@
   display: block;
 }
 
-.cp-choices > legend:has(+ .cp-button) {
+/* :is(legend) holds the rule at (0,2,2). */
+.cp-choices > legend:is(legend):has(+ .cp-button) {
   display: flex;
   float: inline-start;
   align-items: center;
@@ -69,17 +70,18 @@
 }
 
 .cp-choice small {
-  color: var(--cp-ink-muted);
+  color: var(--cp-choice-caption, var(--cp-ink-muted));
   font-size: var(--cp-text-xs);
 }
 
+/* The row's state reaches its captions and field labels through the two
+ * properties, wherever they sit in it. */
 .cp-choice:has(> :disabled) {
+  --cp-choice-caption: currentcolor;
+  --cp-choice-cursor: not-allowed;
+
   color: var(--cp-ink-disabled);
   cursor: not-allowed;
-}
-
-.cp-choice > :disabled ~ * small {
-  color: inherit;
 }
 
 /* A radio's own field, such as "Every [30] minutes": its words and the
@@ -99,11 +101,7 @@
 }
 
 .cp-choice-field > label {
-  cursor: pointer;
-}
-
-.cp-choice > :disabled ~ .cp-choice-field > label {
-  cursor: inherit;
+  cursor: var(--cp-choice-cursor, pointer);
 }
 
 .cp-choice-field > .cp-input {

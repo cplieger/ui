@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
-import { build, useSystemSheet } from "../../system/test-helpers/css.js";
+import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { HEAD } from "./test-helpers/markup.js";
 import { enhanceBatchBar, enhanceRowDetail, enhanceSort, type BatchSelection } from "./table.js";
 
@@ -668,4 +668,100 @@ describe("a row's Grab in the actions cell", () => {
       expect(rests[1280]).toBeGreaterThan((rests[390] ?? 0) + 40);
     },
   );
+});
+
+describe("a table row's fill", () => {
+  useSystemSheet({ still: true });
+
+  const CLEAR = "rgba(0, 0, 0, 0)";
+  const table = (cells: string, attrs = "", before = ""): HTMLElement =>
+    build(
+      `${before}<div class="app"><table class="cp-table"><tbody><tr${attrs}>${cells}</tr></tbody></table></div>`,
+    );
+  const fills = (el: HTMLElement): string[] =>
+    [...el.querySelectorAll(".app > table > tbody > tr > *")].map(
+      (c) => getComputedStyle(c).backgroundColor,
+    );
+  const PICK =
+    '<td data-col="select"><label><input type="checkbox" aria-label="Pick"></label></td>';
+
+  it("fills a row a keyboard is in and lifts its plain buttons, over a later rule a type short", async () => {
+    const el = table(
+      '<th scope="row">Frieren</th><td><button class="cp-button" type="button">Grab</button></td><td><button class="cp-button" type="button">Skip</button></td>',
+      "",
+      "<style>.app .cp-table tr .cp-button:not([data-variant]) { background: red; }</style>",
+    );
+    const grab = q(el, "td:nth-child(2) > button");
+    const skip = q(el, "td:nth-child(3) > button");
+    expect(fills(el)).toEqual([CLEAR, CLEAR, CLEAR]);
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(grab);
+    const fill = resolved("var(--cp-fill)");
+    expect(fills(el)).toEqual([fill, fill, fill]);
+    expect(getComputedStyle(skip).backgroundColor).toBe(resolved("var(--cp-surface-raised)"));
+  });
+
+  it("fills a selected row in the selection's colour, its buttons at rest", () => {
+    const el = table(
+      `${PICK}<td>Frieren</td><td><button class="cp-button" type="button">Grab</button></td>`,
+    );
+    q(el, "input").click();
+    const selected = resolved("var(--cp-selected)");
+    expect(fills(el)).toEqual([selected, selected, selected]);
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(resolved("var(--cp-fill)"));
+  });
+
+  it("keeps an app's cell colour at rest, gives way to the selection, and returns after it", () => {
+    const el = table(
+      `${PICK}<td class="overdue">Frieren</td>`,
+      "",
+      "<style>.overdue { background: gold linear-gradient(transparent, transparent); }</style>",
+    );
+    const cell = q(el, ".overdue");
+    const gold = resolved("gold");
+    expect(getComputedStyle(cell).backgroundColor).toBe(gold);
+    expect(getComputedStyle(cell).backgroundImage).not.toBe("none");
+    q(el, "input").click();
+    expect(getComputedStyle(cell).backgroundColor).toBe(resolved("var(--cp-selected)"));
+    q(el, "input").click();
+    expect(getComputedStyle(cell).backgroundColor).toBe(gold);
+  });
+
+  it("lets a selected row's fill win over an app rule on its cells", () => {
+    const el = table(
+      `${PICK}<td class="overdue">Frieren</td>`,
+      "",
+      "<style>.cp-table .overdue { background: gold; }</style>",
+    );
+    expect(getComputedStyle(q(el, ".overdue")).backgroundColor).toBe(resolved("gold"));
+    q(el, "input").click();
+    expect(getComputedStyle(q(el, ".overdue")).backgroundColor).toBe(
+      resolved("var(--cp-selected)"),
+    );
+  });
+
+  it("lifts a one-action row's plain button under the mouse, in the body and the foot", async () => {
+    const el = build(
+      '<table class="cp-table"><tbody><tr data-cp-row-action><td>Frieren</td><td><button class="cp-button" type="button" data-cp-stretch>Open</button></td></tr></tbody>' +
+        '<tfoot><tr data-cp-row-action><td>Install</td><td><button class="cp-button" type="button" data-cp-stretch>Install</button></td></tr></tfoot></table>',
+    );
+    const raised = resolved("var(--cp-surface-raised)");
+    const body = q(el, "tbody .cp-button");
+    await userEvent.hover(body);
+    const fill = resolved("var(--cp-fill)");
+    expect(
+      [...el.querySelectorAll("tbody td")].map((c) => getComputedStyle(c).backgroundColor),
+    ).toEqual([fill, fill]);
+    expect(getComputedStyle(body).backgroundColor).toBe(raised);
+    await userEvent.hover(q(el, "tfoot .cp-button"));
+    expect(getComputedStyle(q(el, "tfoot .cp-button")).backgroundColor).toBe(raised);
+  });
+
+  it("leaves a table inside a selected row's cell clear", () => {
+    const el = table(
+      `${PICK}<td><table class="cp-table"><tbody><tr><td>Inner</td></tr></tbody></table></td>`,
+    );
+    q(el, "input").click();
+    expect(getComputedStyle(q(el, "table table td")).backgroundColor).toBe(CLEAR);
+  });
 });
