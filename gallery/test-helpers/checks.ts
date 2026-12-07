@@ -929,7 +929,7 @@ export function galleryChecks(name: string): void {
       const misnamed = await tab.evaluate(misnamedAccounts);
       await tab.close();
       expect(misnamed).toEqual(["Account / CP", "CP, account / "]);
-    }, 60_000);
+    });
 
     it("fills the sign-in page's gate panel with the account screen, refusing a wrong password in its words", async () => {
       const tab = await browser!.newPage();
