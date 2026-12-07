@@ -173,7 +173,7 @@ export function enhanceSort(table: HTMLTableElement, options: SortOptions = {}):
         onSort(header, order);
       }
       name();
-      announce(sortedWords(nameOf(button as HTMLElement), order));
+      announce(sortedWords(nameOf(button as HTMLElement), order), "polite", { from: table });
     },
     until(signal),
   );
@@ -389,7 +389,7 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
       const text = selected > 0 ? words.count(selected) : words.cleared();
       if (text !== said) {
         said = text;
-        announce(text);
+        announce(text, "polite", { from: bar });
       }
       if (selected !== told.count || everything !== told.everything) {
         told = { count: selected, everything };

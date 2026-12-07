@@ -298,7 +298,8 @@ describe("mountSecurity: Create key", () => {
     await userEvent.click(button(d, "Create key"));
     const shown = await dialogOf("New key for ci");
     expect(shown.querySelector("code")?.textContent).toBe("rt_example_new_secret");
-    expect(shown.querySelector("code")?.tabIndex).toBe(0);
+    // A secret that fits its box is no stop (enhanceCopy).
+    expect(shown.querySelector("code")?.hasAttribute("tabindex")).toBe(false);
     expect(fake.named("createKey")[0]?.args).toEqual([
       { label: "  ci ", scopes: ["write", "users"], expires_in_days: 90 },
     ]);
@@ -321,6 +322,7 @@ describe("mountSecurity: Create key", () => {
     await vi.waitFor(() => {
       expect(fake.named("createKey")[0]?.args).toEqual([{ label: "agent", scopes: [] }]);
     });
+    await dialogOf("New key for agent");
   });
 
   it("offers a required level with its first choice checked and no No level", async () => {
@@ -341,6 +343,7 @@ describe("mountSecurity: Create key", () => {
         { label: "agent", scopes: ["write"], expires_in_days: 90 },
       ]);
     });
+    await dialogOf("New key for agent");
   });
 
   it("refuses permissions alone when a level is required", async () => {
@@ -401,6 +404,7 @@ describe("mountSecurity: Create key", () => {
       "Put it in the client config as token.",
     );
     await userEvent.click(button(created, "Done"));
+    await expect.poll(() => created.isConnected).toBe(false);
     await press(await keyRow(region, "backup script"), "Rotate…");
     await answerQuestion("Rotate backup script?", "Rotate key");
     const rotated = await dialogOf("New secret for backup script");

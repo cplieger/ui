@@ -6,12 +6,9 @@
 .cp-dialog {
   --cp-chart-surface: var(--cp-surface-overlay);
 
-  /* Internal: the dialog's height cap, which its form and detail read. */
-  --cp-dialog-cap: calc(100dvh - 4rem);
-
   overflow: hidden;
   inline-size: min(32rem, calc(100vw - 2rem));
-  max-block-size: var(--cp-dialog-cap);
+  max-block-size: calc(100dvh - 4rem);
   margin: auto;
   padding: 0;
   border: var(--cp-line-w) solid var(--cp-line);
@@ -68,13 +65,34 @@
   }
 }
 
-/* The dialog's cap less its two borders, so the footer ends inside them. */
+/* The form or detail shrinks to the dialog's content box, so whatever caps
+ * the dialog's height, its own or a page's, the footer stays above the
+ * bottom border while the body scrolls. */
+.cp-dialog[open]:has(> :is(form, [data-part="frame"], .cp-detail)) {
+  display: flex;
+  flex-direction: column;
+}
+
 .cp-dialog > :is(form, [data-part="frame"]),
 .cp-dialog > .cp-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  max-block-size: calc(var(--cp-dialog-cap) - 2 * var(--cp-line-w));
+  min-block-size: 0;
+}
+
+/* Each part keeps its own row, so a question with no header still scrolls
+ * its body and keeps its footer whole. */
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > header {
+  grid-row: 1;
+}
+
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > :is(.cp-dialog-body, .cp-detail-body) {
+  grid-row: 2;
+}
+
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > footer {
+  grid-row: 3;
 }
 
 .cp-dialog :is(form, [data-part="frame"], .cp-detail) > :is(header, footer) {
@@ -111,7 +129,16 @@
   padding: var(--cp-space-1) var(--cp-space-5) var(--cp-space-5);
   overflow: auto;
   overscroll-behavior: contain;
+  /* A field Tab reaches comes into view with its focus ring. */
+  scroll-padding-block: var(--cp-space-3);
   line-height: var(--cp-leading-body);
+}
+
+/* Firefox's focus scroll leaves a field whose box is already in the body
+ * where it is, past the scroll padding, so the field's ring counts as its
+ * own scroll margin, at no specificity, so a part's own margin wins. */
+:where(.cp-dialog .cp-dialog-body, .cp-dialog .cp-detail-body) * {
+  scroll-margin-block: calc(var(--cp-focus-w) + var(--cp-focus-offset));
 }
 
 :is(.cp-dialog-body, .cp-dialog .cp-detail-body) > .cp-button {
@@ -191,7 +218,6 @@
 
 .cp-dialog[data-variant="sheet"] > :is(form, [data-part="frame"], .cp-detail) {
   block-size: 100%;
-  max-block-size: none;
 }
 
 /* A dialog opened without showModal() is drawn in the page's flow, so the
@@ -288,19 +314,21 @@
     animation-name: cp-refuse-still;
   }
 
-  .cp-dialog {
+  /* The :is() lifts these to the right-to-left sheet's specificity, so a
+   * sheet and a dialog on a phone fade in place too. */
+  .cp-dialog:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 0;
     scale: 1;
     translate: 0 0;
   }
 
-  .cp-dialog[open] {
+  .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 1;
     translate: 0 0;
   }
 
   @starting-style {
-    .cp-dialog[open] {
+    .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
       opacity: 0;
       translate: 0 0;
     }

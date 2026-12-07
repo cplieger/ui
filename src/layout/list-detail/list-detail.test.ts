@@ -93,8 +93,7 @@ async function played(el: Element): Promise<void> {
   await new Promise((r) => setTimeout(r, 0));
 }
 
-/** Waits out the sheet's exit: Chromium closes the dialog at once and plays
- *  the exit in CSS, Firefox and WebKit play it in script and then close. */
+/** Waits out the sheet's close and any exit the stylesheet plays. */
 async function exited(dialog: HTMLDialogElement): Promise<void> {
   if (dialog.open) {
     await new Promise((r) => {
@@ -354,16 +353,27 @@ describe("enhanceListDetail", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("keeps the detail in the sheet until the sheet's exit has played", async () => {
-    const { root, detail, dialog, api } = mount(400);
+  it.skipIf(!CSS.supports("overlay", "auto"))(
+    "keeps the detail in the sheet until the sheet's exit has played",
+    async () => {
+      const { root, detail, dialog, api } = mount(400);
+      api.show("entry");
+      await played(dialog);
+      api.show(null);
+      expect(detail.parentElement, "in the leaving sheet").toBe(dialog);
+      expect(detail.hidden, "shown while it leaves").toBe(false);
+      await exited(dialog);
+      expect(detail.parentElement, "back in the box").toBe(root);
+      expect(detail.hidden).toBe(true);
+    },
+  );
+
+  it("closes the sheet and returns focus in the hide's task, in every engine", async () => {
+    const { opener, dialog, api } = mount(400);
     api.show("entry");
     await played(dialog);
     api.show(null);
-    expect(detail.parentElement, "in the leaving sheet").toBe(dialog);
-    expect(detail.hidden, "shown while it leaves").toBe(false);
-    await exited(dialog);
-    expect(detail.parentElement, "back in the box").toBe(root);
-    expect(detail.hidden).toBe(true);
+    expect([dialog.open, document.activeElement]).toEqual([false, opener]);
   });
 
   it("stays open when opened again while the sheet leaves", async () => {
@@ -445,7 +455,7 @@ describe("enhanceListDetail", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  it("says detailclose once per hide, before the detailopen of a show() that keeps the leaving sheet open", async () => {
+  it("says detailclose once per hide, before the detailopen of a show() while the sheet leaves", async () => {
     const { root, dialog, api } = mount(400);
     const said: string[] = [];
     root.addEventListener("detailopen", (e) => {
@@ -2162,7 +2172,7 @@ describe("enhanceListDetail", () => {
     m.api.show("entry");
     await played(m.dialog);
     await userEvent.keyboard("{Escape}");
-    // Longer than the sheet's 280ms exit in script.
+    // Longer than the sheet's 280ms exit.
     await new Promise((r) => setTimeout(r, 600));
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect([m.dialog.open, m.detail.hidden]).toEqual([true, false]);
@@ -2170,6 +2180,43 @@ describe("enhanceListDetail", () => {
     expect(m.dialog.contains(document.activeElement)).toBe(true);
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => onDismiss.mock.calls.length).toBe(2);
+  });
+
+  it("hands a dialog form in the detail to onDismiss, keeping the sheet open for a route that refuses", async () => {
+    installDialogs({ signal: life.signal });
+    const onDismiss = vi.fn();
+    const m = mount(400, { onDismiss });
+    const form = document.createElement("form");
+    form.method = "dialog";
+    const done = document.createElement("button");
+    done.textContent = "Done";
+    form.append(done);
+    m.detail.append(form);
+    m.api.show("entry");
+    await played(m.dialog);
+    await userEvent.click(done);
+    // Longer than the sheet's 280ms exit.
+    await new Promise((r) => setTimeout(r, 600));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect([m.dialog.open, m.detail.parentElement]).toEqual([true, m.dialog]);
+  });
+
+  it("hands a dialog form in the detail to onDismiss on a page that never runs installDialogs, keeping the sheet open", async () => {
+    const onDismiss = vi.fn();
+    const m = mount(400, { onDismiss });
+    const form = document.createElement("form");
+    form.method = "dialog";
+    const done = document.createElement("button");
+    done.textContent = "Done";
+    form.append(done);
+    m.detail.append(form);
+    m.api.show("entry");
+    await played(m.dialog);
+    await userEvent.click(done);
+    // Longer than the sheet's 280ms exit.
+    await new Promise((r) => setTimeout(r, 600));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect([m.dialog.open, m.detail.parentElement]).toEqual([true, m.dialog]);
   });
 
   it("closes the sheet for a route that closes inside onDismiss on a page that runs installDialogs", async () => {
@@ -2192,7 +2239,7 @@ describe("enhanceListDetail", () => {
     expect(document.activeElement).toBe(m.opener);
   });
 
-  it("keeps a sheet reopened during an exit the engine cut short", async () => {
+  it("keeps a sheet reopened after the engine closed it itself", async () => {
     installDialogs({ signal: life.signal });
     const route = { close: (): void => undefined };
     const onDismiss = vi.fn(() => {
@@ -2206,22 +2253,12 @@ describe("enhanceListDetail", () => {
     await played(m.dialog);
     await userEvent.keyboard("{Escape}");
     await new Promise((r) => setTimeout(r, 0));
-    // Held, so the reopen lands inside the exit in script on a slow host.
-    const exit = m.dialog
-      .getAnimations()
-      .filter((a) => !(a instanceof CSSTransition || a instanceof CSSAnimation));
-    for (const a of exit) {
-      a.pause();
-    }
-    // No user activation between the two, so the engine closes the sheet
-    // itself while an exit in script plays on.
+    // No user activation between the two, so the engine may close the
+    // sheet itself.
     await userEvent.keyboard("{Escape}");
     await new Promise((r) => setTimeout(r, 0));
     m.opener.focus();
     m.api.show("entry");
-    for (const a of exit.filter((e) => e.playState === "paused")) {
-      a.play();
-    }
     await played(m.dialog);
     await new Promise((r) => setTimeout(r, 0));
     expect(m.dialog.open).toBe(true);

@@ -207,19 +207,26 @@ describe("filter chip", () => {
     await userEvent.unhover(a);
   });
 
-  it("shows the check at once on a press under reduced motion, moving nothing", async () => {
+  it("shows a pressed chip's check at its width at once under reduced motion, fading it in", async () => {
     await reduceMotion();
     const chip = q(build(button()), "button");
     const check = q(chip, ".cp-icon");
     // Reading the style at rest makes the press a change the browser transitions.
     expect(getComputedStyle(check).width).toBe("0px");
     chip.setAttribute("aria-pressed", "true");
-    const moving = check
-      .getAnimations()
-      .filter((a) => a instanceof CSSTransition && a.transitionProperty !== "opacity");
-    expect(moving.map((a) => (a as CSSTransition).transitionProperty)).toEqual([]);
-    const cs = getComputedStyle(check);
-    expect([cs.width, cs.marginInlineEnd]).toEqual(["14px", "4px"]);
+    chip.setAttribute("data-cp-pressed", "");
+    const running = [chip, check].flatMap((el) => el.getAnimations());
+    const name = (a: Animation) => (a instanceof CSSTransition ? a.transitionProperty : a.id);
+    expect(running.map(name).filter((p) => /^(inline-size|width|margin)/.test(p))).toEqual([]);
+    expect(getComputedStyle(check).width).toBe("14px");
+    expect(check.getAnimations().map(name)).toContain("opacity");
+    const short = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--cp-dur-short"),
+    );
+    expect(short).toBe(160);
+    for (const a of running) {
+      expect(Number(a.effect?.getTiming().duration), name(a)).toBeLessThanOrEqual(short);
+    }
   });
 
   it("presses a link as it presses the button", () => {

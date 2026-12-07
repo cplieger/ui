@@ -10,13 +10,14 @@ import { enhanceSelectAll } from "@cplieger/ui/checkbox";
 import { enhanceChoiceFields } from "@cplieger/ui/choice";
 import { enhanceCopy } from "@cplieger/ui/copy";
 import { enhanceDateRange } from "@cplieger/ui/date-range";
+import { createIcons } from "@cplieger/ui/icons";
 import { enhanceRange } from "@cplieger/ui/range";
 import { enhanceSearch } from "@cplieger/ui/search";
 import { enhancePairs } from "@cplieger/ui/pairs";
 import { installRowActions } from "@cplieger/ui/list-row";
 import { enhanceRules } from "@cplieger/ui/rules";
 import { enhanceReveal, enhanceSecret } from "@cplieger/ui/secret";
-import { enhancePanel } from "@cplieger/ui/panel";
+import { installPress } from "@cplieger/ui/press";
 import { installRadioFocus } from "@cplieger/ui/radio-focus";
 import { enhanceStepper } from "@cplieger/ui/stepper";
 import { enhanceTextarea } from "@cplieger/ui/textarea";
@@ -31,6 +32,7 @@ import "./wire/conversations.js";
 import { markCards } from "./review.js";
 import "./wire/account.js";
 import "./wire/charts.js";
+import "./wire/chrome.js";
 import "./wire/content.js";
 import "./wire/controls.js";
 import "./wire/data-figures.js";
@@ -51,33 +53,61 @@ const all = <E extends Element>(selector: string): E[] => [
   ...document.querySelectorAll<E>(selector),
 ];
 
+installPress();
 installAnnouncer();
 installRadioFocus();
 installTooltips();
 installRowActions();
 
-// The gallery names a group's boxes by data-group and its select-all box by
-// data-select-all.
+// The pages write glyphs outside the stylesheet's list, and the cards swap a
+// span's name as they run, so each span takes createIcons' drawing in place:
+// a wiring that holds the span keeps it.
+const icons = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
+const paint = (node: Node): void => {
+  if (node instanceof HTMLElement && node.dataset["cpIcon"] !== undefined) {
+    const image = icons.icon(node.dataset["cpIcon"]).style.getPropertyValue("--cp-icon-image");
+    node.style.setProperty("--cp-icon-image", image);
+  }
+};
+for (const span of all<HTMLElement>("[data-cp-icon]")) {
+  paint(span);
+}
+new MutationObserver((records) => {
+  for (const record of records) {
+    paint(record.target);
+    for (const node of record.addedNodes) {
+      paint(node);
+      if (node instanceof Element) {
+        node.querySelectorAll("[data-cp-icon]").forEach(paint);
+      }
+    }
+  }
+}).observe(document.body, { subtree: true, childList: true, attributeFilter: ["data-cp-icon"] });
+
+// A standalone control names its enhancer by data-wire, so a control a
+// library component makes and enhances, such as a video's seek bar, has that
+// one owner. The gallery names a group's boxes by data-group and its
+// select-all box by data-select-all.
 for (const box of all<HTMLInputElement>("input[data-select-all]")) {
   const group = CSS.escape(box.dataset["selectAll"] ?? "");
   enhanceSelectAll(box, () => all<HTMLInputElement>(`input[data-group="${group}"]`));
 }
-for (const group of all<HTMLElement>(".cp-choices:has(.cp-choice-field)")) {
+for (const group of all<HTMLElement>("[data-wire='choices']")) {
   enhanceChoiceFields(group);
 }
-for (const stepper of all<HTMLElement>(".cp-stepper:has(> input)")) {
+for (const stepper of all<HTMLElement>("[data-wire='stepper']")) {
   enhanceStepper(stepper);
 }
-for (const secret of all<HTMLElement>(".cp-secret")) {
+for (const secret of all<HTMLElement>("[data-wire='secret']")) {
   enhanceSecret(secret);
 }
-for (const button of all<HTMLButtonElement>(".cp-input-wrap > .cp-button[aria-pressed]")) {
+for (const button of all<HTMLButtonElement>("[data-wire='reveal']")) {
   const input = button.parentElement?.querySelector("input");
   if (input !== null && input !== undefined) {
     enhanceReveal(button, input);
   }
 }
-for (const button of all<HTMLButtonElement>(".cp-code > .cp-copy")) {
+for (const button of all<HTMLButtonElement>("[data-wire='copy']")) {
   const source = button.parentElement?.querySelector("code");
   if (source !== null && source !== undefined) {
     enhanceCopy(button, { source });
@@ -103,7 +133,7 @@ for (const box of all<HTMLElement>("[data-tokens]")) {
     ...(limit === undefined ? {} : { limit }),
   });
 }
-for (const search of all<HTMLElement>(".cp-search")) {
+for (const search of all<HTMLElement>("[data-wire='search']")) {
   enhanceSearch(search);
 }
 // A text area names its limit by data-max and its count by data-count.
@@ -112,13 +142,9 @@ for (const area of all<HTMLTextAreaElement>("textarea[data-max]")) {
   enhanceTextarea(area, { max: Number(area.dataset["max"]), ...(count === null ? {} : { count }) });
 }
 // A range names its output by data-out.
-for (const range of all<HTMLInputElement>("input.cp-range")) {
+for (const range of all<HTMLInputElement>("[data-wire='range']")) {
   const output = document.getElementById(range.dataset["out"] ?? "");
   enhanceRange(range, output instanceof HTMLOutputElement ? { output } : {});
-}
-// A feed's read summaries are wired with their entries, by wire/feedback.ts.
-for (const panel of all<HTMLElement>(".cp-popover[data-variant='panel']:not(.cp-feed-readers)")) {
-  enhancePanel(panel);
 }
 // The header's theme toggle: dark while pressed, the new look growing from
 // the button, and the tip naming the next press.
@@ -202,6 +228,5 @@ for (const rules of all<HTMLElement>("[data-sentences]")) {
 for (const box of all<HTMLElement>("[data-pairs]")) {
   enhancePairs(box);
 }
-
 // Last, once every card is wired: it only reads the page.
 markCards();

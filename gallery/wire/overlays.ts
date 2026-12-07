@@ -31,10 +31,9 @@ const say = (item: HTMLElement): void => {
     toast({ kind: item.dataset["tone"] === "danger" ? "warning" : "info", title });
   }
 };
-// A toolbar's More menu is enhanced by enhanceOverflow, below.
-for (const menu of document.querySelectorAll<HTMLElement>(
-  ".cp-menu[popover]:not(.cp-overflow > *)",
-)) {
+// A menu no component owns is marked data-wire="menu"; a toolbar's More
+// menu is enhanceOverflow's, below.
+for (const menu of document.querySelectorAll<HTMLElement>("[data-wire='menu']")) {
   enhanceMenu(menu, { onSelect: say });
 }
 // A list marked data-context opens the menu its rows' ⋯ buttons open.
@@ -88,7 +87,9 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(
 )) {
   enhanceToggle(b);
 }
-for (const g of document.querySelectorAll<HTMLElement>(".cp-segmented")) {
+// A frame's width picker is enhanced as it is made, by wire/chrome.ts and
+// wire/templates.ts.
+for (const g of document.querySelectorAll<HTMLElement>("[data-wire='pill']")) {
   enhancePill(g);
 }
 
@@ -138,16 +139,18 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-filter-panel]"
   const trigger = document.querySelector<HTMLElement>(
     `[popovertarget="${panel.id}"]:not([popovertargetaction])`,
   );
+  // The badge reads ", 2 on" to a screen reader, its number the one text
+  // node between two hidden words, so the button's name holds its words.
   const badge = trigger?.querySelector<HTMLElement>(".cp-badge");
+  const count = [...(badge?.childNodes ?? [])].find((n) => n instanceof Text);
   const boxes = [...panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
   const showButton = panel.querySelector("[data-panel-show]");
   const update = (): void => {
     const n = boxes.filter((b) => b.checked).length;
-    if (trigger !== null && badge !== null && badge !== undefined) {
-      badge.textContent = String(n);
+    if (trigger !== null && badge !== null && badge !== undefined && count !== undefined) {
+      count.textContent = String(n);
       badge.hidden = n === 0;
       trigger.toggleAttribute("data-active", n > 0);
-      trigger.setAttribute("aria-label", n > 0 ? `Filters, ${String(n)} on` : "Filters");
     }
     if (showButton !== null) {
       // The gallery's made-up result counts for none to three filters.

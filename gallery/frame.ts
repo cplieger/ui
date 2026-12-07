@@ -1,9 +1,9 @@
 /**
  * frame.ts — the script of a gallery frame, a page shown in an `<iframe>` on
  * a card so the library's narrow-width rules apply inside it. It runs the
- * library as an app does and takes the gallery's theme and hue from the
- * card's page by message, since a page opened from a file cannot reach a
- * frame's document.
+ * library as an app does and takes the gallery's theme, hue and motion from
+ * the card's page by message, since a sandboxed frame sits at an opaque
+ * origin and the card's page cannot reach its document.
  */
 
 import { installAnchors } from "@cplieger/ui/anchor";
@@ -12,8 +12,12 @@ import { guardChanges } from "@cplieger/ui/form";
 import { createHeaderStatus } from "@cplieger/ui/header-status";
 import { createIcons } from "@cplieger/ui/icons";
 import { installRowActions } from "@cplieger/ui/list-row";
+import { enhanceMenu } from "@cplieger/ui/menu";
 import { enhancePill } from "@cplieger/ui/pill";
 import { enhanceSettings } from "@cplieger/ui/settings";
+import { enhanceToggle } from "@cplieger/ui/toggle";
+
+import { emulateMotion } from "./motion.js";
 
 installAnchors();
 installAnnouncer();
@@ -41,9 +45,12 @@ addEventListener("message", (e: MessageEvent<unknown>) => {
   if (e.source !== parent || typeof look !== "object" || look === null) {
     return;
   }
-  const { theme, accent, neutral } = look as Record<string, unknown>;
+  const { theme, accent, neutral, motion } = look as Record<string, unknown>;
   if (theme === "light" || theme === "dark") {
     root.dataset["theme"] = theme;
+  }
+  if (motion === "reduced" || motion === "full") {
+    emulateMotion(motion === "reduced");
   }
   setHue("--cp-accent-h", accent);
   setHue("--cp-neutral-h", neutral);
@@ -51,6 +58,29 @@ addEventListener("message", (e: MessageEvent<unknown>) => {
 // The card's page answers with its look; one sent before this ran was lost.
 if (parent !== window) {
   parent.postMessage("frame:ready", "*");
+}
+
+// The header's menus, and its theme toggle: pressed while the frame is dark,
+// whether a press or the card's page set it.
+for (const menu of document.querySelectorAll<HTMLElement>(".cp-header .cp-menu[popover]")) {
+  enhanceMenu(menu);
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>(
+  ".cp-toggle[data-kind='theme']",
+)) {
+  const toggle = enhanceToggle(button, {
+    onChange: (dark) => {
+      root.dataset["theme"] = dark ? "dark" : "light";
+    },
+  });
+  const show = (): void => {
+    const dark = root.dataset["theme"] === "dark";
+    if (toggle.on !== dark) {
+      toggle.set(dark);
+    }
+  };
+  new MutationObserver(show).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  show();
 }
 
 // The bottom bar's selection slides as an app's router moves aria-current.

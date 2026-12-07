@@ -12,26 +12,22 @@
       <div class="card g-wide" data-new>
         <h2>Header</h2>
         <div class="g-mini-header">
-          <a class="cp-skip" href="#frame">Skip to the content</a>
+          <a class="cp-skip" href="#hs-next">Skip to Next status</a>
           <header class="cp-header">
             <a class="cp-wordmark" href="#frame" data-demo-wordmark><span class="cp-mark" aria-hidden="true">R</span><span class="cp-hidden-narrow">Release tracker</span></a>
-            <nav class="cp-nav" aria-label="Main">
+            <nav class="cp-nav" aria-label="Main, Header card">
               <a class="cp-nav-item" href="#frame"><span class="cp-icon" data-cp-icon="layout-dashboard" aria-hidden="true"></span><span class="cp-nav-label">Overview</span></a>
               <a class="cp-nav-item" href="#frame" aria-current="page"><span class="cp-icon" data-cp-icon="library" aria-hidden="true"></span><span class="cp-nav-label">Library</span></a>
               <a class="cp-nav-item" href="#frame"><span class="cp-icon" data-cp-icon="radio-tower" aria-hidden="true"></span><span class="cp-nav-label">Releases</span><span class="cp-badge">12<span class="cp-visually-hidden"> new</span></span></a>
             </nav>
             <div class="cp-toolbar">
               <button class="cp-header-status" type="button" data-state="ok" popovertarget="p-status"><span>All good</span></button>
-              <div class="cp-popover cp-status-panel" data-variant="panel" id="p-status" popover role="dialog" aria-labelledby="p-status-h" data-status-panel>
-                <h2 id="p-status-h" tabindex="-1">All good</h2>
-                <section><strong><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Sources</strong><span>Sonarr and Radarr answered <time data-ago="120" data-style="long"></time>.</span></section>
-                <section><strong><span class="cp-icon" data-cp-icon="clock" aria-hidden="true"></span>Next check</strong><span>A full check runs <time data-ago="-1500" data-style="long"></time>.</span></section>
-              </div>
+              <div class="cp-popover cp-status-panel" data-variant="panel" id="p-status" popover></div>
               <button class="cp-button cp-toggle" data-variant="quiet" data-kind="theme" type="button" aria-label="Dark theme" aria-pressed="false" data-cp-tip="Switch to dark" data-theme-toggle><span class="cp-icon" data-cp-icon="sun" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="moon" data-part="on" aria-hidden="true"></span></button>
-              <button class="cp-button" data-variant="quiet" type="button" aria-label="Search, Ctrl K" data-cp-tip="Search (Ctrl K)"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span></button>
+              <button class="cp-button" data-variant="quiet" type="button" aria-label="Search, Ctrl K" data-cp-tip="Search (Ctrl K)" data-demo-search><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span></button>
               <button class="cp-button" data-variant="quiet" type="button" aria-label="Settings" data-cp-tip="Settings" data-demo-cog><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span></button>
               <button class="cp-button cp-account" data-variant="quiet" type="button" aria-label="CP, account" popovertarget="m-account" aria-haspopup="menu"><span class="cp-avatar" data-size="sm">CP</span></button>
-              <div class="cp-popover cp-menu" id="m-account" popover role="menu" aria-label="Account">
+              <div class="cp-popover cp-menu" id="m-account" popover role="menu" aria-label="Account" data-wire="menu">
                 <div class="cp-menu-label">Signed in as cplieger</div>
                 <a role="menuitem" href="#frame" data-say="Account opened"><span class="cp-icon" data-cp-icon="user" aria-hidden="true"></span>Account and security</a>
                 <hr>
@@ -40,13 +36,19 @@
             </div>
           </header>
         </div>
-        <div class="g-row-inline g-gap-top"><button class="cp-button" type="button" data-status-demo>Next status</button></div>
-        <footer>The first Tab stop is Skip to the content, hidden until focused. The brand colour carries the header. Its status button opens a panel that does not trap focus: Tab past its end closes it. The theme button switches between light and dark in one press, its icon turning to the new one; System stays a choice in Settings. From 40rem to 60rem the destinations keep only their icons, and under 40rem they move to a bar at the window's foot, each an icon over its word. Releases carries a count of what is new in the bar's own ink, so it shows on any brand colour, and sits on its icon's corner in the bar under 40rem. The account button is the avatar alone, ringed so it stands off the bar whatever its colour; its menu holds who is signed in and Sign out. The status is a tone, a glyph and a word: problems, Offline with a dashed edge, a warning, Working and All good, the first that holds winning; Next status steps through them. Only Working breathes, twice as it starts and then still, and not at all under reduced motion. At compact width the detail hides and waits in the panel, the state's words staying, and a change is announced politely. Press the mark five times for its flip and its stars. The settings cog turns one tooth when pressed and rests looking as it started.</footer>
+        <div class="g-row-inline g-gap-top"><button class="cp-button" id="hs-next" type="button" data-status-demo>Next status</button></div>
+        <dialog class="cp-dialog" id="nav-keys" aria-labelledby="nav-keys-title" closedby="any">
+          <form method="dialog">
+            <header><h2 id="nav-keys-title">Keyboard shortcuts</h2><button class="cp-button" data-variant="quiet" type="button" commandfor="nav-keys" command="close" aria-label="Close"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></header>
+            <div class="cp-dialog-body"><div class="cp-keys"></div></div>
+          </form>
+        </dialog>
+        <footer>The first Tab stop is a skip link, hidden until focused: here Skip to Next status, in an app Skip to the content. The brand colour carries the header. Its status button opens a panel that does not trap focus: Tab past its end closes it. The theme button switches between light and dark in one press, its icon turning to the new one; System stays a choice in Settings. From 40rem to 60rem the destinations keep only their icons, and under 40rem they move to a bar at the window's foot, each an icon over its word. Releases carries a count of what is new in the bar's own ink, so it shows on any brand colour, and sits on its icon's corner in the bar under 40rem. The account button is the avatar alone, ringed so it stands off the bar whatever its colour; its menu holds who is signed in and Sign out. The status is a tone, a glyph and a word: problems, Offline with a dashed edge, a warning, Working and All good, the first that holds winning; Next status steps through them, each step a model handed to the header status module. Only Working breathes, twice as it starts and then still, and not at all under reduced motion. At compact width the detail hides and waits in the panel, the state's words staying. The module says a worse state with its cause, Offline and the return to All good, politely, and never the work. Press the mark five times for its flip and its stars. The settings cog turns one tooth when pressed and rests looking as it started.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Jump to an entry</h2>
         <div class="cp-field"><label class="cp-label" for="jump-in">Search the library</label>
-          <div class="cp-input-row" data-jump="jump-list"><div class="cp-search"><input class="cp-input" id="jump-in" role="combobox" aria-expanded="false" aria-controls="jump-options" aria-autocomplete="list" placeholder="Title, year or group"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear"></button></div><button class="cp-button" type="button" data-jump-go>Search</button></div>
+          <div class="cp-input-row" data-jump="jump-list"><div class="cp-search" data-wire="search"><input class="cp-input" id="jump-in" role="combobox" aria-expanded="false" aria-controls="jump-options" aria-autocomplete="list" placeholder="Title, year or group"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear"></button></div><button class="cp-button" type="button" data-jump-go>Search</button></div>
           <div class="cp-popover cp-listbox" id="jump-list" popover="manual"><ul id="jump-options" role="listbox" aria-label="Entries">
             <li role="option" id="j-1"><span class="cp-cover" data-harmony="2"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Frieren: Beyond Journey's End</strong><small>2023 · TV · On the best</small></li>
             <li role="option" id="j-2"><span class="cp-cover" data-harmony="3"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Mushishi</strong><small>2005 · TV · On an alt</small></li>
@@ -209,20 +211,20 @@
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>Accordion</h2>
-        <div class="cp-segmented" role="radiogroup" aria-label="Sections open" data-accordion-mode="acc-seasons"><label>One at a time<input type="radio" name="acc-mode" value="one" checked></label><label>Any number<input type="radio" name="acc-mode" value="any"></label></div>
+        <div class="cp-segmented" data-wire="pill" role="radiogroup" aria-label="Sections open" data-accordion-mode="acc-seasons"><label>One at a time<input type="radio" name="acc-mode" value="one" checked></label><label>Any number<input type="radio" name="acc-mode" value="any"></label></div>
         <div class="cp-accordion g-gap-top" id="acc-seasons">
           <div class="cp-accordion-section"><details name="seasons" open><summary>Season 1<span class="cp-badge" data-variant="quiet">28<span class="cp-visually-hidden"> episodes</span></span><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>On the best</span></summary><div>28 episodes, BD remux, dual audio.</div></details><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="m-season" aria-label="Season 1 actions"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div>
           <div class="cp-accordion-section"><details name="seasons"><summary>Season 2<span class="cp-badge" data-variant="quiet">12<span class="cp-visually-hidden"> episodes</span></span><span class="cp-chip" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Older revision</span></summary><div>12 episodes; a v2 release fixes the subtitles of episode 7.</div></details><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="m-season" aria-label="Season 2 actions"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div>
           <div class="cp-accordion-section"><details name="seasons"><summary>Specials<span class="cp-badge" data-variant="quiet">2<span class="cp-visually-hidden"> episodes</span></span></summary><div>2 specials, not in Sonarr.</div></details><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="m-season" aria-label="Specials actions"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div>
         </div>
-        <div class="cp-popover cp-menu" id="m-season" popover role="menu" aria-label="Season actions">
+        <div class="cp-popover cp-menu" id="m-season" popover role="menu" aria-label="Season actions" data-wire="menu">
           <button role="menuitem" type="button" data-say="Finding subtitles for the season"><span class="cp-icon" data-cp-icon="captions" aria-hidden="true"></span>Find subtitles</button>
           <button role="menuitem" type="button" data-say="Timing check started"><span class="cp-icon" data-cp-icon="clock" aria-hidden="true"></span>Fix timing…</button>
           <button role="menuitem" type="button" data-say="Season refreshed"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Refresh</button>
         </div>
         <footer>The boxed form of the one disclosure look: native details in one box. Each header holds the name, a quiet count and a chip, and the stylesheet draws the chevron, which turns as the section opens and turns back as the press to shut it lands. One at a time shares a name, so opening one closes the others; Any number lets each open and close on its own. A section's menu sits beside its summary, not in it, so opening the menu never opens or closes the section, and a long title wraps short of its button. Switching to One at a time keeps the first open section and glides the others shut.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Disclosure</h2>
         <div class="cp-stack" data-disclosures>
           <p>Grabbed Arid's BD release.</p>

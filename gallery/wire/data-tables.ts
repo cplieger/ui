@@ -7,11 +7,9 @@ import { enhanceActiveFilters } from "@cplieger/ui/active-filters";
 import { announce } from "@cplieger/ui/announce";
 import { enhanceConfirm } from "@cplieger/ui/confirm";
 import { enhanceDisclosure } from "@cplieger/ui/disclosure";
-import { enhanceMenu } from "@cplieger/ui/menu";
 import { skeletonTiming } from "@cplieger/ui/skeleton";
 import { createStateHistory } from "@cplieger/ui/state-history";
 import { enhanceBatchBar, enhanceRowDetail, enhanceSort, skeletonRows } from "@cplieger/ui/table";
-import { toast } from "@cplieger/ui/toast";
 
 const all = <E extends Element>(selector: string, root: ParentNode = document): E[] => [
   ...root.querySelectorAll<E>(selector),
@@ -62,18 +60,6 @@ for (const button of all<HTMLButtonElement>("button[data-grab]")) {
 
 for (const table of all<HTMLTableElement>('table:has([data-col="expand"] [aria-controls])')) {
   enhanceRowDetail(table);
-}
-
-// One menu serves every row's ⋯; an item names its toast by data-say.
-for (const menu of all<HTMLElement>(".cp-menu[popover]")) {
-  enhanceMenu(menu, {
-    onSelect: (item) => {
-      const title = item.dataset["say"];
-      if (title !== undefined) {
-        toast({ kind: item.dataset["tone"] === "danger" ? "warning" : "info", title });
-      }
-    },
-  });
 }
 
 // A row of filters names its count by data-count and the titles matching
