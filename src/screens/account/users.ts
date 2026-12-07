@@ -44,7 +44,7 @@ import {
 } from "./dom.js";
 import { drawKeys, type KeysSection } from "./keys.js";
 import { screenPart } from "./part.js";
-import { pressed, reopen, resumed, returnPath } from "./resume.js";
+import { reopen, resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
@@ -223,7 +223,6 @@ export function mountUsers<C extends UsersClient>(
   const leave = leaver(options, navigate);
   installAnnouncer(life);
   installDialogs(life);
-  const held = pressed(region, "users", life);
   if (again !== undefined) {
     reopen(region, again, life);
   }
@@ -293,18 +292,18 @@ export function mountUsers<C extends UsersClient>(
   const write = <T>(
     name: AccountAction,
     work: () => Promise<Result<T>>,
+    action: string,
     reason = w["users.recent"],
     operation?: AbortController,
-  ): Promise<StepUpAnswer<T>> => {
-    const resume = held();
-    return stepUpOn(
+  ): Promise<StepUpAnswer<T>> =>
+    stepUpOn(
       () => attempt(name, work),
       {
         client,
         access,
         reason,
         run,
-        ...(resume === undefined ? {} : { resume }),
+        resume: { screen: "users", action },
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
         signal,
@@ -314,7 +313,6 @@ export function mountUsers<C extends UsersClient>(
       () => policy,
       operation,
     );
-  };
 
   /** The users routes' own refusals, else the shared words; undefined when
    *  the answer only re-reads the list. */
@@ -675,7 +673,7 @@ export function mountUsers<C extends UsersClient>(
         scopes: undefined,
         keysElsewhere: undefined,
         keyNote: undefined,
-        write: (name, reason, work) => write(name, work, reason),
+        write: (name, reason, work, action) => write(name, work, action, reason),
         settle,
       },
       keysPart.body,
@@ -854,6 +852,7 @@ export function mountUsers<C extends UsersClient>(
             sentence: w["users.resetSentence"],
             answer: w["users.resetAnswer"],
             action: "auth.admin_reset_second_factor",
+            key: `user-reset-${id}`,
             work: () => reset(u.id),
             done: w["users.resetDone"](name),
             focus: `user-reset-${id}`,
@@ -875,6 +874,7 @@ export function mountUsers<C extends UsersClient>(
               sentence: w["users.unlinkNext"](name, nextOf(u)),
               answer: w["users.unlinkAnswer"],
               action: "auth.admin_unlink_oidc",
+              key: `user-unlink-${id}`,
               work: () => unlink(u.id),
               done: w["users.unlinked"](name, provider),
               focus: `user-edit-${id}`,
@@ -906,6 +906,7 @@ export function mountUsers<C extends UsersClient>(
             sentence: w["users.deleteSentence"],
             answer: w["users.deleteAnswer"],
             action: "auth.admin_user_delete",
+            key: `user-delete-${id}`,
             work: () => client.adminDeleteUser(u.id),
             done: w["users.deleted"](name),
           });
@@ -933,7 +934,11 @@ export function mountUsers<C extends UsersClient>(
   ): Promise<void> {
     notices.clear();
     const work = (): Promise<StepUpAnswer<UserView>> =>
-      write("auth.admin_user_update", () => client.adminUpdateUser(u.id, { enabled: true }));
+      write(
+        "auth.admin_user_update",
+        () => client.adminUpdateUser(u.id, { enabled: true }),
+        `user-approve-${String(u.id)}`,
+      );
     const got =
       confirm === undefined
         ? { answer: await work() }
@@ -953,6 +958,8 @@ export function mountUsers<C extends UsersClient>(
       readonly sentence: string;
       readonly answer: string;
       readonly action: AccountAction;
+      /** The asking control's `data-cp-action`. */
+      readonly key: string;
       readonly work: () => Promise<Result<unknown>>;
       readonly done: string;
       readonly focus?: string;
@@ -969,7 +976,7 @@ export function mountUsers<C extends UsersClient>(
       opener.focus();
       return;
     }
-    if (settle(await write(q.action, q.work))) {
+    if (settle(await write(q.action, q.work, q.key))) {
       notices.show("success", q.done);
       await refresh(q.focus);
     } else {
@@ -997,7 +1004,11 @@ export function mountUsers<C extends UsersClient>(
       opener.focus();
       return;
     }
-    if (settle(await write("auth.admin_owner", () => set(u.id, { owner })))) {
+    if (
+      settle(
+        await write("auth.admin_owner", () => set(u.id, { owner }), `user-owner-${String(u.id)}`),
+      )
+    ) {
       notices.show("success", w["users.ownerDone"](u.username, owner));
       await refresh(`user-owner-${String(u.id)}`);
     } else {
@@ -1045,7 +1056,12 @@ export function mountUsers<C extends UsersClient>(
       d.notices.clear();
       void d
         .run(
-          () => write("auth.admin_user_update", () => client.adminUpdateUser(u.id, change)),
+          () =>
+            write(
+              "auth.admin_user_update",
+              () => client.adminUpdateUser(u.id, change),
+              `user-edit-${String(u.id)}`,
+            ),
           (a) => a.kind === "done" && a.result.ok,
         )
         .then(async (got) => {
@@ -1113,7 +1129,9 @@ export function mountUsers<C extends UsersClient>(
         ...(keep.checked ? { keep_keys: true } : {}),
       };
       d.notices.clear();
-      void issued(d, u, () => write(action, () => call(o)));
+      void issued(d, u, () =>
+        write(action, () => call(o), `user-${relink ? "relink" : "temporary"}-${String(u.id)}`),
+      );
     });
   }
 
@@ -1214,6 +1232,7 @@ export function mountUsers<C extends UsersClient>(
         const made = await write(
           "auth.admin_user_create",
           () => client.adminCreateUser({ username, role: role.value }),
+          "user-add",
           undefined,
           operation,
         );
@@ -1226,6 +1245,7 @@ export function mountUsers<C extends UsersClient>(
           issued: await write(
             "auth.admin_temporary_password",
             () => issue(id, { ttl_hours: ttl }),
+            "user-add",
             undefined,
             operation,
           ),
@@ -1299,7 +1319,7 @@ export function mountUsers<C extends UsersClient>(
       const request = { role: role.value, hours: Number(lasts.value) };
       void d
         .run(
-          () => write("auth.admin_invite", () => client.adminInvite(request)),
+          () => write("auth.admin_invite", () => client.adminInvite(request), "user-invite"),
           (a) => a.kind === "done" && a.result.ok,
         )
         .then(async (got) => {

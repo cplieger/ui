@@ -1,7 +1,7 @@
 /**
  * resume.ts — what a single sign-on step-up's return opens again: the
- * pressed control's `data-cp-action`, held in `@cplieger/access`'s
- * continuation, never in the address.
+ * `data-cp-action` of the control whose write asked for it, held in
+ * `@cplieger/access`'s continuation, never in the address.
  * @module
  */
 
@@ -59,39 +59,30 @@ export function resumed(c: Continuation, search: string, screen: ResumeScreen): 
   return action;
 }
 
-/**
- * Tracks the last control with a `data-cp-action` pressed in `region`. A
- * press on another button in `region` forgets it, unless that button sits
- * in the same table row, as an edit in place's Save does.
- */
-export function pressed(
-  region: HTMLElement,
-  screen: ResumeScreen,
-  life: { readonly signal?: AbortSignal },
-): () => Resume | undefined {
-  let last: { readonly action: string; readonly row: Element | null } | undefined;
-  region.addEventListener(
-    "click",
-    (e) => {
-      const t = e.target instanceof Element ? e.target : null;
-      const control = t?.closest<HTMLElement>("[data-cp-action]");
-      const action = control?.dataset["cpAction"];
-      if (control != null && action !== undefined) {
-        last = { action, row: control.closest("tr") };
-      } else if (t?.closest("button") != null && last?.row?.contains(t) !== true) {
-        last = undefined;
-      }
-    },
-    // Capture, so a press is held before the control's own click listener writes.
-    { capture: true, ...life },
-  );
-  return () => (last === undefined ? undefined : { screen, action: last.action });
+const TYPED =
+  "input:not([type]), input[type=text], input[type=password], input[type=email], input[type=search], input[type=url], textarea";
+
+/** Empties the text fields of the form or dialog holding `focused`, or
+ *  `focused` alone, saying so to their listeners. */
+function blank(focused: Element | null): void {
+  const box = focused?.closest("form, dialog") ?? focused;
+  const fields = box === null ? [] : [box, ...box.querySelectorAll(TYPED)];
+  for (const f of fields) {
+    if (
+      (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement) &&
+      f.matches(TYPED) &&
+      f.value !== ""
+    ) {
+      f.value = "";
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
 }
 
 /**
  * Opens again the control `action` names in `region` once it is drawn:
- * one marked `data-cp-asks` is pressed, so its question or form opens
- * empty; any other only takes focus, so no write runs by itself.
+ * one marked `data-cp-asks` is pressed, and the text fields of what it
+ * opened are emptied; any other only takes focus, so no write runs by itself.
  */
 export function reopen(
   region: HTMLElement,
@@ -105,6 +96,7 @@ export function reopen(
     }
     if (control.hasAttribute("data-cp-asks")) {
       control.click();
+      blank(document.activeElement);
       return true;
     }
     const menu = control.closest<HTMLElement>("[role='menu']");

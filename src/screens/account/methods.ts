@@ -170,6 +170,8 @@ export function drawMethods<C extends SecurityClient>(
         text: w["passkeys.add"],
         short: w["passkeys.addShort"],
         key: "passkey-add",
+        // With a second factor it opens the proof form before it writes.
+        asks: needsProof && (ways.code || ways.passkey),
         icon: "plus",
         busy: w["passkeys.addBusy"],
         run: (_opener, confirm) => {
@@ -577,6 +579,7 @@ export function drawMethods<C extends SecurityClient>(
               "auth.password_set",
               w["password.recentSet"],
               send(gate, "set-password", client, request),
+              `password-${mode}`,
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
@@ -670,6 +673,7 @@ export function drawMethods<C extends SecurityClient>(
               "auth.password_remove",
               w["password.recentRemove"],
               send(gate, "remove-password", client, request),
+              "password-remove",
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
@@ -735,15 +739,20 @@ export function drawMethods<C extends SecurityClient>(
       confirm,
       () =>
         proved(needsProof, w["proof.add"], (proof) =>
-          ctx.write("auth.passkey_add", w["passkeys.recentAdd"], async () => {
-            const outcome =
-              proof === undefined
-                ? await access.registerPasskey(client)
-                : await access.registerPasskey(client, proof);
-            return outcome.kind === "failed" && typeof outcome.error !== "string"
-              ? outcome.error
-              : { ok: true as const, data: outcome };
-          }),
+          ctx.write(
+            "auth.passkey_add",
+            w["passkeys.recentAdd"],
+            async () => {
+              const outcome =
+                proof === undefined
+                  ? await access.registerPasskey(client)
+                  : await access.registerPasskey(client, proof);
+              return outcome.kind === "failed" && typeof outcome.error !== "string"
+                ? outcome.error
+                : { ok: true as const, data: outcome };
+            },
+            "passkey-add",
+          ),
         ),
       (a) => a.kind === "done" && a.result.ok && a.result.data.kind === "registered",
     ).then((got) => {
@@ -795,8 +804,11 @@ export function drawMethods<C extends SecurityClient>(
       button: opener,
       words: w,
       save: async (name, edit) => {
-        const a = await ctx.write("auth.passkey_rename", w["security.recent"], () =>
-          client.renamePasskey(k.id, { name }),
+        const a = await ctx.write(
+          "auth.passkey_rename",
+          w["security.recent"],
+          () => client.renamePasskey(k.id, { name }),
+          `passkey-rename-${String(k.id)}`,
         );
         if (a.kind === "cancelled" || a.kind === "redirecting") {
           return false;
@@ -849,8 +861,12 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       const a = await proved(needsProof, w["proof.remove"], (proof) =>
-        ctx.write("auth.passkey_remove", w["passkeys.recentRemove"], () =>
-          proof === undefined ? client.removePasskey(k.id) : client.removePasskey(k.id, proof),
+        ctx.write(
+          "auth.passkey_remove",
+          w["passkeys.recentRemove"],
+          () =>
+            proof === undefined ? client.removePasskey(k.id) : client.removePasskey(k.id, proof),
+          `passkey-remove-${String(k.id)}`,
         ),
       );
       if (ctx.settle(a, notices)) {
@@ -863,6 +879,7 @@ export function drawMethods<C extends SecurityClient>(
   }
 
   function factor(replace: boolean, confirm: Confirm | undefined): void {
+    const totpKey = replace ? "totp-replace" : "totp-set-up";
     const beginTOTP = client.beginTOTP?.bind(client);
     const finishTOTP = client.finishTOTP?.bind(client);
     if (beginTOTP === undefined || finishTOTP === undefined) {
@@ -871,7 +888,7 @@ export function drawMethods<C extends SecurityClient>(
     notices.clear();
     void busyRun(
       confirm,
-      () => ctx.write("auth.totp_set_up", w["totp.recentSetUp"], beginTOTP),
+      () => ctx.write("auth.totp_set_up", w["totp.recentSetUp"], beginTOTP, totpKey),
       (a) => a.kind === "done" && a.result.ok,
     ).then(async (got) => {
       if (got === undefined) {
@@ -886,7 +903,8 @@ export function drawMethods<C extends SecurityClient>(
         begun: a.result.data,
         replace,
         words: w,
-        finish: (r) => ctx.write("auth.totp_set_up", w["totp.recentSetUp"], () => finishTOTP(r)),
+        finish: (r) =>
+          ctx.write("auth.totp_set_up", w["totp.recentSetUp"], () => finishTOTP(r), totpKey),
         ...ctx.life,
       });
       if (end.kind === "done") {
@@ -934,8 +952,11 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       const a = await proved(totp?.usable === true, w["proof.removeTotp"], (proof) =>
-        ctx.write("auth.totp_remove", w["totp.recentRemove"], () =>
-          proof === undefined ? removeTOTP() : removeTOTP(proof),
+        ctx.write(
+          "auth.totp_remove",
+          w["totp.recentRemove"],
+          () => (proof === undefined ? removeTOTP() : removeTOTP(proof)),
+          "totp-remove",
         ),
       );
       if (ctx.settle(a, notices, factorWords)) {
@@ -963,8 +984,11 @@ export function drawMethods<C extends SecurityClient>(
       const a = await withProof(
         { client, access, words: w, reason: w["proof.replace"], ...ways, ...ctx.life },
         (proof) =>
-          ctx.write("auth.recovery_code_replace", w["recoveryCode.recent"], () =>
-            regenerate(proof),
+          ctx.write(
+            "auth.recovery_code_replace",
+            w["recoveryCode.recent"],
+            () => regenerate(proof),
+            "recovery-code-replace",
           ),
       );
       if (a.kind === "done" && a.result.ok) {
@@ -982,8 +1006,11 @@ export function drawMethods<C extends SecurityClient>(
     void busyRun(
       confirm,
       () =>
-        ctx.write("auth.method_reenable", w["security.recent"], () =>
-          client.reenableMethod(method),
+        ctx.write(
+          "auth.method_reenable",
+          w["security.recent"],
+          () => client.reenableMethod(method),
+          `unlock-${method}`,
         ),
       (a) => a.kind === "done" && a.result.ok,
     ).then((got) => {
@@ -1006,8 +1033,11 @@ export function drawMethods<C extends SecurityClient>(
     void busyRun(
       confirm,
       () =>
-        ctx.write("auth.oidc_link", w["security.recent"], () =>
-          client.oidcStartLink({ redirect: ctx.redirect }),
+        ctx.write(
+          "auth.oidc_link",
+          w["security.recent"],
+          () => client.oidcStartLink({ redirect: ctx.redirect }),
+          "oidc-link",
         ),
       (a) => a.kind === "done" && a.result.ok,
     ).then((got) => {
@@ -1038,8 +1068,11 @@ export function drawMethods<C extends SecurityClient>(
       if (!yes) {
         return;
       }
-      const a = await ctx.write("auth.oidc_unlink", w["security.recent"], () =>
-        client.oidcUnlink(),
+      const a = await ctx.write(
+        "auth.oidc_unlink",
+        w["security.recent"],
+        () => client.oidcUnlink(),
+        "oidc-unlink",
       );
       if (ctx.settle(a, notices)) {
         done(w["oidc.unlinked"](provider), "oidc-link");

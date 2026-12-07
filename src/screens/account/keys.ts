@@ -581,7 +581,8 @@ export function drawKeys(
       const request = { label: text, scopes, ...(days > 0 ? { expires_in_days: days } : {}) };
       void d
         .run(
-          () => ctx.write("auth.api_key_create", w["keys.recent"], () => create(request)),
+          () =>
+            ctx.write("auth.api_key_create", w["keys.recent"], () => create(request), "key-create"),
           (a) => a.kind === "done" && a.result.ok,
         )
         .then(async (got) => {
@@ -777,8 +778,11 @@ export function drawKeys(
       button: opener,
       words: w,
       save: async (name, edit) => {
-        const a = await ctx.write("auth.api_key_rename", w["security.recent"], () =>
-          renameKey(k.id, { name }),
+        const a = await ctx.write(
+          "auth.api_key_rename",
+          w["security.recent"],
+          () => renameKey(k.id, { name }),
+          `key-rename-${String(k.id)}`,
         );
         if (a.kind === "cancelled" || a.kind === "redirecting") {
           return false;
@@ -841,7 +845,12 @@ export function drawKeys(
     opener: HTMLElement,
   ): Promise<void> {
     const name = labelOf(k);
-    const a = await ctx.write("auth.api_key_rotate", w["keys.rotateRecent"], () => rotateKey(k.id));
+    const a = await ctx.write(
+      "auth.api_key_rotate",
+      w["keys.rotateRecent"],
+      () => rotateKey(k.id),
+      `key-rotate-${String(k.id)}`,
+    );
     if (a.kind === "done" && a.result.ok) {
       const made = a.result.data;
       const until = made.details.previous_until;
@@ -896,6 +905,7 @@ export function drawKeys(
         admin === undefined ? "auth.api_key_revoke" : "auth.admin_key_revoke",
         w["keys.revokeRecent"],
         () => calls.revoke(k.id),
+        `key-revoke-${String(k.id)}`,
       );
       if (a.kind === "done" && a.result.ok) {
         notices.show("success", w["keys.revoked"](name));

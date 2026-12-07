@@ -59,7 +59,7 @@ import {
   readState,
 } from "./screen.js";
 import { PLAIN, secureTransport } from "./send.js";
-import { pressed, reopen, resumed, returnPath } from "./resume.js";
+import { reopen, resumed, returnPath } from "./resume.js";
 import { drawSessions, type SessionsSection } from "./sessions.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
@@ -136,11 +136,14 @@ export interface Ctx<C extends SecurityClient> {
   /**
    * Runs a write through the host's runner under `name`; when the server
    * asks for a recent sign-in, asks with `reason` and runs it once more.
+   * `action` is the `data-cp-action` of the control that started it, which
+   * a single sign-on return opens again.
    */
   write<T>(
     name: AccountAction,
     reason: string,
     work: () => Promise<Result<T>>,
+    action: string,
   ): Promise<StepUpAnswer<T>>;
   /**
    * Shows in `into` what a write answered, and ends the screen when the
@@ -205,7 +208,6 @@ export function mountSecurity<C extends SecurityClient>(
   installAnnouncer(life);
   installDialogs(life);
   installTooltips(life);
-  const held = pressed(region, "security", life);
   if (again !== undefined) {
     reopen(region, again, life);
   }
@@ -275,16 +277,16 @@ export function mountSecurity<C extends SecurityClient>(
     name: AccountAction,
     reason: string,
     work: () => Promise<Result<T>>,
-  ): Promise<StepUpAnswer<T>> => {
-    const resume = held();
-    return stepUpOn(
+    action: string,
+  ): Promise<StepUpAnswer<T>> =>
+    stepUpOn(
       () => attempt(name, work),
       {
         client,
         access,
         reason,
         run,
-        ...(resume === undefined ? {} : { resume }),
+        resume: { screen: "security", action },
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
         signal,
@@ -293,7 +295,6 @@ export function mountSecurity<C extends SecurityClient>(
       },
       () => policy,
     );
-  };
 
   const settle = (
     answer: StepUpAnswer<unknown>,

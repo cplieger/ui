@@ -158,8 +158,11 @@ export function drawSessions<C extends SecurityClient>(
       button: opener,
       words: w,
       save: async (name, edit) => {
-        const a = await ctx.write("auth.session_rename", w["security.recent"], () =>
-          client.renameSession(s.id, { name }),
+        const a = await ctx.write(
+          "auth.session_rename",
+          w["security.recent"],
+          () => client.renameSession(s.id, { name }),
+          `session-rename-${s.id}`,
         );
         if (a.kind === "cancelled" || a.kind === "redirecting") {
           return false;
@@ -201,8 +204,11 @@ export function drawSessions<C extends SecurityClient>(
   function revoke(s: SessionView, name: string, opener: HTMLElement): void {
     notices.clear();
     const run = async (): Promise<void> => {
-      const a = await ctx.write("auth.session_revoke", w["security.recent"], () =>
-        client.revokeSession(s.id),
+      const a = await ctx.write(
+        "auth.session_revoke",
+        w["security.recent"],
+        () => client.revokeSession(s.id),
+        `session-revoke-${s.id}`,
       );
       if (a.kind === "done" && a.result.ok) {
         if (s.current) {
@@ -237,8 +243,11 @@ export function drawSessions<C extends SecurityClient>(
         const got = await cycle(
           confirm,
           () =>
-            ctx.write("auth.sessions_revoke_others", w["security.recent"], () =>
-              client.revokeOtherSessions(),
+            ctx.write(
+              "auth.sessions_revoke_others",
+              w["security.recent"],
+              () => client.revokeOtherSessions(),
+              "sessions-others",
             ),
           (a) => a.kind === "done" && a.result.ok,
         );

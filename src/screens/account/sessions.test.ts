@@ -264,6 +264,75 @@ describe("mountSecurity: sessions", () => {
     expect(fake.named("revokeOtherSessions")).toHaveLength(1);
   });
 
+  it("holds the row whose rename was submitted, not the last Rename pressed", async () => {
+    const fake = three().answer("renameSession", refuse(403, "auth_recent_auth_required"));
+    const { region, went } = mount(fake, {
+      parts: ["sessions", "session-rename", "single-sign-on"],
+      redirect: "/settings/account",
+    });
+    const rows = await sessionRows(region);
+    await press(rows[0] as HTMLElement, "Rename…");
+    const first = region.querySelector<HTMLInputElement>("[data-part='sessions'] input");
+    await press(rows[1] as HTMLElement, "Rename…");
+    const inputs = region.querySelectorAll<HTMLInputElement>("[data-part='sessions'] input");
+    const target =
+      inputs.length > 1 ? (first as HTMLInputElement) : (inputs[0] as HTMLInputElement);
+    const id = inputs.length > 1 ? "s1" : "s2";
+    target.focus();
+    await userEvent.keyboard("Desk{Enter}");
+    await userEvent.click(button(await dialogOf("Confirm it is you"), "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(went).toHaveLength(1);
+    });
+    expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
+      screen: "security",
+      action: `session-rename-${id}`,
+    });
+  });
+
+  it("holds Sign out everywhere else across its Retry, for the single sign-on return", async () => {
+    const fake = three().answer(
+      "revokeOtherSessions",
+      refuse(503, "auth_unavailable"),
+      refuse(403, "auth_recent_auth_required"),
+    );
+    const { region, went } = mount(fake, {
+      parts: ["sessions", "single-sign-on"],
+      redirect: "/settings/account",
+    });
+    await sessionRows(region);
+    await userEvent.click(button(sessionsSection(region), "Sign out everywhere else"));
+    await answerQuestion("Sign out everywhere else?", "Sign out 2 other sessions");
+    await vi.waitFor(() => {
+      expect(button(sessionsSection(region), "Retry")).toBeDefined();
+    });
+    await userEvent.click(button(sessionsSection(region), "Retry"));
+    await userEvent.click(button(await dialogOf("Confirm it is you"), "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(went).toHaveLength(1);
+    });
+    expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
+      screen: "security",
+      action: "sessions-others",
+    });
+  });
+
+  it("reopens a held rename empty on the return, and saves nothing by itself", async () => {
+    const fake = three();
+    fake.continued = { screen: "security", action: "session-rename-s2" };
+    const { region } = mount(fake, {
+      parts: ["sessions", "session-rename"],
+      search: `?oidc=stepped_up&continue=${"n".repeat(22)}`,
+    });
+    await vi.waitFor(() => {
+      expect(region.querySelector<HTMLInputElement>("[data-part='sessions'] input")?.value).toBe(
+        "",
+      );
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("renameSession")).toHaveLength(0);
+  });
+
   it("offers Retry when the sessions cannot be read, which reads them again", async () => {
     const fake = new Fake().answer("sessions", refuse(503, "auth_unavailable"));
     const { region } = mount(fake, { parts: ["sessions"] });

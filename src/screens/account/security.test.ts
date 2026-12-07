@@ -1252,6 +1252,24 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
+  it("reopens a held Add a passkey's proof form on the return, empty, and registers nothing by itself", async () => {
+    const fake = new Fake().always(
+      "me",
+      ok(
+        meWith({
+          second_factor_held: true,
+          totp: { enrolled: true, usable: true, removable: true },
+        }),
+      ),
+    );
+    fake.continued = { screen: "security", action: "passkey-add" };
+    mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    const d = await dialogOf("Confirm with your second factor");
+    expect(field(d, "code").value).toBe("");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("registerPasskey")).toHaveLength(0);
+  });
+
   it("reads no continuation from a page that is no step-up's return", async () => {
     const fake = new Fake();
     fake.continued = { screen: "security", action: "oidc-unlink" };
