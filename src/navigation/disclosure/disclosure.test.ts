@@ -71,6 +71,19 @@ describe("enhanceDisclosure", () => {
     expect(d.hasAttribute("data-cp-closing")).toBe(false);
   });
 
+  it("opens on one press and shuts on the next when enhanced twice", async () => {
+    const d = section("What changed");
+    enhanceDisclosure(d, { signal: life.signal });
+    enhanceDisclosure(d, { signal: life.signal });
+    const summary = d.querySelector("summary") as HTMLElement;
+    await userEvent.click(summary);
+    await settle();
+    expect(d.open).toBe(true);
+    await userEvent.click(summary);
+    await settle();
+    expect(d.open).toBe(false);
+  });
+
   it("opens a section that shares a name and glides the open one shut, one at a time", async () => {
     const a = section("Sources", "settings");
     const b = section("Languages", "settings");
@@ -83,6 +96,41 @@ describe("enhanceDisclosure", () => {
     expect(b.open).toBe(true);
     await settle();
     expect([a.open, b.open]).toEqual([false, true]);
+  });
+
+  it("glides a section whose summary a re-render replaced, and keeps its named pair one at a time", async () => {
+    const a = section("Sources", "settings");
+    const b = section("Languages", "settings");
+    for (const d of [a, b]) {
+      enhanceDisclosure(d, { signal: life.signal });
+    }
+    await userEvent.click(a.querySelector("summary") as HTMLElement);
+    await settle();
+    const fresh = document.createElement("summary");
+    fresh.textContent = "Languages, 3 set";
+    b.querySelector("summary")?.replaceWith(fresh);
+    enhanceDisclosure(b, { signal: life.signal });
+    const pressed: boolean[][] = [];
+    fresh.addEventListener("click", () => {
+      pressed.push([
+        b.open,
+        b.getAnimations().length > 0,
+        a.hasAttribute("data-cp-closing"),
+        b.hasAttribute("data-cp-closing"),
+      ]);
+    });
+    await userEvent.click(fresh);
+    await settle();
+    expect([a.open, b.open]).toEqual([false, true]);
+    await userEvent.click(fresh);
+    // The first press glides it open while the open sibling glides shut; the
+    // second glides it shut.
+    expect(pressed).toEqual([
+      [true, true, true, false],
+      [true, true, false, true],
+    ]);
+    await settle();
+    expect(b.open).toBe(false);
   });
 
   it("lets sections without a shared name open together, and gives the name back when its signal aborts", async () => {

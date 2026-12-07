@@ -22,15 +22,15 @@
       <div class="card" data-new>
         <h2>Password and secrets</h2>
         <div class="cp-form">
-          <div class="cp-field"><label class="cp-label" for="f-pw">Password</label><div class="cp-input-wrap"><input class="cp-input" id="f-pw" type="password" value="correct horse" autocomplete="current-password"><button class="cp-button" data-variant="quiet" type="button" aria-pressed="false" aria-label="Show password" data-cp-tip="Show password"><span class="cp-icon" data-cp-icon="eye" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="eye-off" data-part="on" aria-hidden="true"></span></button></div></div>
-          <div class="cp-field"><span class="cp-label" id="f-key-label">API key, shown once</span><div class="cp-code" role="group" aria-labelledby="f-key-label"><code id="f-key" tabindex="0">cpk_9a1f43b2e07d4c55a8</code><button class="cp-button cp-copy" type="button"><span class="cp-icon" data-cp-icon="copy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span>Copy</button></div><span class="cp-help">Store it now: it cannot be shown again.</span></div>
+          <div class="cp-field"><label class="cp-label" for="f-pw">Password</label><div class="cp-input-wrap"><input class="cp-input" id="f-pw" type="password" value="correct horse" autocomplete="current-password"><button class="cp-button" data-variant="quiet" type="button" aria-pressed="false" aria-label="Show password" data-cp-tip="Show password" data-wire="reveal"><span class="cp-icon" data-cp-icon="eye" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="eye-off" data-part="on" aria-hidden="true"></span></button></div></div>
+          <div class="cp-field"><span class="cp-label" id="f-key-label">API key, shown once</span><div class="cp-code" role="group" aria-labelledby="f-key-label"><code id="f-key" tabindex="0">cpk_9a1f43b2e07d4c55a8</code><button class="cp-button cp-copy" type="button" data-wire="copy"><span class="cp-icon" data-cp-icon="copy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span>Copy</button></div><span class="cp-help">Store it now: it cannot be shown again.</span></div>
         </div>
         <footer>Show and hide is a pressed toggle. A secret is machine text with Copy attached to its box: a press turns it green with a check, and it fades back to grey.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Search field</h2>
         <div class="cp-form">
-          <div class="cp-field"><label class="cp-label" for="f-search">Search titles</label><div class="cp-search"><input class="cp-input" id="f-search" type="search" placeholder="Search titles…" value="Frieren"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear search" data-cp-tip="Clear search"></button></div></div>
+          <div class="cp-field"><label class="cp-label" for="f-search">Search titles</label><div class="cp-search" data-wire="search"><input class="cp-input" id="f-search" type="search" placeholder="Search titles…" value="Frieren"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear search" data-cp-tip="Clear search"></button></div></div>
         </div>
         <footer>The clear button appears only while there is text, and gives focus back to the field.</footer>
       </div>
@@ -53,13 +53,13 @@
       </div>
       <div class="card" data-new>
         <h2>Saved secret</h2>
-        <div class="cp-field cp-secret" data-cp-state="saved"><span class="cp-label" id="sec-label">OpenSubtitles API key</span>
+        <div class="cp-field cp-secret" data-wire="secret" data-cp-state="saved"><span class="cp-label" id="sec-label">OpenSubtitles API key</span>
           <div data-part="saved"><span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span>Saved</span><button class="cp-button" data-size="sm" type="button" aria-describedby="sec-label">Replace</button></div>
-          <div data-part="edit"><div class="cp-input-wrap"><input class="cp-input" id="sec-new" type="password" aria-labelledby="sec-label" autocomplete="new-password"><button class="cp-button" data-variant="quiet" type="button" aria-pressed="false" aria-label="Show OpenSubtitles API key"><span class="cp-icon" data-cp-icon="eye" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="eye-off" data-part="on" aria-hidden="true"></span></button></div><div><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-part="keep">Keep saved value</button></div></div>
+          <div data-part="edit"><div class="cp-input-wrap"><input class="cp-input" id="sec-new" type="password" aria-labelledby="sec-label" autocomplete="new-password"><button class="cp-button" data-variant="quiet" type="button" aria-pressed="false" aria-label="Show OpenSubtitles API key" data-wire="reveal"><span class="cp-icon" data-cp-icon="eye" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="eye-off" data-part="on" aria-hidden="true"></span></button></div><div><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-part="keep">Keep saved value</button></div></div>
         </div>
         <footer>The saved value never comes back to the browser. Replace opens an empty field; Keep saved value returns with nothing sent.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-mockup>
         <h2>Text area</h2>
         <div class="cp-form">
           <div class="cp-field"><label class="cp-label" for="f-note">Note for this release</label><textarea class="cp-input" id="f-note" data-max="140" data-count="f-note-count" aria-describedby="f-note-count">Dual audio, the BD remux. Subtitles from the fansub.</textarea><span class="cp-textarea-count" id="f-note-count"></span></div>
@@ -95,7 +95,7 @@
       </div>
       <div class="card" data-new>
         <h2>A choice with its own field</h2>
-        <fieldset class="cp-choices">
+        <fieldset class="cp-choices" data-wire="choices">
           <legend class="cp-label">Run checks</legend>
           <div class="cp-choice"><input class="cp-radio" type="radio" name="cadence" id="cad-every" checked aria-labelledby="cad-every-l cad-min cad-every-u"><span class="cp-choice-field"><label id="cad-every-l" for="cad-every">Every</label><input class="cp-input" id="cad-min" type="number" min="5" value="30" aria-label="Minutes between checks"><label id="cad-every-u" for="cad-every">minutes</label></span></div>
           <label class="cp-choice"><input class="cp-radio" type="radio" name="cadence"><span>Only when triggered<small>From Sonarr's webhook or the Run button</small></span></label>
@@ -106,7 +106,7 @@
         <h2>Switches and segments</h2>
         <div class="cp-form">
           <div class="cp-setting"><div><label class="cp-label" for="f-sw1">Check every night</label><span class="cp-help">At 03:00, when nobody is watching.</span></div><input class="cp-switch" id="f-sw1" type="checkbox" role="switch" checked></div>
-          <div class="cp-setting"><div><span class="cp-label" id="f-seg">Theme</span></div><div class="cp-segmented" role="radiogroup" aria-labelledby="f-seg"><label><input type="radio" name="seg" checked>System</label><label><input type="radio" name="seg">Light</label><label><input type="radio" name="seg">Dark</label></div></div>
+          <div class="cp-setting"><div><span class="cp-label" id="f-seg">Theme</span></div><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="f-seg"><label><input type="radio" name="seg" checked>System</label><label><input type="radio" name="seg">Light</label><label><input type="radio" name="seg">Dark</label></div></div>
         </div>
         <footer>A switch acts at once; a choice of two or three short words is a segmented control. It sets a value in the look the tabs switch views in, and each segment answers a press over the control's whole height.</footer>
       </div>
@@ -127,16 +127,16 @@
       <div class="card" data-new>
         <h2>Stepper and range</h2>
         <div class="cp-form">
-          <div class="cp-field"><span class="cp-label" id="f-step-label">Parallel checks</span><div class="cp-stepper" role="group" aria-labelledby="f-step-label"><button class="cp-button" data-variant="quiet" type="button" data-step="-1" aria-label="Fewer"><span class="cp-icon" data-cp-icon="minus" aria-hidden="true"></span></button><input type="number" min="1" max="8" value="3" aria-labelledby="f-step-label"><button class="cp-button" data-variant="quiet" type="button" data-step="1" aria-label="More"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span></button></div></div>
-          <div class="cp-field"><label class="cp-label" for="f-range">Minimum seeders</label><div class="cp-range-row"><input class="cp-range" id="f-range" type="range" min="0" max="50" value="12" data-out="f-range-out"><output id="f-range-out" for="f-range"></output></div></div>
+          <div class="cp-field"><span class="cp-label" id="f-step-label">Parallel checks</span><div class="cp-stepper" data-wire="stepper" role="group" aria-labelledby="f-step-label"><button class="cp-button" data-variant="quiet" type="button" data-step="-1" aria-label="Fewer"><span class="cp-icon" data-cp-icon="minus" aria-hidden="true"></span></button><input type="number" min="1" max="8" value="3" aria-labelledby="f-step-label"><button class="cp-button" data-variant="quiet" type="button" data-step="1" aria-label="More"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span></button></div></div>
+          <div class="cp-field"><label class="cp-label" for="f-range">Minimum seeders</label><div class="cp-range-row"><input class="cp-range" data-wire="range" id="f-range" type="range" min="0" max="50" value="12" data-out="f-range-out"><output id="f-range-out" for="f-range"></output></div></div>
         </div>
         <footer>A stepper for a small count, as wide as its buttons and number; a range when the exact number matters less than the feel, as wide as its column. The track fills to the thumb, which grows while held.</footer>
       </div>
       <div class="card" data-new>
         <h2>Signed decimal with nudges</h2>
-        <div class="cp-field"><label class="cp-label" for="nudge-1" id="nudge-1-l">Offset, in seconds</label><div class="cp-cluster" data-gap="tight"><div class="cp-stepper" role="group" aria-labelledby="nudge-1-l"><button class="cp-button" data-variant="quiet" type="button" data-step="-10" data-cp-tip="1 second earlier">−1 s</button><button class="cp-button" data-variant="quiet" type="button" data-step="-1" data-cp-tip="0.1 seconds earlier">−0.1 s</button><input id="nudge-1" value="+1.25" inputmode="decimal" data-min="-60" data-max="60" data-step="0.1" aria-describedby="nudge-help"><button class="cp-button" data-variant="quiet" type="button" data-step="1" data-cp-tip="0.1 seconds later">+0.1 s</button><button class="cp-button" data-variant="quiet" type="button" data-step="10" data-cp-tip="1 second later">+1 s</button></div><button class="cp-button" data-variant="quiet" type="button" data-reset="0" aria-controls="nudge-1">Reset</button></div><span class="cp-help" id="nudge-help">Arrow keys move 0.1&nbsp;s, with Shift 1&nbsp;s.</span></div>
+        <div class="cp-field"><label class="cp-label" for="nudge-1" id="nudge-1-l">Offset, in seconds</label><div class="cp-cluster" data-gap="tight"><div class="cp-stepper" data-wire="stepper" role="group" aria-labelledby="nudge-1-l"><button class="cp-button" data-variant="quiet" type="button" data-step="-10" data-cp-tip="1 second earlier">−1 s</button><button class="cp-button" data-variant="quiet" type="button" data-step="-1" data-cp-tip="0.1 seconds earlier">−0.1 s</button><input id="nudge-1" value="+1.25" inputmode="decimal" data-min="-60" data-max="60" data-step="0.1" aria-describedby="nudge-help"><button class="cp-button" data-variant="quiet" type="button" data-step="1" data-cp-tip="0.1 seconds later">+0.1 s</button><button class="cp-button" data-variant="quiet" type="button" data-step="10" data-cp-tip="1 second later">+1 s</button></div><button class="cp-button" data-variant="quiet" type="button" data-reset="0" aria-controls="nudge-1">Reset</button></div><span class="cp-help" id="nudge-help">Arrow keys move 0.1&nbsp;s, with Shift 1&nbsp;s.</span></div>
       </div>
-      <div class="card" data-new>
+      <div class="card" data-new data-mockup>
         <h2>Date and time</h2>
         <div class="cp-form">
           <div class="cp-field"><label class="cp-label" for="f-date">Pause until</label><input class="cp-input" id="f-date" type="date" value="2026-11-15"></div>
@@ -148,11 +148,11 @@
         </div>
         <footer>Native, so each platform's own picker and keyboard come with it. On its own, a date or a time fits its value; side by side in a row, fields share the row and fill it.</footer>
       </div>
-      <div class="card" data-new>
+      <div class="card" data-new data-mockup>
         <h2>Date range</h2>
         <fieldset class="cp-choices" data-range>
           <legend class="cp-label">Activity between</legend>
-          <div class="cp-segmented" role="radiogroup" aria-label="Quick ranges"><label><input type="radio" name="range-preset" value="1">Today</label><label><input type="radio" name="range-preset" value="7" checked>7 days</label><label><input type="radio" name="range-preset" value="30">30 days</label><label><input type="radio" name="range-preset" value="all">Any time</label></div>
+          <div class="cp-segmented" data-wire="pill" role="radiogroup" aria-label="Quick ranges"><label><input type="radio" name="range-preset" value="1">Today</label><label><input type="radio" name="range-preset" value="7" checked>7 days</label><label><input type="radio" name="range-preset" value="30">30 days</label><label><input type="radio" name="range-preset" value="all">Any time</label></div>
           <div class="cp-form">
             <div class="cp-field"><label class="cp-label" for="f-from">From</label><input class="cp-input" id="f-from" type="date"></div>
             <div class="cp-field"><label class="cp-label" for="f-to">To</label><input class="cp-input" id="f-to" type="date"><span class="cp-field-error" id="f-to-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>The end comes before the start.</span></div>
@@ -174,7 +174,7 @@
         </div>
         <footer>The whole area is the file input's label, so a press anywhere opens the picker; a drag over it lifts the icon. The files taken are a compact list, each row its glyph, its name and its size.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Upload with limits</h2>
         <button class="cp-button" type="button" commandfor="d-upload" command="show-modal"><span class="cp-icon" data-cp-icon="upload" aria-hidden="true"></span>Add a file…</button>
         <ul class="cp-list" role="list" data-density="compact" id="up-list" aria-label="Uploaded files"></ul>
@@ -183,7 +183,7 @@
             <header><h2 id="d-upload-title">Add a subtitle file</h2><button class="cp-button" data-variant="quiet" type="button" commandfor="d-upload" command="close" aria-label="Close"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></header>
             <div class="cp-dialog-body">
               <div class="cp-notice" data-tone="danger" data-summary hidden></div>
-              <div class="cp-field"><label class="cp-label" for="up-file">File, .ass, .srt or .vtt</label><input class="cp-input" id="up-file" type="file" accept=".ass,.srt,.vtt" data-files="up-file-list" data-max-size="10485760" aria-describedby="up-file-error"><ul class="cp-list" role="list" data-density="compact" id="up-file-list" aria-label="File chosen"></ul><span class="cp-field-error" id="up-file-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span></span></div>
+              <div class="cp-field"><label class="cp-label" for="up-file">File, .ass, .srt or .vtt</label><input class="cp-input" id="up-file" type="file" accept=".ass,.srt,.vtt" data-files="up-file-list" data-max-size="10485760"><ul class="cp-list" role="list" data-density="compact" id="up-file-list" aria-label="File chosen"></ul><span class="cp-field-error" id="up-file-error" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span></span></div>
               <div class="cp-field"><label class="cp-label" for="up-lang">Language</label><div class="cp-select"><select class="cp-input" id="up-lang"><option>English</option><option>French</option></select></div></div>
               <div class="cp-field"><label class="cp-label" for="up-kind">Kind</label><div class="cp-select"><select class="cp-input" id="up-kind"><option>Full</option><option>Signs and songs</option></select></div></div>
             </div>
@@ -198,14 +198,14 @@
   <section class="g-section" id="chosen">
     <h2>Chosen items</h2>
     <div class="g-grid">
-      <div class="card">
+      <div class="card" data-new>
         <h2>Search terms</h2>
         <div class="cp-field">
           <label class="cp-label" for="f-terms">Must contain</label>
           <div class="cp-tokens" data-tokens="terms"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><span class="cp-token" data-value="1080p"><span>1080p</span><button type="button" aria-label="Remove 1080p" tabindex="-1"></button></span><span class="cp-token" data-value="dual audio"><span>dual audio</span><button type="button" aria-label="Remove dual audio" tabindex="-1"></button></span><input id="f-terms" placeholder="Add a term"></div>
           <span class="cp-help">Enter or a comma adds a term. Left or Backspace from the field moves to the terms, where Backspace removes one.</span>
         </div>
-        <footer>Each term pops in and shrinks away; a term already there shakes instead of doubling.</footer>
+        <footer>Each term pops in and shrinks away; a term already there shakes instead of doubling, rings once under reduced motion, and is said, its words left in the field.</footer>
       </div>
       <div class="card" data-new>
         <h2>Pick from suggestions</h2>
@@ -256,7 +256,7 @@
         </div>
         <footer>The To field of a message. A dormant recipient can still be chosen: Dormant ends its row in muted words and is read with the name, and its chip holds the name alone.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>One limit across pickers</h2>
         <div class="cp-stack">
           <div class="cp-field">
@@ -282,7 +282,7 @@
         </div>
         <footer>A toggle each; turning one on slides its check in and fills it.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Sentence editor</h2>
         <div class="cp-rules" data-sentences>
           <ol role="list">
@@ -290,7 +290,7 @@
           </ol>
           <div><button class="cp-button" type="button" data-add-rule><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a rule for an audio language</button></div>
         </div>
-        <footer>Rules read as sentences, but sit in columns like a table: the condition, the verb, the languages, then the row's buttons, so every picker starts where the one above it does. + adds a language up to three; then it says so and adds no more. Under 36rem each rule wraps as a plain sentence.</footer>
+        <footer>Rules read as sentences, but sit in columns like a table: the condition, the verb, the languages, then the row's buttons, so every picker starts where the one above it does. + adds a language up to three; then it says so and adds no more. Removing a language or a rule says what went. Under 36rem each rule wraps as a plain sentence.</footer>
       </div>
     </div>
   </section>
@@ -345,7 +345,7 @@
   <section class="g-section" id="settings-parts">
     <h2>Settings parts</h2>
     <div class="g-grid">
-      <div class="card g-wide">
+      <div class="card g-wide" data-new data-mockup>
         <h2>Categories and unsaved changes</h2>
         <div class="cp-settings">
           <nav class="cp-settings-nav" aria-label="Settings">
@@ -382,7 +382,7 @@
         <div class="cp-cluster g-gap-top"><a class="cp-button" data-size="sm" href="overlays.html">Go to Overlays</a><button class="cp-button" data-size="sm" type="button" data-elsewhere="sc-form">Save on another device</button></div>
         <footer>Change a setting: the bar counts what waits, and each category holding a change gets a dot, which a narrow screen's select reads as "Checks, unsaved changes". Discard puts the saved values back. Save changes keeps the bar while it says Saving… and Saved, then counts again, so a change typed during the save still waits. While a change waits, Go to Overlays asks first. Save on another device saves a 1 hour check there: with nothing changed here it loads at once; with changes waiting, the notice's button takes it in and keeps yours.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-mockup>
         <h2>Errors across sections</h2>
         <div class="cp-settings" data-categories>
           <nav class="cp-settings-nav" aria-label="Settings with errors">

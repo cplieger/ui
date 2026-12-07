@@ -72,7 +72,7 @@ Level A. Adopted. Met by ui and the app. [Understanding 1.1.1](https://www.w3.or
 An icon is decorative (`aria-hidden`) and the control holding it carries the name. Every icon-only control, link and tab has an accessible name, and the page gives it a tooltip with the same words through `data-cp-tip`. The reference pages in `docs/system/` run no script, so their icon buttons show no tip. A chart has a text alternative and a table view. An avatar beside the name it stands for is `aria-hidden`, and one alone is an image named by the person. An image's `alt` is the app's.
 
 - axe: `image-alt`, `svg-img-alt`, `role-img-alt`, `input-image-alt`, `object-alt`, `aria-meter-name`, `aria-progressbar-name`, `image-redundant-alt`, `button-name`, `link-name`.
-- The gallery test's check (`gallery/gallery.node.test.ts`) that a list row's avatar beside its name is hidden from the name.
+- The gallery test's check (`gallery/test-helpers/suite.ts`) that a list row's avatar beside its name is hidden from the name.
 - Manual: tree names per gallery card.
 
 ### 1.2.1 Audio-only and video-only (prerecorded)
@@ -157,7 +157,7 @@ Native structure first: headings, lists, `table` with `th`, `scope` and `caption
 
 - axe: `list`, `listitem`, `definition-list`, `dlitem`, `th-has-data-cells`, `td-headers-attr`, `table-fake-caption`, `td-has-header`, `scope-attr-valid`, `empty-table-header`, `table-duplicate-name`, `heading-order`, `empty-heading`, `p-as-heading`, `page-has-heading-one`, `aria-required-children`, `aria-required-parent`, `aria-hidden-body`, `region`, `landmark-*`.
 - Unit: the list role set by the reorder, feed, pairs, rules and keyed-list enhancers, markdown's task lists and the header status's lists, in their own tests.
-- The gallery test's check (`gallery/gallery.node.test.ts`) that every list drawing no marker says `role="list"`, which WebKit needs to read it as a list.
+- The gallery test's check (`gallery/test-helpers/suite.ts`) that every list drawing no marker says `role="list"`, which WebKit needs to read it as a list.
 - Manual: the accessibility tree of each gallery card.
 
 ### 1.3.2 Meaningful sequence
