@@ -102,14 +102,16 @@ describe("enhanceRange", () => {
     move("30");
     form.reset();
     await expect.poll(shown).toEqual(["20", "20 seeders", "40%", "20 seeders"]);
-    // A cancelled reset leaves the slider where it is.
+    // A cancelled reset paints nothing again: a script's value, set with no
+    // input event, stays unpainted.
     move("30");
+    range.value = "40";
     form.addEventListener("reset", (e) => {
       e.preventDefault();
     });
     form.reset();
     await new Promise((done) => setTimeout(done, 20));
-    expect(shown()).toEqual(["30", "30 seeders", "60%", "30 seeders"]);
+    expect(shown()).toEqual(["40", "30 seeders", "60%", "30 seeders"]);
   });
 
   it("removes its tip, its value text and the output's silence once its signal aborts", () => {

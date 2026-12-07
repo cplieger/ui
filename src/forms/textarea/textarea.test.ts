@@ -93,8 +93,10 @@ describe("enhanceTextarea", () => {
     if (!grows) {
       expect(a.offsetHeight).toBe(first);
     }
-    // A cancelled reset leaves the count where it is.
+    // A cancelled reset counts nothing again: a script's text, set with no
+    // input event, stays uncounted.
     await userEvent.keyboard("{End}12345");
+    a.value = "x";
     form.addEventListener("reset", (e) => {
       e.preventDefault();
     });

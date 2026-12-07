@@ -113,8 +113,10 @@ describe("enhanceSelectAll", () => {
     expect(shown()).toEqual([true, false]);
     form.reset();
     await expect.poll(shown).toEqual([false, true]);
-    // A cancelled reset leaves the box as the group stands.
+    // A cancelled reset sets nothing again: a box a script clears, with no
+    // change event, leaves the select-all box as it was.
     await userEvent.click(all);
+    a.checked = false;
     form.addEventListener("reset", (e) => {
       e.preventDefault();
     });
