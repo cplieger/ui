@@ -254,6 +254,25 @@ async function advancing(video: HTMLVideoElement): Promise<void> {
   expect(video.paused).toBe(false);
 }
 
+/** Holds each `type` event the browser fires at `video` until the returned
+ *  call fires it again, as a delivery after a later change would come. */
+function late(video: HTMLVideoElement, type: string): () => void {
+  let count = 0;
+  const hold = (e: Event): void => {
+    if (e.isTrusted) {
+      e.stopImmediatePropagation();
+      count += 1;
+    }
+  };
+  video.addEventListener(type, hold, { capture: true });
+  return () => {
+    video.removeEventListener(type, hold, { capture: true });
+    for (; count > 0; count -= 1) {
+      video.dispatchEvent(new Event(type));
+    }
+  };
+}
+
 async function seeked(video: HTMLVideoElement, at: number): Promise<void> {
   const done = new Promise((resolve) => {
     video.addEventListener("seeked", resolve, { once: true });
@@ -1218,6 +1237,50 @@ describe("enhanceVideo", () => {
     expect(video.paused, "the person's Pause holds").toBe(true);
   });
 
+  it("keeps paused the next source of a failed one whose Pause press is delivered after the failure", async () => {
+    const { root, video, play, handle } = await pane();
+    await playingAt(video, play, 3);
+    const deliver = late(video, "pause");
+    handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
+    play.click();
+    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    deliver();
+    const moved = next(video, "seeked");
+    handle.load(await sample());
+    await moved;
+    expect(video.paused, "the person's Pause holds").toBe(true);
+  });
+
+  it("plays the next source of a failed one whose Play press is delivered after the failure", async () => {
+    const { root, video, play, handle } = await pane();
+    await seeked(video, 3);
+    const deliver = late(video, "play");
+    handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
+    play.click();
+    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    deliver();
+    const moved = next(video, "seeked");
+    handle.load(await sample());
+    await moved;
+    await advancing(video);
+  });
+
+  it("keeps paused the next source of a failed one the app hid through the handle before its play event came", async () => {
+    const { root, video, play, handle } = await pane();
+    await playingAt(video, play, 3);
+    const deliver = late(video, "pause");
+    handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
+    root.hidden = true;
+    handle.pause();
+    root.hidden = false;
+    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    deliver();
+    const moved = next(video, "seeked");
+    handle.load(await sample());
+    await moved;
+    expect(video.paused).toBe(true);
+  });
+
   it("keeps paused the next source of a failed one once the app pauses through the handle", async () => {
     const { root, video, play, handle } = await pane();
     await playingAt(video, play, 3);
@@ -1241,11 +1304,36 @@ describe("enhanceVideo", () => {
     expect(video.paused).toBe(true);
   });
 
+  for (const at of [3, 0]) {
+    it(`keeps paused a playing video's new source once its signal aborts after its move to ${String(at)}, before playback starts`, async () => {
+      const { video, play, handle } = await pane();
+      await playingAt(video, play, 3);
+      const source = await sample();
+      const ready = next(video, "canplay");
+      handle.load(source, at);
+      const aborted = new Promise<void>((resolve) => {
+        video.addEventListener(
+          "loadedmetadata",
+          () => {
+            life.abort();
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      await aborted;
+      await ready;
+      expect(video.paused).toBe(true);
+    });
+  }
+
   it("leaves playing a new source that started before its signal aborts", async () => {
     const { video, play, handle } = await pane();
     await playingAt(video, play, 3);
     const source = await sample();
+    const playing = next(video, "playing");
     handle.load(source);
+    await playing;
     await advancing(video);
     life.abort();
     expect(video.paused).toBe(false);
@@ -1263,6 +1351,16 @@ describe("enhanceVideo", () => {
     const played = next(video, "play");
     void video.play();
     await played;
+    life.abort();
+    await advancing(video);
+  });
+
+  it("leaves playing the host's play() after the handle's pause(), once its signal aborts in that task", async () => {
+    const { video, play, handle } = await pane();
+    await playingAt(video, play, 3);
+    handle.load(await sample());
+    handle.pause();
+    void video.play();
     life.abort();
     await advancing(video);
   });

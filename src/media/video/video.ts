@@ -44,10 +44,11 @@ export interface Video {
    *  before the failure was Play. Only this call keeps the place and playback;
    *  a source the app gives the element itself is the app's to place and play. */
   load(src: string, at?: number): void;
-  /** Pauses the video, and the next `load()` with it. The module does not
-   *  watch the pane, so the app calls it as it hides the pane, and for any
-   *  pause it makes after a source failed, which `video.pause()` does not
-   *  carry to the next `load()`. */
+  /** Pauses the video, and the next `load()` with it, and hands playback to
+   *  the app at once: a `video.play()` after it is the app's, which an abort
+   *  leaves alone. The module does not watch the pane, so the app calls it as
+   *  it hides the pane, and for any pause it makes after a source failed,
+   *  which `video.pause()` does not carry to the next `load()`. */
   pause(): void;
 }
 
@@ -468,8 +469,9 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       if (video.paused || video.ended) {
         // A refused play() leaves the video paused, and the button says so.
         video.play().catch(() => undefined);
+        noteWant();
       } else {
-        video.pause();
+        halt();
       }
     },
     listen,
@@ -623,27 +625,32 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     video.textTracks.addEventListener(type, applyOffset, listen);
   }
 
-  /** The latest load() still waiting to move, and whether its own play() is unsettled. */
-  let pending:
-    { readonly stop: AbortController; readonly from: number; asking: boolean } | undefined;
+  /** The latest load() still waiting to move. */
+  let pending: { readonly stop: AbortController; readonly from: number } | undefined;
+  /** The load() whose own play() is unsettled, which an abort pauses. */
+  let asking: object | undefined;
   // The last Play or Pause made while no source had failed, which a load()
   // after a failure resumes: an engine can pause a failed source itself, as
-  // Chromium does.
+  // Chromium does. It reads the live state, since a play or pause event can
+  // be delivered after a later pause or the failure.
   let wants = !video.paused && !video.ended;
+  const noteWant = (): void => {
+    if (video.error === null) {
+      wants = !video.paused && !video.ended;
+    }
+  };
   for (const type of ["play", "pause"]) {
-    video.addEventListener(
-      type,
-      () => {
-        if (video.error === null) {
-          wants = type === "play";
-        }
-        if (pending !== undefined) {
-          pending.asking &&= type === "play";
-        }
-      },
-      listen,
-    );
+    video.addEventListener(type, noteWant, listen);
   }
+  // Playback has started, so the request is done; Chromium can leave its
+  // promise unsettled well past `playing` (measured).
+  video.addEventListener(
+    "playing",
+    () => {
+      asking = undefined;
+    },
+    listen,
+  );
 
   // An ancestor's `visibility: hidden` keeps the pane's box, and the default
   // check passes it (https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility).
@@ -653,6 +660,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   const halt = (): void => {
     video.pause();
     wants = false;
+    asking = undefined;
   };
   // The app's hide calls pause(); nothing watches the pane, so playback that
   // starts while it is not shown, from the button, the app or autoplay, stops.
@@ -680,8 +688,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   // After the setup, so a signal that has already aborted undoes it.
   whenAborted(signal, () => {
     dead = true;
-    // Its own play() would start the new source at 0 once the move is gone.
-    if (pending?.asking === true) {
+    if (asking !== undefined) {
       video.pause();
     }
     resized?.disconnect();
@@ -728,8 +735,9 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       // its move would otherwise land on the next source.
       pending?.stop.abort();
       const stop = new AbortController();
-      const job = { stop, from, asking: false };
+      const job = { stop, from };
       pending = job;
+      asking = undefined;
       const on = {
         signal: signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]),
       };
@@ -793,9 +801,11 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       // be asked for before it fetches the metadata or the data the move
       // waits for (https://html.spec.whatwg.org/multipage/media.html#attr-media-preload).
       if (resume && onScreen()) {
-        job.asking = true;
+        asking = job;
         const settled = (): void => {
-          job.asking = false;
+          if (asking === job) {
+            asking = undefined;
+          }
         };
         video.play().then(settled, settled);
       } else {
