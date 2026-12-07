@@ -116,7 +116,7 @@
     border-radius 0s var(--cp-dur-medium);
 }
 
-.cp-split:has(> [data-cp-state]) > .cp-button:first-child {
+.cp-split > .cp-button[data-cp-state]:first-child {
   margin-inline-end: calc(-1 * var(--cp-caret-w));
   padding-inline-end: calc(var(--cp-control-pad-x) + var(--cp-caret-w));
   border-start-end-radius: var(--cp-radius-control);
@@ -130,7 +130,7 @@
     border-radius 0s;
 }
 
-.cp-split:has(> [data-cp-state]) > .cp-button:last-child {
+.cp-split > [data-cp-state] ~ .cp-button:last-child {
   visibility: hidden;
   border-inline-start-color: transparent;
   transition:
@@ -144,7 +144,7 @@
   transition: opacity 120ms var(--cp-ease-out) 120ms;
 }
 
-.cp-split:has(> [data-cp-state]) > :last-child > .cp-icon {
+.cp-split > [data-cp-state] ~ :last-child > .cp-icon {
   opacity: 0;
   transition: opacity 90ms var(--cp-ease-out);
 }

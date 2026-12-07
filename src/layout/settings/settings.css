@@ -42,7 +42,7 @@
     display: grid;
   }
 
-  .cp-settings-nav:has(> .cp-field) > .cp-list {
+  .cp-settings-nav > .cp-list:has(~ .cp-field) {
     display: none;
   }
 

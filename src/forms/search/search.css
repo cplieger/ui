@@ -55,7 +55,7 @@
 
 /* Hidden, not only clear, so an empty field has no clear button to tab to
  * or to hear. */
-.cp-search:has(> .cp-input:placeholder-shown) > .cp-button {
+.cp-search > .cp-input:placeholder-shown ~ .cp-button {
   visibility: hidden;
   opacity: 0;
   scale: 0.6;

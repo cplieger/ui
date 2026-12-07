@@ -3250,7 +3250,7 @@
     display: grid;
   }
 
-  .cp-settings-nav:has(> .cp-field) > .cp-list {
+  .cp-settings-nav > .cp-list:has(~ .cp-field) {
     display: none;
   }
 
@@ -4527,7 +4527,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   display: block;
 }
 
-.cp-choices:has(> legend + .cp-button) > legend {
+.cp-choices > legend:has(+ .cp-button) {
   display: flex;
   float: inline-start;
   align-items: center;
@@ -4583,7 +4583,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   cursor: not-allowed;
 }
 
-.cp-choice:has(> :disabled) small {
+.cp-choice > :disabled ~ * small {
   color: inherit;
 }
 
@@ -4607,7 +4607,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   cursor: pointer;
 }
 
-.cp-choice:has(> :disabled) > .cp-choice-field > label {
+.cp-choice > :disabled ~ .cp-choice-field > label {
   cursor: inherit;
 }
 
@@ -5046,7 +5046,7 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
 
 /* Hidden, not only clear, so an empty field has no clear button to tab to
  * or to hear. */
-.cp-search:has(> .cp-input:placeholder-shown) > .cp-button {
+.cp-search > .cp-input:placeholder-shown ~ .cp-button {
   visibility: hidden;
   opacity: 0;
   scale: 0.6;
@@ -5232,7 +5232,8 @@ textarea.cp-input {
   translate: 50% 0;
 }
 
-.cp-range-row:is([data-cp-held], :has(> .cp-range:focus-visible)) > .cp-range-tip {
+.cp-range-row[data-cp-held] > .cp-range-tip,
+.cp-range-row > .cp-range:focus-visible ~ .cp-range-tip {
   opacity: 1;
 }
 
@@ -5836,16 +5837,23 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-icon-size: 1rem;
 }
 
-/* The row a keyboard is in takes the fill a pointer gives it, so a person
- * tabbing through a row's actions sees which row they act on. */
-.cp-table tbody tr:has(:focus-visible) > :is(td, th) {
-  background: var(--cp-fill);
+/* A row's state sets its fill on the row, and its cells paint it: a :has()
+ * on the row itself restyles one element where one left of `> td` restyles
+ * every cell of the page on any DOM write (Blink's
+ * StyleEngine::InvalidateElementAffectedByHas). */
+.cp-table tr {
+  --cp-row-fill: transparent;
 }
 
-.cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state]) {
-  --cp-chart-surface: var(--cp-surface-raised);
+.cp-table :is(td, th) {
+  background: var(--cp-row-fill);
+}
 
-  background: var(--cp-surface-raised);
+/* The row a keyboard is in takes the fill a pointer gives it, so a person
+ * tabbing through a row's actions sees which row they act on. */
+.cp-table tbody tr:has(:focus-visible) {
+  --cp-row-fill: var(--cp-fill);
+  --cp-row-lift: 1;
 }
 
 /* A number column, and a bar column (ranked-bars), hugs its widest cell, as
@@ -5890,8 +5898,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A header row's select-all box is a th, so only a body row takes the fill. */
-.cp-table tr:has(> td[data-col="select"] input:checked) > :is(td, th) {
-  background: var(--cp-selected);
+.cp-table tr:has(> td[data-col="select"] input:checked) {
+  --cp-row-fill: var(--cp-selected);
 }
 
 /* The actions for the selected rows, above the table, with their count. */
@@ -5989,21 +5997,9 @@ th[aria-sort="descending"] > .cp-sort::after {
       opacity: 0.4;
     }
 
-    /* stylelint-disable-next-line selector-max-pseudo-class -- the fill keys on the stretched action, :where keeps the row rule's specificity */
-    .cp-table tbody tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover) > :is(td, th) {
-      background: var(--cp-fill);
-    }
-
-    /* A plain button in a row shares the row's hover fill and would vanish;
-     * lift it to the raised surface. Only a resting button: one that
-     * confirms in place keeps the fill its busy or done state gives it. */
-    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
-    .cp-table
-      tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
-      .cp-button:not([data-variant], [data-cp-state]) {
-      --cp-chart-surface: var(--cp-surface-raised);
-
-      background: var(--cp-surface-raised);
+    .cp-table tbody tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover) {
+      --cp-row-fill: var(--cp-fill);
+      --cp-row-lift: 1;
     }
   }
 }
@@ -8974,7 +8970,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   flex-wrap: wrap;
 }
 
-.cp-list-row:has(> .cp-button) > .cp-cell-stack {
+.cp-list-row > .cp-cell-stack:has(~ .cp-button) {
   flex: 1 1 4rem;
 }
 
@@ -9313,15 +9309,20 @@ button.cp-list-row[aria-pressed] .cp-badge {
       text-decoration-color: currentcolor;
     }
 
-    /* A plain button shares the row's hover fill and would vanish; lift it
-     * to the raised surface. One that confirms in place keeps its state's. */
-    /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
-    .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
-      .cp-button:not([data-variant], [data-cp-state]) {
-      --cp-chart-surface: var(--cp-surface-raised);
-
-      background: var(--cp-surface-raised);
+    .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover) {
+      --cp-row-lift: 1;
     }
+  }
+}
+
+/* A plain button shares the fill of a row that sets --cp-row-lift and would
+ * vanish; lift it to the raised surface. One that confirms in place keeps
+ * its state's. The doubled class outranks the button's hover and press fills. */
+@container style(--cp-row-lift: 1) {
+  :is(.cp-list-row, .cp-table tr) .cp-button.cp-button:not([data-variant], [data-cp-state]) {
+    --cp-chart-surface: var(--cp-surface-raised);
+
+    background: var(--cp-surface-raised);
   }
 }
 
@@ -10310,14 +10311,16 @@ div.cp-list-foot {
   padding-block: var(--cp-space-3);
 }
 
-.cp-notice:has(> ul) > strong {
+.cp-notice > strong:has(~ ul) {
+  --cp-notice-glyph: var(--cp-tone-11);
+
   display: flex;
   align-items: center;
   gap: var(--cp-space-2);
 }
 
-.cp-notice:has(> ul) > strong > .cp-icon {
-  color: var(--cp-tone-11);
+.cp-notice > strong > .cp-icon {
+  color: var(--cp-notice-glyph, currentcolor);
 }
 
 .cp-notice > ul {
@@ -10326,7 +10329,7 @@ div.cp-list-foot {
   line-height: var(--cp-leading-body);
 }
 
-.cp-notice:has(> ul) > small {
+.cp-notice > ul ~ small {
   color: var(--cp-tone-11);
   font-size: var(--cp-text-xs);
 }
@@ -10731,7 +10734,10 @@ div.cp-list-foot {
 
 /* The open entry: its row in a table, or its own element in a list, carries
  * aria-current="true". */
-.cp-list-detail tr:has([aria-current="true"]) > td,
+.cp-list-detail tr:has([aria-current="true"]) {
+  --cp-row-fill: var(--cp-selected);
+}
+
 .cp-list-detail [aria-current="true"]:not(td *) {
   background: var(--cp-selected);
 }
@@ -13764,7 +13770,7 @@ button.cp-figure[aria-expanded="true"]::after {
   --cp-icon-size: 0.875rem;
 }
 
-.cp-listbox [role="option"]:has(> .cp-cover) small {
+.cp-listbox [role="option"] > .cp-cover ~ small {
   margin-inline-start: 0;
 }
 
@@ -14452,7 +14458,7 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
     border-radius 0s var(--cp-dur-medium);
 }
 
-.cp-split:has(> [data-cp-state]) > .cp-button:first-child {
+.cp-split > .cp-button[data-cp-state]:first-child {
   margin-inline-end: calc(-1 * var(--cp-caret-w));
   padding-inline-end: calc(var(--cp-control-pad-x) + var(--cp-caret-w));
   border-start-end-radius: var(--cp-radius-control);
@@ -14466,7 +14472,7 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
     border-radius 0s;
 }
 
-.cp-split:has(> [data-cp-state]) > .cp-button:last-child {
+.cp-split > [data-cp-state] ~ .cp-button:last-child {
   visibility: hidden;
   border-inline-start-color: transparent;
   transition:
@@ -14480,7 +14486,7 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
   transition: opacity 120ms var(--cp-ease-out) 120ms;
 }
 
-.cp-split:has(> [data-cp-state]) > :last-child > .cp-icon {
+.cp-split > [data-cp-state] ~ :last-child > .cp-icon {
   opacity: 0;
   transition: opacity 90ms var(--cp-ease-out);
 }

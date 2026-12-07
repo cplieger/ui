@@ -124,7 +124,8 @@
   translate: 50% 0;
 }
 
-.cp-range-row:is([data-cp-held], :has(> .cp-range:focus-visible)) > .cp-range-tip {
+.cp-range-row[data-cp-held] > .cp-range-tip,
+.cp-range-row > .cp-range:focus-visible ~ .cp-range-tip {
   opacity: 1;
 }
 

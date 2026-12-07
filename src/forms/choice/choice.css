@@ -22,7 +22,7 @@
   display: block;
 }
 
-.cp-choices:has(> legend + .cp-button) > legend {
+.cp-choices > legend:has(+ .cp-button) {
   display: flex;
   float: inline-start;
   align-items: center;
@@ -78,7 +78,7 @@
   cursor: not-allowed;
 }
 
-.cp-choice:has(> :disabled) small {
+.cp-choice > :disabled ~ * small {
   color: inherit;
 }
 
@@ -102,7 +102,7 @@
   cursor: pointer;
 }
 
-.cp-choice:has(> :disabled) > .cp-choice-field > label {
+.cp-choice > :disabled ~ .cp-choice-field > label {
   cursor: inherit;
 }
 

@@ -45,7 +45,10 @@
 
 /* The open entry: its row in a table, or its own element in a list, carries
  * aria-current="true". */
-.cp-list-detail tr:has([aria-current="true"]) > td,
+.cp-list-detail tr:has([aria-current="true"]) {
+  --cp-row-fill: var(--cp-selected);
+}
+
 .cp-list-detail [aria-current="true"]:not(td *) {
   background: var(--cp-selected);
 }
