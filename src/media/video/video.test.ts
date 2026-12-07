@@ -525,16 +525,49 @@ describe("enhanceVideo", () => {
     await expect.poll(() => [...video.textTracks].at(-1)?.cues?.[0]?.startTime).toBe(2);
   });
 
-  it("pauses where it is when its pane is hidden", async () => {
+  it("pauses where it is when the app hides its pane through the handle", async () => {
     const { root, video, play, handle } = await pane();
     await userEvent.click(play);
     await expect.poll(() => video.currentTime).toBeGreaterThan(0.2);
     root.hidden = true;
-    await expect.poll(() => video.paused).toBe(true);
+    handle.pause();
+    expect(video.paused).toBe(true);
     const at = video.currentTime;
     expect(at).toBeGreaterThan(0.2);
     root.hidden = false;
     expect(handle.position).toBe(at);
+  });
+
+  it("pauses a video that starts playing while its pane is not shown", async () => {
+    const { root, video, play } = await pane();
+    const ancestor = root.parentElement as HTMLElement;
+    ancestor.style.visibility = "hidden";
+    try {
+      let played = next(video, "play");
+      play.click();
+      await played;
+      expect(video.paused, "a press of the button").toBe(true);
+      played = next(video, "play");
+      video.play().catch(() => undefined);
+      await played;
+      expect(video.paused, "the app's play()").toBe(true);
+    } finally {
+      ancestor.style.removeProperty("visibility");
+    }
+  });
+
+  it("leaves the next owner's playback alone on a pause() after its signal aborts", async () => {
+    const { root, video, handle } = await pane();
+    life.abort();
+    const owner = new AbortController();
+    try {
+      enhanceVideo(root, { signal: owner.signal });
+      await video.play();
+      handle.pause();
+      expect(video.paused).toBe(false);
+    } finally {
+      owner.abort();
+    }
   });
 
   it("starts a new source from where the old one was", async () => {
@@ -909,7 +942,7 @@ describe("enhanceVideo", () => {
     });
   }
 
-  it("keeps a video paused whose pane hid while its 0-length source loaded", async () => {
+  it("keeps a video paused whose pane the app hid through the handle while its 0-length source loaded", async () => {
     const { root, video, play, handle } = await pane();
     await playingAt(video, play, 3);
     const log = lengthless(video, "loadeddata");
@@ -919,26 +952,21 @@ describe("enhanceVideo", () => {
         "loadedmetadata",
         () => {
           root.hidden = true;
-          // Made and observing after the pane's own observer, so that one has
-          // run when this one reports.
-          const after = new ResizeObserver(() => {
-            after.disconnect();
-            resolve();
-          });
-          after.observe(root);
+          handle.pause();
+          root.hidden = false;
+          resolve();
         },
         { once: true },
       );
     });
     handle.load(await sample());
     await hidden;
-    root.hidden = false;
     await ready;
     expect(log.plays, "only the play() at load()").toEqual(["load"]);
     expect(video.paused).toBe(true);
   });
 
-  it("keeps a video paused whose pane hides in the task its 0-length source's data comes", async () => {
+  it("keeps a video paused whose pane the app hides through the handle in the task its 0-length source's data comes", async () => {
     const { root, video, play, handle } = await pane();
     await playingAt(video, play, 3);
     const log = lengthless(video, "loadeddata");
@@ -947,13 +975,9 @@ describe("enhanceVideo", () => {
         "loadeddata",
         () => {
           root.hidden = true;
-          // Made and observing after the pane's own observer, so that one has
-          // run when this one reports.
-          const after = new ResizeObserver(() => {
-            after.disconnect();
-            resolve();
-          });
-          after.observe(root);
+          handle.pause();
+          root.hidden = false;
+          resolve();
         },
         { once: true },
       );
@@ -961,7 +985,6 @@ describe("enhanceVideo", () => {
     handle.load(await sample());
     const ready = afterModule(video, "canplay");
     await hidden;
-    root.hidden = false;
     await ready;
     expect(log.plays, "only the play() at load()").toEqual(["load"]);
     expect(video.paused).toBe(true);
@@ -992,7 +1015,6 @@ describe("enhanceVideo", () => {
     const log = lengthless(video, "loadedmetadata");
     root.hidden = true;
     handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
-    // Reopened in load()'s own task, before the pane's observer can report.
     root.hidden = false;
     await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
     const moved = next(video, "seeked");
@@ -1196,29 +1218,6 @@ describe("enhanceVideo", () => {
     expect(video.paused, "the person's Pause holds").toBe(true);
   });
 
-  it("keeps paused the next source of a playing video whose pane closed after its source failed", async () => {
-    const { root, video, play, handle } = await pane();
-    await playingAt(video, play, 3);
-    handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
-    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
-    const closed = new Promise<void>((resolve) => {
-      root.hidden = true;
-      // Made and observing after the pane's own observer, so that one has
-      // run when this one reports.
-      const after = new ResizeObserver(() => {
-        after.disconnect();
-        resolve();
-      });
-      after.observe(root);
-    });
-    await closed;
-    root.hidden = false;
-    const moved = next(video, "seeked");
-    handle.load(await sample());
-    await moved;
-    expect(video.paused).toBe(true);
-  });
-
   it("keeps paused the next source of a failed one once the app pauses through the handle", async () => {
     const { root, video, play, handle } = await pane();
     await playingAt(video, play, 3);
@@ -1228,13 +1227,6 @@ describe("enhanceVideo", () => {
     const moved = next(video, "seeked");
     handle.load(await sample());
     await moved;
-    expect(video.paused).toBe(true);
-  });
-
-  it("pauses a playing video through the handle", async () => {
-    const { video, play, handle } = await pane();
-    await playingAt(video, play, 1);
-    handle.pause();
     expect(video.paused).toBe(true);
   });
 

@@ -44,10 +44,10 @@ export interface Video {
    *  before the failure was Play. Only this call keeps the place and playback;
    *  a source the app gives the element itself is the app's to place and play. */
   load(src: string, at?: number): void;
-  /** Pauses the video, and the next `load()` with it. Call it for a pane the
-   *  app hides in a way the module does not see, such as by `visibility`, and
-   *  for any pause the app makes after a source failed, which `video.pause()`
-   *  does not carry to the next `load()`. */
+  /** Pauses the video, and the next `load()` with it. The module does not
+   *  watch the pane, so the app calls it as it hides the pane, and for any
+   *  pause it makes after a source failed, which `video.pause()` does not
+   *  carry to the next `load()`. */
   pause(): void;
 }
 
@@ -654,13 +654,17 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     video.pause();
     wants = false;
   };
-  // A closed pane stops the video where it is, so reopening carries on.
-  const shown = new ResizeObserver(() => {
-    if (!onScreen()) {
-      halt();
-    }
-  });
-  shown.observe(root);
+  // The app's hide calls pause(); nothing watches the pane, so playback that
+  // starts while it is not shown, from the button, the app or autoplay, stops.
+  video.addEventListener(
+    "play",
+    () => {
+      if (!onScreen()) {
+        halt();
+      }
+    },
+    listen,
+  );
   // The seated line is a share of the video's height, which a resize or full
   // screen changes.
   const resized = liftsArea ? undefined : new ResizeObserver(seatAll);
@@ -680,7 +684,6 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     if (pending?.asking === true) {
       video.pause();
     }
-    shown.disconnect();
     resized?.disconnect();
     bar.remove();
     root.removeAttribute(ERROR);
@@ -708,7 +711,11 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     get position() {
       return video.currentTime;
     },
-    pause: halt,
+    pause() {
+      if (!dead) {
+        halt();
+      }
+    },
     load(src: string, at?: number) {
       if (dead) {
         return;
