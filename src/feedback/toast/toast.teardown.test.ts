@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { installAnnouncer } from "../announce/announce.js";
 import { toast } from "./toast.js";
+
+// Calls through, so the toaster's own hold on the announcer can be watched.
+vi.mock(import("../announce/announce.js"), { spy: true });
 
 // Its own file, so no earlier test's toast or announcer is still in the page.
 
@@ -36,10 +39,28 @@ describe("toast and the page's announcer", () => {
     const life = new AbortController();
     installAnnouncer({ signal: life.signal });
     toast({ title: "Saved" }).dismiss();
+    const held = vi.mocked(installAnnouncer).mock.lastCall?.[0]?.signal;
+    expect(held).toBeInstanceOf(AbortSignal);
+    expect(held).not.toBe(life.signal);
     await expect.poll(polite).toBe("Saved");
-    await until(() => slots() === 0);
+    if (held?.aborted === false) {
+      await new Promise((r) => held.addEventListener("abort", r, { once: true }));
+    }
+    expect(pairs()).toBe(1);
     life.abort();
+    expect(pairs()).toBe(0);
+  });
+
+  it("keeps the regions for a showing toast after the page's announcer stops", async () => {
+    const life = new AbortController();
+    installAnnouncer({ signal: life.signal });
+    const t = toast({ title: "Kept" });
+    await expect.poll(polite).toBe("Kept");
+    life.abort();
+    expect(pairs()).toBe(1);
+    t.dismiss();
     await until(() => pairs() === 0);
+    expect(slots()).toBe(0);
   });
 
   it("holds the regions until its words are written, however long modals keep moving them", async () => {
