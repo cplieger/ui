@@ -5759,7 +5759,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* One line each, cut with an ellipsis as a list row's are, so a row's
  * height is known before its data and a loading row (skeletonRow) matches
  * it. Each line takes the column's width, so marks past its last letter
- * are drawn and the ellipsis comes only where the words run out of room. */
+ * are drawn and the ellipsis comes only where the words run out of room.
+ * Its clip sits 0.125em past each end, as a .cp-truncate's (text.css). */
 .cp-title-cell > .cp-cell-stack {
   grid-template-columns: minmax(0, 1fr);
   justify-items: stretch;
@@ -5767,7 +5768,9 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 .cp-title-cell > .cp-cell-stack > * {
-  max-inline-size: 100%;
+  max-inline-size: calc(100% + 0.25em);
+  margin-inline: -0.125em;
+  padding-inline: 0.125em;
   overflow-inline: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7364,11 +7367,16 @@ th[aria-sort="descending"] > .cp-sort::after {
  * It clips along the line only, so ink above and below the line box, such
  * as stacked marks or a far underline, still shows. A clipped box is no
  * scroll container, so as a flex or grid item it takes no room from its
- * text unless its least width is set. */
+ * text unless its least width is set. A glyph can draw ink before its
+ * box, as a Devanagari vowel sign does, and a clip cuts at the padding
+ * edge: 0.125em of padding, given back by the margin, moves the clip past
+ * that ink while the text stays put. */
 .cp-truncate {
   display: block;
   min-inline-size: 0;
-  max-inline-size: var(--cp-truncate-w, 14rem);
+  max-inline-size: calc(var(--cp-truncate-w, 14rem) + 0.25em);
+  margin-inline: -0.125em;
+  padding-inline: 0.125em;
   overflow-inline: clip;
   text-overflow: ellipsis;
   white-space: nowrap;

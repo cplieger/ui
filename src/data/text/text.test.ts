@@ -167,6 +167,7 @@ const INKED = [
   ["a Japanese title", "<span>葬送のフリーレン</span>"],
   ["a cut Japanese title", '<span class="cp-truncate">葬送のフリーレン</span>'],
   ["a Devanagari title", "<span>हिन्दी शीर्षक</span>"],
+  ["a cut Devanagari title", '<span class="cp-truncate">हिन्दी शीर्षक</span>'],
   ["an emoji title", '<span class="cp-truncate">\u{1f3ac} Frieren \u2728</span>'],
   ["a Latin title with descenders", "<span>Mushishi gypsy jqy</span>"],
   ["a title holding a link", '<span>Watch <a href="#t">Frieren gyp</a> now</span>'],

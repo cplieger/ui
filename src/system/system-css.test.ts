@@ -5621,6 +5621,17 @@ describe("css/system.css lists, feeds and counts", () => {
   const conversation = (attrs = "", title = "/workspace/grelot/internal") =>
     `<ul class="cp-list"><li><a class="cp-list-row" href="#c" ${attrs}><span class="cp-cell-stack"><span class="cp-truncate cp-mono">${title}</span><small class="cp-truncate">@kiro: the reservation is yours</small></span><span data-part="end"><time datetime="2026-11-11T10:00">4 min ago</time><span class="cp-cluster"><span class="cp-meta"><span class="cp-icon"></span>3</span><span class="cp-badge">2</span></span></span></a></li></ul>`;
   const row = (el: HTMLElement) => el.querySelector(".cp-list-row") as HTMLElement;
+  // A cut line's text room: its clip sits a padding past each end, so ink
+  // drawn before a glyph's box shows, and the text ends at its content box.
+  const room = (line: Element): DOMRect => {
+    const r = line.getBoundingClientRect();
+    const cs = getComputedStyle(line);
+    const [start, end] = [cs.paddingLeft, cs.paddingRight].map(Number.parseFloat) as [
+      number,
+      number,
+    ];
+    return new DOMRect(r.left + start, r.top, r.width - start - end, r.height);
+  };
 
   it("fills a hovered one-action row under a mouse, lifting its plain button", async () => {
     theme("light");
@@ -5815,7 +5826,7 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(getComputedStyle(title).textOverflow).toBe("ellipsis");
     expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
     const end = (el.querySelector('[data-part="end"]') as Element).getBoundingClientRect();
-    expect(title.getBoundingClientRect().right).toBeCloseTo(end.left - 12, 1);
+    expect(room(title).right).toBeCloseTo(end.left - 12, 1);
     expect(el.getBoundingClientRect().width).toBe(320);
   });
 
@@ -6234,15 +6245,15 @@ describe("css/system.css lists, feeds and counts", () => {
     const shown = (r: DOMRect, box: DOMRect) =>
       r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1;
     for (const ltr of [path, machine]) {
-      const box = ltr.getBoundingClientRect();
+      const box = room(ltr);
       expect(Math.abs(char(ltr, -1).right - box.right)).toBeLessThanOrEqual(1);
       expect(shown(char(ltr, -1), box)).toBe(true);
       expect(shown(char(ltr, 0), box)).toBe(false);
     }
-    const fits = short.getBoundingClientRect();
+    const fits = room(short);
     expect(Math.abs(char(short, 0).left - fits.left)).toBeLessThanOrEqual(1);
     expect(char(short, 0).left).toBeLessThan(char(short, 1).left);
-    const box = hebrew.getBoundingClientRect();
+    const box = room(hebrew);
     expect(Math.abs(char(hebrew, -1).left - box.left)).toBeLessThanOrEqual(1);
     expect(shown(char(hebrew, -1), box)).toBe(true);
     expect(shown(char(hebrew, 0), box)).toBe(false);
@@ -6295,11 +6306,9 @@ describe("css/system.css lists, feeds and counts", () => {
       range.setEnd(text, i + 1);
       return range.getBoundingClientRect();
     };
-    const box = startButton.getBoundingClientRect();
+    const box = room(startButton);
     expect(Math.abs(leaf(startButton, -1).right - box.right)).toBeLessThanOrEqual(1);
-    expect(
-      Math.abs(leaf(endButton, 0).left - endButton.getBoundingClientRect().left),
-    ).toBeLessThanOrEqual(1);
+    expect(Math.abs(leaf(endButton, 0).left - room(endButton).left)).toBeLessThanOrEqual(1);
   });
 
   it("scrolls a virtual list inside its own 22rem, its rows in flow at the density's height", () => {

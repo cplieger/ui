@@ -2,11 +2,16 @@
  * It clips along the line only, so ink above and below the line box, such
  * as stacked marks or a far underline, still shows. A clipped box is no
  * scroll container, so as a flex or grid item it takes no room from its
- * text unless its least width is set. */
+ * text unless its least width is set. A glyph can draw ink before its
+ * box, as a Devanagari vowel sign does, and a clip cuts at the padding
+ * edge: 0.125em of padding, given back by the margin, moves the clip past
+ * that ink while the text stays put. */
 .cp-truncate {
   display: block;
   min-inline-size: 0;
-  max-inline-size: var(--cp-truncate-w, 14rem);
+  max-inline-size: calc(var(--cp-truncate-w, 14rem) + 0.25em);
+  margin-inline: -0.125em;
+  padding-inline: 0.125em;
   overflow-inline: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
