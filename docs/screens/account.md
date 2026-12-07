@@ -83,7 +83,7 @@ Each flow, a dialog or form that starts a write, has one abort signal, aborted a
 
 ## Sign-in
 
-Besides the options above, `mountSignIn` takes `username` to fill in, `next` (default: the `next` query value when it is a path on this origin, else "/"), `arrived`, `heading: false`, `state` when the app already read it, `place`, the name of the page where a person links single sign-on (default "Security"), and `onSignedIn({ next, cloneWarning })` (default: navigate to `next`). `cloneWarning` is true when one of the person's passkeys may have been copied, for the page they land on to say so.
+Besides the options above, `mountSignIn` takes `username` to fill in, `next` (default: the `next` query value; either is taken only when it is a path on this origin, else "/"), `arrived`, `heading: false`, `state` when the app already read it, `place`, the name of the page where a person links single sign-on (default "Security"), and `onSignedIn({ next, cloneWarning })` (default: navigate to `next`). `cloneWarning` is true when one of the person's passkeys may have been copied, for the page they land on to say so.
 
 The screen reads `state()` and draws what it allows: the password form, a passkey, single sign-on in its mode, or, over plain HTTP, only "This app needs HTTPS." A return from single sign-on that no account uses shows "Link this identity" with the `pending-link` part. A password that needs a second step swaps the form for that step in the same panel. With the `temporary-password` part, "Use a temporary password" under the password field takes an admin's temporary password.
 

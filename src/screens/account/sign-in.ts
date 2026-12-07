@@ -105,8 +105,8 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
   readonly arrived?: SignInArrival;
   /** The username to fill in. */
   readonly username?: string;
-  /** Where to go once signed in. Default: the `next` query value when it is
-   *  a path on this origin, else "/". */
+  /** Where to go once signed in, when it is a path on this origin, else "/".
+   *  Default: the `next` query value. */
   readonly next?: string;
   /** False leaves out the `<h1>`, for a host that heads the screen itself. */
   readonly heading?: boolean;
@@ -169,7 +169,7 @@ export function mountSignIn<C extends SignInClient>(
     });
   const search = options.search ?? location.search;
   const query = new URLSearchParams(search);
-  const next = options.next ?? nextPath(query.get("next"));
+  const next = nextPath(options.next ?? query.get("next"));
   const arrived = options.arrived ?? arrivalOf(query.get("arrived"));
   const life = signal === undefined ? {} : { signal };
   installAnnouncer(life);

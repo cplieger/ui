@@ -363,6 +363,26 @@ describe("mountSignIn: password", () => {
     });
   });
 
+  it.each(["//evil.example/x", "https://evil.example/", "/\\evil.example", "/\t/evil.example"])(
+    "goes home for a next option of %j, as for the query's",
+    async (next) => {
+      const navigate = vi.fn<(url: string) => void>();
+      const onSignedIn = vi.fn();
+      const { panel } = mount(new Fake(), { navigate, next });
+      await drawn(panel);
+      await signIn(panel);
+      await vi.waitFor(() => {
+        expect(navigate).toHaveBeenCalledWith("/");
+      });
+      const other = mount(new Fake(), { onSignedIn, next });
+      await drawn(other.panel);
+      await signIn(other.panel);
+      await vi.waitFor(() => {
+        expect(onSignedIn).toHaveBeenCalledWith({ next: "/", cloneWarning: false });
+      });
+    },
+  );
+
   it("keeps a next's query and fragment on this origin", async () => {
     const navigate = vi.fn<(url: string) => void>();
     const { panel } = mount(new Fake(), {
