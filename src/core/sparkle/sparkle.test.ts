@@ -12,8 +12,17 @@ afterEach(() => {
     d.close();
   }
   document.body.replaceChildren();
-  delete document.documentElement.dataset["pointer"];
 });
+
+/** Makes `(pointer: coarse)` answer as a primary pointer of `tier` would. */
+function primaryPointer(tier: "fine" | "coarse"): void {
+  const real = window.matchMedia.bind(window);
+  vi.stubGlobal("matchMedia", (q: string) =>
+    q === "(pointer: coarse)"
+      ? ({ matches: tier === "coarse", media: q } as MediaQueryList)
+      : real(q),
+  );
+}
 
 function target(): HTMLElement {
   const b = document.createElement("button");
@@ -177,7 +186,7 @@ describe("sparkle", () => {
   });
 
   it("flies up and to the sides under a finger, past the fingertip", () => {
-    document.documentElement.dataset["pointer"] = "coarse";
+    primaryPointer("coarse");
     sparkle(target(), { count: 12 });
     for (const s of stars()) {
       const end = (s.getAnimations()[0]?.effect as KeyframeEffect).getKeyframes()[1];
@@ -191,11 +200,7 @@ describe("sparkle", () => {
     }
   });
 
-  it("flies as under a finger on a touch-only screen with no pointer tier set, and as under a mouse once the tier says fine", () => {
-    const real = matchMedia.bind(window);
-    vi.stubGlobal("matchMedia", (q: string) =>
-      q === "(pointer: coarse)" ? ({ matches: true, media: q } as MediaQueryList) : real(q),
-    );
+  it("flies as under a finger where the primary pointer is coarse, and as under a mouse where it is fine", () => {
     const reach = (): number[] =>
       stars().map((s) => {
         const end = (s.getAnimations()[0]?.effect as KeyframeEffect).getKeyframes()[1];
@@ -205,10 +210,11 @@ describe("sparkle", () => {
           .map(Number) ?? [NaN, NaN];
         return Math.hypot(x ?? 0, y ?? 0);
       });
+    primaryPointer("coarse");
     sparkle(target(), { count: 12 });
     expect(Math.min(...reach())).toBeGreaterThanOrEqual(44);
     document.body.replaceChildren();
-    document.documentElement.dataset["pointer"] = "fine";
+    primaryPointer("fine");
     sparkle(target(), { count: 12 });
     expect(Math.max(...reach())).toBeLessThan(44);
   });

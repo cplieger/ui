@@ -1218,11 +1218,19 @@ describe("mountUsers, who a key reached", () => {
       return b!;
     });
     expect(open.getAttribute("aria-label")).toBe("1 live invite from ci and the keys it minted");
-    const detail = document.getElementById(open.getAttribute("aria-controls")!)!;
-    expect(detail.hidden).toBe(true);
+    expect(document.getElementById(open.getAttribute("aria-controls")!)?.hidden).toBe(true);
     await userEvent.click(open);
-    expect(detail.hidden).toBe(false);
+    // A later read of the keys may draw the table again, the row kept open,
+    // so the open row is found afresh.
+    const detail = await vi.waitFor(() => {
+      const b = keys.querySelector<HTMLButtonElement>("[data-col='expand'] button");
+      expect(b?.getAttribute("aria-expanded")).toBe("true");
+      const d = document.getElementById(b!.getAttribute("aria-controls")!);
+      expect(d?.hidden).toBe(false);
+      return d!;
+    });
     expect(detail.textContent).toMatch(/^Invite as Admin, made .+, works until .+$/);
+    // The invites draw no marker, so WebKit reads them as a list only by role.
     expect(detail.querySelector("ul")?.getAttribute("role")).toBe("list");
     expect(keys.querySelectorAll("[data-col='expand'] button")).toHaveLength(2);
   });

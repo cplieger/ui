@@ -17,6 +17,8 @@ export interface AnchorOptions {
 }
 
 const AT = "data-cp-at";
+/** The `position-anchor` of a popover opened at a point; nothing has it. */
+const AT_POINT = "--cp-at-point";
 let seq = 0;
 
 /** The popover `opener` opens: by `popovertarget`, or by `commandfor` with a
@@ -40,29 +42,127 @@ function target(opener: Element): HTMLElement | null {
 const names = new WeakMap<HTMLElement, string>();
 const anchors = new WeakMap<HTMLElement, HTMLElement>();
 
-/** Adds `name` to `el`'s `anchor-name` list, beside the names it has. */
-export function addAnchorName(el: HTMLElement, name: string): void {
-  const list = el.style
-    .getPropertyValue("anchor-name")
+/** The names in an `anchor-name` value: its dashed idents, so `none` and a
+ *  CSS-wide keyword are none. */
+function parse(value: string): string[] {
+  return value
     .split(",")
     .map((n) => n.trim())
-    .filter((n) => n !== "");
-  if (!list.includes(name)) {
-    el.style.setProperty("anchor-name", [...list, name].join(", "));
-  }
+    .filter((n) => n.startsWith("--"));
 }
 
-/** Takes `name` out of `el`'s `anchor-name` list, leaving the others. */
-export function removeAnchorName(el: HTMLElement, name: string): void {
-  const list = el.style
-    .getPropertyValue("anchor-name")
-    .split(",")
-    .map((n) => n.trim())
-    .filter((n) => n !== "" && n !== name);
-  if (list.length === 0) {
-    el.style.removeProperty("anchor-name");
+/** `value` less `names`, verbatim when it holds none of them. */
+function without(value: string, names: readonly string[]): string {
+  const list = parse(value);
+  return list.some((n) => names.includes(n))
+    ? list.filter((n) => !names.includes(n)).join(", ")
+    : value;
+}
+
+/** Lists the names added here that the element had not, so a copy of it,
+ *  which keeps the attribute with the inline declaration, tells them from
+ *  its own. */
+const ADDED = "data-cp-anchor-added";
+
+/** What an element given names here declared before the first, verbatim
+ *  with its priority, the names asked for since, those of them it did not
+ *  have, and the declaration last written, so an edit by the element's own
+ *  code since is told apart. */
+interface Held {
+  prior: string;
+  priority: string;
+  own: string[];
+  added: string[];
+  wrote: string;
+}
+const held = new WeakMap<HTMLElement, Held>();
+
+/** Takes an edit made since `at.wrote` as the element's own declaration,
+ *  less the names added here. */
+function adopt(el: HTMLElement, at: Held): void {
+  const now = el.style.getPropertyValue("anchor-name");
+  const priority = el.style.getPropertyPriority("anchor-name");
+  if (now === at.wrote && priority === at.priority) {
+    return;
+  }
+  at.prior = without(now, at.added);
+  at.priority = priority;
+}
+
+/** Declares the element's prior declaration, then, at its priority, the
+ *  names it computes to with it, `inherit` or a `var()` resolved, and the
+ *  names asked for that it lacks. Detached, it computes nothing, so its
+ *  prior's names stand in. */
+function declare(el: HTMLElement, at: Held): void {
+  el.style.removeProperty("anchor-name");
+  if (at.prior !== "") {
+    el.style.setProperty("anchor-name", at.prior, at.priority);
+  }
+  const computed = at.own.length === 0 ? "" : getComputedStyle(el).getPropertyValue("anchor-name");
+  const base = parse(computed === "" ? at.prior : computed);
+  at.added = at.own.filter((n) => !base.includes(n));
+  if (at.own.length === 0) {
+    held.delete(el);
+  }
+  if (at.added.length === 0) {
+    el.removeAttribute(ADDED);
   } else {
-    el.style.setProperty("anchor-name", list.join(", "));
+    el.style.setProperty("anchor-name", [...base, ...at.added].join(", "), at.priority);
+    el.setAttribute(ADDED, at.added.join(", "));
+  }
+  at.wrote = el.style.getPropertyValue("anchor-name");
+}
+
+/** Adds `name` to `el`'s `anchor-name` list, beside the names it has, those
+ *  its stylesheets give it among them, read as each name is added or
+ *  removed. */
+export function addAnchorName(el: HTMLElement, name: string): void {
+  let at = held.get(el);
+  if (at === undefined) {
+    at = {
+      prior: without(el.style.getPropertyValue("anchor-name"), parse(el.getAttribute(ADDED) ?? "")),
+      priority: el.style.getPropertyPriority("anchor-name"),
+      own: [],
+      added: [],
+      wrote: "",
+    };
+    held.set(el, at);
+  } else {
+    adopt(el, at);
+  }
+  if (!at.own.includes(name)) {
+    at.own.push(name);
+  }
+  declare(el, at);
+}
+
+/** Takes out `name` where `addAnchorName` added it, leaving the others; a
+ *  name the element had of its own stays. Once the last name added here is
+ *  out, `el` has its own declaration back, or the one its code wrote since.
+ *  A copy of an element given names here loses the copied ones the same
+ *  way. */
+export function removeAnchorName(el: HTMLElement, name: string): void {
+  const at = held.get(el);
+  if (at !== undefined) {
+    adopt(el, at);
+    at.own = at.own.filter((n) => n !== name);
+    declare(el, at);
+    return;
+  }
+  const copied = parse(el.getAttribute(ADDED) ?? "");
+  if (!copied.includes(name)) {
+    return;
+  }
+  const rest = without(el.style.getPropertyValue("anchor-name"), [name]);
+  const priority = el.style.getPropertyPriority("anchor-name");
+  el.style.removeProperty("anchor-name");
+  if (rest !== "") {
+    el.style.setProperty("anchor-name", rest, priority);
+  }
+  if (copied.length > 1) {
+    el.setAttribute(ADDED, copied.filter((n) => n !== name).join(", "));
+  } else {
+    el.removeAttribute(ADDED);
   }
 }
 
@@ -100,7 +200,9 @@ export function anchorOf(popover: HTMLElement): HTMLElement | null {
 export function showPopoverAt(popover: HTMLElement, x: number, y: number): void {
   popover.setAttribute(AT, "");
   anchors.delete(popover);
-  popover.style.setProperty("position-anchor", "none");
+  // Safari 26.4 drops `none` here and keeps the old opener's name, so the
+  // popover is pointed at a name no element declares.
+  popover.style.setProperty("position-anchor", AT_POINT);
   // The popover's own inset and margin would centre it.
   popover.style.inset = "auto";
   popover.style.margin = "0";

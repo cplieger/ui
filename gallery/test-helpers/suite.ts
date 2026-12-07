@@ -410,14 +410,16 @@ interface Probe {
   parts(i: number): boolean[];
   /** Scrolls part `j` into view; the point to hover it at, its centre once
    *  layout settles. Arms the rest and the tip's wait for the mouse's move
-   *  there. */
-  aimPart(j: number): Promise<Point>;
+   *  there. The press's click is caught unless `tap`, whose click the tip
+   *  toggles at. */
+  aimPart(j: number, tap?: boolean): Promise<Point>;
   /** Whether the mouse's move reached the last aimed part where it was
    *  aimed, rather than where a layout change since moved it. */
   landed(): Promise<boolean>;
   /** What part `j` did wrong under the mouse resting on it, the mouse
-   *  held down on it, a press on it, or a tap on it. */
-  checkPart(j: number, step: "rest" | "down" | "press" | "tap"): Promise<string[]>;
+   *  held down on it or a press on it; or, in a page with a touchscreen,
+   *  after a finger's tap on it ("tap") and a second tap ("untap"). */
+  checkPart(j: number, step: "rest" | "down" | "press" | "tap" | "untap"): Promise<string[]>;
 }
 
 /**
@@ -673,6 +675,16 @@ function installProbe(): void {
     const tip = document.querySelector(".cp-tooltip");
     return tip?.matches(":popover-open") === true ? tip.textContent : null;
   };
+  /** Polls for the tip to say `words`, as long as a mouse rest takes. */
+  const tipFor = async (words: string): Promise<boolean> => {
+    for (let n = 0; n < 40; n++) {
+      if (tipSays() === words) {
+        return true;
+      }
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    return false;
+  };
   let armed = new AbortController();
   let landing: Promise<boolean> = Promise.resolve(false);
   let tipShown: Promise<boolean> = Promise.resolve(false);
@@ -914,7 +926,7 @@ function installProbe(): void {
         .map((part) => ({ part, row: r, at: { x: 0, y: 0 }, idle: [] }));
       return parts.map(({ part }) => part.matches("[data-cp-tip-toggle]"));
     },
-    async aimPart(j) {
+    async aimPart(j, tap = false) {
       const p = parts[j];
       if (p === undefined) {
         return { x: 0, y: 0 };
@@ -925,7 +937,7 @@ function installProbe(): void {
       p.at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       p.idle = fills(p.row.row);
       pressed = null;
-      catching = true;
+      catching = !tap;
       arm(p.part, p.at, p.part.dataset["cpTip"]);
       return p.at;
     },
@@ -971,23 +983,17 @@ function installProbe(): void {
         }
         return [];
       }
-      // A tap's press, lift and click on what lies at the part's centre. The
-      // first tap moves the page to the coarse tier, which can move the part.
-      const tap = () => {
-        const box = part.getBoundingClientRect();
-        const t = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-        for (const type of ["pointerdown", "pointerup", "click"]) {
-          t?.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
-          );
-        }
-      };
-      // The press step pinned the tip, so a tap toggles it from wherever it is.
-      tap();
-      const first = tipSays() === words;
-      tap();
-      const second = tipSays() === words;
-      return first !== second ? [] : [`${said} shows no tip on a tap`];
+      // The tip toggles at the browser's click for the tap, which in
+      // Chromium comes a task after the lift, so both steps poll.
+      if (step === "tap") {
+        return words !== undefined && (await tipFor(words))
+          ? []
+          : [`${said} shows no tip on a tap`];
+      }
+      for (let n = 0; n < 40 && tipSays() !== null; n++) {
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      return tipSays() === null ? [] : [`${said} keeps its tip through a second tap`];
     },
   };
   (globalThis as unknown as { cpProbe: () => Probe }).cpProbe = () => probe;
@@ -1139,7 +1145,7 @@ export function galleryTests(name: string): void {
       const misnamed = await tab.evaluate(misnamedAccounts);
       await tab.close();
       expect(misnamed).toEqual(["Account / CP", "CP, account / "]);
-    });
+    }, 60_000);
 
     it("fills the sign-in page's gate panel with the account screen, refusing a wrong password in its words", async () => {
       const tab = await (browser as Browser).newPage();
@@ -1818,6 +1824,58 @@ export function galleryTests(name: string): void {
       300_000,
     );
 
+    /** What each tip toggle among one-action rows' parts on `page` did wrong
+     *  under a finger's taps, in a page with a touchscreen: the engine makes
+     *  the click a tip toggles at. That page matches `(hover: none)`, so the
+     *  mouse checks run in a page of their own. */
+    const taps = async (page: string): Promise<string[]> => {
+      const tab = await (browser as Browser).newPage({
+        viewport: { width: 1440, height: 900 },
+        hasTouch: true,
+      });
+      // A live demo moves the rows mid-sweep here too, as the mouse page rules.
+      await tab.addInitScript(() => {
+        globalThis.setInterval = (() => 0) as unknown as typeof setInterval;
+      });
+      await tab.goto(`${origin}/${page}.html`);
+      await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+      await tab.evaluate(installProbe);
+      const wrong: string[] = [];
+      const layers = await tab.evaluate(() => cpProbe().layers());
+      for (const layer of [null, ...Array.from({ length: layers }, (_, k) => k)]) {
+        if (layer !== null && !(await tab.evaluate((l) => cpProbe().open(l), layer))) {
+          continue;
+        }
+        const kinds = await tab.evaluate((l) => cpProbe().rows(l), layer);
+        for (const [i] of kinds.entries()) {
+          const toggles = await tab.evaluate((k) => cpProbe().parts(k), i);
+          for (const [j, toggle] of toggles.entries()) {
+            if (!toggle) {
+              continue;
+            }
+            const at = await tab.evaluate((p) => cpProbe().aimPart(p, true), j);
+            const url = tab.url();
+            await tab.touchscreen.tap(at.x, at.y);
+            wrong.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "tap"), j)));
+            await tab.touchscreen.tap(at.x, at.y);
+            wrong.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "untap"), j)));
+            if (tab.url() !== url) {
+              wrong.push(`${page}: a tap on a tip toggle left for ${tab.url()}`);
+              await tab.close();
+              return wrong;
+            }
+          }
+        }
+        if (layer !== null) {
+          await tab.evaluate((l) => {
+            cpProbe().close(l);
+          }, layer);
+        }
+      }
+      await tab.close();
+      return wrong;
+    };
+
     it.each([...pageNames, ...frameNames, ...templateNames])(
       "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
       async (page) => {
@@ -1858,7 +1916,7 @@ export function galleryTests(name: string): void {
             await tab.keyboard.press("Shift");
             out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "ring"), i)));
             const toggles = await tab.evaluate((k) => cpProbe().parts(k), i);
-            for (const [j, toggle] of toggles.entries()) {
+            for (const j of toggles.keys()) {
               // A layout change between the aim and the move, as a font or a
               // relative time redrawn, aims again at where the part now is.
               for (let n = 0; n < 3; n++) {
@@ -1874,10 +1932,6 @@ export function galleryTests(name: string): void {
               out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "down"), j)));
               await tab.mouse.up();
               out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "press"), j)));
-              if (toggle) {
-                await tab.mouse.move(park.x, park.y);
-                out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "tap"), j)));
-              }
             }
             return out;
           };
@@ -1891,6 +1945,7 @@ export function galleryTests(name: string): void {
           }
         }
         await tab.close();
+        wrong.push(...(await taps(page)));
         expect(wrong).toEqual([]);
       },
       300_000,
@@ -3807,6 +3862,62 @@ export function galleryTests(name: string): void {
       expect(low).toEqual([]);
     }, 60_000);
 
+    // A title cell cuts its title to one line, so a mouse reads the whole title in its tip.
+    it("gives each table title cell's title its full text as its tip", async () => {
+      const titles: { text: string; tip: string | null }[] = [];
+      for (const name of ["data", "media"]) {
+        const tab = await (browser as Browser).newPage();
+        await tab.goto(`${origin}/${name}.html`);
+        titles.push(
+          ...(await tab.evaluate(() =>
+            [...document.querySelectorAll(".cp-title-cell > .cp-cell-stack > a")].map((a) => ({
+              text: a.textContent.trim(),
+              tip: a.getAttribute("data-cp-tip"),
+            })),
+          )),
+        );
+        await tab.close();
+      }
+      expect(titles.length).toBeGreaterThan(0);
+      expect(titles.filter(({ text, tip }) => tip !== text)).toEqual([]);
+    }, 60_000);
+
+    it("shows a cut title's full text and its cut line's under a mouse and on keyboard focus at 390 wide", async () => {
+      const title = "Mobile Suit Gundam SEED";
+      const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+      await tab.goto(`${origin}/data.html#table`);
+      const row = tab.locator("#g-table tbody tr", { hasText: title });
+      const link = row.locator(".cp-title-cell a");
+      const meta = row.locator(".cp-title-cell .cp-meta");
+      const shown = async () => {
+        await tab.waitForFunction(
+          () => document.querySelector(".cp-tooltip:popover-open") !== null,
+        );
+        return tab.evaluate(() => document.querySelector(".cp-tooltip")?.textContent);
+      };
+      const cut = await link.evaluate((a) => a.scrollWidth > a.clientWidth);
+      await link.hover();
+      const hovered = await shown();
+      await tab.mouse.move(0, 0);
+      await row.locator("input.cp-checkbox").focus();
+      await tab.keyboard.press("Tab");
+      const titleFocused = await link.evaluate((a) => a === document.activeElement);
+      const focused = await shown();
+      await tab.keyboard.press("Tab");
+      const lineFocused = await meta.evaluate((m) => m === document.activeElement);
+      const line = await shown();
+      const lineText = await meta.evaluate((m) => m.textContent);
+      await tab.close();
+      expect({ cut, hovered, titleFocused, focused, lineFocused, line }).toEqual({
+        cut: true,
+        hovered: title,
+        titleFocused: true,
+        focused: title,
+        lineFocused: true,
+        line: lineText,
+      });
+    }, 60_000);
+
     // WAI-ARIA 1.2 prohibits aria-label on a label, which has no role, so only the label's own text
     // names its radio in every engine.
     it("names the settings page's accent swatches by their labels' own words", async () => {
@@ -3852,6 +3963,45 @@ export function galleryTests(name: string): void {
           help: ["Required."],
         })),
       );
+    }, 60_000);
+
+    it("hides each loading item of the messages page and the parts screen from a screen reader", async () => {
+      const tab = await (browser as Browser).newPage();
+      const items = (list: string) =>
+        Promise.all([
+          tab.locator(`${list} > li`).count(),
+          tab.locator(list).getByRole("listitem").count(),
+        ]);
+      await tab.goto(`${origin}/messages.html`);
+      const conversations = await items('#states ul[aria-label="Conversations"]');
+      const messages = await items('#states ol[aria-label="Messages"]');
+      await tab.goto(pathToFileURL(join(SYSTEM_DIR, "parts.html")).href);
+      const parts = await items('ul[aria-label="Conversations"]');
+      await tab.close();
+      expect({ conversations, messages, parts }).toEqual({
+        conversations: [6, 0],
+        messages: [3, 0],
+        parts: [4, 3],
+      });
+    }, 60_000);
+
+    it("says a read summary's loading once and lists only the names that arrive", async () => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/messages.html`);
+      const button = tab.locator("#msg-feed button[data-read]").first();
+      const panel = tab.locator(".cp-feed-readers").first();
+      await button.click();
+      await panel.locator(".cp-skeleton").first().waitFor({ state: "attached" });
+      const loading = {
+        items: await panel.getByRole("listitem").count(),
+        said: await panel.ariaSnapshot(),
+      };
+      await panel.getByRole("link").first().waitFor();
+      const loaded = await panel.getByRole("listitem").count();
+      await tab.close();
+      expect(loading.items).toBe(0);
+      expect(loading.said.split("Loading who read it…")).toHaveLength(2);
+      expect(loaded).toBe(4);
     }, 60_000);
 
     it("finds each required field that shows no Required mark", async () => {
@@ -4310,7 +4460,7 @@ export function galleryTests(name: string): void {
     }, 60_000);
 
     it.each(pageNames)(
-      "runs the library's pointer tier and press on %s, a held header link marked",
+      "runs the library's press on %s, a held header link marked",
       async (page) => {
         const tab = await (browser as Browser).newPage();
         await tab.goto(`${origin}/${page}.html`);
@@ -4321,12 +4471,9 @@ export function galleryTests(name: string): void {
         }
         await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await tab.mouse.down();
-        const state = {
-          tier: await tab.evaluate(() => document.documentElement.dataset["pointer"]),
-          pressed: await link.getAttribute("data-cp-pressed"),
-        };
+        const pressed = await link.getAttribute("data-cp-pressed");
         await tab.close();
-        expect(state).toEqual({ tier: "fine", pressed: "" });
+        expect(pressed).toBe("");
       },
       60_000,
     );

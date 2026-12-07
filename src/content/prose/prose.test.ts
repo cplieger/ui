@@ -33,7 +33,6 @@ afterEach(() => {
   }
   root.classList.remove("cp");
   root.removeAttribute("data-theme");
-  root.removeAttribute("data-pointer");
 });
 
 function prose(md: string, width = 480): HTMLElement {
@@ -247,19 +246,6 @@ describe(".cp-code[data-variant=block]", () => {
       Number.parseFloat(css(copy).borderTopRightRadius);
     expect(c.top - b.top - border).toBeCloseTo(want, 1);
     expect(b.right - border - c.right).toBeCloseTo(want, 1);
-  });
-
-  it("keeps Copy's hit area at the tier's minimum", () => {
-    for (const [tier, min] of [
-      ["fine", 24],
-      ["coarse", 44],
-    ] as const) {
-      root.dataset["pointer"] = tier;
-      const el = prose("```\nx\n```\n");
-      const box = q(el, ".cp-copy").getBoundingClientRect();
-      expect(box.height, tier).toBeGreaterThanOrEqual(min);
-      expect(box.width, tier).toBeGreaterThanOrEqual(min);
-    }
   });
 
   /** A hand-written block with no bar, as a page with no script writes it. */

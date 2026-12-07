@@ -22,7 +22,7 @@ A route change moves focus to the screen's `<h1>`, which `tabindex="-1"` lets ta
 
 The about slot is `.cp-meta[data-part="about"]`: the product's version, then its source, licence or docs links, as [Design patterns](../docs/design-patterns.md#navigation-and-the-url) describes.
 
-Scripts: [press](../docs/core/press.md) and [pointer](../docs/core/pointer.md) for every page, [theme](../docs/core/theme.md) for the theme toggle, with its snippet before the first paint, [header-status](../docs/navigation/header-status.md) for the header status, its panel and its urgent part, with [anchor](../docs/overlays/anchor.md) and [announce](../docs/feedback/announce.md), [menu](../docs/overlays/menu.md) for the account menu, [dialog](../docs/overlays/dialog.md) for the filter sheet, and [relative-time](../docs/data/relative-time.md) for the freshness fact.
+Scripts: [press](../docs/core/press.md) for every page, [theme](../docs/core/theme.md) for the theme toggle, with its snippet before the first paint, [header-status](../docs/navigation/header-status.md) for the header status, its panel and its urgent part, with [anchor](../docs/overlays/anchor.md) and [announce](../docs/feedback/announce.md), [menu](../docs/overlays/menu.md) for the account menu, [dialog](../docs/overlays/dialog.md) for the filter sheet, and [relative-time](../docs/data/relative-time.md) for the freshness fact.
 
 ## List and detail: `list-detail.html`
 

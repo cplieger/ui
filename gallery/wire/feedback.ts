@@ -68,7 +68,7 @@ function people(list: string | undefined): string[] {
   return (list ?? "").split(" ").filter((name) => name !== "");
 }
 
-function readers(title: string, names: readonly string[]): HTMLElement {
+function readers(title: string, names: readonly string[], loading = false): HTMLElement {
   const heading = document.createElement("h4");
   heading.textContent = title;
   const section = document.createElement("section");
@@ -83,11 +83,17 @@ function readers(title: string, names: readonly string[]): HTMLElement {
   const list = document.createElement("ul");
   list.setAttribute("role", "list");
   for (const name of names) {
-    const link = document.createElement("a");
-    link.href = `#agent-${name === "You" ? "user" : name.slice(1)}`;
-    link.textContent = name;
     const item = document.createElement("li");
-    item.append(link);
+    if (loading) {
+      const bar = document.createElement("span");
+      bar.className = "cp-skeleton";
+      item.append(bar);
+    } else {
+      const link = document.createElement("a");
+      link.href = `#agent-${name === "You" ? "user" : name.slice(1)}`;
+      link.textContent = name;
+      item.append(link);
+    }
     list.append(item);
   }
   section.append(list);
@@ -95,6 +101,7 @@ function readers(title: string, names: readonly string[]): HTMLElement {
 }
 
 let readSeq = 0;
+const LOADING_READERS = "Loading who read it…";
 
 /** A read summary's button, "Read by 1 of 3", holding the names its panel lists. */
 export function readButton(read: readonly string[], waiting: readonly string[]): HTMLButtonElement {
@@ -142,13 +149,30 @@ export function readSummary(button: HTMLButtonElement): void {
           refuse(signal.reason);
         });
       }),
+    // The button holds the names, so the placeholder has the panel's shape,
+    // hidden from a screen reader, which hears the loading words once.
+    placeholder: () => {
+      const said = document.createElement("span");
+      said.className = "cp-visually-hidden";
+      said.textContent = LOADING_READERS;
+      const shape = [
+        readers("Read", people(button.dataset["read"]), true),
+        readers("Not read yet", people(button.dataset["waiting"]), true),
+      ];
+      for (const section of shape) {
+        section.setAttribute("aria-hidden", "true");
+      }
+      const placeholder = document.createDocumentFragment();
+      placeholder.append(said, ...shape);
+      return placeholder;
+    },
     render: () => {
       panel.replaceChildren(
         readers("Read", people(button.dataset["read"])),
         readers("Not read yet", people(button.dataset["waiting"])),
       );
     },
-    words: { loading: "Loading who read it…", failed: "The readers could not be loaded." },
+    words: { loading: LOADING_READERS, failed: "The readers could not be loaded." },
   });
   panel.addEventListener("beforetoggle", (e) => {
     if (e.newState === "open") {

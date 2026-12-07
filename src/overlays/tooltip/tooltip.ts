@@ -29,6 +29,11 @@ function described(el: HTMLElement): HTMLElement {
   return el instanceof HTMLLabelElement ? (el.control ?? el) : el;
 }
 
+/** Whether a tap on `el` toggles its tip, read at the tap's click. */
+function toggles(el: HTMLElement | null): el is HTMLElement {
+  return el?.matches(`${TOGGLE}, [aria-disabled="true"]`) === true;
+}
+
 function target(e: Event): HTMLElement | null {
   const t = e.composedPath()[0];
   return t instanceof Element ? t.closest<HTMLElement>(TIP) : null;
@@ -167,10 +172,6 @@ function listen(signal: AbortSignal, delay: number): void {
   let resting: HTMLElement | null = null;
   let restTimer: ReturnType<typeof setTimeout> | undefined;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
-  // The last primary press and whether a mouse made it: the click that
-  // ends it on the same control is that pointer's, and any other click is
-  // the keys' or a screen reader's.
-  let pressed: { readonly el: HTMLElement | null; readonly mouse: boolean } | null = null;
   // Where the mouse last was in the window, null once it left the window.
   let mouseAt: { readonly x: number; readonly y: number } | null = null;
   // An ID reference does not cross a shadow root, so a control in one is
@@ -479,6 +480,7 @@ function listen(signal: AbortSignal, delay: number): void {
         focused instanceof Element &&
         focused.matches(":focus-visible, [data-cp-focus-ring]")
       ) {
+        spoil();
         show(el, "keys");
       }
     },
@@ -500,7 +502,7 @@ function listen(signal: AbortSignal, delay: number): void {
     "keydown",
     (e) => {
       gone();
-      pressed = null;
+      spoil();
       // Escape also cancels a tip still waiting on the mouse's rest.
       if (e.key === "Escape") {
         hide();
@@ -508,79 +510,137 @@ function listen(signal: AbortSignal, delay: number): void {
     },
     on,
   );
-  // A press only hides a tip; the click that ends it toggles one, so a
-  // press dragged off its control, cancelled or made with another button
-  // toggles nothing (WCAG 2.5.2).
+  // A press toggles at the click the engine makes for it, so the engine's
+  // own rules (slop, long press, capture, a lift off the control) decide
+  // what a press is (WCAG 2.5.2). Chromium sends a tap's click from a later
+  // task than the lift, after a frame under load, so the press waits for it
+  // until the next press or its pointercancel. WebKit's touch click says
+  // "mouse", id 1. Another contact, a button other than the tip (a pen's
+  // barrel or eraser), a long press's contextmenu, a key or a keyboard
+  // focus move spoils it. `from` is the tip, the tipped control it began
+  // on, or null: a click on another control is not this press's.
+  let press: {
+    readonly id: number;
+    readonly type: string;
+    readonly from: "tip" | HTMLElement | null;
+    ok: boolean;
+  } | null = null;
+  const contacts = new Set<number>();
+  const spoil = (): void => {
+    if (press !== null) {
+      press.ok = false;
+    }
+  };
   document.addEventListener(
     "pointerdown",
     (e) => {
       gone();
       const t = at(e);
       const el = target(e);
-      const mouse = e.pointerType === "mouse";
-      pressed = e.button === 0 ? { el, mouse } : null;
-      if (t instanceof Node && tip.contains(t)) {
+      const onTip = t instanceof Node && tip.contains(t);
+      if (e.pointerType === "mouse") {
+        press = { id: e.pointerId, type: "mouse", from: onTip ? "tip" : el, ok: e.button === 0 };
+        contacts.clear();
+        if (!onTip && el?.matches(TOGGLE) !== true && (opened !== "keys" || shownFor === null)) {
+          hide();
+        }
         return;
       }
-      if (el?.matches(mouse ? TOGGLE : `${TOGGLE}, [aria-disabled="true"]`) === true) {
+      if (e.pointerType === "") {
         return;
       }
-      if (!mouse || opened !== "keys" || shownFor === null) {
-        hide();
+      if (contacts.size > 0) {
+        spoil();
+      } else {
+        press = {
+          id: e.pointerId,
+          type: e.pointerType,
+          from: onTip ? "tip" : toggles(el) ? el : null,
+          ok: e.button === 0,
+        };
       }
+      contacts.add(e.pointerId);
     },
     on,
   );
-  // A press dragged off its control or cancelled ends in no click on it.
   document.addEventListener(
     "pointerup",
     (e) => {
-      if (pressed !== null && target(e) !== pressed.el) {
-        pressed = null;
+      gone();
+      contacts.delete(e.pointerId);
+      const p = press;
+      if (p?.id !== e.pointerId) {
+        return;
+      }
+      // A mouse lifted off where it pressed clicks nothing there.
+      if (p.type === "mouse") {
+        if (target(e) !== p.from) {
+          press = null;
+        }
+        return;
+      }
+      // A finger's or pen's press that begins off the tip and every toggle
+      // hides the tip at its lift: WebKit clicks no plain element for a tap.
+      if (p.ok && p.from === null) {
+        hide();
       }
     },
     on,
   );
   document.addEventListener(
     "pointercancel",
-    () => {
-      pressed = null;
+    (e) => {
+      contacts.delete(e.pointerId);
+      if (press?.id === e.pointerId) {
+        press = null;
+      }
     },
     on,
   );
-  // Enter and Space click a toggle with no press before it, as does a
-  // screen reader that clicks without pointer events, so that click
-  // toggles its tip as a tap's does.
+  document.addEventListener("contextmenu", spoil, on);
   document.addEventListener(
     "click",
     (e) => {
+      gone();
       const el = target(e);
-      const by = pressed !== null && pressed.el === el ? pressed : null;
-      pressed = null;
-      if (el === null) {
-        return;
-      }
-      if (by !== null && !by.mouse) {
-        if (el.matches(`${TOGGLE}, [aria-disabled="true"]`)) {
-          if (el === shownFor) {
-            hide();
-          } else {
+      const p = press;
+      if (
+        p !== null &&
+        e.isTrusted &&
+        (e.pointerType === "mouse" || (e.pointerType === p.type && e.pointerId === p.id))
+      ) {
+        press = null;
+        if (!p.ok || p.from !== el || contacts.size > 0 || el === null) {
+          return;
+        }
+        if (p.type !== "mouse") {
+          if (toggles(el)) {
+            if (el === shownFor) {
+              hide();
+            } else {
+              show(el, "press");
+            }
+          }
+        } else if (el.matches(TOGGLE)) {
+          // A mouse click keeps a tip its rest showed and leaves one focus showed.
+          if (el !== shownFor || opened === "mouse") {
             show(el, "press");
+          } else if (opened === "press") {
+            hide();
           }
         }
         return;
       }
-      if (!el.matches(TOGGLE)) {
+      // Another finger's or pen's click is no press's of its own.
+      if (e.isTrusted && (e.pointerType === "touch" || e.pointerType === "pen")) {
         return;
       }
-      if (by !== null) {
-        // A mouse click keeps a tip its rest showed and leaves one focus showed.
-        if (el !== shownFor || opened === "mouse") {
-          show(el, "press");
-        } else if (opened === "press") {
-          hide();
-        }
-      } else if (el === shownFor) {
+      // Enter and Space click a toggle with no press, as does a screen
+      // reader that clicks without pointer events.
+      if (el?.matches(TOGGLE) !== true) {
+        return;
+      }
+      if (el === shownFor) {
         hide();
       } else {
         show(el, "keys");

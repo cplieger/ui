@@ -4,6 +4,42 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## removeAnchorName takes out only the names addAnchorName added
+
+### `removeAnchorName` leaves an element's own names
+
+- **Before and now.** `removeAnchorName(el, name)` took `name` out of the element's inline `anchor-name` whoever wrote it. Now it takes out only a name `addAnchorName` added to the element, or to the element a `cloneNode` copy was made from. A name the element declared itself stays.
+- **Why.** A control that declared `--tip` itself lost it when a tooltip added and removed the same name, and an inline `inherit` turned into a list no engine accepts.
+- **Search for.** `removeAnchorName(` called on an element your code never passed to `addAnchorName`, in TypeScript and JavaScript. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** Such a call now leaves the declaration as it is: write the declaration you want with `el.style.setProperty("anchor-name", …)` instead.
+- **Apps affected.** Apps that call `removeAnchorName` themselves; none of the apps does today.
+- **Check.** Give a button `style="anchor-name: --tip"`, rest the mouse on it until its tip shows, then move away: the button's `anchor-name` is still `--tip`.
+- **Page templates.** None changed.
+
+## The stylesheet sizes controls from the primary pointer, with no script
+
+### `@cplieger/ui/pointer` and `@cplieger/ui/pointer/follow` are gone
+
+- **Before and now.** `applyPointerTier` in the pre-paint script and `installPointerTier` at startup wrote `data-pointer="fine"` or `"coarse"` on `<html>`, and the stylesheet sized controls from that attribute. Now the stylesheet reads the `(pointer: coarse)` media query, which the browser keeps up to date, and the two subpaths, the two functions, their option types and the `data-pointer` attribute are gone.
+- **Why.** The browser already reports the primary pointer and updates the query when it changes, so the two scripts, their storage key and their listeners only repeated it.
+- **Search for.** `@cplieger/ui/pointer`, `applyPointerTier`, `installPointerTier`, `PointerTierOptions` and `PointerTierFollowOptions` in TypeScript and JavaScript; `data-pointer` and `dataset.pointer` in TypeScript, JavaScript, CSS and tests; and `@cplieger/ui/pointer` in a bundler's allow list for the pre-paint script. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** An import of either subpath fails to resolve: delete the import and the call. A `data-pointer` an app still writes no longer changes ui's controls. App CSS keyed on the attribute ui's scripts used to set stops matching once those scripts are gone: key it on `@media (pointer: coarse)` instead. An app that writes the attribute itself keeps its own CSS keyed on it, but not ui's sizes. A test that set `data-pointer` to measure the coarse sizes runs in a browser context with a touchscreen (Playwright's `hasTouch`) instead.
+- **Apps affected.** Every app whose pre-paint script calls `applyPointerTier` or whose startup calls `installPointerTier`, and every app that writes `data-pointer` itself. marotte writes it from its pointer mode setting: after the bump that setting still sizes marotte's own controls but no longer reaches ui's, which follow `(pointer: coarse)`, so on a touchscreen laptop where the two disagree the two sets of controls differ in size.
+- **Check.** On a phone, open any screen: buttons and rows are 44px tall. On a desktop with a mouse, the same screen shows 32px buttons.
+- **Page templates.** None changed.
+
+## A tip toggles at the browser's click for a tap
+
+### `installTooltips` toggles a tip at a tap's `click`
+
+- **Before and now.** A finger's or a pen's tap on a `data-cp-tip-toggle` element or an `aria-disabled="true"` control toggled its tip as the finger lifted within 15px of where it pressed. Now it toggles at the `click` the browser makes for that press, on the toggle the press began on.
+- **Why.** The hand-made lift took presses the browser does not count as a tap: a lift over the next control, a long press that opened a menu, a pen's barrel button, a press joined by a pen, and one during which Escape or the Tab key moved on.
+- **Search for.** Tests that dispatch a touch or pen `pointerdown` and `pointerup` and expect a tip to show, in TypeScript and JavaScript. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** A dispatched `pointerdown` and `pointerup` with no browser `click` now toggle nothing, and a dispatched `click` toggles a tip toggle's tip as Enter does and never an `aria-disabled` control's: drive the test with a real touchscreen tap (Playwright's `page.touchscreen.tap` in a context with `hasTouch`).
+- **Apps affected.** Every app that calls `installTooltips` and tests a tap.
+- **Check.** On a phone, tap an info glyph: its tip shows; tap it again: the tip hides. Press and hold it until the menu opens, then lift: no tip shows.
+- **Page templates.** None changed.
+
 ## Element fixes: toast, dialog, lists, forms and outcome
 
 ### An outcome's button sits in a `.cp-outcome`

@@ -293,6 +293,8 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
       list.setAttribute("role", "list");
       list.dataset["gap"] = "tight";
+      // A list that draws no marker is a list to WebKit only by its role.
+      list.setAttribute("role", "list");
       for (const l of lines) {
         list.append(el("li", undefined, l));
       }

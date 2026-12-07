@@ -2,7 +2,7 @@
 
 `@cplieger/ui/table`
 
-The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable headers, `enhanceBatchBar` runs the `.cp-batchbar` that acts on the selected rows, and `enhanceRowDetail` opens the detail under a row that explains itself. [Design patterns](../design-patterns.md) "Tables" says how a table behaves, and [Components](../design-components.md) lists its classes.
+The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable headers, and `enhanceBatchBar` runs the `.cp-batchbar` that acts on the selected rows. `enhanceRowDetail` opens the detail under a row that explains itself, and `skeletonRow` gives the row that stands for one while the table loads. [Design patterns](../design-patterns.md) "Tables" says how a table behaves, and [Components](../design-components.md) lists its classes.
 
 ## Markup
 
@@ -33,7 +33,7 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
         <td>
           <div class="cp-title-cell">
             <span class="cp-cover" data-harmony="4" aria-hidden="true"><span class="cp-icon" data-cp-icon="tv"></span></span>
-            <div class="cp-cell-stack"><a href="/series/mushishi">Mushishi</a><span class="cp-meta">TV, 2005, 26 episodes</span></div>
+            <div class="cp-cell-stack"><a href="/series/mushishi" data-cp-tip="Mushishi">Mushishi</a><button type="button" class="cp-meta" data-cp-tip="TV, 2005, 26 episodes" data-cp-tip-toggle>TV, 2005, 26 episodes</button></div>
           </div>
         </td>
         <td data-col="num" data-sort="44.8">44.8 GB</td>
@@ -53,9 +53,30 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
 - A sortable header is a `<th>` holding a `<button class="cp-sort">` with the column's name. The stylesheet draws its arrow, shown on the column whose `<th>` carries `aria-sort`.
 - Each cell sits in the middle of its row's height, so a one-line cell centres beside a title and its line. A `data-col="num"` column, and a [ranked-bars](ranked-bars.md) column, hugs its widest cell as the actions column does, ends its values and header together and never breaks a value from its unit, and the text columns take the table's leftover width. A `<time>` in a cell stays on one line.
 - `.cp-title-cell` puts a `.cp-cover` beside an element title and its line. The two lines sit tight as a list row's do: each is trimmed to its text, they are `--cp-space-1` apart, and they are centred beside the cover, which sets the row's height. A title link's underline stays clear of the line below, as in a list row. The cover is 2rem wide (`--cp-cover-row-w`) and 6px (`--cp-cover-inset`) from the row's top and bottom edges, its glyph at 16px. The two lengths are the shared cover tokens a list row's cover reads too. The cover's harmony colour, glyph and `<img>` are the cover's own, as [Components](../design-components.md) describes.
+- A title cell's title and its line keep one line each at every width, cut with an ellipsis as a list row's are, so every row is the cover's height, known before its data comes. A line is cut along its length only and takes the column's width, so its marks, other scripts and a link's underline draw whole, and the ellipsis comes only where its words run out of room. The full title stays in the link's name and on the page it opens. A cut line follows a list row's rule for one, in [list-row](list-row.md)'s Body: the app writes the title's full text in the link's `data-cp-tip`, and the line, outside any whole-row link, is a `<button type="button">` with its class, its full words in `data-cp-tip` and `data-cp-tip-toggle`, drawn as the text it holds, so a keyboard, a click and a tap toggle its tip.
+- Under 44rem the title cell is the column that narrows, so the table fits its panel, and a row's worded action that shows an icon at rest keeps only that icon, hiding its `.cp-roll` words; one whose icons are all parts (busy, done, on) or hidden keeps its words. Its `aria-label` names it, such as "Grab Mushishi", so give it the same words in `data-cp-tip`, as every icon-only control has.
 - A row whose one action is a link or a button, such as its title link, is that action, whole, under `installRowActions()` from [list-row](list-row.md): a press anywhere in it follows the action, and it takes the row fill under a mouse. A row of two actions or none takes no fill under a mouse, and its title link underlines like any link.
 - A row's actions sit in a `.cp-toolbar`. Its worded action confirms in place with [confirm](../buttons/confirm.md), and its ⋯ buttons all open one `.cp-menu` through [menu](../overlays/menu.md).
-- While the table loads, each cell holds a `.cp-skeleton`, timed by [skeleton](../feedback/skeleton.md).
+
+## Loading
+
+```ts
+import { skeletonTiming } from "@cplieger/ui/skeleton";
+import { skeletonRow, skeletonRows } from "@cplieger/ui/table";
+
+// Rows on the page: each stands for itself, its height included.
+const bones = skeletonRows(table, [...body.rows]);
+const t = skeletonTiming(() => body.replaceChildren(...bones));
+
+// No rows yet: one row in the table's shape, cloned.
+const bone = skeletonRow(table);
+body.replaceChildren(...Array.from({ length: 20 }, () => bone.cloneNode(true)));
+```
+
+- `skeletonRow(table, from?)` returns a `<tr data-skeleton aria-hidden="true">` in a loaded row's shape. A title cell holds a cover-sized bone beside a bar per line of the loaded title cell, a `.cp-cell-stack` a bar per line of the loaded stack, a run of bare text beside an element included, and any other cell one. A line that draws no box draws no bar: one hidden by the attribute, such as one a [kept](list-row.md) row hid, or by its style, and one taken out of flow. A stack or title cell that draws no box draws none for its lines either, nor a cover. A `display: contents` child draws a bar per line it holds. A loaded row out of the document has no style, so there only the `hidden` attribute is read. While the loaded row is laid out, the skeleton also takes its height, and each cell takes its loaded cell's width as its least, so a title wrapped onto more lines under a phone's width keeps its row's height and a column sized by its content, such as the actions, keeps its edges. Both are the row's laid-out sizes, which a transform or zoom above the table does not scale, and both hold only in that table's container at its width when they were taken: once that width changes, the skeleton and every clone of it in the table drop them and keep their shape, and so does a clone as it goes into another table, or into the table after its container's width changed. Give each row on the page its own skeleton, and clone one only for rows not drawn yet.
+- `skeletonRows(table, rows)` gives `skeletonRow(table, row)` for each of `rows`, in order, laying out the head and each section once for them all, where a row at a time lays out its section down to that row: give a body's rows to it in one call, as the example does.
+- The skeleton holds one cell per cell of the loaded row, at its colspan and rowspan, so a head cell spanning two columns keeps both cells' shapes. Each cell takes the loaded cell's `data-col` and `data-priority`, else those of the head cells over it in the head's last row, nearest the body, a cell spanning down from a row above included, in the head or in the body, so the same columns step aside. Each line of a plain `.cp-cell-stack` in a cell is at least the stack's line tall, whatever its font, as a list row's is, and a mark in a line, such as a chip, a badge, a state or a glyph, is drawn inside it rather than raising it. A title cell's two lines sit trimmed beside its cover, which sets the row's height, and a mark in one stays clear of the other, as in a list row. So loading and loaded rows are one height and the table keeps its size when the data comes. [skeleton](../feedback/skeleton.md) times it.
+- `from`, a loaded row that may be out of the document, gives the shapes, else the table's first loaded body row, whose cells also stand for a missing head. Before any row has loaded, the head's cells and `data-row` on the table name them. `data-row="media"` gives the first column without a `data-col` a title cell with a cover and two bars, a table with no head its one cell, and every other cell one bar. A length, such as `data-row="4rem"`, makes every cell that tall.
 
 ## Sort
 

@@ -17,8 +17,6 @@ import { enhancePairs } from "@cplieger/ui/pairs";
 import { installRowActions } from "@cplieger/ui/list-row";
 import { enhanceRules } from "@cplieger/ui/rules";
 import { enhanceReveal, enhanceSecret } from "@cplieger/ui/secret";
-import { applyPointerTier } from "@cplieger/ui/pointer";
-import { installPointerTier } from "@cplieger/ui/pointer/follow";
 import { installPress } from "@cplieger/ui/press";
 import { installRadioFocus } from "@cplieger/ui/radio-focus";
 import { enhanceStepper } from "@cplieger/ui/stepper";
@@ -55,8 +53,6 @@ const all = <E extends Element>(selector: string): E[] => [
   ...document.querySelectorAll<E>(selector),
 ];
 
-applyPointerTier();
-installPointerTier();
 installPress();
 installAnnouncer();
 installRadioFocus();

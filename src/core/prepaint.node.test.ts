@@ -7,10 +7,7 @@ import { describe, expect, it } from "vitest";
 
 // A pre-paint script blocks first paint, so a bundle of what it imports
 // carries code from that one module, and none a later call needs.
-describe.each([
-  ["theme/theme.ts", "applyTheme"],
-  ["pointer/pointer.ts", "applyPointerTier"],
-])("%s", (file, name) => {
+describe.each([["theme/theme.ts", "applyTheme"]])("%s", (file, name) => {
   it(`bundles ${name} from its own module alone`, async () => {
     const out = await build({
       stdin: {

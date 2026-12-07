@@ -547,6 +547,8 @@ export function drawKeys(
     // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
     ul.setAttribute("role", "list");
     ul.dataset["gap"] = "tight";
+    // A list that draws no marker is a list to WebKit only by its role.
+    ul.setAttribute("role", "list");
     for (const i of invites) {
       ul.append(
         el(
