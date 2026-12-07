@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import * as thisPage from "./passkey-page.js";
 import {
   _resetForTest,
   isIPHostname,
@@ -111,6 +112,87 @@ describe("whenRefused", () => {
     life.abort();
     noteRefusal(REFUSED);
     expect(runs).toBe(0);
+  });
+});
+
+type PageModule = typeof thisPage;
+
+const MODULE = new URL("./passkey-page.ts", import.meta.url).href;
+
+/** A second document of this origin, as another tab or a reload makes,
+ *  with its own copy of this module. */
+async function openDocument(frame?: HTMLIFrameElement): Promise<HTMLIFrameElement> {
+  const at = frame ?? document.createElement("iframe");
+  const loaded = new Promise((resolve) => {
+    at.addEventListener("load", resolve, { once: true });
+  });
+  if (frame === undefined) {
+    at.srcdoc = "<!doctype html><title>page</title>";
+    document.body.append(at);
+  } else {
+    at.contentWindow?.location.reload();
+  }
+  await loaded;
+  return at;
+}
+
+async function moduleOf(frame: HTMLIFrameElement): Promise<PageModule> {
+  const win = frame.contentWindow as (Window & { passkeyPage?: Promise<PageModule> }) | null;
+  const doc = frame.contentDocument;
+  if (win === null || doc === null) {
+    throw new Error("moduleOf: the frame has no document");
+  }
+  const script = doc.createElement("script");
+  script.textContent = `window.passkeyPage = import(${JSON.stringify(MODULE)});`;
+  doc.head.append(script);
+  if (win.passkeyPage === undefined) {
+    throw new Error("moduleOf: the frame ran no script");
+  }
+  return win.passkeyPage;
+}
+
+/** Whether `page` had marked a refusal: a new refusal retires a control
+ *  only on a page that had none. */
+function wasRefused(page: PageModule): boolean {
+  let retired = false;
+  page.whenRefused(() => {
+    retired = true;
+  });
+  page.noteRefusal(REFUSED);
+  return !retired;
+}
+
+describe("the refusal mark", () => {
+  const frames: HTMLIFrameElement[] = [];
+  afterEach(() => {
+    for (const frame of frames.splice(0)) {
+      frame.remove();
+    }
+  });
+
+  it("starts fresh when the page reloads", async () => {
+    const frame = await openDocument();
+    frames.push(frame);
+    const before = await moduleOf(frame);
+    before.noteRefusal(REFUSED);
+    expect(wasRefused(before)).toBe(true);
+
+    await openDocument(frame);
+    expect(wasRefused(await moduleOf(frame))).toBe(false);
+  });
+
+  it("stays in the page whose ceremony was refused, not a second one", async () => {
+    const first = await openDocument();
+    frames.push(first);
+    const refusedPage = await moduleOf(first);
+    refusedPage.noteRefusal(REFUSED);
+    const second = await openDocument();
+    frames.push(second);
+    const otherPage = await moduleOf(second);
+
+    expect(wasRefused(otherPage)).toBe(false);
+    expect(wasRefused(refusedPage)).toBe(true);
+    expect(wasRefused(thisPage)).toBe(false);
   });
 });
 
