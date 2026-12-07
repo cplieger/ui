@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { Refusal, StateResponse } from "./client.js";
+import { _resetForTest, noteRefusal } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { mountSetup, type SetupOptions } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
@@ -32,12 +33,19 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  _resetForTest();
   life.abort();
   life = new AbortController();
   sheet.remove();
   document.documentElement.classList.remove("cp");
   document.body.replaceChildren();
 });
+
+const REFUSED =
+  "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
+
+const UNTRUSTED =
+  "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.";
 
 const SETUP: StateResponse = {
   setup_required: true,
@@ -633,9 +641,9 @@ describe("mountSetup: with a passkey", () => {
       "The passkey request ran out of time. Try again.",
     ],
     [
-      "a refused origin",
+      "a page the browser refuses a passkey on",
       { kind: "failed", error: "SecurityError" },
-      "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
+      REFUSED,
     ],
     [
       "a token the server refused",
@@ -1414,5 +1422,102 @@ describe("mountSetup: the mounted parts", () => {
       expect(went).toEqual(["/"]);
     });
     expect(button(region, "Add a passkey")).toBeUndefined();
+  });
+});
+
+describe("mountSetup: a page that cannot run a passkey", () => {
+  it("goes straight on past the offer in a browser with no passkeys", async () => {
+    const offer = vi.fn(() => true);
+    const { region, went } = mount(
+      new Fake()
+        .answer("state", ok(SETUP))
+        .answer("passkeySupport", { webauthn: false, conditional: false }),
+      { offerPasskey: offer },
+    );
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    expect(button(region, "Add a passkey")).toBeUndefined();
+    expect(offer).not.toHaveBeenCalled();
+  });
+
+  it("drops the passkey for the page's life once the browser refuses it for the page", async () => {
+    const fake = new Fake()
+      .answer("state", ok(SETUP))
+      .answer("setupWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await drawn(region);
+    await userEvent.fill(input(region, "username"), "mika");
+    await userEvent.click(button(region, "Create with a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)?.textContent).toBe(REFUSED);
+    });
+    expect(button(region, "passkey")).toBeUndefined();
+    expect(button(region, "Create account")).toBeDefined();
+    life.abort();
+    life = new AbortController();
+    region.remove();
+    const again = mount();
+    await drawn(again.region);
+    expect(button(again.region, "passkey")).toBeUndefined();
+    expect(noticeOf(again.region)).toBeNull();
+  });
+
+  it("drops Add a passkey from the offer once the browser refuses it, keeping Skip", async () => {
+    const fake = new Fake()
+      .answer("state", ok(SETUP))
+      .answer("registerPasskey", { kind: "failed", error: "SecurityError" });
+    const { region, went } = mount(fake, { offerPasskey: () => true });
+    await drawn(region);
+    await create(region);
+    await userEvent.click(await vi.waitFor(() => button(region, "Add a passkey")));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)?.textContent).toBe(REFUSED);
+    });
+    expect(button(region, "Add a passkey")).toBeUndefined();
+    expect(region.textContent).not.toContain("Add a passkey to sign in");
+    expect(document.activeElement).toBe(button(region, "Skip"));
+    await userEvent.click(button(region, "Skip"));
+    expect(went).toEqual(["/"]);
+  });
+
+  it("leaves a passkey-only setup empty once the browser refuses its passkey, saying why", async () => {
+    const fake = new Fake()
+      .answer("state", ok(SETUP))
+      .answer("setupWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake, { parts: ["setup-passkey"] });
+    await drawn(region);
+    await userEvent.fill(input(region, "username"), "mika");
+    await userEvent.click(button(region, "Create with a passkey"));
+    await vi.waitFor(() => {
+      expect(region.querySelector("form")).toBeNull();
+    });
+    expect(noticeOf(region)?.textContent).toBe(REFUSED);
+  });
+
+  it("says why a passkey-only setup offers nothing on a page refused before", async () => {
+    noteRefusal({ kind: "failed", error: "SecurityError" });
+    const { region } = mount(undefined, { parts: ["setup-passkey"] });
+    await drawn(region);
+    expect(region.querySelector("form")).toBeNull();
+    expect(noticeOf(region)?.textContent).toBe(UNTRUSTED);
+  });
+
+  it("offers no passkey setup on plain HTTP localhost, whatever the state says", async () => {
+    _resetForTest("http://localhost:8080/");
+    const fake = new Fake().answer("state", ok(SETUP));
+    const { region } = mount(fake);
+    await drawn(region);
+    expect(button(region, "passkey")).toBeUndefined();
+    expect(button(region, "Create account")).toBeDefined();
+    expect(fake.named("setupWithPasskey")).toHaveLength(0);
+  });
+
+  it("keeps the passkey on a page that can run one", async () => {
+    const { region } = mount();
+    await drawn(region);
+    expect(button(region, "Create with a passkey")).toBeDefined();
   });
 });

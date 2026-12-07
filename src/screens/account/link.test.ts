@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { StateResponse } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -93,6 +94,21 @@ describe("mountSignIn: link this identity", () => {
     expect(panel.textContent).not.toContain("Create a new account");
     expect(noticeOf(panel)).toBeNull();
     expect(fake.named("oidcPending")).toHaveLength(1);
+  });
+
+  it("says where passkeys work when a passkey is the account's only way in here", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().always(
+      "state",
+      ok({ ...ONLY, password_login: false, sso: "alongside" }),
+    );
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(panel.textContent).toContain(
+      "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.",
+    );
+    expect(panel.textContent).not.toContain("Sign-in is turned off");
   });
 
   it("names the identity without a name when the provider sent none", async () => {

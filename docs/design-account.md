@@ -47,6 +47,7 @@ After a password sign-in, call `storePasswordCredential` so the browser offers t
 | passkey `timeout`, `ceremony-expired` | a warning notice | "The passkey request ran out of time. Try again." |
 | passkey `unknown-credential` | a warning notice | "That passkey is not registered here. Try another one, or sign in another way." |
 | passkey `verification-failed` | a danger notice | "That passkey could not be checked. Try again." |
+| passkey `failed` `SecurityError` | a danger notice, and the page offers no passkey from then on | "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate." |
 | `auth_origin_refused` | a danger notice | "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL." |
 
 The countdown announces its start and its end only. A lockout never shows on the first step, because the server answers a locked method as a wrong password.
@@ -102,6 +103,29 @@ An app may answer over plain HTTP. Its state then says what needs HTTPS, and the
 - A temporary password works only over HTTPS. Over plain HTTP there is no switch, the line "A temporary password works only on `https://tracker.example`." sits beside the field, and a typed value that looks like one is never sent: "This looks like a temporary password, which works only on `https://tracker.example`. If this is your password, sign in there." An access module without the recogniser holds Sign in instead, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link when the app gives its HTTPS address, and sends nothing.
 - In Account and security, the session line and the session's row read "Plain HTTP" as a warning `.cp-state`, with its end. Each action that needs HTTPS stays in place, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link. Remove password is not offered at all.
 - A recent sign-in over plain HTTP is a fresh password sign-in: a dialog "Sign in again to continue" with the username fixed, after which the action runs once more. A typed value that looks like a temporary password is never sent, under the same words as sign-in's. When the screen cannot check, because it has no state or no recogniser, it sends nothing and says "Sign out, then sign in again on the sign-in page to do this."
+
+## A page that cannot run a passkey
+
+No screen offers a passkey where it cannot run: no passkey button, autofill, second step, setup choice, "Add a passkey", proof or step-up way. Password, the authenticator app and single sign-on stay offered. A page cannot run a passkey when:
+
+- `passkeySupport()` answers no `webauthn`: the page is not a secure context, or the browser has no `PublicKeyCredential`;
+- the page is not served over `https:`. WebAuthn admits `http://localhost`, but the screens need HTTPS for every credential;
+- its host is one `@cplieger/access` takes as no relying party: an IP address, such as an app's own certificate on `https://192.168.1.10:8443`, a single label other than `localhost`, such as `https://nas`, or a name with a trailing dot or an empty label ([WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/#sctn-createCredential), "valid domain"; access `docs/webauthn.md`, "The origin a ceremony expects");
+- the page's permissions policy denies `publickey-credentials-get` or `publickey-credentials-create`, which hides the operation it denies. A browser that cannot report its policy counts as allowing both;
+- a ceremony on it failed with `SecurityError`, the browser refusing passkeys for this page's origin or certificate.
+
+On a refusal every passkey control already drawn leaves the page at once, whichever screen or dialog started the ceremony, even one closed since, and a control pressed after that starts no ceremony. The screen says "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate." The page offers no passkey until it reloads; a reload or another tab starts afresh.
+
+The screens also hold back what only a passkey could finish here:
+
+- Sign-in with password sign-in off offers no temporary password, whose only replacement is then a passkey, and says "A temporary password works only when the app is opened at its HTTPS hostname." when other ways stay. An admin's link by temporary password stays offered.
+- Account and security offers Remove password only when single sign-on is linked or a passkey for this address can run here.
+- Account and security suggests a second passkey, and setup invites one after the password, only where "Add a passkey" can run. A proof whose code locks recommends a passkey only while the dialog still offers one.
+- A pending step's passkey leaves in place: an authenticator key already shown stays, with its code field.
+
+Where a passkey was the only way, sign-in, the second step, linking and step-up say "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them." in place of "Sign-in is turned off. Ask the app's admin.", "This account cannot finish signing in to this app. Ask an admin." and "Nothing on this account can confirm it is you here. Sign out, then sign in again.", and setup says it in place of "This page cannot create the first account. Ask the app's admin." Sign-in keeps an arrival notice above it. A browser with no WebAuthn still says "Sign-in is turned off. Ask the app's admin." and "This page cannot create the first account. Ask the app's admin."
+
+A certificate the browser does not trust shows only as a ceremony's refusal: no browser tells a page about it beforehand. Firefox refuses with `SecurityError` for an exception the person added for an unknown issuer or a wrong name, so the passkey leaves the page after the first try; it runs the ceremony under an exception for an expired certificate alone, and on a loopback host. Chromium refuses with `NotAllowedError`, which `@cplieger/access` 1.0.0-dev.20 reads as the person closing the prompt: the passkey stays offered, and each try ends with no words. WebKit does not refuse a ceremony for a certificate.
 
 ## First run and invites
 

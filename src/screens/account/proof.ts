@@ -18,6 +18,7 @@ import type {
 import { codeField, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
 import { actionButton } from "./dom.js";
+import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { holdFor, isHeld, type Hold } from "./screen.js";
 import type { StepUpAnswer } from "./step-up.js";
 import type { AccountWords } from "./words.js";
@@ -96,11 +97,22 @@ export async function withProof<C, T>(
     }
   };
   d.stack.append(code.root);
-  if (spec.passkey) {
+  if (spec.passkey && passkeysWork("get")) {
     d.stack.append(passkey);
   }
+  const shut = new AbortController();
+  void d.closed.then(() => {
+    shut.abort();
+  });
+  whenRefused(() => {
+    const focused = document.activeElement === passkey;
+    passkey.remove();
+    if (focused) {
+      (codeOffered ? code.input : d.cancel).focus();
+    }
+  }, shut.signal);
   draw();
-  (codeOffered ? code.input : passkey).focus();
+  (codeOffered ? code.input : passkey.isConnected ? passkey : d.cancel).focus();
 
   let result: StepUpAnswer<T> = { kind: "cancelled" };
   /** What a refused proof does: true keeps the dialog open. */
@@ -111,8 +123,8 @@ export async function withProof<C, T>(
         if (reason === "method_locked") {
           codeOffered = false;
           draw();
-          d.notices.show("danger", w["auth_code_invalid.method_locked"](spec.passkey));
-          return spec.passkey;
+          d.notices.show("danger", w["auth_code_invalid.method_locked"](passkey.isConnected));
+          return passkey.isConnected;
         }
         showError(
           code.input,
@@ -149,7 +161,7 @@ export async function withProof<C, T>(
         codeOffered = false;
         draw();
         d.notices.show("warning", w.auth_totp_disabled);
-        return spec.passkey;
+        return passkey.isConnected;
       default:
         return false;
     }
@@ -205,7 +217,7 @@ export async function withProof<C, T>(
     void d
       .run(
         async () => {
-          const got = await spec.access.passkeyProof?.(spec.client);
+          const got = await spec.access.passkeyProof?.(spec.client).then(noteRefusal);
           if (got === undefined) {
             return false;
           }

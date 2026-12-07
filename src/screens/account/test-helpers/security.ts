@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { _resetForTest } from "../passkey-page.js";
 import type { AccountAction } from "../run.js";
 import { mountSecurity, type SecurityOptions, type SecurityScreen } from "../security.js";
 import { Fake, type FakeClient } from "./fake.js";
@@ -43,6 +44,7 @@ export function useScreen(): void {
   afterEach(() => {
     vi.unstubAllGlobals();
     endScreen();
+    _resetForTest();
     sheet.remove();
     document.documentElement.classList.remove("cp");
     document.body.replaceChildren();

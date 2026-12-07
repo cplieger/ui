@@ -72,6 +72,8 @@ export interface Part<T> {
   life(): AbortSignal;
   /** The data drawn last, undefined before the first draw. */
   drawn(): T | undefined;
+  /** Draws the data drawn last again, unless an open edit holds it. */
+  redraw(): void;
 }
 
 export function screenPart<T>(spec: PartSpec<T>): Part<T> {
@@ -239,5 +241,10 @@ export function screenPart<T>(spec: PartSpec<T>): Part<T> {
     life: () =>
       spec.signal === undefined ? drawing.signal : AbortSignal.any([drawing.signal, spec.signal]),
     drawn: () => drawn?.data,
+    redraw: () => {
+      if (drawn !== undefined && !renames.held()) {
+        put(drawn.data, undefined);
+      }
+    },
   };
 }

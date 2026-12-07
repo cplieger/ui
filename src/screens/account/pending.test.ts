@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import type { Pending } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import { continueSignIn } from "./pending.js";
 import { ingest, slot } from "./screen.js";
 import { wordsOf } from "./words.js";
@@ -1131,5 +1132,59 @@ describe("continueSignIn: the mounted parts", () => {
     });
     expect(none.fake.named("pendingTOTPBegin")).toHaveLength(0);
     expect(none.restarted).toBe(1);
+  });
+});
+
+describe("continueSignIn: a page that cannot run a passkey", () => {
+  it("drops the passkey step once the browser refuses it for the page, keeping the code", async () => {
+    const fake = new Fake().answer("loginSecondPasskey", {
+      kind: "failed",
+      error: "SecurityError",
+    });
+    const { panel } = await stepped(fake);
+    await userEvent.click(button(panel, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.",
+      );
+    });
+    expect(button(panel, "Use a passkey")).toBeUndefined();
+    expect(input(panel, "code")).not.toBeNull();
+  });
+
+  it("keeps the passkey step on a page that can run one", async () => {
+    const { panel } = await stepped(new Fake());
+    expect(button(panel, "Use a passkey")).toBeDefined();
+  });
+
+  it("keeps the authenticator key it began once the browser refuses the passkey", async () => {
+    const fake = new Fake().answer("pendingPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = await stepped(fake, pending({ next: "enrol", methods: ["totp", "passkey"] }));
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    const qr = panel.querySelector("svg.cp-qr");
+    await userEvent.click(button(panel, "Register a passkey"));
+    await vi.waitFor(() => {
+      expect(button(panel, "Register a passkey")).toBeUndefined();
+    });
+    expect(panel.querySelector("svg.cp-qr")).toBe(qr);
+    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+    await userEvent.fill(input(panel, "code"), "246810");
+    await userEvent.click(button(panel, "Turn on"));
+    await vi.waitFor(() => {
+      expect(fake.named("pendingTOTPFinish")).toHaveLength(1);
+    });
+  });
+
+  it("says where passkeys work when a passkey is the step's only way on this page", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const { panel } = await stepped(new Fake(), pending({ methods: ["passkey"] }), {}, false);
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.",
+      );
+    });
+    expect(input(panel, "username")).not.toBeNull();
   });
 });

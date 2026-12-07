@@ -166,11 +166,9 @@ export function passkeyMiss(
       if (typeof outcome.error !== "string") {
         return outcome.error;
       }
-      // The browser refuses a ceremony whose relying party does not fit
-      // this origin, before it asks the person.
       return {
         tone: "danger",
-        text: outcome.error === "SecurityError" ? w.auth_origin_refused : w["passkey.failed"],
+        text: w[outcome.error === "SecurityError" ? "passkey.refused" : "passkey.failed"],
       };
   }
 }

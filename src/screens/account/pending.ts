@@ -46,6 +46,7 @@ import {
   type Field,
 } from "./dom.js";
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
+import { noteRefusal, passkeysWork, whenRefused, type PasskeyUse } from "./passkey-page.js";
 import type { AccountAction, Runner } from "./run.js";
 import {
   cycle,
@@ -148,6 +149,8 @@ export function continueSignIn<C extends PendingClient>(
     x.restart(said);
   };
 
+  const useOf = (p: Pending): PasskeyUse => (p.next === "second_factor" ? "get" : "create");
+  const passkeys = (p: Pending): boolean => x.webauthn && passkeysWork(useOf(p));
   const can = (p: Pending, m: PendingMethod): boolean => {
     if (!x.has(partOf(m))) {
       return false;
@@ -158,15 +161,15 @@ export function continueSignIn<C extends PendingClient>(
           ? sendable(client, "pending-code")
           : m === "recovery_code"
             ? sendable(client, "recovery-code")
-            : m === "passkey" && x.webauthn && access.loginSecondPasskey !== undefined;
+            : m === "passkey" && passkeys(p) && access.loginSecondPasskey !== undefined;
       case "set_credential":
         return m === "password"
           ? sendable(client, "set-credential")
-          : m === "passkey" && x.webauthn && access.loginSetPasskey !== undefined;
+          : m === "passkey" && passkeys(p) && access.loginSetPasskey !== undefined;
       case "enrol":
         return m === "totp"
           ? sendable(client, "pending-totp-begin") && sendable(client, "pending-totp-finish")
-          : m === "passkey" && x.webauthn && access.pendingPasskey !== undefined;
+          : m === "passkey" && passkeys(p) && access.pendingPasskey !== undefined;
     }
   };
   /** The step's methods this page can run, in the server's order. */
@@ -236,6 +239,31 @@ export function continueSignIn<C extends PendingClient>(
     }
     show(p);
     notices.show(said.tone, said.text);
+  };
+
+  /** Takes a passkey `button` the page can no longer run off the step,
+   *  keeping the rest of it as it is, an enrolment's key included. */
+  const retire = (button: HTMLButtonElement): void => {
+    if (current === undefined || !button.isConnected) {
+      return;
+    }
+    const methods = runnable(current);
+    if (methods.length === 0) {
+      restart({ tone: "danger", text: w["passkey.refused"] });
+      return;
+    }
+    const focused = document.activeElement === button;
+    if (current.next === "second_factor" && button.dataset["variant"] !== "quiet") {
+      secondFactor(current, methods);
+      return;
+    }
+    if (button.previousElementSibling instanceof HTMLHRElement) {
+      button.previousElementSibling.remove();
+    }
+    button.remove();
+    if (focused) {
+      x.body.querySelector<HTMLElement>("input, button")?.focus();
+    }
   };
 
   const mark = (input: HTMLInputElement | undefined, words: string, tone: Said["tone"]): void => {
@@ -383,6 +411,9 @@ export function continueSignIn<C extends PendingClient>(
       done: w["pending.done"],
       ...life,
     });
+    whenRefused(() => {
+      retire(button);
+    }, signal);
     button.addEventListener(
       "click",
       () => {
@@ -392,7 +423,7 @@ export function continueSignIn<C extends PendingClient>(
         notices.clear();
         void cycle(
           confirm,
-          () => attempt(name, ceremony),
+          () => attempt(name, () => ceremony().then(noteRefusal)),
           (o) => o?.kind === "answered" && !("pending" in o.result),
           (o) => {
             if (o?.kind === "answered" && "signed_in" in o.result) {
@@ -759,7 +790,11 @@ export function continueSignIn<C extends PendingClient>(
     hold = undefined;
     const methods = runnable(p);
     if (methods.length === 0) {
-      restart({ tone: "danger", text: w["signIn.noUsableMethod"] });
+      const hidden = p.methods.includes("passkey") && x.webauthn && x.has("passkeys");
+      restart({
+        tone: "danger",
+        text: w[hidden ? "passkey.untrusted" : "signIn.noUsableMethod"],
+      });
       return;
     }
     switch (p.next) {
