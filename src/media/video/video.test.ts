@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page, server, userEvent } from "vitest/browser";
 
 import { enhanceVideo, type Video } from "./video.js";
 
@@ -29,8 +29,8 @@ afterEach(() => {
   }
 });
 
-function objectUrl(blob: Blob): string {
-  const url = URL.createObjectURL(blob);
+function objectUrl(object: Blob | MediaSource): string {
+  const url = URL.createObjectURL(object);
   urls.push(url);
   return url;
 }
@@ -59,6 +59,15 @@ let plain: Blob | undefined;
 async function grey(): Promise<string> {
   plain ??= await (await fetch(GREY)).blob();
   return objectUrl(plain);
+}
+
+/** The grey clip's MediaSource init segment, its bytes before the first
+ *  Cluster (EBML ID 0x1F43B675), and the media segment after it. */
+async function segments(): Promise<[Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>]> {
+  const bytes = new Uint8Array(await (await fetch(GREY)).arrayBuffer());
+  const cluster = [0x1f, 0x43, 0xb6, 0x75];
+  const at = bytes.findIndex((_, i) => cluster.every((b, j) => bytes[i + j] === b));
+  return [bytes.subarray(0, at), bytes.subarray(at)];
 }
 
 function trackElement(): HTMLTrackElement {
@@ -961,6 +970,168 @@ describe("enhanceVideo", () => {
     });
   }
 
+  for (const type of ["progress", "durationchange", "timeupdate"]) {
+    it(`moves a new source once a seekable range that grows by its ${type} holds its place`, async () => {
+      const { video, handle } = await pane();
+      await seeked(video, 7.5);
+      let grown = false;
+      const log = lengthless(video, "loadedmetadata", {
+        withheld: "idle",
+        ranges: () => (grown ? [[0, 12]] : []),
+      });
+      handle.load(await sample());
+      await metadata(video);
+      expect(log.writes, "no seek before a range holds the place").toEqual([]);
+      grown = true;
+      const moved = next(video, "seeked");
+      video.dispatchEvent(new Event(type));
+      expect(log.writes, `one seek, at the ${type}`).toEqual([[7.5, "loadedmetadata"]]);
+      await moved;
+      expect(video.currentTime).toBeCloseTo(7.5, 1);
+    });
+  }
+
+  // WebKit fires no event for an append that leaves the ready state at
+  // HAVE_METADATA (measured), so there the move waits, as the docs say.
+  it.skipIf(server.browser === "webkit")(
+    "moves a stream with no end once an append at a later offset holds its place",
+    async () => {
+      const { video, handle } = await pane();
+      const [init, media] = await segments();
+      const stream = new MediaSource();
+      const log = seeks(video);
+      const open = new Promise((resolve) => {
+        stream.addEventListener("sourceopen", resolve, { once: true });
+      });
+      handle.load(objectUrl(stream), 30);
+      await open;
+      stream.duration = Infinity;
+      const buffer = stream.addSourceBuffer('video/webm; codecs="vp9"');
+      const append = (data: Uint8Array<ArrayBuffer>): Promise<unknown> => {
+        const done = new Promise((resolve) => {
+          buffer.addEventListener("updateend", resolve, { once: true });
+        });
+        buffer.appendBuffer(data);
+        return done;
+      };
+      const loaded = metadata(video);
+      await append(init);
+      await loaded;
+      expect(log, "no seek while nothing is seekable").toEqual([]);
+      buffer.timestampOffset = 30;
+      await append(media);
+      expect(video.duration, "the stream still has no end").toBe(Infinity);
+      await expect.poll(() => log, { timeout: 5000 }).toEqual([30]);
+      await expect.poll(() => video.seeking).toBe(false);
+      expect(video.currentTime).toBeCloseTo(30, 0);
+    },
+  );
+
+  it("keeps a failed source's place for the next load(), moving nothing after the failure", async () => {
+    const { video, handle } = await pane();
+    await seeked(video, 7.5);
+    let grown = false;
+    const log = lengthless(video, "loadedmetadata", {
+      withheld: "idle",
+      ranges: () => (grown ? [[0, 12]] : []),
+    });
+    handle.load(await sample());
+    await metadata(video);
+    Object.defineProperty(video, "error", {
+      configurable: true,
+      get: () => ({ code: MediaError.MEDIA_ERR_DECODE }),
+    });
+    video.dispatchEvent(new Event("error"));
+    grown = true;
+    video.dispatchEvent(new Event("progress"));
+    expect(log.writes, "no seek on the failed source").toEqual([]);
+    Reflect.deleteProperty(video, "error");
+    const moved = next(video, "seeked");
+    handle.load(await sample());
+    await moved;
+    expect(log.writes, "one seek, to the failed source's place").toEqual([[7.5, "loadedmetadata"]]);
+  });
+
+  it("moves to its place the source a host loads in a capture listener of the old one's metadata", async () => {
+    const { root, video, handle } = await pane();
+    const [a, b] = [await sample(), await sample()];
+    root.addEventListener(
+      "loadedmetadata",
+      () => {
+        handle.load(b, 7.5);
+      },
+      { capture: true, once: true },
+    );
+    const log = seeks(video);
+    const release = [late(video, "loadeddata"), late(video, "canplay")];
+    handle.load(a);
+    await expect.poll(() => log).toEqual([7.5]);
+    expect(video.currentSrc).toBe(b);
+    await expect.poll(() => video.seeking).toBe(false);
+    expect(video.currentTime).toBeCloseTo(7.5, 1);
+    for (const r of release) {
+      r();
+    }
+  });
+
+  const personSeeks: readonly {
+    how: string;
+    act: (seek: HTMLInputElement) => Promise<void>;
+    to: number;
+  }[] = [
+    {
+      how: "on the bar",
+      act: (seek) => {
+        seek.value = "2";
+        seek.dispatchEvent(new Event("change", { bubbles: true }));
+        return Promise.resolve();
+      },
+      to: 2,
+    },
+    {
+      how: "by keys",
+      act: async (seek) => {
+        seek.focus();
+        await userEvent.keyboard("{Home}");
+      },
+      to: 0,
+    },
+  ];
+  for (const { how, act, to } of personSeeks) {
+    it(`keeps a seek the person makes ${how} before a playing video's new source moves, and plays on`, async () => {
+      const { video, play, seek, handle } = await pane();
+      await playingAt(video, play, 3);
+      const log = lengthless(video, "loadedmetadata", { ranges: () => [[0, 5]] });
+      handle.load(await sample(), 9);
+      // The browser's canplay is held, so the module sees it only once the
+      // person has sought, whichever comes first.
+      const ready = new Promise<void>((resolve) => {
+        video.addEventListener(
+          "canplay",
+          (e) => {
+            e.stopImmediatePropagation();
+            resolve();
+          },
+          { capture: true, once: true },
+        );
+      });
+      await metadata(video);
+      await act(seek);
+      await ready;
+      video.dispatchEvent(new Event("canplay"));
+      expect(
+        log.writes.map(([at]) => at),
+        "the person's seek alone",
+      ).toEqual([to]);
+      if (video.seeking) {
+        await next(video, "seeked");
+      }
+      expect(video.currentTime, "where the person sought").toBeCloseTo(to, 0);
+      expect(log.plays, "one play(), at load()").toEqual(["load"]);
+      await advancing(video);
+    });
+  }
+
   it("keeps a video paused whose pane the app hid through the handle while its 0-length source loaded", async () => {
     const { root, video, play, handle } = await pane();
     await playingAt(video, play, 3);
@@ -1334,6 +1505,18 @@ describe("enhanceVideo", () => {
     handle.load(await sample());
     await moved;
     expect(video.paused).toBe(true);
+  });
+
+  it("moves nothing on a new source once its signal aborts before the metadata", async () => {
+    const { video, handle } = await pane();
+    await seeked(video, 7.5);
+    const log = seeks(video);
+    const ready = next(video, "canplay");
+    handle.load(await sample());
+    life.abort();
+    await ready;
+    expect(log, "no seek").toEqual([]);
+    expect(video.currentTime).toBe(0);
   });
 
   it("keeps paused a playing video's new source once its signal aborts before the metadata", async () => {

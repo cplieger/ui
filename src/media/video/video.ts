@@ -563,7 +563,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       if (unknown()) {
         drawTime(video.currentTime);
       } else {
-        seekTo(seek.valueAsNumber);
+        scrub(seek.valueAsNumber);
       }
     },
     listen,
@@ -592,7 +592,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       }
       if (to !== undefined && Number.isFinite(to)) {
         e.preventDefault();
-        seekTo(to);
+        scrub(to);
       }
     },
     listen,
@@ -631,6 +631,13 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
 
   /** The latest load() still waiting to move. */
   let pending: { readonly stop: AbortController; readonly from: number } | undefined;
+  /** A seek the person makes, which drops the move of a load() still
+   *  waiting; the play it asked for stays. */
+  const scrub = (at: number): void => {
+    pending?.stop.abort();
+    pending = undefined;
+    seekTo(at);
+  };
   /** The load() whose own play() is unsettled, which an abort pauses. */
   let asking: object | undefined;
   // The last Play or Pause made while no source had failed, which a load()
@@ -692,6 +699,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   // After the setup, so a signal that has already aborted undoes it.
   whenAborted(signal, () => {
     dead = true;
+    pending?.stop.abort();
     if (asking !== undefined) {
       video.pause();
     }
@@ -742,9 +750,6 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       const job = { stop, from };
       pending = job;
       asking = undefined;
-      const on = {
-        signal: signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]),
-      };
       const settle = (move: boolean): void => {
         pending = undefined;
         stop.abort();
@@ -767,36 +772,47 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
         }
         return false;
       };
-      video.addEventListener(
+      // WebKit's GStreamer backend reports a 0 length until the first
+      // frame's data, with no durationchange (durationChanged() in
+      // https://github.com/WebKit/WebKit/blob/b4c31d67eb47/Source/WebCore/platform/graphics/gstreamer/MediaPlayerPrivateGStreamer.cpp),
+      // and a MediaSource append at an offset grows the range with no
+      // readiness event, so each event that can grow one checks again, and
+      // canplay takes the nearest place.
+      let metadata = false;
+      const check = (e: Event): void => {
+        // A failed source keeps `pending` for the next load().
+        if (video.error !== null) {
+          stop.abort();
+          return;
+        }
+        // The source this one replaced can still be dispatching its metadata,
+        // as to a host that calls load() in a capture listener of it, and
+        // durationchange comes before this source's loadedmetadata.
+        metadata ||=
+          e.type === "loadedmetadata" && video.readyState >= HTMLMediaElement.HAVE_METADATA;
+        if (!metadata) {
+          return;
+        }
+        // A seek to 0 on a fresh source would fire a needless `seeking`, but
+        // a URL's fragment (#t=8) can have started it elsewhere.
+        const there = from === 0 && video.currentTime === 0 && !video.seeking;
+        if (there || holds()) {
+          settle(!there);
+        } else if (e.type === "canplay") {
+          settle(total() > 0 && video.seekable.length > 0);
+        }
+      };
+      for (const type of [
+        "error",
         "loadedmetadata",
-        () => {
-          // A seek to 0 on a fresh source would fire a needless `seeking`, but
-          // a URL's fragment (#t=8) can have started it elsewhere.
-          const there = from === 0 && video.currentTime === 0 && !video.seeking;
-          if (there || holds()) {
-            settle(!there);
-            return;
-          }
-          // WebKit's GStreamer backend reports a 0 length until the first
-          // frame's data, with no durationchange (durationChanged() in
-          // https://github.com/WebKit/WebKit/blob/b4c31d67eb47/Source/WebCore/platform/graphics/gstreamer/MediaPlayerPrivateGStreamer.cpp);
-          // a range can come later still, so canplay takes the nearest place.
-          for (const type of ["loadeddata", "canplay"]) {
-            video.addEventListener(
-              type,
-              () => {
-                if (holds()) {
-                  settle(true);
-                } else if (type === "canplay") {
-                  settle(total() > 0 && video.seekable.length > 0);
-                }
-              },
-              on,
-            );
-          }
-        },
-        { ...on, once: true },
-      );
+        "durationchange",
+        "progress",
+        "loadeddata",
+        "canplay",
+        "timeupdate",
+      ]) {
+        video.addEventListener(type, check, { signal: stop.signal });
+      }
       // An assigned srcObject wins over src
       // (https://html.spec.whatwg.org/multipage/media.html#location-of-the-media-resource).
       if (video.srcObject !== null) {
