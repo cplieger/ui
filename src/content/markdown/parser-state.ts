@@ -49,6 +49,8 @@ const HOLDING = {
   MAYBE_ANGLE: 104,
   MAYBE_EQ_BLOCK: 105,
   MAYBE_ENTITY: 106,
+  COMMENT: 107,
+  COMMENT_BLOCK: 108,
 } as const satisfies Record<string, number>;
 
 export type Openable = (typeof OPENABLE)[keyof typeof OPENABLE];
@@ -95,6 +97,8 @@ export const {
   MAYBE_ANGLE,
   MAYBE_EQ_BLOCK,
   MAYBE_ENTITY,
+  COMMENT,
+  COMMENT_BLOCK,
 } = HOLDING;
 
 /** What a sink is asked to open. */
@@ -207,6 +211,8 @@ export interface DestScan {
   /** Whitespace separates the destination from what follows it. */
   spaced: boolean;
   closer: string;
+  /** A line ending was read since the last character that is not whitespace. */
+  newline: boolean;
 }
 
 /**
@@ -276,6 +282,49 @@ export interface Parser {
   /** Whether the open heading's `pending` holds a candidate ATX closing
    *  sequence (CommonMark 4.2): `## a#` and `## ##` both hold `"#"`. */
   atx_close: boolean;
+  /** The depth of the container an open comment block is in, or -1; the
+   *  block ends with that container (CommonMark 4.6, type 2). */
+  comment_len: number;
+  /** The `-` run ending the open comment, which `>` closes at two or more;
+   *  -1 once a comment block's `-->` is read. */
+  comment_dashes: number;
+  /** In an inline comment, the `>` markers read at the start of its
+   *  current line, or -1 once the line goes on as the comment's text. */
+  comment_line: number;
+  /** Set while a failed inline comment is re-read as text, so a `<!--`
+   *  inside it, which has no `-->` either, is not held again. */
+  no_comment: boolean;
+  /** On a comment's line start: the indent columns past the last `>` read,
+   *  -1 right after one, and the text past that prefix while it is decided. */
+  comment_cols: number;
+  comment_head: string;
+  /** In a table cell, a backslash waiting for its character, the backtick
+   *  run being read and the open code span's run: a `|` that `table_row_cells`
+   *  would not split at does not end the cell. */
+  comment_esc: boolean;
+  comment_tick: number;
+  comment_fence: number;
+  /** The comment read so far could still be an email autolink, which wins
+   *  (CommonMark 6.5 before 6.6). */
+  comment_auto: boolean;
+  /** An open code span's text from a `<` that may open `<!--`, held until
+   *  the span's closer decides whether it is code or a comment (CommonMark 6.1). */
+  code_held: string;
+  /** The end condition of the HTML block of types 1 to 6 a line opened, "\n"
+   *  for a blank line, or "": no comment opens inside one (CommonMark 4.6). */
+  raw_end: string;
+  /** The depth of its container, which ends it too. */
+  raw_len: number;
+  /** The input's last characters, lowercased, and whether they held the end
+   *  condition, which ends the block with its line. */
+  raw_tail: string;
+  raw_done: boolean;
+  /** How deep failed destinations are being re-read: one inside another's
+   *  re-read opens no destination, or each re-reads the rest of the run. */
+  dest_replay: number;
+  /** How deep `write` calls are nested: depth 1 reads each input character
+   *  once, where a handler's re-feed reads it again. */
+  nest: number;
   write: (p: Parser, chunk: string) => void;
 }
 
@@ -371,6 +420,9 @@ export function add_text(p: Parser): void {
 export function end_token(p: Parser): void {
   p.prev_is_word = false;
   p.len -= 1;
+  if (p.len < p.raw_len) {
+    p.raw_end = "";
+  }
   p.token = p.tokens[p.len] as Token;
   p.sink.close();
 }
@@ -407,10 +459,31 @@ export function end_token_unresolved(p: Parser): void {
   end_token(p);
 }
 
+/** CommonMark 6.6's inline comment, in a complete string. */
+const COMMENT_RUN = /<!--(?:-?>|[\s\S]*?-->)/gu;
+
+/** Writes code span text, each held newline as the break a line of the span gets. */
+export function release_code(p: Parser, s: string): void {
+  const lines = s.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    if (i > 0) {
+      add_text(p);
+      emit_leaf(p, LINE_BREAK);
+    }
+    p.textBuf += lines[i] ?? "";
+  }
+}
+
 /** Every proper close of an inline token or a fence goes through its own
- *  handler, so one reached from a bulk close never met its closer. */
+ *  handler, so one reached from a bulk close never met its closer. A code
+ *  span that never closed is text, so a comment held in it is dropped. */
 function end_token_or_unresolved(p: Parser): void {
   const token = p.tokens[p.len] as Token;
+  if (token === CODE_INLINE && p.code_held !== "") {
+    release_code(p, p.code_held.replace(COMMENT_RUN, ""));
+    p.code_held = "";
+    add_text(p);
+  }
   if (is_inline_token(token) || token === CODE_FENCE) {
     end_token_unresolved(p);
     return;
@@ -445,6 +518,37 @@ export function add_token(p: Parser, token: Openable): boolean {
   p.token = token;
   p.sink.open(KIND[token]);
   return true;
+}
+
+/** Whether a `>` read `cols` columns into a line, past the markers of
+ *  `matched` quotes, is the next open quote's: the list items between the
+ *  two take their columns first (CommonMark 5.1, 5.2). */
+export function quote_marker(p: Parser, matched: number, cols: number): boolean {
+  let seen = 0;
+  let need = 0;
+  for (let i = 1; i <= p.len; i += 1) {
+    if (p.tokens[i] === BLOCKQUOTE) {
+      if (seen === matched) {
+        return cols >= need && cols - need <= 3;
+      }
+      seen += 1;
+      need = 0;
+    } else if (p.tokens[i] === LIST_ITEM) {
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+      need += p.spaces[i]!;
+    }
+  }
+  return false;
+}
+
+export function quote_count(p: Parser): number {
+  let n = 0;
+  for (let i = 1; i <= p.len; i += 1) {
+    if (p.tokens[i] === BLOCKQUOTE) {
+      n += 1;
+    }
+  }
+  return n;
 }
 
 export function idx_of_token(p: Parser, token: Token, start_idx: number): number {

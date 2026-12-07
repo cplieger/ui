@@ -522,6 +522,12 @@ export function domSink(
     if (s === "") {
       return;
     }
+    // One text node per run, however the writes were cut; a per-node hook gets each piece.
+    const last = frame.into.lastChild;
+    if (extras.text === undefined && last?.nodeType === Node.TEXT_NODE) {
+      (last as Text).appendData(s);
+      return;
+    }
     const node = doc.createTextNode(s);
     frame.into.append(node);
     if (extras.text !== undefined) {

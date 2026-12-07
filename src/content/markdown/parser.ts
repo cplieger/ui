@@ -1,9 +1,9 @@
 /**
- * parser.ts — an append-only streaming markdown parser emitting to a `Sink`.
- * Raw HTML is text; a character reference is decoded once, before the sink
- * sees it, and never re-parsed; named references are HTML 4.01's. Forked
- * from streaming-markdown 0.2.15 (MIT, © 2024 Damian Tarnawski,
- * https://github.com/thetarnav/streaming-markdown), see THIRD_PARTY_NOTICES.
+ * parser.ts — an append-only streaming markdown parser emitting to a `Sink`. An HTML comment is
+ * dropped, other raw HTML is text; a character reference is decoded once, before the sink sees
+ * it, and never re-parsed; named references are HTML 4.01's. Forked from streaming-markdown
+ * 0.2.15 (MIT, © 2024 Damian Tarnawski, https://github.com/thetarnav/streaming-markdown), see
+ * THIRD_PARTY_NOTICES.
  * @module
  */
 
@@ -25,6 +25,8 @@ import {
   handleRawURL,
   handleMaybeAngle,
   handleMaybeEntity,
+  handleComment,
+  handleCommentBlock,
   handleCommon,
 } from "./parser-handlers.js";
 import type { Parser, Sink, Token } from "./parser-state.js";
@@ -63,8 +65,11 @@ import {
   RAW_URL,
   MAYBE_ANGLE,
   MAYBE_ENTITY,
+  COMMENT,
+  COMMENT_BLOCK,
   TOKEN_ARRAY_CAP,
   add_text,
+  quote_marker,
   end_token,
   end_tokens_to_indent,
   end_tokens_to_len,
@@ -156,6 +161,23 @@ function parser(sink: Sink): Parser {
     link_depth: 0,
     at_end: false,
     atx_close: false,
+    comment_len: -1,
+    comment_dashes: 0,
+    comment_line: -1,
+    no_comment: false,
+    comment_cols: 0,
+    comment_head: "",
+    comment_esc: false,
+    comment_tick: 0,
+    comment_fence: 0,
+    comment_auto: false,
+    code_held: "",
+    raw_end: "",
+    raw_len: 0,
+    raw_tail: "",
+    raw_done: false,
+    dest_replay: 0,
+    nest: 0,
     write: parser_write,
   };
 }
@@ -275,17 +297,15 @@ const TOKEN_HANDLERS: Partial<Record<Token, TokenHandler>> = {
     handleMaybeAngle(p, char, pending) ? actionContinue : actionBreak,
   [MAYBE_ENTITY]: (p: Parser, char: string, pending: string) =>
     handleMaybeEntity(p, char, pending) ? actionContinue : actionBreak,
+  [COMMENT]: (p, char) => {
+    handleComment(p, char);
+    return actionAlwaysContinue;
+  },
+  [COMMENT_BLOCK]: (p, char) => {
+    handleCommentBlock(p, char);
+    return actionAlwaysContinue;
+  },
 };
-
-function quote_count(p: Parser): number {
-  let n = 0;
-  for (let i = 1; i <= p.len; i += 1) {
-    if (p.tokens[i] === BLOCKQUOTE) {
-      n += 1;
-    }
-  }
-  return n;
-}
 
 /** Reads a fence line's indent and the `>` markers of the quotes around the
  *  fence; false for the first character past them. A tab the marker's space
@@ -306,7 +326,7 @@ function fence_line_prefix(p: Parser, char: string): boolean {
       p.quote_space = false;
       return true;
     case ">":
-      if (p.indent_len > 3 || p.line_quotes >= quote_count(p)) {
+      if (!quote_marker(p, p.line_quotes, p.indent_len)) {
         return false;
       }
       p.line_quotes += 1;
@@ -381,8 +401,23 @@ function code_block_line(p: Parser, char: string): boolean {
   return true;
 }
 
+/** Reads an input character inside an HTML block for its end condition;
+ *  the block ends with the line that met it (CommonMark 4.6). */
+function raw_scan(p: Parser, char: string): void {
+  if (char === "\n" && p.raw_done) {
+    p.raw_end = "";
+  } else if (p.raw_end !== "\n") {
+    p.raw_tail = (p.raw_tail + char.toLowerCase()).slice(-11);
+    p.raw_done ||= p.raw_tail.endsWith(p.raw_end);
+  }
+}
+
 function parser_write(p: Parser, chunk: string): void {
+  p.nest += 1;
   for (const char of chunk) {
+    if (p.nest === 1 && p.raw_end !== "") {
+      raw_scan(p, char);
+    }
     // The indent after a newline decides whether the previous block extends or a new one starts.
     if (p.token === NEWLINE) {
       if (fence_line_prefix(p, char)) {
@@ -405,7 +440,12 @@ function parser_write(p: Parser, chunk: string): void {
       p.line_quotes = 0;
       p.quote_space = false;
       p.token = p.tokens[p.len] as Token;
-      if (p.token === CODE_FENCE) {
+      if (p.comment_len > p.len) {
+        p.comment_len = -1;
+      }
+      if (p.comment_len !== -1) {
+        p.token = COMMENT_BLOCK;
+      } else if (p.token === CODE_FENCE) {
         indent -= Math.min(indent, p.fence_indent);
       } else if (blank) {
         p.token = LINE_BREAK;
@@ -455,4 +495,5 @@ function parser_write(p: Parser, chunk: string): void {
   }
 
   add_text(p);
+  p.nest -= 1;
 }
