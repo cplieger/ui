@@ -45,7 +45,6 @@ const ordinary = { username: "mika", password: "lantern harbour" };
 const cases: readonly (readonly [Route, unknown])[] = [
   ["sign-in", ordinary],
   ["temporary-sign-in", { username: "mika", password: TEMPORARY }],
-  ["fresh-sign-in", ordinary],
   ["step-up-password", { password: "lantern harbour" }],
   ["step-up-code", ["123456"]],
   ["step-up-passkey", ["c", {}]],
@@ -66,7 +65,6 @@ const cases: readonly (readonly [Route, unknown])[] = [
 const CALLS: Readonly<Record<Route, string>> = {
   "sign-in": "loginPassword",
   "temporary-sign-in": "loginPassword",
-  "fresh-sign-in": "loginPassword",
   "step-up-password": "stepUpPassword",
   "step-up-code": "stepUpCode",
   "step-up-passkey": "stepUpPasskeyFinish",

@@ -16,6 +16,7 @@ import {
   refuse,
 } from "./test-helpers/fake.js";
 import { reduceMotion } from "./test-helpers/motion.js";
+import { defaultAccountWords } from "./words.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -588,6 +589,38 @@ describe("stepUp: a passkey and single sign-on", () => {
     expect(sent()).toBe(1);
   });
 
+  it("takes a return path that fits access's 512 bytes with its nonce", () => {
+    expect(() =>
+      stepUp(() => Promise.resolve(ok("x")), {
+        client: new Fake().client,
+        access: new Fake().access(),
+        reason: REASON,
+        redirect: `/${"a".repeat(479)}`,
+        signal: life.signal,
+      }),
+    ).not.toThrow();
+  });
+
+  it("says why and leaves nowhere when the tab cannot hold the action for the return", async () => {
+    const fake = new Fake();
+    fake.noStorage = true;
+    const { answer } = start(fake, [recent, ok("revoked")], {
+      redirect: "/settings/account",
+      resume: { action: "key-revoke-12" },
+    });
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(defaultAccountWords["stepUp.noStorage"]);
+    });
+    expect([fake.named("oidcStartStepUp"), fake.named("withStepUp").length > 0]).toEqual([
+      [],
+      true,
+    ]);
+    await userEvent.click(button(d, "Cancel"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+  });
+
   it("returns by default to this page's path alone, holding nothing with no action to resume", async () => {
     const { fake, answer } = start(new Fake());
     await userEvent.click(button(await dialogOf(), "Use Authelia"));
@@ -606,6 +639,13 @@ describe("stepUp: a passkey and single sign-on", () => {
       "/\t/evil.example/a",
       "/a\n",
       "/a\u007f",
+      "/a/%2f/evil.example",
+      "/a%5Cb",
+      "/a/%2e%2e/b",
+      "/a/../b",
+      "/a/./b",
+      "/a/..",
+      `/${"a".repeat(480)}`,
     ]) {
       expect(
         () =>

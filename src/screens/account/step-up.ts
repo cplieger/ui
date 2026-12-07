@@ -54,8 +54,9 @@ export interface StepUpOptions<C extends StepUpClient> extends Omit<ScreenOption
   /** The app's `state()` answer, whose `oidc_provider` names "Use
    *  Authelia" (default "Use single sign-on"). */
   readonly state?: StateResponse;
-  /** Where a single sign-on step-up comes back: a path on this origin
-   *  with no query, fragment or control byte, else a `RangeError`. Default: this
+  /** Where a single sign-on step-up comes back: a canonical path on this
+   *  origin of at most 480 bytes, with no query, fragment, control byte,
+   *  encoded separator or dot segment, else a `RangeError`. Default: this
    *  page's path. */
   readonly redirect?: string;
   /** A JSON value a single sign-on step-up holds for its return, which
@@ -86,6 +87,10 @@ const ENDED = { ok: false, status: 0, error: "step-up ended" } as const;
  *  may include signing in there. */
 const HOLD_MS = 600_000;
 
+/** The single sign-on start's answer when the tab could not hold the action
+ *  for the return: no request is sent. */
+const UNHELD: Refusal = { ok: false, status: 0, error: "continuation not held" };
+
 /** The client `withStepUp` is handed: the calls `@cplieger/access`'s
  *  `withStepUp` makes, each on `client` itself. Its step-up writes go
  *  through `run` and `send`'s gate; a read made or answered once `blocked`
@@ -96,7 +101,7 @@ function stepUpCalls<C extends object>(
   run: Runner,
   blocked: () => boolean,
   gate: Gate,
-  back: () => string,
+  back: () => string | undefined,
 ): C {
   const host = client as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
   const stop = (): Promise<never> => Promise.reject(new Error("step-up ended"));
@@ -112,7 +117,12 @@ function stepUpCalls<C extends object>(
   const calls = {
     me: read("me"),
     stepUpPasskeyBegin: read("stepUpPasskeyBegin"),
-    oidcStartStepUp: () => read("oidcStartStepUp")({ redirect: back() }),
+    oidcStartStepUp: () => {
+      const redirect = back();
+      return redirect === undefined
+        ? Promise.resolve(UNHELD)
+        : read("oidcStartStepUp")({ redirect });
+    },
     stepUpPassword: (r: unknown) =>
       run("auth.step_up", send(gate, "step-up-password", client as never, r as never)),
     stepUpCode: (...args: unknown[]) =>
@@ -229,16 +239,16 @@ export async function stepUpOn<T, C extends StepUpClient>(
     ended = { kind: "cancelled" };
     return true;
   };
-  /** The return path, naming the continuation that holds `resume`. A tab
-   *  with no `sessionStorage` returns holding nothing. */
-  const back = (): string => {
+  /** The return path, naming the continuation that holds `resume`, or
+   *  undefined when the tab cannot hold it, so single sign-on does not leave. */
+  const back = (): string | undefined => {
     if (options.resume === undefined) {
       return redirect;
     }
     try {
       return `${redirect}?continue=${access.continuation.put(options.resume, HOLD_MS)}`;
     } catch {
-      return redirect;
+      return undefined;
     }
   };
   // A page that is not HTTPS sends no proof: access refuses each.
@@ -374,6 +384,10 @@ export async function stepUpOn<T, C extends StepUpClient>(
   ): StepUpAnswer<T> | "stale" | undefined => {
     if ("kind" in error) {
       missed(d, error);
+      return undefined;
+    }
+    if (error === UNHELD) {
+      d.say({ tone: "warning", text: w["stepUp.noStorage"] });
       return undefined;
     }
     switch (codeOf(error)) {

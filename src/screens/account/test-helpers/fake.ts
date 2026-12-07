@@ -254,6 +254,8 @@ export class Fake {
   fragment: string | undefined;
   /** What `continuation.take` answers. */
   continued: unknown;
+  /** Makes `continuation.put` throw, as a tab whose storage is blocked. */
+  noStorage = false;
   readonly #queued = new Map<string, Answer[]>();
   readonly #defaults = new Map<string, Answer>([
     ["state", ok(everyMethod)],
@@ -620,6 +622,9 @@ export class Fake {
       continuation: {
         put: (value, maxAgeMs) => {
           this.calls.push({ name: "continuation.put", args: [value, maxAgeMs] });
+          if (this.noStorage) {
+            throw new Error("continuation.put: sessionStorage is unavailable");
+          }
           return "n".repeat(22);
         },
         take: (search) => {

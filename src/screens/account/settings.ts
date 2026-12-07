@@ -55,8 +55,9 @@ export interface AccessSettingsOptions<C extends AccessSettingsClient>
   readonly app: string;
   /** The heading's level. Default 2. */
   readonly level?: number;
-  /** Where a single sign-on step-up comes back: a path on this origin
-   *  with no query, fragment or control byte, else a `RangeError`. Default: this
+  /** Where a single sign-on step-up comes back: a canonical path on this
+   *  origin of at most 480 bytes, with no query, fragment, control byte,
+   *  encoded separator or dot segment, else a `RangeError`. Default: this
    *  page's path. */
   readonly redirect?: string;
 }

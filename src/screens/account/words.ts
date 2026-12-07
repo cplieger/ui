@@ -141,6 +141,8 @@ export interface AccountWords {
   readonly "stepUp.usePasskey": string;
   readonly "stepUp.passkeyBusy": string;
   readonly "stepUp.useProvider": (provider: string) => string;
+  /** Single sign-on cannot leave: the tab could not keep the action for the return. */
+  readonly "stepUp.noStorage": string;
   readonly "stepUp.passwordEmpty": string;
   readonly "stepUp.codeFormat": string;
   /** A wrong password: the person is signed in, so it names the password. */
@@ -1032,6 +1034,8 @@ export const defaultAccountWords: AccountWords = {
   "stepUp.usePasskey": "Use a passkey",
   "stepUp.passkeyBusy": "Waiting for your passkey…",
   "stepUp.useProvider": (provider) => `Use ${provider}`,
+  "stepUp.noStorage":
+    "This browser tab cannot keep the action while you sign in elsewhere. Allow this site's storage, or confirm another way.",
   "stepUp.passwordEmpty": "Enter your password.",
   "stepUp.codeFormat": "Enter the 6 digits from your authenticator app.",
   "stepUp.wrong": "The password is wrong.",

@@ -27,7 +27,6 @@ type Login = (r: {
 const ROUTES = {
   "sign-in": (c: { loginPassword: Login }, q: Parameters<Login>[0]) => c.loginPassword(q),
   "temporary-sign-in": (c: { loginPassword: Login }, q: Parameters<Login>[0]) => c.loginPassword(q),
-  "fresh-sign-in": (c: { loginPassword: Login }, q: Parameters<Login>[0]) => c.loginPassword(q),
   "step-up-password": (
     c: { stepUpPassword(r: { readonly password: string }): Promise<unknown> },
     q: { readonly password: string },
@@ -94,7 +93,6 @@ const ROUTES = {
 const METHOD = {
   "sign-in": "loginPassword",
   "temporary-sign-in": "loginPassword",
-  "fresh-sign-in": "loginPassword",
   "step-up-password": "stepUpPassword",
   "step-up-code": "stepUpCode",
   "step-up-passkey": "stepUpPasskeyFinish",

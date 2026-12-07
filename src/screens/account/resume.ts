@@ -12,25 +12,37 @@ import { cleanAddress } from "./screen.js";
 export type ResumeScreen = "security" | "users";
 
 /** What a screen's step-up holds for its return. */
-export interface Resume {
+interface Resume {
   readonly screen: ResumeScreen;
   readonly action: string;
 }
 
-/** How long a return may wait for its screen and its control to draw. */
+/** How long a return may wait for its screen to mount. */
 const WAIT_MS = 10_000;
+
+// access refuses a step-up start whose redirect passes its
+// MaxOIDCRedirectBytes, 512, and the path carries "?continue=" and a
+// 22-character nonce on top.
+const MAX_PATH_BYTES = 512 - "?continue=".length - 22;
 
 /**
  * Where a single sign-on step-up returns: `redirect`, else this page's
  * path. Throws a `RangeError` for a path off this origin, one with a
- * query or fragment, the parts that could carry an action or a value, or
- * one with a control byte, which the URL parser strips.
+ * query or fragment, the parts that could carry an action or a value, one
+ * with a control byte, which the URL parser strips, an encoded separator
+ * or dot, or a dot segment, which normalise to another path, or one past
+ * 480 bytes, which access refuses with its nonce.
  */
 export function returnPath(redirect: string | undefined): string {
   const path = redirect ?? location.pathname;
-  if (!path.startsWith("/") || path.startsWith("//") || /[?#\\\p{Cc}]/u.test(path)) {
+  if (
+    !path.startsWith("/") ||
+    path.startsWith("//") ||
+    /[?#\\\p{Cc}]|%(?:2f|5c|2e)|\/\.{1,2}(?:\/|$)/iu.test(path) ||
+    new TextEncoder().encode(path).length > MAX_PATH_BYTES
+  ) {
     throw new RangeError(
-      `redirect must be a path on this origin with no query, fragment or control byte`,
+      `redirect must be a canonical path on this origin of at most ${String(MAX_PATH_BYTES)} bytes, with no query, fragment, control byte, encoded separator or dot segment`,
     );
   }
   return path;
@@ -80,7 +92,8 @@ function blank(focused: Element | null): void {
 }
 
 /**
- * Opens again the control `action` names in `region` once it is drawn:
+ * Opens again the control `action` names in `region` once it is drawn,
+ * however long the first draw takes, until `life.signal` ends the screen:
  * one marked `data-cp-asks` is pressed, and the text fields of what it
  * opened are emptied; any other only takes focus, so no write runs by itself.
  */
@@ -114,12 +127,8 @@ export function reopen(
       stop();
     }
   });
-  const timer = setTimeout(() => {
-    stop();
-  }, WAIT_MS);
   const stop = (): void => {
     watch.disconnect();
-    clearTimeout(timer);
   };
   life.signal?.addEventListener("abort", stop, { once: true });
   watch.observe(region, { childList: true, subtree: true });
