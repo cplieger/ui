@@ -616,9 +616,16 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     video.textTracks.addEventListener(type, applyOffset, listen);
   }
 
+  /** The move a load() makes once its source's length is known. */
+  let pending:
+    { readonly stop: AbortController; readonly from: number; resume: boolean } | undefined;
+
+  // An ancestor's `visibility: hidden` keeps the pane's box, and the default
+  // check passes it (https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility).
+  const onScreen = (): boolean => root.checkVisibility({ visibilityProperty: true });
   // A closed pane stops the video where it is, so reopening carries on.
   const shown = new ResizeObserver(() => {
-    if (!video.paused && !root.checkVisibility()) {
+    if (!video.paused && !onScreen()) {
       video.pause();
     }
   });
@@ -627,10 +634,6 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   // screen changes.
   const resized = liftsArea ? undefined : new ResizeObserver(seatAll);
   resized?.observe(video);
-
-  /** The move a load() makes once its source's metadata loads. */
-  let pending:
-    { readonly stop: AbortController; readonly from: number; readonly resume: boolean } | undefined;
 
   // A source that failed before this call has already fired its error.
   if (video.error !== null || sourcesFailed()) {
@@ -674,32 +677,85 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       if (dead) {
         return;
       }
-      // A pending load has already reset the element to paused at 0.
-      const resume = pending?.resume ?? (!video.paused && !video.ended);
-      const from = at ?? pending?.from ?? video.currentTime;
+      // A pending load asked for playback as it was called, so the element's
+      // own state since then is the person's last word; a source that failed
+      // can leave it paused.
+      const resume =
+        pending === undefined || video.error === null
+          ? !video.paused && !video.ended
+          : pending.resume;
+      // NaN, which a currentTime write refuses, starts at 0.
+      const asked = at ?? pending?.from ?? video.currentTime;
+      const from = asked > 0 ? asked : 0;
       // A source that failed or was replaced never fires loadedmetadata, so
       // its move would otherwise land on the next source.
       pending?.stop.abort();
       const stop = new AbortController();
-      pending = { stop, from, resume };
+      const job = { stop, from, resume };
+      pending = job;
+      const on = {
+        signal: signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]),
+      };
+      const settle = (move: boolean): void => {
+        if (pending === job) {
+          pending = undefined;
+        }
+        stop.abort();
+        if (move) {
+          seekTo(from);
+        }
+      };
+      // A seek goes to the nearest place a seekable range holds, and none
+      // makes it abandoned (https://html.spec.whatwg.org/multipage/media.html#dom-media-seek),
+      // so the move waits for a length and a range holding its place.
+      const holds = (): boolean => {
+        const end = total();
+        const to = Math.min(from, end);
+        const { seekable } = video;
+        for (let i = 0; end > 0 && i < seekable.length; i += 1) {
+          if (seekable.start(i) <= to && to <= seekable.end(i)) {
+            return true;
+          }
+        }
+        return false;
+      };
       video.addEventListener(
         "loadedmetadata",
         () => {
-          pending = undefined;
           // A seek to 0 on a fresh source would fire a needless `seeking`.
-          if (from > 0) {
-            seekTo(from);
+          if (from === 0 || holds()) {
+            settle(from > 0);
+            return;
           }
-          if (resume) {
-            video.play().catch(() => undefined);
+          // WebKit's GStreamer backend reports a 0 length until the first
+          // frame's data, with no durationchange (durationChanged() in
+          // https://github.com/WebKit/WebKit/blob/b4c31d67eb47/Source/WebCore/platform/graphics/gstreamer/MediaPlayerPrivateGStreamer.cpp);
+          // a range can come later still, so canplay takes the nearest place.
+          for (const type of ["loadeddata", "canplay"]) {
+            video.addEventListener(
+              type,
+              () => {
+                if (holds()) {
+                  settle(true);
+                } else if (type === "canplay") {
+                  settle(total() > 0 && video.seekable.length > 0);
+                }
+              },
+              on,
+            );
           }
         },
-        {
-          once: true,
-          signal: signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]),
-        },
+        { ...on, once: true },
       );
       video.src = src;
+      // Under preload="none" or "metadata" a browser can wait for playback to
+      // be asked for before it fetches the metadata or the data the move
+      // waits for (https://html.spec.whatwg.org/multipage/media.html#attr-media-preload).
+      if (resume && onScreen()) {
+        video.play().catch(() => undefined);
+      } else {
+        job.resume = false;
+      }
     },
   };
 }
