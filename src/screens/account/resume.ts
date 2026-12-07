@@ -22,13 +22,16 @@ const WAIT_MS = 10_000;
 
 /**
  * Where a single sign-on step-up returns: `redirect`, else this page's
- * path. Throws a `RangeError` for a path off this origin or one with a
- * query or fragment, the parts that could carry an action or a value.
+ * path. Throws a `RangeError` for a path off this origin, one with a
+ * query or fragment, the parts that could carry an action or a value, or
+ * one with a control byte, which the URL parser strips.
  */
 export function returnPath(redirect: string | undefined): string {
   const path = redirect ?? location.pathname;
-  if (!path.startsWith("/") || path.startsWith("//") || /[?#\\]/.test(path)) {
-    throw new RangeError(`redirect must be a path on this origin with no query or fragment`);
+  if (!path.startsWith("/") || path.startsWith("//") || /[?#\\\p{Cc}]/u.test(path)) {
+    throw new RangeError(
+      `redirect must be a path on this origin with no query, fragment or control byte`,
+    );
   }
   return path;
 }
@@ -79,7 +82,8 @@ export function pressed(
         last = undefined;
       }
     },
-    life,
+    // Capture, so a press is held before the control's own click listener writes.
+    { capture: true, ...life },
   );
   return () => (last === undefined ? undefined : { screen, action: last.action });
 }

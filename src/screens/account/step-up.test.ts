@@ -583,8 +583,17 @@ describe("stepUp: a passkey and single sign-on", () => {
     expect(fake.named("continuation.put")).toHaveLength(0);
   });
 
-  it("refuses a return path that carries a query, a fragment or another origin", () => {
-    for (const redirect of ["/a?confirm=revoke-key-12", "/a#x", "//evil.example/a", "a", ""]) {
+  it("refuses a return path that carries a query, a fragment, a control byte or another origin", () => {
+    for (const redirect of [
+      "/a?confirm=revoke-key-12",
+      "/a#x",
+      "//evil.example/a",
+      "a",
+      "",
+      "/\t/evil.example/a",
+      "/a\n",
+      "/a\u007f",
+    ]) {
       expect(
         () =>
           stepUp(() => Promise.resolve(ok("x")), {

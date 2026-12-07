@@ -76,7 +76,7 @@ export interface SecurityOptions<C extends SecurityClient> extends ScreenOptions
    *  when this page's host is its `rp_id` or under it. */
   readonly rpId?: string;
   /** Where linking single sign-on and a single sign-on step-up come
-   *  back: a path on this origin with no query or fragment, else a
+   *  back: a path on this origin with no query, fragment or control byte, else a
    *  `RangeError`. Default: this page's path. */
   readonly redirect?: string;
   /** The scopes Create key… offers. Default: none, so a key is made with

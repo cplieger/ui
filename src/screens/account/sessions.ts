@@ -128,6 +128,7 @@ export function drawSessions<C extends SecurityClient>(
     if (others > 0) {
       const all = actionButton(w["sessions.others"], { icon: "log-out" });
       all.dataset["cpAction"] = "sessions-others";
+      all.toggleAttribute("data-cp-asks", true);
       const confirm = enhanceConfirm(all, {
         busy: w["sessions.othersBusy"],
         done: false,

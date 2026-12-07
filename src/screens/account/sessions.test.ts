@@ -8,6 +8,7 @@ import {
   actions,
   answerQuestion,
   button,
+  dialogOf,
   errorOf,
   mount,
   noticeOf,
@@ -244,6 +245,23 @@ describe("mountSecurity: sessions", () => {
     await vi.waitFor(() => {
       expect(region.textContent).not.toContain("Sign out everywhere else");
     });
+  });
+
+  it("reopens the held sign-out question on a step-up's return, and signs out nothing by itself", async () => {
+    const fake = new Fake().answer("sessions", ok([LAN, PHONE_SESSION, HERE]), ok([HERE]));
+    fake.continued = { screen: "security", action: "sessions-others" };
+    const { region } = mount(fake, {
+      parts: ["sessions"],
+      search: `?oidc=stepped_up&continue=${"n".repeat(22)}`,
+    });
+    await dialogOf("Sign out everywhere else?");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("revokeOtherSessions")).toHaveLength(0);
+    await answerQuestion("Sign out everywhere else?", "Sign out 2 other sessions");
+    await vi.waitFor(() => {
+      expect(noticeOf(sessionsSection(region))).toBe("Every other session is signed out.");
+    });
+    expect(fake.named("revokeOtherSessions")).toHaveLength(1);
   });
 
   it("offers Retry when the sessions cannot be read, which reads them again", async () => {

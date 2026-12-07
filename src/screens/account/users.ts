@@ -79,7 +79,7 @@ export interface UsersOptions<C extends UsersClient> extends ScreenOptions, Sign
    *  Default 2. */
   readonly level?: number;
   /** Where a single sign-on step-up comes back: a path on this origin
-   *  with no query or fragment, else a `RangeError`. Default: this
+   *  with no query, fragment or control byte, else a `RangeError`. Default: this
    *  page's path. */
   readonly redirect?: string;
   /** The app's invite page, which reads the link's `#token=`. Default
@@ -560,7 +560,6 @@ export function mountUsers<C extends UsersClient>(
     drawInvites(me);
   }
 
-  /** Add user… and Invite…. */
   function drawBar(me: AccountView): void {
     bar.replaceChildren();
     if (me.single_user === true) {

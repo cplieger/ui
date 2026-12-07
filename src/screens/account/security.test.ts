@@ -1204,6 +1204,24 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
+  it("holds a pressed action that writes at once in the continuation for a single sign-on step-up", async () => {
+    const fake = new Fake().answer("registerPasskey", {
+      kind: "failed",
+      error: refuse(403, "auth_recent_auth_required"),
+    });
+    const { region, went } = mount(fake, { redirect: "/settings/account" });
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await userEvent.click(button(await dialogOf("Confirm it is you"), "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(went).toHaveLength(1);
+    });
+    expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
+      screen: "security",
+      action: "passkey-add",
+    });
+  });
+
   it("only focuses a held action that writes at once on the return, and sends nothing", async () => {
     const fake = new Fake();
     fake.continued = { screen: "security", action: "passkey-add" };
