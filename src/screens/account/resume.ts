@@ -9,7 +9,7 @@ import type { Continuation } from "./client.js";
 import { cleanAddress } from "./screen.js";
 
 /** The screens that open a held action again. */
-export type ResumeScreen = "security" | "users";
+type ResumeScreen = "security" | "users";
 
 /** What a screen's step-up holds for its return. */
 interface Resume {

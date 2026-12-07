@@ -123,7 +123,7 @@ type AnswerOf<R extends Route> = Awaited<ReturnType<(typeof ROUTES)[R]>>;
 
 /** Why a call stayed home: its flow ended, or the page is not HTTPS,
  *  where access refuses every credential route. */
-export type Why = "ended" | "https";
+type Why = "ended" | "https";
 
 /** The rejection of a call `send` kept home. */
 export class Withheld extends Error {

@@ -91,6 +91,7 @@ export function whenRefused(retire: () => void, signal?: AbortSignal): void {
 
 /** Test seam: clears the page's refusal mark and sets the address and
  *  policy it answers for, null for the test page's own. */
+// deadset:ignore DS1102 -- test seam: the account tests reset the page's refusal mark and address between cases
 export function _resetForTest(
   url: string | null = "https://localhost/",
   policy?: PolicyView,
