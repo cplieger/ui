@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,8 +16,9 @@ const { browsers, vitestShards } = (
   }
 ).cplieger;
 
-/** The test files vitest resolves in CI, one entry per project and file. */
-function ciInventory(): { file: string; projectName: string }[] {
+/** What `vitest list` resolves with CI's environment and every configured
+ *  engine: one entry per project and file with --filesOnly, else per test. */
+function ciList(...args: string[]): { name?: string; file: string; projectName: string }[] {
   const dir = mkdtempSync(join(tmpdir(), "engines-"));
   try {
     const env = Object.fromEntries(
@@ -28,12 +29,13 @@ function ciInventory(): { file: string; projectName: string }[] {
       [
         join(ROOT, "node_modules/vitest/vitest.mjs"),
         "list",
-        "--filesOnly",
-        `--json=${join(dir, "files.json")}`,
+        ...args,
+        `--json=${join(dir, "list.json")}`,
       ],
       { cwd: ROOT, env: { ...env, CI: "1", CPLIEGER_BROWSERS: browsers.join(",") }, stdio: "pipe" },
     );
-    return JSON.parse(readFileSync(join(dir, "files.json"), "utf8")) as {
+    return JSON.parse(readFileSync(join(dir, "list.json"), "utf8")) as {
+      name?: string;
       file: string;
       projectName: string;
     }[];
@@ -42,21 +44,45 @@ function ciInventory(): { file: string; projectName: string }[] {
   }
 }
 
-// See galleryChecks' JSDoc in test-helpers/checks.ts.
-it("runs each engine's gallery checks in a test file of its own, in parallel", () => {
-  const engines = Object.fromEntries(
-    readdirSync(import.meta.dirname)
-      .filter((file) => file.endsWith(".node.test.ts"))
-      .flatMap((file): [string, string[]][] => {
-        const called =
-          readFileSync(join(import.meta.dirname, file), "utf8").match(
-            /(?<=galleryChecks\(")\w+(?="\))/g,
-          ) ?? [];
-        return called.length > 0 ? [[file, called]] : [];
-      }),
+// See galleryChecks' JSDoc in test-helpers/checks.ts. The suite names come
+// from collecting the files (--no-static-parse), because each wrapper
+// registers its checks through an imported function.
+it("runs each engine's gallery once, in its own file on its own CI shard, in parallel", () => {
+  const shards = Array.from(
+    { length: vitestShards },
+    (_, i) =>
+      new Set(
+        ciList("--filesOnly", `--shard=${String(i + 1)}/${String(vitestShards)}`).map(
+          ({ file }) => file,
+        ),
+      ),
   );
-  expect(engines).toEqual(
-    Object.fromEntries(browsers.map((engine) => [`gallery.${engine}.node.test.ts`, [engine]])),
+  const names = new Map<string, string[]>();
+  for (const { name, file } of ciList("--no-static-parse", "--project", "node")) {
+    const engine = /^the gallery in (\w+) > /.exec(name ?? "")?.[1];
+    if (engine !== undefined) {
+      const key = JSON.stringify([engine, file]);
+      names.set(key, [...(names.get(key) ?? []), name ?? ""]);
+    }
+  }
+  const found: Record<string, { file: string; shards: number[]; repeated: number }[]> = {};
+  for (const [key, tests] of names) {
+    const [engine, file] = JSON.parse(key) as [string, string];
+    (found[engine] ??= []).push({
+      file: file.slice(ROOT.length + 1),
+      shards: shards.flatMap((files, i) => (files.has(file) ? [i + 1] : [])),
+      repeated: tests.length - new Set(tests).size,
+    });
+  }
+  expect(found).toEqual(
+    Object.fromEntries(
+      browsers
+        .toSorted()
+        .map((engine, i) => [
+          engine,
+          [{ file: `gallery/gallery.${engine}.node.test.ts`, shards: [i + 1], repeated: 0 }],
+        ]),
+    ),
   );
 
   const test = config.test ?? {};
@@ -68,7 +94,7 @@ it("runs each engine's gallery checks in a test file of its own, in parallel", (
   expect(test.maxWorkers).not.toBe(1);
   expect(node?.test.fileParallelism).not.toBe(false);
   expect(node?.test.maxWorkers).not.toBe(1);
-});
+}, 60_000);
 
 // A gallery file runs its engine's whole gallery, the longest file of that
 // engine, so two on one CI shard can run that shard past its job timeout.
@@ -81,7 +107,7 @@ it("gives each engine's gallery file a CI shard of its own, whatever the other f
     );
   const spec = (file: string, projectName: string) =>
     ({ moduleId: file, project: { name: projectName } }) as unknown as TestSpecification;
-  const real = ciInventory().map(({ file, projectName }) => spec(file, projectName));
+  const real = ciList("--filesOnly").map(({ file, projectName }) => spec(file, projectName));
   const galleries = real.filter((file) =>
     /\/gallery\/gallery\.\w+\.node\.test\.ts$/.test(file.moduleId),
   );
