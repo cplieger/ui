@@ -57,6 +57,7 @@ import {
   cleanAddress,
   cycle,
   holdFor,
+  httpsEnd,
   httpsOriginOf,
   needsHttps,
   partsOf,
@@ -152,8 +153,10 @@ export function mountSignIn<C extends SignInClient>(
   panel: HTMLElement,
   options: SignInOptions<C>,
 ): void {
-  const { client, access, signal } = options;
-  if (signal?.aborted === true) {
+  const { client, access } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
+  if (signal.aborted) {
     return;
   }
   const w = wordsOf(options.words);
@@ -171,7 +174,7 @@ export function mountSignIn<C extends SignInClient>(
   const query = new URLSearchParams(search);
   const next = nextPath(options.next ?? query.get("next"));
   const arrived = options.arrived ?? arrivalOf(query.get("arrived"));
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   installAnnouncer(life);
   installTooltips(life);
 
@@ -206,7 +209,7 @@ export function mountSignIn<C extends SignInClient>(
     taken.abort();
   };
   const held = (): boolean => taken.signal.aborted || hold?.active() === true;
-  const until = signal === undefined ? taken.signal : AbortSignal.any([signal, taken.signal]);
+  const until = AbortSignal.any([signal, taken.signal]);
   let holdable: HTMLElement[] = [];
   let conditionalOn = false;
   let waiting: AbortController | undefined;
@@ -218,7 +221,10 @@ export function mountSignIn<C extends SignInClient>(
    *  credential route over plain HTTP. */
   const https = (): void => {
     holdable = [];
-    stopConditional();
+    conditionalOn = false;
+    plainEnd.end();
+    panel.removeAttribute("aria-busy");
+    notices.clear();
     body.replaceChildren(needsHttps({ httpsOrigin }, app, w));
   };
   let opened = false;
@@ -289,6 +295,10 @@ export function mountSignIn<C extends SignInClient>(
     },
     // `said` stays for the draw Retry brings.
     refused: (r, again) => {
+      if (codeOf(r) === "auth_https_required") {
+        https();
+        return;
+      }
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state, support, pending }) => {
@@ -317,6 +327,10 @@ export function mountSignIn<C extends SignInClient>(
     passwordLength = passwordLengthOf(s);
     let said = after ?? opening();
     opened = true;
+    if (pending?.ok === false && codeOf(pending) === "auth_https_required") {
+      https();
+      return;
+    }
     if (pending?.ok === false) {
       linking = false;
       said = lapsed(pending, w, provider);
@@ -484,6 +498,10 @@ export function mountSignIn<C extends SignInClient>(
   /** Shows a refusal that names no field. */
   const refused = (r: Refusal): void => {
     const code = codeOf(r);
+    if (code === "auth_https_required") {
+      https();
+      return;
+    }
     const seconds = code === "auth_rate_limited" ? retryAfter(r) : undefined;
     if (seconds !== undefined && seconds > 0) {
       hold = holdFor(
@@ -595,11 +613,15 @@ export function mountSignIn<C extends SignInClient>(
       const linked = await client.oidcLinkPending?.();
       return linked ?? { ok: false as const, status: 0, error: "no call" };
     });
-    if (signal?.aborted === true) {
+    if (signal.aborted) {
       return;
     }
     if (answer?.ok === true) {
       leave(result);
+      return;
+    }
+    if (answer !== null && codeOf(answer) === "auth_https_required") {
+      https();
       return;
     }
     const said =
@@ -777,7 +799,7 @@ export function mountSignIn<C extends SignInClient>(
       },
       (answer) => answer?.ok === true && !("pending" in answer.data),
     );
-    if (got === undefined || signal?.aborted === true) {
+    if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
@@ -872,7 +894,7 @@ export function mountSignIn<C extends SignInClient>(
     waiting?.abort();
     waiting = undefined;
   };
-  signal?.addEventListener("abort", stopConditional, { once: true });
+  signal.addEventListener("abort", stopConditional, { once: true });
   // A sign-in taken ends the autofill's request, so a miss of it after
   // that neither shows nor asks again; a pick it already made still counts.
   taken.signal.addEventListener("abort", stopConditional, { once: true });
@@ -880,7 +902,7 @@ export function mountSignIn<C extends SignInClient>(
   /** The autofill request, which offers the person's passkeys in the
    *  username field's suggestions. */
   const startConditional = (): void => {
-    if (!conditionalOn || waiting !== undefined || signal?.aborted === true) {
+    if (!conditionalOn || waiting !== undefined || signal.aborted) {
       return;
     }
     const mine = new AbortController();
@@ -888,7 +910,7 @@ export function mountSignIn<C extends SignInClient>(
     void attempt("auth.sign_in_passkey", () =>
       access.signInWithPasskey(client, { mediation: "conditional", signal: mine.signal }),
     ).then((outcome) => {
-      if (signal?.aborted === true) {
+      if (signal.aborted) {
         return;
       }
       if (mine.signal.aborted) {
@@ -940,7 +962,7 @@ export function mountSignIn<C extends SignInClient>(
           (outcome) => outcome?.kind === "signed-in",
           take,
         ).then((got) => {
-          if (got === undefined || signal?.aborted === true) {
+          if (got === undefined || signal.aborted) {
             return;
           }
           const outcome = got.answer;

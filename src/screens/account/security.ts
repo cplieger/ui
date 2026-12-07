@@ -41,6 +41,7 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cleanAddress,
   endsSession,
+  httpsEnd,
   httpsOriginOf,
   leaver,
   latest,
@@ -130,6 +131,8 @@ export interface Ctx<C extends SecurityClient> {
   readonly keyNote: KeyNote | undefined;
   /** Ends the screen for `reason`, as `onSignedOut` says. */
   signedOut(reason: SignedOutReason): void;
+  /** Ends the screen over plain HTTP, leaving only the HTTPS refusal. */
+  plain(): void;
   /**
    * Runs a write through the host's runner under `name`; when the server
    * asks for a recent sign-in, asks with `reason` and runs it once more.
@@ -170,7 +173,9 @@ export function mountSecurity<C extends SecurityClient>(
   region: HTMLElement,
   options: SecurityOptions<C>,
 ): SecurityScreen {
-  const { client, access, signal } = options;
+  const { client, access } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
   checkScopes(options.scopes);
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
@@ -181,7 +186,7 @@ export function mountSecurity<C extends SecurityClient>(
   /** The app's HTTPS address, from the last `state()` answer. */
   let httpsOrigin: string | undefined;
   const level = options.level ?? 2;
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   const navigate =
     options.navigate ??
     ((url: string) => {
@@ -225,6 +230,11 @@ export function mountSecurity<C extends SecurityClient>(
   const logPart = section(w["log.title"]);
   top.append(session, notices.root);
   region.replaceChildren(top);
+  const plain = (): void => {
+    plainEnd.end();
+    region.removeAttribute("aria-busy");
+    region.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+  };
 
   let ctx: Ctx<C> | undefined;
   const loads = latest(signal);
@@ -277,7 +287,7 @@ export function mountSecurity<C extends SecurityClient>(
         ...(resume === undefined ? {} : { resume }),
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
-        ...(signal === undefined ? {} : { signal }),
+        signal,
         ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
         redirect,
       },
@@ -290,6 +300,16 @@ export function mountSecurity<C extends SecurityClient>(
     into: Slot,
     own?: (r: Refusal) => Said | null | undefined,
   ): boolean => {
+    const refusal =
+      answer.kind === "done"
+        ? answer.result
+        : answer.kind === "failed"
+          ? answer.refusal
+          : undefined;
+    if (refusal?.ok === false && codeOf(refusal) === "auth_https_required") {
+      plain();
+      return false;
+    }
     switch (answer.kind) {
       case "cancelled":
       case "redirecting":
@@ -332,8 +352,6 @@ export function mountSecurity<C extends SecurityClient>(
               ? w["auth_last_method.last_second_factor"]
               : w.auth_last_method,
         };
-      case "auth_https_required":
-        return { tone: "warning", text: w["security.needsHttps"] };
       case "auth_not_found":
       case "auth_method_not_locked":
         void refresh();
@@ -412,7 +430,7 @@ export function mountSecurity<C extends SecurityClient>(
    *  session is gone. */
   const refusedRead = (r: Refusal, again: () => unknown): void => {
     if (codeOf(r) === "auth_https_required") {
-      top.replaceChildren(session, notices.root, needsHttps({ httpsOrigin }, options.app, w));
+      plain();
       return;
     }
     if (!signedOut(r)) {
@@ -469,7 +487,7 @@ export function mountSecurity<C extends SecurityClient>(
     top.replaceChildren(session, notices.root);
     httpsOrigin = state.ok ? httpsOriginOf(state.data.https_origin) : undefined;
     if (!secureTransport() || (state.ok && !state.data.secure)) {
-      top.append(needsHttps({ httpsOrigin }, options.app, w));
+      plain();
       return;
     }
     // The app's state decides which methods are offered: without it the
@@ -509,6 +527,7 @@ export function mountSecurity<C extends SecurityClient>(
       keysElsewhere: options.keysCreatedElsewhere,
       keyNote: options.keyNote,
       signedOut: leave,
+      plain,
       write,
       settle,
       refresh,

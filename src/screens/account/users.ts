@@ -49,6 +49,7 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   endsSession,
+  httpsEnd,
   httpsOriginOf,
   latest,
   leaver,
@@ -196,7 +197,9 @@ export function mountUsers<C extends UsersClient>(
   region: HTMLElement,
   options: UsersOptions<C>,
 ): UsersScreen {
-  const { client, access, signal } = options;
+  const { client, access } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
   const invitePath = options.invitePath ?? "/invite";
   inviteLink(invitePath);
   const w = wordsOf(options.words);
@@ -207,7 +210,7 @@ export function mountUsers<C extends UsersClient>(
    *  sends. Nothing sends before the first read draws. */
   let policy: Policy = { kind: "invalid" };
   const level = options.level ?? 2;
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   const navigate =
     options.navigate ??
     ((url: string) => {
@@ -236,6 +239,10 @@ export function mountUsers<C extends UsersClient>(
   const content = el("div", "cp-stack");
   content.dataset["part"] = "users";
   root.append(h, notices.root, bar, content);
+  const plain = (): void => {
+    plainEnd.end();
+    region.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+  };
   const invitesPart = part(w["invites.title"]);
   invitesPart.root.dataset["part"] = "invites";
   const keysPart = part(w["keys.everyTitle"]);
@@ -300,7 +307,7 @@ export function mountUsers<C extends UsersClient>(
         ...(resume === undefined ? {} : { resume }),
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
-        ...(signal === undefined ? {} : { signal }),
+        signal,
         ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
         redirect,
       },
@@ -333,8 +340,6 @@ export function mountUsers<C extends UsersClient>(
           tone: "danger",
           text: reason === "linked" ? w["auth_sso_only.linked"] : w.auth_sso_only,
         };
-      case "auth_https_required":
-        return { tone: "warning", text: w["security.needsHttps"] };
       default:
         return genericSignedIn(r, w);
     }
@@ -350,6 +355,16 @@ export function mountUsers<C extends UsersClient>(
     into: Slot = notices,
     own?: (r: Refusal) => Said | null | undefined,
   ): boolean => {
+    const refusal =
+      answer.kind === "done"
+        ? answer.result
+        : answer.kind === "failed"
+          ? answer.refusal
+          : undefined;
+    if (refusal?.ok === false && codeOf(refusal) === "auth_https_required") {
+      plain();
+      return false;
+    }
     switch (answer.kind) {
       case "cancelled":
       case "redirecting":
@@ -385,7 +400,7 @@ export function mountUsers<C extends UsersClient>(
       return;
     }
     if (codeOf(r) === "auth_https_required") {
-      content.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+      plain();
       return;
     }
     const said = genericSignedIn(r, w);

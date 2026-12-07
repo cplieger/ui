@@ -52,6 +52,7 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsEnd,
   httpsOriginOf,
   needsHttps,
   partsOf,
@@ -106,8 +107,10 @@ export function mountSetup<C extends SetupClient>(
   region: HTMLElement,
   options: SetupOptions<C>,
 ): void {
-  const { client, access, signal, app } = options;
-  if (signal?.aborted === true) {
+  const { client, access, app } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
+  if (signal.aborted) {
     return;
   }
   const w = wordsOf(options.words);
@@ -118,7 +121,7 @@ export function mountSetup<C extends SetupClient>(
     ((url: string) => {
       location.assign(url);
     });
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   // Before anything else runs, so the token leaves the address bar at once.
   const linked = options.token === undefined ? undefined : access.takeFragmentToken("token");
   installAnnouncer(life);
@@ -144,10 +147,10 @@ export function mountSetup<C extends SetupClient>(
   // no read runs and no other answer draws. The host is handed on once.
   const taken = new AbortController();
   let handed = false;
-  const until = signal === undefined ? taken.signal : AbortSignal.any([signal, taken.signal]);
+  const until = AbortSignal.any([signal, taken.signal]);
   const isTaken = (): boolean => taken.signal.aborted;
   const held = (): boolean => taken.signal.aborted || hold?.active() === true;
-  const ended = (): boolean => signal?.aborted === true || handed;
+  const ended = (): boolean => signal.aborted || handed;
   let holdable: HTMLElement[] = [];
   let passwordLength = passwordLengthOf(undefined);
   /** The last `state()` answer, for a further step's password route. */
@@ -194,6 +197,9 @@ export function mountSetup<C extends SetupClient>(
    *  credential route over plain HTTP. */
   const https = (): void => {
     holdable = [];
+    plainEnd.end();
+    region.removeAttribute("aria-busy");
+    notices.clear();
     body.replaceChildren(needsHttps({ httpsOrigin: httpsOriginOf(stated?.https_origin) }, app, w));
   };
   const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
@@ -217,6 +223,10 @@ export function mountSetup<C extends SetupClient>(
     },
     // `said` stays for the draw Retry brings.
     refused: (r, again) => {
+      if (codeOf(r) === "auth_https_required") {
+        https();
+        return;
+      }
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state: s, webauthn: can }) => {
@@ -405,7 +415,7 @@ export function mountSetup<C extends SetupClient>(
       },
       (answer) => answer?.ok === true && !("pending" in answer.data),
     );
-    if (got === undefined || signal?.aborted === true) {
+    if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
@@ -560,7 +570,7 @@ export function mountSetup<C extends SetupClient>(
             taken.abort();
           },
         ).then((got) => {
-          if (got === undefined || signal?.aborted === true) {
+          if (got === undefined || signal.aborted) {
             return;
           }
           const outcome: PasskeySignInOutcome | null = got.answer;

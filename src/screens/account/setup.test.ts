@@ -239,6 +239,15 @@ describe("mountSetup: over plain HTTP", () => {
 });
 
 describe("mountSetup: a plain page whose state reads it as secure", () => {
+  it("draws only the refusal, with no Retry, when the state read answers auth_https_required", async () => {
+    const fake = new Fake().answer("state", refuse(403, "auth_https_required"));
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
+    });
+    expect(region.querySelector("form, input, button")).toBeNull();
+  });
+
   it.each([
     ["http://localhost", plainLocalhost],
     ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],

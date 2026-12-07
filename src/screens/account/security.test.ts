@@ -180,6 +180,25 @@ describe("mountSecurity: over plain HTTP", () => {
     expect(region.querySelector("[data-part='plain-session']")).toBeNull();
   });
 
+  it("ends the screen when a write answers auth_https_required: its dialog closes and nothing more is read", async () => {
+    const fake = new Fake().answer("setPassword", refuse(403, "auth_https_required"));
+    const { region } = mount(fake, { app: "Release tracker" });
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "old words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    const asked = fake.calls.length;
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.calls.slice(asked)).toEqual([]);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(region.querySelector("table, form, button, section")).toBeNull();
+  });
+
   it("draws the same when a read is refused with auth_https_required", async () => {
     const fake = new Fake().always("me", refuse(403, "auth_https_required"));
     const { region } = mount(fake, { app: "Release tracker" });

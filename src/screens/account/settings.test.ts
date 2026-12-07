@@ -400,6 +400,17 @@ describe("mountAccessSettings", () => {
     expect([fake.named("me"), fake.named("adminSSOReadiness")]).toEqual([[], []]);
   });
 
+  it("ends the screen when a readiness check answers auth_https_required", async () => {
+    const fake = owned().answer("adminSSOReadiness", refuse(403, "auth_https_required"));
+    const { region } = mount(fake);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("fieldset, button, h2")).toBeNull();
+  });
+
   it("draws the newer of two loads when the older answers last", async () => {
     const stored = (sso: "alongside" | "only"): unknown =>
       ok({

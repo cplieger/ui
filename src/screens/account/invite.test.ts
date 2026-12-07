@@ -191,6 +191,15 @@ describe("mountInvite: the panel", () => {
 });
 
 describe("mountInvite: a plain page whose state reads it as secure", () => {
+  it("draws only the refusal, with no Retry, when the state read answers auth_https_required", async () => {
+    const fake = new Fake().answer("state", refuse(403, "auth_https_required"));
+    const { panel } = mount(fake);
+    await vi.waitFor(() => {
+      expect(panel.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
+    });
+    expect(panel.querySelector("form, input, button")).toBeNull();
+  });
+
   it.each([
     ["http://localhost", plainLocalhost],
     ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],

@@ -64,6 +64,16 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Check.** Open the sign-in page on `http://localhost:<port>`. It shows only "This app needs HTTPS." and no form.
 - **Page templates.** None changed.
 
+### A refusal over plain HTTP ends the whole screen
+
+- **Before and now.** A write refused with `auth_https_required` showed "Needs HTTPS." in its notice or dialog, Users replaced only its list, and a refused first `state()` read offered Retry. Each account screen now ends on that refusal: its requests, the passkey autofill, its dialogs and its listeners stop, and the region holds only "This app needs HTTPS." with the link. `AccountWords` loses `security.needsHttps`.
+- **Why.** Access refuses every credential over plain HTTP, so a control left on the screen can only be refused again.
+- **Search for.** `security.needsHttps` in TypeScript, in an app's `words` override.
+- **Left alone.** An object literal typed as `Partial<AccountWords>` that still sets `security.needsHttps` fails to compile on the excess property.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Over plain HTTP behind a proxy that reports HTTPS, open Account and security and change the password. The screen shows only "This app needs HTTPS." and no dialog stays open.
+- **Page templates.** None changed.
+
 ### `looksLikeTemporaryPassword` leaves the access types
 
 - **Before and now.** `SignInAccess` and `StepUpAccess` required `looksLikeTemporaryPassword(value): boolean`, and `PendingAccess`, with `SetupAccess` and `InviteAccess`, took it as optional. `SecurityAccess` and the `access` of `mountUsers` and `mountAccessSettings`, which extend `StepUpAccess`, required it too. None of them has it now, and no screen calls it. `StepUpCallbacks.signInAgain` is gone too.

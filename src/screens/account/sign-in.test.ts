@@ -1107,6 +1107,47 @@ describe("mountSignIn: over plain HTTP", () => {
     },
   );
 
+  it("ends the autofill and asks no more once a password answers auth_https_required", async () => {
+    const fake = new Fake()
+      .answer("passkeySupport", { webauthn: true, conditional: true })
+      .answer("loginPassword", refuse(403, "auth_https_required"));
+    fake.always("signInWithPasskey", () => new Promise<never>(() => undefined));
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    const asked = fake.calls.length;
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.calls.slice(asked)).toEqual([]);
+    const autofill = fake
+      .named("signInWithPasskey")
+      .map((c) => (c.args[1] as { signal?: AbortSignal } | undefined)?.signal?.aborted);
+    expect(autofill.every((aborted) => aborted === true)).toBe(true);
+    expect(panel.querySelector("form, input, button")).toBeNull();
+  });
+
+  it.each([
+    ["the first state read", "state"],
+    ["a passkey sign-in", "signInWithPasskey"],
+  ])("draws only the refusal when %s answers auth_https_required", async (_what, method) => {
+    const refusal = refuse(403, "auth_https_required");
+    const fake = new Fake()
+      .answer("passkeySupport", { webauthn: true, conditional: false })
+      .answer(method, method === "state" ? refusal : { kind: "failed", error: refusal });
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    if (method !== "state") {
+      await userEvent.click(button(panel, "Sign in with a passkey"));
+    }
+    await vi.waitFor(() => {
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(panel.querySelector("form, input, button, [data-cp-action='retry']")).toBeNull();
+    expect(noticeOf(panel)).toBeNull();
+  });
+
   it("draws only This app needs HTTPS when a step answers auth_https_required", async () => {
     const fake = new Fake().answer("loginPassword", refuse(403, "auth_https_required"));
     const { panel } = mount(fake, { app: "Release tracker" });

@@ -57,8 +57,6 @@ export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
       return { tone: "warning", text: w["link.expired"](provider) };
     case "auth_oidc_unavailable":
       return { tone: "danger", text: w.auth_oidc_unavailable };
-    case "auth_https_required":
-      return { tone: "warning", text: w["plain.needed"] };
     default:
       return generic(r, w);
   }

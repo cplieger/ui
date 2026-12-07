@@ -579,8 +579,7 @@ describe("mountUsers", () => {
     await vi.waitFor(() => {
       expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
     });
-    expect(region.querySelector("table")).toBeNull();
-    expect(region.querySelector("[data-cp-action='retry']")).toBeNull();
+    expect(region.querySelector("table, button, [data-part='users-bar']")).toBeNull();
   });
 
   it("reads no one on an http://localhost page, and draws only This app needs HTTPS", async () => {

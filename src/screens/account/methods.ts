@@ -449,15 +449,15 @@ export function drawMethods<C extends SecurityClient>(
     return ctx.settle(answer, notices);
   }
 
-  /** `send`'s gate for a password in `d`: a page that is not HTTPS keeps
-   *  `d` open, saying so; `held` is then true. */
-  function withheldIn(d: FormDialog): Gate & { readonly held: boolean } {
+  /** `send`'s gate for a password: a page that is not HTTPS ends the
+   *  screen; `held` is then true. */
+  function withheld(): Gate & { readonly held: boolean } {
     let held = false;
     return {
       signal: ctx.signal,
       withheld: () => {
         held = true;
-        d.notices.show("warning", w["security.needsHttps"]);
+        ctx.plain();
       },
       get held() {
         return held;
@@ -569,7 +569,7 @@ export function drawMethods<C extends SecurityClient>(
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,
       };
-      const gate = withheldIn(d);
+      const gate = withheld();
       void d
         .run(
           () =>
@@ -662,7 +662,7 @@ export function drawMethods<C extends SecurityClient>(
       }
       d.notices.clear();
       const request = { current_password: current.input.value };
-      const gate = withheldIn(d);
+      const gate = withheld();
       void d
         .run(
           () =>

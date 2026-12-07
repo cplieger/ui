@@ -51,6 +51,7 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsEnd,
   httpsOriginOf,
   needsHttps,
   partsOf,
@@ -96,8 +97,10 @@ export function mountInvite<C extends InviteClient>(
   panel: HTMLElement,
   options: InviteOptions<C>,
 ): void {
-  const { client, access, signal, app } = options;
-  if (signal?.aborted === true) {
+  const { client, access, app } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
+  if (signal.aborted) {
     return;
   }
   const w = wordsOf(options.words);
@@ -109,7 +112,7 @@ export function mountInvite<C extends InviteClient>(
     ((url: string) => {
       location.assign(url);
     });
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   // Before anything else runs, so the token leaves the address bar at once.
   const token = (options.token ?? access.takeFragmentToken("token") ?? "").trim();
   installAnnouncer(life);
@@ -136,7 +139,7 @@ export function mountInvite<C extends InviteClient>(
   // on once.
   const taken = new AbortController();
   let handed = false;
-  const until = signal === undefined ? taken.signal : AbortSignal.any([signal, taken.signal]);
+  const until = AbortSignal.any([signal, taken.signal]);
   const isTaken = (): boolean => taken.signal.aborted;
   const held = (): boolean => taken.signal.aborted || hold?.active() === true;
   let holdable: HTMLElement[] = [];
@@ -187,6 +190,9 @@ export function mountInvite<C extends InviteClient>(
    *  credential route over plain HTTP. */
   const https = (): void => {
     holdable = [];
+    plainEnd.end();
+    panel.removeAttribute("aria-busy");
+    notices.clear();
     body.replaceChildren(needsHttps({ httpsOrigin: httpsOriginOf(stated?.https_origin) }, app, w));
   };
   const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
@@ -210,6 +216,10 @@ export function mountInvite<C extends InviteClient>(
     },
     // `said` stays for the draw Retry brings.
     refused: (r, again) => {
+      if (codeOf(r) === "auth_https_required") {
+        https();
+        return;
+      }
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state: s, webauthn: can }) => {
@@ -359,7 +369,7 @@ export function mountInvite<C extends InviteClient>(
       },
       (answer) => answer?.ok === true && !("pending" in answer.data),
     );
-    if (got === undefined || signal?.aborted === true) {
+    if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
@@ -521,7 +531,7 @@ export function mountInvite<C extends InviteClient>(
             taken.abort();
           },
         ).then((got) => {
-          if (got === undefined || signal?.aborted === true) {
+          if (got === undefined || signal.aborted) {
             return;
           }
           const answer = got.answer;

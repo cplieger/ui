@@ -418,6 +418,22 @@ function httpsLink(
   return a;
 }
 
+/** A screen's one end over plain HTTP: `signal` is the host's, and `end()`
+ *  aborts it too, ending every request, dialog and listener the screen
+ *  holds, so only the HTTPS refusal the screen then draws stays. */
+export function httpsEnd(host: AbortSignal | undefined): {
+  readonly signal: AbortSignal;
+  readonly end: () => void;
+} {
+  const over = new AbortController();
+  return {
+    signal: host === undefined ? over.signal : AbortSignal.any([host, over.signal]),
+    end: () => {
+      over.abort();
+    },
+  };
+}
+
 /** "This app needs HTTPS", with the way there when the app named one:
  *  what a screen draws in place of its forms on a plain request, which
  *  every credential route refuses. */

@@ -170,7 +170,6 @@ export interface AccountWords {
   readonly "security.signedIn": (who: string, how: string) => string;
   /** How this session signed in, from `session.method`. */
   readonly "security.method": (method: string, provider: string) => string;
-  readonly "security.needsHttps": string;
   readonly "security.cancel": string;
   /** A write that needs a recent sign-in, named for "Confirm it is you". */
   readonly "security.recent": string;
@@ -1070,7 +1069,6 @@ export const defaultAccountWords: AccountWords = {
         return "another way";
     }
   },
-  "security.needsHttps": "Needs HTTPS.",
   "security.cancel": "Cancel",
   "security.recent": "This change needs a recent sign-in.",
 

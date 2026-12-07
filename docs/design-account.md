@@ -95,7 +95,7 @@ When the step that binds the first second factor answers with a recovery code, t
 
 ## Plain HTTP
 
-Access refuses every credential route over plain HTTP with `auth_https_required`; its public setup and sign-in routes may read the body before they check the transport, so the screens send nothing there. A page counts as HTTPS only when its own address is `https:` and the browser reads it as a secure context, so an `http://localhost` port is plain HTTP. Over plain HTTP, sign-in, setup, an invite, Account and security, Users and Access settings draw only "This app needs HTTPS.", with the primary link "Open Release tracker over HTTPS" when the app gives its HTTPS address, and no form. A call refused with `auth_https_required` draws the same, and a recent sign-in over plain HTTP says "Confirming it is you needs HTTPS. Open the app over HTTPS to do this."
+Access refuses every credential route over plain HTTP with `auth_https_required`; its public setup and sign-in routes may read the body before they check the transport, so the screens send nothing there. A page counts as HTTPS only when its own address is `https:` and the browser reads it as a secure context, so an `http://localhost` port is plain HTTP. Over plain HTTP, sign-in, setup, an invite, Account and security, Users and Access settings draw only "This app needs HTTPS.", with the primary link "Open Release tracker over HTTPS" when the app gives its HTTPS address, and no form. A call refused with `auth_https_required` ends the screen and draws the same, with no Retry, dialog or other section left, and a recent sign-in over plain HTTP says "Confirming it is you needs HTTPS. Open the app over HTTPS to do this."
 
 ## First run and invites
 

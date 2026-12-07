@@ -28,6 +28,7 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   endsSession,
+  httpsEnd,
   httpsOriginOf,
   leaver,
   latest,
@@ -110,7 +111,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   region: HTMLElement,
   options: AccessSettingsOptions<C>,
 ): AccessSettingsScreen {
-  const { client, access, signal } = options;
+  const { client, access } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   let provider = w.provider;
@@ -119,7 +122,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   /** The app's HTTPS address, from the last `state()` read. */
   let httpsOrigin: string | undefined;
   const level = options.level ?? 2;
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   const navigate =
     options.navigate ??
     ((url: string) => {
@@ -139,6 +142,15 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const content = el("div", "cp-stack");
   content.dataset["part"] = "sso-mode";
   root.append(h, notices.root, content);
+  /** True, having ended the screen, when `r` is access's refusal over plain HTTP. */
+  const plain = (r: Refusal): boolean => {
+    if (codeOf(r) !== "auth_https_required") {
+      return false;
+    }
+    plainEnd.end();
+    region.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+    return true;
+  };
 
   let current: SSOMode = "alongside";
 
@@ -160,7 +172,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         reason: w["settings.recent"],
         run,
         ...(options.words === undefined ? {} : { words: options.words }),
-        ...(signal === undefined ? {} : { signal }),
+        signal,
         ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
         redirect,
       },
@@ -170,9 +182,6 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const wordsFor = (r: Refusal): Said => {
     if (r === NOT_RUN) {
       return { tone: "danger", text: w["generic.server"] };
-    }
-    if (codeOf(r) === "auth_https_required") {
-      return { tone: "warning", text: w["security.needsHttps"] };
     }
     const said = blocker(codeOf(r), reasonOf(r), w);
     return said === undefined ? genericSignedIn(r, w) : { tone: "danger", text: said };
@@ -212,8 +221,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       if (!root.isConnected) {
         region.replaceChildren(root);
       }
-      if (codeOf(r) === "auth_https_required") {
-        content.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+      if (plain(r)) {
         return;
       }
       const said = genericSignedIn(r, w);
@@ -322,7 +330,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       readiness.root.removeAttribute("aria-busy");
       if (!r.ok) {
-        if (!endsSession(r, leave)) {
+        if (!plain(r) && !endsSession(r, leave)) {
           const said = wordsFor(r);
           readiness.show(said.tone, said.text, passing(r) ? retry(mode) : undefined);
         }
@@ -357,7 +365,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         () => guarded(() => change(mode), "auth.admin_sso_apply"),
         (a) => a.kind === "done" && a.result.ok,
       ).then((got) => {
-        if (got === undefined || signal?.aborted === true) {
+        if (got === undefined || signal.aborted) {
           return;
         }
         const a = got.answer;
@@ -366,6 +374,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
           case "redirecting":
             return;
           case "failed":
+            if (a.refusal !== undefined && plain(a.refusal)) {
+              return;
+            }
             if (a.refusal === undefined || !endsSession(a.refusal, leave)) {
               readiness.show("danger", a.words);
             }
@@ -381,7 +392,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
           notices.show("success", w["settings.applied"](label(mode)));
           return;
         }
-        if (endsSession(r, leave)) {
+        if (plain(r) || endsSession(r, leave)) {
           return;
         }
         // A change refused for the state it meets, the readiness read's own
