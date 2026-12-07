@@ -134,7 +134,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 /* The hint tints the drawing alone, so the words keep the quiet hover's
  * ink, which differs in the header. */
 @media (any-hover: hover) and (forced-colors: none) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :where(.cp-toggle):hover:enabled > .cp-icon {
       background-color: var(--cp-toggle-hint, currentcolor);
     }
@@ -142,7 +142,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 }
 
 @media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :where(.cp-toggle):hover:enabled > .cp-icon {
       translate: var(--cp-toggle-lift, none);
     }

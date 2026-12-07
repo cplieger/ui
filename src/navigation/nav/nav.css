@@ -34,7 +34,7 @@
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-nav-item:not([aria-current]):hover {
       background: var(--cp-shell-hover);
     }

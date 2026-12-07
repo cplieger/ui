@@ -67,7 +67,7 @@
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--cp-fill-hover);
     }

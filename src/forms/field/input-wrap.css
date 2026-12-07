@@ -27,7 +27,7 @@
 }
 
 /* Under a finger, the control's target reaches the tier's minimum. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-input-wrap > .cp-button::after {
     content: "";
     position: absolute;

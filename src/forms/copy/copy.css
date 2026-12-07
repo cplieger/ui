@@ -37,7 +37,7 @@
 
 /* The box's border sits inside its one control height, so under a finger
  * Copy's target reaches past it to the tier's minimum. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-code > .cp-copy::after {
     content: "";
     position: absolute;

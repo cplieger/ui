@@ -156,7 +156,7 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :is(button, a).cp-figure:hover {
       border-color: var(--cp-border-strong);
     }

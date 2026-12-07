@@ -7,11 +7,7 @@
   --cp-radius-chip: 0.25rem;
   --cp-radius-round: 999px;
   --cp-line-w: 1px;
-  --cp-control-h: 2rem;
-  --cp-control-h-sm: 1.625rem;
   --cp-control-pad-x: 0.75rem;
-  --cp-hit-min: 24px;
-  --cp-row-h: 2.25rem;
   --cp-cover-row-w: 2rem;
   --cp-cover-inset: 0.375rem;
   --cp-focus-w: 2px;
@@ -20,12 +16,37 @@
   --cp-rail-w: 15rem;
 }
 
-/* A finger's or a pen's sizes, where the primary pointer is coarse. */
+/* The pointer tier's sizes: a mouse's, a finger's where the primary pointer
+ * is coarse, and either one where the app states data-pointer on the root
+ * (a hybrid device reports only its primary pointer, crbug 398065927).
+ * --cp-pointer names the tier for the @container style() rules;
+ * --cp-overscroll carries it to the root, which no container query reaches. */
+:root,
+:root[data-pointer="fine"] {
+  --cp-pointer: fine;
+  --cp-control-h: 2rem;
+  --cp-control-h-sm: 1.625rem;
+  --cp-hit-min: 24px;
+  --cp-row-h: 2.25rem;
+  --cp-overscroll: none;
+}
+
 @media (pointer: coarse) {
   :root {
+    --cp-pointer: coarse;
     --cp-control-h: 2.75rem;
     --cp-control-h-sm: 2.75rem;
     --cp-hit-min: 44px;
     --cp-row-h: 3rem;
+    --cp-overscroll: auto;
   }
+}
+
+:root[data-pointer="coarse"] {
+  --cp-pointer: coarse;
+  --cp-control-h: 2.75rem;
+  --cp-control-h-sm: 2.75rem;
+  --cp-hit-min: 44px;
+  --cp-row-h: 3rem;
+  --cp-overscroll: auto;
 }
