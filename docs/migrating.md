@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## An app can state the pointer tier on the root
+
+### `data-pointer="coarse"` or `"fine"` on `<html>` sets ui's pointer tier
+
+- **Before and now.** ui sized controls, hit areas and hover fills from `(pointer: coarse)` alone, and a `data-pointer` on `<html>` changed nothing. Now `data-pointer="coarse"` or `data-pointer="fine"` on `<html>` sets the tier whatever the primary pointer, and with no attribute or another value the tier follows `(pointer: coarse)` as before. The app writes the attribute; ui never writes or stores it. The tier sets `--cp-control-h`, `--cp-control-h-sm`, `--cp-hit-min` and `--cp-row-h` on `:root`, and every rule that read the media feature follows the tier: the hit areas of the copy, field, search, secret, toast and token buttons, the switch, checkbox and radio sizes, the hover fills, an input's text size and sparkle among them. App CSS can key on the tier with `@container style(--cp-pointer: coarse)` or `fine`.
+- **Why.** `(pointer: coarse)` reports only the primary pointer ([crbug 398065927](https://issues.chromium.org/issues/398065927)), so a touchscreen laptop used by finger kept the mouse sizes, and an app's own touch setting had no way to reach ui's controls.
+- **Search for.** `--cp-control-h`, `--cp-control-h-sm`, `--cp-hit-min` and `--cp-row-h` set in app CSS; `data-pointer` and `dataset.pointer` in TypeScript, JavaScript and the pre-paint script; `@media (pointer: coarse)`, `@media (pointer: fine)` and `not (pointer: coarse)` in app CSS meant to follow ui's tier. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** The change is additive: an app that writes no `data-pointer` sees nothing change. An app that writes `"coarse"` or `"fine"` now sizes ui's controls by it too. An app that sets one of the four tokens on `:root` loses that value wherever it states the tier: delete it and write `data-pointer`. App CSS keyed on the media feature keeps following the primary pointer, so under a stated tier it disagrees with ui's controls: key it on `@container style(--cp-pointer: …)`.
+- **Apps affected.** marotte, whose pointer mode setting decides its tier and which sets the four tokens itself: it writes `data-pointer` from that setting and drops its copies of the tokens.
+- **Check.** On a desktop with a mouse, set `data-pointer="coarse"` on `<html>` in the inspector: buttons turn 44px tall, a code block's Copy target is 44px tall and no button takes a hover fill. Set it to `"fine"`, or remove it: buttons are 32px and the hover fill returns.
+- **Page templates.** None changed.
+
 ## A video pane's owner pauses it on hide
 
 ### The app calls the video handle's `pause()` as it hides the pane

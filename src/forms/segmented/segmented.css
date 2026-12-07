@@ -20,8 +20,8 @@
 }
 
 /* The radio reaches over the track's padding above and below its label, so
- * a segment's target is the control's whole height, a finger's under a
- * coarse pointer. */
+ * a segment's target is the control's whole height, a finger's at the
+ * coarse tier. */
 .cp-segmented > label > input {
   position: absolute;
   inset: calc(-1 * var(--cp-space-1)) 0;

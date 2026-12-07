@@ -1277,7 +1277,7 @@ No ui element takes speech input.
 
 A supplemental requirement. Adopted, stricter than WCAG 2.2. Met by ui. [Draft](https://www.w3.org/TR/2026/WD-wcag-3.0-20260910/#input-method-flexible)
 
-The person can switch between mouse, touch, pen and keyboard at any moment: the pointer tier follows the device's primary pointer, and no element works with one input only.
+The person can switch between mouse, touch, pen and keyboard at any moment: the pointer tier follows the device's primary pointer, or the tier the app states from the person's choice, and no element works with one input only.
 
 - Manual: each gallery card with a pointer action, operated by pointer, then keyboard, then touch in one session.
 
