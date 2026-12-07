@@ -3988,27 +3988,28 @@ export function galleryChecks(name: string): void {
           subtree: true,
         });
       });
+      const status = () =>
+        tab.evaluate(() => {
+          const w = window as unknown as { gate: Element; texts: string[] };
+          return {
+            same: document.querySelector("#progress .cp-gate [role='status']") === w.gate,
+            texts: w.texts.filter((t, i, all) => t !== all[i - 1]),
+          };
+        });
+      const said = { same: true, texts: ["", "Connecting to Sonarr…"] };
       await tab.locator("#progress [data-full]").click();
       await expect.poll(async () => (await moving())[1]?.[0]).toBeGreaterThan(0);
       await tab.keyboard.press("Escape");
+      await expect.poll(status, { timeout: 5_000 }).toEqual(said);
       for (const button of await tab.locator("#progress [data-replay]").all()) {
         await button.click();
       }
       await expect.poll(async () => (await moving()).flat().every((n) => n > 0)).toBe(true);
       const replayed = await moving();
-      await tab.waitForTimeout(1700);
-      const status = await tab.evaluate(() => {
-        const w = window as unknown as { gate: Element; texts: string[] };
-        return {
-          same: document.querySelector("#progress .cp-gate [role='status']") === w.gate,
-          texts: w.texts.filter((t, i, all) => t !== all[i - 1]),
-        };
-      });
+      await expect
+        .poll(status, { timeout: 5_000 })
+        .toEqual({ same: true, texts: [...said.texts, ...said.texts] });
       await tab.close();
-      expect(status).toEqual({
-        same: true,
-        texts: ["", "Connecting to Sonarr…"],
-      });
       expect(rested).toEqual([[0, 0, 0], [0]]);
       expect(replayed.map((card) => card.length)).toEqual([3, 1]);
     }, 60_000);
