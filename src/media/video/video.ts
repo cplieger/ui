@@ -35,13 +35,19 @@ export interface Video {
   offset: number;
   /** The video's current time, in seconds. */
   readonly position: number;
-  /** Loads `src`, such as a MediaSource object URL, and moves to `at`
-   *  seconds once its metadata loads; a video that was playing carries on, a
-   *  paused one stays paused. Default `at`: where the video is now. A call
-   *  made before an earlier call's source has loaded its metadata, or after
-   *  it failed, replaces that call's move and takes over its playback and,
-   *  by default, its `at`. */
+  /** Loads `src`, such as a MediaSource object URL, in place of the video's
+   *  source or stream, and moves to `at` seconds once a seekable range holds
+   *  that place; a video that was playing carries on, a paused one stays
+   *  paused. Default `at`: where the video is now; not a number is 0. A call
+   *  made before an earlier call's move, or after its source failed, replaces
+   *  that move and, by default, its `at`, keeping a failed call's playback.
+   *  Only this call keeps the place and playback; a source the app gives the
+   *  element itself is the app's to place and play. */
   load(src: string, at?: number): void;
+  /** Pauses the video and drops the playback a pending `load()` would resume,
+   *  for a pane the app hides in a way the module does not see, such as by
+   *  `visibility`. */
+  pause(): void;
 }
 
 const ERROR = "data-cp-error";
@@ -624,10 +630,18 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   // An ancestor's `visibility: hidden` keeps the pane's box, and the default
   // check passes it (https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility).
   const onScreen = (): boolean => root.checkVisibility({ visibilityProperty: true });
+  // A pending call ignores a failed source's pause, which an engine can make
+  // itself, so a hide or the app's pause drops its playback here.
+  const halt = (): void => {
+    video.pause();
+    if (pending !== undefined) {
+      pending.resume = false;
+    }
+  };
   // A closed pane stops the video where it is, so reopening carries on.
   const shown = new ResizeObserver(() => {
-    if (!video.paused && !onScreen()) {
-      video.pause();
+    if (!onScreen()) {
+      halt();
     }
   });
   shown.observe(root);
@@ -678,6 +692,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     get position() {
       return video.currentTime;
     },
+    pause: halt,
     load(src: string, at?: number) {
       if (dead) {
         return;

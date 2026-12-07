@@ -1175,6 +1175,48 @@ describe("enhanceVideo", () => {
     expect(video.paused, "the person's Pause holds").toBe(true);
   });
 
+  it("keeps paused the next source of a playing video whose pane closed after its source failed", async () => {
+    const { root, video, play, handle } = await pane();
+    await playingAt(video, play, 3);
+    handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
+    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    const closed = new Promise<void>((resolve) => {
+      root.hidden = true;
+      // Observers report in the order they were made, so the pane's own
+      // has run when this one reports.
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        resolve();
+      });
+      after.observe(root);
+    });
+    await closed;
+    root.hidden = false;
+    const moved = next(video, "seeked");
+    handle.load(await sample());
+    await moved;
+    expect(video.paused).toBe(true);
+  });
+
+  it("keeps paused the next source of a failed one once the app pauses through the handle", async () => {
+    const { root, video, play, handle } = await pane();
+    await playingAt(video, play, 3);
+    handle.load(objectUrl(new Blob(["not a video"], { type: "video/webm" })));
+    await expect.poll(() => root.hasAttribute("data-cp-error")).toBe(true);
+    handle.pause();
+    const moved = next(video, "seeked");
+    handle.load(await sample());
+    await moved;
+    expect(video.paused).toBe(true);
+  });
+
+  it("pauses a playing video through the handle", async () => {
+    const { video, play, handle } = await pane();
+    await playingAt(video, play, 1);
+    handle.pause();
+    expect(video.paused).toBe(true);
+  });
+
   it("keeps paused a playing video's new source once its signal aborts before the metadata", async () => {
     const { video, play, handle } = await pane();
     await playingAt(video, play, 3);
