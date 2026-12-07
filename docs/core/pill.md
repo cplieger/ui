@@ -14,4 +14,5 @@ enhancePill(document.querySelector(".cp-segmented")!, { signal: page.signal });
 - On the header's `.cp-nav` the pill shows only under 40rem, where the nav is the bottom bar, as the destination's own inset mark. At full width each link keeps its own fill.
 - It follows a radio's `change`, a tab's `aria-selected` and a link's `aria-current`, whatever script sets the attribute. [tabs](../navigation/tabs.md) adds it to its strip.
 - On a segmented choice the pill follows any change on the page, so it hides when another control clears the choice, as a typed date clears a date range's quick range, and it follows a form's reset.
-- Calling it twice on one group adds one pill. Aborting `signal` removes the pill.
+- While the pill is there the group carries `data-cp-pill`, which the stylesheet keys the pill's look on, so a pill reaches the page only through `enhancePill`.
+- Calling it twice on one group adds one pill. Aborting `signal` removes the pill and `data-cp-pill`.
