@@ -99,7 +99,15 @@ describe("parser fuzz", () => {
   it("keeps the sink contract on markdown's own characters split anywhere", () => {
     const syntax = fc
       .array(
-        fc.constantFrom(..."[]()<>\\\"' \t\n#`|-:*_~$&;!+1.hx", "http://", "](", "![", "```"),
+        fc.constantFrom(
+          ..."[]()<>\\\"' \t\n#`|-:*_~$&;!+1.hx",
+          "http://",
+          "](",
+          "![",
+          "```",
+          "<!--",
+          "-->",
+        ),
         { maxLength: 300 },
       )
       .map((parts) => parts.join(""));

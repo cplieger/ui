@@ -101,6 +101,15 @@ const markdownLike = fc.oneof(
     )
     .map(([head, body, tail]) => head + body + tail),
   fc.constantFrom("<https://example.com>", "<foo@bar.example.com>", "Vec<String> in Rust"),
+  fc.constantFrom(
+    "<!-- -->",
+    "a <!-- b --> c",
+    "<!-->",
+    "<!--->",
+    "-->",
+    "<!--\nx\n\ny\n-->\n",
+    "a <!-- b\nc --> d",
+  ),
   fc.constantFrom("\n", "\n\n"),
 );
 
@@ -286,6 +295,10 @@ describe("linear time", () => {
     ["deep blockquote nesting", (n) => ">".repeat(n)],
     ["deep list nesting", nestedList],
     ["nested emphasis", (n) => "*a **b _c ".repeat(n / 10)],
+    ["a long inline comment", (n) => "a <!--" + "x".repeat(n) + "-->"],
+    ["a multi-line inline comment", (n) => "a <!--" + "x\n".repeat(n / 2) + "-->"],
+    ["repeated unterminated inline comments", (n) => "a " + "<!-- ".repeat(n / 5)],
+    ["a long comment block", (n) => "<!--\n" + "x\n".repeat(n / 2) + "-->"],
   ];
 
   it.each(generators)("parses %s in time linear in its length", (_name, generate) => {
