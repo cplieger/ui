@@ -38,6 +38,7 @@ import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
 import { drawMethods } from "./methods.js";
 import { drawProfile } from "./profile.js";
 import { screenPart } from "./part.js";
+import { passkeysWork } from "./passkey-page.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cleanAddress,
@@ -478,7 +479,8 @@ export function mountSecurity<C extends SecurityClient>(
     policy = { kind: "valid", state: state.data };
     provider = state.data.oidc_provider ?? w.provider;
     const passkeys = keys?.ok === true ? keys.data : [];
-    if (has("passkeys") && support.webauthn) {
+    const webauthn = support.webauthn && passkeysWork();
+    if (has("passkeys") && webauthn) {
       void access.sendSignals(client);
     }
     ctx = {
@@ -497,7 +499,7 @@ export function mountSecurity<C extends SecurityClient>(
       httpsOrigin: httpsOriginOf(state.data.https_origin),
       appTotp: state.data.totp === true,
       passwordLength: passwordLengthOf(state.data),
-      webauthn: support.webauthn,
+      webauthn,
       plain: !me.session.secure,
       passwordAllowed: () => policy.kind === "valid" && passwordSendable(policy.state, "ordinary"),
       policy: () => policy,

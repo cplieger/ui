@@ -790,6 +790,9 @@ export interface AccountWords {
   readonly "passkey.unknown-credential": string;
   readonly "passkey.verification-failed": string;
   readonly "passkey.failed": string;
+  /** A ceremony the browser refused for this page, which then offers no
+   *  passkey. */
+  readonly "passkey.untrusted": string;
 }
 
 const outOfTime = "The passkey request ran out of time. Try again.";
@@ -1752,6 +1755,8 @@ export const defaultAccountWords: AccountWords = {
     "That passkey is not registered here. Try another one, or sign in another way.",
   "passkey.verification-failed": "That passkey could not be checked. Try again.",
   "passkey.failed": "The passkey request did not finish. Try again, or sign in another way.",
+  "passkey.untrusted":
+    "Passkeys work only at the app's HTTPS address, so this page does not offer them.",
 };
 
 /** The defaults with `overrides` on top. */

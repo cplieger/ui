@@ -47,6 +47,7 @@ import {
 import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
+import { passkeysWork, refusePasskeys } from "./passkey-page.js";
 import { continueSignIn } from "./pending.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
@@ -210,7 +211,7 @@ export function mountSetup<C extends SetupClient>(
         return undefined;
       }
       return state.ok
-        ? { ok: true, data: { state: state.data, webauthn: support.webauthn } }
+        ? { ok: true, data: { state: state.data, webauthn: support.webauthn && passkeysWork() } }
         : state;
     },
     // `said` stays for the draw Retry brings.
@@ -422,7 +423,12 @@ export function mountSetup<C extends SetupClient>(
     const answer = got.answer;
     if (answer?.ok === true && !("pending" in answer.data)) {
       // No offer once another way handed on while the password was kept.
-      const offer = !handed && has("passkeys") && (await options.offerPasskey?.()) === true;
+      const offer =
+        !handed &&
+        has("passkeys") &&
+        webauthn &&
+        passkeysWork() &&
+        (await options.offerPasskey?.()) === true;
       if (ended()) {
         return;
       }
@@ -593,6 +599,11 @@ export function mountSetup<C extends SetupClient>(
           } else {
             setupRefused(outcome.error, f);
           }
+          if (!passkeysWork()) {
+            button.previousElementSibling?.remove();
+            button.remove();
+            f.username.focus();
+          }
         });
       },
       life,
@@ -618,9 +629,8 @@ export function mountSetup<C extends SetupClient>(
         notices.show("danger", w["passkey.verification-failed"]);
         return;
       case "SecurityError":
-        // The browser refuses a ceremony whose relying party does not fit
-        // this origin, before it asks the person.
-        notices.show("danger", w.auth_origin_refused);
+        refusePasskeys();
+        notices.show("danger", w["passkey.untrusted"]);
         return;
       default:
         notices.show("danger", w["passkey.failed"]);
@@ -690,6 +700,10 @@ export function mountSetup<C extends SetupClient>(
             notices.show("danger", w.auth_origin_refused);
           } else {
             notices.show("danger", generic(outcome.error, w).text);
+          }
+          if (!passkeysWork()) {
+            add.remove();
+            skip.focus();
           }
         });
       },

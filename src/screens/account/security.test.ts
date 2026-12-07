@@ -1327,6 +1327,30 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     expect(noticeOf(again.region)).toBe("");
   });
 
+  it("drops Use a passkey from the proof dialog once the browser refuses it, keeping the code", async () => {
+    const fake = new Fake()
+      .answer(
+        "me",
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(UNTRUSTED);
+    });
+    expect(words(d)).toEqual(["Cancel", "Confirm"]);
+    expect(field(d, "code")).toHaveFocus();
+  });
+
   it("keeps Add a passkey on a page that can run one", async () => {
     expect(globalThis.isSecureContext).toBe(true);
     const { region } = mount();

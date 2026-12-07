@@ -46,6 +46,7 @@ import {
 } from "./dom.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
+import { passkeysWork } from "./passkey-page.js";
 import { continueSignIn, stepOf } from "./pending.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
@@ -200,7 +201,7 @@ export function mountInvite<C extends InviteClient>(
         return undefined;
       }
       return state.ok
-        ? { ok: true, data: { state: state.data, webauthn: support.webauthn } }
+        ? { ok: true, data: { state: state.data, webauthn: support.webauthn && passkeysWork() } }
         : state;
     },
     // `said` stays for the draw Retry brings.

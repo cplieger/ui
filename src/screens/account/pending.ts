@@ -46,6 +46,7 @@ import {
   type Field,
 } from "./dom.js";
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
+import { passkeysWork } from "./passkey-page.js";
 import type { AccountAction, Runner } from "./run.js";
 import {
   cycle,
@@ -148,6 +149,7 @@ export function continueSignIn<C extends PendingClient>(
     x.restart(said);
   };
 
+  const passkeys = (): boolean => x.webauthn && passkeysWork();
   const can = (p: Pending, m: PendingMethod): boolean => {
     if (!x.has(partOf(m))) {
       return false;
@@ -158,15 +160,15 @@ export function continueSignIn<C extends PendingClient>(
           ? sendable(client, "pending-code")
           : m === "recovery_code"
             ? sendable(client, "recovery-code")
-            : m === "passkey" && x.webauthn && access.loginSecondPasskey !== undefined;
+            : m === "passkey" && passkeys() && access.loginSecondPasskey !== undefined;
       case "set_credential":
         return m === "password"
           ? sendable(client, "set-credential")
-          : m === "passkey" && x.webauthn && access.loginSetPasskey !== undefined;
+          : m === "passkey" && passkeys() && access.loginSetPasskey !== undefined;
       case "enrol":
         return m === "totp"
           ? sendable(client, "pending-totp-begin") && sendable(client, "pending-totp-finish")
-          : m === "passkey" && x.webauthn && access.pendingPasskey !== undefined;
+          : m === "passkey" && passkeys() && access.pendingPasskey !== undefined;
     }
   };
   /** The step's methods this page can run, in the server's order. */
@@ -418,6 +420,8 @@ export function continueSignIn<C extends PendingClient>(
             const said = passkeyMiss(o, w);
             if (said !== undefined && "ok" in said) {
               refused(said, { method: "passkey", hold: [button] });
+            } else if (said !== undefined && !passkeysWork()) {
+              drop("passkey", said);
             } else if (said !== undefined) {
               notices.show(said.tone, said.text);
             }

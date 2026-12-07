@@ -26,6 +26,7 @@ import type {
 } from "./client.js";
 import { codeField, sixDigits } from "./code.js";
 import { accountForm, actionButton, el, field, heading, passwordField } from "./dom.js";
+import { passkeysWork } from "./passkey-page.js";
 import { runDirect, type Runner } from "./run.js";
 import {
   cycle,
@@ -298,7 +299,13 @@ export async function stepUpOn<T, C extends StepUpClient>(
     if (m.totp?.usable === true && has("second-factor")) {
       offer.push("totp");
     }
-    if (m.passkey_count > 0 && m.passkeys_available && webauthn && has("passkeys")) {
+    if (
+      m.passkey_count > 0 &&
+      m.passkeys_available &&
+      webauthn &&
+      passkeysWork() &&
+      has("passkeys")
+    ) {
       offer.push("passkey");
     }
     if (m.oidc_linked && m.oidc_available && has("single-sign-on")) {
@@ -550,6 +557,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
       refused(d, said);
     } else {
       d.say(said);
+      if (!passkeysWork()) {
+        drop(d, "passkey");
+      }
     }
   };
 

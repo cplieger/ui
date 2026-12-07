@@ -18,6 +18,7 @@ import type {
 import { codeField, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
 import { actionButton } from "./dom.js";
+import { passkeysWork } from "./passkey-page.js";
 import { holdFor, isHeld, type Hold } from "./screen.js";
 import type { StepUpAnswer } from "./step-up.js";
 import type { AccountWords } from "./words.js";
@@ -159,6 +160,12 @@ export async function withProof<C, T>(
     if (said !== undefined) {
       const words = "ok" in said ? genericSignedIn(said, w) : said;
       d.notices.show(words.tone, words.text);
+    }
+    if (!passkeysWork()) {
+      passkey.remove();
+      if (codeOffered) {
+        code.input.focus();
+      }
     }
   };
   /** Sends `proof`; true once the dialog may close. */

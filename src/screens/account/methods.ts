@@ -43,6 +43,7 @@ import {
 } from "./dom.js";
 import { setUpFactor, showRecoveryCode } from "./factor.js";
 import { instantDate, readInstant } from "./instant.js";
+import { passkeysWork, refusePasskeys } from "./passkey-page.js";
 import { proofWays, withProof } from "./proof.js";
 import type { Part } from "./part.js";
 import { nameRefused } from "./rename.js";
@@ -89,7 +90,8 @@ export function drawMethods<C extends SecurityClient>(
   const notices = slot(notes);
   const plain = !me.session.secure;
   const dormant = me.sso_only === true && me.owner !== true;
-  const ways = proofWays(m, access, { webauthn: ctx.webauthn, secure: !plain, has });
+  const webauthn = ctx.webauthn && passkeysWork();
+  const ways = proofWays(m, access, { webauthn, secure: !plain, has });
   const needsProof = m.second_factor_held === true;
   const lockOf = (method: string): boolean =>
     m.locks.some((l) => l.method === method && (l.untrusted || l.trusted));
@@ -163,7 +165,7 @@ export function drawMethods<C extends SecurityClient>(
     if (
       !dormant &&
       m.passkeys_available &&
-      ctx.webauthn &&
+      webauthn &&
       (plain || !needsProof || ways.code || ways.passkey)
     ) {
       actions.push({
@@ -779,6 +781,9 @@ export function drawMethods<C extends SecurityClient>(
         });
       } else if (said !== undefined) {
         notices.show(said.tone, said.text);
+        if (!passkeysWork()) {
+          void ctx.refresh();
+        }
       }
     });
   }
@@ -794,10 +799,11 @@ export function drawMethods<C extends SecurityClient>(
       case "timeout":
         return { tone: "warning", text: w["passkey.timeout"] };
       case "failed":
-        return {
-          tone: "danger",
-          text: outcome.error === "SecurityError" ? w.auth_origin_refused : w["passkey.failed"],
-        };
+        if (outcome.error === "SecurityError") {
+          refusePasskeys();
+          return { tone: "danger", text: w["passkey.untrusted"] };
+        }
+        return { tone: "danger", text: w["passkey.failed"] };
     }
   }
 

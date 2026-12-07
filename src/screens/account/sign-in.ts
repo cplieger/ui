@@ -38,6 +38,7 @@ import type {
 } from "./client.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { headingOr } from "./focus.js";
+import { passkeysWork } from "./passkey-page.js";
 import { screenPart } from "./part.js";
 import {
   accountForm,
@@ -317,7 +318,7 @@ export function mountSignIn<C extends SignInClient>(
     after: Said | undefined,
   ): void => {
     notices.clear();
-    webauthn = support.webauthn;
+    webauthn = support.webauthn && passkeysWork();
     stated = s;
     transport = transportOf(s);
     provider = s.oidc_provider ?? w.provider;
@@ -342,7 +343,7 @@ export function mountSignIn<C extends SignInClient>(
     }
     const temporary = temporaryOf(s);
     if (pending?.ok === true && linking) {
-      drawLink(s, pending.data, support.webauthn, support.conditional, temporary);
+      drawLink(s, pending.data, webauthn, support.conditional, temporary);
       if (said !== undefined) {
         notices.show(said.tone, said.text);
       }
@@ -350,7 +351,7 @@ export function mountSignIn<C extends SignInClient>(
     }
     const drawn = draw({
       password: (s.password_login && has("password")) || temporary === "only",
-      passkey: s.passkeys && has("passkeys") && support.webauthn,
+      passkey: s.passkeys && has("passkeys") && webauthn,
       sso: ssoOffered(s) && has("single-sign-on"),
       conditional: support.conditional,
       temporary,
@@ -1038,8 +1039,11 @@ export function mountSignIn<C extends SignInClient>(
     }
     if ("ok" in said) {
       refused(said);
-    } else {
+    } else if (passkeysWork()) {
       notices.show(said.tone, said.text);
+    } else {
+      conditionalOn = false;
+      void load(said);
     }
   };
 
