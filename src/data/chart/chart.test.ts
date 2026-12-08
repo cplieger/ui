@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { spoken } from "../../feedback/test-helpers/spoken.js";
 import { forgetMeasures } from "../scale/measure.js";
 
 import { renderChart, type Chart, type ChartOptions, type ChartSpec } from "./chart.js";
@@ -1692,11 +1693,11 @@ describe("a frame read not whole", () => {
     const chart = start(cut(full), b);
     const read = b.figure.querySelector('figcaption > [data-part="summary"] + [data-part="read"]');
     expect(read?.id).toBe("posts-chart-read");
-    expect(lines(b)).toEqual([`Partial read, last whole read at ${when}`]);
+    expect(lines(b)).toEqual([`Partial read, last complete read at ${when}`]);
     expect(b.figure.getAttribute("aria-describedby")).toBe("posts-chart-summary posts-chart-read");
     await expect
       .element(b.figure)
-      .toHaveAccessibleDescription(`${chart.summary} Partial read, last whole read at ${when}`);
+      .toHaveAccessibleDescription(`${chart.summary} Partial read, last complete read at ${when}`);
     const style = getComputedStyle(read?.firstElementChild as Element);
     expect(style.fontWeight).toBe(getComputedStyle(read as Element).fontWeight);
     expect(getComputedStyle(read?.firstElementChild as Element, "::before").maskImage).toMatch(
@@ -1723,7 +1724,7 @@ describe("a frame read not whole", () => {
     const b = build({ id: "posts-chart" });
     const chart = start(cut(full), b);
     chart.update(cut(nothing, "blind"));
-    expect(lines(b)).toEqual([`Read failed, last whole read at ${when}`]);
+    expect(lines(b)).toEqual([`Read failed, last complete read at ${when}`]);
     chart.update(full);
     expect(lines(b)).toEqual([]);
     expect(b.figure.querySelector('[data-part="read"]')).toBeNull();
@@ -1746,11 +1747,100 @@ describe("a frame read not whole", () => {
     expect(b.figure.querySelector('[data-part="read"]')).toBeNull();
   });
 
-  it("writes a line before the first whole read with the state alone", () => {
+  it("writes a line before the first complete read with the state alone", () => {
     const b = build();
     start(withRead(full, { state: "unread", as_of: null }), b);
     expect(lines(b)).toEqual(["Not read yet"]);
   });
+
+  it("writes the read's time in the chart's time zone, the one its axis uses", () => {
+    const b = build();
+    start(cut(full), b, { locale: "en-GB", timeZone: "Asia/Tokyo" });
+    expect(lines(b)).toEqual([
+      "Partial read, last complete read at 3\u00A0Feb\u00A02001,\u00A013:05",
+    ]);
+  });
+
+  it("shows only the read on an empty frame it failed to read, never the empty words", async () => {
+    const b = build({ id: "posts-chart" });
+    const chart = start(cut(nothing, "blind"), b);
+    const line = `Read failed, last complete read at ${when}`;
+    expect(get(b.figure, "empty")).toBeNull();
+    expect(b.figure.textContent).not.toContain("No posts in this range.");
+    expect(lines(b)).toEqual([line]);
+    expect(chart.summary).toBe(line);
+    await expect.element(b.figure).toHaveAccessibleDescription(line);
+    chart.error(notice());
+    expect(get(b.figure, "empty")).toBeNull();
+    chart.update(nothing);
+    expect(get(b.figure, "empty")?.textContent).toBe("No posts in this range.");
+    expect(chart.summary).toBe("No posts in this range.");
+  });
+
+  it("says each change of the read once, politely, its recovery included", async () => {
+    const pair = new AbortController();
+    lives.push(pair);
+    installAnnouncer({ signal: pair.signal });
+    const region = document.querySelector('[aria-live="polite"]') as Element;
+    const texts: string[] = [];
+    const heard = new MutationObserver(() => {
+      if (texts.at(-1) !== region.textContent) {
+        texts.push(region.textContent);
+      }
+    });
+    heard.observe(region, { childList: true, characterData: true, subtree: true });
+    const b = build();
+    const chart = start(full, b);
+    chart.update(cut(full));
+    await spoken(`Partial read, last complete read at ${when}`);
+    chart.update(cut(full));
+    chart.update(full);
+    await spoken("Read complete");
+    heard.disconnect();
+    expect(texts.filter((t) => t !== "")).toEqual([
+      `Partial read, last complete read at ${when}`,
+      "Read complete",
+    ]);
+  });
+
+  it.each(["light", "dark"] as const)(
+    "wraps a long panel name and date inside a phone-width chart, in the %s theme",
+    async (theme) => {
+      document.documentElement.setAttribute("data-theme", theme);
+      try {
+        const months = per(3, (i) => Date.UTC(2024, i, 1));
+        const name = "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch";
+        const b = build({ width: 320 });
+        start(
+          {
+            mark: { mark: "line" },
+            facets: {
+              panels: [
+                {
+                  key: name,
+                  data: {
+                    ...seriesFrame(months, [], { series: named([name, [1, 2, 3]]) }),
+                    read: { state: "partial", as_of: asOf },
+                  } as ChartFrame,
+                },
+              ],
+            },
+          },
+          b,
+          { locale: "en-GB" },
+        );
+        await resize(b, 320);
+        const caption = (b.figure.querySelector("figcaption") as Element).getBoundingClientRect();
+        const line = b.figure.querySelector('[data-part="read"] > .cp-kept') as Element;
+        const text = document.createRange();
+        text.selectNodeContents(line);
+        expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(caption.right + 0.5);
+        expect(b.figure.scrollWidth).toBeLessThanOrEqual(b.figure.clientWidth);
+      } finally {
+        document.documentElement.removeAttribute("data-theme");
+      }
+    },
+  );
 
   it("gives words.read the state, the time, the app's reason and the panel", () => {
     const b = build();
@@ -1785,7 +1875,7 @@ describe("a frame read not whole", () => {
       b,
     );
     expect(lines(b)).toEqual([
-      `North: Partial read, last whole read at ${when}`,
+      `North: Partial read, last complete read at ${when}`,
       "East: Left out of the read",
     ]);
   });

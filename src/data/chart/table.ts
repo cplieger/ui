@@ -42,6 +42,7 @@ import {
 import {
   barPart,
   bucketText,
+  sampleText,
   cellAxisText,
   changeText,
   dotValue,
@@ -189,7 +190,7 @@ function lineRows(model: Model, m: SampleModel, words: Words): Row[] {
     : Array.from({ length: m.to - m.from }, (_, k) => m.from + k);
   return indices.map((i) => ({
     key: String(m.x[i]),
-    head: timed(model, (t) => t.xText(m.x[i] ?? 0)),
+    head: timed(model, (t) => sampleText(t, m, i, words)),
     cells: sampleCells(model, m, i, words),
   }));
 }

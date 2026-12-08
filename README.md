@@ -71,7 +71,7 @@ toast({ kind: "success", title: "Source added" });
 | `@cplieger/ui/css/system` | the design language's stylesheet, on npm only |
 | `@cplieger/ui/eslint` | an ESLint plugin that reports where an app's source writes a class, glyph, inline style, sheet or element of its own: see [eslint](docs/eslint/eslint.md) |
 | `@cplieger/ui/fonts/*` | its two fonts, on npm only |
-| `@cplieger/ui/frame` | the types of the chart data frames a Go service sends with chartdata, and `applyEvent`, which applies its events to a drawn frame |
+| `@cplieger/ui/frame` | the types of the chart data frames a Go service sends with `github.com/cplieger/go/chartdata/v2`, `applyEvent`, which applies its events to a drawn frame, and `readCount`, `readRead` and `describeRead`, which check and word a read beside a figure |
 | `@cplieger/ui/icons` | Lucide's lines in the package's own stroke, a few drawings of its own, and the factory that paints them |
 | `@cplieger/ui/testing` | checks for an app's tests that its screens and stylesheet use the design language only, and browser helpers for a live screen in several tabs: see [testing](docs/testing/testing.md) |
 | `@cplieger/ui/templates/*` | whole screens in plain HTML on the stylesheet, each region named, on npm only: see [Page templates](templates/README.md) |

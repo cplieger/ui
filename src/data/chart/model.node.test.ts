@@ -2400,7 +2400,7 @@ describe("an instant's words on a time x", () => {
         x: { type: "time" },
       }),
     ).toThrow(`renderChart: data.notes[0].at ${limit}`);
-    expect(() => build({ data: calendar(1e16, [1]), mark: { mark: "cell" } })).toThrow(
+    expect(() => build({ data: calendar(9e15, [1]), mark: { mark: "cell" } })).toThrow(
       `renderChart: data.start ${limit}`,
     );
     expect(() =>

@@ -115,6 +115,12 @@ export function bucketText(model: Model, m: RectModel, i: number, words: Words):
   return m.open && i === m.x1.length - 1 ? words.soFar(text) : text;
 }
 
+/** Sample `i` of `m` in words: its x, and an open last sample's "so far". */
+export function sampleText(model: Model, m: SampleModel, i: number, words: Words): string {
+  const text = model.xText(m.x[i] ?? 0);
+  return m.open && i === m.x.length - 1 ? words.soFar(text) : text;
+}
+
 const valueOf = (model: Model, v: number | null, words: Words) =>
   v === null ? words.noData : model.yText(v);
 
@@ -718,7 +724,7 @@ export function overall(model: Model, words: Words): Reading | undefined {
         (most, s) => Math.max(most, lastSample(m, s)),
         Number.NEGATIVE_INFINITY,
       );
-      const at = last === -1 ? legendDomain(model, words) : model.xText(m.x[last] ?? 0);
+      const at = last === -1 ? legendDomain(model, words) : sampleText(model, m, last, words);
       const value = (s: SeriesModel) => {
         const i = lastSample(m, s);
         return i === -1 ? null : (s.y[i] ?? null);
@@ -811,7 +817,7 @@ export function sampleReading(model: Model, m: SampleModel, i: number, words: Wo
           value: samplePart(model, m, s, i, words),
         }))
       : entries(model, m.series, (s) => s.y[i] ?? null, words);
-  return { at: model.xText(m.x[i] ?? 0), entries: all, total: stackText(model, m, i, words) };
+  return { at: sampleText(model, m, i, words), entries: all, total: stackText(model, m, i, words) };
 }
 
 const span = (model: Model, x: readonly number[], from: number, to: number, words: Words) =>

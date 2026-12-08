@@ -236,38 +236,66 @@ const hourDigits = (locale: string | undefined): "numeric" | "2-digit" =>
       : "numeric",
   );
 
-const sameDay = (a: Date, b: Date): boolean =>
-  a.getFullYear() === b.getFullYear() &&
-  a.getMonth() === b.getMonth() &&
-  a.getDate() === b.getDate();
+const sameDay = (a: Date, b: Date, timeZone: string | undefined): boolean => {
+  const day = dates("en-US", timeZone, { year: "numeric", month: "numeric", day: "numeric" });
+  return day.format(a) === day.format(b);
+};
 
 // The year as the locale's calendar writes it, era or cycle name included:
 // a Persian, Japanese or Chinese year turns on another day than 1 January.
-const sameYear = (a: Date, b: Date, locale: string | undefined): boolean => {
-  const year = dates(locale, undefined, { year: "numeric" });
+const sameYear = (
+  a: Date,
+  b: Date,
+  locale: string | undefined,
+  timeZone: string | undefined,
+): boolean => {
+  const year = dates(locale, timeZone, { year: "numeric" });
   return year.format(a) === year.format(b);
 };
 
-function nearParts(at: Date, locale: string | undefined): Intl.DateTimeFormatOptions {
+function nearParts(
+  at: Date,
+  locale: string | undefined,
+  timeZone: string | undefined,
+  today: boolean,
+): Intl.DateTimeFormatOptions {
   const now = new Date();
-  if (sameDay(at, now)) {
+  if (today && sameDay(at, now, timeZone)) {
     return DATE_STYLES.time;
   }
   return {
     day: "numeric",
     month: "short",
-    ...(sameYear(at, now, locale) ? {} : { year: "numeric" }),
+    ...(sameYear(at, now, locale, timeZone) ? {} : { year: "numeric" }),
     hour: hourDigits(locale),
     minute: "2-digit",
   };
 }
 
-/** `at` in `style`, its plain spaces made non-breaking; throws Intl's
- *  RangeError for an invalid date. */
-export function dateWords(at: Date | number, style: DateStyle, locale: string | undefined): string {
-  const options = style === "near" ? nearParts(new Date(at), locale) : DATE_STYLES[style];
-  return dates(locale, undefined, options).format(at).replaceAll(" ", NBSP);
+/** `at` in `style`, in `timeZone` or the page's, its plain spaces made
+ *  non-breaking; throws Intl's RangeError for an invalid date. */
+export function dateWords(
+  at: Date | number,
+  style: DateStyle,
+  locale: string | undefined,
+  timeZone?: string,
+): string {
+  const options =
+    style === "near" ? nearParts(new Date(at), locale, timeZone, true) : DATE_STYLES[style];
+  return dates(locale, timeZone, options).format(at).replaceAll(" ", NBSP);
 }
+
+/** `at` as "near" writes a day not today, its day, short month, the year
+ *  outside this year and its time, in `timeZone` or the page's: words that
+ *  stay true past midnight. */
+export const datedWords = (
+  at: number,
+  locale: string | undefined,
+  timeZone: string | undefined,
+): string =>
+  dates(locale, timeZone, nearParts(new Date(at), locale, timeZone, false))
+    .format(at)
+    .replaceAll(" ", NBSP);
 
 // Each unit's length in seconds, largest first, as a calendar-free count.
 const LENGTHS = [

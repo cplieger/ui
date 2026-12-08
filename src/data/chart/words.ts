@@ -101,7 +101,8 @@ export interface ChartWords {
   /** A timeline row with no dot in the domain; unit is the dot mark's plural
    *  noun, or "" without one. Default "{name}: no {unit}", or "{name}: none". */
   readonly silentRow?: (name: string, unit: string) => string;
-  /** An open rect's last bucket, or a calendar's open last day and its
+  /** An open rect's last bucket, a line's or area's open last sample and
+   *  its last value in the summary, or a calendar's open last day and its
    *  value in the table. Default "{range}, so far". */
   readonly soFar?: (range: string) => string;
   /** The empty state, when the spec gives no `empty`. Default "Nothing to show in this range." */
@@ -278,9 +279,10 @@ export interface ChartWords {
   /** After the fifth silent name, or a tree of one level's fifth part in
    *  the summary. Default "and {n} more". */
   readonly more?: (n: string) => string;
-  /** A frame's read that was not whole, under the summary; asOf is "" before
-   *  the first whole read, reason and panel "" when absent. Default
-   *  "{panel}: " and `describeRead`'s line, with no reason. */
+  /** A frame's read that was not whole, under the summary, and "complete"
+   *  when it turns whole again, as announced; asOf is "" before the first
+   *  complete read, reason and panel "" when absent. Default "{panel}: "
+   *  and `describeRead`'s line, with no reason. */
   readonly read?: (state: ReadState, asOf: string, reason: string, panel: string) => string;
 }
 

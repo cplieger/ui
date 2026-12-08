@@ -11588,9 +11588,12 @@ div.cp-list-foot {
   display: flex;
   align-items: center;
   gap: var(--cp-space-1);
+  min-inline-size: 0;
   margin: 0;
   color: var(--cp-ink-muted);
   font-size: var(--cp-text-xs);
+  /* Its date's spaces do not break, so a narrow tile breaks inside it. */
+  overflow-wrap: anywhere;
 }
 
 .cp-track + .cp-kept {

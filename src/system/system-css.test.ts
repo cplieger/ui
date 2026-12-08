@@ -876,6 +876,26 @@ describe("css/system.css figure", () => {
     expect(box(beside.querySelector(".cp-kept")).right).toBeLessThanOrEqual(box(spark).left);
   });
 
+  it.each(["light", "dark"] as const)(
+    "wraps a kept line's long date inside a 14rem tile beside a sparkline and a chevron, in the %s theme",
+    (t) => {
+      const kept =
+        '<small class="cp-kept">Partial read, last complete read at 28\u00A0September\u00A02025,\u00A014:05</small>';
+      const fig = figure('data-series="4"', "a", `<span class="cp-sparkline"></span>${kept}`);
+      theme(t);
+      (fig.parentElement as HTMLElement).style.inlineSize = "14rem";
+      const spark = fig.querySelector(".cp-sparkline") as HTMLElement;
+      renderSparkline(spark, [1, 3, 2], { last: false });
+      const line = fig.querySelector(".cp-kept") as HTMLElement;
+      const text = document.createRange();
+      text.selectNodeContents(line);
+      const words = text.getBoundingClientRect();
+      expect(words.right).toBeLessThanOrEqual(box(spark).left);
+      expect(words.left).toBeGreaterThanOrEqual(box(fig).left);
+      expect(fig.scrollWidth).toBeLessThanOrEqual(fig.clientWidth);
+    },
+  );
+
   it("ends a figure that opens something in a chevron, down for a list, turned while it is open", () => {
     const link = figure("", "a");
     expect(glyph(link, "::after")).toContain("m9 18 6-6-6-6");

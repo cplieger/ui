@@ -210,8 +210,10 @@ function replace(c: Checks, f: SeriesFrame | BinsFrame, o: Record<string, unknow
 
 function reset(d: Door, f: Frame, at: number): Frame {
   if (f.type === "states") {
-    if (f.at.includes(at)) {
-      return { ...f };
+    // chartdata's events guide: a state history shows a gap at a reset.
+    const k = f.at.indexOf(at);
+    if (k >= 0) {
+      return { ...f, keys: f.keys.map((key, j) => (j === k ? null : key)) };
     }
     const i = firstAt(f.at, (v) => v > at);
     charge(d, f.keys.length + 1, 1, f);
@@ -225,12 +227,6 @@ function reset(d: Door, f: Frame, at: number): Frame {
   const resets = line.resets ?? [];
   if (resets.includes(at)) {
     return { ...line };
-  }
-  if (resets.length >= MAX_VALUES) {
-    d.fail(
-      `event.at must not take the frame's resets past ${String(MAX_VALUES)} entries, the most values a frame holds`,
-      RangeError,
-    );
   }
   const i = firstAt(resets, (r) => r > at);
   return { ...line, resets: [...resets.slice(0, i), at, ...resets.slice(i)] };
@@ -263,8 +259,11 @@ function set(c: Checks, drawn: Frame, sent: Frame): Frame {
  * `applyEvent:` then the first field under `event` that breaks a rule;
  * fields the contract does not name are ignored.
  */
-export const applyEvent = <F extends Frame>(frame: F, event: unknown): F =>
-  applied(frame, event) as F;
+export const applyEvent = <F extends Frame>(
+  frame: F,
+  event: unknown,
+): Extract<Frame, { type: F["type"] }> =>
+  applied(frame, event) as Extract<Frame, { type: F["type"] }>;
 
 function applied(frame: Frame, event: unknown): Frame {
   const d = door("applyEvent", MAX_VALUES);
@@ -294,7 +293,7 @@ function applied(frame: Frame, event: unknown): Frame {
     case "replace":
       return replace(c, frame as SeriesFrame | BinsFrame, o);
     case "reset":
-      return reset(d, frame, c.finite(o["at"], "event.at"));
+      return reset(d, frame, c.millis(o["at"], "event.at"));
     case "set":
       return set(c, frame, readFrame(o[type], `event.${type}`, d, [type]));
   }

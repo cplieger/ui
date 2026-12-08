@@ -45,6 +45,7 @@ export interface RectInput extends Breaks {
 interface LineInput extends Breaks {
   readonly mark: "line";
   readonly x: readonly number[];
+  readonly open?: boolean;
   readonly curve?: "linear" | "step";
   readonly series: readonly Series[];
 }
@@ -52,6 +53,7 @@ interface LineInput extends Breaks {
 export interface AreaInput extends Breaks {
   readonly mark: "area";
   readonly x: readonly number[];
+  readonly open?: boolean;
   readonly curve?: "linear" | "step";
   readonly arrange?: "stack" | "share";
   /** Under "share", the format of the frame's values, which the share axis

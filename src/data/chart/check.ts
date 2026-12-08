@@ -771,6 +771,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room): Rec {
       return {
         mark: kind,
         x: s.x,
+        ...opt("open", s.open),
         ...opt("curve", m["curve"]),
         ...opt("arrange", m["arrange"]),
         ...shareFormat(m, s.unit),

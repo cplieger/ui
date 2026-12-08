@@ -352,7 +352,17 @@ describe("applyEvent", () => {
       keys: ["up", null, null, "down"],
       at: [1772323200000, 1772323230000, 1772323260000, 1772323320000],
     });
-    expect(applyEvent(given, event("reset"))).toStrictEqual(given);
+  });
+
+  it("turns a state observation at a reset's instant into the gap, as chartdata's events guide says", () => {
+    const given = frame("states");
+    expect(applyEvent(given, { kind: "reset", key: "k", at: 1772323320000 })).toStrictEqual({
+      type: "states",
+      name: "provider_health",
+      keys: ["up", null, null],
+      at: [1772323200000, 1772323260000, 1772323320000],
+    });
+    expect(given).toStrictEqual(frame("states"));
   });
 
   it("clips a set frame to the span the drawn frame's domain held", () => {
@@ -526,6 +536,8 @@ describe("applyEvent", () => {
     ["bin", "bins", { ...event("append-bin"), x1: 7, x2: 7 }, "event.x2", RangeError],
     ["bin", "bins", { ...event("replace-bin"), x1: 3, x2: 2.5 }, "event.x2", RangeError],
     ["finite", "series", { ...event("reset"), at: Infinity }, "event.at", RangeError],
+    ["UnixMilli", "series", { ...event("reset"), at: 1772323200000.5 }, "event.at", RangeError],
+    ["UnixMilli", "states", { ...event("reset"), at: 2 ** 53 }, "event.at", RangeError],
     ["finite", "bins", { ...event("append-bin"), x2: Infinity }, "event.x2", RangeError],
   ];
 
@@ -563,11 +575,21 @@ describe("applyEvent", () => {
     ],
   ];
 
-  it.each(CAPPED)("refuses a reset past the most resets a %s frame holds", (_, given) => {
-    const e = refusal(() => applyEvent(given, { kind: "reset", key: "k", at: MAX_VALUES }));
-    expect(e).toBeInstanceOf(RangeError);
-    expect(e.message).toMatch(naming("event.at"));
-    expect(applyEvent(given, { kind: "reset", key: "k", at: 0 })).toStrictEqual(given);
+  it.each(CAPPED)(
+    "takes a reset past MAX_VALUES resets on a %s frame, which chartdata does not charge",
+    (_, given) => {
+      const next = applyEvent(given, { kind: "reset", key: "k", at: MAX_VALUES });
+      expect((next as SeriesFrame).resets).toHaveLength(MAX_VALUES + 1);
+      expect((next as SeriesFrame).resets?.at(-1)).toBe(MAX_VALUES);
+    },
+  );
+
+  it("types a whole set's result with read optional, the frame type's own", () => {
+    const whole = frame("series") as SeriesFrame;
+    const partial = { ...whole, read: { state: "partial" as const, as_of: null } };
+    const next = applyEvent(partial, { kind: "set", key: "k", series: whole });
+    // @ts-expect-error a set with no read marks the frame whole, so read may be absent
+    expect(() => next.read.state).toThrow(TypeError);
   });
 
   // A slid domain must still be one a frame holds: a span, its start within

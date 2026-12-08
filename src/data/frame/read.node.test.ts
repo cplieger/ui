@@ -240,6 +240,13 @@ describe("readFrame", () => {
   const RULES: readonly (readonly [string, string, Change, string, ErrorConstructor])[] = [
     ["an unknown type", "series", set(["type"], "pie"), "data.type", TypeError],
     ["a name that is no string", "series", set(["name"], 1), "data.name", TypeError],
+    [
+      "an empty name, which no declaration has",
+      "series",
+      set(["name"], ""),
+      "data.name",
+      RangeError,
+    ],
     ["a unit that is no string", "series", drop("unit"), "data.unit", TypeError],
     ["a missing x", "series", drop("x"), "data.x", TypeError],
     ["an x that is no number", "series", set(["x", 1], "1"), "data.x[1]", TypeError],
@@ -286,6 +293,15 @@ describe("readFrame", () => {
       RangeError,
     ],
     ["resets that repeat", "series", set(["resets"], [1, 1]), "data.resets[1]", RangeError],
+    [
+      "a reset of a fraction of a ms",
+      "series",
+      set(["resets"], [1.5]),
+      "data.resets[0]",
+      RangeError,
+    ],
+    ["a reset past 2^53 − 1", "bins", set(["resets"], [2 ** 53]), "data.resets[0]", RangeError],
+    ["a reset that is no number", "series", set(["resets"], ["1"]), "data.resets[0]", TypeError],
     ["an open that is no boolean", "series", set(["open"], 1), "data.open", TypeError],
     [
       "a ref value that is infinite",
@@ -442,6 +458,19 @@ describe("readFrame", () => {
       RangeError,
     ],
     ["a zone that is no string", "calendar", set(["zone"], 0), "data.zone", TypeError],
+    ["a zone that is an offset", "calendar", set(["zone"], "+02:00"), "data.zone", RangeError],
+    ["a zone that is a minus offset", "calendar", set(["zone"], "-05:00"), "data.zone", RangeError],
+    ["the host's zone, Local", "calendar", set(["zone"], "Local"), "data.zone", RangeError],
+    ["a posix/ zone", "calendar", set(["zone"], "posix/UTC"), "data.zone", RangeError],
+    ["a right/ zone", "calendar", set(["zone"], "right/UTC"), "data.zone", RangeError],
+    ["an empty zone", "calendar", set(["zone"], ""), "data.zone", RangeError],
+    [
+      "a start of a fraction of a ms",
+      "calendar",
+      set(["start"], 1772323200000.5),
+      "data.start",
+      RangeError,
+    ],
     [
       "a start that is no midnight",
       "calendar",
@@ -596,6 +625,13 @@ describe("readFrame", () => {
       RangeError,
     ],
     [
+      "an event instant of a fraction of a ms",
+      "events",
+      set(["rows", 0, "at", 0], 1772323200000.25),
+      "data.rows[0].at[0]",
+      RangeError,
+    ],
+    [
       "a row key given twice",
       "events",
       set(["rows", 1, "key"], "web"),
@@ -620,6 +656,7 @@ describe("readFrame", () => {
       RangeError,
     ],
     ["fewer instants than keys", "states", set(["at"], [1, 2]), "data.at", TypeError],
+    ["an observation past 2^53 − 1", "states", set(["at", 2], 2 ** 53), "data.at[2]", RangeError],
     ["a state key that is no string", "states", set(["keys", 0], 1), "data.keys[0]", TypeError],
     [
       "a meter from its max down to its min",
@@ -664,6 +701,39 @@ describe("readFrame", () => {
     const e = refusal(() => read(frame));
     expect(e).toBeInstanceOf(type);
     expect(e.message).toMatch(naming(field));
+  });
+
+  it("reads an empty state key as the gap chartdata writes for it", () => {
+    const frame = fixture("states");
+    (frame["keys"] as unknown[])[0] = "";
+    expect((read(frame) as { keys: unknown[] }).keys).toEqual([null, null, "down"]);
+  });
+
+  it("reads an IANA alias and a fixed Etc zone as zones", () => {
+    for (const zone of ["Etc/GMT-2", "US/Pacific", "Asia/Calcutta"]) {
+      const frame = { ...fixture("calendar"), zone, start: 0 };
+      frame.start = Date.parse(
+        zone === "Etc/GMT-2"
+          ? "2026-03-01T00:00:00+02:00"
+          : zone === "US/Pacific"
+            ? "2026-03-01T00:00:00-08:00"
+            : "2026-03-01T00:00:00+05:30",
+      );
+      expect(read(frame)).toStrictEqual(frame);
+    }
+  });
+
+  it("charges no resets and no stages to the values, as chartdata does not", () => {
+    const resets = Array.from({ length: MAX_VALUES + 1 }, (_, i) => i);
+    expect(
+      (read({ ...fixture("series"), resets: [...resets] }) as { resets: number[] }).resets,
+    ).toHaveLength(MAX_VALUES + 1);
+    const stages = Array.from({ length: MAX_VALUES + 1 }, (_, i) => `s${String(i)}`);
+    const flow: Record<string, unknown> = { ...fixture("flow-stages"), stages };
+    for (const link of flow["links"] as { stage?: string }[]) {
+      link.stage = "s0";
+    }
+    expect((read(flow) as { stages: string[] }).stages).toHaveLength(MAX_VALUES + 1);
   });
 
   it("reads a calendar from a zone's own midnight", () => {
@@ -892,6 +962,8 @@ describe("readCount and readRead", () => {
     "9999-12-31T23:59:59.999999999Z",
     "2024-02-29T12:00:00+23:59",
     "2026-11-18T14:05:00-05:30",
+    "0001-01-01T00:00:00.000000001Z",
+    "0001-01-01T00:00:00+01:00",
   ])("reads the instant %s as written", (asOf) => {
     expect(readRead({ state: "complete", as_of: asOf })).toStrictEqual({
       state: "complete",
@@ -910,6 +982,10 @@ describe("readCount and readRead", () => {
     ["2026-11-18 14:05:00Z", TypeError],
     ["2026-11-18T14:05:00", TypeError],
     ["2026-11-18T14:05Z", TypeError],
+    ["2026-11-18T14:05:00.1234567891Z", RangeError],
+    ["0001-01-01T00:00:00Z", RangeError],
+    ["0001-01-01T00:00:00.000Z", RangeError],
+    ["0001-01-01T01:00:00+01:00", RangeError],
     [1_763_474_700_000, TypeError],
   ] as const)("refuses the as_of %s", (asOf, type) => {
     const e = refusal(() => readRead({ state: "partial", as_of: asOf }));

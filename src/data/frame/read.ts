@@ -177,6 +177,19 @@ export function checks(d: Door) {
     }
     return v;
   };
+  // chartdata's UnixMilli, whose Range is the integers a number holds exactly.
+  const millis = (v: unknown, field: Field): number => {
+    if (typeof v !== "number") {
+      return fail(`${nameOf(field)} must be a number`);
+    }
+    if (!Number.isFinite(v)) {
+      fail(`${nameOf(field)} must be finite`, RangeError);
+    }
+    if (!Number.isSafeInteger(v)) {
+      fail(`${nameOf(field)} must be whole milliseconds within ±(2^53−1)`, RangeError);
+    }
+    return v;
+  };
   const numbers =
     (field: Field) =>
     (v: unknown, i: number): number =>
@@ -195,9 +208,12 @@ export function checks(d: Door) {
         ? finite(v, place(field, i))
         : fail(`${place(field, i)()} must be a number or null`);
     };
-  const ordered = (field: Field, ties: boolean) => {
+  const ordered = (
+    field: Field,
+    ties: boolean,
+    number: (v: unknown, i: number) => number = numbers(field),
+  ) => {
     let before = Number.NEGATIVE_INFINITY;
-    const number = numbers(field);
     return (v: unknown, i: number): number => {
       const n = number(v, i);
       if (ties ? n < before : n <= before) {
@@ -297,6 +313,7 @@ export function checks(d: Door) {
     optional,
     boolean,
     finite,
+    millis,
     numbers,
     gaps,
     ordered,
@@ -310,6 +327,14 @@ export function checks(d: Door) {
 }
 
 type Checks = ReturnType<typeof checks>;
+
+/** The longest array JavaScript holds (ECMA-262 ArrayCreate), for a list
+ *  chartdata bounds by no limit. */
+const ANY = 2 ** 32 - 1;
+
+/** Instants in UnixMilli at `field`, in order; `ties` lets one repeat. */
+const instants = (c: Checks, field: string, ties: boolean) =>
+  c.ordered(field, ties, (v, i) => c.millis(v, place(field, i)));
 
 // The span an axis covers: two finite numbers, a low below a high.
 function domain(c: Checks, v: unknown, field: string): number[] {
@@ -327,7 +352,11 @@ function domain(c: Checks, v: unknown, field: string): number[] {
 function along(c: Checks, o: Record<string, unknown>, f: string) {
   const domainOf = c.optional(o["domain"], (v) => domain(c, v, `${f}.domain`));
   const resets = c.optional(o["resets"], (v) =>
-    c.list(v, `${f}.resets`, { each: c.ordered(`${f}.resets`, false) }),
+    c.list(v, `${f}.resets`, {
+      most: ANY,
+      why: "the longest array",
+      each: instants(c, `${f}.resets`, false),
+    }),
   );
   const open = c.optional(o["open"], (v) => c.boolean(v, `${f}.open`));
   return {
@@ -567,8 +596,21 @@ function gridFrame(c: Checks, o: Record<string, unknown>, f: string) {
   return { x: x.axis, y: y.axis, values };
 }
 
+// An offset, which a browser takes as a zone, is no IANA name; the rest are
+// names time.LoadLocation loads that chartdata's NewCalendarFrame refuses.
+const isZoneName = (zone: string): boolean =>
+  !(
+    /^[+-]/u.test(zone) ||
+    ["", "Local", "localtime", "posixrules", "Factory"].includes(zone) ||
+    zone.startsWith("posix/") ||
+    zone.startsWith("right/")
+  );
+
 function calendarFrame(c: Checks, o: Record<string, unknown>, f: string) {
   const zone = c.string(o["zone"], `${f}.zone`);
+  if (!isZoneName(zone)) {
+    c.fail(`${f}.zone must be an IANA zone name, not ${JSON.stringify(zone)}`, RangeError);
+  }
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: zone });
   } catch {
@@ -577,7 +619,7 @@ function calendarFrame(c: Checks, o: Record<string, unknown>, f: string) {
       RangeError,
     );
   }
-  const start = c.finite(o["start"], `${f}.start`);
+  const start = c.millis(o["start"], `${f}.start`);
   try {
     withinTime(start, `${f}.start`);
   } catch (e) {
@@ -639,7 +681,9 @@ function treeFrame(c: Checks, o: Record<string, unknown>, f: string) {
 }
 
 function flowFrame(c: Checks, o: Record<string, unknown>, f: string) {
-  const stages = c.optional(o["stages"], (v) => c.nameList(v, `${f}.stages`));
+  const stages = c.optional(o["stages"], (v) =>
+    c.nameList(v, `${f}.stages`, { most: ANY, why: "the longest array" }),
+  );
   if (stages !== undefined && stages.length < 2) {
     c.fail(`${f}.stages must hold two or more, joined stage to stage`, RangeError);
   }
@@ -819,7 +863,7 @@ function eventsFrame(c: Checks, o: Record<string, unknown>, f: string) {
         key: key(row["key"], `${at}.key`),
         at: c.list(row["at"], `${at}.at`, {
           charge: ONE_AT_LEAST,
-          each: c.ordered(`${at}.at`, true),
+          each: instants(c, `${at}.at`, true),
         }),
       };
     },
@@ -830,14 +874,17 @@ function eventsFrame(c: Checks, o: Record<string, unknown>, f: string) {
 function statesFrame(c: Checks, o: Record<string, unknown>, f: string) {
   const keys = c.list(o["keys"], `${f}.keys`, {
     charge: ALL,
+    // chartdata's NewStatesFrame writes an empty key as the gap it means.
     each: (v, i) =>
-      v === null || typeof v === "string"
-        ? v
-        : c.fail(`${indexed(`${f}.keys`, i)} must be a string or null`),
+      v === null || v === ""
+        ? null
+        : typeof v === "string"
+          ? v
+          : c.fail(`${indexed(`${f}.keys`, i)} must be a string or null`),
   }) as (string | null)[];
   const at = c.list(o["at"], `${f}.at`, {
     per: [keys.length, "one per key"],
-    each: c.ordered(`${f}.at`, false),
+    each: instants(c, `${f}.at`, false),
   }) as number[];
   return { keys, at };
 }
@@ -888,6 +935,9 @@ const CODE = /^[a-z0-9_]*$/u;
 // Any length of year matches, so a year past 9999 is refused as out of range.
 const INSTANT = /^(\d+)-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?(?:Z|([+-])(\d\d):(\d\d))$/u;
 
+// Go's zero time.Time, 0001-01-01T00:00:00Z, in Unix ms.
+const ZERO_TIME = -62_135_596_800_000;
+
 const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 const daysIn = (year: number, month: number): number =>
@@ -908,6 +958,7 @@ function instant(c: Checks, v: unknown, field: string): string | null {
   const n = (i: number): number => Number(m[i] ?? 0);
   if (!(
     year.length === 4 &&
+    (m[7] ?? "").length <= 10 &&
     n(2) >= 1 &&
     n(2) <= 12 &&
     n(3) >= 1 &&
@@ -919,7 +970,13 @@ function instant(c: Checks, v: unknown, field: string): string | null {
     n(10) <= 59
   )) {
     c.fail(
-      `${field} must be an instant RFC 3339 can write: a date and time in a year from 0 to 9999, a zone offset under 24 hours`,
+      `${field} must be an instant RFC 3339 can write: a date and time in a year from 0 to 9999, at most nine fraction digits, a zone offset under 24 hours`,
+      RangeError,
+    );
+  }
+  if (instantMs(s) === ZERO_TIME && !/[1-9]/u.test(m[7] ?? "")) {
+    c.fail(
+      `${field} must not be the zero time, which chartdata reads as none: send null`,
       RangeError,
     );
   }
@@ -940,7 +997,7 @@ export function instantMs(s: string): number {
   const days = era * 146_097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
   const seconds = (days - 719_468) * 86_400 + n(4) * 3_600 + n(5) * 60 + n(6);
   const offset = (m[8] === "-" ? -1 : 1) * (n(9) * 3_600 + n(10) * 60);
-  return (seconds - offset) * 1_000 + Math.trunc(Number(`0${m[7] ?? ""}`) * 1_000);
+  return (seconds - offset) * 1_000 + Number((m[7] ?? ".").slice(1, 4).padEnd(3, "0"));
 }
 
 // Rule read's checks on a frame's read, a Read and a Count alike.
@@ -1050,6 +1107,9 @@ export function readFrame(v: unknown, field: string, d: Door, types: readonly Fr
     );
   }
   const name = c.string(o["name"], `${field}.name`);
+  if (name === "") {
+    c.fail(`${field}.name must not be empty, the name of the declaration it draws`, RangeError);
+  }
   const unit = NO_UNIT.has(type) ? {} : { unit: c.string(o["unit"], `${field}.unit`) };
   const data = DATA[type](c, o, field);
   const refs = c.optional(o["refs"], (r) => c.refs(r, `${field}.refs`));

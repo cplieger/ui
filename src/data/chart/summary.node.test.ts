@@ -337,6 +337,26 @@ describe("the summary of a step line", () => {
   });
 });
 
+describe("the summary of a live line", () => {
+  // A series frame's open: true marks its last sample as still filling.
+  const live = (mark: "line" | "area") =>
+    model({
+      data: seriesFrame([START, START + MIN, START + 2 * MIN], [], {
+        series: named(["Load", [4, 6, 9]]),
+        open: true,
+      }),
+      mark: { mark },
+      x: { type: "time", domain: [START, START + 2 * MIN] },
+    });
+
+  it.each(["line", "area"] as const)(
+    "writes a %s's last value so far and leaves it out of the low and high",
+    (mark) => {
+      expect(generatedSummary(live(mark), words)).toContain("Load: last 9, so far, low 4, high 6.");
+    },
+  );
+});
+
 describe("the summary of a stacked area", () => {
   const x = per(7, (i) => START + i * MIN);
   const layers = named(
