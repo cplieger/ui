@@ -27,7 +27,7 @@ describe("drawnClasses", () => {
 
   it("leaves out the library's classes and names that are not selectors", () => {
     const css = `
-      /* gallery.js sets .flip; the .roll below is a comment too */
+      /* a script sets .flip; the .roll below is a comment too */
       .cp-button[data-icon=".spin"] { mask: url("icons/svg/check.svg"); }
       @keyframes twirl { 12.5% { rotate: 45deg; } }
       :root { --ease: linear(0, 0.5, 1); }

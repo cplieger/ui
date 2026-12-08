@@ -473,6 +473,60 @@ describe("enhanceSettings", () => {
     expect(pressed).toEqual(["#s-chk"]);
   });
 
+  it("glides to the select's category unless motion is reduced, then gives the page its own scroll-behavior back", async () => {
+    const { form, nav } = page(true);
+    enhanceSettings(form, { signal: life.signal });
+    const select = nav.querySelector("select") as HTMLSelectElement;
+    const html = document.documentElement;
+    // The page's own behaviour, a jump, which the glide overrides.
+    html.style.scrollBehavior = "auto";
+    const own = (): string => html.style.scrollBehavior;
+    const real = matchMedia.bind(window);
+    /** The page's scroll-behavior as its first scroll from choosing `index`
+     *  starts, which the browser glides or jumps by: a loaded engine may run
+     *  a whole glide in one frame, so the scroll events cannot tell. This
+     *  listener, added before the press, runs before the module's own. */
+    const behaviour = async (index: number, reduce: boolean): Promise<string> => {
+      vi.spyOn(window, "matchMedia").mockImplementation((query: string) =>
+        query === "(prefers-reduced-motion: reduce)"
+          ? real(reduce ? "all" : "not all")
+          : real(query),
+      );
+      let seen = "";
+      const read = (e: Event): void => {
+        (window as unknown as { log: string[] }).log.push(
+          `scroll ${String(e.target === document ? "doc" : (e.target as Element).localName)} ${getComputedStyle(html).scrollBehavior} ${String(performance.now() | 0)}`,
+        );
+        if (e.target === document) {
+          seen ||= getComputedStyle(html).scrollBehavior;
+        }
+      };
+      addEventListener("scroll", read, { capture: true });
+      try {
+        select.selectedIndex = index;
+        select.dispatchEvent(new Event("change"));
+        // A loaded engine may start the jump several frames after the press.
+        await expect.poll(() => seen, { timeout: 5_000 }).not.toBe("");
+        await still();
+      } finally {
+        removeEventListener("scroll", read, { capture: true });
+        vi.restoreAllMocks();
+      }
+      return seen;
+    };
+    (window as unknown as { log: string[] }).log = [];
+    const first = await behaviour(2, false);
+    console.log("LOG", JSON.stringify((window as unknown as { log: string[] }).log));
+    expect(first).toBe("smooth");
+    expect(scrollY).toBeGreaterThan(0);
+    await expect.poll(own).toBe("auto");
+    scrollTo({ top: 0, behavior: "instant" });
+    await still();
+    expect(await behaviour(1, true)).toBe("auto");
+    expect(scrollY).toBeGreaterThan(0);
+    await expect.poll(own).toBe("auto");
+  });
+
   it("follows the current link the app moves, and puts back a choice the page refused", async () => {
     document.body.innerHTML =
       '<div class="cp-settings"><nav class="cp-settings-nav"><ul class="cp-list">' +

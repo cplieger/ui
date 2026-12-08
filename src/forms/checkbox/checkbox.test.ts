@@ -90,6 +90,41 @@ describe("enhanceSelectAll", () => {
     expect([all.checked, all.indeterminate]).toEqual([false, false]);
   });
 
+  it("shows its form's group again after an uncancelled reset", async () => {
+    const { all, boxes } = group(["on", "on"]);
+    const [a, b] = boxes as [HTMLInputElement, HTMLInputElement];
+    // The markup's states, which a reset puts back.
+    a.defaultChecked = true;
+    b.defaultChecked = true;
+    const form = document.createElement("form");
+    form.append(all, a, b);
+    document.body.append(form);
+    enhanceSelectAll(all, () => boxes, { signal: life.signal });
+    const shown = (): boolean[] => [all.checked, all.indeterminate];
+    await userEvent.click(a);
+    await userEvent.click(b);
+    expect(shown()).toEqual([false, false]);
+    form.reset();
+    await expect.poll(shown).toEqual([true, false]);
+    // A save takes the states as the boxes' defaults, as guardChanges does.
+    await userEvent.click(b);
+    b.defaultChecked = false;
+    await userEvent.click(all);
+    expect(shown()).toEqual([true, false]);
+    form.reset();
+    await expect.poll(shown).toEqual([false, true]);
+    // A cancelled reset sets nothing again: a box a script clears, with no
+    // change event, leaves the select-all box as it was.
+    await userEvent.click(all);
+    a.checked = false;
+    form.addEventListener("reset", (e) => {
+      e.preventDefault();
+    });
+    form.reset();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(shown()).toEqual([true, false]);
+  });
+
   it("stops once its signal aborts", async () => {
     const { all, boxes } = group(["off", "off"]);
     enhanceSelectAll(all, () => boxes, { signal: life.signal });

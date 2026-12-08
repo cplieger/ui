@@ -1,8 +1,9 @@
 /**
  * range.ts — `enhanceRange()` fills a `.cp-range`'s track to its thumb,
  * writes its value into its `<output>`, and shows the value over the thumb
- * while a pointer holds it or keys move it. The slider says its value in the
- * caller's words; the output, which shows the same, says nothing.
+ * while a pointer holds it or keys move it, and again after its form's reset.
+ * The slider says its value in the caller's words; the output, which shows
+ * the same, says nothing.
  * @module
  */
 
@@ -84,6 +85,21 @@ export function enhanceRange(range: HTMLInputElement, options: RangeOptions = {}
       listen,
     );
   }
+  // A form's reset fires no input event and runs after its listeners, any
+  // of which may cancel it, so the slider is painted again a task later.
+  range.ownerDocument.addEventListener(
+    "reset",
+    (e) => {
+      if (e.target === range.form) {
+        setTimeout(() => {
+          if (!e.defaultPrevented && signal?.aborted !== true) {
+            update();
+          }
+        });
+      }
+    },
+    { ...listen, capture: true },
+  );
   const resize = new ResizeObserver(update);
   resize.observe(range);
   signal?.addEventListener(

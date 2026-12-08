@@ -6,7 +6,7 @@
  * @module
  */
 
-import { until, whenAborted } from "../../core/lifetime/lifetime.js";
+import { reducedMotion, until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { holdsFocus, refocus } from "../../forms/form/refocus.js";
 
 export interface SettingsWords {
@@ -114,6 +114,88 @@ function byFragment(root: Document | ShadowRoot, fragment: string): Element | nu
 function parentBox(el: Element): Element | null {
   const up = el.assignedSlot ?? el.parentNode;
   return up instanceof ShadowRoot ? up.host : up instanceof Element ? up : null;
+}
+
+/** Presses `link` with each scroller holding `target` set to glide, or to
+ *  jump under reduced motion: the press scrolls by each box's
+ *  scroll-behavior, which a page rarely sets, read as the scroll starts. An
+ *  engine may start it several tasks after the press, so each box gets its
+ *  own declaration back at the first scroll of one of them, a scroll of
+ *  another box such as the nav's row of links not counting; else at the
+ *  person's next input or press, or once `signal` aborts. The setting is
+ *  important so a stylesheet's important one cannot win. */
+function pressScrolling(
+  link: HTMLAnchorElement,
+  target: Element | undefined,
+  signal: AbortSignal | undefined,
+): void {
+  const html = document.documentElement;
+  const boxes: HTMLElement[] = [html];
+  for (
+    let at = target === undefined ? null : parentBox(target);
+    at !== null && at !== html;
+    at = parentBox(at)
+  ) {
+    const { overflowY } = getComputedStyle(at);
+    if (at instanceof HTMLElement && overflowY !== "visible" && overflowY !== "clip") {
+      boxes.push(at);
+    }
+  }
+  const was = boxes.map((b) => ({
+    box: b,
+    styled: b.hasAttribute("style"),
+    value: b.style.getPropertyValue("scroll-behavior"),
+    priority: b.style.getPropertyPriority("scroll-behavior"),
+  }));
+  const behavior = reducedMotion() ? "auto" : "smooth";
+  for (const b of boxes) {
+    b.style.setProperty("scroll-behavior", behavior, "important");
+  }
+  const done = new AbortController();
+  const restore = (): void => {
+    if (done.signal.aborted) {
+      return;
+    }
+    done.abort();
+    for (const w of was) {
+      if (w.value === "") {
+        w.box.style.removeProperty("scroll-behavior");
+      } else {
+        w.box.style.setProperty("scroll-behavior", w.value, w.priority);
+      }
+      // Clearing the last declaration leaves style="" behind.
+      if (!w.styled && w.box.getAttribute("style") === "") {
+        w.box.removeAttribute("style");
+      }
+    }
+  };
+  const moved = new Set<EventTarget>(boxes.map((b) => (b === html ? document : b)));
+  const on = { capture: true, signal: done.signal };
+  addEventListener(
+    "scroll",
+    (e) => {
+      if (e.target !== null && moved.has(e.target)) {
+        restore();
+      }
+    },
+    on,
+  );
+  for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+    addEventListener(type, restore, on);
+  }
+  whenAborted(signal, restore);
+  // At the window's bubble phase, after a router's listener: a router that
+  // took the press scrolls by its own rule.
+  addEventListener(
+    "click",
+    (e) => {
+      if (e.defaultPrevented) {
+        restore();
+      }
+    },
+    { once: true, signal: done.signal },
+  );
+  link.click();
 }
 
 /** `scroll-padding-top` at its used length in `styled`'s own pixels, for a
@@ -661,7 +743,9 @@ export function enhanceSettings(form: HTMLFormElement, options: SettingsOptions 
   };
 
   const go = (link: HTMLAnchorElement | null | undefined): void => {
-    link?.click();
+    if (link !== null && link !== undefined) {
+      pressScrolling(link, targets.get(link), signal);
+    }
     sync();
   };
   // A closed select's arrow and letter keys change its value at each press

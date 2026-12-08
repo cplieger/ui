@@ -130,6 +130,64 @@ describe("reportErrors", () => {
     expect(url.hasAttribute("aria-invalid")).toBe(false);
   });
 
+  it("clears what it showed once the form's reset has run uncancelled", async () => {
+    const { form, summary, url, key } = source();
+    url.defaultValue = "http://sonarr.lan";
+    url.value = "";
+    reportErrors(
+      form,
+      [
+        { field: url, message: "Enter the address." },
+        { field: key, message: "Paste the key." },
+      ],
+      { summary, heading },
+    );
+    const stop = (e: Event): void => {
+      e.preventDefault();
+    };
+    form.addEventListener("reset", stop);
+    form.reset();
+    await new Promise((done) => setTimeout(done, 20));
+    expect([url.getAttribute("aria-invalid"), summary.hidden]).toEqual(["true", false]);
+    form.removeEventListener("reset", stop);
+    form.reset();
+    await expect
+      .poll(() => [
+        url.hasAttribute("aria-invalid"),
+        key.hasAttribute("aria-invalid"),
+        summary.hidden,
+      ])
+      .toEqual([false, false, true]);
+    expect([url.value, key.getAttribute("aria-describedby")]).toEqual([
+      "http://sonarr.lan",
+      "key-help",
+    ]);
+    expect(document.getElementById("url-error")?.hidden).toBe(true);
+  });
+
+  it("has a field error showError showed cleared by its form's reset", async () => {
+    const { form, url } = source();
+    showError(url, "Enter the address.");
+    form.reset();
+    await expect.poll(() => url.hasAttribute("aria-invalid")).toBe(false);
+    expect(document.getElementById("url-error")?.hidden).toBe(true);
+  });
+
+  it("hides its notice of a document error once the form's reset has run", async () => {
+    const { form, summary } = source();
+    const notice = document.createElement("div");
+    notice.hidden = true;
+    form.prepend(notice);
+    reportErrors(form, [{ message: "These settings changed on another device." }], {
+      summary,
+      heading,
+      notice,
+    });
+    expect(notice.hidden).toBe(false);
+    form.reset();
+    await expect.poll(() => notice.hidden).toBe(true);
+  });
+
   it("writes into the error the field already names, whatever its id, instead of making a second", () => {
     const { form, summary, url } = source();
     const error = document.createElement("span");

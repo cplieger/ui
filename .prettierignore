@@ -5,10 +5,8 @@ coverage/
 # html-validate owns these pages' style (void elements, doctype case).
 docs/system/*.html
 templates/*.html
-# The gallery's pages are fragments its build assembles, and legacy/ leaves
-# as each element's card moves onto src/.
+# The gallery's pages are fragments its build assembles.
 gallery/pages/
-gallery/legacy/
 # chartdata's contract, vendored byte for byte by npm run frames:sync.
 src/data/frame/contract/
 # reactive's reorder cases, copied byte for byte by npm run cases:sync.

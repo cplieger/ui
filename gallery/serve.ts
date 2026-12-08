@@ -29,12 +29,13 @@ async function serve(dir: string): Promise<Served> {
   const missing = new Set<string>();
   const server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
-    // Sandboxed, so at an opaque origin, where reading a stylesheet's rules throws.
+    // Sandboxed, so at an opaque origin, where reading a stylesheet's rules
+    // throws; allow-forms lets a form's submit event fire at all.
     const framed = /^\/framed\/([\w-]+)$/.exec(path);
     if (framed !== null) {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(
-        `<link rel="icon" href="data:,"><iframe sandbox="allow-scripts" width="1200" height="800" src="/${framed[1] ?? ""}.html"></iframe>`,
+        `<link rel="icon" href="data:,"><iframe sandbox="allow-scripts allow-forms" width="1200" height="800" src="/${framed[1] ?? ""}.html"></iframe>`,
       );
       return;
     }

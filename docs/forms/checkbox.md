@@ -23,5 +23,6 @@ sync(); // after code checks or clears boxes itself
 - `boxes` is read at each press and each change, so a press covers rows added or removed since. Call `sync` after adding or removing rows, so the box shows the new group at once.
 - A press of the select-all box changes only the boxes that are not disabled, and each box it changes fires `input` and `change`, as its own press would.
 - The box's state counts the boxes that can change, or every box when none can, so "All of these" reads checked once everything that can be on is on.
+- After a reset of the box's form or a group box's form, once no listener cancelled it, the box shows the group the reset put back, dash included.
 - `enhanceSelectAll` returns `sync`, which sets the box from the group. Call it after code changes the boxes without a press.
 - `signal` removes the listeners.

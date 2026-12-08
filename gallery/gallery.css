@@ -1,24 +1,9 @@
-/* Motion and personality for the gallery's cards. Everything reads the
- * system's tokens; under prefers-reduced-motion, which the page's "Reduced
- * motion" switch stands in for (motion.ts), only the fades stay.
- *
- * Every effect starts from a press, a change or a selection, so a finger,
- * a mouse and a key all get it. Hover only ever adds to a mouse; nothing
- * depends on it. A press is [data-cp-pressed], which gallery.js sets for every
- * input, because :active fails under a finger on iOS. */
+/* The gallery's page around the cards, and the few looks Mockup cards still take from it. */
 
 :root {
   --cp-accent-h: 255;
   --cp-accent-c: 0.137;
   --cp-neutral-h: 255;
-
-  /* Two damped springs sampled into linear(): a soft settle and a bouncy one. */
-  --ease-spring: linear(0, 0.052, 0.18, 0.347, 0.526, 0.694, 0.839, 0.954, 1.038, 1.091, 1.119, 1.126, 1.119, 1.103, 1.081, 1.059, 1.038, 1.019, 1.005, 0.995, 0.988, 0.985, 0.984, 0.985, 0.987, 0.99, 0.993, 0.995, 0.998, 0.999, 1.001, 1.002, 1);
-  --ease-bounce: linear(0, 0.048, 0.174, 0.349, 0.546, 0.742, 0.919, 1.065, 1.173, 1.241, 1.272, 1.271, 1.245, 1.202, 1.15, 1.095, 1.043, 0.999, 0.964, 0.941, 0.928, 0.924, 0.929, 0.939, 0.952, 0.967, 0.982, 0.995, 1.006, 1.014, 1.019, 1.021, 1.02, 1.018, 1.015, 1.011, 1.007, 1.003, 1, 0.997, 1);
-  --dur-spring: 520ms;
-
-  /* A green dark enough for white words in both themes: about 5:1. */
-  --done-bg: oklch(from var(--cp-success-9) min(l, 0.52) c h);
 }
 
 /* Page frame */
@@ -52,8 +37,8 @@
   background: var(--cp-surface-raised);
 }
 
-/* Headings an agent wrote keep the prose sizes. */
-.card h2:not(:where(.cp-prose h2)) {
+/* A card's own caption, never a heading inside the component it shows. */
+.card > h2 {
   font-size: var(--cp-text-md);
   display: flex;
   align-items: baseline;
@@ -82,7 +67,7 @@
   text-align: center;
 }
 
-.card footer {
+.card > footer {
   color: var(--cp-ink-muted);
   font-size: var(--cp-text-xs);
   line-height: var(--cp-leading-body);
@@ -142,81 +127,6 @@
   -webkit-touch-callout: none;
 }
 
-/* A press goes down fast and comes back on a spring. Each pressable effect
- * times its own property with these, so only that property speeds up. */
-[data-cp-pressed] {
-  --press-dur: 60ms;
-  --press-ease: var(--cp-ease-out);
-}
-
-/* Saving: busy (the system's spinner-arc) for under a second, then a done
- * state that fades back by itself. */
-
-.btn-done {
-  position: relative;
-  overflow: hidden;
-  transition:
-    background-color 600ms var(--cp-ease-out),
-    color 600ms var(--cp-ease-out),
-    transform var(--cp-dur-micro) var(--cp-ease-out),
-    margin-inline-end 300ms var(--cp-ease-out);
-}
-
-/* :root and :not(:disabled) lift this over the primary hover fill, a scoped
- * rule that wins a specificity tie by proximity. */
-:root .cp-button.btn-done[data-state="done"]:not(:disabled) {
-  background: var(--done-bg);
-  color: white;
-  /* the flash is quick; the margin keeps the words' 300ms so a row action's
-   * footprint holds all the way through */
-  transition-duration: 160ms, 160ms, var(--cp-dur-micro), 300ms;
-}
-
-/* The check draws and the words roll: the label is a two-line column that
- * slides up from "Save changes" to "Saved", and its box glides to the new
- * word's width (gallery.js sets it), so the button is never wider than its
- * words. */
-.roll {
-  display: inline-grid;
-  grid-template-columns: max-content;
-  block-size: 1lh;
-  overflow: hidden;
-  text-align: start;
-  transition: inline-size 300ms var(--cp-ease-out);
-}
-
-.roll > span {
-  grid-area: 1 / 1;
-  justify-self: start;
-  transition: translate 360ms var(--ease-spring), opacity 200ms var(--cp-ease-out);
-}
-
-.roll > span + span {
-  translate: 0 110%;
-  opacity: 0;
-}
-
-/* Both lines share one grid cell; the box shows the current one. */
-[data-state="done"] .roll > span:first-child {
-  translate: 0 -110%;
-  opacity: 0;
-}
-
-[data-state="done"] .roll > span + span {
-  translate: 0 0;
-  opacity: 1;
-}
-
-.btn-done[data-state="done"] .cp-icon[data-cp-icon="check"] {
-  animation: check-draw 320ms var(--cp-ease-out);
-}
-
-@keyframes check-draw {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-}
-
 /* A full-screen loading page, previewed in a frame. */
 
 .card.wide {
@@ -268,8 +178,8 @@
 }
 
 /* Gallery: the recurring elements and the standard layouts, built on
- * css/system and the motion above: native elements first, CSS for the
- * look, script only where the platform has no behaviour. */
+ * css/system: native elements first, CSS for the look, script only where
+ * the platform has no behaviour. */
 
 /* Page frame: a header nav shared by every gallery page */
 
@@ -325,17 +235,6 @@
 
 /* Forms */
 
-/* A textarea grows with its text, up to ten lines, where the engine sizes
- * fields to their content; elsewhere gallery.js grows it. */
-textarea.cp-input {
-  min-block-size: calc(var(--cp-control-h) * 2.2);
-  max-block-size: calc(10lh + var(--cp-space-4));
-  padding-block: var(--cp-space-2);
-  line-height: var(--cp-leading-body);
-  resize: vertical;
-  field-sizing: content;
-}
-
 /* Date and time stay native, so their pickers and keyboards are the
  * engine's own; only the box is ours. */
 input.cp-input:is([type="date"], [type="time"], [type="datetime-local"]) {
@@ -376,15 +275,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
   font-weight: var(--cp-weight-medium);
 }
 
-/* Backspace in an empty field marks the last token first, then removes it. */
-
-@keyframes token-in {
-  from {
-    scale: 0.4;
-    opacity: 0;
-  }
-}
-
 /* Layouts */
 
 .g-harmony {
@@ -400,26 +290,6 @@ input.cp-input::-webkit-calendar-picker-indicator {
   border-radius: var(--cp-radius-control);
   font-size: var(--cp-text-xs);
   font-weight: var(--cp-weight-medium);
-}
-
-/* Reduced motion keeps the gallery's own fades and drops its movement, as
- * the library's looks do; a word roll changes at once, as roll() does. */
-@media (prefers-reduced-motion: reduce) {
-  .roll,
-  .roll > span {
-    transition: none;
-    animation: none;
-  }
-
-  .btn-done {
-    transition:
-      background-color 600ms var(--cp-ease-out),
-      color 600ms var(--cp-ease-out);
-  }
-
-  .btn-done[data-state="done"] .cp-icon[data-cp-icon="check"] {
-    animation-name: cp-fade-in;
-  }
 }
 
 /* Utility and the pieces the pages add */
@@ -596,38 +466,6 @@ html:has(.g-header) {
   border-radius: var(--cp-radius-surface);
 }
 
-/* Settings at compact width: the categories become a select; a category
- * with unsaved changes carries a dot in both forms. */
-.g-cat-select {
-  display: none;
-}
-
-@media (width < 48rem) {
-  .cp-settings-nav:has(+ .g-cat-select) {
-    display: none;
-  }
-
-  .g-cat-select {
-    display: grid;
-  }
-}
-
-.cp-settings-nav a[data-dirty]::after {
-  content: "";
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  margin-inline-start: auto;
-  border-radius: 50%;
-  background: var(--cp-accent);
-  animation: token-in 300ms var(--ease-bounce);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-settings-nav a[data-dirty]::after {
-    animation-name: cp-fade-in;
-  }
-}
-
 /* ===== Layouts and the rest of the scope ===== */
 
 /* Avatars and covers take their harmony colour from an attribute. */
@@ -664,7 +502,6 @@ html:has(.g-header) {
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-control);
 }
-
 
 /* ===== Data: the table and its rules ===== */
 
@@ -802,10 +639,7 @@ html:has(.g-header) {
   --cp-sticky-top: 3.5rem;
 }
 
-/* The stepper's number rolls in a window laid over its field. */
-
-/* ===== Forced colours: the gallery's own controls keep their state ===== */
-
+/* Each harmony swatch shows the colour its data-h names. */
 .g-harmony > span[data-h] {
   background: var(--av);
   color: var(--av-on);
@@ -813,12 +647,6 @@ html:has(.g-header) {
 
 .g-grow {
   flex: 1;
-}
-
-/* A confirmed delete keeps its red as it confirms. */
-:root .cp-button.btn-done[data-tone="danger"][data-state="done"]:not(:disabled) {
-  background: var(--cp-danger-9);
-  color: var(--cp-danger-on);
 }
 
 /* Content-free frames: each region is a labelled, dashed box. */

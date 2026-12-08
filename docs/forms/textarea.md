@@ -2,7 +2,7 @@
 
 `@cplieger/ui/textarea`
 
-A text area that grows with its text from three lines up to ten, then scrolls. It counts its characters, or what you measure instead, against a limit when it has one. The stylesheet sizes a `textarea.cp-input` to its content where the engine supports `field-sizing`, and the script does it elsewhere.
+A text area in body leading that grows with its text from 2.2 controls tall up to ten lines, then scrolls. It counts its characters, or what you measure instead, against a limit when it has one. The stylesheet sizes a `textarea.cp-input` to its content where the engine supports `field-sizing`, and the script does it elsewhere.
 
 ```html
 <div class="cp-field">
@@ -32,4 +32,5 @@ enhanceTextarea(body, {
 - `measure(text)` gives what the count and the limit count, by default the text's length as `maxlength` counts it. `utf8Length`, from the same module, counts the text's UTF-8 bytes without encoding it. A form sends each line break as CR and LF, where `utf8Length` counts one byte.
 - `submitOnModEnter` sends the area's form on Ctrl+Enter, or Command+Enter on a Mac, through its first submit button, as Enter does in a field. Enter alone still breaks the line. A disabled first submit button sends nothing.
 - Past `max`, the area carries `aria-invalid="true"` and the count turns red with `data-cp-over`. Both clear once the text is back within the limit, and nothing the person typed is cut. An `aria-invalid` the form's own checks set stays until those checks clear it.
+- After its form's reset, once no listener cancelled it, the count, the limit's mark and, where the script sizes the area, its height follow the text the reset put back: the markup's text, or the one `guardChanges`' `saved()` made the default.
 - `signal` removes the listeners.
