@@ -69,9 +69,11 @@ toast({ kind: "success", title: "Source added" });
 | Import from | What it holds |
 | --- | --- |
 | `@cplieger/ui/css/system` | the design language's stylesheet, on npm only |
+| `@cplieger/ui/eslint` | an ESLint plugin that reports where an app's source writes a class, glyph, inline style, sheet or element of its own: see [eslint](docs/eslint/eslint.md) |
 | `@cplieger/ui/fonts/*` | its two fonts, on npm only |
 | `@cplieger/ui/frame` | the types of the chart data frames a Go service sends with chartdata, and `applyEvent`, which applies its events to a drawn frame |
 | `@cplieger/ui/icons` | Lucide's lines in the package's own stroke, a few drawings of its own, and the factory that paints them |
+| `@cplieger/ui/testing` | checks for an app's tests that its screens and stylesheet use the design language only, and browser helpers for a live screen in several tabs: see [testing](docs/testing/testing.md) |
 | `@cplieger/ui/templates/*` | whole screens in plain HTML on the stylesheet, each region named, on npm only: see [Page templates](templates/README.md) |
 | `@cplieger/ui/<module>` | one component's script |
 
@@ -90,6 +92,7 @@ Each module is one subpath, grouped here by what it is for:
 - Media: [qr](docs/media/qr.md) and [video](docs/media/video.md).
 - Screens: [account](docs/screens/account.md).
 - Behaviour every page shares: [press](docs/core/press.md), [radio-focus](docs/core/radio-focus.md), [roving-focus](docs/core/roving-focus.md), [roll](docs/core/roll.md), [pill](docs/core/pill.md), [sparkle](docs/core/sparkle.md), [theme](docs/core/theme.md) and [view-transition](docs/core/view-transition.md).
+- Tests: [testing](docs/testing/testing.md), the checks that an app draws with the design language only and the tabs of a live screen, and [eslint](docs/eslint/eslint.md), the same check over its sources.
 - [icons](docs/foundations/icons.md): `createIcons`, `iconNames` and `ownIconNames`, and the glyphs the stylesheet paints [with no script](docs/foundations/icons.md#with-no-script).
 
 The full reference, generated from the doc comments, is on [JSR](https://jsr.io/@cplieger/ui/doc). For signals, keyed DOM rendering, requests and server actions, use [`@cplieger/reactive`](https://github.com/cplieger/reactive). An app on it passes its owner's `signal` to each component here.

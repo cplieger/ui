@@ -5096,6 +5096,13 @@ export function galleryTests(name: string): void {
       const shut = await dialog.count();
       await button.click();
       await tab.mouse.click(40, 40);
+      // The close event that takes the screen home fires a task after the
+      // dialog closes: https://html.spec.whatwg.org/multipage/interactive-elements.html#close-the-dialog
+      await tab
+        .waitForFunction(() => document.querySelector(".screen.is-full") === null, undefined, {
+          timeout: 5000,
+        })
+        .catch(() => undefined);
       const clicked = {
         open: await tab.evaluate(() => document.querySelector("dialog:modal") !== null),
         back: await button.evaluate((b) => b === document.activeElement),

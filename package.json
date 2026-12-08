@@ -25,6 +25,7 @@
     "./dialog": "./src/overlays/dialog/dialog.ts",
     "./disclosure": "./src/navigation/disclosure/disclosure.ts",
     "./feed": "./src/data/feed/feed.ts",
+    "./eslint": "./src/eslint/eslint.js",
     "./file": "./src/forms/file/file.ts",
     "./form": "./src/forms/form/form.ts",
     "./format": "./src/core/format/format.ts",
@@ -74,6 +75,7 @@
     "./stepper": "./src/forms/stepper/stepper.ts",
     "./table": "./src/data/table/table.ts",
     "./tabs": "./src/navigation/tabs/tabs.ts",
+    "./testing": "./src/testing/testing.ts",
     "./textarea": "./src/forms/textarea/textarea.ts",
     "./theme": "./src/core/theme/theme.ts",
     "./toast": "./src/feedback/toast/toast.ts",
@@ -97,6 +99,7 @@
     "frames:sync": "vitest --run --project node src/data/frame/frame.node.test.ts",
     "cases:sync": "vitest --run --project node src/data/keyed-list/reconcile-cases.node.test.ts",
     "system:sync": "vitest --run --project node src/system/system-css.node.test.ts",
+    "testing:sync": "vitest --run --project node src/testing/lists.node.test.ts",
     "system:screens": "vitest --run --project node src/system/system-screens.node.test.ts",
     "gallery": "node gallery/build.ts",
     "test": "vitest --run",
@@ -111,6 +114,7 @@
     "@cplieger/access": "1.0.0-dev.20",
     "@cplieger/httpwire": "1.0.0-dev.8",
     "@cplieger/reactive": "2.4.0",
+    "@cplieger/sse": "2.3.0-dev.21",
     "@eslint/js": "10.0.1",
     "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.0",
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",
@@ -118,6 +122,8 @@
     "@stryker-mutator/typescript-checker": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "26.6.11",
+    "@typescript-eslint/parser": "8.74.0",
+    "@typescript-eslint/utils": "8.74.0",
     "@typescript/native": "npm:typescript@7.0.2",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
@@ -134,6 +140,14 @@
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "eslint": ">=9"
+  },
+  "peerDependenciesMeta": {
+    "eslint": {
+      "optional": true
+    }
   },
   "overrides": {
     "qs": "^6.15.2",

@@ -8,6 +8,8 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
 import { BaseSequencer, type BrowserCommand, type TestSpecification } from "vitest/node";
 
+import { fl6Server } from "./src/testing/test-helpers/fl6-server.js";
+
 /** `at`, in the test frame's coordinates, in the page's. */
 async function inPage(
   ctx: Parameters<BrowserCommand>[0],
@@ -117,6 +119,7 @@ const CATEGORIES = [
   "content",
   "media",
   "screens",
+  "testing",
 ];
 
 const EXCLUDE = ["**/node_modules/**", "**/.stryker-tmp/**"];
@@ -238,7 +241,9 @@ export default defineConfig({
     sequence: { sequencer: EngineSequencer },
     projects: [
       {
-        plugins: [submitProbe()],
+        plugins: [fl6Server(), submitProbe()],
+        // openTabs registers its service worker on the whole origin.
+        server: { headers: { "Service-Worker-Allowed": "/" } },
         test: {
           ...strict,
           name: "elements",
