@@ -1162,6 +1162,17 @@ describe("a list row's parts", () => {
     expect(getComputedStyle(q(row(STACK), ".cp-cell-stack")).flexBasis).not.toBe("64px");
   });
 
+  it("follows its action as it moves either side of its words and is removed", () => {
+    const el = q(row(STACK + ACTION), ".cp-list-row");
+    const basis = (): string => getComputedStyle(q(el, ".cp-cell-stack")).flexBasis;
+    el.prepend(q(el, ".cp-button"));
+    expect(basis()).toBe("64px");
+    el.append(q(el, ".cp-button"));
+    expect(basis()).toBe("64px");
+    q(el, ".cp-button").remove();
+    expect(basis()).not.toBe("64px");
+  });
+
   const ONE =
     '<span class="cp-cell-stack">Frieren</span><button class="cp-button" type="button" aria-label="Open" data-cp-stretch><span class="cp-icon"></span></button>';
 

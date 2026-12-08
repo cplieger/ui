@@ -1456,4 +1456,20 @@ describe("a narrow settings nav", () => {
     expect(getComputedStyle(q(nav(inner), ".cp-list")).display).toBe("none");
     expect(getComputedStyle(q(nav(LIST), ".cp-list")).display).toBe("flex");
   });
+
+  it("swaps its links as a select is added before them, and back as it is removed", async () => {
+    await frame.viewport(390, 800);
+    const nav = q(
+      build(`<div class="cp-settings"><nav class="cp-settings-nav">${LIST}</nav></div>`),
+      ".cp-settings-nav",
+    );
+    const links = (): string => getComputedStyle(q(nav, ".cp-list")).display;
+    expect(links()).toBe("flex");
+    nav.insertAdjacentHTML("afterbegin", FIELD);
+    expect(links()).toBe("none");
+    nav.append(q(nav, ".cp-field"));
+    expect(links()).toBe("none");
+    q(nav, ".cp-field").remove();
+    expect(links()).toBe("flex");
+  });
 });

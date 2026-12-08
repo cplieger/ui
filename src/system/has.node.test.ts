@@ -22,6 +22,8 @@ const LIST_ROW =
   "a write outside any list 4.0/3.9, 1.0/1.0, 3.0/3.0; inside a 300-row list 4.3/4.1, 3.0/3.0, 106/99";
 const NOTICE =
   "a write outside any notice 5.2/5.6, 2.0/2.0, 6.0/5.0; inside one of 50 notices 3.8/3.6, 1.0/1.0, 3.0/3.0";
+const CHOICE =
+  "a write outside any choice 5.6/4.7, 1.0/1.0, 4.0/4.0; inside one of 500 choices 3.9/3.8, 1.0/1.0, 3.0/3.0";
 const ALLOWED = new Map([
   [".cp-table tbody tr:has(:focus-visible) > :is(td, th)", ROW],
   [".cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state])", ROW],
@@ -40,6 +42,8 @@ const ALLOWED = new Map([
   ],
   ['.cp-list-detail tr:has([aria-current="true"]) > :is(td, th)', ROW],
   [".cp-notice:has(> ul) > strong > .cp-icon", NOTICE],
+  [".cp-choice:has(> :disabled) small", CHOICE],
+  [".cp-choice:has(> :disabled) > .cp-choice-field > label", CHOICE],
 ]);
 
 const isHas = (n: Node): boolean => n.type === "pseudo" && n.value.toLowerCase() === ":has";

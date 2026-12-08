@@ -47,4 +47,15 @@ describe("a search's clear button", () => {
     q(el, "input").setAttribute("value", "Frieren");
     expect(getComputedStyle(q(el, ".cp-button")).visibility).toBe("visible");
   });
+
+  it("keeps hiding the clear button of an empty field as the two swap places", () => {
+    const box = q(build(`<div class="cp-search">${INPUT + CLEAR}</div>`), ".cp-search");
+    const clear = (): string => getComputedStyle(q(box, ".cp-button")).visibility;
+    box.prepend(q(box, ".cp-button"));
+    expect(clear()).toBe("hidden");
+    box.prepend(q(box, "input"));
+    expect(clear()).toBe("hidden");
+    q(box, "input").remove();
+    expect(clear()).toBe("visible");
+  });
 });

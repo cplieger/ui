@@ -141,4 +141,14 @@ describe("a choice's look", () => {
     );
     expect(getComputedStyle(q(build(html.replace("{d}", "")), "label")).cursor).toBe("pointer");
   });
+
+  it("holds a disabled choice's caption and field label over later rules a class short", () => {
+    const el = build(
+      "<style>.app small { color: red; } .app .cp-choice-field > label { cursor: pointer; }</style>" +
+        '<div class="app"><label class="cp-choice"><input type="checkbox" disabled><small>Plain text</small></label>' +
+        '<div class="cp-choice"><input type="radio" disabled><div class="cp-choice-field"><label>Every</label><input class="cp-input"></div></div></div>',
+    );
+    expect(getComputedStyle(q(el, "small")).color).toBe(resolved("var(--cp-ink-disabled)"));
+    expect(getComputedStyle(q(el, ".cp-choice-field > label")).cursor).toBe("not-allowed");
+  });
 });

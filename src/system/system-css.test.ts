@@ -2448,9 +2448,13 @@ describe("css/system.css", () => {
       // enhancePill places it from offset* values, whole pixels.
       return [r.left, r.top, r.width, r.height].map(Math.round);
     };
+    // The first placement holds the pill still for two frames.
+    await expect.poll(() => pill.hasAttribute("data-cp-still")).toBe(false);
     first.setAttribute("aria-selected", "false");
     second.setAttribute("aria-selected", "true");
-    await expect.poll(() => rect(pill)).toEqual(rect(second));
+    // The MutationObserver places the pill on the next microtask.
+    await Promise.resolve();
+    expect(rect(pill)).toEqual(rect(second));
     expect(pill.getAnimations()).toEqual([]);
   });
 

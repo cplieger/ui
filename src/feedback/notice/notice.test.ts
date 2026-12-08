@@ -148,6 +148,17 @@ describe("a notice with reasons", () => {
     },
   );
 
+  it("follows its list as its foot moves before it and the list is removed", () => {
+    const el = notice(HEAD + LIST + FOOT);
+    const foot = (): string => getComputedStyle(q(el, "small")).fontSize;
+    el.prepend(q(el, "small"));
+    expect(foot()).toBe("13px");
+    expect(getComputedStyle(q(el, "strong")).display).toBe("flex");
+    q(el, "ul").remove();
+    expect(getComputedStyle(q(el, "small")).color).toBe(getComputedStyle(el).color);
+    expect(getComputedStyle(q(el, "strong")).display).toBe("block");
+  });
+
   it("leaves a notice with no list its words' own look, and an app's icon colour", () => {
     const el = notice(
       '<style>.app-icon { color: orange; }</style><strong><span class="cp-icon app-icon"></span>Restart</strong><span class="cp-icon"></span>' +

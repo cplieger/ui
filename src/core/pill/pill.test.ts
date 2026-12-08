@@ -253,4 +253,19 @@ describe("enhancePill with the stylesheet", () => {
     (links[2] as HTMLElement).setAttribute("aria-current", "page");
     await expect.poll(() => at(served)).toEqual(box(links[2] as HTMLElement));
   });
+
+  it("moves a pill served after the choices to the front, so they still draw over it", async () => {
+    document.body.innerHTML =
+      '<nav class="cp-tabs" aria-label="Item"><a href="#a">Episodes</a><a href="#b" aria-current="page">Subtitles</a><span class="cp-pill" aria-hidden="true"></span></nav>';
+    const group = document.body.firstElementChild as HTMLElement;
+    const served = pillOf(group);
+    const links = [...group.querySelectorAll("a")];
+    const current = links[1] as HTMLElement;
+    enhancePill(group, { signal: life.signal });
+    expect(group.firstElementChild).toBe(served);
+    expect(group.querySelectorAll(".cp-pill")).toHaveLength(1);
+    await Promise.all(current.getAnimations().map((a) => a.finished));
+    expect(links.map((a) => getComputedStyle(a).zIndex)).toEqual(["1", "1"]);
+    expect(getComputedStyle(current).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
 });

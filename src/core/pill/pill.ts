@@ -59,6 +59,9 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   if (served === null) {
     pill.className = "cp-pill";
     pill.setAttribute("aria-hidden", "true");
+  }
+  // First, wherever it was served: the choices' rules key on `.cp-pill ~`.
+  if (group.firstElementChild !== pill) {
     group.prepend(pill);
   }
   running.add(pill);
