@@ -1356,7 +1356,7 @@ div.cp-list-foot {
   padding-inline: var(--cp-space-2);
 }
 
-/* Under the same media query as button.css's hovers and after them, so
+/* Under the same hover gate as button.css's hovers and after them, so
  * the row's fill wins theirs; the press rule's scope wins over the hover. */
 @media (any-hover: hover) {
   @container style(--cp-pointer: fine) {

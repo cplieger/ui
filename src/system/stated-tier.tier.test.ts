@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { pointerTier } from "../core/platform/platform.js";
 import { TIER } from "../core/test-helpers/tier.js";
 import { build, q, useSystemSheet } from "./test-helpers/css.js";
 
@@ -38,6 +39,63 @@ const FIELD_BUTTONS =
 
 const anyHover = matchMedia("(any-hover: hover)").matches;
 
+describe(`under a ${TIER} pointer, one mounted control`, () => {
+  it("takes the tier of each value data-pointer is given, in CSS and in script", () => {
+    const button = q(build('<button class="cp-button" type="button">Go</button>'), "button");
+    button.style.transition = "none";
+    const seen = [];
+    const want = [];
+    for (const value of ["fine", "coarse", "", "auto", "corase", undefined]) {
+      if (value === undefined) {
+        delete root.dataset["pointer"];
+      } else {
+        root.dataset["pointer"] = value;
+      }
+      const tier = value === "fine" || value === "coarse" ? value : TIER;
+      seen.push([
+        value,
+        getComputedStyle(root).getPropertyValue("--cp-pointer").trim(),
+        button.getBoundingClientRect().height,
+        pointerTier(),
+      ]);
+      want.push([value, tier, SIZES[tier].controlH, tier]);
+    }
+    expect(seen).toEqual(want);
+  });
+});
+
+describe.each(["coarse", "fine"] as const)(
+  `under a ${TIER} pointer, a page that loads with data-pointer=%s`,
+  (stated) => {
+    it("gives Copy its target before any input reaches the page", async () => {
+      const frame = document.createElement("iframe");
+      frame.style.cssText = "inline-size: 30rem; block-size: 10rem; border: 0";
+      const sheet = new URL("../../css/system.css", import.meta.url).href;
+      frame.srcdoc =
+        `<!doctype html><html class="cp" data-theme="light" data-pointer="${stated}"><head><link rel="stylesheet" href="${sheet}"></head>` +
+        '<body><div style="padding: 40px"><div class="cp-code"><code>cpk_test-key</code><button class="cp-button cp-copy" type="button" aria-label="Copy">Copy</button></div></div></body></html>';
+      const loaded = new Promise((resolve) => {
+        frame.addEventListener("load", resolve, { once: true });
+      });
+      document.body.append(frame);
+      try {
+        await loaded;
+        const doc = frame.contentDocument as Document;
+        const copy = q(doc, "button");
+        const box = copy.getBoundingClientRect();
+        const mid = box.left + box.width / 2;
+        const reach = stated === "coarse" ? (SIZES.coarse.hitMin - box.height) / 2 - 0.5 : 1;
+        const reached = (y: number): boolean => doc.elementFromPoint(mid, y) === copy;
+        expect([reached(box.top - reach), reached(box.bottom + reach)]).toEqual(
+          stated === "coarse" ? [true, true] : [false, false],
+        );
+      } finally {
+        frame.remove();
+      }
+    });
+  },
+);
+
 // No attribute follows the primary pointer; either value states the tier
 // under either pointer.
 describe.each([
@@ -67,6 +125,20 @@ describe.each([
       px("--cp-hit-min"),
       px("--cp-row-h"),
     ]).toEqual([want.controlH, want.controlHSm, want.hitMin, want.rowH]);
+  });
+
+  it("lets an app's later plain :root token win over the tier's", () => {
+    state();
+    const style = document.createElement("style");
+    style.textContent = ":root { --cp-control-h: 52px; }";
+    document.head.append(style);
+    try {
+      const probe = build("").appendChild(document.createElement("div"));
+      probe.style.blockSize = "var(--cp-control-h)";
+      expect(probe.getBoundingClientRect().height).toBe(52);
+    } finally {
+      style.remove();
+    }
   });
 
   it(`gives a field's buttons a target of the ${tier} tier's minimum`, () => {
@@ -139,6 +211,58 @@ describe.each([
     );
   });
 
+  it(`gives a menu's options the ${tier} tier's height under a local small-control token`, () => {
+    state();
+    const el = build(
+      '<div class="cp-menu" role="menu" aria-label="Actions" style="--cp-control-h-sm: 28px"><button role="menuitem" type="button">Edit</button></div>',
+    );
+    expect(q(el, '[role="menuitem"]').getBoundingClientRect().height).toBe(
+      tier === "coarse" ? want.controlH : 28,
+    );
+  });
+
+  it(`${tier === "coarse" ? "selects no" : "selects"} text a hold reaches when the root is the context zone`, () => {
+    build("");
+    state();
+    root.setAttribute("data-cp-context", "");
+    try {
+      // user-select does not inherit: a child takes its parent's "none" as
+      // its used value, so the body carries the root zone's rule.
+      const zone = getComputedStyle(document.body);
+      expect((zone.userSelect || zone.webkitUserSelect) === "none").toBe(tier === "coarse");
+    } finally {
+      root.removeAttribute("data-cp-context");
+    }
+  });
+
+  it(`keeps a select panel's filter at the ${tier} tier's text size when it takes focus`, () => {
+    state();
+    const el = build(
+      '<button class="cp-button" type="button" popovertarget="tier-sp">Labels</button>' +
+        '<div class="cp-popover cp-select-panel" id="tier-sp" popover role="dialog" aria-label="Labels"><form>' +
+        '<input class="cp-input" aria-label="Filter labels"><ul role="listbox" aria-label="Labels"><li role="option" aria-selected="false">bug</li></ul>' +
+        '<div class="cp-cluster"><button class="cp-button" data-size="sm">Apply</button></div></form></div>',
+    );
+    const panel = q(el, ".cp-popover");
+    panel.showPopover();
+    try {
+      const filter = q(el, ".cp-input");
+      const before = getComputedStyle(filter).fontSize;
+      filter.focus();
+      const gap =
+        q(el, '[role="listbox"]').getBoundingClientRect().top -
+        filter.getBoundingClientRect().bottom;
+      const size = tier === "coarse" ? "16px" : "14px";
+      expect([before, getComputedStyle(filter).fontSize]).toEqual([size, size]);
+      expect(gap).toBeCloseTo(8, 0);
+      // Safari 26.4 drops a style query's declarations from a restyled child
+      // of a display: contents parent (WebKit bug 301871).
+      expect(getComputedStyle(q(el, "form")).display).not.toBe("contents");
+    } finally {
+      panel.hidePopover();
+    }
+  });
+
   it(`${tier === "coarse" ? "selects no" : "selects"} text a hold reaches in a context zone`, () => {
     state();
     const zone = getComputedStyle(
@@ -166,6 +290,21 @@ describe.each([
     build("");
     state();
     expect(getComputedStyle(root).overscrollBehaviorY).toBe(tier === "coarse" ? "auto" : "none");
+  });
+
+  it(`${tier === "coarse" ? "leaves" : "replaces"} an app's own layered overscroll rule`, () => {
+    build("");
+    state();
+    const style = document.createElement("style");
+    style.textContent = "@layer reset { html { overscroll-behavior-y: contain; } }";
+    document.head.append(style);
+    try {
+      expect(getComputedStyle(root).overscrollBehaviorY).toBe(
+        tier === "coarse" ? "contain" : "none",
+      );
+    } finally {
+      style.remove();
+    }
   });
 
   it(`${tier === "fine" && anyHover ? "fills" : "fills no"} a hovered button or link`, async () => {

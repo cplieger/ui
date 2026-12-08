@@ -12,6 +12,12 @@
   --cp-option-gap: calc(var(--cp-space-1) / 2);
 }
 
+@container style(--cp-pointer: coarse) {
+  :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
+    --cp-option-h: var(--cp-control-h);
+  }
+}
+
 /* What holds the rows lays them out with a gap, not margins, so two lit
  * rows never touch and each row's hit area stays its own height. */
 .cp-menu,
@@ -119,10 +125,12 @@
   min-inline-size: 12rem;
 }
 
-/* A zone enhanceContextMenu opens a menu in: under a finger a hold opens it,
- * so the hold selects no text and raises no callout. A mouse still selects. */
+/* A zone enhanceContextMenu opens a menu in: at the coarse tier a hold opens
+ * it, so the hold selects no text and raises no callout; at the fine tier it
+ * still selects. The root cannot query the tier, so a root zone's body does. */
 @container style(--cp-pointer: coarse) {
-  [data-cp-context] {
+  [data-cp-context],
+  :where(:root[data-cp-context]) > body {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;

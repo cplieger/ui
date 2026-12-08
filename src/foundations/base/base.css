@@ -24,10 +24,6 @@
   font-size: var(--cp-text-ui);
 }
 
-:where(html.cp) {
-  overscroll-behavior: var(--cp-overscroll);
-}
-
 :where(.cp) :where(body) {
   margin: 0;
 }

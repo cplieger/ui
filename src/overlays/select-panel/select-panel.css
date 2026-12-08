@@ -1,8 +1,7 @@
 /* A select panel (@cplieger/ui/select-panel): a .cp-popover holding a field
  * that filters a list of options to check, and the button that applies
- * them. Its form only groups them, so the popover lays them out. Its
- * options are the popup option row, their box the menu's check items', in
- * menu.css. */
+ * them. Its options are the popup option row, their box the menu's check
+ * items', in menu.css. */
 .cp-popover.cp-select-panel {
   display: grid;
   gap: var(--cp-space-2);
@@ -14,8 +13,12 @@
   display: none;
 }
 
+/* The form lays out the parts at the popover's gap. A box of its own, not
+ * display: contents, keeps the filter's tier rule through a restyle in
+ * Safari 26.4 (WebKit bug 301871). */
 .cp-select-panel > form {
-  display: contents;
+  display: grid;
+  gap: inherit;
 }
 
 .cp-select-panel [role="listbox"] {

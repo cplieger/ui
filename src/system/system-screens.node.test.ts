@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { extname, join, normalize, posix, resolve, sep, win32 } from "node:path";
 
 import { chromium } from "playwright";
+import * as prettier from "prettier";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -149,6 +150,20 @@ async function capture(): Promise<void> {
         }
         return document.fonts.ready.then(() => undefined);
       }, shot.theme);
+      // The tier the page resolved, so an image is never drawn at the other one.
+      const tier = await page.evaluate(() => {
+        const button = document.createElement("button");
+        button.className = "cp-button";
+        button.textContent = "Go";
+        document.body.append(button);
+        const height = button.getBoundingClientRect().height;
+        button.remove();
+        return [
+          getComputedStyle(document.documentElement).getPropertyValue("--cp-pointer").trim(),
+          height,
+        ];
+      });
+      expect(tier, shot.image).toEqual([shot.pointer, shot.pointer === "coarse" ? 44 : 32]);
       await page.screenshot({
         path: join(IMAGES, `${shot.image}.png`),
         animations: "disabled",
@@ -185,6 +200,24 @@ async function sourcesHash(): Promise<string> {
   return hash.digest("hex");
 }
 
+/** What the manifest records for each image: the shot's settings and the
+ *  digest of the PNG they drew. */
+async function images(): Promise<Record<string, object>> {
+  return Object.fromEntries(
+    await Promise.all(
+      SHOTS.map(async ({ image, ...settings }) => [
+        image,
+        {
+          ...settings,
+          sha256: createHash("sha256")
+            .update(await readFile(join(IMAGES, `${image}.png`)))
+            .digest("hex"),
+        },
+      ]),
+    ),
+  );
+}
+
 describe("the reference screens", () => {
   it("has a page for every shot that links the shipped stylesheet", async () => {
     for (const page of new Set(SHOTS.map((s) => s.page))) {
@@ -197,7 +230,12 @@ describe("the reference screens", () => {
   it("shows every captured image in the design pages, and every image they show exists", async () => {
     if (process.env["npm_lifecycle_event"] === "system:screens") {
       await capture();
-      await writeFile(MANIFEST, `${JSON.stringify({ sources: await sourcesHash() }, null, 2)}\n`);
+      const manifest = { sources: await sourcesHash(), images: await images() };
+      const options = (await prettier.resolveConfig(MANIFEST)) ?? {};
+      await writeFile(
+        MANIFEST,
+        await prettier.format(JSON.stringify(manifest), { ...options, filepath: MANIFEST }),
+      );
     }
     const docs = await Promise.all(
       [
@@ -226,8 +264,12 @@ describe("the reference screens", () => {
     expect(windows).toBe("/docs/system/library.html");
   });
 
-  it("were captured from the current stylesheet and pages", async () => {
-    const manifest = JSON.parse(await readFile(MANIFEST, "utf8")) as { sources?: unknown };
+  it("were captured from the current stylesheet and pages, as each shot sets", async () => {
+    const manifest = JSON.parse(await readFile(MANIFEST, "utf8")) as {
+      sources?: unknown;
+      images?: unknown;
+    };
     expect(manifest.sources, "run npm run system:screens").toBe(await sourcesHash());
+    expect(manifest.images, "run npm run system:screens").toEqual(await images());
   });
 });

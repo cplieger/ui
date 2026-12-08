@@ -4523,8 +4523,12 @@ describe("css/system.css overlays", () => {
       expect(getComputedStyle(pop).display).toBe("none");
       pop.showPopover();
       expect(getComputedStyle(pop).display).toBe("grid");
-      // The form only groups, so the popover's grid lays out its parts.
-      expect(getComputedStyle(pop.querySelector("form") as Element).display).toBe("contents");
+      // A confirmation's form only groups, so the popover's grid lays out its
+      // parts; a select panel's lays them out at the popover's gap.
+      const form = getComputedStyle(pop.querySelector("form") as Element);
+      expect([form.display, form.rowGap]).toEqual(
+        pop.classList.contains("cp-select-panel") ? ["grid", "8px"] : ["contents", "normal"],
+      );
       pop.hidePopover();
     }
   });

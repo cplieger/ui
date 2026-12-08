@@ -232,6 +232,7 @@ describe("sparkle", () => {
       try {
         sparkle(target(), { count: 12 });
         const far = reach();
+        expect(far).toHaveLength(12);
         expect(stated === "coarse" ? Math.min(...far) >= 44 : Math.max(...far) < 44).toBe(true);
       } finally {
         delete document.documentElement.dataset["pointer"];
