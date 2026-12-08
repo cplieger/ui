@@ -1248,11 +1248,17 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
-  it("only focuses a held action that writes at once on the return, and sends nothing", async () => {
+  it("only focuses a held action that writes at once on Continue, and sends nothing", async () => {
     const fake = new Fake();
     fake.continued = { screen: "security", action: "passkey-add" };
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.activeElement?.getAttribute("data-cp-action")).not.toBe("passkey-add");
+    await userEvent.click(button(region, "Continue: Add a passkey"));
     await vi.waitFor(() => {
       expect(document.activeElement?.getAttribute("data-cp-action")).toBe("passkey-add");
     });
@@ -1261,7 +1267,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
-  it("reopens a held Add a passkey's proof form on the return, empty, and registers nothing by itself", async () => {
+  it("reopens a held Add a passkey's proof form on Continue, empty, and registers nothing by itself", async () => {
     const fake = new Fake().always(
       "me",
       ok(
@@ -1272,11 +1278,24 @@ describe("mountSecurity: locks and single sign-on", () => {
       ),
     );
     fake.continued = { screen: "security", action: "passkey-add" };
-    mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await ready(region);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await userEvent.click(button(region, "Continue: Add a passkey"));
     const d = await dialogOf("Confirm with your second factor");
     expect(field(d, "code").value).toBe("");
     await new Promise((done) => setTimeout(done, 50));
     expect(fake.named("registerPasskey")).toHaveLength(0);
+  });
+
+  it("says the identity is confirmed on a step-up's return that holds no action", async () => {
+    const { region } = mount(new Fake(), { search: "?oidc=stepped_up" });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    expect(region.textContent).not.toContain("Continue:");
   });
 
   it("reads no continuation from a page that is no step-up's return", async () => {

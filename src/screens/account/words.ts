@@ -164,6 +164,10 @@ export interface AccountWords {
   readonly "stepUp.https": string;
   /** Said when a rate limit's countdown ends. */
   readonly "stepUp.again": string;
+  /** A single sign-on step-up's return. */
+  readonly "stepUp.returned": string;
+  /** Opens again the action `label` names, which the step-up interrupted. */
+  readonly "stepUp.reopen": (label: string) => string;
 
   readonly "auth_code_invalid.code_invalid": string;
   readonly "auth_code_invalid.code_reused": string;
@@ -1077,6 +1081,8 @@ export const defaultAccountWords: AccountWords = {
     "Nothing on this account can confirm it is you here. Sign out, then sign in again.",
   "stepUp.https": "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
   "stepUp.again": "You can try again.",
+  "stepUp.returned": "Identity confirmed.",
+  "stepUp.reopen": (label) => `Continue: ${label}`,
 
   "auth_code_invalid.code_invalid": "That code is not right.",
   "auth_code_invalid.code_reused":

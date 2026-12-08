@@ -151,6 +151,8 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   if (back.kind === "error") {
     const said = failedReturn(back.code, w);
     notices.show(said.tone, said.text);
+  } else if (back.kind === "stepped_up") {
+    notices.show("success", w["stepUp.returned"]);
   }
   /** True, having ended the screen, when `r` is access's refusal over plain HTTP. */
   const plain = (r: Refusal): boolean => {

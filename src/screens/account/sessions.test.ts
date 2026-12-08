@@ -260,15 +260,20 @@ describe("mountSecurity: sessions", () => {
     });
   });
 
-  it("reopens the held sign-out question on a step-up's return, and signs out nothing by itself", async () => {
+  it("reopens the held sign-out question on Continue after a step-up's return, and signs out nothing by itself", async () => {
     const fake = new Fake().answer("sessions", ok([LAN, PHONE_SESSION, HERE]), ok([HERE]));
     fake.continued = { screen: "security", action: "sessions-others" };
     const { region } = mount(fake, {
       parts: ["sessions"],
       search: `?oidc=stepped_up&continue=${"n".repeat(22)}`,
     });
-    await dialogOf("Sign out everywhere else?");
+    await vi.waitFor(() => {
+      expect(button(region, "Continue: Sign out everywhere else")).toBeDefined();
+    });
     await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await userEvent.click(button(region, "Continue: Sign out everywhere else"));
+    await dialogOf("Sign out everywhere else?");
     expect(fake.named("revokeOtherSessions")).toHaveLength(0);
     await answerQuestion("Sign out everywhere else?", "Sign out 2 other sessions");
     await vi.waitFor(() => {
@@ -330,13 +335,18 @@ describe("mountSecurity: sessions", () => {
     });
   });
 
-  it("reopens a held rename empty on the return, and saves nothing by itself", async () => {
+  it("reopens a held rename empty on Continue, and saves nothing by itself", async () => {
     const fake = three();
     fake.continued = { screen: "security", action: "session-rename-s2" };
     const { region } = mount(fake, {
       parts: ["sessions", "session-rename"],
       search: `?oidc=stepped_up&continue=${"n".repeat(22)}`,
     });
+    await vi.waitFor(() => {
+      expect(button(region, "Continue: Rename")).toBeDefined();
+    });
+    expect(region.querySelector("[data-part='sessions'] input")).toBeNull();
+    await userEvent.click(button(region, "Continue: Rename"));
     await vi.waitFor(() => {
       expect(region.querySelector<HTMLInputElement>("[data-part='sessions'] input")?.value).toBe(
         "",

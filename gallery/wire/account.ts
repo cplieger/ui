@@ -1122,6 +1122,8 @@ interface Account {
   readonly secure: boolean;
   /** The session's sign-in is old, so a key write asks to confirm it is you. */
   readonly stale: boolean;
+  /** What a single sign-on step-up's return holds, on a card that has come back. */
+  readonly resume?: { readonly screen: "security"; readonly action: string };
 }
 
 const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
@@ -1297,6 +1299,7 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
   proof: () => account({ second_factor_held: true }),
   plain: () => account({}, {}, { secure: false }),
   locked: () => account({ locks: [{ method: "password", untrusted: true, trusted: false }] }),
+  "stepped-up": () => account({}, {}, { resume: { screen: "security", action: "key-revoke-14" } }),
   sso: () =>
     account(
       {},
@@ -1887,6 +1890,7 @@ function securityFake(a: Account): {
   const access: SecurityAccess<SecurityDemo> = {
     ...stepUpFake({ methods: a.me.methods, first: refusal(403, "auth_recent_auth_required") })
       .access,
+    ...(a.resume === undefined ? {} : { continuation: { ...held, take: () => a.resume } }),
     async registerPasskey(_c, proof) {
       await wait(900);
       const no = proofRefused(proof);
@@ -1920,7 +1924,7 @@ function securityFake(a: Account): {
     },
     sendSignals: () => Promise.resolve(),
     storePasswordCredential: () => Promise.resolve(),
-    readOIDCReturn: () => ({ kind: "none" }),
+    readOIDCReturn: () => ({ kind: a.resume === undefined ? "none" : "stepped_up" }),
     passkeyProof: () => after({ kind: "proof", proof: { ceremony: "c1", assertion: {} } }, 900),
   };
   return { client, access };
@@ -1946,6 +1950,7 @@ const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions<SecurityDemo
   },
   sessions: { parts: SESSION_PARTS },
   keys: { parts: KEY_PARTS, scopes: SCOPES },
+  "stepped-up": { parts: KEY_PARTS, scopes: SCOPES, search: "?oidc=stepped_up" },
   "keys-none": { parts: KEY_PARTS, scopes: SCOPES },
   "keys-elsewhere": {
     parts: KEY_PARTS,
@@ -1999,7 +2004,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
     access,
     app: "Release tracker",
     level: 3,
-    search: "",
+    search: CARD_OPTIONS[name]?.search ?? "",
     navigate: () => {
       toast({ title: "The page would leave for Authelia here" });
     },

@@ -236,9 +236,6 @@ export function mountUsers<C extends UsersClient>(
   const leave = leaver(options, navigate);
   installAnnouncer(life);
   installDialogs(life);
-  if (again !== undefined) {
-    reopen(region, again, life);
-  }
 
   const root = el("section", "cp-stack");
   const h = heading(level, w["users.title"]);
@@ -254,6 +251,11 @@ export function mountUsers<C extends UsersClient>(
   if (back.kind === "error") {
     const said = failedReturn(back.code, w);
     notices.show(said.tone, said.text);
+  } else if (back.kind === "stepped_up" && again === undefined) {
+    notices.show("success", w["stepUp.returned"]);
+  }
+  if (again !== undefined) {
+    reopen(region, again, notices, w, life);
   }
   const plain = (): void => {
     plainEnd.end();

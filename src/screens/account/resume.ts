@@ -6,7 +6,9 @@
  */
 
 import type { Continuation } from "./client.js";
-import { cleanAddress } from "./screen.js";
+import { plainButton } from "./dom.js";
+import { cleanAddress, type Slot } from "./screen.js";
+import type { AccountWords } from "./words.js";
 
 /** The screens that open a held action again. */
 type ResumeScreen = "security" | "users";
@@ -91,32 +93,63 @@ function blank(focused: Element | null): void {
   }
 }
 
+/** A control's accessible name, without the ellipsis of one that asks. */
+const nameOf = (c: HTMLElement): string =>
+  (
+    c.getAttribute("aria-label") ??
+    (c instanceof HTMLInputElement ? c.labels?.[0]?.textContent : undefined) ??
+    c.textContent
+  )
+    .trim()
+    .replace(/…$/u, "");
+
 /**
- * Opens again the control `action` names in `region` once it is drawn,
- * however long the first draw takes, until `life.signal` ends the screen:
- * one marked `data-cp-asks` is pressed, and the text fields of what it
- * opened are emptied; any other only takes focus, so no write runs by itself.
+ * Once the control `action` names in `region` is drawn, however long the
+ * first draw takes, until `life.signal` ends the screen, says in `notices`
+ * that the identity is confirmed and offers Continue. Only that press
+ * opens it again: one marked `data-cp-asks` is pressed, and the text fields
+ * of what it opened are emptied; any other only takes focus. Nothing opens
+ * or writes by itself.
  */
 export function reopen(
   region: HTMLElement,
   action: string,
+  notices: Slot,
+  w: AccountWords,
   life: { readonly signal?: AbortSignal },
 ): void {
-  const find = (): boolean => {
-    const control = region.querySelector<HTMLElement>(`[data-cp-action="${CSS.escape(action)}"]`);
-    if (control === null) {
-      return false;
-    }
+  const query = (): HTMLElement | null =>
+    region.querySelector<HTMLElement>(`[data-cp-action="${CSS.escape(action)}"]`);
+  const open = (control: HTMLElement): void => {
     if (control.hasAttribute("data-cp-asks")) {
       control.click();
       blank(document.activeElement);
-      return true;
+      return;
     }
     const menu = control.closest<HTMLElement>("[role='menu']");
     (menu === null
       ? control
       : region.querySelector<HTMLElement>(`[popovertarget="${menu.id}"]`)
     )?.focus();
+  };
+  const find = (): boolean => {
+    const control = query();
+    if (control === null) {
+      return false;
+    }
+    const go = plainButton(w["stepUp.reopen"](nameOf(control)));
+    const box = notices.show("success", w["stepUp.returned"], go);
+    go.addEventListener(
+      "click",
+      () => {
+        const now = query();
+        if (now !== null) {
+          open(now);
+        }
+        notices.drop(box);
+      },
+      { once: true, ...life },
+    );
     return true;
   };
   if (find()) {

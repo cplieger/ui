@@ -211,9 +211,6 @@ export function mountSecurity<C extends SecurityClient>(
   installAnnouncer(life);
   installDialogs(life);
   installTooltips(life);
-  if (again !== undefined) {
-    reopen(region, again, life);
-  }
 
   const top = el("div", "cp-stack");
   /** The first section's heading, where focus goes when its control is
@@ -235,6 +232,9 @@ export function mountSecurity<C extends SecurityClient>(
   const logPart = section(w["log.title"]);
   top.append(session, notices.root);
   region.replaceChildren(top);
+  if (again !== undefined) {
+    reopen(region, again, notices, w, life);
+  }
   const plain = (): void => {
     plainEnd.end();
     region.removeAttribute("aria-busy");
@@ -606,11 +606,13 @@ export function mountSecurity<C extends SecurityClient>(
     }
   };
 
-  /** The notice a single sign-on link brings back. */
+  /** The notice a single sign-on link or step-up brings back. */
   const returned = (): Said | undefined => {
     switch (back.kind) {
       case "linked":
         return { tone: "success", text: w["oidc.linked"](provider) };
+      case "stepped_up":
+        return again === undefined ? { tone: "success", text: w["stepUp.returned"] } : undefined;
       case "error":
         switch (back.code) {
           case "auth_identity_taken":

@@ -108,6 +108,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** Open Users with `?auth_error=auth_oidc_unavailable`. The notice says single sign-on is unavailable, and the address loses the parameter.
 - **Page templates.** None changed.
 
+### A single sign-on step-up's return offers the held action instead of opening it
+
+- **Before and now.** Coming back from a single sign-on step-up, Account and security and Users opened the held action's question or form by themselves, or focused its control. Now the screen says "Identity confirmed." in its notice, with a button naming the action, such as "Continue: Revoke ci". Only that button opens the question or form, its text fields empty, or focuses an action that writes at once. A return that holds no action, Access settings' included, shows "Identity confirmed." alone. `AccountWords` gains `stepUp.returned` and `stepUp.reopen`.
+- **Why.** Nothing opens or runs after a redirect without the person's click, and the screen says why they came back.
+- **Search for.** An app's own `AccountWords`, which needs the two new keys, and end-to-end tests that expect a dialog open on the return: they press "Continue: …" first. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A partial `words` override keeps the default words for the new keys.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. Coming back says "Identity confirmed." with "Continue: Revoke …", no question is open, and pressing the button opens it with nothing revoked.
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`
@@ -303,12 +313,12 @@ copyOldTheme("app-theme"); // or copyOldTheme("app-settings", "theme") for a JSO
 
 ### `redirect` is a bare path, and the action rides the continuation
 
-- **Before and now.** `stepUp`, `mountSecurity`, `mountUsers` and `mountAccessSettings` returned from a single sign-on step-up to `redirect`, default this page's path, query and fragment, and a host put the pending action in it, such as `?confirm=revoke-key-12`. Now `redirect` must be a canonical path on this origin of at most 480 bytes, with no query, fragment, control byte, encoded separator or dot segment, else a `RangeError`, and its default is this page's path alone. `StepUpAccess` requires `continuation`. Account and security and Users hold in it the action whose write asked for the step-up, and reopen that action's question or form, its text fields empty, on the return. `stepUp` takes `resume`, a value it holds the same way.
+- **Before and now.** `stepUp`, `mountSecurity`, `mountUsers` and `mountAccessSettings` returned from a single sign-on step-up to `redirect`, default this page's path, query and fragment, and a host put the pending action in it, such as `?confirm=revoke-key-12`. Now `redirect` must be a canonical path on this origin of at most 480 bytes, with no query, fragment, control byte, encoded separator or dot segment, else a `RangeError`, and its default is this page's path alone. `StepUpAccess` requires `continuation`. Account and security and Users hold in it the action whose write asked for the step-up, and offer that action's question or form again, its text fields empty, on the return. `stepUp` takes `resume`, a value it holds the same way.
 - **Why.** A return address must carry no action name or typed value, and the return must never run an action by itself.
 - **Search for.** `redirect:` passed to `stepUp`, `mountSecurity`, `mountUsers` or `mountAccessSettings` with a `?` or `#`, and `confirm=` in TypeScript, JavaScript and end-to-end tests; an app's own `access` object for these screens or `stepUp`, test doubles included, which needs `continuation`. An app that passes `import * as access` from `@cplieger/access` changes nothing there. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
 - **Left alone.** A `redirect` with a query throws at mount, so the screen draws nothing. An `access` object without `continuation` fails to compile. A host that read `?confirm=` on the return never sees it.
 - **Apps affected.** None known. No app mounts the account screens yet.
-- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. The provider's address has no action in its return, and coming back opens the Revoke question again with nothing revoked.
+- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. The provider's address has no action in its return, and coming back offers the Revoke question again with nothing revoked.
 - **Page templates.** None changed.
 
 ## A page that cannot run a passkey offers none

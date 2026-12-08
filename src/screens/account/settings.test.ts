@@ -335,6 +335,21 @@ describe("mountAccessSettings", () => {
     }
   });
 
+  it("says the identity is confirmed on a step-up's return", async () => {
+    const before = location.href;
+    history.replaceState(null, "", "?oidc=stepped_up");
+    try {
+      const { region } = mount(owned());
+      await radios(region);
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe("Identity confirmed.");
+      });
+      expect(location.search).toBe("");
+    } finally {
+      history.replaceState(null, "", before);
+    }
+  });
+
   it("keeps the choice and Apply when the step-up is cancelled", async () => {
     const fake = owned().answer("adminApplySSO", refuse(401, "auth_recent_auth_required"));
     const { region } = mount(fake);

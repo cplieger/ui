@@ -591,10 +591,17 @@ describe("mountUsers", () => {
     expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { role: "admin" }]);
   });
 
-  it("reopens a held delete's question on a step-up's return, and deletes nothing by itself", async () => {
+  it("reopens a held delete's question on Continue after a step-up's return, and deletes nothing by itself", async () => {
     const fake = people(ME, ALICE_USER);
     fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}` };
-    mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await userEvent.click(button(region, "Continue: Delete"));
     await dialogOf("Delete alice?");
     await new Promise((done) => setTimeout(done, 50));
     expect(fake.named("adminDeleteUser")).toHaveLength(0);
@@ -622,6 +629,14 @@ describe("mountUsers", () => {
     } finally {
       history.replaceState(null, "", before);
     }
+  });
+
+  it("says the identity is confirmed on a step-up's return that holds no action", async () => {
+    const { region } = mount(people(ME, ALICE_USER), { search: "?oidc=stepped_up" });
+    await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
   });
 
   it("leaves a continuation another screen held for that screen", async () => {
