@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A video pane's owner pauses it on hide
+
+### The app calls the video handle's `pause()` as it hides the pane
+
+- **Before and now.** `enhanceVideo` watched its pane and paused a playing video once the pane stopped being shown, such as a closed tab panel. It no longer watches the pane. The handle's new `pause()` pauses the video where it is, and the next `load()` stays paused, so the app calls it as it hides the pane. Playback that starts while the pane is not shown still stops at once. `load(src, at)` now moves once a seekable range holds `at`, keeps the person's Pause, and after a failed source plays on when the last Play or Pause was Play. A source the app sets on the element itself, through `video.src`, `video.srcObject` or `video.load()`, is the app's to place and play.
+- **Why.** The app knows when it hides the pane, so one call there replaces an observer that read the pane's layout on every resize.
+- **Search for.** `enhanceVideo` in TypeScript and JavaScript, then the code that hides its pane, such as a tab switch or `hidden` set on an ancestor. Call the handle's `pause()` there.
+- **Left alone.** A video playing as its pane hides keeps playing, heard but not seen.
+- **Apps affected.** None known. No app in the fleet calls `enhanceVideo` yet.
+- **Check.** Play a video in a tab panel and switch to another tab. The sound stops, and back on the tab the video is paused where it was.
+- **Page templates.** None changed.
+
 ## Account calls refuse a redirect
 
 ### The account client's fetch instance takes `redirect: "error"`
