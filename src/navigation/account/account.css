@@ -25,7 +25,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-button.cp-account:hover:enabled {
       background: transparent;
     }

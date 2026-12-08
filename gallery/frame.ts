@@ -14,15 +14,11 @@ import { createIcons } from "@cplieger/ui/icons";
 import { installRowActions } from "@cplieger/ui/list-row";
 import { enhanceMenu } from "@cplieger/ui/menu";
 import { enhancePill } from "@cplieger/ui/pill";
-import { applyPointerTier } from "@cplieger/ui/pointer";
-import { installPointerTier } from "@cplieger/ui/pointer/follow";
 import { enhanceSettings } from "@cplieger/ui/settings";
 import { enhanceToggle } from "@cplieger/ui/toggle";
 
 import { emulateMotion } from "./motion.js";
 
-applyPointerTier();
-installPointerTier();
 installAnchors();
 installAnnouncer();
 installRowActions();

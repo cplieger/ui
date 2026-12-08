@@ -42,22 +42,13 @@
         </div>
         <footer>A fixed part of the value sits beside the field, outside what you type.</footer>
       </div>
-      <div class="card">
-        <h2>A secret's state</h2>
-        <div class="cp-form">
-          <div class="cp-set-elsewhere"><strong>Sonarr API key</strong><span class="cp-state" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Set</span><span class="cp-chip" data-tone="neutral">from <code class="cp-mono">SONARR_API_KEY</code></span></div>
-          <div class="cp-set-elsewhere"><strong>Radarr API key</strong><span class="cp-state" data-tone="neutral"><span class="cp-icon" data-cp-icon="circle-dashed" aria-hidden="true"></span>Not set</span><span class="cp-chip" data-tone="neutral">from <code class="cp-mono">RADARR_API_KEY</code></span></div>
-          <div class="cp-field"><div class="cp-set-elsewhere"><strong>Prowlarr API key</strong><span class="cp-state" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Rejected</span><span class="cp-chip" data-tone="neutral">from <code class="cp-mono">PROWLARR_API_KEY</code></span></div><span class="cp-field-error"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Prowlarr refused this key: set a new one in the environment and restart.</span></div>
-        </div>
-        <footer>A key that comes from the environment is a value set elsewhere: its name, its state in place of its value, and a chip naming where it is set.</footer>
-      </div>
       <div class="card" data-new>
         <h2>Saved secret</h2>
-        <div class="cp-field cp-secret" data-wire="secret" data-cp-state="saved"><span class="cp-label" id="sec-label">OpenSubtitles API key</span>
-          <div data-part="saved"><span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span>Saved</span><button class="cp-button" data-size="sm" type="button" aria-describedby="sec-label">Replace</button></div>
-          <div data-part="edit"><div class="cp-input-wrap"><input class="cp-input" id="sec-new" type="password" aria-labelledby="sec-label" autocomplete="new-password"><button class="cp-button" data-variant="quiet" type="button" aria-pressed="false" aria-label="Show OpenSubtitles API key" data-wire="reveal"><span class="cp-icon" data-cp-icon="eye" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="eye-off" data-part="on" aria-hidden="true"></span></button></div><div><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-part="keep">Keep saved value</button></div></div>
+        <div class="cp-field cp-secret" data-wire="secret" data-cp-state="set"><span class="cp-label" id="sec-label">OpenSubtitles API key</span>
+          <div data-part="saved"><span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span data-part="state">Saved</span><button class="cp-button" data-size="sm" type="button" aria-describedby="sec-label">Replace</button><button class="cp-button" data-size="sm" type="button" data-part="clear" aria-describedby="sec-label">Clear</button><input type="checkbox" name="clear" value="opensubtitles.key" autocomplete="off" hidden disabled></div>
+          <div data-part="edit"><div class="cp-input-wrap"><input class="cp-input" id="sec-new" type="password" aria-labelledby="sec-label" autocomplete="new-password" disabled><button class="cp-button" data-variant="quiet" type="button" aria-pressed="false" aria-label="Show OpenSubtitles API key" data-wire="reveal"><span class="cp-icon" data-cp-icon="eye" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="eye-off" data-part="on" aria-hidden="true"></span></button></div><div><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-part="keep">Keep saved value</button></div></div>
         </div>
-        <footer>The saved value never comes back to the browser. Replace opens an empty field; Keep saved value returns with nothing sent.</footer>
+        <footer>The saved value never comes back to the browser. Replace opens an empty field; Keep saved value returns with nothing sent; Clear empties it when you save.</footer>
       </div>
       <div class="card">
         <h2>Text area</h2>
@@ -424,10 +415,9 @@
         <div class="cp-panel">
           <div class="cp-setting"><div><span class="cp-label">Listen port</span><span class="cp-help">Changes only at startup: edit config.yaml and restart subflux.</span></div><div class="cp-set-elsewhere"><code class="cp-mono">8080</code><span class="cp-chip" data-tone="neutral">from config.yaml</span></div></div>
           <div class="cp-setting"><div><span class="cp-label">Data folder</span><span class="cp-help">Changes only at startup: edit config.yaml and restart subflux.</span></div><div class="cp-set-elsewhere"><code class="cp-mono">/var/lib/subflux/data</code><span class="cp-chip" data-tone="neutral">from config.yaml</span></div></div>
-          <div class="cp-setting"><div><span class="cp-label">Client secret</span><span class="cp-help">The identity provider gives it. Set it in the environment and restart.</span></div><div class="cp-set-elsewhere"><span class="cp-state" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Set</span><span class="cp-chip" data-tone="neutral">from <code class="cp-mono">SEADEX_SCOUT_OIDC_CLIENT_SECRET</code></span></div></div>
           <div class="cp-setting"><div><span class="cp-label">Sign-in by password</span><span class="cp-help">Your administrator decides this for every app.</span></div><div class="cp-set-elsewhere"><span>Off</span><span class="cp-chip" data-tone="neutral">set by your administrator</span></div></div>
         </div>
-        <footer>The value stands where the control would, readable and selectable, with a chip naming where it is set and one sentence on how to change it. There is no field, so nothing looks editable and nothing is disabled. A secret shows its state, never its value.</footer>
+        <footer>The value stands where the control would, readable and selectable, with a chip naming where it is set and one sentence on how to change it. There is no field, so nothing looks editable and nothing is disabled.</footer>
       </div>
       <div class="card g-wide">
         <h2>A restart pending</h2>

@@ -440,6 +440,21 @@ describe("the page templates", () => {
     expect(panel?.children).toHaveLength(0);
   });
 
+  it("gate-steps.html takes no credential, since its form posts with no script", async () => {
+    const doc = await parse("gate-steps.html");
+    const fields = [...doc.querySelectorAll("input, textarea")].map(
+      (f) => `${f.getAttribute("name") ?? ""} ${f.getAttribute("type") ?? ""}`,
+    );
+    expect(fields.filter((f) => /key|token|secret|password/i.test(f))).toEqual([]);
+  });
+
+  it("settings.html sends its form only from the app's script, never natively", async () => {
+    const doc = await parse("settings.html");
+    const form = doc.querySelector(".cp-secret")?.closest("form");
+    expect(form?.getAttribute("method")).toBe("dialog");
+    expect(form?.hasAttribute("action")).toBe(false);
+  });
+
   it("gate-steps.html marks each step's state in words and holds one step", async () => {
     const doc = await parse("gate-steps.html");
     expect(doc.querySelector("main")?.getAttribute("data-variant")).toBe("steps");

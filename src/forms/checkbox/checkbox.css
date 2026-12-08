@@ -31,12 +31,8 @@
       var(--cp-checkbox-press-ease, var(--cp-ease-bounce));
 }
 
-:root[data-pointer="coarse"] .cp-checkbox {
-  --cp-checkbox-size: 1.625rem;
-}
-
 @media (pointer: coarse) {
-  :root:not([data-pointer]) .cp-checkbox {
+  .cp-checkbox {
     --cp-checkbox-size: 1.625rem;
   }
 }

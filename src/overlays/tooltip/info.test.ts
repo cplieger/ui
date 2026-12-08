@@ -69,15 +69,6 @@ function chrome(el: Element): string[] {
 
 const BARE = ["rgba(0, 0, 0, 0)", "none", "none", "none", "none", "none", "none"];
 
-/** A tap on `el`: its press, its lift and its click. */
-const touch = (el: Element): void => {
-  for (const type of ["pointerdown", "pointerup", "click"]) {
-    el.dispatchEvent(
-      new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
-    );
-  }
-};
-
 describe("info glyph", () => {
   for (const [label, markup] of [
     ["a line of body text", `<p>Seeders${GLYPH}</p>`],
@@ -98,7 +89,7 @@ describe("info glyph", () => {
     });
   }
 
-  it("is the bare glyph in the secondary ink, its tip on focus and a tap, with no box in any state", async () => {
+  it("is the bare glyph in the secondary ink, its tip on focus, with no box in any state", async () => {
     installTooltips({ signal: life.signal });
     const el = build(`<p>Seeders${GLYPH}</p>`);
     const glyph = q(el, ".cp-info");
@@ -116,11 +107,6 @@ describe("info glyph", () => {
     expect(tip.textContent).toBe(WORDS);
     expect(glyph.getAttribute("aria-describedby")).toBe(tip.id);
     glyph.blur();
-    expect(tip.matches(":popover-open")).toBe(false);
-    touch(glyph);
-    expect(tip.matches(":popover-open")).toBe(true);
-    expect(chrome(glyph)).toEqual(BARE);
-    touch(glyph);
     expect(tip.matches(":popover-open")).toBe(false);
   });
 
@@ -162,21 +148,6 @@ describe("info glyph", () => {
     expect(document.activeElement).toBe(glyph);
     expect(getComputedStyle(glyph).outlineStyle).toBe("none");
   });
-
-  for (const [tier, hit] of [
-    ["fine", 24],
-    ["coarse", 44],
-  ] as const) {
-    it(`keeps the text's size and gives a ${tier} pointer a ${String(hit)}px target`, () => {
-      document.documentElement.dataset["pointer"] = tier;
-      const el = build(`<p>Seeders${GLYPH}</p>`);
-      const glyph = q(el, ".cp-info");
-      const size = glyph.getBoundingClientRect().width;
-      expect(size).toBeCloseTo(Number.parseFloat(getComputedStyle(glyph).fontSize), 1);
-      const reach = size - 2 * Number.parseFloat(getComputedStyle(glyph, "::after").left);
-      expect(reach).toBeCloseTo(hit, 1);
-    });
-  }
 
   for (const theme of ["light", "dark"] as const) {
     it(`keeps the glyph at 4.5:1 and its ring at 3:1 on every surface in ${theme}`, async () => {

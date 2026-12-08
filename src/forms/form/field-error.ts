@@ -17,7 +17,7 @@ export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 export const MARK = "data-cp-error";
 
 /** Who showed a field's error. */
-export type Owner = "form" | "test" | "date-range" | "file";
+export type Owner = "form" | "test" | "date-range" | "file" | "secret";
 /** Each field's error once found or made, so a later call finds it again
  *  after clearError took it out of the field's aria-describedby. */
 const known = new WeakMap<Control, HTMLElement>();

@@ -54,6 +54,11 @@ interface Drag {
   frame: number;
 }
 
+/** Whether `item` is a loading placeholder, such as `skeletonListRow()`
+ *  gives: its own row is `data-skeleton`. */
+const loading = (item: HTMLLIElement): boolean =>
+  item.querySelector(":scope > [data-skeleton]") !== null;
+
 const defaultWords = (name: string, position: number, count: number): string =>
   `${name}, position ${String(position)} of ${String(count)}`;
 
@@ -77,6 +82,8 @@ function takesArrows(t: Element): boolean {
  * and buttons `[data-move="up"]` and `[data-move="down"]`. The end buttons
  * get `aria-disabled="true"`, items added later are numbered too, and a
  * move never takes the moved item out of the document, so focus stays.
+ * While an item is loading, every button and handle gets it and nothing
+ * moves, so `onChange` never sees a placeholder.
  */
 export function enhanceReorder(
   list: HTMLOListElement | HTMLUListElement,
@@ -109,32 +116,12 @@ export function enhanceReorder(
     }
     return li;
   };
-  // The item a rank or Move button numbers or moves: only one of this list's
-  // own, never one in a list nested in it, which numbers and moves its own.
+  // The item a rank, Move button or handle numbers or moves: only one of this
+  // list's own, never one in a list nested in it, which numbers and moves its
+  // own.
   const partOf = (el: Element): HTMLLIElement | null => {
     const li = el.closest("li");
     return li?.parentElement === list ? li : null;
-  };
-
-  const sync = (): void => {
-    const all = items();
-    all.forEach((item, i) => {
-      for (const rank of item.querySelectorAll('[data-part="rank"]')) {
-        if (partOf(rank) === item) {
-          rank.textContent = String(i + 1);
-        }
-      }
-      for (const b of item.querySelectorAll("[data-move]")) {
-        if (partOf(b) !== item) {
-          continue;
-        }
-        if (b.getAttribute("data-move") === "up" ? i === 0 : i === all.length - 1) {
-          b.setAttribute("aria-disabled", "true");
-        } else {
-          b.removeAttribute("aria-disabled");
-        }
-      }
-    });
   };
 
   const unslide = (all: readonly HTMLLIElement[]): void => {
@@ -142,6 +129,53 @@ export function enhanceReorder(
       el.style.removeProperty("transition");
       el.style.removeProperty("translate");
     }
+  };
+
+  // Drops the drag under way where it began and saves nothing: the item
+  // comes down, the pointer is let go and every item the drag slid,
+  // one taken out of the list too, goes back to its place.
+  const cancel = (): void => {
+    if (drag === null) {
+      return;
+    }
+    const { item, handle, id, boxes, frame } = drag;
+    drag = null;
+    cancelAnimationFrame(frame);
+    item.removeAttribute(LIFTED);
+    if (handle.hasPointerCapture(id)) {
+      handle.releasePointerCapture(id);
+    }
+    unslide(boxes.map((b) => b.el));
+  };
+
+  // Whether the drag's handle and item are still this list's own, so its
+  // release has an item to drop.
+  const attached = (d: Drag): boolean => d.handle.isConnected && partOf(d.handle) === d.item;
+
+  const sync = (): void => {
+    const all = items();
+    const held = all.some(loading);
+    if (drag !== null && (held || !attached(drag))) {
+      cancel();
+    }
+    all.forEach((item, i) => {
+      for (const rank of item.querySelectorAll('[data-part="rank"]')) {
+        if (partOf(rank) === item) {
+          rank.textContent = String(i + 1);
+        }
+      }
+      for (const b of item.querySelectorAll('[data-move], [data-part="handle"]')) {
+        if (partOf(b) !== item) {
+          continue;
+        }
+        const end = b.getAttribute("data-move") === "up" ? i === 0 : i === all.length - 1;
+        if (held || (b.hasAttribute("data-move") && end)) {
+          b.setAttribute("aria-disabled", "true");
+        } else {
+          b.removeAttribute("aria-disabled");
+        }
+      }
+    });
   };
 
   // Puts `item` at index `to` by moving its neighbours across it, then
@@ -184,6 +218,11 @@ export function enhanceReorder(
     const all = items();
     const from = all.indexOf(item);
     if (from < 0) {
+      return;
+    }
+    // An order holding a placeholder is not one to save.
+    if (all.some(loading)) {
+      unslide(all);
       return;
     }
     const at = Math.max(0, Math.min(all.length - 1, to));
@@ -283,6 +322,12 @@ export function enhanceReorder(
     if (drag === null) {
       return;
     }
+    // A handle taken out of the document loses the pointer's capture, and
+    // that lostpointercapture goes to the document, not the list.
+    if (!attached(drag)) {
+      cancel();
+      return;
+    }
     const near = EDGE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
     const { top, bottom } = seenOf(list);
     const into = drag.y < top + near ? drag.y - top - near : Math.max(0, drag.y - bottom + near);
@@ -298,8 +343,15 @@ export function enhanceReorder(
     "pointerdown",
     (e) => {
       const handle = e.target instanceof Element ? e.target.closest('[data-part="handle"]') : null;
-      const item = handle === null || e.defaultPrevented ? null : itemOf(handle);
-      if (item === null || handle === null || drag !== null || e.button !== 0 || !e.isPrimary) {
+      const item = handle === null || e.defaultPrevented ? null : partOf(handle);
+      if (
+        item === null ||
+        handle === null ||
+        drag !== null ||
+        e.button !== 0 ||
+        !e.isPrimary ||
+        items().some(loading)
+      ) {
         return;
       }
       // No text selection and no focus move under the dragging pointer.
@@ -375,17 +427,47 @@ export function enhanceReorder(
     box.addEventListener(type, drop, until(signal));
   }
 
-  const added = new MutationObserver(sync);
-  added.observe(list, { childList: true });
+  // An item added or taken out, a row loading or loaded in its place inside
+  // its item, or the mark set on it. A rank's text is sync's own write, and
+  // running again on it would never end.
+  const ranked = (r: MutationRecord): boolean =>
+    r.type === "childList" && r.target instanceof Element && r.target.matches('[data-part="rank"]');
+  // Whether `r` shows one of this list's items start loading: its row marked,
+  // a marked row put in it or a placeholder item put in the list. It may have
+  // loaded again by the time the observer runs, so the list alone cannot say.
+  const entered = (r: MutationRecord): boolean => {
+    const t = r.target;
+    if (!(t instanceof Element)) {
+      return false;
+    }
+    if (r.type === "attributes") {
+      return r.oldValue === null && t.parentElement?.parentElement === list;
+    }
+    return [...r.addedNodes].some((n) =>
+      t === list
+        ? n instanceof HTMLLIElement && loading(n)
+        : t.parentElement === list && n instanceof Element && n.hasAttribute("data-skeleton"),
+    );
+  };
+  const changes = new MutationObserver((records) => {
+    if (drag !== null && records.some(entered)) {
+      cancel();
+    }
+    if (!records.every(ranked)) {
+      sync();
+    }
+  });
+  changes.observe(list, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["data-skeleton"],
+    attributeOldValue: true,
+  });
   sync();
 
   whenAborted(signal, () => {
-    added.disconnect();
-    if (drag !== null) {
-      cancelAnimationFrame(drag.frame);
-      drag.item.removeAttribute(LIFTED);
-      drag = null;
-    }
+    changes.disconnect();
+    cancel();
     unslide(items());
   });
 }

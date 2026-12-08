@@ -52,32 +52,23 @@
   font-size: max(16px, var(--cp-text-ui));
 }
 
-:root[data-pointer="fine"] .cp-tokens > input {
-  font-size: var(--cp-text-ui);
+@media (pointer: fine) {
+  .cp-tokens > input {
+    font-size: var(--cp-text-ui);
+  }
 }
 
 /* Under a finger each remove button's target (below) is the tier's hit
  * size square around a 1.5rem button. The rows, the neighbours past a
  * chip's 2px end and the field's edge sit that far apart, so no target
  * covers another or leaves the field, and one line stays one control tall. */
-:root[data-pointer="coarse"] .cp-tokens {
-  gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
-  padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
-}
-
 @media (pointer: coarse) {
-  :root:not([data-pointer]) .cp-tokens {
+  .cp-tokens {
     gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
     padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
   }
-}
 
-:root[data-pointer="coarse"] .cp-tokens > input {
-  min-block-size: 1.5rem;
-}
-
-@media (pointer: coarse) {
-  :root:not([data-pointer]) .cp-tokens > input {
+  .cp-tokens > input {
     min-block-size: 1.5rem;
   }
 }
@@ -118,14 +109,8 @@
 }
 
 /* Under a finger, the remove button's target reaches the tier's minimum. */
-:root[data-pointer="coarse"] .cp-token > button::after {
-  content: "";
-  position: absolute;
-  inset: calc((100% - var(--cp-hit-min)) / 2);
-}
-
 @media (pointer: coarse) {
-  :root:not([data-pointer]) .cp-token > button::after {
+  .cp-token > button::after {
     content: "";
     position: absolute;
     inset: calc((100% - var(--cp-hit-min)) / 2);
@@ -133,7 +118,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-token > button:hover {
       background: oklch(from var(--cp-accent-9) l c h / 18%);
     }

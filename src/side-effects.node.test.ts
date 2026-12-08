@@ -28,6 +28,7 @@ const PURE = [
   "/date-range",
   "/dialog",
   "/disclosure",
+  "/eslint",
   "/feed",
   "/file",
   "/form",
@@ -53,8 +54,6 @@ const PURE = [
   "/palette",
   "/panel",
   "/pill",
-  "/pointer",
-  "/pointer/follow",
   "/popconfirm",
   "/press",
   "/proposal",
@@ -80,6 +79,7 @@ const PURE = [
   "/stepper",
   "/table",
   "/tabs",
+  "/testing",
   "/textarea",
   "/theme",
   "/toast",
@@ -142,7 +142,7 @@ it("lists every exported module", async () => {
   };
   // Stylesheets, fonts and icon files are exports but not modules.
   const exported = Object.entries(pkg.exports)
-    .filter(([, target]) => typeof target === "string" && target.endsWith(".ts"))
+    .filter(([, target]) => typeof target === "string" && /\.[jt]s$/.test(target))
     .map(([key]) => key.slice(1));
   expect(exported.toSorted()).toEqual(PURE.toSorted());
 });

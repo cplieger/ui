@@ -110,7 +110,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     :where(a).cp-filter-chip:hover {
       background: var(--cp-fill);
     }

@@ -75,7 +75,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-cp-state]) {
       background-color: var(--cp-tone-10);
       background-clip: padding-box;

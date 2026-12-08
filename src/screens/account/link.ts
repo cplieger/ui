@@ -12,7 +12,7 @@ import { codeOf, generic, reasonOf, usernameWords, type Said } from "./answer.js
 import type { PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
 import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
 import type { AccountAction } from "./run.js";
-import { cycle, passwordSendable, readState, type Policy, type Slot } from "./screen.js";
+import { cycle, readState, type Slot } from "./screen.js";
 import { send as dispatch, sendable, watched } from "./send.js";
 import type { AccountWords } from "./words.js";
 
@@ -40,9 +40,9 @@ export interface LinkContext {
   readonly take: () => void;
   /** Aborts once the screen took a sign-in; an answer after it draws nothing. */
   readonly taken: AbortSignal;
-  /** The last `state()` answer, which decides whether an admin's
-   *  temporary password may cross this transport as it sends. */
-  readonly policy: () => Policy;
+  /** Draws "This app needs HTTPS" in place of the link: the page is not
+   *  HTTPS, where access refuses every credential route. */
+  readonly https: () => void;
   readonly signal?: AbortSignal;
 }
 
@@ -57,8 +57,6 @@ export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
       return { tone: "warning", text: w["link.expired"](provider) };
     case "auth_oidc_unavailable":
       return { tone: "danger", text: w.auth_oidc_unavailable };
-    case "auth_https_required":
-      return { tone: "warning", text: w["signIn.nextNeedsHttps"] };
     default:
       return generic(r, w);
   }
@@ -141,16 +139,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       return;
     }
     x.notices.clear();
-    const https = (): void => {
-      x.notices.show("warning", w["signIn.temporaryHttps"](undefined));
-    };
-    const p = x.policy();
-    if (p.kind !== "valid" || !passwordSendable(p.state, "temporary")) {
-      https();
-      return;
-    }
     const gate = watched({
-      policy: p,
       signal: x.signal === undefined ? x.taken : AbortSignal.any([x.signal, x.taken]),
     });
     const request = { username: username.input.value, temporary_password: secret.input.value };
@@ -165,7 +154,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
     }
     const answer = got.answer;
     if (gate.why() !== undefined) {
-      https();
+      x.https();
     } else if (answer?.ok === true) {
       x.done(answer.data);
     } else if (ended(x)) {

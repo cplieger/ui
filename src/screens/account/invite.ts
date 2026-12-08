@@ -51,18 +51,18 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsEnd,
+  httpsOriginOf,
   needsHttps,
   partsOf,
   retryButton,
   slot,
   ssoOffered,
-  transportOf,
   type Hold,
   type ScreenOptions,
-  ingest,
   readState,
 } from "./screen.js";
-import { send, sendable, watched } from "./send.js";
+import { secureTransport, send, sendable, watched } from "./send.js";
 import { wordsOf } from "./words.js";
 
 export interface InviteOptions<C extends InviteClient> extends ScreenOptions {
@@ -97,8 +97,10 @@ export function mountInvite<C extends InviteClient>(
   panel: HTMLElement,
   options: InviteOptions<C>,
 ): void {
-  const { client, access, signal, app } = options;
-  if (signal?.aborted === true) {
+  const { client, access, app } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
+  if (signal.aborted) {
     return;
   }
   const w = wordsOf(options.words);
@@ -110,9 +112,14 @@ export function mountInvite<C extends InviteClient>(
     ((url: string) => {
       location.assign(url);
     });
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   // Before anything else runs, so the token leaves the address bar at once.
-  const token = (options.token ?? access.takeFragmentToken("token") ?? "").trim();
+  // A plain page leaves it there, for the recipient to open over HTTPS.
+  const token = (
+    options.token ??
+    (secureTransport() ? access.takeFragmentToken("token") : undefined) ??
+    ""
+  ).trim();
   installAnnouncer(life);
   installTooltips(life);
 
@@ -137,7 +144,7 @@ export function mountInvite<C extends InviteClient>(
   // on once.
   const taken = new AbortController();
   let handed = false;
-  const until = signal === undefined ? taken.signal : AbortSignal.any([signal, taken.signal]);
+  const until = AbortSignal.any([signal, taken.signal]);
   const isTaken = (): boolean => taken.signal.aborted;
   const held = (): boolean => taken.signal.aborted || hold?.active() === true;
   let holdable: HTMLElement[] = [];
@@ -184,6 +191,17 @@ export function mountInvite<C extends InviteClient>(
 
   /** What a write's answer leaves for the next draw to say. */
   let said: Said | undefined;
+  /** "This app needs HTTPS" in place of the forms: access refuses every
+   *  credential route over plain HTTP. */
+  const https = (): void => {
+    holdable = [];
+    plainEnd.end();
+    panel.removeAttribute("aria-busy");
+    notices.clear();
+    body.replaceChildren(
+      needsHttps({ httpsOrigin: httpsOriginOf(stated?.https_origin), reopen: true }, app, w),
+    );
+  };
   const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
     content: body,
     scope: stack,
@@ -205,6 +223,10 @@ export function mountInvite<C extends InviteClient>(
     },
     // `said` stays for the draw Retry brings.
     refused: (r, again) => {
+      if (codeOf(r) === "auth_https_required") {
+        https();
+        return;
+      }
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state: s, webauthn: can }) => {
@@ -212,11 +234,8 @@ export function mountInvite<C extends InviteClient>(
       const words = said;
       said = undefined;
       notices.clear();
-      const t = transportOf(s);
-      // access refuses an invite's acceptance over plain HTTP.
-      if (t.plain) {
-        holdable = [];
-        body.replaceChildren(needsHttps(t, app, w));
+      if (!s.secure || !secureTransport()) {
+        https();
         return;
       }
       passwordLength = passwordLengthOf(s);
@@ -232,7 +251,7 @@ export function mountInvite<C extends InviteClient>(
   });
   /** Reads `state()` and draws the screen from it, saying `next` over it. */
   const load = (next?: Said): Promise<boolean> => {
-    if (token === "") {
+    if (token === "" && secureTransport()) {
       broken(w["invite.broken"]);
       return Promise.resolve(false);
     }
@@ -341,7 +360,7 @@ export function mountInvite<C extends InviteClient>(
     const request = { token, username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const gate = watched({ policy: ingest(stated), signal: until });
+    const gate = watched({ signal: until });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -357,7 +376,7 @@ export function mountInvite<C extends InviteClient>(
       },
       (answer) => answer?.ok === true && !("pending" in answer.data),
     );
-    if (got === undefined || signal?.aborted === true) {
+    if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
@@ -369,11 +388,8 @@ export function mountInvite<C extends InviteClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (gate.why() !== undefined && stated !== undefined) {
-      // The state read this page's requests as secure, but the page is
-      // plain HTTP, where access refuses an invite's acceptance.
-      holdable = [];
-      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
+    if (gate.why() !== undefined) {
+      https();
     } else if (answer === null) {
       notices.show("danger", w["generic.server"]);
     } else if (!answer.ok) {
@@ -392,7 +408,7 @@ export function mountInvite<C extends InviteClient>(
           webauthn,
           username: request.username,
           passwordLength,
-          policy: () => ingest(stated),
+          https,
           has,
           finish: (result) => {
             taken.abort();
@@ -466,7 +482,7 @@ export function mountInvite<C extends InviteClient>(
         notices.show("warning", w.auth_breach_check_unavailable);
         return;
       case "auth_https_required":
-        void load();
+        https();
         return;
       case "auth_oidc_unavailable":
         notices.show("danger", w.auth_oidc_unavailable);
@@ -513,7 +529,7 @@ export function mountInvite<C extends InviteClient>(
           () =>
             attempt(
               "auth.invite_accept_oidc",
-              send({ policy: ingest(stated), signal: until }, "invite-oidc", client, {
+              send({ signal: until }, "invite-oidc", client, {
                 token,
               }),
             ),
@@ -522,7 +538,7 @@ export function mountInvite<C extends InviteClient>(
             taken.abort();
           },
         ).then((got) => {
-          if (got === undefined || signal?.aborted === true) {
+          if (got === undefined || signal.aborted) {
             return;
           }
           const answer = got.answer;

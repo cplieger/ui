@@ -4,7 +4,10 @@
  * next of the answers queued for it, else its default.
  */
 
+import { beforeEach, vi } from "vitest";
+
 import { codeOf, reasonOf } from "../answer.js";
+import { _resetForTest } from "../passkey-page.js";
 import type {
   AccessSettingsClient,
   AccountView,
@@ -50,9 +53,29 @@ import type {
   UsersClient,
 } from "../client.js";
 
+// The account tests run on an HTTP page; the screens see an HTTPS one.
+_resetForTest();
+
 interface Call {
   readonly name: string;
   readonly args: readonly unknown[];
+}
+
+// vitest serves the page from http://localhost, a secure context the screens
+// read as plain HTTP; a test of plain HTTP stubs `origin` back.
+beforeEach(() => {
+  httpsPage();
+});
+
+/** Serves the test from an `https:` origin, as every test starts. */
+export function httpsPage(): void {
+  vi.stubGlobal("origin", location.origin.replace(/^http:/, "https:"));
+}
+
+/** Serves the test from vitest's real `http://localhost` page: a secure
+ *  context on plain HTTP. */
+export function plainLocalhost(): void {
+  vi.stubGlobal("origin", location.origin);
 }
 
 /** `state()`'s default answer: every method on, single sign-on by Authelia. */
@@ -62,7 +85,6 @@ export const everyMethod: StateResponse = {
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
-  https_required: [],
 };
 
 /** `s` with single sign-on off: no provider named. */
@@ -72,6 +94,10 @@ export function noSSO<S extends StateResponse>(s: S): Omit<S, "oidc_provider"> {
 }
 
 export const signedIn: SignedIn = { user: { username: "mika" } };
+
+/** A step that holds no method a screen runs: the screen starts again and
+ *  reads its state once more. */
+export const NO_STEP = ok({ pending: { ticket: "t0", next: "second_factor", methods: [] } });
 
 /** A person holding a password and a passkey, on an app with every method
  *  on, holding no second factor. */
@@ -86,13 +112,12 @@ const holdsAll: MethodsView = {
 };
 
 /** An HTTPS session signed in with a passkey, ending in hours. */
-export const SESSION = {
+const SESSION = {
   id: "s1",
   method: "passkey",
   auth_time: "2026-11-14T09:00:00Z",
   idle_deadline: "2099-01-01T12:00:00Z",
   absolute_deadline: "2099-01-01T18:00:00Z",
-  secure: true,
 } as const;
 
 export function meWith(
@@ -120,7 +145,6 @@ export const HERE: SessionView = {
   idle_deadline: "2099-01-01T12:00:00Z",
   absolute_deadline: "2099-01-01T18:00:00Z",
   current: true,
-  secure: true,
 };
 
 /** An active API key with no expiry. */
@@ -157,7 +181,6 @@ export const ALICE_USER: UserView = {
 export const TEMPORARY: TemporaryPasswordResponse = {
   password: "K7QM-2XRA-PL9D-4HVT", // gitleaks:allow
   expires_at: "2099-01-01T18:00:00Z",
-  https_only: false,
   dormant: false,
   password_kept: false,
 };
@@ -232,6 +255,10 @@ export class Fake {
   readonly oidcPrefix = "/api/auth/oidc";
   /** What `takeFragmentToken` answers. */
   fragment: string | undefined;
+  /** What `continuation.take` answers. */
+  continued: unknown;
+  /** Makes `continuation.put` throw, as a tab whose storage is blocked. */
+  noStorage = false;
   readonly #queued = new Map<string, Answer[]>();
   readonly #defaults = new Map<string, Answer>([
     ["state", ok(everyMethod)],
@@ -414,11 +441,7 @@ export class Fake {
       return { kind: "done", result: first };
     }
     const retry = async (): Promise<StepUpResult<T>> => ({ kind: "done", result: await action() });
-    const reason = reasonOf(first);
-    if (reason === "sign_in_again" && o.signInAgain !== undefined) {
-      return (await o.signInAgain()) ? retry() : { kind: "cancelled" };
-    }
-    if (reason !== undefined) {
+    if (reasonOf(first) !== undefined) {
       return { kind: "done", result: first };
     }
     const me = await c.me();
@@ -590,10 +613,6 @@ export class Fake {
         await call("sendSignals", [c]);
       },
       passkeyProof: (c) => call<ProofOutcome>("passkeyProof", [c]),
-      looksLikeTemporaryPassword: (value) => {
-        this.calls.push({ name: "looksLikeTemporaryPassword", args: [value] });
-        return /^[0-9a-z]{4}(?:[-\s]?[0-9a-z]{4}){3}$/i.test(value.trim());
-      },
       loginSecondPasskey: (c, ticket) =>
         call<PendingPasskeyOutcome>("loginSecondPasskey", [c, ticket]),
       loginSetPasskey: (c, ticket) => call<PendingPasskeyOutcome>("loginSetPasskey", [c, ticket]),
@@ -603,6 +622,19 @@ export class Fake {
         return this.fragment;
       },
       readOIDCReturn: readReturn,
+      continuation: {
+        put: (value, maxAgeMs) => {
+          this.calls.push({ name: "continuation.put", args: [value, maxAgeMs] });
+          if (this.noStorage) {
+            throw new Error("continuation.put: sessionStorage is unavailable");
+          }
+          return "n".repeat(22);
+        },
+        take: (search) => {
+          this.calls.push({ name: "continuation.take", args: [search] });
+          return this.continued;
+        },
+      },
       withStepUp: (c, action, o) => this.#withStepUp(c, action, o),
       oidcSignInURL: (c, redirect) =>
         `${c.oidcPrefix}/start/signin${redirect === undefined ? "" : `?${new URLSearchParams({ redirect }).toString()}`}`,

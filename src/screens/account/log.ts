@@ -28,6 +28,7 @@ import { screenPart, type Part } from "./part.js";
 import {
   endsSession,
   leaver,
+  needsHttps,
   policyHolds,
   read,
   retryButton,
@@ -36,6 +37,7 @@ import {
   type SignedOutOptions,
   type SignedOutReason,
 } from "./screen.js";
+import { PLAIN, secureTransport } from "./send.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 /** The app's words for a kind, its own (`<app>.<name>`) or one of
@@ -564,6 +566,9 @@ export function drawLog(
     // `since` answers the page drawn when nothing it shows changed.
     unchanged: (p, drawn) => p === drawn,
     read: (): Promise<Result<Page>> => {
+      if (!secureTransport()) {
+        return Promise.resolve(PLAIN);
+      }
       const p = part.drawn();
       return p?.view === view ? since(p) : pageOf(view);
     },
@@ -590,6 +595,9 @@ export function drawLog(
       return;
     }
     switch (codeOf(r)) {
+      case "auth_https_required":
+        body.replaceChildren(needsHttps({}, "", w));
+        return;
       case "auth_forbidden":
         if (ctx.forbidden !== undefined) {
           ctx.forbidden();

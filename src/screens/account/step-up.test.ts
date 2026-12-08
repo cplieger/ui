@@ -1,21 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { Refusal, Result, StateResponse, StepUpResult } from "./client.js";
+import type { Result } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import {
   everyMethod,
   Fake,
+  httpsPage,
+  type FakeClient,
   meWith,
   noSSO,
   ok,
+  plainLocalhost,
   refuse,
-  signedIn,
-  type FakeClient,
 } from "./test-helpers/fake.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { firstNotice } from "./test-helpers/notices.js";
+import { defaultAccountWords } from "./words.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -35,6 +38,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  _resetForTest();
   life.abort();
   life = new AbortController();
   sheet.remove();
@@ -128,6 +132,17 @@ describe("stepUp: no step-up needed", () => {
     expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(document.querySelector("dialog")).toBeNull();
     expect(fake.named("me")).toHaveLength(0);
+  });
+
+  it("runs no action and reads no account on an http://localhost page", async () => {
+    plainLocalhost();
+    const { fake, answer } = start(new Fake(), [ok("revoked")]);
+    const got = await answer;
+    expect(got.kind === "failed" ? [got.words, got.refusal?.code] : got).toEqual([
+      "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
+      "auth_https_required",
+    ]);
+    expect([fake.named("me"), document.querySelector("dialog")]).toEqual([[], null]);
   });
 
   it("passes a refusal that carries a reason through, since a step-up cannot cure it", async () => {
@@ -559,18 +574,91 @@ describe("stepUp: a passkey and single sign-on", () => {
     expect(fake.named("stepUpPasskeyFinish")).toHaveLength(0);
   });
 
-  it("leaves for the provider with the host's return path, and never runs the action again", async () => {
+  it("leaves for the provider's answered address, the action held in the continuation, never in the return path", async () => {
     const { fake, sent, went, answer } = start(new Fake(), [recent], {
-      redirect: "/settings/account?confirm=revoke-key-12",
+      redirect: "/settings/account",
+      resume: { action: "key-revoke-12" },
     });
     const d = await dialogOf();
     await userEvent.click(button(d, "Use Authelia"));
     expect(await answer).toEqual({ kind: "redirecting" });
+    expect(fake.named("continuation.put")[0]?.args).toEqual([{ action: "key-revoke-12" }, 600_000]);
     expect(fake.named("oidcStartStepUp")[0]?.args).toEqual([
-      { redirect: "/settings/account?confirm=revoke-key-12" },
+      { redirect: `/settings/account?continue=${"n".repeat(22)}` },
     ]);
     expect(went).toEqual(["https://id.example/authorize?state=s1"]);
     expect(sent()).toBe(1);
+  });
+
+  it("takes a return path that fits access's 512 bytes with its nonce", () => {
+    expect(() =>
+      stepUp(() => Promise.resolve(ok("x")), {
+        client: new Fake().client,
+        access: new Fake().access(),
+        reason: REASON,
+        redirect: `/${"a".repeat(479)}`,
+        signal: life.signal,
+      }),
+    ).not.toThrow();
+  });
+
+  it("says why and leaves nowhere when the tab cannot hold the action for the return", async () => {
+    const fake = new Fake();
+    fake.noStorage = true;
+    const { answer } = start(fake, [recent, ok("revoked")], {
+      redirect: "/settings/account",
+      resume: { action: "key-revoke-12" },
+    });
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(defaultAccountWords["stepUp.noStorage"]);
+    });
+    expect([fake.named("oidcStartStepUp"), fake.named("withStepUp").length > 0]).toEqual([
+      [],
+      true,
+    ]);
+    await userEvent.click(button(d, "Cancel"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+  });
+
+  it("returns by default to this page's path alone, holding nothing with no action to resume", async () => {
+    const { fake, answer } = start(new Fake());
+    await userEvent.click(button(await dialogOf(), "Use Authelia"));
+    expect(await answer).toEqual({ kind: "redirecting" });
+    expect(fake.named("oidcStartStepUp")[0]?.args).toEqual([{ redirect: location.pathname }]);
+    expect(fake.named("continuation.put")).toHaveLength(0);
+  });
+
+  it("refuses a return path that carries a query, a fragment, a control byte or another origin", () => {
+    for (const redirect of [
+      "/a?confirm=revoke-key-12",
+      "/a#x",
+      "//evil.example/a",
+      "a",
+      "",
+      "/\t/evil.example/a",
+      "/a\n",
+      "/a\u007f",
+      "/a/%2f/evil.example",
+      "/a%5Cb",
+      "/a/%2e%2e/b",
+      "/a/../b",
+      "/a/./b",
+      "/a/..",
+      `/${"a".repeat(480)}`,
+    ]) {
+      expect(
+        () =>
+          stepUp(() => Promise.resolve(ok("x")), {
+            client: new Fake().client,
+            access: new Fake().access(),
+            reason: REASON,
+            redirect,
+          }),
+        redirect,
+      ).toThrow(RangeError);
+    }
   });
   it("names the provider from the state it is given, and says single sign-on with none", async () => {
     const named = start(new Fake(), [recent], { state: { ...everyMethod, oidc_provider: "Okta" } });
@@ -757,6 +845,7 @@ describe("stepUp: cancelling", () => {
 
   it("takes no press while Cancel's exit plays", async () => {
     vi.unstubAllGlobals();
+    httpsPage();
     const { fake, sent, answer } = start();
     const d = await dialogOf();
     await userEvent.fill(field(d, "password"), "lantern harbour");
@@ -783,406 +872,6 @@ describe("stepUp: cancelling", () => {
     life.abort();
     expect(await answer).toEqual({ kind: "cancelled" });
     expect(fake.named("me")).toHaveLength(0);
-    expect(document.querySelector("dialog")).toBeNull();
-  });
-});
-
-describe("stepUp: a plain session signs in again", () => {
-  const again = refuse(403, "auth_recent_auth_required", "sign_in_again");
-
-  it("opens the sign-in form with the username fixed in place of the step-up, then runs the action again", async () => {
-    const { fake, sent, answer } = start(new Fake(), [again]);
-    const d = await dialogOf();
-    expect(d.querySelector("h2")?.textContent).toBe("Sign in again to continue");
-    const name = field(d, "username");
-    expect(name.value).toBe("mika");
-    expect(name.readOnly).toBe(true);
-    expect(document.activeElement).toBe(field(d, "password"));
-    expect(buttons(d)).toEqual(["Cancel", "Sign in"]);
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
-    expect(fake.named("loginPassword")[0]?.args).toEqual([
-      { username: "mika", password: "lantern harbour" },
-    ]);
-    expect(fake.named("stepUpPassword")).toHaveLength(0);
-    expect(sent()).toBe(2);
-  });
-
-  it("keeps the form on a wrong password, and answers cancelled on Cancel", async () => {
-    const fake = new Fake().answer("loginPassword", refuse(401, "auth_invalid_credentials"));
-    const { sent, answer } = start(fake, [again]);
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "wrong one");
-    await userEvent.click(button(d, "Sign in"));
-    await vi.waitFor(() => {
-      expect(errorOf(field(d, "password"))).toBe("The password is wrong.");
-    });
-    await userEvent.click(button(d, "Cancel"));
-    expect(await answer).toEqual({ kind: "cancelled" });
-    expect(sent()).toBe(1);
-  });
-
-  it("stops, with words, when the sign-in needs a step the dialog does not hold", async () => {
-    const fake = new Fake().answer(
-      "loginPassword",
-      ok({ pending: { ticket: "t", next: "second_factor", methods: ["totp"] } }),
-    );
-    const { answer } = start(fake, [again]);
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "This sign-in needs another step. Sign out, then sign in on the sign-in page.",
-    });
-  });
-
-  const flagged = {
-    ...everyMethod,
-    secure: false,
-    https_required: ["passkeys", "oidc"],
-    https_origin: "https://tracker.example",
-    temporary_password_https_only: true,
-  } as const;
-
-  it("refuses to send what reads as a temporary password, sending nothing", async () => {
-    const { fake, answer } = start(new Fake(), [again], { state: flagged });
-    const d = await dialogOf();
-    const password = field(d, "password");
-    await userEvent.fill(password, "abcd 2345 efgh 6789");
-    await userEvent.click(button(d, "Sign in"));
-    await vi.waitFor(() => {
-      expect(noticeOf(d)).toBe(
-        "This looks like a temporary password, which works only on https://tracker.example. If this is your password, sign in there.",
-      );
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(document.activeElement).toBe(password);
-    await userEvent.fill(password, "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
-    expect(fake.named("loginPassword")).toHaveLength(1);
-  });
-
-  it("sends the password it checked, whatever the field holds once the host's runner starts the work", async () => {
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const { answer } = start(fake, [again], {
-      state: flagged,
-      run: async (_name, work) => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        field(await dialogOf(), "password").value = "abcd 2345 efgh 6789";
-        return work();
-      },
-    });
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
-    expect(fake.named("loginPassword")[0]?.args).toEqual([
-      { username: "mika", password: "lantern harbour" },
-    ]);
-  });
-
-  it("says to use HTTPS, naming no address, when the HTTPS origin it is given is plain HTTP", async () => {
-    const { fake } = start(new Fake(), [again], {
-      state: { ...flagged, https_origin: "http://tracker.example" },
-    });
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "abcd 2345 efgh 6789");
-    await userEvent.click(button(d, "Sign in"));
-    await vi.waitFor(() => {
-      expect(noticeOf(d)).toBe(
-        "This looks like a temporary password, which works only over HTTPS. If this is your password, open the app over HTTPS and sign in there.",
-      );
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-  });
-
-  it("sends the password it accepted when the host resets the form in the same task", async () => {
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const { answer } = start(fake, [again], { state: flagged });
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    const form = d.querySelector("form") as HTMLFormElement;
-    form.requestSubmit();
-    form.reset();
-    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
-    expect(fake.named("loginPassword")[0]?.args).toEqual([
-      { username: "mika", password: "lantern harbour" },
-    ]);
-  });
-
-  it("sends the first password when a second press comes while the host's runner waits", async () => {
-    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const { answer } = start(fake, [again], {
-      state: flagged,
-      run: async (_name, work) => {
-        await started;
-        return work();
-      },
-    });
-    const d = await dialogOf();
-    const password = field(d, "password");
-    await userEvent.fill(password, "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    password.value = "abcd 2345 efgh 6789";
-    d.querySelector("form")?.requestSubmit();
-    release(undefined);
-    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
-    expect(fake.named("loginPassword").map((c) => c.args)).toEqual([
-      [{ username: "mika", password: "lantern harbour" }],
-    ]);
-  });
-
-  it("signs in no more and runs the action no more when the host ends it before its runner starts the sign-in", async () => {
-    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const { sent, answer } = start(fake, [again], {
-      run: async (_name, work) => {
-        await started;
-        return work();
-      },
-    });
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    life.abort();
-    release(undefined);
-    expect(await answer).toEqual({ kind: "cancelled" });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(sent()).toBe(1);
-  });
-
-  it("runs the action no more when the host ends it while the sign-in is in flight", async () => {
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const release = fake.hold("loginPassword");
-    const { sent, answer } = start(fake, [again]);
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    await vi.waitFor(() => {
-      expect(fake.named("loginPassword")).toHaveLength(1);
-    });
-    life.abort();
-    release();
-    expect(await answer).toEqual({ kind: "cancelled" });
-    expect(sent()).toBe(1);
-  });
-
-  it("signs in no more and runs the action no more when the host closes the dialog before its runner starts the sign-in", async () => {
-    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const { sent, answer } = start(fake, [again], {
-      run: async (_name, work) => {
-        await started;
-        return work();
-      },
-    });
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    d.close();
-    await new Promise((r) => {
-      d.addEventListener("close", r, { once: true });
-    });
-    release(undefined);
-    expect(await answer).toEqual({ kind: "cancelled" });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(sent()).toBe(1);
-  });
-
-  it("runs the action no more when the host closes the dialog while the sign-in is in flight", async () => {
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const release = fake.hold("loginPassword");
-    const { sent, answer } = start(fake, [again]);
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    await vi.waitFor(() => {
-      expect(fake.named("loginPassword")).toHaveLength(1);
-    });
-    d.close();
-    await new Promise((r) => {
-      d.addEventListener("close", r, { once: true });
-    });
-    release();
-    expect(await answer).toEqual({ kind: "cancelled" });
-    expect(sent()).toBe(1);
-  });
-
-  it("takes no sign-in once Cancel closed the dialog, before its close event", async () => {
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const { sent, answer } = start(fake, [again]);
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    button(d, "Cancel").click();
-    d.querySelector("form")?.requestSubmit();
-    expect(await answer).toEqual({ kind: "cancelled" });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(sent()).toBe(1);
-  });
-
-  it("sends the person to the sign-in page when no state says whether a temporary password may cross", async () => {
-    const fake = new Fake();
-    const answer = stepUp(() => Promise.resolve(again), {
-      client: fake.client,
-      access: fake.access(),
-      reason: REASON,
-      signal: life.signal,
-    });
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "Sign out, then sign in again on the sign-in page to do this.",
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(document.querySelector("dialog")).toBeNull();
-  });
-
-  it("sends the person to the sign-in page when an untyped host passes a null state", async () => {
-    const fake = new Fake();
-    const { answer } = start(fake, [again], {
-      state: null as unknown as StateResponse,
-    });
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "Sign out, then sign in again on the sign-in page to do this.",
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(document.querySelector("dialog")).toBeNull();
-  });
-
-  it("opens no password form on a plain request whose password sign-in needs HTTPS", async () => {
-    const fake = new Fake();
-    const { answer } = start(fake, [again], {
-      state: { ...flagged, https_required: ["password"], temporary_password_https_only: false },
-    });
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(document.querySelector("dialog")).toBeNull();
-  });
-
-  it("opens no password form on a plain request where only a temporary password could cross", async () => {
-    const fake = new Fake();
-    const { answer } = start(fake, [again], {
-      state: { ...flagged, password_login: false },
-    });
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(document.querySelector("dialog")).toBeNull();
-  });
-
-  it("sends the person to the sign-in page from an access module with no recogniser", async () => {
-    const fake = new Fake();
-    const { looksLikeTemporaryPassword: _gone, ...bare } = fake.access();
-    const { answer } = start(fake, [again], {
-      state: flagged,
-      access: bare as unknown as StepUpOptions<FakeClient>["access"],
-    });
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "Sign out, then sign in again on the sign-in page to do this.",
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(document.querySelector("dialog")).toBeNull();
-  });
-
-  it("signs in through the host's runner as a sign-in", async () => {
-    const names: AccountAction[] = [];
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const { answer } = start(fake, [again], {
-      run: (name, work) => {
-        names.push(name);
-        return work();
-      },
-    });
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    await answer;
-    expect(names).toEqual(["auth.sign_in"]);
-  });
-});
-
-describe("stepUp: each password route's transport policy", () => {
-  const plainPassword = {
-    ...everyMethod,
-    secure: false,
-    https_required: ["password", "passkeys", "oidc"],
-    https_origin: "https://tracker.example",
-  } as const;
-  const again = refuse(403, "auth_recent_auth_required", "sign_in_again");
-
-  it("offers no password on a plain request whose password sign-in needs HTTPS", async () => {
-    const { fake } = start(new Fake(), [recent], { state: plainPassword });
-    const d = await dialogOf();
-    expect(shown(field(d, "password"))).toBe(false);
-    expect(buttons(d)).not.toContain("Confirm");
-    expect(fake.named("stepUpPassword")).toHaveLength(0);
-  });
-
-  it("offers no password from a state that does not hold the policy's fields", async () => {
-    const { fake } = start(new Fake(), [recent], {
-      state: { secure: true } as unknown as StateResponse,
-    });
-    const d = await dialogOf();
-    expect(shown(field(d, "password"))).toBe(false);
-    expect(fake.named("stepUpPassword")).toHaveLength(0);
-  });
-
-  it("sends no password an access module asks for where the policy withholds it", async () => {
-    vi.stubGlobal("isSecureContext", false);
-    const fake = new Fake();
-    const access = {
-      ...fake.access(),
-      withStepUp: async <T>(
-        c: FakeClient,
-        action: () => Promise<Result<T>>,
-      ): Promise<StepUpResult<T>> => {
-        await action();
-        const res = await c.stepUpPassword({ password: "lantern harbour" });
-        return { kind: "step-up-failed", error: res as Refusal };
-      },
-    } as unknown as StepUpOptions<FakeClient>["access"];
-    const { answer } = start(fake, [recent], { state: plainPassword, access });
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
-    });
-    expect(fake.named("stepUpPassword")).toHaveLength(0);
-  });
-
-  it("opens no fresh sign-in form when the host mounts no password", async () => {
-    const fake = new Fake();
-    const { answer } = start(fake, [again], {
-      state: { ...everyMethod, secure: false, https_required: ["passkeys", "oidc"] },
-      parts: ["passkeys", "single-sign-on"],
-    });
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "Sign out, then sign in again on the sign-in page to do this.",
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(document.querySelector("dialog")).toBeNull();
-  });
-
-  it("opens no fresh sign-in form while password sign-in is off", async () => {
-    const fake = new Fake();
-    const { answer } = start(fake, [again], {
-      state: { ...everyMethod, secure: false, password_login: false, https_required: [] },
-    });
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "Sign out, then sign in again on the sign-in page to do this.",
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
     expect(document.querySelector("dialog")).toBeNull();
   });
 });
@@ -1263,6 +952,7 @@ describe("stepUp: no work outlives its dialog", () => {
 
   it("shows no error and moves no focus on an empty submit while Cancel's exit plays", async () => {
     vi.unstubAllGlobals();
+    httpsPage();
     const { answer } = start();
     const d = await dialogOf();
     const password = field(d, "password");
@@ -1337,5 +1027,63 @@ describe("stepUp: the client the access helper gets", () => {
     });
     expect(answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(read).toEqual(await fake.client.me());
+  });
+});
+
+describe("stepUp: a page that cannot run a passkey", () => {
+  const REFUSED =
+    "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
+  const UNTRUSTED =
+    "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.";
+
+  it("offers no passkey in a browser with no passkeys", async () => {
+    start(new Fake().answer("passkeySupport", { webauthn: false, conditional: false }));
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+  });
+
+  it("drops the passkey for the page's life once the browser refuses it for the page", async () => {
+    const fake = new Fake().answer("passkeyAssertion", { kind: "failed", error: "SecurityError" });
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+    await userEvent.click(button(d, "Cancel"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await gone();
+    start();
+    const again = await dialogOf();
+    expect(buttons(again)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+    expect(noticeOf(again)).toBe("");
+  });
+
+  it("keeps the passkey on a page that can run one", async () => {
+    start();
+    const d = await dialogOf();
+    expect(buttons(d)).toContain("Use a passkey");
+  });
+
+  it("says where passkeys work, keeping the session, when a passkey is the only way here", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().answer("me", ok(meWith({ password: false, oidc_linked: false })));
+    const { answer } = start(fake);
+    expect(await answer).toEqual({ kind: "failed", words: UNTRUSTED });
+  });
+
+  it("moves focus to Cancel once the browser refuses a passkey-only step-up", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ password: false, oidc_linked: false })))
+      .answer("passkeyAssertion", { kind: "failed", error: "SecurityError" });
+    start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(buttons(d)).toEqual(["Cancel"]);
+    expect(document.activeElement).toBe(button(d, "Cancel"));
   });
 });

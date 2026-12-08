@@ -7,7 +7,6 @@ foundations/colour/roles.css
 foundations/type/type.css
 foundations/space/space.css
 foundations/shape/shape.css
-core/pointer/pointer.css
 foundations/motion/motion.css
 foundations/depth/depth.css
 foundations/base/base.css

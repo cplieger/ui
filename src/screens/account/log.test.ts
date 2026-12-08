@@ -6,11 +6,12 @@ import { mountSecurityLog, type SecurityLogOptions } from "./log.js";
 import {
   everyMethod,
   Fake,
+  type FakeClient,
   meWith,
   noSSO,
   ok,
+  plainLocalhost,
   refuse,
-  type FakeClient,
 } from "./test-helpers/fake.js";
 import { mount as mountScreen, useScreen } from "./test-helpers/security.js";
 
@@ -508,6 +509,17 @@ describe("mountSecurityLog: its states", () => {
       expect(region.querySelector(".cp-empty")?.textContent).toBe("Nothing has happened yet.");
     });
     expect(queries.at(-1)).toBe("");
+  });
+
+  it("reads no log on an http://localhost page, and says HTTPS is needed", async () => {
+    plainLocalhost();
+    const fake = new Fake().always("adminSecurityLog", server([]));
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("table, select, button")).toBeNull();
+    expect(fake.named("adminSecurityLog")).toHaveLength(0);
   });
 
   it("offers Retry on a failed read, which reads again", async () => {

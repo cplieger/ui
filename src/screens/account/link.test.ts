@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { StateResponse } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -27,7 +28,6 @@ const ONLY: StateResponse = {
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
-  https_required: [],
   totp: true,
   sso: "only",
 };
@@ -93,6 +93,21 @@ describe("mountSignIn: link this identity", () => {
     expect(panel.textContent).not.toContain("Create a new account");
     expect(noticeOf(panel)).toBeNull();
     expect(fake.named("oidcPending")).toHaveLength(1);
+  });
+
+  it("says where passkeys work when a passkey is the account's only way in here", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().always(
+      "state",
+      ok({ ...ONLY, password_login: false, sso: "alongside" }),
+    );
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(panel.textContent).toContain(
+      "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.",
+    );
+    expect(panel.textContent).not.toContain("Sign-in is turned off");
   });
 
   it("names the identity without a name when the provider sent none", async () => {
@@ -337,21 +352,6 @@ describe("mountSignIn: link with an admin's temporary password", () => {
       { username: "mika", temporary_password: "ABCD-2345-EFGH-6789" }, // gitleaks:allow
     ]);
     expect(fake.named("oidcLinkPending")).toHaveLength(0);
-  });
-
-  it("offers no temporary password form on a plain request that must not carry one", async () => {
-    const plain = {
-      ...ONLY,
-      secure: false,
-      https_required: ["passkeys"],
-      https_origin: "https://tracker.example",
-      temporary_password_https_only: true,
-    } as const;
-    const { panel, fake } = linkScreen(new Fake().always("state", ok(plain)));
-    await drawn(panel);
-    expect(panel.querySelector("input[name='temporary_password']")).toBeNull();
-    expect(panel.querySelector("input[name='username']")).toBeNull();
-    expect(fake.named("oidcLinkByAdmin")).toHaveLength(0);
   });
 
   it("marks empty fields and sends nothing", async () => {

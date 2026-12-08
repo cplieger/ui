@@ -162,25 +162,6 @@ describe("enhanceShareBar", () => {
     expect(best.hasAttribute("aria-describedby")).toBe(false);
   });
 
-  it("toggles a plain chip's tip with a tap", () => {
-    const { box } = share();
-    enhanceShareBar(box, { signal: life.signal });
-    const withheld = chips(box)[2] as HTMLElement;
-    const tap = () => {
-      for (const type of ["pointerdown", "pointerup", "click"]) {
-        withheld.dispatchEvent(
-          new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
-        );
-      }
-    };
-    const tip = () => document.querySelector(".cp-tooltip") as HTMLElement;
-    tap();
-    expect(tip().matches(":popover-open")).toBe(true);
-    expect(tip().textContent).toBe("Withheld: 9, 1.9%");
-    tap();
-    expect(tip().matches(":popover-open")).toBe(false);
-  });
-
   it("keeps a showing tip anchored to its chip through a redraw, with the new words", async () => {
     const { box, table } = share();
     enhanceShareBar(box, { signal: life.signal });

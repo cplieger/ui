@@ -33,6 +33,7 @@ export interface FormDialog {
   readonly stack: HTMLElement;
   readonly notices: Slot;
   readonly submit: HTMLButtonElement;
+  readonly cancel: HTMLButtonElement;
   /**
    * Runs `work` on `confirm`'s cycle, the primary's by default, holding
    * the dialog and Cancel while it runs; answers as `cycle` does. Once
@@ -130,6 +131,7 @@ export function formDialog(spec: FormDialogSpec): FormDialog {
     form,
     stack,
     notices,
+    cancel,
     submit,
     async run(work, ok, confirm = main) {
       if (opening?.live() !== true) {

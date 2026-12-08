@@ -19,3 +19,13 @@
   --cp-icon-ui: 1.125rem;
   --cp-rail-w: 15rem;
 }
+
+/* A finger's or a pen's sizes, where the primary pointer is coarse. */
+@media (pointer: coarse) {
+  :root {
+    --cp-control-h: 2.75rem;
+    --cp-control-h-sm: 2.75rem;
+    --cp-hit-min: 44px;
+    --cp-row-h: 3rem;
+  }
+}

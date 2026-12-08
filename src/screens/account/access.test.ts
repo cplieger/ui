@@ -1,6 +1,6 @@
 import * as access from "@cplieger/access";
 import type { ApiResult } from "@cplieger/reactive/fetch";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type {
   AccessSettingsClient,
@@ -49,7 +49,6 @@ it("finds every function the screens call in the access module", () => {
   const called = [
     "loginSecondPasskey",
     "loginSetPasskey",
-    "looksLikeTemporaryPassword",
     "passkeyProof",
     "passkeySupport",
     "pendingPasskey",
@@ -66,4 +65,14 @@ it("finds every function the screens call in the access module", () => {
   for (const name of called) {
     expect(typeof access[name], name).toBe("function");
   }
+  expect(typeof access.continuation.put).toBe("function");
+  expect(typeof access.continuation.take).toBe("function");
+});
+
+// passkeysWork runs only once passkeySupport answers webauthn; a page that is
+// not a secure context has no PublicKeyCredential
+// (https://www.w3.org/TR/webauthn-3/#sctn-api), so it never gets that far.
+it("answers no passkey on a page with no WebAuthn API", async () => {
+  vi.stubGlobal("PublicKeyCredential", undefined);
+  await expect(access.passkeySupport()).resolves.toEqual({ webauthn: false, conditional: false });
 });

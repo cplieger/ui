@@ -20,7 +20,6 @@ import { frameNames, pageNames, templateNames } from "../build.js";
 import { serveGallery, type Served } from "../serve.js";
 
 const ENGINES: Record<string, BrowserType> = { chromium, firefox, webkit };
-const browsers = (process.env["CPLIEGER_BROWSERS"] ?? "chromium").split(",");
 const SYSTEM_DIR = join(import.meta.dirname, "..", "..", "docs", "system");
 const SYSTEM_SCREENS = readdirSync(SYSTEM_DIR).filter((file) => file.endsWith(".html"));
 
@@ -242,8 +241,6 @@ const countEnhancers: Plugin = {
 };
 /** Where the counted bundles are: gallery.js and frame.js built with countEnhancers. */
 let counted = "";
-
-let served: Served | undefined;
 let origin = "";
 
 /** Each element of `selector` whose words hold less than `least` against
@@ -413,14 +410,16 @@ interface Probe {
   parts(i: number): boolean[];
   /** Scrolls part `j` into view; the point to hover it at, its centre once
    *  layout settles. Arms the rest and the tip's wait for the mouse's move
-   *  there. */
-  aimPart(j: number): Promise<Point>;
+   *  there. The press's click is caught unless `tap`, whose click the tip
+   *  toggles at. */
+  aimPart(j: number, tap?: boolean): Promise<Point>;
   /** Whether the mouse's move reached the last aimed part where it was
    *  aimed, rather than where a layout change since moved it. */
   landed(): Promise<boolean>;
   /** What part `j` did wrong under the mouse resting on it, the mouse
-   *  held down on it, a press on it, or a tap on it. */
-  checkPart(j: number, step: "rest" | "down" | "press" | "tap"): Promise<string[]>;
+   *  held down on it or a press on it; or, in a page with a touchscreen,
+   *  after a finger's tap on it ("tap") and a second tap ("untap"). */
+  checkPart(j: number, step: "rest" | "down" | "press" | "tap" | "untap"): Promise<string[]>;
 }
 
 /**
@@ -676,6 +675,16 @@ function installProbe(): void {
     const tip = document.querySelector(".cp-tooltip");
     return tip?.matches(":popover-open") === true ? tip.textContent : null;
   };
+  /** Polls for the tip to say `words`, as long as a mouse rest takes. */
+  const tipFor = async (words: string): Promise<boolean> => {
+    for (let n = 0; n < 40; n++) {
+      if (tipSays() === words) {
+        return true;
+      }
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    return false;
+  };
   let armed = new AbortController();
   let landing: Promise<boolean> = Promise.resolve(false);
   let tipShown: Promise<boolean> = Promise.resolve(false);
@@ -917,7 +926,7 @@ function installProbe(): void {
         .map((part) => ({ part, row: r, at: { x: 0, y: 0 }, idle: [] }));
       return parts.map(({ part }) => part.matches("[data-cp-tip-toggle]"));
     },
-    async aimPart(j) {
+    async aimPart(j, tap = false) {
       const p = parts[j];
       if (p === undefined) {
         return { x: 0, y: 0 };
@@ -928,7 +937,7 @@ function installProbe(): void {
       p.at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       p.idle = fills(p.row.row);
       pressed = null;
-      catching = true;
+      catching = !tap;
       arm(p.part, p.at, p.part.dataset["cpTip"]);
       return p.at;
     },
@@ -974,23 +983,17 @@ function installProbe(): void {
         }
         return [];
       }
-      // A tap's press, lift and click on what lies at the part's centre. The
-      // first tap moves the page to the coarse tier, which can move the part.
-      const tap = () => {
-        const box = part.getBoundingClientRect();
-        const t = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-        for (const type of ["pointerdown", "pointerup", "click"]) {
-          t?.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, composed: true, pointerType: "touch" }),
-          );
-        }
-      };
-      // The press step pinned the tip, so a tap toggles it from wherever it is.
-      tap();
-      const first = tipSays() === words;
-      tap();
-      const second = tipSays() === words;
-      return first !== second ? [] : [`${said} shows no tip on a tap`];
+      // The tip toggles at the browser's click for the tap, which in
+      // Chromium comes a task after the lift, so both steps poll.
+      if (step === "tap") {
+        return words !== undefined && (await tipFor(words))
+          ? []
+          : [`${said} shows no tip on a tap`];
+      }
+      for (let n = 0; n < 40 && tipSays() !== null; n++) {
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      return tipSays() === null ? [] : [`${said} keeps its tip through a second tap`];
     },
   };
   (globalThis as unknown as { cpProbe: () => Probe }).cpProbe = () => probe;
@@ -1000,43 +1003,47 @@ function installProbe(): void {
 // page call it.
 declare const cpProbe: () => Probe;
 
-/** Registers the gallery suite for the engine `name`, skipped unless
- *  CPLIEGER_BROWSERS names it: serves the gallery, launches that engine and
- *  runs every check in it. Each engine has its own test file, so CI's shards
- *  share the three out. */
+/** Registers the gallery's checks in engine `name`, one engine per test
+ *  file: vitest runs a file's tests in series and files in parallel. */
 export function galleryTests(name: string): void {
-  describe.skipIf(!browsers.includes(name))(`the gallery in ${name}`, () => {
-    beforeAll(async () => {
-      served = await serveGallery(async (out) => {
-        counted = join(out, "counted");
-        await build({
-          entryPoints: [
-            { in: join(import.meta.dirname, "..", "main.ts"), out: "gallery" },
-            { in: join(import.meta.dirname, "..", "frame.ts"), out: "frame" },
-          ],
-          bundle: true,
-          format: "esm",
-          platform: "browser",
-          outdir: counted,
-          ignoreAnnotations: true,
-          logLevel: "warning",
-          plugins: [countEnhancers],
-        });
-        const page = await readFile(join(out, "index.html"), "utf8");
-        await writeFile(
-          join(out, "review-fixture.html"),
-          page
-            .replace(/(<meta name="gallery-classes" content=")[^"]*/, `$1${REVIEW_CLASSES}`)
-            .replace(/<main[\s\S]*<\/main>/, REVIEW_MAIN),
-        );
+  let served: Served | undefined;
+
+  beforeAll(async () => {
+    served = await serveGallery(async (out) => {
+      counted = join(out, "counted");
+      await build({
+        entryPoints: [
+          { in: join(import.meta.dirname, "..", "main.ts"), out: "gallery" },
+          { in: join(import.meta.dirname, "..", "frame.ts"), out: "frame" },
+        ],
+        bundle: true,
+        format: "esm",
+        platform: "browser",
+        outdir: counted,
+        ignoreAnnotations: true,
+        logLevel: "warning",
+        plugins: [countEnhancers],
       });
-      origin = served.origin;
-    }, 60_000);
-
-    afterAll(async () => {
-      await served?.close();
+      const page = await readFile(join(out, "index.html"), "utf8");
+      await writeFile(
+        join(out, "review-fixture.html"),
+        page
+          .replace(/(<meta name="gallery-classes" content=")[^"]*/, `$1${REVIEW_CLASSES}`)
+          .replace(/<main[\s\S]*<\/main>/, REVIEW_MAIN),
+      );
     });
+    origin = served.origin;
+  }, 60_000);
 
+  // Runs after the engine's browser closes; close() waits for open requests,
+  // so the set holds what every check asked for, not only the checks before
+  // "finds every file the pages ask for".
+  afterAll(async () => {
+    await served?.close();
+    expect([...(served?.missing ?? [])]).toEqual([]);
+  });
+
+  describe(`the gallery in ${name}`, () => {
     let browser: Browser | undefined;
 
     beforeAll(async () => {
@@ -1466,37 +1473,6 @@ export function galleryTests(name: string): void {
       await tab.close();
     }, 60_000);
 
-    // The plain step-up card's app lets no temporary password cross plain HTTP.
-    // The count reads the notice alone: the dialog's live region repeats it.
-    it("holds a temporary-looking password in the plain step-up card's sign-in, keeping its dialog open", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      // Account and security draws a Change password… of its own once its read
-      // lands, so the button is picked by its card.
-      await tab.locator("#step-up [data-step-up-demo='plain']").click();
-      const dialog = tab.locator("dialog[open]");
-      const password = dialog.getByLabel("Password", { exact: true });
-      await expect.poll(() => password.count(), { timeout: 10_000 }).toBe(1);
-      await password.fill("ABCD-EFGH-JKLM-NPQR");
-      await password.press("Enter");
-      await expect
-        .poll(
-          () =>
-            dialog
-              .locator("[data-part='notice']")
-              .getByText("This looks like a temporary password")
-              .count(),
-          { timeout: 10_000 },
-        )
-        .toBe(1);
-      await tab.waitForTimeout(1_500);
-      expect([
-        await dialog.count(),
-        await tab.getByText("Confirmed: the action ran again").count(),
-      ]).toEqual([1, 0]);
-      await tab.close();
-    }, 60_000);
-
     it("clears every row of a choices set whose legend has a button under the floats, and no other set's", async () => {
       const wrong: string[] = [];
       let floated = 0;
@@ -1817,6 +1793,58 @@ export function galleryTests(name: string): void {
       300_000,
     );
 
+    /** What each tip toggle among one-action rows' parts on `page` did wrong
+     *  under a finger's taps, in a page with a touchscreen: the engine makes
+     *  the click a tip toggles at. That page matches `(hover: none)`, so the
+     *  mouse checks run in a page of their own. */
+    const taps = async (page: string): Promise<string[]> => {
+      const tab = await (browser as Browser).newPage({
+        viewport: { width: 1440, height: 900 },
+        hasTouch: true,
+      });
+      // A live demo moves the rows mid-sweep here too, as the mouse page rules.
+      await tab.addInitScript(() => {
+        globalThis.setInterval = (() => 0) as unknown as typeof setInterval;
+      });
+      await tab.goto(`${origin}/${page}.html`);
+      await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+      await tab.evaluate(installProbe);
+      const wrong: string[] = [];
+      const layers = await tab.evaluate(() => cpProbe().layers());
+      for (const layer of [null, ...Array.from({ length: layers }, (_, k) => k)]) {
+        if (layer !== null && !(await tab.evaluate((l) => cpProbe().open(l), layer))) {
+          continue;
+        }
+        const kinds = await tab.evaluate((l) => cpProbe().rows(l), layer);
+        for (const [i] of kinds.entries()) {
+          const toggles = await tab.evaluate((k) => cpProbe().parts(k), i);
+          for (const [j, toggle] of toggles.entries()) {
+            if (!toggle) {
+              continue;
+            }
+            const at = await tab.evaluate((p) => cpProbe().aimPart(p, true), j);
+            const url = tab.url();
+            await tab.touchscreen.tap(at.x, at.y);
+            wrong.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "tap"), j)));
+            await tab.touchscreen.tap(at.x, at.y);
+            wrong.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "untap"), j)));
+            if (tab.url() !== url) {
+              wrong.push(`${page}: a tap on a tip toggle left for ${tab.url()}`);
+              await tab.close();
+              return wrong;
+            }
+          }
+        }
+        if (layer !== null) {
+          await tab.evaluate((l) => {
+            cpProbe().close(l);
+          }, layer);
+        }
+      }
+      await tab.close();
+      return wrong;
+    };
+
     it.each([...pageNames, ...frameNames, ...templateNames])(
       "makes each row on %s of one action that action, whole, and leaves any other row to its controls",
       async (page) => {
@@ -1857,7 +1885,7 @@ export function galleryTests(name: string): void {
             await tab.keyboard.press("Shift");
             out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "ring"), i)));
             const toggles = await tab.evaluate((k) => cpProbe().parts(k), i);
-            for (const [j, toggle] of toggles.entries()) {
+            for (const j of toggles.keys()) {
               // A layout change between the aim and the move, as a font or a
               // relative time redrawn, aims again at where the part now is.
               for (let n = 0; n < 3; n++) {
@@ -1873,10 +1901,6 @@ export function galleryTests(name: string): void {
               out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "down"), j)));
               await tab.mouse.up();
               out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "press"), j)));
-              if (toggle) {
-                await tab.mouse.move(park.x, park.y);
-                out.push(...(await tab.evaluate((p) => cpProbe().checkPart(p, "tap"), j)));
-              }
             }
             return out;
           };
@@ -1890,6 +1914,7 @@ export function galleryTests(name: string): void {
           }
         }
         await tab.close();
+        wrong.push(...(await taps(page)));
         expect(wrong).toEqual([]);
       },
       300_000,
@@ -3806,6 +3831,62 @@ export function galleryTests(name: string): void {
       expect(low).toEqual([]);
     }, 60_000);
 
+    // A title cell cuts its title to one line, so a mouse reads the whole title in its tip.
+    it("gives each table title cell's title its full text as its tip", async () => {
+      const titles: { text: string; tip: string | null }[] = [];
+      for (const name of ["data", "media"]) {
+        const tab = await (browser as Browser).newPage();
+        await tab.goto(`${origin}/${name}.html`);
+        titles.push(
+          ...(await tab.evaluate(() =>
+            [...document.querySelectorAll(".cp-title-cell > .cp-cell-stack > a")].map((a) => ({
+              text: a.textContent.trim(),
+              tip: a.getAttribute("data-cp-tip"),
+            })),
+          )),
+        );
+        await tab.close();
+      }
+      expect(titles.length).toBeGreaterThan(0);
+      expect(titles.filter(({ text, tip }) => tip !== text)).toEqual([]);
+    }, 60_000);
+
+    it("shows a cut title's full text and its cut line's under a mouse and on keyboard focus at 390 wide", async () => {
+      const title = "Mobile Suit Gundam SEED";
+      const tab = await (browser as Browser).newPage({ viewport: { width: 390, height: 844 } });
+      await tab.goto(`${origin}/data.html#table`);
+      const row = tab.locator("#g-table tbody tr", { hasText: title });
+      const link = row.locator(".cp-title-cell a");
+      const meta = row.locator(".cp-title-cell .cp-meta");
+      const shown = async () => {
+        await tab.waitForFunction(
+          () => document.querySelector(".cp-tooltip:popover-open") !== null,
+        );
+        return tab.evaluate(() => document.querySelector(".cp-tooltip")?.textContent);
+      };
+      const cut = await link.evaluate((a) => a.scrollWidth > a.clientWidth);
+      await link.hover();
+      const hovered = await shown();
+      await tab.mouse.move(0, 0);
+      await row.locator("input.cp-checkbox").focus();
+      await tab.keyboard.press("Tab");
+      const titleFocused = await link.evaluate((a) => a === document.activeElement);
+      const focused = await shown();
+      await tab.keyboard.press("Tab");
+      const lineFocused = await meta.evaluate((m) => m === document.activeElement);
+      const line = await shown();
+      const lineText = await meta.evaluate((m) => m.textContent);
+      await tab.close();
+      expect({ cut, hovered, titleFocused, focused, lineFocused, line }).toEqual({
+        cut: true,
+        hovered: title,
+        titleFocused: true,
+        focused: title,
+        lineFocused: true,
+        line: lineText,
+      });
+    }, 60_000);
+
     // WAI-ARIA 1.2 prohibits aria-label on a label, which has no role, so only the label's own text
     // names its radio in every engine.
     it("names the settings page's accent swatches by their labels' own words", async () => {
@@ -3822,6 +3903,24 @@ export function galleryTests(name: string): void {
         ["Blue", "Green", "Terracotta", "Teal", "Violet", "Pink"].map((words) => ({
           words,
           labelNamed: false,
+        })),
+      );
+    }, 60_000);
+
+    it("sets a value elsewhere on the forms page only from a host file or an administrator, never a secret", async () => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/forms.html`);
+      const lines = await tab.evaluate(() =>
+        [...document.querySelectorAll(".cp-set-elsewhere")].map((line) => ({
+          chip: line.querySelector(".cp-chip")?.textContent.trim(),
+          state: line.querySelector(".cp-state") !== null,
+        })),
+      );
+      await tab.close();
+      expect(lines).toEqual(
+        ["from config.yaml", "from config.yaml", "set by your administrator"].map((chip) => ({
+          chip,
+          state: false,
         })),
       );
     }, 60_000);
@@ -3851,6 +3950,45 @@ export function galleryTests(name: string): void {
           help: ["Required."],
         })),
       );
+    }, 60_000);
+
+    it("hides each loading item of the messages page and the parts screen from a screen reader", async () => {
+      const tab = await (browser as Browser).newPage();
+      const items = (list: string) =>
+        Promise.all([
+          tab.locator(`${list} > li`).count(),
+          tab.locator(list).getByRole("listitem").count(),
+        ]);
+      await tab.goto(`${origin}/messages.html`);
+      const conversations = await items('#states ul[aria-label="Conversations"]');
+      const messages = await items('#states ol[aria-label="Messages"]');
+      await tab.goto(pathToFileURL(join(SYSTEM_DIR, "parts.html")).href);
+      const parts = await items('ul[aria-label="Conversations"]');
+      await tab.close();
+      expect({ conversations, messages, parts }).toEqual({
+        conversations: [6, 0],
+        messages: [3, 0],
+        parts: [4, 3],
+      });
+    }, 60_000);
+
+    it("says a read summary's loading once and lists only the names that arrive", async () => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/messages.html`);
+      const button = tab.locator("#msg-feed button[data-read]").first();
+      const panel = tab.locator(".cp-feed-readers").first();
+      await button.click();
+      await panel.locator(".cp-skeleton").first().waitFor({ state: "attached" });
+      const loading = {
+        items: await panel.getByRole("listitem").count(),
+        said: await panel.ariaSnapshot(),
+      };
+      await panel.getByRole("link").first().waitFor();
+      const loaded = await panel.getByRole("listitem").count();
+      await tab.close();
+      expect(loading.items).toBe(0);
+      expect(loading.said.split("Loading who read it…")).toHaveLength(2);
+      expect(loaded).toBe(4);
     }, 60_000);
 
     it("finds each required field that shows no Required mark", async () => {
@@ -3958,7 +4096,7 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    it("names the provider on each access settings card whose state has one", async () => {
+    it("names the provider on each access settings card whose state has one, and plain HTTP draws only its refusal", async () => {
       const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/account.html`);
       const legend = (card: string) =>
@@ -3966,14 +4104,17 @@ export function galleryTests(name: string): void {
       const said = {
         owner: await legend("owner"),
         blocked: await legend("blocked"),
-        plain: await legend("plain"),
         admin: await legend("admin"),
       };
+      const plain = await tab
+        .locator("[data-access-settings-demo='plain'] .cp-empty p")
+        .first()
+        .textContent();
       await tab.close();
+      expect(plain).toBe("This app needs HTTPS.");
       expect(said).toEqual({
         owner: "How people sign in with Authelia",
         blocked: "How people sign in with single sign-on",
-        plain: "How people sign in with Authelia",
         admin: "How people sign in with Authelia",
       });
     }, 60_000);
@@ -4169,33 +4310,73 @@ export function galleryTests(name: string): void {
           subtree: true,
         });
       });
+      const status = () =>
+        tab.evaluate(() => {
+          const w = window as unknown as { gate: Element; texts: string[] };
+          return {
+            same: document.querySelector("#progress .cp-gate [role='status']") === w.gate,
+            texts: w.texts.filter((t, i, all) => t !== all[i - 1]),
+          };
+        });
+      const said = { same: true, texts: ["", "Connecting to Sonarr…"] };
       await tab.locator("#progress [data-full]").click();
       await expect.poll(async () => (await moving())[1]?.[0]).toBeGreaterThan(0);
       await tab.keyboard.press("Escape");
+      await expect.poll(status, { timeout: 5_000 }).toEqual(said);
       for (const button of await tab.locator("#progress [data-replay]").all()) {
         await button.click();
       }
       await expect.poll(async () => (await moving()).flat().every((n) => n > 0)).toBe(true);
       const replayed = await moving();
-      await tab.waitForTimeout(1700);
-      const status = await tab.evaluate(() => {
-        const w = window as unknown as { gate: Element; texts: string[] };
-        return {
-          same: document.querySelector("#progress .cp-gate [role='status']") === w.gate,
-          // The full screen and Play again each clear the words and say them
-          // again 1.5 s later, so how often they show depends on the clicks' pace.
-          words: [...new Set(w.texts)],
-          last: w.texts.at(-1),
-        };
-      });
+      await expect
+        .poll(status, { timeout: 5_000 })
+        .toEqual({ same: true, texts: [...said.texts, ...said.texts] });
       await tab.close();
-      expect(status).toEqual({
-        same: true,
-        words: ["", "Connecting to Sonarr…"],
-        last: "Connecting to Sonarr…",
-      });
+
       expect(rested).toEqual([[0, 0, 0], [0]]);
       expect(replayed.map((card) => card.length)).toEqual([3, 1]);
+    }, 60_000);
+
+    // The page promises the gate's status line at 1.5 seconds; on the page's
+    // own clock, paused, a later line fails here however fast the runner is.
+    it("speaks the feedback gate's status line at 1.5 seconds, counted from its last replay", async () => {
+      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      const start = new Date("2026-01-01T00:00:00Z").getTime();
+      await tab.clock.install({ time: start });
+      await tab.goto(`${origin}/feedback.html`);
+      await tab.clock.pauseAt(start + 10_000);
+      const gate = tab.locator("#progress .card:has(.cp-gate)");
+      await gate.locator("[role='status']").evaluate((node) => {
+        Object.assign(window, { gate: node });
+      });
+      const line = () =>
+        tab.evaluate(() => {
+          const node = document.querySelector("#progress .cp-gate [role='status']");
+          return {
+            same: node === (window as unknown as { gate: Element }).gate,
+            words: node?.textContent ?? null,
+          };
+        });
+      const said = { same: true, words: "Connecting to Sonarr…" };
+      const quiet = { same: true, words: "" };
+      const replay = gate.locator("[data-replay]");
+      const seen = [await line()];
+      await replay.click();
+      seen.push(await line());
+      await tab.clock.runFor(1_499);
+      seen.push(await line());
+      await tab.clock.runFor(1);
+      seen.push(await line());
+      // A replay while the line is pending starts its 1.5 seconds again.
+      await replay.click();
+      await tab.clock.runFor(1_000);
+      await replay.click();
+      await tab.clock.runFor(1_499);
+      seen.push(await line());
+      await tab.clock.runFor(1);
+      seen.push(await line());
+      await tab.close();
+      expect(seen).toEqual([said, quiet, quiet, said, quiet, said]);
     }, 60_000);
 
     it("stops the scripted demos on the Reduced motion switch, and plays them reduced after", async () => {
@@ -4269,7 +4450,7 @@ export function galleryTests(name: string): void {
     }, 60_000);
 
     it.each(pageNames)(
-      "runs the library's pointer tier and press on %s, a held header link marked",
+      "runs the library's press on %s, a held header link marked",
       async (page) => {
         const tab = await (browser as Browser).newPage();
         await tab.goto(`${origin}/${page}.html`);
@@ -4280,12 +4461,9 @@ export function galleryTests(name: string): void {
         }
         await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await tab.mouse.down();
-        const state = {
-          tier: await tab.evaluate(() => document.documentElement.dataset["pointer"]),
-          pressed: await link.getAttribute("data-cp-pressed"),
-        };
+        const pressed = await link.getAttribute("data-cp-pressed");
         await tab.close();
-        expect(state).toEqual({ tier: "fine", pressed: "" });
+        expect(pressed).toBe("");
       },
       60_000,
     );
@@ -4354,6 +4532,10 @@ export function galleryTests(name: string): void {
       await tab.locator("[data-full]").first().click();
       const opened = await screen.evaluate((s) => s.classList.contains("is-full"));
       await tab.keyboard.press("Escape");
+      // The dialog's close event, which takes the class off, is a task queued after Escape's.
+      await expect
+        .poll(() => screen.evaluate((s) => s.classList.contains("is-full")), { timeout: 5_000 })
+        .toBe(false);
       const closed = await screen.evaluate((s) => s.classList.contains("is-full"));
       await tab.close();
       expect({ landmark, index, frames, opened, closed }).toEqual({
@@ -5346,6 +5528,13 @@ export function galleryTests(name: string): void {
       const shut = await dialog.count();
       await button.click();
       await tab.mouse.click(40, 40);
+      // The close event that takes the screen home fires a task after the
+      // dialog closes: https://html.spec.whatwg.org/multipage/interactive-elements.html#close-the-dialog
+      await tab
+        .waitForFunction(() => document.querySelector(".screen.is-full") === null, undefined, {
+          timeout: 5000,
+        })
+        .catch(() => undefined);
       const clicked = {
         open: await tab.evaluate(() => document.querySelector("dialog:modal") !== null),
         back: await button.evaluate((b) => b === document.activeElement),

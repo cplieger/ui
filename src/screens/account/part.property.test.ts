@@ -95,6 +95,8 @@ interface Screen {
   readonly serve?: (fake: Fake, server: Server) => void;
   /** A sign-in step the form's next send enters, asking for a code. */
   readonly step?: Step;
+  /** False where no refusal of the form's send reads the state again. */
+  readonly rereads?: false;
 }
 
 const EVERY: StateResponse = {
@@ -103,7 +105,6 @@ const EVERY: StateResponse = {
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
-  https_required: [],
 };
 const owner = meWith({}, { owner: true, single_user: false });
 const ME: UserView = { ...ALICE_USER, id: 1, username: "mika", role: "admin", owner: true };
@@ -354,7 +355,8 @@ const screens: readonly Screen[] = [
   {
     name: "Setup",
     call: "state",
-    fake: () => new Fake().always("setupPassword", refuse(403, "auth_https_required")),
+    fake: () => new Fake(),
+    rereads: false,
     mount: (fake, signal) => {
       const region = document.createElement("section");
       document.body.append(region);
@@ -375,7 +377,8 @@ const screens: readonly Screen[] = [
   {
     name: "Invite",
     call: "state",
-    fake: () => new Fake().always("inviteAcceptPassword", refuse(403, "auth_https_required")),
+    fake: () => new Fake(),
+    rereads: false,
     mount: (fake, signal) => {
       const region = document.createElement("section");
       document.body.append(region);
@@ -795,10 +798,16 @@ const commands = (s: Screen): fc.Arbitrary<Iterable<Command>> =>
   fc.commands(
     [
       fc.oneof(
-        {
-          arbitrary: fc.tuple(outcome, fc.boolean()).map(([o, slow]) => new Refresh(o, slow)),
-          weight: 3,
-        },
+        ...(s.rereads === false
+          ? []
+          : [
+              {
+                arbitrary: fc
+                  .tuple(outcome, fc.boolean())
+                  .map(([o, slow]): Command => new Refresh(o, slow)),
+                weight: 3,
+              },
+            ]),
         { arbitrary: at.map((i): Command => new Release(i)), weight: 2 },
         { arbitrary: at.map((i): Command => new Focus(i)), weight: 1 },
         ...(s.step === undefined

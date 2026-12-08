@@ -34,6 +34,7 @@ export function drawProfile<C extends SecurityClient>(
     autocomplete: "name",
   });
   name.input.defaultValue = me.user.display_name ?? "";
+  name.input.dataset["cpAction"] = "profile-name";
   let saving = false;
   let edits = 0;
   let missed: AccountView | undefined;
@@ -66,8 +67,11 @@ export function drawProfile<C extends SecurityClient>(
       confirm,
       () => {
         saving = true;
-        return ctx.write("auth.profile_save", w["security.recent"], () =>
-          client.updateProfile({ display_name: value }),
+        return ctx.write(
+          "auth.profile_save",
+          w["security.recent"],
+          () => client.updateProfile({ display_name: value }),
+          "profile-name",
         );
       },
       (answer) => answer.kind === "done" && answer.result.ok,

@@ -70,6 +70,15 @@ import { clearError, showError } from "@cplieger/ui/form";
 import { qrCode } from "@cplieger/ui/qr";
 import { toast } from "@cplieger/ui/toast";
 
+// The gallery serves its fake screens from a loopback HTTP port, which the
+// screens refuse as plain HTTP; the demo reads its page as HTTPS instead.
+if (location.protocol === "http:" && ["127.0.0.1", "localhost"].includes(location.hostname)) {
+  Object.defineProperty(globalThis, "origin", {
+    value: location.origin.replace(/^http:/, "https:"),
+    configurable: true,
+  });
+}
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Every method on but single sign-on. */
@@ -78,7 +87,6 @@ const LOCAL: StateResponse = {
   password_login: true,
   passkeys: true,
   secure: true,
-  https_required: [],
 };
 const EVERY: StateResponse = { ...LOCAL, oidc_provider: "Authelia" };
 const SIGNED_IN: SignedIn = { user: { username: "mika" } };
@@ -180,8 +188,6 @@ const PLAIN: StateResponse = {
   oidc_provider: "Authelia",
   totp: true,
   secure: false,
-  https_required: ["passkeys", "oidc"],
-  plain_session: { idle_seconds: 1800, absolute_seconds: 43200 },
   https_origin: "https://tracker.example",
 };
 
@@ -223,10 +229,6 @@ const ENROL: Required<Pick<PendingClient, "pendingTOTPBegin" | "pendingTOTPFinis
       : { ok: true, data: { signed_in: { ...SIGNED_IN, recovery_code: "WXYZ2345EFGH6789" } } };
   },
 };
-
-/** The gallery's stand-in for access's recogniser of a temporary password. */
-const looksLikeTemporaryPassword = (value: string): boolean =>
-  /^[0-9a-z]{4}(?:[-\s]?[0-9a-z]{4}){3}$/i.test(value.trim());
 
 const ceremony = async (): Promise<PendingPasskeyOutcome> => {
   await wait(900);
@@ -300,7 +302,6 @@ function fake(script: Script): {
       return q.get("oidc") === "not_linked" ? { kind: "not_linked" } : { kind: "none" };
     },
     oidcSignInURL: () => "#sign-in",
-    looksLikeTemporaryPassword,
     loginSecondPasskey: ceremony,
     loginSetPasskey: ceremony,
     pendingPasskey: ceremony,
@@ -453,15 +454,6 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   plain: { app: "Release tracker", script: { state: () => ({ ok: true, data: PLAIN }) } },
-  strict: {
-    app: "Release tracker",
-    script: {
-      state: () => ({
-        ok: true,
-        data: { ...PLAIN, password_login: false, https_required: ["password", "passkeys", "oidc"] },
-      }),
-    },
-  },
   temporary: {
     script: {
       state: () => ({ ok: true, data: PART4 }),
@@ -469,14 +461,6 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
     then: (panel) => {
       panel.querySelector<HTMLButtonElement>("[data-part='temporary']")?.click();
-    },
-  },
-  "temporary-plain": {
-    script: {
-      state: () => ({ ok: true, data: { ...PLAIN, temporary_password_https_only: true } }),
-    },
-    then: (panel) => {
-      signInNow(panel, "abcd-2345-efgh-6789");
     },
   },
   "for-linked": {
@@ -660,7 +644,6 @@ const SETUP: StateResponse = {
   ...LOCAL,
   setup_required: true,
   secure: true,
-  https_required: [],
 };
 
 /** The setup answers, by what the person types. */
@@ -712,7 +695,6 @@ function setupFake(script: SetupScript): {
     ...ENROL,
   };
   const access: SetupAccess<SetupClient> = {
-    looksLikeTemporaryPassword,
     async setupWithPasskey() {
       await wait(900);
       return { kind: "signed-in", result: SIGNED_IN };
@@ -781,26 +763,7 @@ const SETUP_CARDS: Readonly<Record<string, SetupCard>> = {
   },
   plain: {
     script: {
-      state: {
-        ...SETUP,
-        passkeys: false,
-        secure: false,
-        https_required: ["passkeys"],
-        plain_session: { idle_seconds: 1800, absolute_seconds: 43200 },
-        https_origin: "https://tracker.example",
-      },
-    },
-  },
-  strict: {
-    script: {
-      state: {
-        ...SETUP,
-        password_login: false,
-        passkeys: false,
-        secure: false,
-        https_required: ["password", "setup", "passkeys"],
-        https_origin: "https://tracker.example",
-      },
+      state: { ...SETUP, secure: false, https_origin: "https://tracker.example" },
     },
   },
 };
@@ -871,7 +834,6 @@ function inviteFake(
     ...ENROL,
   };
   const access: InviteAccess<InviteClient> = {
-    looksLikeTemporaryPassword,
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
     storePasswordCredential: () => Promise.resolve(),
     takeFragmentToken: () => undefined,
@@ -959,8 +921,6 @@ interface StepUpScript {
   readonly methods: MethodsView;
   /** The refusal the action answers first. */
   readonly first: Refusal;
-  /** A plain session: the server asks for a fresh sign-in. */
-  readonly signInAgain?: boolean;
   /** The app's state the step-up reads. Default: EVERY. */
   readonly state?: StateResponse;
 }
@@ -984,13 +944,6 @@ const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string 
     methods: { ...HOLDS, password: false, oidc_linked: false },
     first: refusal(403, "auth_recent_auth_required"),
     reason: "Removing your password needs a recent sign-in.",
-  },
-  plain: {
-    methods: HOLDS,
-    first: refusal(403, "auth_recent_auth_required", "sign_in_again"),
-    signInAgain: true,
-    state: { ...PLAIN, temporary_password_https_only: true },
-    reason: "Changing your password needs a recent sign-in.",
   },
 };
 
@@ -1039,7 +992,7 @@ function stepUpFake(script: StepUpScript): {
   };
   const access: StepUpAccess<StepUpClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    looksLikeTemporaryPassword,
+    continuation: held,
     async withStepUp<T>(
       c: StepUpClient,
       action: () => Promise<Result<T>>,
@@ -1054,9 +1007,6 @@ function stepUpFake(script: StepUpScript): {
         kind: "done",
         result: await action(),
       });
-      if (script.signInAgain === true && o.signInAgain !== undefined) {
-        return (await o.signInAgain()) ? retry() : { kind: "cancelled" };
-      }
       const me = await c.me();
       if (!me.ok) {
         return { kind: "step-up-failed", error: me };
@@ -1120,6 +1070,9 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
   });
 }
 
+/** A gallery card holds nothing across a provider it never leaves for. */
+const held = { put: () => "gallerygallerygallery0", take: () => undefined };
+
 interface Account {
   me: AccountView;
   passkeys: PasskeyView[];
@@ -1134,8 +1087,9 @@ interface Account {
 
 const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
 
-/** This device, a phone the person named, and a session over plain HTTP. */
-function sessionsOf(secure: boolean): SessionView[] {
+/** This device, a phone the person named, and a session from another
+ *  computer. */
+function sessionsOf(): SessionView[] {
   const session = (s: Partial<SessionView> & Pick<SessionView, "id">): SessionView => ({
     method: "passkey",
     created_at: ago(30 * 24 * HOUR),
@@ -1143,7 +1097,6 @@ function sessionsOf(secure: boolean): SessionView[] {
     idle_deadline: later(0.5 * HOUR),
     absolute_deadline: later(12 * HOUR),
     current: false,
-    secure: true,
     ...s,
   });
   return [
@@ -1152,8 +1105,6 @@ function sessionsOf(secure: boolean): SessionView[] {
       user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
       last_ip: "192.0.2.10",
       current: true,
-      secure,
-      method: secure ? "passkey" : "password",
     }),
     session({
       id: "phone",
@@ -1172,7 +1123,6 @@ function sessionsOf(secure: boolean): SessionView[] {
       last_activity: ago(26 * HOUR),
       idle_deadline: later(0.25 * HOUR),
       absolute_deadline: later(4 * HOUR),
-      secure: false,
     }),
   ];
 }
@@ -1268,7 +1218,6 @@ function account(
         auth_time: new Date().toISOString(),
         idle_deadline: later(0.5 * HOUR),
         absolute_deadline: later(12 * HOUR),
-        secure: more.secure ?? true,
       },
       ...rest,
     },
@@ -1291,7 +1240,7 @@ function account(
         rp_id: location.hostname,
       },
     ].slice(0, methods.passkey_count ?? 2),
-    sessions: more.sessions ?? sessionsOf(more.secure ?? true),
+    sessions: more.sessions ?? sessionsOf(),
     keys: more.keys ?? keysOf(),
     totp: more.totp ?? true,
     secure: more.secure ?? true,
@@ -1304,12 +1253,7 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
   "set-up": () =>
     account({ totp: { enrolled: false, usable: false, removable: false }, recovery_code: false }),
   proof: () => account({ second_factor_held: true }),
-  plain: () =>
-    account(
-      { totp: { enrolled: false, usable: false, removable: false }, recovery_code: false },
-      { session: { ...account().me.session, method: "password", secure: false } },
-      { secure: false },
-    ),
+  plain: () => account({}, {}, { secure: false }),
   locked: () => account({ locks: [{ method: "password", untrusted: true, trusted: false }] }),
   sso: () => account({}, { sso_only: true }),
   sessions: () => account(),
@@ -1325,12 +1269,6 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
           .slice(0, 1)
           .map((k) => ({ ...k, scopes: ["agent"] })),
       },
-    ),
-  "plain-keys": () =>
-    account(
-      {},
-      { session: { ...account().me.session, method: "password", secure: false } },
-      { secure: false, keys: keysOf().slice(0, 2) },
     ),
   "first-passkey": () =>
     account({
@@ -1992,7 +1930,6 @@ const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions<SecurityDemo
       return line;
     },
   },
-  "plain-keys": { parts: [...SESSION_PARTS, ...KEY_PARTS], scopes: SCOPES },
 };
 
 for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo]")) {
@@ -2207,7 +2144,6 @@ function usersFake(o: {
       data: {
         password: "K7QM-2XRA-PL9D-4HVT", // gitleaks:allow
         expires_at: expires,
-        https_only: dormant,
         https_origin: "https://tracker.example",
         dormant,
         password_kept: dormant && (u.methods?.password ?? false),
@@ -2224,6 +2160,9 @@ function usersFake(o: {
     },
     async me() {
       await wait(150);
+      if (o.plain === true) {
+        return refusal(403, "auth_https_required");
+      }
       return {
         ok: true,
         data: {
@@ -2237,7 +2176,6 @@ function usersFake(o: {
             auth_time: ago(HOUR),
             idle_deadline: later(HOUR),
             absolute_deadline: later(8 * HOUR),
-            secure: o.plain !== true,
           },
         },
       };
@@ -2365,7 +2303,7 @@ function usersFake(o: {
   };
   const access: StepUpAccess<UsersClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    looksLikeTemporaryPassword,
+    continuation: held,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },
@@ -2436,6 +2374,9 @@ function settingsFake(o: {
     },
     async me() {
       await wait(150);
+      if (o.plain) {
+        return refusal(403, "auth_https_required");
+      }
       return {
         ok: true,
         data: {
@@ -2450,7 +2391,6 @@ function settingsFake(o: {
             auth_time: ago(HOUR),
             idle_deadline: later(HOUR),
             absolute_deadline: later(8 * HOUR),
-            secure: !o.plain,
           },
         },
       };
@@ -2471,7 +2411,7 @@ function settingsFake(o: {
   };
   const access: StepUpAccess<AccessSettingsClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
-    looksLikeTemporaryPassword,
+    continuation: held,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },

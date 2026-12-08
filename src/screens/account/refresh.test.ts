@@ -24,6 +24,7 @@ import {
   ok,
   PHONE,
   refuse,
+  NO_STEP,
 } from "./test-helpers/fake.js";
 import {
   mount as mountAccount,
@@ -50,15 +51,9 @@ const EVERY: StateResponse = {
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
-  https_required: [],
 };
-/** A plain request whose password form access refuses. */
-const STRICT: StateResponse = {
-  ...noSSO(EVERY),
-  passkeys: false,
-  secure: false,
-  https_required: ["password", "setup"],
-};
+/** A plain request, whose every credential route access refuses. */
+const STRICT: StateResponse = { ...noSSO(EVERY), passkeys: false, secure: false };
 const SETUP: StateResponse = { ...noSSO(EVERY), setup_required: true };
 
 const owner = meWith({}, { owner: true, single_user: false });
@@ -284,7 +279,7 @@ const reversed: readonly Reversed[] = [
     call: "state",
     answers: [ok(SETUP), ok(SETUP), ok({ ...STRICT, setup_required: true })],
     shown: ["form", "form", "needs HTTPS"],
-    fake: () => new Fake().always("setupPassword", refuse(403, "auth_https_required")),
+    fake: () => new Fake().always("setupPassword", NO_STEP),
     mount: (fake) => {
       const region = host("section");
       mountSetup(region, {
@@ -303,7 +298,7 @@ const reversed: readonly Reversed[] = [
     call: "state",
     answers: [ok(EVERY), ok(EVERY), ok(STRICT)],
     shown: ["form", "form", "needs HTTPS"],
-    fake: () => new Fake().always("inviteAcceptPassword", refuse(403, "auth_https_required")),
+    fake: () => new Fake().always("inviteAcceptPassword", NO_STEP),
     mount: (fake) => {
       const region = host("section");
       mountInvite(region, {

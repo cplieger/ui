@@ -63,7 +63,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     /* A scoped rule outranks an unscoped one of the same specificity. */
     .cp-segmented > label:has(:disabled):hover {
       color: var(--cp-ink-disabled);

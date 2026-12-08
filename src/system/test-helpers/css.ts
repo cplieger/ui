@@ -6,7 +6,7 @@ const hosts: HTMLElement[] = [];
 
 /** Links `css/system.css` once for the calling test file, the way an app's
  *  page links it, and after each test removes what `build` added and resets
- *  the theme and pointer. Call it at the file's top level. Linking per test
+ *  the theme. Call it at the file's top level. Linking per test
  *  instead times hooks out under three engines' load. */
 export function useSystemSheet(): void {
   let sheet: HTMLLinkElement | undefined;
@@ -40,7 +40,6 @@ export function useSystemSheet(): void {
       h.remove();
     }
     root.removeAttribute("data-theme");
-    root.removeAttribute("data-pointer");
   });
   afterAll(() => {
     sheet?.remove();

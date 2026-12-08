@@ -18,6 +18,7 @@ import {
   genericAfter,
   passwordLengthOf,
   passwordMisfit,
+  passkeyMiss,
   passwordWords,
   reasonOf,
   retryAfter,
@@ -47,25 +48,23 @@ import {
 import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
+import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { continueSignIn } from "./pending.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsEnd,
   httpsOriginOf,
   needsHttps,
   partsOf,
-  plainLines,
   retryButton,
   slot,
-  transportOf,
   type Hold,
   type ScreenOptions,
-  type Transport,
-  ingest,
   readState,
 } from "./screen.js";
-import { send, watched } from "./send.js";
+import { secureTransport, send, watched } from "./send.js";
 import { pageHost, wordsOf } from "./words.js";
 
 export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
@@ -110,8 +109,10 @@ export function mountSetup<C extends SetupClient>(
   region: HTMLElement,
   options: SetupOptions<C>,
 ): void {
-  const { client, access, signal, app } = options;
-  if (signal?.aborted === true) {
+  const { client, access, app } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
+  if (signal.aborted) {
     return;
   }
   const w = wordsOf(options.words);
@@ -122,9 +123,13 @@ export function mountSetup<C extends SetupClient>(
     ((url: string) => {
       location.assign(url);
     });
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   // Before anything else runs, so the token leaves the address bar at once.
-  const linked = options.token === undefined ? undefined : access.takeFragmentToken("token");
+  // A plain page leaves it there, for the person to open over HTTPS.
+  const linked =
+    options.token === undefined || !secureTransport()
+      ? undefined
+      : access.takeFragmentToken("token");
   installAnnouncer(life);
   installTooltips(life);
 
@@ -148,10 +153,10 @@ export function mountSetup<C extends SetupClient>(
   // no read runs and no other answer draws. The host is handed on once.
   const taken = new AbortController();
   let handed = false;
-  const until = signal === undefined ? taken.signal : AbortSignal.any([signal, taken.signal]);
+  const until = AbortSignal.any([signal, taken.signal]);
   const isTaken = (): boolean => taken.signal.aborted;
   const held = (): boolean => taken.signal.aborted || hold?.active() === true;
-  const ended = (): boolean => signal?.aborted === true || handed;
+  const ended = (): boolean => signal.aborted || handed;
   let holdable: HTMLElement[] = [];
   let passwordLength = passwordLengthOf(undefined);
   /** The last `state()` answer, for a further step's password route. */
@@ -194,6 +199,21 @@ export function mountSetup<C extends SetupClient>(
 
   /** What a write's answer leaves for the next draw to say. */
   let said: Said | undefined;
+  /** "This app needs HTTPS" in place of the forms: access refuses every
+   *  credential route over plain HTTP. */
+  const https = (): void => {
+    holdable = [];
+    plainEnd.end();
+    region.removeAttribute("aria-busy");
+    notices.clear();
+    body.replaceChildren(
+      needsHttps(
+        { httpsOrigin: httpsOriginOf(stated?.https_origin), reopen: options.token !== undefined },
+        app,
+        w,
+      ),
+    );
+  };
   const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
     content: body,
     scope: stack,
@@ -215,6 +235,10 @@ export function mountSetup<C extends SetupClient>(
     },
     // `said` stays for the draw Retry brings.
     refused: (r, again) => {
+      if (codeOf(r) === "auth_https_required") {
+        https();
+        return;
+      }
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state: s, webauthn: can }) => {
@@ -227,25 +251,24 @@ export function mountSetup<C extends SetupClient>(
         alreadyDone();
         return;
       }
-      const t = transportOf(s);
-      const required = s.https_required;
-      if (t.plain && (required.includes("setup") || required.includes("password"))) {
-        body.replaceChildren(needsHttps(t, app, w));
+      if (!s.secure || !secureTransport()) {
+        https();
         return;
       }
       passwordLength = passwordLengthOf(s);
       webauthn = can;
-      const passkey = has("setup-passkey") && s.passkeys && can && !t.plain;
+      const passkey = has("setup-passkey") && s.passkeys && can && passkeysWork("create");
       if (!has("password") && !passkey) {
-        if (t.plain && has("setup-passkey") && s.passkeys) {
-          body.replaceChildren(needsHttps(t, app, w));
+        body.replaceChildren();
+        if (has("setup-passkey") && s.passkeys && can) {
+          const shown = words ?? { tone: "danger", text: w["passkey.untrusted"] };
+          notices.show(shown.tone, shown.text);
         } else {
-          body.replaceChildren();
           notices.show("neutral", w["setup.noWay"]);
         }
         return;
       }
-      draw(t, passkey);
+      draw(passkey);
       if (words !== undefined) {
         notices.show(words.tone, words.text);
       }
@@ -257,12 +280,10 @@ export function mountSetup<C extends SetupClient>(
     return part.load();
   };
 
-  const draw = (t: Transport, passkey: boolean): void => {
+  const draw = (passkey: boolean): void => {
     holdable = [];
     const f = setupForm();
     const nodes: Node[] = [f.form];
-    const offered: ("passkeys" | "oidc")[] = has("setup-passkey") ? ["passkeys"] : [];
-    nodes.push(...plainLines(t, offered, app, w));
     if (passkey) {
       nodes.push(el("hr"), passkeyButton(f));
     }
@@ -395,12 +416,7 @@ export function mountSetup<C extends SetupClient>(
     const request = { ...tokenOf(f), username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const recognise = access.looksLikeTemporaryPassword;
-    const gate = watched({
-      policy: ingest(stated),
-      signal: until,
-      ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
-    });
+    const gate = watched({ signal: until });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -416,13 +432,18 @@ export function mountSetup<C extends SetupClient>(
       },
       (answer) => answer?.ok === true && !("pending" in answer.data),
     );
-    if (got === undefined || signal?.aborted === true) {
+    if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
     if (answer?.ok === true && !("pending" in answer.data)) {
       // No offer once another way handed on while the password was kept.
-      const offer = !handed && has("passkeys") && (await options.offerPasskey?.()) === true;
+      const offer =
+        !handed &&
+        has("passkeys") &&
+        webauthn &&
+        passkeysWork("create") &&
+        (await options.offerPasskey?.()) === true;
       if (ended()) {
         return;
       }
@@ -436,13 +457,8 @@ export function mountSetup<C extends SetupClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (gate.why() === "temporary" && recognise !== undefined) {
-      notices.show("warning", w["signIn.looksTemporary"](httpsOriginOf(stated?.https_origin)));
-      f.password.focus();
-    } else if (gate.why() !== undefined && stated !== undefined) {
-      // This plain page's state keeps the password home, whatever its
-      // `secure` said.
-      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
+    if (gate.why() !== undefined) {
+      https();
     } else if (answer === null) {
       notices.show("danger", w["generic.server"], resubmit(f));
     } else if (!answer.ok) {
@@ -461,7 +477,7 @@ export function mountSetup<C extends SetupClient>(
           webauthn,
           username: request.username,
           passwordLength,
-          policy: () => ingest(stated),
+          https,
           has,
           finish: () => {
             taken.abort();
@@ -520,7 +536,7 @@ export function mountSetup<C extends SetupClient>(
         alreadyDone();
         return;
       case "auth_https_required":
-        void load();
+        https();
         return;
       case "auth_forbidden":
         if (reasonOf(r) === "no_usable_method") {
@@ -555,6 +571,18 @@ export function mountSetup<C extends SetupClient>(
   const passkeyButton = (f: SetupForm): HTMLButtonElement => {
     const button = actionButton(w["setup.passkey"], { icon: "key-round" });
     holdable.push(button);
+    whenRefused(() => {
+      const focused = document.activeElement === button;
+      if (f.password === undefined) {
+        body.replaceChildren();
+        return;
+      }
+      button.previousElementSibling?.remove();
+      button.remove();
+      if (focused) {
+        f.username.focus();
+      }
+    }, part.life());
     const confirm = enhanceConfirm(button, {
       busy: w["setup.passkeyBusy"],
       done: w["setup.done"],
@@ -570,13 +598,16 @@ export function mountSetup<C extends SetupClient>(
         const request = { ...tokenOf(f), username: f.username.value };
         void cycle(
           confirm,
-          () => attempt("auth.setup_passkey", () => access.setupWithPasskey(client, request)),
+          () =>
+            attempt("auth.setup_passkey", () =>
+              access.setupWithPasskey(client, request).then(noteRefusal),
+            ),
           (outcome) => outcome?.kind === "signed-in",
           () => {
             taken.abort();
           },
         ).then((got) => {
-          if (got === undefined || signal?.aborted === true) {
+          if (got === undefined || signal.aborted) {
             return;
           }
           const outcome: PasskeySignInOutcome | null = got.answer;
@@ -586,12 +617,13 @@ export function mountSetup<C extends SetupClient>(
             return;
           } else if (outcome === null) {
             notices.show("danger", w["generic.server"]);
-          } else if (outcome.kind !== "failed") {
-            ceremonyRefused(outcome.kind);
-          } else if (typeof outcome.error === "string") {
-            ceremonyRefused(outcome.error);
           } else {
-            setupRefused(outcome.error, f);
+            const said = passkeyMiss(outcome, w);
+            if (said !== undefined && "ok" in said) {
+              setupRefused(said, f);
+            } else if (said !== undefined) {
+              notices.show(said.tone, said.text);
+            }
           }
         });
       },
@@ -600,36 +632,10 @@ export function mountSetup<C extends SetupClient>(
     return button;
   };
 
-  /** Shows a passkey ceremony that ended without an answer from the
-   *  server: its outcome, or the browser's `DOMException` name. */
-  const ceremonyRefused = (kind: string): void => {
-    switch (kind) {
-      case "cancelled":
-        return;
-      case "timeout":
-      case "ceremony-expired":
-        notices.show("warning", w[`passkey.${kind}`]);
-        return;
-      case "duplicate":
-      case "not-discoverable":
-        notices.show("warning", w[`register.${kind}`]);
-        return;
-      case "verification-failed":
-        notices.show("danger", w["passkey.verification-failed"]);
-        return;
-      case "SecurityError":
-        // The browser refuses a ceremony whose relying party does not fit
-        // this origin, before it asks the person.
-        notices.show("danger", w.auth_origin_refused);
-        return;
-      default:
-        notices.show("danger", w["passkey.failed"]);
-    }
-  };
-
   /** The step after a password setup: Add a passkey, or Skip. */
   const offerPasskey = (): void => {
     notices.show("success", w["setup.created"]);
+    const invitation = el("p", undefined, w["setup.offer"]);
     const add = actionButton(w["setup.offerAdd"], { icon: "key-round", primary: true });
     const skip = el("button", "cp-button", w["setup.offerSkip"]);
     skip.type = "button";
@@ -658,7 +664,7 @@ export function mountSetup<C extends SetupClient>(
         notices.clear();
         void cycle(
           confirm,
-          () => attempt("auth.passkey_add", () => access.registerPasskey(client)),
+          () => attempt("auth.passkey_add", () => access.registerPasskey(client).then(noteRefusal)),
           (outcome) => outcome?.kind === "registered",
         ).then((got) => {
           if (got === undefined) {
@@ -682,14 +688,20 @@ export function mountSetup<C extends SetupClient>(
             return;
           } else if (outcome === null) {
             notices.show("danger", w["generic.server"]);
-          } else if (outcome.kind !== "failed") {
-            ceremonyRefused(outcome.kind);
-          } else if (typeof outcome.error === "string") {
-            ceremonyRefused(outcome.error);
-          } else if (codeOf(outcome.error) === "auth_origin_refused") {
-            notices.show("danger", w.auth_origin_refused);
           } else {
-            notices.show("danger", generic(outcome.error, w).text);
+            const said = passkeyMiss(outcome, w);
+            if (said !== undefined && !("ok" in said)) {
+              notices.show(said.tone, said.text);
+            } else if (said !== undefined && codeOf(said) === "auth_origin_refused") {
+              notices.show("danger", w.auth_origin_refused);
+            } else if (said !== undefined) {
+              notices.show("danger", generic(said, w).text);
+            }
+          }
+          if (!passkeysWork("create")) {
+            invitation.remove();
+            add.remove();
+            skip.focus();
           }
         });
       },
@@ -697,7 +709,7 @@ export function mountSetup<C extends SetupClient>(
     );
     const actions = el("div", "cp-cluster");
     actions.append(add, skip);
-    part.lend().replaceChildren(el("p", undefined, w["setup.offer"]), actions);
+    part.lend().replaceChildren(invitation, actions);
     add.focus();
   };
 

@@ -56,7 +56,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-share-legend a.cp-chip:hover {
       background: var(--cp-tone-4);
     }

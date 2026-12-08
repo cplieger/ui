@@ -58,9 +58,8 @@ export function sparkle(target: Element, options: SparkleOptions = {}): void {
   // A fingertip covers about 1cm round the touch and the hand sits below it,
   // so under a finger the stars start past it and fly up and to the sides,
   // over 240 degrees from lower left round to lower right.
-  // With no tier set, the primary pointer answers.
-  const tier = document.documentElement.dataset["pointer"];
-  const touch = tier === undefined ? matchMedia("(pointer: coarse)").matches : tier === "coarse";
+  // A finger is the primary pointer, as the stylesheet's tier reads it.
+  const touch = matchMedia("(pointer: coarse)").matches;
   const from = touch ? (5 * Math.PI) / 6 : 0;
   const arc = touch ? (4 * Math.PI) / 3 : 2 * Math.PI;
   const reach = options.reach ?? (touch ? 44 : 22);

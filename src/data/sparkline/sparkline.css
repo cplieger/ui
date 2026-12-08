@@ -15,12 +15,13 @@
 }
 
 /* The margin holds the half of the stroke and of the dot that falls past
- * the plot's edge at the low, the high and the last value. */
+ * the plot's edge at the low, the high and the last value, so the plot is
+ * the cap a line sets, --cp-mark-max, less the margin. */
 .cp-sparkline > [data-part="plot"] {
   position: relative;
   flex: none;
   inline-size: 6rem;
-  block-size: var(--cp-space-5);
+  block-size: min(var(--cp-space-5), var(--cp-mark-max, var(--cp-space-5) + 6px) - 6px);
   margin: 3px;
 }
 
@@ -51,6 +52,8 @@
 }
 
 .cp-sparkline > [data-part="last"] {
+  /* lh in line-height is the parent's line. */
+  line-height: min(1lh, var(--cp-mark-max, 1lh));
   color: var(--cp-ink);
   unicode-bidi: isolate;
 }

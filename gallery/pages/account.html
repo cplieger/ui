@@ -72,22 +72,12 @@
       <div class="card" data-new>
         <h2>Over plain HTTP</h2>
         <section class="cp-panel" data-account-demo="plain"></section>
-        <footer>A relaxed app read over plain HTTP: the password form only, the line naming what HTTPS adds with a link to the app's HTTPS address, and the shorter session.</footer>
-      </div>
-      <div class="card" data-new>
-        <h2>This app needs HTTPS</h2>
-        <section class="cp-panel" data-account-demo="strict"></section>
-        <footer>The strict posture over plain HTTP: no form, and the way to the app's HTTPS address.</footer>
+        <footer>access refuses every credential route over plain HTTP, so the screen shows "This app needs HTTPS." with the way to the app's HTTPS address, and no form.</footer>
       </div>
       <div class="card" data-new>
         <h2>A temporary password</h2>
         <section class="cp-panel" data-account-demo="temporary"></section>
         <footer>Use a temporary password switches the field's label and help, and the browser is never asked to keep it. Sign in to choose your own password next.</footer>
-      </div>
-      <div class="card" data-new>
-        <h2>A temporary password over plain HTTP</h2>
-        <section class="cp-panel" data-account-demo="temporary-plain"></section>
-        <footer>Here a temporary password could not finish, so the line beside the field says where it works, and a value that reads as one is refused before anything is sent.</footer>
       </div>
       <div class="card" data-new>
         <h2>Accounts linked to single sign-on</h2>
@@ -219,12 +209,7 @@
       <div class="card" data-new>
         <h2>Over plain HTTP</h2>
         <section class="cp-panel" data-setup-demo="plain"></section>
-        <footer>An app that allows plain HTTP: the password setup only, the line naming what needs HTTPS with the way there, and the shorter session.</footer>
-      </div>
-      <div class="card" data-new>
-        <h2>This app needs HTTPS</h2>
-        <section class="cp-panel" data-setup-demo="strict"></section>
-        <footer>An app that refuses setup over plain HTTP: no form, only the way to its HTTPS address.</footer>
+        <footer>Setup over plain HTTP: no form, only the way to the app's HTTPS address.</footer>
       </div>
     </div>
   </section>
@@ -291,11 +276,6 @@
         <div class="cp-cluster"><button class="cp-button" type="button" data-step-up-demo="passkey">Remove password…</button></div>
         <footer>No password and no single sign-on: the passkey is the one method and the primary, with focus on it.</footer>
       </div>
-      <div class="card" data-new>
-        <h2>Sign in again over plain HTTP</h2>
-        <div class="cp-cluster"><button class="cp-button" type="button" data-step-up-demo="plain">Change password…</button></div>
-        <footer>A plain session cannot step up, so the server asks for a fresh sign-in: the sign-in form with the username fixed, then the action runs once more. The app lets no temporary password cross plain HTTP, so one typed as four groups of four, such as ABCD-EFGH-JKLM-NPQR, is held with a warning.</footer>
-      </div>
     </div>
   </section>
   <section class="g-section" id="account-security">
@@ -319,9 +299,9 @@
         <footer>Adding or removing a passkey asks for a code from the authenticator app or a passkey first.</footer>
       </div>
       <div class="card" data-new>
-        <h2>A plain session</h2>
+        <h2>Over plain HTTP</h2>
         <div data-security-demo="plain"></div>
-        <footer>Signed in over plain HTTP: "Plain HTTP" with the session's end, no Remove password, and each action that needs HTTPS held with its reason and the way to the HTTPS address.</footer>
+        <footer>No section is drawn over plain HTTP: only "This app needs HTTPS." and the way to the app's HTTPS address.</footer>
       </div>
       <div class="card" data-new>
         <h2>A locked password</h2>
@@ -352,7 +332,7 @@
       <div class="card g-wide" data-new>
         <h2>Sessions</h2>
         <div data-security-demo="sessions"></div>
-        <footer>This device, a phone the person named, and a session made over plain HTTP with its end. Rename names a device in its cell, and an empty name puts back the browser's. Sign out ends one session; Sign out everywhere else ends every other, counted on its button.</footer>
+        <footer>This device, a phone the person named, and a session from another computer. Rename names a device in its cell, and an empty name puts back the browser's. Sign out ends one session; Sign out everywhere else ends every other, counted on its button.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>API keys</h2>
@@ -373,11 +353,6 @@
         <h2>One required scope</h2>
         <div data-security-demo="keys-required"></div>
         <footer>Every key holds exactly one of two scopes, so the picker has no "No level" and starts on Agent. The app's own line under a new or rotated secret says where it goes.</footer>
-      </div>
-      <div class="card" data-new>
-        <h2>Over plain HTTP</h2>
-        <div data-security-demo="plain-keys"></div>
-        <footer>Signed in over plain HTTP: this device reads "Plain HTTP" with its end, and Create key and Rotate are held with "Needs HTTPS." and the way to the HTTPS address.</footer>
       </div>
     </div>
   </section>
@@ -435,7 +410,7 @@
       <div class="card g-wide" data-new>
         <h2>Over plain HTTP</h2>
         <div data-users-demo="plain"></div>
-        <footer>A temporary password needs HTTPS, so Issue is held with "Needs HTTPS." and the way to the HTTPS address; resetting a second factor, owners and unlinking still work here.</footer>
+        <footer>access refuses the list over plain HTTP, so the screen shows "This app needs HTTPS." in place of it.</footer>
       </div>
     </div>
   </section>
@@ -456,7 +431,7 @@
       <div class="card" data-new>
         <h2>Over plain HTTP</h2>
         <div data-access-settings-demo="plain"></div>
-        <footer>The server checks and changes the mode only over HTTPS, so the choice is held with "Needs HTTPS." and the way to the HTTPS address.</footer>
+        <footer>access refuses the readiness read over plain HTTP, so the section shows "This app needs HTTPS." in place of the choice.</footer>
       </div>
       <div class="card" data-new>
         <h2>An admin who is not an owner</h2>
