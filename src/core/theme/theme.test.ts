@@ -404,7 +404,9 @@ describe("createTheme: other tabs", () => {
   it("follows no other tab through a custom adapter, and never calls its subscribe", () => {
     let subscribed = 0;
     const subscribe = (): (() => void) => (subscribed++, () => undefined);
-    const theme = createTheme({ storage: Object.assign(memoryStorage(), { subscribe }) });
+    const storage = memoryStorage();
+    const theme = createTheme({ storage: Object.assign(storage, { subscribe }) });
+    storage.set("dark");
     otherTab(KEY, "dark");
     expect([theme.get(), subscribed]).toEqual(["system", 0]);
     theme.dispose();

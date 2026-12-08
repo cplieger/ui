@@ -174,9 +174,6 @@ if (across instanceof HTMLFormElement) {
           "These settings changed on another device while you were editing. Load the latest, then save again.",
       });
     }
-    if (field("se-name").value.trim() === "") {
-      errors.push({ field: field("se-name"), message: "Enter the name shown on your sessions." });
-    }
     if (field("se-sonarr").value.trim() === field("se-radarr").value.trim()) {
       errors.push({
         section: document.getElementById("se-sources") as HTMLElement,
@@ -185,6 +182,9 @@ if (across instanceof HTMLFormElement) {
     }
     if (Number(field("se-every").value) < 5) {
       errors.push({ field: field("se-every"), message: "Enter 5 minutes or more." });
+    }
+    if (field("se-name").value.trim() === "") {
+      errors.push({ field: field("se-name"), message: "Enter the name shown on your sessions." });
     }
     reportErrors(across, errors, {
       summary: document.getElementById("se-summary") as HTMLElement,

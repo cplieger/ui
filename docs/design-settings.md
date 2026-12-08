@@ -19,7 +19,7 @@ A category saves in one of two ways, never both:
 - **At once**, for a preference that is safe to change and easy to change back, such as the theme, notifications or density. The control's new state is the confirmation, with no toast. A change the server refuses goes back, and a danger toast says why, with Retry.
 - **With Save**, for settings that are checked together, need a restart, or reach other people or services, such as connections, providers or sign-in. While any change waits, a `.cp-savebar` at the bottom of the form names the count, such as "3 unsaved changes", with "Discard" and the primary "Save changes". A category with waiting changes carries a dot in the list. Leaving with changes asks first, through [form](forms/form.md#unsaved-changes)'s `guardChanges`, whose `within` accepts every category's address and Settings' own, so moving between categories keeps the changes and their dots, and only a link out of Settings asks. Errors follow the [form rules](design-patterns.md#forms), with the summary and each field's error. The guard decides what waits, from each field's saved value as its default, and [settings](layout/settings.md) paints the bar, its count and the dots from it. After a save, the saved values become the defaults, so Discard, the count and the dots start from them.
 
-An error the summary lists names its category before its field, such as "Account and security: Display name", and its link opens that category first. An error with no field of its own, such as two sources sharing one address, is listed under its category's link, and an error about the whole document, such as a newer copy saved elsewhere, is a banner `.cp-notice`, as [form](forms/form.md) describes.
+An error the summary lists names its category before its field, such as "Security: Display name", and its link opens that category first. An error with no field of its own, such as two sources sharing one address, is listed under its category's link, and an error about the whole document, such as a newer copy saved elsewhere, is a banner `.cp-notice`, as [form](forms/form.md) describes.
 
 When the settings change on another device while the person edits, a warning `.cp-notice` says so, such as "These settings changed on another device while you were editing.", with "Load the latest and keep my changes": it takes the newer values, keeps every field the person changed, and notes under a field changed on both sides what was saved elsewhere.
 
@@ -47,5 +47,5 @@ While any saved change waits for a restart, a warning `.cp-notice` with reasons 
 
 ## Words
 
-- Category names are nouns, such as "Connections", "Languages" and "Sign-in".
+- Category names are nouns, such as "Connections", "Languages" and "Security".
 - A label names the setting, never "Enable" or "Disable" in front of it. Help says the effect or the format, in one sentence.

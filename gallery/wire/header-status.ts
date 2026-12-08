@@ -257,7 +257,7 @@ if (urgentPill !== null && urgentPanel !== null && banner !== null) {
         level: "warning",
         urgent: true,
         title: "Sign-in turns off at the next restart",
-        reasons: ["Settings, Sign-in, Require sign-in is off."],
+        reasons: ["Settings, Security, Require sign-in is off."],
         since: now - 5 * MINUTE,
         href: "#status",
       },

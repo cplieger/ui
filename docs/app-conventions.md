@@ -31,11 +31,11 @@ The shared categories come in this order, and an app leaves out any it has no se
 | Data | `data` |
 | About | `about` |
 
-This order is ui's proposal, and a later release may change it. Until then, every app uses it as written.
+Every app uses this order.
 
 ## Theme storage
 
-The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps its own choice for each site, and apps served from one site share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it.
+The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps one choice for each origin, and apps served from one origin share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it.
 
 ## Words
 

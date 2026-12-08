@@ -1,7 +1,7 @@
 /**
  * theme.ts — The stored theme choice, light, dark or system, written to an attribute on
  * `<html>` as the concrete theme and following the OS while it is system. It lives under
- * `localStorage["cp-theme"]`, one choice per browser and site that every app on the site
+ * `localStorage["cp-theme"]`, one choice per browser and origin that every app on the origin
  * shares. `applyTheme` and `themeInitSnippet` apply it before first paint; the module
  * imports nothing, so a pre-paint bundle loads it alone.
  * @module

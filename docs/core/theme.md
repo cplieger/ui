@@ -2,7 +2,7 @@
 
 `@cplieger/ui/theme`
 
-A stored theme choice of `light`, `dark` or `system`. The choice is a plain string under the `localStorage` key `cp-theme`, which ui names, so each browser keeps its own choice for the site and no app chooses a key ([App conventions](../app-conventions.md#theme-storage)). In `system` it follows the OS preference live through `matchMedia`, and every tab follows a choice made in another.
+A stored theme choice of `light`, `dark` or `system`. The choice is a plain string under the `localStorage` key `cp-theme`, which ui names, so each browser keeps its own choice for the origin and no app chooses a key ([App conventions](../app-conventions.md#theme-storage)). In `system` it follows the OS preference live through `matchMedia`, and every tab follows a choice made in another.
 
 ## Usage
 
