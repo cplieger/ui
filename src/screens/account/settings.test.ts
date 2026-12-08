@@ -320,6 +320,10 @@ describe("mountAccessSettings", () => {
       "auth_oidc_unavailable",
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
     ],
+    [
+      "auth_session_required",
+      "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+    ],
   ])("words a step-up return of %s", async (code, said) => {
     const before = location.href;
     history.replaceState(null, "", `?auth_error=${code}`);

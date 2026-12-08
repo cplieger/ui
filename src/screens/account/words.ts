@@ -358,6 +358,8 @@ export interface AccountWords {
   readonly "oidc.linked": (provider: string) => string;
   /** A link whose session signed in too long ago by its callback. */
   readonly "oidc.linkRecent": (provider: string) => string;
+  /** A link or step-up whose callback came back under another session, or none. */
+  readonly "oidc.sessionRequired": string;
   readonly auth_identity_taken: string;
   readonly auth_already_linked: string;
 
@@ -1288,6 +1290,8 @@ export const defaultAccountWords: AccountWords = {
   "oidc.linked": (provider) => `${provider} is linked. You can sign in with it.`,
   "oidc.linkRecent": (provider) =>
     `Linking ${provider} needs a recent sign-in. Choose Link ${provider} again to confirm it is you.`,
+  "oidc.sessionRequired":
+    "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
   auth_identity_taken: "That identity is linked to another account.",
   auth_already_linked: "Your account already has a single sign-on identity. Unlink it first.",
 

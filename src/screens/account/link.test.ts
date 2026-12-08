@@ -128,6 +128,18 @@ describe("mountSignIn: link this identity", () => {
     expect(panel.textContent).toContain("You signed in with Authelia.");
   });
 
+  it("offers no new account while the app provisions none for this identity", async () => {
+    const fake = new Fake().answer(
+      "oidcPending",
+      ok<PendingLinkView>({ issuer: "https://id.example", can_create: false, fresh: true }),
+    );
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    expect(panel.textContent).toContain("You signed in with Authelia.");
+    expect(headings(panel)).not.toContain("Create a new account");
+    expect(fake.named("oidcCreatePending")).toHaveLength(0);
+  });
+
   it("starts the link flow once the person signs in, reading nothing more", async () => {
     const navigated: string[] = [];
     const { panel, fake, went } = linkScreen(new Fake(), {

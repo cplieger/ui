@@ -296,6 +296,19 @@ describe("mountSignIn: the second factor", () => {
     expect(ran.slice(1)).toEqual(["auth.sign_in_second_passkey", "auth.sign_in_second_passkey"]);
   });
 
+  it("tells the host when the second step's passkey may have been copied", async () => {
+    const onSignedIn = vi.fn();
+    const fake = new Fake().answer("loginSecondPasskey", {
+      kind: "answered",
+      result: { signed_in: { ...signedIn, clone_warning: true } },
+    });
+    const { panel } = await stepped(fake, pending({ methods: ["passkey"] }), { onSignedIn });
+    await userEvent.click(button(panel, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(onSignedIn).toHaveBeenCalledWith({ next: "/feed", cloneWarning: true });
+    });
+  });
+
   it("offers only the ways the client and the browser can run", async () => {
     const fake = new Fake()
       .without("loginRecoveryCode")

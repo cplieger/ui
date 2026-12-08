@@ -108,14 +108,34 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** Open Users with `?auth_error=auth_oidc_unavailable`. The notice says single sign-on is unavailable, and the address loses the parameter.
 - **Page templates.** None changed.
 
+### A single sign-on link or step-up that another sign-in overtook says so
+
+- **Before and now.** A link or step-up whose provider callback arrived after someone else signed in on the browser came back with `?auth_error=auth_session_required` and read as "Single sign-on did not finish." Account and security, Users and Access settings now say "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again." `AccountWords` gains `oidc.sessionRequired`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a link or step-up commits only under the session that began it, and answers any other session with `auth_session_required` on the page the flow began on.
+- **Search for.** An app's own `AccountWords`, which needs the new key. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A partial `words` override keeps the default words for the new key.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Account and security with `?auth_error=auth_session_required`. The notice names the other sign-in, and the address loses the parameter.
+- **Page templates.** None changed.
+
+### Passkey refusals and a proof the page did not know of are worded
+
+- **Before and now.** A passkey add, setup or proof that the server refused with `auth_ceremony_invalid`, `auth_unknown_credential` or `auth_assertion_failed` read as the generic server error. It now reads as the matching passkey outcome: "The passkey request ran out of time. Try again.", "That passkey is not registered here. …" or "That passkey could not be checked. Try again." A passkey add or removal answered `auth_bad_request` `second_factor_proof_required` read as the generic error too. Account and security now reads the account again and says the next press asks for the second factor.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a registration's server refusals reach the screen as a refusal, not as a passkey outcome, and a change made from a page drawn before a second factor was set up elsewhere is refused until it carries a proof.
+- **Search for.** Nothing: no key, option or type changed.
+- **Left alone.** Every app.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** With Account and security open, set up an authenticator app from another device, then press "Add a passkey" on the open page without reloading it. The notice asks for the code, and pressing again opens "Confirm with your second factor".
+- **Page templates.** None changed.
+
 ### A single sign-on step-up's return offers the held action instead of opening it
 
-- **Before and now.** Coming back from a single sign-on step-up, Account and security and Users opened the held action's question or form by themselves, or focused its control. Now the screen says "Identity confirmed." in its notice, with a button naming the action, such as "Continue: Revoke ci". Only that button opens the question or form, its text fields empty, or focuses an action that writes at once. A return that holds no action, Access settings' included, shows "Identity confirmed." alone. `AccountWords` gains `stepUp.returned` and `stepUp.reopen`.
+- **Before and now.** Coming back from a single sign-on step-up, Account and security and Users opened the held action's question or form by themselves, or focused its control. Now the screen says "Identity confirmed." in its notice, with a button naming the action, such as "Continue: Revoke". Only that button opens the question or form, its text fields empty, or focuses an action that writes at once. A return that holds no action, Access settings' included, shows "Identity confirmed." alone. `AccountWords` gains `stepUp.returned` and `stepUp.reopen`.
 - **Why.** Nothing opens or runs after a redirect without the person's click, and the screen says why they came back.
 - **Search for.** An app's own `AccountWords`, which needs the two new keys, and end-to-end tests that expect a dialog open on the return: they press "Continue: …" first. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
 - **Left alone.** A partial `words` override keeps the default words for the new keys.
 - **Apps affected.** None known. No app mounts the account screens yet.
-- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. Coming back says "Identity confirmed." with "Continue: Revoke …", no question is open, and pressing the button opens it with nothing revoked.
+- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. Coming back says "Identity confirmed." with "Continue: Revoke", no question is open, and pressing the button opens it with nothing revoked.
 - **Page templates.** None changed.
 
 ## The pill keys on its place, not on a mark

@@ -147,7 +147,7 @@ describe("mountSecurity: the screen", () => {
 
   it("ends the screen when the session is gone, whatever the reason", async () => {
     const reasons: string[] = [];
-    const fake = new Fake().answer("me", refuse(401, "auth_session_expired", "transport_changed"));
+    const fake = new Fake().answer("me", refuse(401, "auth_session_expired", "session_gone"));
     mount(fake, {
       onSignedOut: ({ reason }) => {
         reasons.push(reason);
@@ -907,6 +907,70 @@ describe("mountSecurity: passkeys", () => {
     expect(fake.named("sendSignals")).toHaveLength(2);
   });
 
+  it("ends the screen when a passkey's removal finds the session gone", async () => {
+    const reasons: string[] = [];
+    const fake = new Fake().answer(
+      "removePasskey",
+      refuse(401, "auth_session_expired", "session_gone"),
+    );
+    const { region } = mount(fake, {
+      onSignedOut: ({ reason }) => {
+        reasons.push(reason);
+      },
+    });
+    await ready(region);
+    await press(passkeyRows(region)[0] as HTMLElement, "Remove…");
+    await userEvent.click(button(await dialogOf("Remove Phone?"), "Remove passkey"));
+    await vi.waitFor(() => {
+      expect(reasons).toEqual(["session-ended"]);
+    });
+  });
+
+  it("says a passkey request that expired at the server ran out of time", async () => {
+    const fake = new Fake().answer("registerPasskey", {
+      kind: "failed",
+      error: refuse(401, "auth_ceremony_invalid"),
+    });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("The passkey request ran out of time. Try again.");
+    });
+  });
+
+  it("reads the account again when adding a passkey asks for a second factor it did not know of", async () => {
+    const fake = new Fake()
+      .answer(
+        "me",
+        ok(meWith()),
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("registerPasskey", {
+        kind: "failed",
+        error: refuse(400, "auth_bad_request", "second_factor_proof_required"),
+      });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Adding a passkey needs a code from your authenticator app or one of your passkeys.",
+      );
+    });
+    await vi.waitFor(() => {
+      expect(fake.named("me").length).toBeGreaterThanOrEqual(2);
+    });
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await dialogOf("Confirm with your second factor");
+    expect(fake.named("registerPasskey")).toHaveLength(1);
+  });
+
   it("offers no Remove on a passkey the server would refuse", async () => {
     const fake = new Fake().answer("passkeys", ok([{ ...PHONE, removable: false }]));
     const { region } = mount(fake);
@@ -1323,6 +1387,10 @@ describe("mountSecurity: locks and single sign-on", () => {
     [
       "auth_oidc_unavailable",
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+    [
+      "auth_session_required",
+      "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
     ],
   ])("words a link or step-up return of %s", async (code, said) => {
     const { region } = mount(new Fake(), { search: `?auth_error=${code}` });

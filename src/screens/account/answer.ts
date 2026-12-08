@@ -188,6 +188,12 @@ export function generic(r: Refusal, w: AccountWords): Said {
       return { tone: "danger", text: w.auth_unavailable };
     case "auth_rate_limited":
       return { tone: "warning", text: w["auth_rate_limited.later"] };
+    case "auth_ceremony_invalid":
+      return { tone: "warning", text: w["passkey.ceremony-expired"] };
+    case "auth_unknown_credential":
+      return { tone: "warning", text: w["passkey.unknown-credential"] };
+    case "auth_assertion_failed":
+      return { tone: "danger", text: w["passkey.verification-failed"] };
     default:
       return {
         tone: "danger",
@@ -213,6 +219,8 @@ export function failedReturn(code: string | undefined, w: AccountWords): Said {
       return { tone: "danger", text: w.auth_oidc_unavailable };
     case "auth_rate_limited":
       return { tone: "warning", text: w["auth_rate_limited.later"] };
+    case "auth_session_required":
+      return { tone: "warning", text: w["oidc.sessionRequired"] };
     default:
       return { tone: "danger", text: w.auth_oidc_failed };
   }

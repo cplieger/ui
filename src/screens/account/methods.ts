@@ -745,6 +745,16 @@ export function drawMethods<C extends SecurityClient>(
     );
   }
 
+  /** A write that asked for a proof this drawing did not know was needed:
+   *  reads the account again, so the next press asks for it. */
+  function proofAsked(r: Refusal, text: string, focus?: string): Said | undefined {
+    if (codeOf(r) !== "auth_bad_request" || reasonOf(r) !== "second_factor_proof_required") {
+      return undefined;
+    }
+    void ctx.refresh(focus);
+    return { tone: "warning", text };
+  }
+
   function addPasskey(confirm: Confirm | undefined): void {
     notices.clear();
     void busyRun(
@@ -777,7 +787,7 @@ export function drawMethods<C extends SecurityClient>(
       }
       const a = got.answer;
       if (a.kind !== "done" || !a.result.ok) {
-        ctx.settle(a, notices);
+        ctx.settle(a, notices, (r) => proofAsked(r, w["proof.add"], "passkey-add"));
         return;
       }
       const outcome = a.result.data;
@@ -869,7 +879,7 @@ export function drawMethods<C extends SecurityClient>(
           `passkey-remove-${String(k.id)}`,
         ),
       );
-      if (ctx.settle(a, notices)) {
+      if (ctx.settle(a, notices, (r) => proofAsked(r, w["proof.remove"]))) {
         void access.sendSignals(client);
         done(w["passkeys.removed"](nameOf(k)));
       } else {

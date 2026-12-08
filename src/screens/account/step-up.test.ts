@@ -580,6 +580,27 @@ describe("stepUp: a passkey and single sign-on", () => {
     expect(d.open).toBe(true);
   });
 
+  it.each([
+    [
+      { kind: "unknown-credential" },
+      "That passkey is not registered here. Try another one, or sign in another way.",
+    ],
+    [{ kind: "ceremony-expired" }, "The passkey request ran out of time. Try again."],
+  ])(
+    "words a passkey the server no longer knows or a request that expired, and keeps the dialog",
+    async (miss, said) => {
+      const fake = new Fake().answer("passkeyAssertion", miss);
+      start(fake);
+      const d = await dialogOf();
+      await userEvent.click(button(d, "Use a passkey"));
+      await vi.waitFor(() => {
+        expect(noticeOf(d)).toBe(said);
+      });
+      expect(d.open).toBe(true);
+      expect(button(d, "Use a passkey")).toBeDefined();
+    },
+  );
+
   it("says how long to wait when the server is too busy to start a passkey", async () => {
     const fake = new Fake().answer(
       "stepUpPasskeyBegin",
