@@ -151,7 +151,8 @@ interface Script {
   readonly recovery?: () => Result<SignInOutcome>;
   /** The identity a single sign-on return left unlinked. */
   readonly pending?: () => Result<PendingLinkView>;
-  readonly link?: () => Result<unknown>;
+  /** The link flow's start, after a sign-in on the pending screen. */
+  readonly startLink?: () => Result<{ readonly url: string }>;
   readonly create?: (username: string) => Result<SignedIn>;
   readonly admin?: (temporary: string) => Result<SignedIn>;
 }
@@ -272,9 +273,9 @@ function fake(script: Script): {
       await wait(300);
       return (script.pending ?? (() => ({ ok: true, data: ALICE })))();
     },
-    async oidcLinkPending() {
-      await wait(500);
-      return (script.link ?? (() => ({ ok: true, data: null })))();
+    async oidcStartLink() {
+      await wait(400);
+      return (script.startLink ?? (() => ({ ok: true, data: { url: "#account-security" } })))();
     },
     async oidcCreatePending(r) {
       await wait(700);
@@ -530,8 +531,10 @@ const CARDS: Readonly<Record<string, Card>> = {
           password = r.password;
           return { ok: true, data: SIGNED_IN };
         },
-        link: (): Result<unknown> =>
-          password === "taken" ? refusal(409, "auth_identity_taken") : { ok: true, data: null },
+        startLink: (): Result<{ readonly url: string }> =>
+          password === "off"
+            ? refusal(503, "auth_oidc_unavailable")
+            : { ok: true, data: { url: "#account-security" } },
       },
     };
   })(),

@@ -59,7 +59,6 @@ it("finds every function the screens call in the access module", () => {
     "sendSignals",
     "setupWithPasskey",
     "signInWithPasskey",
-    "startOIDC",
     "storePasswordCredential",
     "takeFragmentToken",
     "withStepUp",

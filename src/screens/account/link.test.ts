@@ -92,7 +92,7 @@ describe("mountSignIn: link this identity", () => {
     expect(headings(panel)).toEqual(["Link this identity", "Link to an existing account"]);
     expect(panel.textContent).toContain("You signed in with Authelia as mika@example.com.");
     expect(panel.textContent).toContain(
-      "Sign in to that account here, and Authelia is linked to it.",
+      "Sign in to that account here, then sign in with Authelia once more to link it.",
     );
     expect(input(panel, "password")).not.toBeNull();
     expect(button(panel, "Sign in with a passkey")).toBeDefined();
@@ -127,42 +127,79 @@ describe("mountSignIn: link this identity", () => {
     expect(panel.textContent).toContain("You signed in with Authelia.");
   });
 
-  it("links the identity once the person signs in, then goes on", async () => {
-    const { panel, fake, went } = linkScreen();
+  it("starts the link flow once the person signs in, reading nothing more", async () => {
+    const navigated: string[] = [];
+    const { panel, fake, went } = linkScreen(new Fake(), {
+      linkReturn: "/settings/account",
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
     await drawn(panel);
     await signIn(panel);
     await vi.waitFor(() => {
-      expect(went).toEqual(["/"]);
+      expect(navigated).toEqual(["https://id.example/authorize?state=link"]);
     });
     expect(fake.named("loginPassword")).toHaveLength(1);
-    expect(fake.named("oidcLinkPending")).toHaveLength(1);
+    expect(fake.named("oidcStartLink").map((c) => c.args)).toEqual([
+      [{ redirect: "/settings/account" }],
+    ]);
+    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(went).toEqual([]);
   });
 
   it.each([
-    ["auth_identity_taken", 409, "That identity is linked to another account."],
-    [
-      "auth_already_linked",
-      409,
-      "Your account already has a single sign-on identity. Unlink it first.",
-    ],
-    ["auth_not_found", 404, EXPIRED],
+    ["?oidc=not_linked&next=/library", "/library"],
+    ["?oidc=not_linked&next=%2Flibrary%3Ftab%3D2", "/library"],
+    ["?oidc=not_linked", "/"],
+  ])("returns the link flow from %s to %s by default", async (search, redirect) => {
+    const { panel, fake } = linkScreen(new Fake(), { search });
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(fake.named("oidcStartLink").map((c) => c.args)).toEqual([[{ redirect }]]);
+    });
+  });
+
+  it("refuses a link return off this origin before drawing", () => {
+    expect(() => linkScreen(new Fake(), { linkReturn: "https://other.example/" })).toThrow(
+      RangeError,
+    );
+  });
+
+  it.each([
+    ["auth_oidc_unavailable", 503, "Single sign-on is unavailable right now."],
+    ["auth_unavailable", 503, "Sign-in is unavailable right now."],
   ] as const)(
-    "signs in but says why %s left the identity unlinked, with Continue",
+    "signs in but says why %s stopped the link flow, with Continue",
     async (code, status, words) => {
-      const fake = new Fake().answer("oidcLinkPending", refuse(status, code));
-      const { panel, went } = linkScreen(fake);
+      const navigated: string[] = [];
+      const fake = new Fake().answer("oidcStartLink", refuse(status, code));
+      const { panel, went } = linkScreen(fake, {
+        navigate: (url) => {
+          navigated.push(url);
+        },
+      });
       await drawn(panel);
       await signIn(panel);
       await vi.waitFor(() => {
         expect(noticeOf(panel)?.textContent).toContain(words);
       });
       expect(went).toEqual([]);
+      expect(navigated).toEqual([]);
       const go = button(panel, "Continue");
       expect(document.activeElement).toBe(go);
       await userEvent.click(go);
       expect(went).toEqual(["/"]);
     },
   );
+
+  it("offers no link when the client cannot start the link flow", async () => {
+    const { panel, fake } = linkScreen(new Fake().without("oidcStartLink"));
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+    expect(fake.named("oidcPending")).toHaveLength(0);
+  });
 
   it("ends the attempt on a pending read's auth_not_found, sending nothing", async () => {
     const fake = new Fake().answer("oidcPending", refuse(404, "auth_not_found"));
@@ -216,7 +253,7 @@ describe("mountSignIn: create a new account for the identity", () => {
       expect(went).toEqual(["/"]);
     });
     expect(fake.named("oidcCreatePending")[0]?.args).toEqual([{ username: "mika-k" }]);
-    expect(fake.named("oidcLinkPending")).toHaveLength(0);
+    expect(fake.named("oidcStartLink")).toHaveLength(0);
   });
 
   it("asks for a username before sending", async () => {
@@ -325,7 +362,7 @@ describe("mountSignIn: create a new account for the identity", () => {
     late.resolve({ kind: "signed-in", result: signedIn });
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(went).toEqual(["/"]);
-    expect(fake.named("oidcLinkPending")).toHaveLength(0);
+    expect(fake.named("oidcStartLink")).toHaveLength(0);
   });
 
   it("draws no refusal of Create that answers after the autofill's pick signed in", async () => {
@@ -336,18 +373,25 @@ describe("mountSignIn: create a new account for the identity", () => {
       .answer("passkeySupport", { webauthn: true, conditional: true })
       .answer("signInWithPasskey", () => late.promise)
       .answer("oidcCreatePending", () => created.promise);
-    const { panel, went } = linkScreen(fake);
+    const navigated: string[] = [];
+    const { panel, went } = linkScreen(fake, {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
     await drawn(panel);
     await userEvent.click(button(panel, "Create account"));
     late.resolve({ kind: "signed-in", result: signedIn });
     await vi.waitFor(() => {
-      expect(went).toEqual(["/"]);
+      expect(navigated).toEqual(["https://id.example/authorize?state=link"]);
     });
     created.resolve(refuse(409, "auth_username_taken"));
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(input(panel, "new_username").getAttribute("aria-invalid")).toBeNull();
     expect(fake.named("oidcCreatePending")).toHaveLength(1);
-    expect(went).toEqual(["/"]);
+    expect(fake.named("oidcStartLink")).toHaveLength(1);
+    expect(navigated).toHaveLength(1);
+    expect(went).toEqual([]);
   });
 });
 
@@ -373,7 +417,7 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     expect(fake.named("oidcLinkByAdmin")[0]?.args).toEqual([
       { username: "mika", temporary_password: "ABCD-2345-EFGH-6789" }, // gitleaks:allow
     ]);
-    expect(fake.named("oidcLinkPending")).toHaveLength(0);
+    expect(fake.named("oidcStartLink")).toHaveLength(0);
   });
 
   it("marks empty fields and sends nothing", async () => {
@@ -495,6 +539,6 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     await vi.waitFor(() => {
       expect(fake.named("oidcLinkByAdmin")).toHaveLength(1);
     });
-    expect(fake.named("oidcLinkPending")).toHaveLength(0);
+    expect(fake.named("oidcStartLink")).toHaveLength(0);
   });
 });

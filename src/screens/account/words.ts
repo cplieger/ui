@@ -352,6 +352,8 @@ export interface AccountWords {
   readonly "oidc.unlinkAnswer": string;
   readonly "oidc.unlinked": (provider: string) => string;
   readonly "oidc.linked": (provider: string) => string;
+  /** A link whose session signed in too long ago by its callback. */
+  readonly "oidc.linkRecent": (provider: string) => string;
   readonly auth_identity_taken: string;
   readonly auth_already_linked: string;
 
@@ -757,8 +759,7 @@ export interface AccountWords {
   /** This single sign-on attempt ended (`auth_not_found`): its 10 minutes
    *  passed, or a sign-in or sign-out in this browser replaced it. */
   readonly "link.expired": (provider: string) => string;
-  /** Signed in, but linking the identity was refused with words of its
-   *  own. */
+  /** Signed in, but the link flow's start was refused. */
   readonly "link.continue": string;
   readonly auth_username_taken: string;
   /** A pending create through an invite used or revoked meanwhile. */
@@ -1268,6 +1269,8 @@ export const defaultAccountWords: AccountWords = {
   "oidc.unlinkAnswer": "Unlink",
   "oidc.unlinked": (provider) => `${provider} is unlinked.`,
   "oidc.linked": (provider) => `${provider} is linked. You can sign in with it.`,
+  "oidc.linkRecent": (provider) =>
+    `Linking ${provider} needs a recent sign-in. Choose Link ${provider} again to confirm it is you.`,
   auth_identity_taken: "That identity is linked to another account.",
   auth_already_linked: "Your account already has a single sign-on identity. Unlink it first.",
 
@@ -1688,7 +1691,7 @@ export const defaultAccountWords: AccountWords = {
       : `You signed in with ${provider} as ${who}.`,
   "link.existing": "Link to an existing account",
   "link.existingLine": (provider) =>
-    `Sign in to that account here, and ${provider} is linked to it.`,
+    `Sign in to that account here, then sign in with ${provider} once more to link it.`,
   "link.adminLine": "Enter the account's username and the temporary password an admin gave you.",
   "link.username": "Username",
   "link.temporary": "Temporary password",

@@ -139,7 +139,7 @@
   </section>
   <section class="g-section" id="link">
     <h2>Link this identity</h2>
-    <p>After single sign-on with an identity no account uses, <code>mountSignIn</code> with the <code>pending-link</code> part turns into "Link this identity": sign in to an existing account and the identity is linked to it, or, under single sign-on only, link with a temporary password from an admin. "Create a new account" shows when the server offers it, with the provider's username filled in.</p>
+    <p>After single sign-on with an identity no account uses, <code>mountSignIn</code> with the <code>pending-link</code> part turns into "Link this identity": sign in to an existing account, then the provider signs the person in once more and links the identity, or, under single sign-on only, link with a temporary password from an admin. "Create a new account" shows when the server offers it, with the provider's username filled in.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>Link to an existing account</h2>
@@ -147,7 +147,7 @@
           <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
           <section class="cp-panel" data-account-demo="link"></section>
         </div>
-        <footer>Sign in with any password to link Authelia to the account. The password "taken" shows the identity linked to another account: signed in, with Continue.</footer>
+        <footer>Sign in with any password, and the page goes on to Authelia to link the identity, returning here to Account and security. The password "off" shows single sign-on unavailable: signed in, with Continue.</footer>
       </div>
       <div class="card" data-new>
         <h2>Or create a new account</h2>

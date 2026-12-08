@@ -144,10 +144,8 @@ export interface SignInClient extends PendingClient {
     readonly password: string;
   }): Promise<Result<PasswordAnswer>>;
   /** The identity a single sign-on return left unlinked. With
-   *  `oidcLinkPending`, the screen offers to link it. */
+   *  `oidcStartLink`, the screen offers to link it. */
   oidcPending?(): Promise<Result<PendingLinkView>>;
-  /** Links the pending identity to the account just signed in. */
-  oidcLinkPending?(): Promise<Result<unknown>>;
   /** The provider's address to sign the pending identity in again, when
    *  its proof is no longer fresh. */
   oidcStartConfirm?(): Promise<Result<{ readonly url: string }>>;
@@ -217,12 +215,6 @@ export interface SignInAccess<C> extends PendingAccess<C> {
   oidcSignInURL(c: C, redirect?: string): string;
   /** Signs the pending identity in again at the provider. */
   readonly confirmPendingLink?: (c: C) => Promise<Result<{ readonly url: string }>>;
-  /** The provider's address for a link or a step-up. */
-  readonly startOIDC?: (
-    c: C,
-    intent: "link" | "stepup",
-    redirect?: string,
-  ) => Promise<Result<{ readonly url: string }>>;
 }
 
 /** The client calls the setup screen makes. */

@@ -51,8 +51,9 @@ import {
   passwordField,
   uid,
 } from "./dom.js";
-import { adminLinkForm, createSection, lapsed, linkRefused, type LinkContext } from "./link.js";
+import { adminLinkForm, createSection, lapsed, type LinkContext } from "./link.js";
 import { continueSignIn, stepOf } from "./pending.js";
+import { returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cleanAddress,
@@ -115,6 +116,11 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
   readonly state?: StateResponse;
   /** Runs once the person is signed in. Default: navigate to `next`. */
   readonly onSignedIn?: (event: SignedInEvent) => void;
+  /** Where linking a pending identity returns after its provider sign-in:
+   *  the page that mounts Account and security, which says how the link
+   *  ended. A path on this origin as `returnPath` takes it, else a
+   *  `RangeError`. Default: the path of `next`. */
+  readonly linkReturn?: string;
 }
 
 /** How the password form takes a temporary password: a switch under the
@@ -174,6 +180,8 @@ export function mountSignIn<C extends SignInClient>(
   const query = new URLSearchParams(search);
   const next = nextPath(options.next ?? query.get("next"));
   const arrived = options.arrived ?? arrivalOf(query.get("arrived"));
+  const linkReturn =
+    options.linkReturn === undefined ? pathOf(next) : returnPath(options.linkReturn);
   const life = { signal };
   installAnnouncer(life);
   installTooltips(life);
@@ -237,7 +245,7 @@ export function mountSignIn<C extends SignInClient>(
     back.kind === "not_linked" &&
     has("pending-link") &&
     client.oidcPending !== undefined &&
-    client.oidcLinkPending !== undefined;
+    client.oidcStartLink !== undefined;
 
   const finish = (result: SignedIn): void => {
     taken.abort();
@@ -246,7 +254,7 @@ export function mountSignIn<C extends SignInClient>(
     }
     handed = true;
     if (linking) {
-      void link(result);
+      void startLink(result);
       return;
     }
     leave(result);
@@ -628,19 +636,20 @@ export function mountSignIn<C extends SignInClient>(
     ...life,
   });
 
-  /** Links the pending identity to the account just signed in. Signed in
-   *  either way: a refusal says why, with Continue into the app. */
-  const link = async (result: SignedIn): Promise<void> => {
+  /** Starts the link flow for the account just signed in: the provider
+   *  signs the person in again and links the identity there. Signed in
+   *  either way: a refused start says why, with Continue into the app. */
+  const startLink = async (result: SignedIn): Promise<void> => {
     linking = false;
-    const answer = await attempt("auth.link_pending", async () => {
-      const linked = await client.oidcLinkPending?.();
-      return linked ?? { ok: false as const, status: 0, error: "no call" };
+    const answer = await attempt("auth.oidc_link", async () => {
+      const started = await client.oidcStartLink?.({ redirect: linkReturn });
+      return started ?? { ok: false as const, status: 0, error: "no call" };
     });
     if (signal.aborted) {
       return;
     }
     if (answer?.ok === true) {
-      leave(result);
+      navigate(answer.data.url);
       return;
     }
     if (answer !== null && codeOf(answer) === "auth_https_required") {
@@ -650,7 +659,7 @@ export function mountSignIn<C extends SignInClient>(
     const said =
       answer === null
         ? { tone: "danger" as const, text: w["generic.server"] }
-        : linkRefused(answer, w, provider);
+        : lapsed(answer, w, provider);
     const go = el("button", "cp-button", w["link.continue"]);
     go.type = "button";
     go.addEventListener(
@@ -1063,4 +1072,13 @@ const ARRIVALS: readonly SignInArrival[] = [
 
 function arrivalOf(value: string | null): SignInArrival | undefined {
   return ARRIVALS.find((a) => a === value);
+}
+
+/** `next`'s path alone, as a link return takes it, else "/". */
+function pathOf(next: string): string {
+  try {
+    return returnPath(URL.parse(next, location.origin)?.pathname ?? "/");
+  } catch {
+    return "/";
+  }
 }

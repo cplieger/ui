@@ -50,7 +50,7 @@ export interface LinkContext {
 const ended = (x: LinkContext): boolean => x.signal?.aborted === true || x.taken.aborted;
 
 /** The words for a pending link that cannot go on: its sign-in lapsed,
- *  or the read was refused. */
+ *  or its read or the link flow's start was refused. */
 export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
   switch (codeOf(r)) {
     case "auth_not_found":
@@ -59,19 +59,6 @@ export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
       return { tone: "danger", text: w.auth_oidc_unavailable };
     default:
       return generic(r, w);
-  }
-}
-
-/** The words for `oidcLinkPending`'s refusal, once the person is signed
- *  in. */
-export function linkRefused(r: Refusal, w: AccountWords, provider: string): Said {
-  switch (codeOf(r)) {
-    case "auth_identity_taken":
-      return { tone: "danger", text: w.auth_identity_taken };
-    case "auth_already_linked":
-      return { tone: "danger", text: w.auth_already_linked };
-    default:
-      return lapsed(r, w, provider);
   }
 }
 

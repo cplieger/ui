@@ -1297,6 +1297,16 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
+  it("asks for the link again when its return needs a recent sign-in", async () => {
+    const { region } = mount(new Fake(), { search: "?auth_error=auth_recent_auth_required" });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Linking Authelia needs a recent sign-in. Choose Link Authelia again to confirm it is you.",
+      );
+    });
+  });
+
   it("unlinks after a danger question", async () => {
     const { fake, region } = mount();
     await ready(region);
