@@ -203,6 +203,21 @@ export function genericAfter(said: Said | undefined, r: Refusal, w: AccountWords
   return said === undefined ? why : `${said.text} ${why}`;
 }
 
+/** The words of a single sign-on step-up or link that came back with
+ *  `auth_error=code`, for the codes every such return can carry. */
+export function failedReturn(code: string | undefined, w: AccountWords): Said {
+  switch (code) {
+    case "auth_forbidden":
+      return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
+    case "auth_oidc_unavailable":
+      return { tone: "danger", text: w.auth_oidc_unavailable };
+    case "auth_rate_limited":
+      return { tone: "warning", text: w["auth_rate_limited.later"] };
+    default:
+      return { tone: "danger", text: w.auth_oidc_failed };
+  }
+}
+
 /** `generic` for a screen the person reaches signed in, where
  *  `auth_unavailable` is the app's, not sign-in's. */
 export function genericSignedIn(r: Refusal, w: AccountWords): Said {

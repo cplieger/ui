@@ -11,7 +11,14 @@ import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
 import { rowActions, rowHead, type Action } from "./actions.js";
-import { codeOf, genericSignedIn, reasonOf, usernameWords, type Said } from "./answer.js";
+import {
+  codeOf,
+  failedReturn,
+  genericSignedIn,
+  reasonOf,
+  usernameWords,
+  type Said,
+} from "./answer.js";
 import type {
   AccountView,
   KeyView,
@@ -19,7 +26,7 @@ import type {
   Result,
   SSOMode,
   StateResponse,
-  StepUpAccess,
+  StepUpReturnAccess,
   TemporaryPasswordOptions,
   TemporaryPasswordResponse,
   TokenView,
@@ -47,6 +54,7 @@ import { screenPart } from "./part.js";
 import { reopen, resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
+  cleanAddress,
   cycle,
   endsSession,
   httpsEnd,
@@ -74,7 +82,7 @@ export interface UsersOptions<C extends UsersClient> extends ScreenOptions, Sign
   /** The host's `@cplieger/access` client. */
   readonly client: C;
   /** The host's `@cplieger/access` module, `import * as access`. */
-  readonly access: StepUpAccess<C>;
+  readonly access: StepUpReturnAccess<C>;
   /** The app's name, for "Open Release tracker over HTTPS". */
   readonly app: string;
   /** The heading's level; the invites and keys sections take the next.
@@ -219,6 +227,10 @@ export function mountUsers<C extends UsersClient>(
     });
   const search = options.search ?? location.search;
   const redirect = returnPath(options.redirect);
+  const back = access.readOIDCReturn(search);
+  if (back.kind !== "none") {
+    cleanAddress();
+  }
   const again = resumed(access.continuation, search, "users");
   const onQuery = options.onQuery ?? writeAddress;
   const leave = leaver(options, navigate);
@@ -239,6 +251,10 @@ export function mountUsers<C extends UsersClient>(
   const content = el("div", "cp-stack");
   content.dataset["part"] = "users";
   root.append(h, notices.root, bar, content);
+  if (back.kind === "error") {
+    const said = failedReturn(back.code, w);
+    notices.show(said.tone, said.text);
+  }
   const plain = (): void => {
     plainEnd.end();
     region.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));

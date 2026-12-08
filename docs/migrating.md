@@ -98,6 +98,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** Under the second-factor rule, set up from an address the app asks a token of, leaving the token empty, and finish the authenticator step. The setup form returns with "Enter the setup token." on the token field.
 - **Page templates.** None changed.
 
+### Users and Access settings word a single sign-on step-up that failed
+
+- **Before and now.** A single sign-on step-up started from Users or Access settings that failed at the provider came back to that page with `?auth_error=<code>` and showed nothing; the code stayed in the address. Both screens now read the return as Account and security does: `auth_oidc_failed` (a repeated or mixed callback among them) says "Single sign-on did not finish. Try again, or sign in another way.", `auth_oidc_unavailable` (a stale key set among them) says "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.", `auth_forbidden` says "This app does not admit this account. Ask an administrator." and `auth_rate_limited` asks to try again later, and the screen removes the outcome from the address.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a callback that repeats or mixes its response parameters fails with `auth_oidc_failed`, and a key set past its 7-day limit with `auth_oidc_unavailable`; a step-up's failure lands on the page it began on.
+- **Search for.** `mountUsers` and `mountAccessSettings` calls whose `access` is not `@cplieger/access`'s module: their `access` is now a `StepUpReturnAccess`, which adds `readOIDCReturn`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** An app passing `import * as access from "@cplieger/access"` changes nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Users with `?auth_error=auth_oidc_unavailable`. The notice says single sign-on is unavailable, and the address loses the parameter.
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`

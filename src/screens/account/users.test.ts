@@ -600,6 +600,30 @@ describe("mountUsers", () => {
     expect(fake.named("adminDeleteUser")).toHaveLength(0);
   });
 
+  // A single sign-on step-up that fails at its callback comes back here with
+  // auth_error: a repeated or mixed callback, or a stale key set.
+  it.each([
+    ["auth_oidc_failed", "Single sign-on did not finish. Try again, or sign in another way."],
+    [
+      "auth_oidc_unavailable",
+      "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+  ])("words a step-up return of %s and reopens nothing", async (code, said) => {
+    const before = location.href;
+    history.replaceState(null, "", `?auth_error=${code}`);
+    try {
+      const { region } = mount(people(ME, ALICE_USER), { search: location.search });
+      await rowOf(region, "alice");
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe(said);
+      });
+      expect(location.search).toBe("");
+      expect(document.querySelector("dialog[open]")).toBeNull();
+    } finally {
+      history.replaceState(null, "", before);
+    }
+  });
+
   it("leaves a continuation another screen held for that screen", async () => {
     const fake = people(ME, ALICE_USER);
     fake.continued = { screen: "security", action: `user-delete-${String(ALICE_USER.id)}` };

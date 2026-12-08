@@ -55,6 +55,7 @@ export type {
   SignedIn,
   StateResponse,
   StepUpAccess,
+  StepUpReturnAccess,
   StepUpCallbacks,
   StepUpChoice,
   StepUpClient,

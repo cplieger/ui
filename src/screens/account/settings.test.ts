@@ -312,6 +312,29 @@ describe("mountAccessSettings", () => {
     expect(fake.named("adminApplySSO")).toHaveLength(2);
   });
 
+  // A single sign-on step-up that fails at its callback lands here with
+  // auth_error: a repeated or mixed callback, or a stale key set.
+  it.each([
+    ["auth_oidc_failed", "Single sign-on did not finish. Try again, or sign in another way."],
+    [
+      "auth_oidc_unavailable",
+      "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+  ])("words a step-up return of %s", async (code, said) => {
+    const before = location.href;
+    history.replaceState(null, "", `?auth_error=${code}`);
+    try {
+      const { region } = mount(owned());
+      await radios(region);
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe(said);
+      });
+      expect(location.search).toBe("");
+    } finally {
+      history.replaceState(null, "", before);
+    }
+  });
+
   it("keeps the choice and Apply when the step-up is cancelled", async () => {
     const fake = owned().answer("adminApplySSO", refuse(401, "auth_recent_auth_required"));
     const { region } = mount(fake);

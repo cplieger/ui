@@ -60,6 +60,7 @@ import {
   type StepUpCallbacks,
   type StepUpClient,
   type StepUpResult,
+  type StepUpReturnAccess,
   type TemporaryPasswordOptions,
   type TemporaryPasswordResponse,
   type TokenView,
@@ -2155,7 +2156,7 @@ function usersFake(o: {
   readonly owner: boolean;
   readonly plain?: boolean;
   readonly sso?: SSOMode;
-}): { readonly client: UsersClient; readonly access: StepUpAccess<UsersClient> } {
+}): { readonly client: UsersClient; readonly access: StepUpReturnAccess<UsersClient> } {
   let people = peopleOf();
   let keys = everyKeyOf();
   let tokens = tokensOf();
@@ -2353,9 +2354,10 @@ function usersFake(o: {
       return issue(id, t);
     },
   };
-  const access: StepUpAccess<UsersClient> = {
+  const access: StepUpReturnAccess<UsersClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
     continuation: held,
+    readOIDCReturn: () => ({ kind: "none" }),
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },
@@ -2416,7 +2418,7 @@ function settingsFake(o: {
   readonly owner: boolean;
 }): {
   readonly client: AccessSettingsClient;
-  readonly access: StepUpAccess<AccessSettingsClient>;
+  readonly access: StepUpReturnAccess<AccessSettingsClient>;
 } {
   let mode: SSOMode = "alongside";
   const client: AccessSettingsClient = {
@@ -2461,9 +2463,10 @@ function settingsFake(o: {
       return { ok: true, data: undefined };
     },
   };
-  const access: StepUpAccess<AccessSettingsClient> = {
+  const access: StepUpReturnAccess<AccessSettingsClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
     continuation: held,
+    readOIDCReturn: () => ({ kind: "none" }),
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },

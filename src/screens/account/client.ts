@@ -364,6 +364,12 @@ export interface StepUpAccess<C> {
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
 }
 
+/** The `@cplieger/access` functions a screen calls that a single sign-on
+ *  step-up returns to. */
+export interface StepUpReturnAccess<C> extends StepUpAccess<C> {
+  readOIDCReturn(search: string): OIDCReturn;
+}
+
 /** The `@cplieger/access` functions the setup screen calls. */
 export interface SetupAccess<C> extends PendingAccess<C> {
   setupWithPasskey(
@@ -671,12 +677,11 @@ export type ProofOutcome =
   { readonly kind: "proof"; readonly proof: SecondFactorProof } | PasskeyMiss;
 
 /** The `@cplieger/access` functions Account and security calls. */
-export interface SecurityAccess<C> extends StepUpAccess<C> {
+export interface SecurityAccess<C> extends StepUpReturnAccess<C> {
   /** `proof` while `second_factor_held`. */
   registerPasskey(c: C, proof?: SecondFactorProof): Promise<RegisterOutcome>;
   sendSignals(c: C): Promise<void>;
   storePasswordCredential(username: string, password: string): Promise<void>;
-  readOIDCReturn(search: string): OIDCReturn;
   /** A passkey assertion as a second-factor proof. */
   passkeyProof?(c: C): Promise<ProofOutcome>;
 }

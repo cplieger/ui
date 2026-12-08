@@ -14,6 +14,7 @@ import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import {
   clock,
   codeOf,
+  failedReturn,
   genericSignedIn,
   passwordLengthOf,
   reasonOf,
@@ -618,14 +619,8 @@ export function mountSecurity<C extends SecurityClient>(
             return { tone: "danger", text: w.auth_already_linked };
           case "auth_recent_auth_required":
             return { tone: "warning", text: w["oidc.linkRecent"](provider) };
-          case "auth_forbidden":
-            return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
-          case "auth_oidc_unavailable":
-            return { tone: "danger", text: w.auth_oidc_unavailable };
-          case "auth_rate_limited":
-            return { tone: "warning", text: w["auth_rate_limited.later"] };
           default:
-            return { tone: "danger", text: w.auth_oidc_failed };
+            return failedReturn(back.code, w);
         }
       default:
         return undefined;

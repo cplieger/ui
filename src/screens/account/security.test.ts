@@ -1297,6 +1297,23 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
+  // access answers a repeated or mixed callback with auth_oidc_failed and a
+  // stale key set with auth_oidc_unavailable, on the link's or step-up's page.
+  it.each([
+    ["auth_oidc_failed", "Single sign-on did not finish. Try again, or sign in another way."],
+    [
+      "auth_oidc_unavailable",
+      "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+  ])("words a link or step-up return of %s", async (code, said) => {
+    const { region } = mount(new Fake(), { search: `?auth_error=${code}` });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(said);
+    });
+    expect(location.search).not.toContain("auth_error");
+  });
+
   it("says the app does not admit the account a link or step-up signed in", async () => {
     const { region } = mount(new Fake(), { search: "?auth_error=auth_forbidden" });
     await ready(region);
