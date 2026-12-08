@@ -6,6 +6,7 @@ import { _resetForTest, noteRefusal } from "./passkey-page.js";
 import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import {
+  everyMethod,
   Fake,
   noAnswer,
   noSSO,
@@ -118,6 +119,18 @@ describe("mountSignIn: the panel", () => {
     expect(new URL(link.href).pathname).toBe("/api/auth/oidc/start/signin");
     expect(new URL(link.href).searchParams.get("redirect")).toBe("/feed");
     expect(panel.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("offers no registration while the server reads registration off", async () => {
+    const closed = { ...everyMethod, registration: "off" };
+    const { panel } = mount(new Fake(), { state: closed });
+    await drawn(panel);
+    const offers = [...panel.querySelectorAll("a, button")].map((n) => n.textContent.trim());
+    expect(offers.length).toBeGreaterThan(0);
+    for (const name of offers) {
+      expect(name).not.toMatch(/regist|sign up|create (an |your )?account/i);
+    }
+    expect(panel.querySelector("a[href*='/register']")).toBeNull();
   });
 
   it("draws no single sign-on when the server names no provider", async () => {
