@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { parseForESLint } from "@typescript-eslint/parser";
 import { AST_NODE_TYPES, TSESLint, type TSESTree } from "@typescript-eslint/utils";
 
-export interface Source {
+interface Source {
   /** The path from the package root, as an error names it. */
   readonly path: string;
   readonly text: string;

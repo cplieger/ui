@@ -62,9 +62,6 @@ export const SHELL: Record<Mode, { darkL: number; darkK: number; inkL: number; i
   more: { darkL: 0.3, darkK: 0.7, inkL: 0.985, inkK: 0.06 },
 };
 
-// The chroma every hue may take, in docs/design-colour.md's words.
-export const ENVELOPE = { accent: 0.09, neutral: 0.015 } as const;
-
 export function factor(shape: Shape, theme: Theme, mode: Mode, i: number): number {
   const k = CHROMA[shape][theme][i] ?? 0;
   return Number((mode === "more" && i >= 10 ? k * MORE_TEXT_CHROMA : k).toFixed(4));
@@ -107,7 +104,7 @@ export const luminance = ([r, g, b]: readonly number[]) =>
 export const ratio = (y1: number, y2: number) =>
   (Math.max(y1, y2) + 0.05) / (Math.min(y1, y2) + 0.05);
 
-export type Ladder = Record<Mode, Record<Theme, readonly number[]>>;
+type Ladder = Record<Mode, Record<Theme, readonly number[]>>;
 
 export function steps(
   shape: Shape,

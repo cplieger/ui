@@ -7,7 +7,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   type Colour,
-  ENVELOPE,
   factor,
   failures,
   inGamut,
@@ -28,6 +27,9 @@ import {
   type Theme,
   clamp,
 } from "../foundations/colour/contrast.js";
+
+// The chroma every hue may take, in docs/design-colour.md's words.
+const ENVELOPE = { accent: 0.09, neutral: 0.015 } as const;
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const CSS = join(ROOT, "css", "system.css");
