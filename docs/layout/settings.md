@@ -40,7 +40,7 @@ import { enhanceSettings } from "@cplieger/ui/settings";
 const settings = enhanceSettings(form, { signal: page.signal });
 const guard = guardChanges(form, {
   onChange: settings.paint,
-  within: (to) => to.pathname.startsWith("/settings/"),
+  within: (to) => to.pathname === "/settings" || to.pathname.startsWith("/settings/"),
   signal: page.signal,
 });
 settings.paint(guard.changes());

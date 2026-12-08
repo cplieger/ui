@@ -42,7 +42,7 @@ enhanceLoadMore(list.querySelector(".cp-list-foot button"), {
 });
 ```
 
-Each row carries its job's id from the server in `data-job`, which Stop and the job stream use to find the row. It also links to the job's own address, `/jobs/<id>`. `rowsFor` draws the rows of the next page the same way.
+Each row carries its job's id from the server in `data-job`. Stop reads it to name the job to the server, and the job stream uses it to find the row. It also links to the job's own address, `/jobs/<id>`. `rowsFor` draws the rows of the next page the same way.
 
 Ended, a job reads:
 
