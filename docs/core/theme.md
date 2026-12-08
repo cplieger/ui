@@ -2,7 +2,7 @@
 
 `@cplieger/ui/theme`
 
-A stored theme choice of `light`, `dark` or `system`. The choice is a plain string under the `localStorage` key `cp-theme`, which ui names, so each device keeps its own and no app chooses a key ([App conventions](../app-conventions.md#theme-storage)). In `system` it follows the OS preference live through `matchMedia`, and every tab follows a choice made in another.
+A stored theme choice of `light`, `dark` or `system`. The choice is a plain string under the `localStorage` key `cp-theme`, which ui names, so each browser keeps its own choice for the site and no app chooses a key ([App conventions](../app-conventions.md#theme-storage)). In `system` it follows the OS preference live through `matchMedia`, and every tab follows a choice made in another.
 
 ## Usage
 
@@ -37,11 +37,11 @@ Where the page allows an inline script, `themeInitSnippet` gives the same as a s
 - `createTheme(opts?)` returns a `ThemeController` with `get()`, `set(choice)`, `resolved()`, `cycle()`, `getSystem()` and `dispose()`.
 - `ThemeOptions` = `{ storage?; attribute?; onChange?; onSystemChange?; signal? }`. Aborting `signal` does what `dispose()` does. `attribute` defaults to `data-theme` and is set on `<html>` with the resolved value. `onSystemChange(system)` runs on every OS change, whatever the choice, so a label such as "System (now dark)" stays true.
 - `applyTheme({ storage?, attribute? }?)` resolves the stored choice once, writes the attribute and returns the value, leaving no listener. It never throws. A storage error or an unknown value resolves as `system`, and a missing `matchMedia` as `light`. It and `createTheme` resolve the same stored value the same way.
-- `themeInitSnippet(attribute?)` returns a self-contained script as a string. Inline it in a blocking `<head>` script so the right theme paints before stylesheets load, a place where a real import cannot run.
+- `themeInitSnippet({ attribute? }?)` returns a self-contained script as a string. Inline it in a blocking `<head>` script so the right theme paints before stylesheets load, a place where a real import cannot run.
 
 ### The `storage` option
 
-`storage` replaces `cp-theme` for a test or a demo that must not keep the choice. `ThemeStorage` is `{ get(): string | null; set(value: string): void; subscribe?(onExternalChange): () => void }`. With `subscribe`, the controller re-reads and applies the choice when another tab changes it, and writes nothing back, so two tabs never echo each other. The default storage subscribes through the `storage` event, which fires only in the other tabs of the origin. Resolving the choice, following the OS in `system` and setting the attribute work the same way with either. A `get` or `set` that throws, because storage is blocked, leaves the choice in memory.
+`storage` replaces `cp-theme` for a test or a demo that must not keep the choice. `ThemeStorage` is `{ get(): string | null; set(value: string): void }`. Only the default storage follows a choice made in another tab, through the `storage` event, which fires only in the other tabs of the origin. The controller then re-reads and applies the choice, and writes nothing back, so two tabs never echo each other. Resolving the choice, following the OS in `system` and setting the attribute work the same way with either. A `get` or `set` that throws, because storage is blocked, leaves the choice in memory.
 
 ## Notes
 

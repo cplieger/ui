@@ -1095,13 +1095,11 @@ describe("css/system.css", () => {
 
   // An app may allow only the classes this stylesheet draws, so a module that
   // writes or looks up any other cp- class breaks that app. A hook a script
-  // finds an element by is a data-cp-* attribute. `cp-theme` is theme.ts's
-  // localStorage key, not a class.
+  // finds an element by is a data-cp-* attribute.
   it("draws every cp- class a module's source names", async () => {
-    const drawn = new Set([
-      ...((await readFile(CSS, "utf8")).match(/(?<=\.)cp-[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? []),
-      "cp-theme",
-    ]);
+    const drawn = new Set(
+      (await readFile(CSS, "utf8")).match(/(?<=\.)cp-[a-z0-9]+(?:-[a-z0-9]+)*/g),
+    );
     const missing: string[] = [];
     const walk = async (dir: string): Promise<void> => {
       for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -1112,7 +1110,10 @@ describe("css/system.css", () => {
           }
         } else if (e.name.endsWith(".ts") && !e.name.endsWith(".test.ts")) {
           for (const name of cpClasses(await readFile(path, "utf8"))) {
-            if (!drawn.has(name)) {
+            // theme.ts names `cp-theme` as its localStorage key, not a class.
+            const storageKey =
+              name === "cp-theme" && path.endsWith(join("core", "theme", "theme.ts"));
+            if (!drawn.has(name) && !storageKey) {
               missing.push(`${path.slice(ROOT.length + 1)}: ${name}`);
             }
           }

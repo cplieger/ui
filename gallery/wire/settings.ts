@@ -2,8 +2,8 @@
  * settings.ts — the gallery's wiring for the forms page's file fields, the
  * upload dialog, Add a source, the pair rows, Reset to default, the
  * settings categories with their unsaved changes, the errors across them,
- * the settings page's form, passkeys and sessions, and its appearance's
- * theme and accent, on the library's modules.
+ * the settings page's form, passkeys and sessions, and its General
+ * category's theme and accent, on the library's modules.
  */
 
 import { enhanceConfirm } from "@cplieger/ui/confirm";

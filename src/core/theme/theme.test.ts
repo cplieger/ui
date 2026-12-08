@@ -38,8 +38,7 @@ function fireSystemChange(matches: boolean): void {
   }
 }
 
-/** A single-slot in-memory ThemeStorage adapter (the value IS the preference;
- *  the adapter owns where it lives, so there is no key). */
+/** A single-slot in-memory ThemeStorage adapter. */
 function memoryStorage(): ThemeStorage {
   let value: string | null = null;
   return {
@@ -171,17 +170,23 @@ describe("themeInitSnippet", () => {
   it("resolves a system preference via matchMedia and honors a custom attribute", () => {
     media.matches = true; // dark
     localStorage.setItem("cp-theme", "system");
-    const snippet = themeInitSnippet("data-mode");
+    const snippet = themeInitSnippet({ attribute: "data-mode" });
     (0, eval)(snippet);
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
   });
 
   it("escapes the attribute against the <script> context (no raw </script> or line seps)", () => {
-    const snippet = themeInitSnippet("</script><x>\u2028\u2029");
+    const snippet = themeInitSnippet({ attribute: "</script><x>\u2028\u2029" });
     expect(snippet).not.toContain("</script>");
     expect(snippet).not.toContain("\u2028");
     expect(snippet).not.toContain("\u2029");
     expect(snippet).toContain("\\x3C"); // '<' was escaped
+  });
+
+  it("types a bare string argument as an error", () => {
+    // @ts-expect-error The attribute goes in the options object, so a call passing a key string fails to compile.
+    const snippet = themeInitSnippet("app-theme");
+    expect(snippet).toBe(themeInitSnippet());
   });
 
   it("its catch fallback resolves the system preference, not a hardcoded light", () => {
@@ -396,15 +401,12 @@ describe("createTheme: other tabs", () => {
     expect(theme.get()).toBe("system");
   });
 
-  it("follows a custom adapter that subscribes", () => {
-    const storage = memoryStorage();
-    let notify: () => void = () => undefined;
-    const theme = createTheme({
-      storage: { ...storage, subscribe: (cb) => ((notify = cb), () => undefined) },
-    });
-    storage.set("dark");
-    notify();
-    expect(theme.get()).toBe("dark");
+  it("follows no other tab through a custom adapter, and never calls its subscribe", () => {
+    let subscribed = 0;
+    const subscribe = (): (() => void) => (subscribed++, () => undefined);
+    const theme = createTheme({ storage: Object.assign(memoryStorage(), { subscribe }) });
+    otherTab(KEY, "dark");
+    expect([theme.get(), subscribed]).toEqual(["system", 0]);
     theme.dispose();
   });
 });

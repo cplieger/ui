@@ -1,9 +1,9 @@
 /**
- * theme.ts — The stored theme choice, light, dark or system, written to an
- * attribute on `<html>` as the concrete theme and following the OS while it
- * is system, stored per device under `localStorage["cp-theme"]`. `applyTheme`
- * and `themeInitSnippet` apply it before first paint; the module imports
- * nothing, so a pre-paint bundle loads it alone.
+ * theme.ts — The stored theme choice, light, dark or system, written to an attribute on
+ * `<html>` as the concrete theme and following the OS while it is system. It lives under
+ * `localStorage["cp-theme"]`, one choice per browser and site that every app on the site
+ * shares. `applyTheme` and `themeInitSnippet` apply it before first paint; the module
+ * imports nothing, so a pre-paint bundle loads it alone.
  * @module
  */
 
@@ -19,14 +19,9 @@ export interface ThemeStorage {
   get(): string | null;
   /** Persist the preference value. */
   set(value: string): void;
-  /** Call `onExternalChange` when the stored value changes outside this
-   *  controller, as in another tab. Returns an unsubscribe. The default adapter
-   *  implements it over the `storage` event. */
-  subscribe?(onExternalChange: () => void): () => void;
 }
 
-/** Which attribute carries the resolved theme, and a hook for each
- *  application. Every field is optional. */
+/** Which attribute carries the resolved theme, and a hook for each application. */
 export interface ThemeOptions {
   /** Replaces `localStorage["cp-theme"]`, for a test or demo that must not
    *  persist the choice. */
@@ -76,26 +71,29 @@ function defaultStorage(): ThemeStorage {
     set: (value) => {
       window.localStorage.setItem(STORAGE_KEY, value);
     },
-    subscribe: (onExternalChange) => {
-      // The storage event fires only in other documents of the origin, so a
-      // tab's own write never calls back (HTML "The storage event").
-      const onStorage = (e: StorageEvent): void => {
-        let ours: boolean;
-        try {
-          ours = e.storageArea === window.localStorage;
-        } catch {
-          // Reading localStorage throws where storage is blocked.
-          ours = false;
-        }
-        if (ours && (e.key === STORAGE_KEY || e.key === null)) {
-          onExternalChange();
-        }
-      };
-      window.addEventListener("storage", onStorage);
-      return () => {
-        window.removeEventListener("storage", onStorage);
-      };
-    },
+  };
+}
+
+/** Call `onExternalChange` when another document of the origin changes or
+ *  clears `cp-theme`. Returns an unsubscribe. */
+function followOtherTabs(onExternalChange: () => void): () => void {
+  // The storage event fires only in other documents of the origin, so a
+  // tab's own write never calls back (HTML "The storage event").
+  const onStorage = (e: StorageEvent): void => {
+    let ours: boolean;
+    try {
+      ours = e.storageArea === window.localStorage;
+    } catch {
+      // Reading localStorage throws where storage is blocked.
+      ours = false;
+    }
+    if (ours && (e.key === STORAGE_KEY || e.key === null)) {
+      onExternalChange();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -174,12 +172,15 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
   };
   mql?.addEventListener("change", onSystemChange);
 
-  // Another tab's choice re-applies here without writing it back, so two tabs
-  // never echo each other.
-  const unsubscribe = storage.subscribe?.(() => {
-    choice = readChoice(storage);
-    apply();
-  });
+  // Only `cp-theme` follows another tab. Its choice re-applies here without
+  // writing it back, so two tabs never echo each other.
+  const unsubscribe =
+    opts.storage === undefined
+      ? followOtherTabs(() => {
+          choice = readChoice(storage);
+          apply();
+        })
+      : undefined;
 
   apply();
 
@@ -209,9 +210,9 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
  *
  *      <script>{themeInitSnippet()}</script>
  */
-export function themeInitSnippet(attribute = DEFAULT_ATTRIBUTE): string {
+export function themeInitSnippet(opts: Pick<ThemeOptions, "attribute"> = {}): string {
   const key = jsonForScript(STORAGE_KEY);
-  const attr = jsonForScript(attribute);
+  const attr = jsonForScript(opts.attribute ?? DEFAULT_ATTRIBUTE);
   const system = `window.matchMedia("${DARK_QUERY}").matches?"dark":"light"`;
   return (
     `(function(){try{` +

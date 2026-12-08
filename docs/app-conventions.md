@@ -14,11 +14,11 @@ The shared screens sit at these addresses:
 | The jobs list | `/jobs` |
 | One job | `/jobs/:id` |
 
-Each fixed segment of an address is kebab-case, such as `/settings/media-servers`. A route's name is its first segment, so the route at `/jobs/:id` is named `jobs`. Opening `/settings` opens the first category, as [Settings](design-settings.md#the-page) describes.
+Each fixed segment of an address is kebab-case, such as `/settings/media-servers`. Where an app's router names its routes, a route's name is its first segment, so `/jobs` and `/jobs/:id` are both the `jobs` route. Opening `/settings` opens the first category, as [Settings](design-settings.md#the-page) describes.
 
 ## Settings categories
 
-The shared categories come in this order, and an app leaves out any it has no settings for. The id is the category's segment in `/settings/<category>` and its name on the wire.
+The shared categories come in this order, and an app leaves out any it has no settings for. The id is the category's segment in `/settings/<category>`, and the same word names the category in the app's settings API.
 
 | Category | Id |
 | --- | --- |
@@ -31,11 +31,11 @@ The shared categories come in this order, and an app leaves out any it has no se
 | Data | `data` |
 | About | `about` |
 
-This order is ui's proposal, and the apps that use ui may still reorder it.
+This order is ui's proposal, and a later release may change it. Until then, every app uses it as written.
 
 ## Theme storage
 
-The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each device keeps its own choice. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it.
+The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps its own choice for each site, and apps served from one site share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it.
 
 ## Words
 
@@ -43,4 +43,4 @@ ui's word tables are the only way to change the words of ui's controls. Each ele
 
 ## Jobs
 
-An app has one jobs screen at `/jobs`, with one job at `/jobs/:id`. It draws the job rows that the `jobhttp` Go package serves through the one jobs element, [`@cplieger/ui/jobs`](feedback/jobs.md).
+An app has one jobs screen at `/jobs`, with one job at `/jobs/:id`. The screen draws its rows with the jobs element, [`@cplieger/ui/jobs`](feedback/jobs.md), from the job rows the app's server sends.
