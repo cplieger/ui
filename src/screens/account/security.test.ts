@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { AccountView, Result } from "./client.js";
+import { clockAt } from "./dom.js";
 import { _resetForTest } from "./passkey-page.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
@@ -27,13 +28,22 @@ import {
 
 useScreen();
 
+const SIGNED_IN = `Signed in as mika with a passkey at ${clockAt("2026-11-14T09:00:00Z")}.`;
+
 describe("mountSecurity: the screen", () => {
+  it("says the sign-in time is unknown when the provider stated none", async () => {
+    const { auth_time: _, ...session } = meWith().session;
+    const { region } = mount(new Fake().answer("me", ok(meWith({}, { session }))));
+    await ready(region);
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(
+      "Signed in as mika with a passkey. Sign-in time unknown.",
+    );
+  });
+
   it("says who is signed in and heads its sections at the level the host gives", async () => {
     const { region } = mount(new Fake(), { level: 3 });
     await ready(region);
-    expect(region.querySelector("[data-part='session']")?.textContent).toBe(
-      "Signed in as mika with a passkey.",
-    );
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(SIGNED_IN);
     expect([...region.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
       "Profile",
       "Sign-in methods",
@@ -111,9 +121,7 @@ describe("mountSecurity: the screen", () => {
     const refreshed = screen.refresh();
     release();
     await refreshed;
-    expect(region.querySelector("[data-part='session']")?.textContent).toBe(
-      "Signed in as mika with a passkey.",
-    );
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(SIGNED_IN);
     expect(region.querySelectorAll("table.cp-table").length).toBeGreaterThan(1);
   });
 

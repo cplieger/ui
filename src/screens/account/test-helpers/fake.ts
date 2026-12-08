@@ -142,6 +142,7 @@ export const HERE: SessionView = {
   method: "passkey",
   created_at: "2026-11-14T09:00:00Z",
   last_activity: "2026-11-14T09:30:00Z",
+  auth_time: "2026-11-14T09:00:00Z",
   idle_deadline: "2099-01-01T12:00:00Z",
   absolute_deadline: "2099-01-01T18:00:00Z",
   current: true,

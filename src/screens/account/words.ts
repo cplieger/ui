@@ -175,7 +175,9 @@ export interface AccountWords {
   readonly "plain.hours": (n: number) => string;
   readonly "plain.minutes": (n: number) => string;
 
-  readonly "security.signedIn": (who: string, how: string) => string;
+  /** `when` is the sign-in time, such as "18:40" or "14 Nov, 18:40";
+   *  undefined when the identity provider stated none. */
+  readonly "security.signedIn": (who: string, how: string, when: string | undefined) => string;
   /** How this session signed in, from `session.method`. */
   readonly "security.method": (method: string, provider: string) => string;
   readonly "security.cancel": string;
@@ -358,6 +360,10 @@ export interface AccountWords {
   readonly "sessions.title": string;
   readonly "sessions.device": string;
   readonly "sessions.method": string;
+  readonly "sessions.signedIn": string;
+  /** Under "Signed in" for a session whose identity provider stated no
+   *  sign-in time. */
+  readonly "sessions.signedInUnknown": string;
   readonly "sessions.lastActive": string;
   readonly "sessions.address": string;
   readonly "sessions.this": string;
@@ -1071,7 +1077,10 @@ export const defaultAccountWords: AccountWords = {
   "plain.hours": (n) => (n === 1 ? "1 hour" : `${String(n)} hours`),
   "plain.minutes": (n) => (n === 1 ? "1 minute" : `${String(n)} minutes`),
 
-  "security.signedIn": (who, how) => `Signed in as ${who} with ${how}.`,
+  "security.signedIn": (who, how, when) =>
+    when === undefined
+      ? `Signed in as ${who} with ${how}. Sign-in time unknown.`
+      : `Signed in as ${who} with ${how} at ${when}.`,
   "security.method": (method, provider) => {
     switch (method) {
       case "password":
@@ -1264,6 +1273,8 @@ export const defaultAccountWords: AccountWords = {
   "sessions.title": "Sessions",
   "sessions.device": "Device",
   "sessions.method": "Signed in with",
+  "sessions.signedIn": "Signed in",
+  "sessions.signedInUnknown": "Unknown",
   "sessions.lastActive": "Last active",
   "sessions.address": "Address",
   "sessions.this": "This device",

@@ -28,6 +28,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** Let a session expire on Account and security. The sign-in page opens with "Your session ended. Sign in to continue.".
 - **Page templates.** None changed.
 
+### Account and security shows each session's sign-in time
+
+- **Before and now.** Account and security showed no sign-in time. The line at its top now ends with it, "Signed in as mika with a passkey at 09:02.", or reads "Signed in as mika with Authelia. Sign-in time unknown." when `me().session` has no `auth_time`. The sessions table gains a "Signed in" column after "Signed in with", a `<time>` of each session's `auth_time`, or "Unknown" without one. `security.signedIn` takes a third argument, `when`, the time as text or `undefined`, and `AccountWords` gains `sessions.signedIn` and `sessions.signedInUnknown`.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 sends `auth_time` on each session, absent for a single sign-on session whose provider stated no sign-in time, and the screens show what it sends.
+- **Search for.** `security.signedIn` in an app's own `AccountWords` or overrides: take the third argument. A complete `AccountWords` adds `sessions.signedIn` and `sessions.signedInUnknown`. In end-to-end tests, the exact text "Signed in as" and a sessions table cell read by its column number, since the columns after "Signed in with" move one to the right. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An override of `security.signedIn` that takes two arguments still compiles and shows no time. A complete `AccountWords` without the two new keys fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Account and security. The top line names the sign-in time, and the sessions table has a "Signed in" column.
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`

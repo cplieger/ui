@@ -1092,8 +1092,8 @@ interface Account {
 
 const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
 
-/** This device, a phone the person named, and a session from another
- *  computer. */
+/** This device, a phone the person named, signed in through a provider
+ *  that stated no sign-in time, and a session from another computer. */
 function sessionsOf(): SessionView[] {
   const session = (s: Partial<SessionView> & Pick<SessionView, "id">): SessionView => ({
     method: "passkey",
@@ -1109,6 +1109,7 @@ function sessionsOf(): SessionView[] {
       id: "here",
       user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
       last_ip: "192.0.2.10",
+      auth_time: ago(HOUR),
       current: true,
     }),
     session({
@@ -1117,6 +1118,7 @@ function sessionsOf(): SessionView[] {
       user_agent:
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
       last_ip: "198.51.100.23",
+      method: "oidc",
       last_activity: ago(2 * HOUR),
     }),
     session({
@@ -1125,6 +1127,7 @@ function sessionsOf(): SessionView[] {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       last_ip: "10.0.0.14",
       method: "password",
+      auth_time: ago(30 * HOUR),
       last_activity: ago(26 * HOUR),
       idle_deadline: later(0.25 * HOUR),
       absolute_deadline: later(4 * HOUR),
@@ -1260,7 +1263,18 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
   proof: () => account({ second_factor_held: true }),
   plain: () => account({}, {}, { secure: false }),
   locked: () => account({ locks: [{ method: "password", untrusted: true, trusted: false }] }),
-  sso: () => account({}, { sso_only: true }),
+  sso: () =>
+    account(
+      {},
+      {
+        sso_only: true,
+        session: {
+          method: "oidc",
+          idle_deadline: later(0.5 * HOUR),
+          absolute_deadline: later(12 * HOUR),
+        },
+      },
+    ),
   sessions: () => account(),
   keys: () => account(),
   "keys-none": () => account({}, {}, { keys: [] }),

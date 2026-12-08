@@ -30,7 +30,7 @@ import type {
   SecurityClient,
   StateResponse,
 } from "./client.js";
-import { el, heading, sketch } from "./dom.js";
+import { clockAt, el, heading, sketch } from "./dom.js";
 import { redrawKeepingFocus } from "./focus.js";
 import { checkScopes, drawKeys, type KeyNote, type KeyScopes, type KeysSection } from "./keys.js";
 import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
@@ -374,7 +374,11 @@ export function mountSecurity<C extends SecurityClient>(
     const p = el(
       "p",
       "cp-meta",
-      w["security.signedIn"](m.user.username, w["security.method"](m.session.method, provider)),
+      w["security.signedIn"](
+        m.user.username,
+        w["security.method"](m.session.method, provider),
+        m.session.auth_time === undefined ? undefined : clockAt(m.session.auth_time),
+      ),
     );
     session.replaceChildren(p);
   };
