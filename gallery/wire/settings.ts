@@ -2,8 +2,8 @@
  * settings.ts — the gallery's wiring for the forms page's file fields, the
  * upload dialog, Add a source, the pair rows, Reset to default, the
  * settings categories with their unsaved changes, the errors across them,
- * the settings page's form, passkeys and sessions, and its General
- * category's theme and accent, on the library's modules.
+ * the settings page's form, and its General category's theme and accent,
+ * on the library's modules.
  */
 
 import { enhanceConfirm } from "@cplieger/ui/confirm";
@@ -183,8 +183,8 @@ if (across instanceof HTMLFormElement) {
     if (Number(field("se-every").value) < 5) {
       errors.push({ field: field("se-every"), message: "Enter 5 minutes or more." });
     }
-    if (field("se-name").value.trim() === "") {
-      errors.push({ field: field("se-name"), message: "Enter the name shown on your sessions." });
+    if (field("se-session").value.trim() === "") {
+      errors.push({ field: field("se-session"), message: "Enter how many days a session lasts." });
     }
     reportErrors(across, errors, {
       summary: document.getElementById("se-summary") as HTMLElement,
@@ -346,7 +346,7 @@ if (document.getElementById("sc-form") !== null) {
       sonarr: byId<HTMLInputElement>("sc-sonarr").value,
       night: byId<HTMLInputElement>("sc-night").checked,
       every: every.value,
-      name: byId<HTMLInputElement>("sc-name").value,
+      rows: byId<HTMLInputElement>("sc-rows").value,
     }),
     checks: [[every, (v) => (Number(v) >= 5 ? null : "Enter 5 minutes or more.")]],
     elsewhere: { every: "60" },
@@ -354,7 +354,7 @@ if (document.getElementById("sc-form") !== null) {
 }
 
 if (document.getElementById("st-form") !== null) {
-  const name = byId<HTMLInputElement>("st-name");
+  const session = byId<HTMLInputElement>("st-session");
   wireSaving({
     form: byId("st-form"),
     summary: byId("st-summary"),
@@ -367,104 +367,13 @@ if (document.getElementById("st-form") !== null) {
       n1: byId<HTMLInputElement>("st-n1").checked,
       n2: byId<HTMLInputElement>("st-n2").checked,
       n3: byId<HTMLInputElement>("st-n3").checked,
-      name: name.value,
+      require: byId<HTMLInputElement>("st-require").checked,
+      password: byId<HTMLInputElement>("st-password").checked,
+      session: session.value,
     }),
-    checks: [[name, required("Enter a name: it shows on your sessions.")]],
+    checks: [[session, required("Enter how many days a session lasts.")]],
     elsewhere: { interval: "6 hours" },
   });
-}
-
-// The settings page's passkeys and sessions, on a made-up account: Remove
-// and Sign out take their row away, Add a passkey adds one from its
-// template, and Sign out every other session names how many it signs out,
-// then takes them all.
-const nameOf = (row: Element): string =>
-  row.querySelector(".cp-cell-stack > span")?.textContent ?? "";
-const passkeys = document.getElementById("st-passkeys");
-const addKey = document.getElementById("st-add-key");
-const keyRow = document.getElementById("st-key-row");
-if (passkeys !== null && addKey !== null && keyRow instanceof HTMLTemplateElement) {
-  let made = 0;
-  const empty = (): void => {
-    byId("st-no-keys").hidden = passkeys.querySelector("li") !== null;
-  };
-  passkeys.addEventListener("click", (e) => {
-    const row = e.target instanceof Element ? e.target.closest("button")?.closest("li") : null;
-    if (row === null || row === undefined) {
-      return;
-    }
-    row.remove();
-    empty();
-    addKey.focus();
-    toast({ kind: "success", title: `${nameOf(row)} passkey removed` });
-  });
-  addKey.addEventListener("click", () => {
-    made += 1;
-    const name = `New passkey ${String(made)}`;
-    const row = keyRow.content.cloneNode(true) as DocumentFragment;
-    const words = row.querySelector(".cp-cell-stack > span");
-    if (words !== null) {
-      words.textContent = name;
-    }
-    row.querySelector("button")?.setAttribute("aria-label", `Remove ${name}`);
-    passkeys.append(row);
-    empty();
-    toast({ kind: "success", title: `${name} added` });
-  });
-}
-
-const sessions = document.getElementById("st-sessions");
-const others = document.getElementById("d-others");
-const signOutAll = document.querySelector<HTMLButtonElement>(
-  '[commandfor="d-others"][command="show-modal"]',
-);
-if (sessions !== null && others instanceof HTMLDialogElement && signOutAll !== null) {
-  const heading = byId("st-sessions-h");
-  const rest = (): HTMLLIElement[] =>
-    [...sessions.querySelectorAll("li")].filter((li) => li.querySelector("button") !== null);
-  /** Names the dialog's count and sessions, and hides its button with none
-   *  left, sending focus there to the list's heading. */
-  const recount = (): void => {
-    const left = rest();
-    const what = left.length === 1 ? "1 other session" : `${String(left.length)} other sessions`;
-    byId("d-others-title").textContent = `Sign out ${what}?`;
-    byId("d-others-body").textContent =
-      `${left.map(nameOf).join(", ")} will need to sign in again.`;
-    others.dataset["says"] = `${what} signed out`;
-    if (left.length === 0) {
-      const held = document.activeElement === signOutAll;
-      signOutAll.hidden = true;
-      if (held) {
-        heading.focus();
-      }
-    }
-  };
-  sessions.addEventListener("click", (e) => {
-    const row = e.target instanceof Element ? e.target.closest("button")?.closest("li") : null;
-    if (row === null || row === undefined) {
-      return;
-    }
-    row.remove();
-    (signOutAll.hidden || rest().length === 0 ? heading : signOutAll).focus();
-    recount();
-    toast({ kind: "success", title: `${nameOf(row)} signed out` });
-  });
-  // Read at the answer's submit: by the dialog's close event, which
-  // overlays.ts toasts its data-says at, returnValue may read "" again.
-  let confirmed = false;
-  others.addEventListener("submit", (e) => {
-    confirmed = e.submitter instanceof HTMLButtonElement && e.submitter.value === "delete";
-  });
-  others.addEventListener("close", () => {
-    if (confirmed) {
-      confirmed = false;
-      for (const li of rest()) {
-        li.remove();
-      }
-      recount();
-    }
-  });
-  recount();
 }
 
 // The settings page's theme and accent apply at once, so each new choice is

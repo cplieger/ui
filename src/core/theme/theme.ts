@@ -63,6 +63,16 @@ function isChoice(value: string | null): value is ThemeChoice {
   return value === "light" || value === "dark" || value === "system";
 }
 
+/** Throws a `TypeError` for options still carrying the removed `storageKey`,
+ *  which a shared options variable or an untyped caller passes unchecked. */
+function refuseKey(opts: object): void {
+  if ("storageKey" in opts) {
+    throw new TypeError(
+      "The storageKey option was removed, and ui stores the theme under cp-theme",
+    );
+  }
+}
+
 /** The `cp-theme` adapter. Reads and writes may throw where storage is
  *  blocked; the callers catch. */
 function defaultStorage(): ThemeStorage {
@@ -117,10 +127,12 @@ function resolve(choice: ThemeChoice, system: Resolved): Resolved {
 }
 
 /** Resolve the stored choice once and write the attribute, leaving no
- *  listener: the call for an external blocking pre-paint script. Never throws:
- *  a storage error or an unknown stored value resolves as "system", and a
- *  missing `matchMedia` as "light". Returns the value written. */
+ *  listener: the call for an external blocking pre-paint script. Throws only
+ *  the `storageKey` `TypeError`: a storage error or an unknown stored value
+ *  resolves as "system", and a missing `matchMedia` as "light". Returns the
+ *  value written. */
 export function applyTheme(opts: Pick<ThemeOptions, "storage" | "attribute"> = {}): Resolved {
+  refuseKey(opts);
   const value = resolve(readChoice(opts.storage ?? defaultStorage()), systemTheme());
   try {
     document.documentElement.setAttribute(opts.attribute ?? DEFAULT_ATTRIBUTE, value);
@@ -131,8 +143,10 @@ export function applyTheme(opts: Pick<ThemeOptions, "storage" | "attribute"> = {
 }
 
 /** Create a theme controller. Applies the resolved theme immediately and
- *  starts following the OS while in "system". */
+ *  starts following the OS while in "system". Throws the `storageKey`
+ *  `TypeError`. */
 export function createTheme(opts: ThemeOptions = {}): ThemeController {
+  refuseKey(opts);
   const attribute = opts.attribute ?? DEFAULT_ATTRIBUTE;
   // try/catch-wrapped below, so blocked or absent storage degrades to
   // in-memory rather than throwing at construction.
@@ -205,15 +219,17 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
 }
 
 /** Build a self-contained IIFE string that reads the stored preference and sets
- *  the resolved theme attribute synchronously. Inline it in a blocking `<head>`
- *  script so the correct theme is painted before stylesheets parse:
- *
- *      <script>{themeInitSnippet()}</script>
- */
+ *  the resolved theme attribute synchronously, for a blocking `<head>` script
+ *  that paints the theme before stylesheets parse. Throws a `TypeError` for a
+ *  key string or the `storageKey` option; the snippet itself never throws. */
 export function themeInitSnippet(opts: Pick<ThemeOptions, "attribute"> = {}): string {
+  if (typeof opts !== "object") {
+    throw new TypeError("themeInitSnippet takes no key: call themeInitSnippet({ attribute })");
+  }
+  refuseKey(opts);
   const key = jsonForScript(STORAGE_KEY);
   const attr = jsonForScript(opts.attribute ?? DEFAULT_ATTRIBUTE);
-  const system = `window.matchMedia("${DARK_QUERY}").matches?"dark":"light"`;
+  const system = `window.matchMedia&&window.matchMedia("${DARK_QUERY}").matches?"dark":"light"`;
   return (
     `(function(){try{` +
     `var c=localStorage.getItem(${key});` +

@@ -2,6 +2,8 @@
 
 This page names the conventions every app built on `@cplieger/ui` shares, so a person finds the same screen at the same address in each app. [Settings](design-settings.md) and [Account and sign-in](design-account.md) cover how those screens look and behave.
 
+An app whose paths or category ids differ from this page moves to them at its own next breaking release.
+
 ## Screen paths
 
 The shared screens sit at these addresses:
@@ -14,7 +16,7 @@ The shared screens sit at these addresses:
 | The jobs list | `/jobs` |
 | One job | `/jobs/:id` |
 
-Each fixed segment of an address is kebab-case, such as `/settings/media-servers`. Where an app's router names its routes, a route's name is its first segment, so `/jobs` and `/jobs/:id` are both the `jobs` route. Opening `/settings` opens the first category, as [Settings](design-settings.md#the-page) describes.
+Each fixed segment of an address is kebab-case, such as `/settings/media-servers`. Where an app's router names its routes, a route's name is its first segment. So the jobs screen is one route named `jobs`, such as `/jobs/:id?`, whose optional id opens one job in place of the list. Opening `/settings` opens the first category the app has, as [Settings](design-settings.md#the-page) describes. Each category link points at the category's address, never at a fragment such as `#connections`.
 
 ## Settings categories
 
@@ -31,16 +33,35 @@ The shared categories come in this order, and an app leaves out any it has no se
 | Data | `data` |
 | About | `about` |
 
-Every app uses this order.
+Every app uses this order. A category keeps its id, and so its address, when its label changes.
+
+- People manages the app's accounts and their roles.
+- Security holds the app's access policy, such as whether the app requires sign-in.
+- Data holds exports and the app's store.
+
+A person's own display name, passkeys and sessions are on `/account`, never in Settings. People and Security each link there.
 
 ## Theme storage
 
-The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps one choice for each origin, and apps served from one origin share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it.
+The theme choice is stored under one key that ui names, `cp-theme`, in `localStorage`, so each browser keeps one choice for each origin, and apps served from one origin share it. No app chooses the key or stores the theme anywhere else. [theme](core/theme.md) reads and writes it. An app that stored the theme under a key of its own copies that choice to `cp-theme` once, as [Upgrading](migrating.md#copying-a-choice-stored-under-the-old-key) shows.
 
 ## Words
 
-ui's word tables are the only way to change the words of ui's controls. Each element that writes words takes a `words` option, such as [jobs](feedback/jobs.md#api) and [load-more](data/load-more.md), and the account screens take theirs through `wordsOf`, as [account](screens/account.md#words) describes. No app rewrites, in its own markup or script, the words ui writes into a control.
+An app changes the words of ui's controls only through the inputs ui documents for them. No app rewrites, in its own markup or script, the words ui writes into a control.
+
+| Words | Where an app sets them |
+| --- | --- |
+| Most elements' words | Their `words` option, the element's word table, such as [jobs](feedback/jobs.md#api), [load-more](data/load-more.md), [settings](layout/settings.md) and [secret](forms/secret.md) |
+| The account screens' words | `words`, merged with ui's through `wordsOf`, as [account](screens/account.md#words) describes |
+| The buttons of [ask](overlays/ask.md) | `confirmLabel` and `cancelLabel` |
+| The busy and done words of [confirm](buttons/confirm.md) | `busy` and `done` |
+| The busy words of [connection-test](forms/connection-test.md) | `busyMessage` |
+| What [copy](forms/copy.md) says | `copied` and `selected` |
+| The resting label of load-more | The button's markup, then a loaded page's `label` |
+| A job's Stop button | The row's markup |
+
+A few words are fixed. A [dialog](overlays/dialog.md) marked `data-keep-typed` says why it stays open, and a secret [shown once](forms/secret.md#shown-once) says it waits to be copied. The [toast](feedback/toast.md) region is named "Notifications", and each toast has a Dismiss button. In [markdown](content/markdown.md), a table's scroll region is named "Table", a task box is named "Task item", and a cut-off text ends with a line saying where it stops.
 
 ## Jobs
 
-An app has one jobs screen at `/jobs`, with one job at `/jobs/:id`. The screen draws its rows with the jobs element, [`@cplieger/ui/jobs`](feedback/jobs.md), from the job rows the app's server sends.
+An app has one jobs screen at `/jobs`, with one job at `/jobs/:id`. The screen draws its rows with the jobs element, [`@cplieger/ui/jobs`](feedback/jobs.md), from the job rows the app's server sends. Each row carries its job's id and links to `/jobs/<id>`.

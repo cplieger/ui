@@ -8,13 +8,44 @@ Each change gives its old and new spelling, why it changed, and what to search f
 
 ### `createTheme`, `applyTheme` and `themeInitSnippet` take no key
 
-- **Before and now.** Each app passed its own `storageKey` to `createTheme`, `applyTheme`, `themeInitSnippet` and `themeInitSnippetFromJSON`. An app could also keep the theme in its own JSON value through a `storage` adapter. The choice now lives under one key ui names, `localStorage["cp-theme"]`. `createTheme` and `applyTheme` take no `storageKey`, and `themeInitSnippet` takes `{ attribute }` in place of a key. `themeInitSnippetFromJSON` is gone. `storage` stays only for a test or a demo that must not keep the choice. `ThemeStorage` has no `subscribe`, because only the default storage follows another tab.
+- **Before and now.** Each app passed its own `storageKey` to `createTheme`, `applyTheme`, `themeInitSnippet` and `themeInitSnippetFromJSON`. An app could also keep the theme in its own JSON value through a `storage` adapter. The choice now lives under one key ui names, `localStorage["cp-theme"]`. `createTheme` and `applyTheme` throw on a `storageKey`, and `themeInitSnippet` takes `{ attribute }` in place of a key. `themeInitSnippetFromJSON` is gone. `storage` stays only for a test or a demo that must not keep the choice. `ThemeStorage` has no `subscribe`, because only the default storage follows another tab.
 - **Why.** Every app stores the theme the same way, so no app names a key or keeps the theme anywhere else. [App conventions](app-conventions.md#theme-storage) states the rule.
-- **Search for.** `storageKey`, `themeInitSnippet`, `themeInitSnippetFromJSON` and `subscribe` on a `ThemeStorage` adapter in TypeScript and JavaScript, and a `storage` adapter passed to `createTheme` in app code. Remove `storageKey`. Drop the key argument from `themeInitSnippet`, or pass `{ attribute }` in its place. Replace `themeInitSnippetFromJSON` with `themeInitSnippet`. Delete a `storage` adapter in app code. A choice it kept in the app's own value is copied to `cp-theme` the same way as one under an old key. Remove `subscribe` from an adapter a test keeps. In Go templates, search the `*.go`, `*.gohtml`, `*.tmpl` and `*.html` files for a server-rendered snippet that names a key.
-- **Left alone.** A call that passes `storageKey` fails to compile on the excess property. A call to `themeInitSnippet` that still passes a key string fails to compile. A call to `themeInitSnippetFromJSON` fails on the missing export. A `subscribe` on an adapter fails to compile in an object literal, and is otherwise ignored. ui reads no old key and adds no fallback. A choice stored under the app's old key is read again only when the app copies it to `cp-theme` itself. The copy runs first in the pre-paint script, before `applyTheme` or the snippet.
-- **Apps affected.** None known. No app imports `@cplieger/ui/theme` yet.
+- **Search for.** `storageKey`, `themeInitSnippet`, `themeInitSnippetFromJSON` and an adapter's `subscribe` in TypeScript and JavaScript, and every options object and `storage` adapter passed to `createTheme` or `applyTheme`. Remove `storageKey`. `themeInitSnippet(key, attr)` and `themeInitSnippetFromJSON(key, field, attr)` both become `themeInitSnippet({ attribute: attr })`, or `themeInitSnippet()` for `data-theme`. Delete a `storage` adapter in app code, and remove `subscribe` from one a test keeps. In Go templates, search the `*.go`, `*.gohtml`, `*.tmpl` and `*.html` files for a server-rendered snippet that names a key. Then [copy the old choice](#copying-a-choice-stored-under-the-old-key).
+- **Left alone.** Options carrying `storageKey` make `createTheme`, `applyTheme` and `themeInitSnippet` throw a `TypeError` that names the fix. That holds for a shared options variable and for JavaScript, which no compiler checks. A key string passed to `themeInitSnippet` fails to compile, and throws when it runs. `themeInitSnippetFromJSON` fails on the missing export. An adapter's `subscribe` fails to compile in an object literal, and is otherwise ignored. No fallback reads the old key, so a choice stored under it comes back only once the app copies it.
+- **Apps affected.** None known. A search of the front ends in the cplieger repositories, marotte, subflux, access, reactive, go and the web-terminal repositories, found no app that imports `@cplieger/ui/theme`. The theme code in marotte and the `applyTheme` in web-terminal-ui are their own. Other repositories were not searched.
 - **Check.** Choose Dark in Settings, then run `localStorage.getItem("cp-theme")` in the browser console. It returns `"dark"`.
-- **Page templates.** None changed.
+- **Page templates.** `templates/settings.html` names its Sign-in category Security.
+
+### Copying a choice stored under the old key
+
+The copy runs first in the pre-paint script, before `applyTheme` or the snippet. It writes `cp-theme` only while `cp-theme` is absent, so it never overwrites a choice made since, in this app or in another app on the origin. It takes only `light`, `dark` or `system`, leaves the old value as it is, and does nothing when the stored value is not valid JSON or storage is blocked.
+
+```js
+// Copies the theme choice stored under oldKey to cp-theme, once.
+// field names the choice inside a JSON value; leave it out for a plain string.
+function copyOldTheme(oldKey, field) {
+  try {
+    if (localStorage.getItem("cp-theme") !== null) {
+      return;
+    }
+    let value = localStorage.getItem(oldKey);
+    if (value !== null && field !== undefined) {
+      try {
+        const parsed = JSON.parse(value);
+        value = parsed !== null && typeof parsed === "object" ? parsed[field] : null;
+      } catch {
+        value = null;
+      }
+    }
+    if (value === "light" || value === "dark" || value === "system") {
+      localStorage.setItem("cp-theme", value);
+    }
+  } catch {
+    // Storage is blocked, so the page paints the system theme.
+  }
+}
+copyOldTheme("app-theme"); // or copyOldTheme("app-settings", "theme") for a JSON value
+```
 
 ## An app can state the pointer tier on the root
 

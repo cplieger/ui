@@ -1,5 +1,6 @@
 import fc from "fast-check";
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
+import { server } from "vitest/browser";
 
 import { applyTheme, createTheme, themeInitSnippet } from "./theme.js";
 import type { ThemeStorage } from "./theme.js";
@@ -183,15 +184,37 @@ describe("themeInitSnippet", () => {
     expect(snippet).toContain("\\x3C"); // '<' was escaped
   });
 
-  it("types a bare string argument as an error", () => {
+  it("refuses the old positional key string, in types and when it runs", () => {
     // @ts-expect-error The attribute goes in the options object, so a call passing a key string fails to compile.
-    const snippet = themeInitSnippet("app-theme");
-    expect(snippet).toBe(themeInitSnippet());
+    expect(() => themeInitSnippet("app-theme", "data-mode")).toThrow(
+      "themeInitSnippet takes no key: call themeInitSnippet({ attribute })",
+    );
+  });
+
+  it("paints light with no matchMedia for an absent, unknown or blocked choice, and a pinned dark as dark", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    const paint = (): string | null => {
+      document.documentElement.removeAttribute("data-theme");
+      (0, eval)(themeInitSnippet());
+      return document.documentElement.getAttribute("data-theme");
+    };
+    const absent = paint();
+    localStorage.setItem("cp-theme", "system");
+    const system = paint();
+    localStorage.setItem("cp-theme", "dark");
+    const dark = paint();
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage blocked");
+    });
+    const blocked = paint();
+    spy.mockRestore();
+    expect([absent, system, dark, blocked]).toEqual(["light", "light", "dark", "light"]);
+    expect(applyTheme({ storage: memoryStorage() })).toBe("light");
   });
 
   it("its catch fallback resolves the system preference, not a hardcoded light", () => {
     media.matches = true; // system = dark
-    const spy = vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("storage blocked");
     });
     const snippet = themeInitSnippet();
@@ -223,16 +246,121 @@ describe("the cp-theme key", () => {
     expect(applyTheme()).toBe("dark");
   });
 
-  it("resolves an unknown stored value as system", () => {
-    media.matches = true;
-    localStorage.setItem("cp-theme", "sepia");
-    const t = createTheme();
-    expect([t.get(), t.resolved()]).toEqual(["system", "dark"]);
-    t.dispose();
-    expect(applyTheme()).toBe("dark");
-    media.matches = false;
-    (0, eval)(themeInitSnippet());
-    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+  it.each([false, true])(
+    "resolves an unknown stored value as system, with a dark OS %s",
+    (dark) => {
+      media.matches = dark;
+      localStorage.setItem("cp-theme", "sepia");
+      document.documentElement.removeAttribute("data-theme");
+      (0, eval)(themeInitSnippet());
+      const painted = document.documentElement.getAttribute("data-theme");
+      const t = createTheme();
+      const live = [t.get(), t.resolved()];
+      t.dispose();
+      expect([painted, live, applyTheme()]).toEqual([
+        dark ? "dark" : "light",
+        ["system", dark ? "dark" : "light"],
+        dark ? "dark" : "light",
+      ]);
+    },
+  );
+});
+
+describe("the removed storageKey option", () => {
+  const removed = "The storageKey option was removed, and ui stores the theme under cp-theme";
+
+  it("throws in each entry point when a shared options variable carries it", () => {
+    const opts = { storageKey: "app-theme", attribute: "data-theme" };
+    const thrown = (call: () => unknown): unknown => {
+      try {
+        call();
+      } catch (e) {
+        return e;
+      }
+      return undefined;
+    };
+    expect([
+      thrown(() => applyTheme(opts)),
+      thrown(() => createTheme(opts)),
+      thrown(() => themeInitSnippet(opts)),
+    ]).toEqual([new TypeError(removed), new TypeError(removed), new TypeError(removed)]);
+  });
+
+  it("throws for an untyped caller, before writing anything", () => {
+    const untyped = createTheme as (opts: unknown) => unknown;
+    expect(() => untyped({ storageKey: "app-theme" })).toThrow(removed);
+    expect(() => (applyTheme as (opts: unknown) => unknown)({ storageKey: undefined })).toThrow(
+      removed,
+    );
+    expect([
+      localStorage.getItem("cp-theme"),
+      document.documentElement.getAttribute("data-theme"),
+    ]).toEqual([null, null]);
+  });
+});
+
+describe("the upgrade guide's copy from an old key", () => {
+  let copy: (oldKey: string, field?: string) => void;
+  beforeAll(async () => {
+    const guide = await server.commands.readFile("docs/migrating.md");
+    const code = /### Copying a choice stored under the old key\n[\s\S]*?```js\n([\s\S]*?)```/.exec(
+      guide,
+    )?.[1];
+    expect(code).toBeDefined();
+    copy = (0, eval)(`(function () {\n${code ?? ""}\nreturn copyOldTheme;\n})()`) as typeof copy;
+  });
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it("keeps a choice made after the copy through a reload and another app's copy", () => {
+    localStorage.clear();
+    localStorage.setItem("app-theme", "dark");
+    const reload = (): string => {
+      copy("app-theme");
+      return applyTheme();
+    };
+    const first = reload();
+    const theme = createTheme();
+    theme.set("light");
+    theme.dispose();
+    const again = reload();
+    const sibling = JSON.stringify({ theme: "dark", lang: "fr" });
+    localStorage.setItem("other-settings", sibling);
+    copy("other-settings", "theme");
+    expect([first, again, applyTheme(), localStorage.getItem("other-settings")]).toEqual([
+      "dark",
+      "light",
+      "light",
+      sibling,
+    ]);
+  });
+
+  it("copies a JSON field, and skips invalid JSON, an unknown value and blocked storage", () => {
+    const stored = JSON.stringify({ theme: "system", lang: "fr" });
+    localStorage.setItem("app-settings", stored);
+    copy("app-settings", "theme");
+    const field = localStorage.getItem("cp-theme");
+    localStorage.removeItem("cp-theme");
+    localStorage.setItem("broken", "{");
+    copy("broken", "theme");
+    localStorage.setItem("empty", "null");
+    copy("empty", "theme");
+    localStorage.setItem("odd", "sepia");
+    copy("odd");
+    const skipped = localStorage.getItem("cp-theme");
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage blocked");
+    });
+    expect(() => {
+      copy("app-theme");
+    }).not.toThrow();
+    spy.mockRestore();
+    expect([field, skipped, localStorage.getItem("app-settings")]).toEqual([
+      "system",
+      null,
+      stored,
+    ]);
   });
 });
 

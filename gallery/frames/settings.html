@@ -34,8 +34,8 @@
           <li>
             <a
               class="cp-list-row"
-              href="#fs-profile"
-              ><span class="cp-cell-stack">Profile</span></a
+              href="#fs-security"
+              ><span class="cp-cell-stack">Security</span></a
             >
           </li>
         </ul>
@@ -129,23 +129,25 @@
         </section>
         <section
           class="cp-stack"
-          id="fs-profile"
-          aria-labelledby="fs-profile-h"
+          id="fs-security"
+          aria-labelledby="fs-security-h"
         >
-          <h2 id="fs-profile-h">Profile</h2>
+          <h2 id="fs-security-h">Security</h2>
           <div class="cp-panel">
             <div class="cp-setting">
               <div>
                 <label
                   class="cp-label"
-                  for="fs-name"
-                  >Display name</label
-                ><span class="cp-help">Shown on your sessions.</span>
+                  for="fs-session"
+                  >Session length (days)</label
+                ><span class="cp-help">How long a sign-in lasts on a device.</span>
               </div>
               <input
                 class="cp-input"
-                id="fs-name"
-                value="Christophe"
+                id="fs-session"
+                type="number"
+                min="1"
+                value="30"
               />
             </div>
           </div>

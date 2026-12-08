@@ -4592,17 +4592,17 @@ export function galleryTests(name: string): void {
       await expect.poll(dots).toEqual(["#st-checks"]);
       const counted = await bar.locator('[data-part="count"]').innerText();
       // An empty name, the one error, stops the save at its field.
-      await tab.locator("#st-name").fill("");
+      await tab.locator("#st-session").fill("");
       await save.click();
       const summary = tab.locator("#st-summary");
-      await expect.poll(() => tab.locator("#st-name").getAttribute("aria-invalid")).toBe("true");
+      await expect.poll(() => tab.locator("#st-session").getAttribute("aria-invalid")).toBe("true");
       const stopped = {
         focused: await tab.evaluate(() => document.activeElement?.id),
-        said: await tab.getByText("Enter a name: it shows on your sessions.").count(),
+        said: await tab.getByText("Enter how many days a session lasts.").count(),
         summary: await summary.isHidden(),
         busy: await save.getAttribute("data-cp-state"),
       };
-      await tab.locator("#st-name").fill("Christophe");
+      await tab.locator("#st-session").fill("30");
       await save.click();
       // The made-up save takes 900 ms, then Saved holds before the bar recounts.
       await expect.poll(() => save.getAttribute("data-cp-state"), { timeout: 10_000 }).toBe("done");
@@ -4624,7 +4624,7 @@ export function galleryTests(name: string): void {
       await tab.close();
       expect({ counted, stopped, saved, kept }).toEqual({
         counted: "1 unsaved change",
-        stopped: { focused: "st-name", said: 1, summary: true, busy: null },
+        stopped: { focused: "st-session", said: 1, summary: true, busy: null },
         saved: { summary: true, dots: [] },
         kept: { notice: true, n3: true, interval: "6 hours", toast: 1 },
       });
@@ -4642,50 +4642,50 @@ export function galleryTests(name: string): void {
           tab,
           bar,
           save: bar.locator('button[type="submit"]'),
-          name: tab.locator("#st-name"),
+          session: tab.locator("#st-session"),
           count: () => tab.evaluate(() => document.querySelectorAll("#st-form .cp-dot").length),
         };
       };
       const invalid = (tab: Page) =>
         tab.evaluate(() => {
-          const name = document.getElementById("st-name");
+          const session = document.getElementById("st-session");
           return {
-            invalid: name?.getAttribute("aria-invalid") ?? null,
-            error: document.getElementById("st-name-error")?.hidden ?? true,
+            invalid: session?.getAttribute("aria-invalid") ?? null,
+            error: document.getElementById("st-session-error")?.hidden ?? true,
           };
         });
 
-      it("marks Display name required and clears its error once valid, on blur, input or Discard", async () => {
-        const { tab, save, name, bar } = await open();
-        const marks = await name.evaluate((el) => ({
+      it("marks Session length required and clears its error once valid, on blur, input or Discard", async () => {
+        const { tab, save, session, bar } = await open();
+        const marks = await session.evaluate((el) => ({
           required: el.getAttribute("aria-required"),
           help: el.parentElement?.querySelector(".cp-help")?.textContent,
         }));
-        await name.fill("");
+        await session.fill("");
         await save.click();
         const stopped = await invalid(tab);
-        await name.fill("Christophe");
+        await session.fill("30");
         const typed = await invalid(tab);
-        await name.fill("");
+        await session.fill("");
         await tab.locator("#st-night").focus();
         const left = await invalid(tab);
         await bar.getByRole("button", { name: "Discard" }).click();
         await expect.poll(() => invalid(tab)).toEqual({ invalid: null, error: true });
-        const discarded = { value: await name.inputValue(), bar: await bar.isHidden() };
+        const discarded = { value: await session.inputValue(), bar: await bar.isHidden() };
         await tab.close();
         expect({ marks, stopped, typed, left, discarded }).toEqual({
           marks: { required: "true", help: "Required." },
           stopped: { invalid: "true", error: false },
           typed: { invalid: null, error: true },
           left: { invalid: "true", error: false },
-          discarded: { value: "Christophe", bar: true },
+          discarded: { value: "30", bar: true },
         });
       }, 60_000);
 
       it("refuses a save over another device's newer copy, keeps the edit, and saves after loading the latest", async () => {
-        const { tab, save, name, bar } = await open();
+        const { tab, save, session, bar } = await open();
         await tab.locator("#st-n3").click();
-        await name.fill("");
+        await session.fill("");
         await tab.getByRole("button", { name: "Simulate a change elsewhere" }).click();
         const notice = tab.locator("#st-elsewhere");
         await notice.waitFor();
@@ -4697,9 +4697,9 @@ export function galleryTests(name: string): void {
           focused: await tab.evaluate(() => document.activeElement?.id),
           state: await save.getAttribute("data-cp-state"),
         };
-        await summary.getByRole("link", { name: "Account and security: Display name" }).click();
+        await summary.getByRole("link", { name: "Security: Session length" }).click();
         const linked = await tab.evaluate(() => document.activeElement?.id);
-        await name.fill("Christophe");
+        await session.fill("30");
         // By keyboard, so focus was on the button the notice hides.
         await notice.getByRole("button", { name: "Load the latest and keep my changes" }).focus();
         await tab.keyboard.press("Enter");
@@ -4720,12 +4720,12 @@ export function galleryTests(name: string): void {
         expect({ refused, linked, loaded, saved }).toEqual({
           refused: {
             said: expect.stringMatching(
-              /^2 errors to fix before this saves\n[\s\S]*another device[\s\S]*Account and security: Display name/,
+              /^2 errors to fix before this saves\n[\s\S]*another device[\s\S]*Security: Session length/,
             ) as unknown,
             focused: "st-summary",
             state: null,
           },
-          linked: "st-name",
+          linked: "st-session",
           loaded: { focused: "st-n3", interval: "6 hours", n3: true, summary: true },
           saved: { n3: true, interval: "6 hours" },
         });
@@ -4907,10 +4907,10 @@ export function galleryTests(name: string): void {
         }
         const save = frame.locator('#st-form button[type="submit"]');
         await frame.locator("#st-n3").click();
-        await frame.locator("#st-name").fill("");
+        await frame.locator("#st-session").fill("");
         await save.click();
-        const invalid = await frame.locator("#st-name").getAttribute("aria-invalid");
-        await frame.locator("#st-name").fill("Christophe");
+        const invalid = await frame.locator("#st-session").getAttribute("aria-invalid");
+        await frame.locator("#st-session").fill("30");
         await save.click();
         await expect
           .poll(() => save.getAttribute("data-cp-state"), { timeout: 10_000 })
@@ -4919,32 +4919,25 @@ export function galleryTests(name: string): void {
         expect(invalid).toBe("true");
       }, 60_000);
 
-      it("adds and removes passkeys and signs sessions out on its made-up account", async () => {
+      it("keeps the person's own controls off Security, linking to the account screen", async () => {
         const { tab } = await open();
-        const keys = tab.locator("#st-passkeys > li");
-        const sessions = tab.locator("#st-sessions > li");
-        const all = tab.getByRole("button", { name: "Sign out every other session…" });
-        await tab.getByRole("button", { name: "Add a passkey" }).click();
-        const added = await keys.count();
-        await tab.getByRole("button", { name: "Remove This Mac" }).click();
-        await tab.getByRole("button", { name: "Remove New passkey 1" }).click();
-        const removed = {
-          keys: await keys.count(),
-          none: await tab.locator("#st-no-keys").isVisible(),
+        const security = tab.locator("#st-account");
+        const held = {
+          heading: await security.getByRole("heading", { level: 2 }).innerText(),
+          labels: await security.locator(".cp-label").allInnerTexts(),
+          account: await security
+            .getByRole("link", { name: "Account and security" })
+            .getAttribute("href"),
         };
-        await all.click();
-        const asked = await tab.locator("#d-others-title").innerText();
-        await tab.getByRole("button", { name: "Sign it out" }).click();
-        await tab.locator(".cp-toast", { hasText: "1 other session signed out" }).waitFor();
-        const signedOut = { sessions: await sessions.count(), all: await all.isHidden() };
         const source = await tab.getByRole("link", { name: "Add a source" }).getAttribute("href");
         const said = await tab.getByText("The next check starts at 14:30").count();
         await tab.close();
-        expect({ added, removed, asked, signedOut, source, said }).toEqual({
-          added: 2,
-          removed: { keys: 0, none: true },
-          asked: "Sign out 1 other session?",
-          signedOut: { sessions: 1, all: true },
+        expect({ held, source, said }).toEqual({
+          held: {
+            heading: "Security",
+            labels: ["Require sign-in", "Sign-in by password", "Session length (days)"],
+            account: "account.html",
+          },
           source: "forms.html#form",
           said: 0,
         });
@@ -4954,7 +4947,7 @@ export function galleryTests(name: string): void {
     it("refuses a save on the forms page's categories over another device's newer copy", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/forms.html`);
-      await tab.locator("#sc-name").fill("Chris");
+      await tab.locator("#sc-rows").fill("20");
       await tab.locator('[data-elsewhere="sc-form"]').click();
       await tab.locator("#sc-notice").waitFor();
       await tab.locator('#sc-form button[type="submit"]').click();

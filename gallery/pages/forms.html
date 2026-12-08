@@ -365,7 +365,7 @@
             <section class="cp-stack" id="sc-display" aria-labelledby="sc-display-h">
               <h3 id="sc-display-h">Display</h3>
               <div class="cp-panel">
-                <div class="cp-setting"><div><label class="cp-label" for="sc-name">Display name</label><span class="cp-help">Shown on your sessions.</span></div><input class="cp-input" id="sc-name" name="name" value="Christophe"></div>
+                <div class="cp-setting"><div><label class="cp-label" for="sc-rows">Rows per page</label><span class="cp-help">On every list.</span></div><input class="cp-input" id="sc-rows" name="rows" type="number" min="10" value="50"></div>
               </div>
             </section>
             <div class="cp-savebar" role="group" aria-label="Unsaved changes" hidden><span data-part="count"></span><button class="cp-button" type="reset">Discard</button><button class="cp-button" data-variant="primary" type="submit"><span class="cp-icon" data-cp-icon="save" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Save changes</span></button></div>
@@ -397,7 +397,7 @@
             <section class="cp-stack" id="se-account" aria-labelledby="se-account-h">
               <h3 id="se-account-h">Security</h3>
               <div class="cp-panel">
-                <div class="cp-setting"><div><label class="cp-label" for="se-name">Display name</label><span class="cp-help">Shown on your sessions and in the security log.</span></div><input class="cp-input" id="se-name" value=""></div>
+                <div class="cp-setting"><div><label class="cp-label" for="se-session">Session length (days)</label><span class="cp-help">How long a sign-in lasts on a device.</span></div><input class="cp-input" id="se-session" type="number" min="1" value=""></div>
               </div>
             </section>
             <div class="cp-cluster"><button class="cp-button" data-variant="primary" type="submit">Save changes</button><button class="cp-button" type="submit" data-elsewhere>Save over a newer copy</button></div>

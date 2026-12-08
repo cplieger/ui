@@ -36,8 +36,9 @@ Where the page allows an inline script, `themeInitSnippet` gives the same as a s
 
 - `createTheme(opts?)` returns a `ThemeController` with `get()`, `set(choice)`, `resolved()`, `cycle()`, `getSystem()` and `dispose()`.
 - `ThemeOptions` = `{ storage?; attribute?; onChange?; onSystemChange?; signal? }`. Aborting `signal` does what `dispose()` does. `attribute` defaults to `data-theme` and is set on `<html>` with the resolved value. `onSystemChange(system)` runs on every OS change, whatever the choice, so a label such as "System (now dark)" stays true.
-- `applyTheme({ storage?, attribute? }?)` resolves the stored choice once, writes the attribute and returns the value, leaving no listener. It never throws. A storage error or an unknown value resolves as `system`, and a missing `matchMedia` as `light`. It and `createTheme` resolve the same stored value the same way.
-- `themeInitSnippet({ attribute? }?)` returns a self-contained script as a string. Inline it in a blocking `<head>` script so the right theme paints before stylesheets load, a place where a real import cannot run.
+- `applyTheme({ storage?, attribute? }?)` resolves the stored choice once, writes the attribute and returns the value, leaving no listener. A storage error or an unknown value resolves as `system`, and a missing `matchMedia` as `light`. It and `createTheme` resolve the same stored value the same way.
+- `themeInitSnippet({ attribute? }?)` returns a self-contained script as a string. Inline it in a blocking `<head>` script so the right theme paints before stylesheets load, a place where a real import cannot run. The script it returns never throws. A key string in place of the options throws a `TypeError` when the snippet is made.
+- Options that carry `storageKey`, which earlier releases took, make `createTheme`, `applyTheme` and `themeInitSnippet` throw a `TypeError`, "The storageKey option was removed, and ui stores the theme under cp-theme". [Upgrading](../migrating.md#the-theme-is-stored-under-uis-own-key) says how to move a choice stored under an old key.
 
 ### The `storage` option
 
@@ -46,5 +47,5 @@ Where the page allows an inline script, `themeInitSnippet` gives the same as a s
 ## Notes
 
 - The snippet reads `localStorage` directly, because it runs before any module loads.
-- The snippet falls back to the OS preference, `prefers-color-scheme`, when storage is unavailable or the value is missing, `"system"` or unknown. That matches `createTheme`'s default at runtime, so a dark-mode user does not see a flash of the light theme.
+- The snippet falls back to the OS preference, `prefers-color-scheme`, when storage is unavailable or the value is missing, `"system"` or unknown, and to `light` when the engine has no `matchMedia`. That matches `createTheme`'s default at runtime, so a dark-mode user does not see a flash of the light theme.
 - The `attribute` is escaped for an inline `<script>`, so a value containing `</script>` or other HTML-breaking characters is safe.
