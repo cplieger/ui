@@ -728,6 +728,8 @@ describe("an act still on its way", () => {
       false,
       false,
     ]);
+    // The mark flows with the wrapped line's first words.
+    expect([getComputedStyle(line).display, mark.display]).toEqual(["block", "inline-block"]);
     // No control left on show: the line sits where the button was.
     const box = (cell.querySelector(":scope > .cp-outcome") as HTMLElement).getBoundingClientRect();
     const { top, bottom } = line.getBoundingClientRect();

@@ -2,7 +2,7 @@
 
 `@cplieger/ui/outcome`
 
-A row's action whose result is worth keeping in view, such as Download in a table of releases. The button turns busy while the action runs, then its cell holds the result: a link to what it made, in the success tone, or the failure above Retry, or alone when it is final. Focus moves with it, so it never drops to the page. The cell keeps one width through every state, so no column beside it moves.
+An action whose result is worth keeping in view, such as Download in a table of releases. The button turns busy while the action runs, then its cell holds the result: a link to what it made, in the success tone, or the failure above Retry, or alone when it is final. When the app sent the act to another system and has not yet seen it land, the cell holds a waiting line instead until there is evidence, and never reads as unknown. Focus moves with it, so it never drops to the page. The cell keeps one width through every state, so no column beside it moves.
 
 The button sits in a `.cp-outcome`, the cell's content in every state:
 
@@ -45,38 +45,132 @@ Settled, the cell reads as below. The controls that are not on show stay in plac
 
 <td data-col="actions">
   <span class="cp-outcome">
-    <span class="cp-state" data-cp-state="failed" id="cp-outcome-failed-1">The provider timed out.</span>
+    <span class="cp-state" data-cp-state="failed" id="cp-outcome-state-1">The provider timed out.</span>
     <button class="cp-button" … inert>…<span class="cp-roll">Download</span></button>
-    <button class="cp-button" data-size="sm" type="button" aria-describedby="cp-outcome-failed-1">…<span class="cp-roll">Retry</span></button>
+    <button class="cp-button" data-size="sm" type="button" aria-describedby="cp-outcome-state-1">…<span class="cp-roll">Retry</span></button>
   </span>
 </td>
 ```
 
+## An act still on its way
+
+Some acts go to another system, such as a re-run sent to GitHub, and the answer can be lost on the way back. The app then keeps a record of the act and refuses the same act on the same object until that system shows it or the app's bound passes. The cell shows that record as a waiting line, in the act's own place, in every tab and after a reload, before anyone presses. The app draws it from its own record, through the read and the change feed it already has, with the handle `enhanceOutcome` answers:
+
+```ts
+const outcome = enhanceOutcome(button, {
+  run: (signal) => api.rerun(run.id, { signal }).then((seen) => ({ href: seen.url, words: `Re-run · run ${seen.number}` })),
+  words: { busy: "Re-running…", again: "Re-run again" },
+  signal: view.signal,
+});
+
+// From the app's record of the act, on load and on each change.
+if (act.state === "sent") {
+  outcome.wait({ act: "Re-run", by: act.byYou ? "you" : act.by, since: act.since, waitingFor: "GitHub to show it", nextCheck: act.nextCheck, overdue: act.overdue });
+} else if (act.state === "seen") {
+  outcome.succeed({ href: act.url, words: `Re-run · run ${act.number}` });
+} else if (act.state === "failed") {
+  outcome.fail(new Error(act.reason));
+}
+```
+
+**Waiting.** The line is a `.cp-state` in the busy tone, with its spinner, in the button's place. Every control is held, `inert` and hidden, never shown disabled. It says what was pressed, by whom and when, what the app waits to see, and when it checks next:
+
+```html
+<td data-col="actions">
+  <span class="cp-outcome">
+    <span class="cp-state" data-cp-state="busy" id="cp-outcome-state-1" tabindex="-1">Re-run sent at 2:02 PM by you. Waiting for GitHub to show it · next check 2:04 PM</span>
+    <button class="cp-button" … inert>…<span class="cp-roll">Re-run</span></button>
+    <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Re-run again</span></button>
+    <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Retry</span></button>
+  </span>
+</td>
+```
+
+**A press that was not sent again.** When a press is refused because the act's first press is still on its way, the server's 409 `action_unresolved` problem with `detail.since` and a `Retry-After`, the cell shows the same waiting line in its not-sent words, such as "Not sent again: the first press, at 2:02 PM, is still on its way · next check 2:04 PM". It is said politely, with no danger tone and no failure. `enhanceOutcome` reads it from what `run` rejects with, or what the app passes to `fail`: any object whose `code` is `"action_unresolved"`, such as a failed `@cplieger/reactive/fetch` client result, so an app writes no case of its own. A press in another tab is refused this way when the feed has not reached it yet.
+
+**After the bound.** Once the app's bound passes with nothing seen, the app sets `overdue`. The line turns neutral, in the idle tone with no glyph, and says the first press may still take effect. The act is offered again above it, worded as the act itself from `words.again`, such as "Re-run again", and described by the line. Without `words.again`, or with `again: false`, the line shows alone:
+
+```html
+<td data-col="actions">
+  <span class="cp-outcome">
+    <span class="cp-state" data-cp-state="idle" id="cp-outcome-state-1">Re-run sent at 2:02 PM by you. Not shown yet, and it may still take effect.</span>
+    <button class="cp-button" … inert>…<span class="cp-roll">Re-run</span></button>
+    <button class="cp-button" data-size="sm" type="button" aria-describedby="cp-outcome-state-1">…<span class="cp-roll">Re-run again</span></button>
+    <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Retry</span></button>
+  </span>
+</td>
+```
+
+**Evidence.** When the app's record shows the act landed or failed, `succeed` or `fail` replaces the line with the settled states above: the link, or the failure above Retry.
+
+The same `.cp-outcome` works wherever the act sits. In a detail panel, it sits where the act's button would, and the line wraps inside the button's width, so the panel's other actions keep their places:
+
+```html
+<section class="cp-panel" aria-labelledby="run-412-h">
+  <h2 id="run-412-h">CI on dev, run 412</h2>
+  <dl class="cp-facts">…</dl>
+  <div class="cp-toolbar">
+    <span class="cp-outcome">
+      <span class="cp-state" data-cp-state="busy" id="cp-outcome-state-2" tabindex="-1">Re-run sent at 2:02 PM by Ana. Waiting for GitHub to show it · next check 2:04 PM</span>
+      <button class="cp-button" … inert>…<span class="cp-roll">Re-run</span></button>
+      …
+    </span>
+    <a class="cp-button" data-variant="quiet" href="https://github.com/owner/repo/actions/runs/412">Open on GitHub</a>
+  </div>
+</section>
+```
+
+In a batch bar, it holds a bulk action, and the facts name the act on the selection, such as `{ act: "Re-run of 3 runs", by: "you", since, waitingFor: "GitHub to show them" }`. Clearing the selection hides the bar and its line with it, and each row's own outcome, where it has one, still shows its act:
+
+```html
+<section class="cp-batchbar" aria-label="Selected runs">
+  <span class="cp-batch-count">3 selected</span>
+  <button class="cp-button" data-size="sm" type="button" data-batch-clear>Clear</button>
+  <span class="cp-outcome">
+    <span class="cp-state" data-cp-state="busy" id="cp-outcome-state-3" tabindex="-1">Re-run of 3 runs sent at 2:02 PM by you. Waiting for GitHub to show them · next check 2:04 PM</span>
+    <button class="cp-button" data-variant="primary" data-size="sm" type="button" data-batch-action="Re-run" inert>…<span class="cp-roll">Re-run 3</span></button>
+    …
+  </span>
+</section>
+```
+
 ## API
 
-- `enhanceOutcome(button, opts)` wires `button`, which holds a `.cp-roll` with its words and its `spinner-arc` busy span and sits in a `.cp-outcome`. It throws a `TypeError` without the `.cp-roll`, or when its parent is not a `.cp-outcome`, as when it sits directly in its cell. That error names the wrapper. The button may be enhanced before its `.cp-outcome` is in its cell.
+- `enhanceOutcome(button, opts)` wires `button`, which holds a `.cp-roll` with its words and its `spinner-arc` busy span and sits in a `.cp-outcome`, and answers its `Outcome`. It throws a `TypeError` without the `.cp-roll`, or when its parent is not a `.cp-outcome`, as when it sits directly in its cell. That error names the wrapper. The button may be enhanced before its `.cp-outcome` is in its cell.
 - `OutcomeOptions` = `{ run, words, retryable?, signal? }`.
-  - `run(signal)` runs the action and resolves with `{ href, words }`, the link to the result and its words. A rejection is the failure.
-  - `words` = `{ busy, said?, failed?, failedSaid?, retry? }`. A word function that throws is reported to the page as an uncaught error, and its default takes its place, so the cell still settles.
+  - `run(signal)` runs the action and resolves with `{ href, words }`, the link to the result and its words. A rejection is the failure, or the not-sent line when it carries `code: "action_unresolved"`.
+  - `words` = `{ busy, said?, failed?, failedSaid?, retry?, waiting?, overdue?, notSent?, again? }`. A word function that throws is reported to the page as an uncaught error, and its default takes its place, so the cell still settles.
     - `busy` is the button's words while the action runs, such as "Downloading…", and is required.
     - `said(result)` is said politely once the action succeeded, by default the result's words.
     - `failed(reason)` is the failure's sentence, by default the message of the `Error` `run` rejected with, else "The action failed.".
     - `failedSaid(reason)` is said assertively once the action failed, by default the failure's sentence.
     - `retry` is Retry's words, by default "Retry".
+    - `waiting(facts)` is the waiting line, by default "{act} sent at {since} by {by}. Waiting for {waitingFor} · next check {nextCheck}", without the next check when `nextCheck` is absent.
+    - `overdue(facts)` is the line after the bound, by default "{act} sent at {since} by {by}. Not shown yet, and it may still take effect."
+    - `notSent(refused)` is the line for a refused press, by default "Not sent again: the first press, at {since}, is still on its way · next check {nextCheck}", without either time it lacks.
+    - `again` is the act offered after the bound, such as "Re-run again". The control is laid out from the start, with the button's icon, only when it is set.
   - `retryable(reason)` says whether Retry may follow what `run` rejected with, by default true. A failure it answers `false` for is final, such as a job that failed and spent the handle it ran on: running it again could not succeed, so the person starts over elsewhere, such as by searching again. A `retryable` that throws is reported to the page, and Retry is offered.
   - `signal` ends the wiring and any action under way, which then writes nothing.
+- `Outcome` = `{ wait, succeed, fail }`, the cell moved by the app from its own record of the act. Each call drops the answer of a press under way, since the record owns the cell from then on. After `signal` ends, a call does nothing.
+  - `wait(facts)` shows the waiting line, or the line after the bound when `facts.overdue` is true. It throws Intl's `RangeError` for an invalid date its default words write, and leaves the cell as it was.
+  - `succeed(result)` shows the link, as a press's success does.
+  - `fail(reason)` shows the failure as a press's does, or the not-sent line for an `action_unresolved` reason.
+- `OutcomeWait` = `{ act, by, since, waitingFor, nextCheck?, overdue?, again? }`: what was pressed, such as "Re-run", who pressed it, such as "you", when, as a `Date`, what the app waits to see, such as "GitHub to show it", when it checks next, whether the bound has passed, and `again: false` to hold the act back after it. Times are written as the short time today, else with the day.
+- `OutcomeUnresolved` = `{ reason, since?, nextCheck? }`, what `notSent` gets: the refusal, the first press's time from its `detail.since`, an RFC 3339 instant, and now plus its `retryAfterMs`. A value that does not read as a time is left out.
 
 ## Behaviour
 
 - A press runs the action through [confirm](../buttons/confirm.md)'s cycle with `done: false` and its `"fixed"` width: the button turns busy, carries `aria-busy` and stays focusable. A second press while it runs does nothing.
-- Enhancing adds Retry to the `.cp-outcome`, `inert` and hidden. The cell is as wide as the widest of the button and Retry, at rest and busy, from the start.
-- A success shows the link at the cell's end, and the button and Retry go `inert` and hidden. The link's words wrap inside the cell's width, centred in a press area at least as tall as the button's.
+- Enhancing adds Retry, and the act offered again when `words.again` is set, to the `.cp-outcome`, `inert` and hidden. The cell is as wide as the widest of its controls, at rest and busy, from the start.
+- A success shows the link at the cell's end, and every control goes `inert` and hidden. The link's words wrap inside the cell's width, centred in a press area at least as tall as the button's.
 - A failure shows a `.cp-state[data-cp-state="failed"]` with the sentence above Retry, both at the cell's end, and the button goes `inert` and hidden. The sentence wraps inside the cell's width, so the row may grow taller while it shows, and no column moves. Retry runs the same action through the same cycle: a success replaces the failure with the link, and a second failure puts its sentence in place of the first.
 - A final failure shows its sentence alone, in the button's place at the cell's end, and the button and Retry go `inert` and hidden, so the cell keeps its width. Nothing in the cell runs the action again.
-- Focus moves to the link, to Retry, or to a final failure's sentence (`tabindex="-1"`, out of the tab order) when it was on the button, or had dropped to the page. A reader who moved on keeps their place.
+- The waiting and not-sent lines show alone in the button's place, like a final failure, and wrap the same way. The line after the bound sits above the act offered again, which runs the same action through the same cycle.
+- Focus moves to the link, to Retry or the act offered again, or to a line shown alone (`tabindex="-1"`, out of the tab order) when it was in the cell, or had dropped to the page under a press. A reader who moved on keeps their place, and a line the app draws on load takes no focus.
 
 ## Accessibility
 
-- Each result is said through [announce](announce.md), a failure assertively, since it answers what the person just did. A final failure that takes focus is said by that focus move instead, so it is said once.
-- Retry is described by the failure's sentence, so a screen reader names why it is there.
-- The failed state is a word after its glyph in the danger tone, so colour is never the only signal.
+- Each result is said through [announce](announce.md), a failure assertively, since it answers what the person just did. A line shown alone that takes focus is said by that focus move instead, so it is said once.
+- The waiting, not-sent and after-bound lines are said politely once, when their state appears. A later `wait` in the same state, such as a next check that moved, changes the words silently.
+- Retry, and the act offered again, are described by the line above them, so a screen reader names why they are there.
+- The failed state is a word after its glyph in the danger tone, so colour is never the only signal. The waiting line's words say what is happening, and the spinner only marks it. No state reads "Unknown".

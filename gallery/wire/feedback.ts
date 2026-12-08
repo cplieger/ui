@@ -3,7 +3,8 @@
  * on the library: the region refreshing over its old content, the message
  * feed's read summaries, which load on first open, announcements that
  * reach a dialog, the proposals shown before they apply, the batched
- * action, the running jobs and a row's action settling into its outcome.
+ * action, the running jobs, and a row's action settling into its outcome
+ * or waiting for an act still on its way.
  */
 
 import { anchorTo } from "@cplieger/ui/anchor";
@@ -12,7 +13,7 @@ import { enhanceBatchedAction } from "@cplieger/ui/batch-report";
 import { enhanceJobs } from "@cplieger/ui/jobs";
 import { enhanceLoadMore } from "@cplieger/ui/load-more";
 import { enhanceLoadingRegion } from "@cplieger/ui/loading-region";
-import { enhanceOutcome } from "@cplieger/ui/outcome";
+import { enhanceOutcome, type Outcome, type OutcomeWait } from "@cplieger/ui/outcome";
 import { enhancePanel } from "@cplieger/ui/panel";
 import { enhanceProposal } from "@cplieger/ui/proposal";
 import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
@@ -359,5 +360,54 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-o
           ? "Download failed: the provider removed this release."
           : "Download failed: the provider timed out.",
     },
+  });
+}
+
+/** httpwire's refusal of a press while the act's first press is unseen. */
+class Unresolved extends Error {
+  readonly code = "action_unresolved";
+  readonly detail = { since: new Date(Date.now() - 120_000).toISOString() };
+  readonly retryAfterMs = 120_000;
+}
+
+// Each Re-run's answer is lost, and the app's feed then delivers its record
+// of the act: data-waiting="lost" waits until GitHub shows the run, "bound"
+// passes the bound and offers the act again, and "refused" is refused,
+// another tab's press still on its way.
+for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-waiting]")) {
+  const kind = button.dataset["waiting"];
+  let sent = false;
+  const outcome: Outcome = enhanceOutcome(button, {
+    run: async (signal) => {
+      await after(1400, signal);
+      if (sent) {
+        return { href: "#table", words: "Run 302" };
+      }
+      if (kind === "refused") {
+        throw new Unresolved("The act's first press is still on its way.");
+      }
+      sent = true;
+      const facts: OutcomeWait = {
+        act: "Re-run",
+        by: "you",
+        since: new Date(),
+        waitingFor: "GitHub to show it",
+        nextCheck: new Date(Date.now() + 120_000),
+      };
+      outcome.wait(facts);
+      setTimeout(
+        () => {
+          if (kind === "bound") {
+            outcome.wait({ ...facts, overdue: true });
+          } else {
+            outcome.succeed({ href: "#table", words: "Run 413" });
+          }
+        },
+        kind === "bound" ? 4000 : 8000,
+      );
+      // The server's own answer, which the feed's record overtook.
+      throw new Error("GitHub did not answer.");
+    },
+    words: { busy: "Re-running…", again: "Re-run again" },
   });
 }

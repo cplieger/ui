@@ -40,6 +40,18 @@
   white-space: normal;
 }
 
+/* A sentence wraps in the cell's width, so its glyph flows with its first
+ * line; centred beside the whole block, it stands apart from its words. */
+.cp-outcome > .cp-state {
+  display: block;
+}
+
+.cp-outcome > .cp-state::before {
+  display: inline-block;
+  margin-inline-end: var(--cp-space-1);
+  vertical-align: -0.125em;
+}
+
 .cp-outcome > a {
   display: flex;
   align-items: center;
