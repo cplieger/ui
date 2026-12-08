@@ -1,65 +1,50 @@
-// The service worker behind openTabs. A classic script with no import or
-// export, because Firefox and WebKit register a module service worker only in
-// recent releases, and the worker must parse in every engine the tests run in.
-// It sees each tab's requests and the requests of any worker a tab starts,
-// SharedWorker included, which no patch of a tab's own fetch can reach.
+// The service worker behind openTabs, in JavaScript because the browser runs
+// it from its URL. A classic script with no import or export: Firefox and
+// WebKit register a module service worker only in recent releases. It sees
+// each tab's requests and those of any worker a tab starts, SharedWorker
+// included, which no patch of a tab's own fetch can reach.
 (() => {
-  interface Port {
-    postMessage(message: unknown): void;
-    close(): void;
-    onmessage: ((event: { data: Command }) => void) | null;
-  }
-  interface FetchEvent {
-    readonly request: Request;
-    readonly clientId: string;
-    readonly resultingClientId: string;
-    respondWith(answer: Promise<Response>): void;
-  }
-  interface Client {
-    readonly type: string;
-  }
-  interface Scope {
-    skipWaiting(): Promise<void>;
-    readonly clients: {
-      get(id: string): Promise<(Client & { readonly id: string }) | undefined>;
-      matchAll(options: {
-        readonly type: "window" | "all";
-        readonly includeUncontrolled: true;
-      }): Promise<readonly { readonly id: string }[]>;
-    };
-    addEventListener(type: "install", listener: () => void): void;
-    addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
-    addEventListener(type: "fetch", listener: (event: FetchEvent) => void): void;
-  }
+  /**
+   * @typedef {object} Port
+   * @property {(message: unknown) => void} postMessage
+   * @property {() => void} close
+   * @property {((event: { data: Command }) => void) | null} onmessage
+   */
+  /**
+   * @typedef {object} FetchEvent
+   * @property {Request} request
+   * @property {string} clientId
+   * @property {string} resultingClientId
+   * @property {(answer: Promise<Response>) => void} respondWith
+   */
+  /**
+   * @typedef {object} Scope
+   * @property {() => Promise<void>} skipWaiting
+   * @property {{
+   *   get(id: string): Promise<{ readonly type: string; readonly id: string } | undefined>,
+   *   matchAll(options: { readonly type: "window" | "all", readonly includeUncontrolled: true }): Promise<readonly { readonly id: string }[]>,
+   * }} clients
+   * @property {((type: "install", listener: () => void) => void)
+   *   & ((type: "message", listener: (event: MessageEvent) => void) => void)
+   *   & ((type: "fetch", listener: (event: FetchEvent) => void) => void)} addEventListener
+   */
+  /**
+   * The last request id the tab side had seen when it asked is a hold's
+   * `after`; `expect` is a tab the session opens after its first ones;
+   * `close`, a tab about to close, whose worker requests are no longer its.
+   * @typedef {{ readonly t: "hold", readonly hold: number, readonly tab: number, readonly method: string, readonly path: string, readonly after: number }
+   *   | { readonly t: "release", readonly hold: number }
+   *   | { readonly t: "expect", readonly tab: number, readonly noShared: boolean }
+   *   | { readonly t: "close", readonly tab: number }
+   *   | { readonly t: "end" }} Command
+   */
+  /**
+   * `id` is the request the hold reserved at its arrival; `release` is set
+   * once the reserved response is held, and the hold stays until it runs.
+   * @typedef {{ readonly tab: number, readonly method: string, readonly path: string, id?: number, release?: () => void }} Hold
+   */
 
-  type Command =
-    | {
-        readonly t: "hold";
-        readonly hold: number;
-        readonly tab: number;
-        readonly method: string;
-        readonly path: string;
-        /** The last request id the tab side had seen when it asked. */
-        readonly after: number;
-      }
-    | { readonly t: "release"; readonly hold: number }
-    /** A tab the session opens after its first ones. */
-    | { readonly t: "expect"; readonly tab: number; readonly noShared: boolean }
-    /** A tab about to close: a worker's request is no longer its. */
-    | { readonly t: "close"; readonly tab: number }
-    | { readonly t: "end" };
-
-  interface Hold {
-    readonly tab: number;
-    readonly method: string;
-    readonly path: string;
-    /** The request the hold reserved at its arrival. */
-    id?: number;
-    /** Set once the reserved response is held: the hold stays until its release. */
-    release?: () => void;
-  }
-
-  const scope = globalThis as unknown as Scope;
+  const scope = /** @type {Scope} */ (/** @type {unknown} */ (globalThis));
   /** The script a tab without SharedWorker runs before its own scripts. */
   const NO_SHARED = "/__cp-tabs/no-shared-worker.js";
   /** The statuses whose response has no body: https://fetch.spec.whatwg.org/#null-body-status */
@@ -70,25 +55,35 @@
   const boot = crypto.randomUUID();
   new BroadcastChannel("cp-tabs").postMessage({ t: "started", boot });
 
-  let port: Port | null = null;
+  /** @type {Port | null} */
+  let port = null;
   /** Aborted when the session ends, so no upstream request outlives its tabs. */
   let sessionAbort = new AbortController();
   /** The workers this session's tabs started, which its end waits out. */
-  const owned = new Set<string>();
-  const pending: { tab: number; noShared: boolean }[] = [];
-  const tabOf = new Map<string, number>();
-  const open = new Set<number>();
-  const noShared = new Set<number>();
-  const holds = new Map<number, Hold>();
+  /** @type {Set<string>} */
+  const owned = new Set();
+  /** @type {{ tab: number, noShared: boolean }[]} */
+  const pending = [];
+  /** @type {Map<string, number>} */
+  const tabOf = new Map();
+  /** @type {Set<number>} */
+  const open = new Set();
+  /** @type {Set<number>} */
+  const noShared = new Set();
+  /** @type {Map<number, Hold>} */
+  const holds = new Map();
   /** The event streams open upstream, which a session's end waits out. */
-  const streams = new Set<number>();
+  /** @type {Set<number>} */
+  const streams = new Set();
   /** The requests sent upstream whose response head has not arrived. */
-  const waiting = new Map<number, { tabs: readonly number[]; method: string; path: string }>();
+  /** @type {Map<number, { tabs: readonly number[], method: string, path: string }>} */
+  const waiting = new Map();
   let next = 0;
   /** Worker requests wait here until every tab of the session has navigated. */
-  let allOpen: (() => void)[] = [];
+  /** @type {(() => void)[]} */
+  let allOpen = [];
 
-  const post = (message: Record<string, unknown>): void => {
+  const post = (/** @type {Record<string, unknown>} */ message) => {
     port?.postMessage(message);
   };
 
@@ -97,7 +92,8 @@
   });
 
   /** Resolves when the session ends. */
-  let ended: (() => void) | null = null;
+  /** @type {(() => void) | null} */
+  let ended = null;
 
   scope.addEventListener("message", (event) => {
     const [given] = event.ports;
@@ -113,16 +109,21 @@
     // An engine stops an idle service worker and drops its state, the
     // session's port with it; WebKit 27.2 did so within a tabs.test.ts test.
     // The session's message keeps the worker alive until the session ends.
-    (event as unknown as { waitUntil(p: Promise<void>): void }).waitUntil(
-      new Promise<void>((resolve) => {
+    /** @type {{ waitUntil(p: Promise<void>): void }} */ (/** @type {unknown} */ (event)).waitUntil(
+      new Promise((resolve) => {
         ended = resolve;
       }),
     );
-    port = given as unknown as Port;
-    const data = event.data as { tabs?: unknown; noShared?: unknown };
-    const count = typeof data.tabs === "number" ? data.tabs : 0;
+    port = /** @type {Port} */ (/** @type {unknown} */ (given));
+    /** @type {unknown} */
+    const data = event.data;
+    const { tabs, noShared: none } =
+      typeof data === "object" && data !== null
+        ? /** @type {{ tabs?: unknown, noShared?: unknown }} */ (data)
+        : {};
+    const count = typeof tabs === "number" ? tabs : 0;
     for (let tab = 0; tab < count; tab++) {
-      pending.push({ tab, noShared: data.noShared === true });
+      pending.push({ tab, noShared: none === true });
     }
     port.onmessage = (message) => {
       command(message.data);
@@ -130,7 +131,7 @@
     post({ t: "ready", boot });
   });
 
-  function reset(): void {
+  function reset() {
     for (const hold of holds.values()) {
       hold.release?.();
     }
@@ -149,12 +150,14 @@
     waiting.clear();
   }
 
-  function command(c: Command): void {
+  /** @param {Command} c */
+  function command(c) {
     switch (c.t) {
       case "hold": {
         // An engine may dispatch a tab's fetch before this message, so a
         // request sent after the call can already be on its way upstream.
-        const hold: Hold = { tab: c.tab, method: c.method, path: c.path };
+        /** @type {Hold} */
+        const hold = { tab: c.tab, method: c.method, path: c.path };
         const sent = [...waiting].find(
           ([id, each]) =>
             id > c.after &&
@@ -211,7 +214,8 @@
   // A tab's SharedWorker outlives the tab for a time each engine picks, and a
   // next session's tabs would attach to it and its open stream; a stream left
   // open holds one of the origin's few connections.
-  async function gone(ids: readonly string[]): Promise<boolean> {
+  /** @param {readonly string[]} ids */
+  async function gone(ids) {
     for (let wait = 0; wait < 100; wait++) {
       const alive = await Promise.all(ids.map((id) => scope.clients.get(id)));
       if (streams.size === 0 && alive.every((client) => client === undefined)) {
@@ -296,18 +300,24 @@
           }
           owned.add(client);
           if (pending.length > 0) {
-            await new Promise<void>((resolve) => allOpen.push(resolve));
+            await new Promise((resolve) =>
+              allOpen.push(() => {
+                resolve(undefined);
+              }),
+            );
           }
           return answer(event.request, [...open], client);
         }),
     );
   });
 
-  async function answer(
-    request: Request,
-    tabs: readonly number[],
-    worker?: string,
-  ): Promise<Response> {
+  /**
+   * @param {Request} request
+   * @param {readonly number[]} tabs
+   * @param {string} [worker]
+   * @returns {Promise<Response>}
+   */
+  async function answer(request, tabs, worker) {
     const id = ++next;
     const url = new URL(request.url);
     const sent = Object.fromEntries(request.headers);
@@ -316,13 +326,14 @@
     // sources abort it by listener: through AbortSignal.any, WebKit 27.2 now
     // and then left a stream open upstream after the session's abort.
     const abort = new AbortController();
-    const stop = (): void => {
+    const stop = () => {
       abort.abort();
     };
     request.signal.addEventListener("abort", stop, { once: true });
     sessionAbort.signal.addEventListener("abort", stop, { once: true });
     const { signal } = abort;
-    let response: Response;
+    /** @type {Response} */
+    let response;
     post({
       t: "req",
       id,
@@ -364,8 +375,10 @@
     const hold = [...holds.entries()].find(([, each]) => each.id === id);
     if (hold !== undefined) {
       const [key, held] = hold;
-      const released = new Promise<void>((resolve) => {
-        held.release = resolve;
+      const released = new Promise((resolve) => {
+        held.release = () => {
+          resolve(undefined);
+        };
       });
       post({ t: "held", hold: key, id });
       await released;
@@ -402,7 +415,12 @@
   // Firefox 159 neither aborts the request's signal nor cancels the response
   // when a worker that holds a stream closes, so the stream would stay open
   // upstream; it ends once the worker is no longer a client.
-  function endWithWorker(worker: string, id: number, abort: AbortController): void {
+  /**
+   * @param {string} worker
+   * @param {number} id
+   * @param {AbortController} abort
+   */
+  function endWithWorker(worker, id, abort) {
     const watch = setInterval(() => {
       if (abort.signal.aborted || !streams.has(id)) {
         clearInterval(watch);
@@ -419,18 +437,21 @@
   // The tab reads the server's bytes unchanged, and the request stays in
   // flight until the tab has read the last of them, so settle waits for it.
   // An event stream's bytes are not kept: it is open until either side ends it.
-  function passThrough(
-    response: Response,
-    id: number,
-    abort: AbortController,
-    stream: boolean,
-  ): Response {
+  /**
+   * @param {Response} response
+   * @param {number} id
+   * @param {AbortController} abort
+   * @param {boolean} stream
+   * @returns {Response}
+   */
+  function passThrough(response, id, abort, stream) {
     const text = new TextDecoder();
     let body = "";
     if (stream) {
       streams.add(id);
     }
-    const relay = new TransformStream<Uint8Array, Uint8Array>({
+    /** @type {TransformStream<Uint8Array, Uint8Array>} */
+    const relay = new TransformStream({
       transform(chunk, controller) {
         if (!stream) {
           body += text.decode(chunk, { stream: true });
@@ -444,7 +465,7 @@
     });
     // A tab that cancels its reader errors the pipe; the abort then ends the
     // upstream request too.
-    response.body?.pipeTo(relay.writable).catch((error: unknown) => {
+    response.body?.pipeTo(relay.writable).catch((/** @type {unknown} */ error) => {
       streams.delete(id);
       abort.abort();
       post({ t: "fail", id, error: String(error) });
@@ -460,7 +481,8 @@
     });
   }
 
-  function withoutSharedWorker(page: string): string {
+  /** @param {string} page */
+  function withoutSharedWorker(page) {
     const script = `<script src="${NO_SHARED}"></script>`;
     const head = /<head(\s[^>]*)?>/i.exec(page);
     if (head !== null) {

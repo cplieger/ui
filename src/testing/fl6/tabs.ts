@@ -143,7 +143,7 @@ interface Session {
   readonly end: () => Promise<void>;
 }
 
-const SW_URL = new URL("./network-worker.ts", import.meta.url);
+const SW_URL = new URL("./network-worker.js", import.meta.url);
 
 let registration: ServiceWorkerRegistration | null = null;
 let session: Session | null = null;
