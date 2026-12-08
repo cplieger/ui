@@ -328,6 +328,12 @@ describe("mountSignIn: the panel", () => {
     expect(noticeOf(panel)?.textContent).toBe("You signed out.");
   });
 
+  it("opens with no notice for an arrival it does not know", async () => {
+    const { panel } = mount(new Fake(), { search: "?arrived=transport-changed" });
+    await drawn(panel);
+    expect(noticeOf(panel)).toBeNull();
+  });
+
   it("fits a 320px phone without a sideways scroll", async () => {
     await page.viewport(320, 640);
     const { panel } = mount(new Fake());
@@ -1049,7 +1055,7 @@ const plain = {
 describe("mountSignIn: over plain HTTP", () => {
   it("shows This app needs HTTPS, linked there, and no form or other way", async () => {
     const fake = new Fake().answer("state", ok(plain));
-    const { panel } = mount(fake, { app: "Release tracker", arrived: "transport-changed" });
+    const { panel } = mount(fake, { app: "Release tracker", arrived: "session-ended" });
     await drawn(panel);
     expect(panel.querySelector("form")).toBeNull();
     expect(button(panel, "passkey")).toBeUndefined();
@@ -1060,9 +1066,7 @@ describe("mountSignIn: over plain HTTP", () => {
     expect(link?.textContent).toBe("Open Release tracker over HTTPS");
     expect(link?.dataset["variant"]).toBe("primary");
     expect(link?.href.startsWith("https://tracker.example/")).toBe(true);
-    expect(noticeOf(panel)?.textContent).toBe(
-      "You were signed out because the connection changed between HTTP and HTTPS.",
-    );
+    expect(noticeOf(panel)?.textContent).toBe("Your session ended. Sign in to continue.");
     expect(panel.querySelector("[data-part='https'], [data-part='plain-session']")).toBeNull();
   });
 

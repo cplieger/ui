@@ -78,8 +78,7 @@ import { wordsOf } from "./words.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
  *  here. */
-export type SignInArrival =
-  "session-ended" | "setup-complete" | "password-set" | "transport-changed" | "signed-out";
+export type SignInArrival = "session-ended" | "setup-complete" | "password-set" | "signed-out";
 
 export interface SignedInEvent {
   /** Where to go: the `next` path, else "/". */
@@ -1057,7 +1056,6 @@ const ARRIVALS: readonly SignInArrival[] = [
   "session-ended",
   "setup-complete",
   "password-set",
-  "transport-changed",
   "signed-out",
 ];
 

@@ -1445,7 +1445,7 @@ function logOf(): LogEntryView[] {
       kind: "session_revoked",
       user_id: 1,
       session_ids: ["s9"],
-      detail: "transport_changed",
+      detail: "signed_in_again",
       ip: "10.0.0.14",
       actor: {},
     },

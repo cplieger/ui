@@ -18,6 +18,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** After a single sign-on sign-in that left an identity unlinked, the sign-in page still offers to link it or create an account.
 - **Page templates.** None changed.
 
+### An ended session always reads "session-ended"
+
+- **Before and now.** `SignedOutReason` was `"session-ended" | "transport-changed" | "signed-out"`, and `SignInArrival` listed `"transport-changed"` too. A refusal with reason `transport_changed` ended a screen with `"transport-changed"`, and the sign-in screen opened with "You were signed out because the connection changed between HTTP and HTTPS.". Both types lose the member, and every ended session reads `"session-ended"`. `AccountWords` loses `arrived.transport-changed`, and the security log no longer words a `session_revoked` with detail `transport_changed` on its own: it reads "Signed out".
+- **Why.** `@cplieger/access` 1.0.0-dev.24 has no plain session, so no session ends because the connection changed, and the reason `transport_changed` is gone from its wire.
+- **Search for.** `transport-changed` and `transport_changed` in TypeScript and JavaScript, an `onSignedOut` handler and a sign-in page's `arrived` included; and `arrived.transport-changed` in an app's own `AccountWords` or overrides. Search end-to-end tests for "the connection changed between HTTP and HTTPS". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A `switch` over `SignedOutReason` or `SignInArrival` with a `"transport-changed"` case fails to compile, and so does a complete `AccountWords` that keeps the word. A sign-in address with `?arrived=transport-changed` opens with no notice.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Let a session expire on Account and security. The sign-in page opens with "Your session ended. Sign in to continue.".
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`

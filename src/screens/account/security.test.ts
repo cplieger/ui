@@ -137,7 +137,7 @@ describe("mountSecurity: the screen", () => {
     });
   });
 
-  it("ends the screen when the session is gone, saying why", async () => {
+  it("ends the screen when the session is gone, whatever the reason", async () => {
     const reasons: string[] = [];
     const fake = new Fake().answer("me", refuse(401, "auth_session_expired", "transport_changed"));
     mount(fake, {
@@ -146,7 +146,7 @@ describe("mountSecurity: the screen", () => {
       },
     });
     await vi.waitFor(() => {
-      expect(reasons).toEqual(["transport-changed"]);
+      expect(reasons).toEqual(["session-ended"]);
     });
   });
 

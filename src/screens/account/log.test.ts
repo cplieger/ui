@@ -224,6 +224,21 @@ describe("mountSecurityLog: the table", () => {
     expect(r[0]?.cells[1]?.querySelector(".cp-mono")?.textContent).toBe("tracker.other");
   });
 
+  it("words a session_revoked by its detail: a fresh sign-in, else a plain sign-out", async () => {
+    const revoked = { class: "session", kind: "session_revoked", session_ids: ["s1"] } as const;
+    const log = [
+      entry(1, { ...revoked, detail: "signed_in_again" }),
+      entry(2, { ...revoked, detail: "transport_changed" }),
+    ];
+    const fake = new Fake().always("adminSecurityLog", server(log));
+    const { region } = mount(fake);
+    const r = await rows(region);
+    expect(r.map((x) => x.cells[1]?.textContent)).toEqual([
+      "Signed out",
+      "Signed out by a fresh sign-in",
+    ]);
+  });
+
   it("names people from the admin's users list, and offers them as a filter", async () => {
     const fake = new Fake()
       .always("adminSecurityLog", server([entry(1, { user_id: 2, actor: { user_id: 3 } })]))
@@ -584,7 +599,7 @@ describe("mountSecurityLog: its states", () => {
       },
     });
     await vi.waitFor(() => {
-      expect(reasons).toEqual(["transport-changed"]);
+      expect(reasons).toEqual(["session-ended"]);
     });
   });
 });

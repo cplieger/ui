@@ -51,7 +51,7 @@ A gate screen fills the panel of the [gate page](../design-account.md#the-gate-p
 - `navigate`, which opens an address. Default `location.assign`.
 - `access.continuation`, `@cplieger/access`'s, for every screen that steps up: Account and security and Users hold the action a single sign-on step-up interrupts there, and reopen its question or form, empty, on the return. `stepUp` takes `redirect`, a canonical path on this origin of at most 480 bytes, with no query, fragment, control byte, encoded separator or dot segment (default: this page's path), and `resume`, a JSON value it holds the same way for the host to read with `access.continuation.take(location.search)`.
 - `search`, the query the screen reads. Default `location.search`.
-- On the signed-in screens, `onSignedOut({ reason })`, which runs when the session is gone (`"session-ended"`), the connection changed between HTTP and HTTPS (`"transport-changed"`) or the person signed this device out (`"signed-out"`). Default: navigate to `signInPath`, "/sign-in" by default, with `arrived` saying why, which the sign-in screen reads for its first notice.
+- On the signed-in screens, `onSignedOut({ reason })`, which runs when the session is gone (`"session-ended"`) or the person signed this device out (`"signed-out"`). Default: navigate to `signInPath`, "/sign-in" by default, with `arrived` saying why, which the sign-in screen reads for its first notice.
 
 ## The app's own place
 

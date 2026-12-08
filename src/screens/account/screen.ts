@@ -10,7 +10,7 @@ import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
-import { clock, codeOf, reasonOf } from "./answer.js";
+import { clock, codeOf } from "./answer.js";
 import type { Refusal, Result, StateResponse } from "./client.js";
 import { el, notice } from "./dom.js";
 import { redrawKeepingFocus, type Heading } from "./focus.js";
@@ -56,9 +56,9 @@ export function partsOf(parts: readonly AccountPart[] | undefined): (p: AccountP
   return parts === undefined ? () => true : (p) => parts.includes(p);
 }
 
-/** Why a screen ended its session: it expired, the connection changed
- *  between HTTP and HTTPS, or the person signed this device out. */
-export type SignedOutReason = "session-ended" | "transport-changed" | "signed-out";
+/** Why a screen ended its session: it expired, or the person signed this
+ *  device out. */
+export type SignedOutReason = "session-ended" | "signed-out";
 
 export interface SignedOutOptions {
   /** Runs when the session is gone, or the person signed this one out.
@@ -89,7 +89,7 @@ export function endsSession(r: Refusal, leave: (reason: SignedOutReason) => void
   if (code !== "auth_session_expired" && code !== "auth_required") {
     return false;
   }
-  leave(reasonOf(r) === "transport_changed" ? "transport-changed" : "session-ended");
+  leave("session-ended");
   return true;
 }
 

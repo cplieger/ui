@@ -353,7 +353,6 @@ export interface AccountWords {
   readonly "arrived.session-ended": string;
   readonly "arrived.setup-complete": string;
   readonly "arrived.password-set": string;
-  readonly "arrived.transport-changed": string;
   readonly "arrived.signed-out": string;
 
   readonly "sessions.title": string;
@@ -817,9 +816,6 @@ function logKind(e: LogEntryView, how: (method: string) => string): string | und
       return `Confirmed a recent sign-in${by}`;
     case "session_revoked": {
       const n = e.session_ids?.length ?? 1;
-      if (e.detail === "transport_changed") {
-        return "Signed out: the connection changed between HTTP and HTTPS";
-      }
       if (e.detail === "signed_in_again") {
         return "Signed out by a fresh sign-in";
       }
@@ -1263,8 +1259,6 @@ export const defaultAccountWords: AccountWords = {
   "arrived.session-ended": "Your session ended. Sign in to continue.",
   "arrived.setup-complete": "Setup is already done. Sign in.",
   "arrived.password-set": "Password set. Sign in with it.",
-  "arrived.transport-changed":
-    "You were signed out because the connection changed between HTTP and HTTPS.",
   "arrived.signed-out": "You signed out.",
 
   "sessions.title": "Sessions",

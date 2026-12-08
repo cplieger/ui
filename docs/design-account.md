@@ -52,7 +52,7 @@ After a password sign-in, call `storePasswordCredential` so the browser offers t
 
 The countdown announces its start and its end only. A lockout never shows on the first step, because the server answers a locked method as a wrong password.
 
-A sign-in that follows another step opens with a neutral notice: "Your session ended. Sign in to continue.", "Setup is already done. Sign in.", "You signed out." or "You were signed out because the connection changed between HTTP and HTTPS.".
+A sign-in that follows another step opens with a neutral notice: "Your session ended. Sign in to continue.", "Setup is already done. Sign in." or "You signed out.".
 
 **Single sign-on.** The provider sends the browser back to a page, never a JSON error. `readOIDCReturn(location.search)` reads the outcome, and the page removes it from the URL with `history.replaceState`. The return carries the code alone, so an error shows as the notice for its code: `auth_oidc_failed` says "Single sign-on did not finish. Try again, or sign in another way." and `auth_oidc_unavailable` "Single sign-on is unavailable right now. Try again in a moment, or sign in another way."
 
