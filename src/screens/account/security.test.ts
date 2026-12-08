@@ -1297,6 +1297,14 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
+  it("says the app does not admit the account a link or step-up signed in", async () => {
+    const { region } = mount(new Fake(), { search: "?auth_error=auth_forbidden" });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("This app does not admit this account. Ask an administrator.");
+    });
+  });
+
   it("asks for the link again when its return needs a recent sign-in", async () => {
     const { region } = mount(new Fake(), { search: "?auth_error=auth_recent_auth_required" });
     await ready(region);

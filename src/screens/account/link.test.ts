@@ -33,6 +33,7 @@ const ONLY: StateResponse = {
 };
 const EXPIRED =
   "Your sign-in with Authelia ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.";
+const NOT_ADMITTED = "This app does not admit this account. Ask an administrator.";
 /** Every single sign-on call but the pending read: none may follow an
  *  ended attempt. */
 const sent = (fake: Fake): string[] =>
@@ -302,6 +303,23 @@ describe("mountSignIn: create a new account for the identity", () => {
     expect(sent(fake)).toEqual(["oidcCreatePending"]);
   });
 
+  it("ends the attempt when the admission rule refuses the identity", async () => {
+    const fake = new Fake()
+      .answer("oidcPending", CAN_CREATE)
+      .answer("oidcCreatePending", refuse(403, "auth_forbidden", "not_admitted"));
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Create account"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(NOT_ADMITTED);
+    });
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(sent(fake)).toEqual(["oidcCreatePending"]);
+  });
+
   it("says an invite used meanwhile no longer works", async () => {
     const fake = new Fake()
       .answer("oidcPending", CAN_CREATE)
@@ -475,6 +493,24 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     await drawn(panel);
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(button(panel, "Sign in with Authelia")).toBeDefined();
+    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(sent(fake)).toEqual(["oidcLinkByAdmin"]);
+  });
+
+  it("ends the attempt when the admission rule refuses the identity", async () => {
+    const fake = onlyFake().answer(
+      "oidcLinkByAdmin",
+      refuse(403, "auth_forbidden", "not_admitted"),
+    );
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    await send(panel);
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(NOT_ADMITTED);
+    });
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
     expect(fake.named("oidcPending")).toHaveLength(1);
     expect(sent(fake)).toEqual(["oidcLinkByAdmin"]);
   });

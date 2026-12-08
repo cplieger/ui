@@ -68,6 +68,16 @@ export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
 const confirmRequired = (r: Refusal): boolean =>
   codeOf(r) === "auth_oidc_failed" && reasonOf(r) === "confirm_required";
 
+/** A submit the admission rule refused; access cleared the pending
+ *  identity, so the attempt ends. */
+const notAdmitted = (r: Refusal): boolean =>
+  codeOf(r) === "auth_forbidden" && reasonOf(r) === "not_admitted";
+
+const denied = (w: AccountWords): Said => ({
+  tone: "danger",
+  text: w["auth_forbidden.not_admitted"],
+});
+
 /** Sends the person to the provider to sign the pending identity in
  *  again; its return (`?oidc=confirmed`) draws the link afresh. */
 async function confirmPending(x: LinkContext, confirm?: Confirm): Promise<void> {
@@ -221,6 +231,8 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       x.reload(lapsed(answer, w, x.provider));
     } else if (confirmRequired(answer)) {
       await confirmPending(x);
+    } else if (notAdmitted(answer)) {
+      x.reload(denied(w));
     } else {
       x.refused(answer);
     }
@@ -320,6 +332,10 @@ export function createSection(x: LinkContext, pending: PendingLinkView): HTMLEle
         if (reasonOf(answer) === "provisioning_disabled") {
           section.remove();
           x.notices.show("danger", w["auth_forbidden.provisioning_disabled"]);
+          return;
+        }
+        if (notAdmitted(answer)) {
+          x.reload(denied(w));
           return;
         }
         x.refused(answer);

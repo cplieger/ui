@@ -78,6 +78,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** Under single sign-on only, sign in with an identity no account uses. "Link this identity" offers "Confirm with Authelia"; after the provider, the empty admin link form says Authelia confirmed the identity.
 - **Page templates.** None changed.
 
+### An identity the app does not admit says so
+
+- **Before and now.** A single sign-on return with `?auth_error=auth_forbidden` read "Single sign-on did not finish. Try again, or sign in another way." on the sign-in screen and on Account and security. A create or admin link on "Link this identity" answering `auth_forbidden` with reason `not_admitted` read "This is not allowed." and kept the forms. Both now read the new `auth_forbidden.not_admitted`, "This app does not admit this account. Ask an administrator.", and a refused submit returns to the plain sign-in screen, sending nothing more for that attempt.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 the admission rule answers `auth_forbidden` at every callback, whether the identity is linked to an account or not, and the pending create, link and admin link check it again, answering reason `not_admitted` and clearing the pending identity.
+- **Search for.** `auth_forbidden` in an app's own `AccountWords` or overrides: a complete `AccountWords` adds `auth_forbidden.not_admitted`. In end-to-end tests, "Single sign-on did not finish" asserted after a provider refused the account by group. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A complete `AccountWords` without the new key fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** With an admission rule the provider's account does not meet, choose "Sign in with Authelia". The sign-in screen reads "This app does not admit this account. Ask an administrator.".
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`

@@ -774,6 +774,8 @@ export interface AccountWords {
   /** A pending create through an invite used or revoked meanwhile. */
   readonly "auth_token_invalid.invite": string;
   readonly "auth_forbidden.provisioning_disabled": string;
+  /** The admission rule refuses the identity, linked to an account or not. */
+  readonly "auth_forbidden.not_admitted": string;
   readonly "auth_forbidden.single_owner": string;
 
   readonly "invite.title": (app: string) => string;
@@ -1729,6 +1731,7 @@ export const defaultAccountWords: AccountWords = {
   "auth_token_invalid.invite": "This invite no longer works. Ask whoever sent it for a new one.",
   "auth_forbidden.provisioning_disabled":
     "New accounts by single sign-on are turned off. Ask an administrator.",
+  "auth_forbidden.not_admitted": "This app does not admit this account. Ask an administrator.",
   "auth_forbidden.single_owner": "This app has one owner and takes no invites.",
 
   "invite.title": (app) => `Join ${app}`,

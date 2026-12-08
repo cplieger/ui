@@ -955,6 +955,11 @@ describe("mountSignIn: single sign-on return", () => {
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
     ],
     [
+      "?auth_error=auth_forbidden",
+      "danger",
+      "This app does not admit this account. Ask an administrator.",
+    ],
+    [
       "?auth_error=something_new",
       "danger",
       "Single sign-on did not finish. Try again, or sign in another way.",
