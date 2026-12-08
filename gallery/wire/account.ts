@@ -755,13 +755,7 @@ type SetupCard = Omit<SetupOptions<SetupClient>, "client" | "access" | "app"> & 
   readonly then?: (panel: HTMLElement) => void;
 };
 
-const tokenHelp = (): Node => {
-  const help = document.createDocumentFragment();
-  const command = document.createElement("code");
-  command.textContent = "release-tracker setup-token";
-  help.append("Run ", command, " on the server to print it.");
-  return help;
-};
+const TOKEN_COMMAND = "docker exec release-tracker release-tracker setup-token";
 
 const createAccount = (panel: HTMLElement): void => {
   fill(panel, "username", "mika");
@@ -770,7 +764,7 @@ const createAccount = (panel: HTMLElement): void => {
 };
 
 const SETUP_CARDS: Readonly<Record<string, SetupCard>> = {
-  page: { token: { help: tokenHelp() }, offerPasskey: () => true },
+  page: { token: { command: TOKEN_COMMAND }, offerPasskey: () => true },
   step: { heading: false },
   offer: { offerPasskey: () => true, then: createAccount },
   rule: {
@@ -783,22 +777,8 @@ const SETUP_CARDS: Readonly<Record<string, SetupCard>> = {
     then: createAccount,
   },
   token: {
-    token: { help: tokenHelp(), value: "wrong" },
+    token: { command: TOKEN_COMMAND, value: "wrong" },
     then: createAccount,
-  },
-  host: {
-    token: { help: "Paste it from the container log." },
-    script: { setup: () => refusal(400, "auth_setup_token_required") },
-    words: {
-      auth_setup_token_required: (page) =>
-        page.ipOrLocalhost
-          ? "The setup token is in the container log."
-          : `You opened Release tracker at ${page.hostname}, a name it does not trust yet. Paste the setup token from the container log, or add ${page.hostname} to allowed_hosts and restart it.`,
-    },
-    then: (panel) => {
-      fill(panel, "token", "tok-1");
-      createAccount(panel);
-    },
   },
   plain: {
     script: {

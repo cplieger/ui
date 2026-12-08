@@ -91,4 +91,4 @@ export type { StepUpAnswer, StepUpOptions } from "./step-up.js";
 export { mountUsers } from "./users.js";
 export type { UsersOptions, UsersScreen } from "./users.js";
 export { defaultAccountWords, wordsOf } from "./words.js";
-export type { AccountWords, PageHost } from "./words.js";
+export type { AccountWords } from "./words.js";

@@ -7,15 +7,6 @@
  */
 
 import type { LogEntryView } from "./client.js";
-import { isIPHostname } from "./passkey-page.js";
-
-/** The page's address, for words that depend on how it was reached. */
-export interface PageHost {
-  /** `location.hostname`, such as "nas.lan" or "192.0.2.20". */
-  readonly hostname: string;
-  /** True at an IP address or `localhost`, false at any other name. */
-  readonly ipOrLocalhost: boolean;
-}
 
 export interface AccountWords {
   /** A request that got no answer. */
@@ -113,6 +104,8 @@ export interface AccountWords {
 
   readonly "setup.title": (app: string) => string;
   readonly "setup.token": string;
+  /** Before the host command, which follows it in `<code>`. */
+  readonly "setup.tokenHelp": string;
   readonly "setup.username": string;
   readonly "setup.usernameHelp": string;
   readonly "setup.password": string;
@@ -728,8 +721,7 @@ export interface AccountWords {
    *  mounted. `place` names where the person links it. */
   readonly "oidc.not_linked": (provider: string, place: string) => string;
 
-  /** A function words it by the address the page was opened at. */
-  readonly auth_setup_token_required: string | ((page: PageHost) => string);
+  readonly auth_setup_token_required: string;
   readonly auth_token_invalid: string;
   readonly auth_breach_check_unavailable: string;
   /** A refused new password; `min` and `max` are the answer's bounds. */
@@ -1037,6 +1029,7 @@ export const defaultAccountWords: AccountWords = {
 
   "setup.title": (app) => `Set up ${app}`,
   "setup.token": "Setup token",
+  "setup.tokenHelp": "Run this on the app's host to print it:",
   "setup.username": "Username",
   "setup.usernameHelp": "Letters, digits, dots, dashes and underscores. No spaces.",
   "setup.password": "Password",
@@ -1771,9 +1764,4 @@ export const defaultAccountWords: AccountWords = {
 /** The defaults with `overrides` on top. */
 export function wordsOf(overrides: Partial<AccountWords> = {}): AccountWords {
   return { ...defaultAccountWords, ...overrides };
-}
-
-/** Reads `hostname` (a `location.hostname`) into a `PageHost`. */
-export function pageHost(hostname: string): PageHost {
-  return { hostname, ipOrLocalhost: hostname === "localhost" || isIPHostname(hostname) };
 }

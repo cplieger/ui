@@ -138,6 +138,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. Coming back says "Identity confirmed." with "Continue: Revoke", no question is open, and pressing the button opens it with nothing revoked.
 - **Page templates.** None changed.
 
+### The setup token's help shows the whole host command
+
+- **Before and now.** `mountSetup` took `token: { help, value }`, where `help` was the app's own text or node naming the command, and `AccountWords.auth_setup_token_required` could be a function of `PageHost` (`{ hostname, ipOrLocalhost }`) to word a missing token by the page's address. `mountSetup` now takes `token: { command, value }`, where `command` is the whole host command that prints the token, such as `docker exec <container> <app> setup-token`, and the field's help reads "Run this on the app's host to print it:" followed by the command in `<code>`. `auth_setup_token_required` is a string. `PageHost` leaves the exports, and `AccountWords` gains `setup.tokenHelp`.
+- **Why.** The setup screen shows the exact command that prints the token, one step per installation, and the same text at every address, so the person reads one instruction whichever address they opened the app at.
+- **Search for.** `mountSetup` calls with `token: { help` in TypeScript and JavaScript; `PageHost`, `ipOrLocalhost` and an `auth_setup_token_required` function in an app's own `AccountWords` or overrides; end-to-end tests that expect the old help text. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A `token: { help }` option, an import of `PageHost` and a function for `auth_setup_token_required` fail to compile. A complete `AccountWords` without `setup.tokenHelp` fails to compile; a partial `words` override keeps the default.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the setup page at `localhost` and at the app's hostname. Both show "Run this on the app's host to print it:" and the same whole command under the token field.
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`

@@ -126,7 +126,7 @@ A certificate the browser does not trust shows only as a ceremony's refusal: no 
 
 While `GET /api/auth/state` says `setup_required`, every address opens the setup gate, "Set up Release tracker", with a form to create the first account:
 
-1. Setup token, where the app asks for one, with help naming the command that prints it. A setup link fills it.
+1. Setup token, where the app asks for one, with help "Run this on the app's host to print it:" and the whole host command the app passes, such as `docker exec <container> <app> setup-token`, the same at every address. A setup link fills it.
 2. Username, with help "Letters, digits, dots, dashes and underscores. No spaces."
 3. Password, with `autocomplete="new-password"` and help naming the app's bounds, `state()`'s `password_length`: "15 to 128 characters. A few unrelated words make a strong one." The page sets no `minlength` or `maxlength`, since those count code units rather than characters. It counts characters of the composed (NFC) form, as access does: a password outside the bounds is marked when the person leaves the field and refused before sending. The server's refusal shows on the field.
 4. The primary "Create account". Where the app offers a passkey instead, "Create with a passkey" sits under an `<hr>`.

@@ -65,7 +65,7 @@ import {
   readState,
 } from "./screen.js";
 import { secureTransport, send, watched } from "./send.js";
-import { pageHost, wordsOf } from "./words.js";
+import { wordsOf } from "./words.js";
 
 export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
   /** The host's `@cplieger/access` client. */
@@ -74,9 +74,11 @@ export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
   readonly access: SetupAccess<C>;
   /** The app's name, for "Set up Release tracker". */
   readonly app: string;
-  /** Asks for the setup token, with `help` naming the command that prints
-   *  it. The field starts with `value`, else the link's `#token=`. */
-  readonly token?: { readonly help: string | Node; readonly value?: string };
+  /** Asks for the setup token, its help showing `command` whole, the host
+   *  command that prints it, such as
+   *  `docker exec <container> <app> setup-token`. The field starts with
+   *  `value`, else the link's `#token=`. */
+  readonly token?: { readonly command: string; readonly value?: string };
   /** False leaves out the `<h1>`, for a host step that heads the region
    *  itself. */
   readonly heading?: boolean;
@@ -308,7 +310,8 @@ export function mountSetup<C extends SetupClient>(
         autocomplete: "off",
         ...(value === undefined ? {} : { value }),
       });
-      const help = line("cp-help", options.token.help);
+      const help = line("cp-help", `${w["setup.tokenHelp"]} `);
+      help.append(el("code", "cp-mono", options.token.command));
       help.id = `${t.input.id}-help`;
       t.input.setAttribute("aria-describedby", help.id);
       t.input.classList.add("cp-mono");
@@ -395,11 +398,6 @@ export function mountSetup<C extends SetupClient>(
     }
     report(f, empty);
     return empty.length === 0;
-  };
-
-  const tokenRequired = (): string => {
-    const words = w.auth_setup_token_required;
-    return typeof words === "string" ? words : words(pageHost(location.hostname));
   };
 
   const report = (f: SetupForm, errors: readonly FieldError[]): void => {
@@ -523,7 +521,8 @@ export function mountSetup<C extends SetupClient>(
     switch (code) {
       case "auth_setup_token_required":
       case "auth_token_invalid": {
-        const words = code === "auth_token_invalid" ? w.auth_token_invalid : tokenRequired();
+        const words =
+          code === "auth_token_invalid" ? w.auth_token_invalid : w.auth_setup_token_required;
         if (f.token === undefined) {
           notices.show("danger", words);
         } else {
