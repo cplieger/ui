@@ -35,13 +35,21 @@ export interface Video {
   offset: number;
   /** The video's current time, in seconds. */
   readonly position: number;
-  /** Loads `src`, such as a MediaSource object URL, and moves to `at`
-   *  seconds once its metadata loads; a video that was playing carries on, a
-   *  paused one stays paused. Default `at`: where the video is now. A call
-   *  made before an earlier call's source has loaded its metadata, or after
-   *  it failed, replaces that call's move and takes over its playback and,
-   *  by default, its `at`. */
+  /** Loads `src` in place of the video's source or stream and moves to `at`
+   *  seconds once a seekable range holds it, or at canplay to the nearest held
+   *  place, paused or playing. A video playing in a shown pane asks to play on,
+   *  which the browser can refuse; any other stays paused. Default `at`: where
+   *  the video is now, or where a call still waiting to move was going; not a
+   *  number is 0. After a source failed, it plays if its last Play or Pause
+   *  before the failure was Play. A source the app gives the element itself is
+   *  the app's to place and play, though a move still waiting can land on it. */
   load(src: string, at?: number): void;
+  /** Pauses the video, and the next `load()` with it, and hands playback to
+   *  the app at once: a `video.play()` after it is the app's, which an abort
+   *  leaves alone. The module does not watch the pane, so the app calls it as
+   *  it hides the pane, and for any pause it makes after a source failed,
+   *  which `video.pause()` does not carry to the next `load()`. */
+  pause(): void;
 }
 
 const ERROR = "data-cp-error";
@@ -254,7 +262,11 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
 
   const seekTo = (at: number): void => {
     const end = total();
-    video.currentTime = Math.max(0, Number.isFinite(end) ? Math.min(at, end) : at);
+    const to = Math.max(0, Number.isFinite(end) ? Math.min(at, end) : at);
+    // A non-finite currentTime throws (https://webidl.spec.whatwg.org/#es-double).
+    if (Number.isFinite(to)) {
+      video.currentTime = to;
+    }
     drawTime(video.currentTime);
   };
 
@@ -461,8 +473,9 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       if (video.paused || video.ended) {
         // A refused play() leaves the video paused, and the button says so.
         video.play().catch(() => undefined);
+        noteWant();
       } else {
-        video.pause();
+        halt();
       }
     },
     listen,
@@ -550,7 +563,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       if (unknown()) {
         drawTime(video.currentTime);
       } else {
-        seekTo(seek.valueAsNumber);
+        scrub(seek.valueAsNumber);
       }
     },
     listen,
@@ -579,7 +592,7 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
       }
       if (to !== undefined && Number.isFinite(to)) {
         e.preventDefault();
-        seekTo(to);
+        scrub(to);
       }
     },
     listen,
@@ -616,21 +629,65 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     video.textTracks.addEventListener(type, applyOffset, listen);
   }
 
-  // A closed pane stops the video where it is, so reopening carries on.
-  const shown = new ResizeObserver(() => {
-    if (!video.paused && !root.checkVisibility()) {
-      video.pause();
+  /** The latest load() still waiting to move. */
+  let pending: { readonly stop: AbortController; readonly from: number } | undefined;
+  /** A seek the person makes, which drops the move of a load() still
+   *  waiting; the play it asked for stays. */
+  const scrub = (at: number): void => {
+    pending?.stop.abort();
+    pending = undefined;
+    seekTo(at);
+  };
+  /** The load() whose own play() is unsettled, which an abort pauses. */
+  let asking: object | undefined;
+  // The last Play or Pause made while no source had failed, which a load()
+  // after a failure resumes: an engine can pause a failed source itself, as
+  // Chromium does. It reads the live state, since a play or pause event can
+  // be delivered after a later pause or the failure.
+  let wants = !video.paused && !video.ended;
+  const noteWant = (): void => {
+    if (video.error === null) {
+      wants = !video.paused && !video.ended;
     }
-  });
-  shown.observe(root);
+  };
+  for (const type of ["play", "pause"]) {
+    video.addEventListener(type, noteWant, listen);
+  }
+  // Playback has started, so the request is done; Chromium can leave its
+  // promise unsettled well past `playing` (measured).
+  video.addEventListener(
+    "playing",
+    () => {
+      asking = undefined;
+    },
+    listen,
+  );
+
+  // An ancestor's `visibility: hidden` keeps the pane's box, and the default
+  // check passes it (https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility).
+  const onScreen = (): boolean => root.checkVisibility({ visibilityProperty: true });
+  // `wants` ignores a pause once the source has failed, so a hide or the
+  // app's pause clears it here.
+  const halt = (): void => {
+    video.pause();
+    wants = false;
+    asking = undefined;
+  };
+  // The app's hide calls pause(); nothing watches the pane, so playback that
+  // starts while it is not shown, from the button, the app or autoplay, stops.
+  video.addEventListener(
+    "play",
+    () => {
+      if (!onScreen()) {
+        halt();
+      }
+    },
+    listen,
+  );
   // The seated line is a share of the video's height, which a resize or full
   // screen changes.
   const resized = liftsArea ? undefined : new ResizeObserver(seatAll);
   resized?.observe(video);
-
-  /** The move a load() makes once its source's metadata loads. */
-  let pending:
-    { readonly stop: AbortController; readonly from: number; readonly resume: boolean } | undefined;
 
   // A source that failed before this call has already fired its error.
   if (video.error !== null || sourcesFailed()) {
@@ -642,7 +699,10 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
   // After the setup, so a signal that has already aborted undoes it.
   whenAborted(signal, () => {
     dead = true;
-    shown.disconnect();
+    pending?.stop.abort();
+    if (asking !== undefined) {
+      video.pause();
+    }
     resized?.disconnect();
     bar.remove();
     root.removeAttribute(ERROR);
@@ -670,36 +730,112 @@ export function enhanceVideo(root: HTMLElement, options: VideoOptions = {}): Vid
     get position() {
       return video.currentTime;
     },
+    pause() {
+      if (!dead) {
+        halt();
+      }
+    },
     load(src: string, at?: number) {
       if (dead) {
         return;
       }
-      // A pending load has already reset the element to paused at 0.
-      const resume = pending?.resume ?? (!video.paused && !video.ended);
-      const from = at ?? pending?.from ?? video.currentTime;
+      const resume = video.error === null ? !video.paused && !video.ended : wants;
+      // NaN, which a currentTime write refuses, starts at 0.
+      const asked = at ?? pending?.from ?? video.currentTime;
+      const from = asked > 0 ? asked : 0;
       // A source that failed or was replaced never fires loadedmetadata, so
       // its move would otherwise land on the next source.
       pending?.stop.abort();
       const stop = new AbortController();
-      pending = { stop, from, resume };
-      video.addEventListener(
+      const job = { stop, from };
+      pending = job;
+      asking = undefined;
+      const settle = (move: boolean): void => {
+        pending = undefined;
+        stop.abort();
+        if (move) {
+          seekTo(from);
+        }
+      };
+      // A seek goes to the nearest place a seekable range holds, and none
+      // makes it abandoned (https://html.spec.whatwg.org/multipage/media.html#dom-media-seek),
+      // so the move waits for a length and a range holding its place.
+      const holds = (): boolean => {
+        const end = total();
+        // An unbounded stream's last range end is no length to clamp to.
+        const to = Number.isFinite(video.duration) ? Math.min(from, end) : from;
+        const { seekable } = video;
+        for (let i = 0; end > 0 && i < seekable.length; i += 1) {
+          if (seekable.start(i) <= to && to <= seekable.end(i)) {
+            return true;
+          }
+        }
+        return false;
+      };
+      // WebKit's GStreamer backend reports a 0 length until the first
+      // frame's data, with no durationchange (durationChanged() in
+      // https://github.com/WebKit/WebKit/blob/b4c31d67eb47/Source/WebCore/platform/graphics/gstreamer/MediaPlayerPrivateGStreamer.cpp),
+      // and a MediaSource append at an offset grows the range with no
+      // readiness event, so each event that can grow one checks again, and
+      // canplay takes the nearest place.
+      let metadata = false;
+      const check = (e: Event): void => {
+        // A failed source keeps `pending` for the next load().
+        if (video.error !== null) {
+          stop.abort();
+          return;
+        }
+        // The source this one replaced can still be dispatching its metadata,
+        // as to a host that calls load() in a capture listener of it, and
+        // durationchange comes before this source's loadedmetadata.
+        metadata ||=
+          e.type === "loadedmetadata" && video.readyState >= HTMLMediaElement.HAVE_METADATA;
+        if (!metadata) {
+          return;
+        }
+        // A seek to 0 on a fresh source would fire a needless `seeking`, but
+        // a URL's fragment (#t=8) can have started it elsewhere.
+        const there = from === 0 && video.currentTime === 0 && !video.seeking;
+        if (there || holds()) {
+          settle(!there);
+        } else if (e.type === "canplay") {
+          settle(total() > 0 && video.seekable.length > 0);
+        }
+      };
+      for (const type of [
+        "error",
         "loadedmetadata",
-        () => {
-          pending = undefined;
-          // A seek to 0 on a fresh source would fire a needless `seeking`.
-          if (from > 0) {
-            seekTo(from);
-          }
-          if (resume) {
-            video.play().catch(() => undefined);
-          }
-        },
-        {
-          once: true,
-          signal: signal === undefined ? stop.signal : AbortSignal.any([signal, stop.signal]),
-        },
-      );
+        "durationchange",
+        "progress",
+        "loadeddata",
+        "canplay",
+        "timeupdate",
+      ]) {
+        video.addEventListener(type, check, { signal: stop.signal });
+      }
+      // An assigned srcObject wins over src
+      // (https://html.spec.whatwg.org/multipage/media.html#location-of-the-media-resource).
+      if (video.srcObject !== null) {
+        video.srcObject = null;
+      }
       video.src = src;
+      // Under preload="none" or "metadata" a browser can wait for playback to
+      // be asked for before it fetches the metadata or the data the move
+      // waits for (https://html.spec.whatwg.org/multipage/media.html#attr-media-preload).
+      if (resume && onScreen()) {
+        asking = job;
+        const settled = (): void => {
+          if (asking === job) {
+            asking = undefined;
+          }
+        };
+        video.play().then(settled, settled);
+      } else {
+        // A new resource can autoplay; pausing after src clears that
+        // (https://html.spec.whatwg.org/multipage/media.html#internal-pause-steps).
+        video.pause();
+        wants = false;
+      }
     },
   };
 }
