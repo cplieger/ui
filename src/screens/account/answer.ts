@@ -189,7 +189,10 @@ export function generic(r: Refusal, w: AccountWords): Said {
     case "auth_rate_limited":
       return { tone: "warning", text: w["auth_rate_limited.later"] };
     default:
-      return { tone: "danger", text: w["generic.server"] };
+      return {
+        tone: "danger",
+        text: w[reasonOf(r) === "malformed_json" ? "generic.malformed" : "generic.server"],
+      };
   }
 }
 

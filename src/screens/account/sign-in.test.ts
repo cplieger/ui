@@ -583,6 +583,26 @@ describe("mountSignIn: password", () => {
     expect(input(panel, "password").value).toBe("lantern harbour");
   });
 
+  it("words a body access could not read, sent as the field held it", async () => {
+    const fake = new Fake().answer(
+      "loginPassword",
+      refuse(400, "auth_bad_request", "malformed_json"),
+    );
+    const { panel } = mount(fake);
+    await drawn(panel);
+    input(panel, "username").value = "a\ud800";
+    await userEvent.fill(input(panel, "password"), "lantern harbour");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "The app could not read what was sent. Check for unusual characters, then try again.",
+      );
+    });
+    expect(JSON.stringify(fake.named("loginPassword")[0]?.args[0])).toBe(
+      String.raw`{"username":"a\ud800","password":"lantern harbour"}`,
+    );
+  });
+
   it("redraws without the form when password sign-in was turned off meanwhile", async () => {
     const fake = new Fake()
       .answer("loginPassword", refuse(403, "auth_password_login_disabled"))

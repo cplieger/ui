@@ -674,6 +674,26 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
     expect(fake.named("storePasswordCredential")).toHaveLength(0);
   });
 
+  it("words a body access could not read on the new password, sent as the field held it", async () => {
+    const fake = new Fake().answer(
+      "loginSetPassword",
+      refuse(400, "auth_bad_request", "malformed_json"),
+    );
+    const { panel } = await stepped(fake, choose);
+    const field = input(panel, "new_password");
+    field.value = "copper lantern harbour\udc00";
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(errorOf(field)).toBe(
+        "The app could not read what was sent. Check for unusual characters, then try again.",
+      );
+    });
+    expect(JSON.stringify(fake.named("loginSetPassword")[0]?.args[1])).toBe(
+      String.raw`"copper lantern harbour\udc00"`,
+    );
+    expect(fake.named("storePasswordCredential")).toHaveLength(0);
+  });
+
   it("offers only the passkey once password sign-in is off", async () => {
     const fake = new Fake().answer("loginSetPassword", refuse(403, "auth_password_login_disabled"));
     const { panel, went } = await stepped(fake, choose);

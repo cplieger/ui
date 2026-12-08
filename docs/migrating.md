@@ -38,6 +38,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** Open Account and security. The top line names the sign-in time, and the sessions table has a "Signed in" column.
 - **Page templates.** None changed.
 
+### A body access could not read has its own words
+
+- **Before and now.** `auth_bad_request` with reason `malformed_json` read "The server could not do this. Try again in a moment.", and in the confirm-it-is-you dialog "Enter the 6 digits from your authenticator app." on a password. Every screen now words it with the new `generic.malformed`, "The app could not read what was sent. Check for unusual characters, then try again.": on the field that sent it where the screen marks one, else in a notice.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 refuses a request body holding a lone surrogate, invalid UTF-8 or a repeated member name with that reason, where it read one before. A retry sends the same body, so the generic words gave the person no way forward.
+- **Search for.** `generic.server` and `malformed_json` in an app's own `AccountWords` or overrides: a complete `AccountWords` adds `generic.malformed`. In end-to-end tests, "The server could not do this" asserted after a refused submit. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A complete `AccountWords` without the new key fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On the sign-in page, set the username field to `"a\ud800"` in the browser console, then sign in. The notice reads "The app could not read what was sent.".
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`

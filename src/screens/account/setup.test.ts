@@ -492,6 +492,25 @@ describe("mountSetup: creating the account", () => {
     expect(fake.named("setupPassword")).toHaveLength(2);
   });
 
+  it("words a body access could not read, sent as the field held it", async () => {
+    const fake = new Fake()
+      .answer("state", ok(SETUP))
+      .answer("setupPassword", refuse(400, "auth_bad_request", "malformed_json"));
+    const { region } = mount(fake);
+    await drawn(region);
+    await userEvent.fill(input(region, "username"), "mika");
+    input(region, "password").value = "lantern harbour quietly\udc00";
+    await userEvent.click(button(region, "Create account"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)?.textContent).toContain(
+        "The app could not read what was sent. Check for unusual characters, then try again.",
+      );
+    });
+    expect(JSON.stringify(fake.named("setupPassword")[0]?.args[0])).toContain(
+      String.raw`"password":"lantern harbour quietly\udc00"`,
+    );
+  });
+
   it("holds the buttons through a rate limit's wait", async () => {
     const fake = new Fake()
       .answer("state", ok(SETUP))

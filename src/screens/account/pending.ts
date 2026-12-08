@@ -267,7 +267,7 @@ export function continueSignIn<C extends PendingClient>(
         restart({ tone: "warning", text: w["pending.timedOut"] });
         return;
       case "auth_bad_request":
-        mark(at.input, at.format ?? w["generic.server"], "danger");
+        mark(at.input, at.format ?? generic(r, w).text, "danger");
         return;
       case "auth_code_invalid": {
         if (reason === "method_locked") {

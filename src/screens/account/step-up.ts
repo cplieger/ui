@@ -409,7 +409,11 @@ export async function stepUpOn<T, C extends StepUpClient>(
         d.fieldError("password", w["stepUp.wrong"]);
         return undefined;
       case "auth_bad_request":
-        d.fieldError("code", w["stepUp.codeFormat"]);
+        if (reasonOf(error) === "malformed_json") {
+          refused(d, error);
+        } else {
+          d.fieldError("code", w["stepUp.codeFormat"]);
+        }
         return undefined;
       case "auth_code_invalid": {
         const reason = reasonOf(error);

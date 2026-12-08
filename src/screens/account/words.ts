@@ -24,6 +24,9 @@ export interface AccountWords {
   readonly "generic.redirect": string;
   /** An answer with no words of its own. */
   readonly "generic.server": string;
+  /** `auth_bad_request` with reason `malformed_json`: a body access could
+   *  not read, such as one holding a lone surrogate. */
+  readonly "generic.malformed": string;
   readonly "generic.retry": string;
   /** `auth_unavailable` on a signed-in screen. */
   readonly "generic.unavailable": string;
@@ -934,6 +937,8 @@ export const defaultAccountWords: AccountWords = {
   "generic.redirect":
     "The app sent this request to another address, so it was not sent on. Ask the app's admin.",
   "generic.server": "The server could not do this. Try again in a moment.",
+  "generic.malformed":
+    "The app could not read what was sent. Check for unusual characters, then try again.",
   "generic.retry": "Retry",
   "generic.unavailable": "The app cannot do this right now. Try again in a few seconds.",
   "form.summary": (count) => `${String(count)} fields need a fix`,

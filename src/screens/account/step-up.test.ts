@@ -257,6 +257,27 @@ describe("stepUp: the password", () => {
     expect(sent()).toBe(2);
   });
 
+  it("words a body access could not read in a notice, sent as the field held it", async () => {
+    const fake = new Fake().answer(
+      "stepUpPassword",
+      refuse(400, "auth_bad_request", "malformed_json"),
+    );
+    const { sent } = start(fake);
+    const d = await dialogOf();
+    field(d, "password").value = "lantern harbour\ud800";
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "The app could not read what was sent. Check for unusual characters, then try again.",
+      );
+    });
+    expect(field(d, "code").hasAttribute("aria-invalid")).toBe(false);
+    expect(JSON.stringify(fake.named("stepUpPassword")[0]?.args[0])).toBe(
+      String.raw`{"password":"lantern harbour\ud800"}`,
+    );
+    expect(sent()).toBe(1);
+  });
+
   it("asks for the password before sending anything when the field is empty", async () => {
     const { fake } = start();
     const d = await dialogOf();
