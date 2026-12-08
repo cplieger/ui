@@ -24,7 +24,10 @@
   margin-block-end: var(--cp-space-1);
 }
 
-.cp-outcome:not(:has(> button:not([inert]))) > .cp-state {
+/* A shown button is found among the sentence's siblings, as a :has() on the
+ * outcome would make every write in it restyle each row's outcome. */
+/* stylelint-disable-next-line selector-max-pseudo-class -- an inert button is one not on show */
+.cp-outcome > .cp-state:not(button:not([inert]) ~ *, :has(~ button:not([inert]))) {
   grid-area: 2 / 1;
   margin-block-end: 0;
 }

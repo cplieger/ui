@@ -24,6 +24,8 @@ const NOTICE =
   "a write outside any notice 5.2/5.6, 2.0/2.0, 6.0/5.0; inside one of 50 notices 3.8/3.6, 1.0/1.0, 3.0/3.0";
 const CHOICE =
   "a write outside any choice 5.6/4.7, 1.0/1.0, 4.0/4.0; inside one of 500 choices 3.9/3.8, 1.0/1.0, 3.0/3.0";
+const COMPACT =
+  "a write outside any list 5.6/4.9, 8.0/8.0, 7.0/8.0; inside a 300-row compact list 7.2/6.6, 10/11, 545/586";
 const ALLOWED = new Map([
   [".cp-table tbody tr:has(:focus-visible) > :is(td, th)", ROW],
   [".cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state])", ROW],
@@ -44,6 +46,10 @@ const ALLOWED = new Map([
   [".cp-notice:has(> ul) > strong > .cp-icon", NOTICE],
   [".cp-choice:has(> :disabled) small", CHOICE],
   [".cp-choice:has(> :disabled) > .cp-choice-field > label", CHOICE],
+  [
+    ':where(.cp-list[data-density="compact"] > li) > .cp-list-row:not([data-skeleton]) > .cp-cell-stack > :where( :is(.cp-cell-stack > *):not( :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])), :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden])) ) ):where(:has(.cp-info:not(.cp-truncate *))):where( :has(+ * .cp-info, + small:not(.cp-truncate) > a), :is(:has(.cp-info), small:has(> a)) + * )',
+    COMPACT,
+  ],
 ]);
 
 const isHas = (n: Node): boolean => n.type === "pseudo" && n.value.toLowerCase() === ":has";

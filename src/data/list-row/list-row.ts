@@ -22,6 +22,10 @@ const ACTIONS =
 const ROW = "data-cp-row-action";
 const TIP_TOGGLE = "[data-cp-tip-toggle]";
 const STRETCH = "data-cp-stretch";
+/** text.css's cut line, which places its boxes by whether it holds a
+ *  stretched action; the two selectors must match. */
+const CUT = ".cp-truncate, .cp-title-cell > .cp-cell-stack > *";
+const CUT_HOLDS = "data-cp-stretch-line";
 
 /** The one link or button `row` holds, or null when it holds none, more
  *  than one action, or one that is neither. A popover in the row, such as
@@ -53,6 +57,18 @@ function mark(row: Element): void {
   }
   row.toggleAttribute(ROW, only !== null);
   only?.setAttribute(STRETCH, "");
+  // A cut line marks a stretched action inside it, never itself, in place
+  // of a :has() on the line, which would restyle every line on any write.
+  for (const line of row.querySelectorAll(`[${CUT_HOLDS}]`)) {
+    line.toggleAttribute(CUT_HOLDS, line.querySelector(`[${STRETCH}]`) !== null);
+  }
+  for (
+    let up = only?.parentElement?.closest(CUT);
+    up != null;
+    up = up.parentElement?.closest(CUT)
+  ) {
+    up.setAttribute(CUT_HOLDS, "");
+  }
 }
 
 /** Whether `node` lies under one of `nodes`, itself not counted. */
@@ -125,9 +141,10 @@ const page = shared((signal) => {
 
 /**
  * Makes each list row, table body row and feed entry holding exactly one
- * link or button that action whole: the row takes `data-cp-row-action` and
- * the action `data-cp-stretch`, stretched over the row, so a press anywhere
- * follows it and the row takes the row hover and the action's focus ring. A
+ * link or button that action whole: the row takes `data-cp-row-action`,
+ * the action `data-cp-stretch`, stretched over the row so a press anywhere
+ * follows it, and a cut line holding it `data-cp-stretch-line`. The row
+ * takes the row hover and the action's focus ring. A
  * row of two actions or none takes neither. Rows added or changed later are
  * read again; the marks stay until every caller's signal has aborted.
  */

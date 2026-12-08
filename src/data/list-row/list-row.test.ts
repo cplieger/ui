@@ -1143,6 +1143,107 @@ describe("installRowActions", () => {
     await userEvent.hover(two.cells[0] as Element, { position: { x: 1, y: 1 } });
     expect(fill(two.cells[0] as Element)).toBe(rest);
   });
+
+  describe("a cut line holding the row's one action", () => {
+    const GLYPH = (id: string) =>
+      `<button type="button" class="cp-info" id="${id}" data-cp-tip="Kept" data-cp-tip-toggle><span class="cp-visually-hidden">About</span></button>`;
+    const CUT = (id: string, inner: string) =>
+      `<small class="cp-truncate" id="${id}">From ${inner} today</small>`;
+    const ACTION = '<a href="#m" id="act">Sonarr</a>';
+    /** A list row whose stack holds `lines` under its title. */
+    const listOf = (lines: string) => row(`<span>Frieren</span>${lines}`);
+    /** A table row whose title cell holds the title link over `line`. */
+    function titled(line: string): HTMLElement {
+      const host = document.createElement("div");
+      host.style.inlineSize = "40rem";
+      host.innerHTML = `<table class="cp-table"><tbody><tr><td><div class="cp-title-cell"><div class="cp-cell-stack"><a href="#t" id="title">Frieren</a>${line}</div></div></td><td>1</td></tr></tbody></table>`;
+      document.body.append(host);
+      return host.querySelector("tr") as HTMLElement;
+    }
+    /** How `line` places its links' and glyphs' boxes. */
+    const placed = (r: Element, line: string) => {
+      const el = q(r, line);
+      const after = (part: Element) => getComputedStyle(part, "::after");
+      return [
+        `${line} ${getComputedStyle(el).position} edge ${getComputedStyle(el).getPropertyValue("--cp-press-edge").trim() || "-"}`,
+        ...[...el.querySelectorAll(":scope > a:not([data-cp-stretch]), .cp-info")].map((part) =>
+          [
+            part.id,
+            getComputedStyle(part).position,
+            part.matches(".cp-info") ? getComputedStyle(part, "::before").display : "-",
+            after(part).insetBlockStart === "0px" ? "top 0" : "top off",
+            after(part).translate === "none" ? "still" : "moved",
+          ].join(" "),
+        ),
+      ];
+    };
+
+    it("places a glyph's box in a list row's cut line holding the action, then in one that does not", async () => {
+      const r = listOf(CUT("cut", ACTION + GLYPH("g")));
+      await settle();
+      const holding = placed(r, "#cut");
+      r.append(Object.assign(document.createElement("button"), { textContent: "Grab" }));
+      await settle();
+      const apart = placed(r, "#cut");
+      (r.lastElementChild as HTMLElement).remove();
+      await settle();
+      const held = ["#cut static edge -", "g relative block top 0 still"];
+      expect({ holding, apart, back: placed(r, "#cut") }).toEqual({
+        holding: held,
+        apart: ["#cut relative edge 0px", "act static - top 0 still", "g static block top 0 still"],
+        back: held,
+      });
+    });
+
+    it("places the boxes of a title cell's line beside a title link that is the action", async () => {
+      const r = titled(`<small id="line">By Sonarr${GLYPH("g")}</small>`);
+      await settle();
+      expect(r.querySelector("[data-cp-stretch]")?.id).toBe("title");
+      expect([placed(r, "#title"), placed(r, "#line")]).toEqual([
+        ["#title static edge 0px"],
+        ["#line relative edge 0px", "g static block top 0 still"],
+      ]);
+    });
+
+    it("moves its boxes with the action from one cut line to another", async () => {
+      const r = listOf(CUT("one", ACTION + GLYPH("g1")) + CUT("two", GLYPH("g2")));
+      await settle();
+      const before = [placed(r, "#one"), placed(r, "#two")];
+      q(r, "#two").prepend(q(r, "#act"));
+      await settle();
+      const held = (line: string, glyph: string) => [
+        `${line} static edge -`,
+        `${glyph} relative block top 0 still`,
+      ];
+      const apart = (line: string, glyph: string) => [
+        `${line} relative edge 0px`,
+        `${glyph} static block top 0 still`,
+      ];
+      expect({ before, after: [placed(r, "#one"), placed(r, "#two")] }).toEqual({
+        before: [held("#one", "g1"), apart("#two", "g2")],
+        after: [apart("#one", "g1"), held("#two", "g2")],
+      });
+    });
+
+    it("marks the cut line round the action, never a line that is the action, and moves and clears the mark", async () => {
+      const r = listOf(CUT("one", ACTION + GLYPH("g1")) + CUT("two", GLYPH("g2")));
+      const t = titled(CUT("cut", GLYPH("g")));
+      await settle();
+      const marked = () =>
+        [r, t].flatMap((el) => [...el.querySelectorAll("[data-cp-stretch-line]")].map((m) => m.id));
+      expect(marked()).toEqual(["one"]);
+      expect(t.querySelector("#title")?.hasAttribute("data-cp-stretch")).toBe(true);
+      q(r, "#two").prepend(q(r, "#act"));
+      await settle();
+      expect(marked()).toEqual(["two"]);
+      r.append(Object.assign(document.createElement("button"), { textContent: "Grab" }));
+      await settle();
+      expect(marked()).toEqual([]);
+      (r.lastElementChild as HTMLElement).remove();
+      await settle();
+      expect(marked()).toEqual(["two"]);
+    });
+  });
 });
 
 describe("a list row's parts", () => {

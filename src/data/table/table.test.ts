@@ -765,3 +765,42 @@ describe("a table row's fill", () => {
     expect(getComputedStyle(q(el, "table table td")).backgroundColor).toBe(CLEAR);
   });
 });
+
+describe("a worded row action in a narrow table", () => {
+  const ICON = '<span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>';
+  const BUSY =
+    '<span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span>';
+  const HIDDEN = '<span class="cp-icon" data-cp-icon="download" aria-hidden="true" hidden></span>';
+  const WORDS = '<span class="cp-roll">Grab</span>';
+  const words = (inner: string, label = ' aria-label="Grab"') =>
+    q(
+      build(
+        `<div class="cp-panel" data-flush style="inline-size: 30rem"><table class="cp-table"><tbody><tr><td>Frieren</td>` +
+          `<td data-col="actions"><button class="cp-button" type="button"${label}>${inner}</button></td></tr></tbody></table></div>`,
+      ),
+      ".cp-roll",
+    );
+
+  it.each([
+    ["after its icon", ICON + WORDS, true],
+    ["before its icon", WORDS + ICON, true],
+    ["beside a busy part and its icon", BUSY + WORDS + ICON, true],
+    ["beside a busy part only", BUSY + WORDS, false],
+    ["beside a hidden icon only", HIDDEN + WORDS, false],
+  ] as const)("drops the words only beside a shown icon: words %s", (_name, inner, dropped) => {
+    expect(getComputedStyle(words(inner)).display === "none").toBe(dropped);
+  });
+
+  it("keeps the words of a button with no name besides them", () => {
+    expect(getComputedStyle(words(ICON + WORDS, "")).display).not.toBe("none");
+  });
+
+  it("shows the words again when the last icon goes, and hides them when one comes back", () => {
+    const roll = words(WORDS + ICON);
+    const icon = q(roll.parentElement as HTMLElement, ".cp-icon");
+    icon.remove();
+    expect(getComputedStyle(roll).display).not.toBe("none");
+    roll.before(icon);
+    expect(getComputedStyle(roll).display).toBe("none");
+  });
+});

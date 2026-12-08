@@ -359,10 +359,13 @@ th[aria-sort="descending"] > .cp-sort::after {
     --cp-press-scale: 1;
   }
 
-  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- as above */
+  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class, selector-max-combinators, selector-max-compound-selectors -- as above, the icon found among the words' siblings */
   :where(.cp-table [data-col="actions"])
-    .cp-button[aria-label]:has(> .cp-icon:where(:not([data-part], [hidden])))
-    > .cp-roll {
+    .cp-button[aria-label]
+    > .cp-roll:is(
+      .cp-icon:where(:not([data-part], [hidden])) ~ *,
+      :has(~ .cp-icon:where(:not([data-part], [hidden])))
+    ) {
     display: none;
   }
 }
