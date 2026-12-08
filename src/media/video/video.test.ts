@@ -259,7 +259,10 @@ function seeks(video: HTMLVideoElement): number[] {
 /** Resolves once `video` plays on past the place it holds now. */
 async function advancing(video: HTMLVideoElement): Promise<void> {
   const from = video.currentTime;
-  await expect.poll(() => video.currentTime).toBeGreaterThan(from);
+  // Playback fires timeupdate as it moves, which a loaded host can space past a poll's 1 s.
+  while (video.currentTime <= from) {
+    await next(video, "timeupdate");
+  }
   expect(video.paused).toBe(false);
 }
 
