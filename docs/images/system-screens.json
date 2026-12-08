@@ -1,5 +1,5 @@
 {
-  "sources": "c065479a305968c85b253b39559c0340815e07590f6c8bbf2c2b37ae0fe9b26d",
+  "sources": "0b656896a6f698db67569005a0bc3c59d3fcc42ff637e7a8893454101e55b2c1",
   "images": {
     "system-library-dark": {
       "page": "library",
@@ -21,7 +21,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "61035ad0f5e1617ab6a83b3706e4dfb4d8b5b1750cf31207a19247c8c0cac1a1"
+      "sha256": "37938a332ea5b77716afe1271a20f1f04f2689a4dc1ad527b0b71a69f740718f"
     },
     "system-parts-dark": {
       "page": "parts",
@@ -29,7 +29,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "917783e48155a97fc2ee25b757af5657492db9b8d65af4b7c5db55b08ad74ff8"
+      "sha256": "5c40abcb81856b9a8462e07146134a2fcb41ac0ede5fe975c4f43de887a0cc7a"
     },
     "system-library-phone": {
       "page": "library",
@@ -74,7 +74,7 @@
       "pointer": "fine",
       "size": [1440, 900],
       "full": true,
-      "sha256": "ccae1d40aeeca2da6d0450a6bdadd3b18b30735675176f01ed6869903cb06c4e"
+      "sha256": "eb42afa10e29087fd59bbf24d8a5d3326c32af9d33ce8e3b38552104f81ba0d1"
     }
   }
 }
