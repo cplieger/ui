@@ -20,7 +20,7 @@ describe("the gallery's and reference screens' examples", () => {
         }
         const lines = readFileSync(join(ROOT, dir, name), "utf8").split("\n");
         lines.forEach((line, i) => {
-          if (FROM_ENV.test(line.replace(/<[^>]+>/g, ""))) {
+          if (FROM_ENV.test(line.split(/<[^>]+>/).join(""))) {
             found.push(`${dir}/${name}:${String(i + 1)}`);
           }
         });
