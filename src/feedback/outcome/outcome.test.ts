@@ -1,8 +1,17 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 
+import { date } from "../../core/format/format.js";
 import { installAnnouncer } from "../announce/announce.js";
 import { reported } from "../test-helpers/reported.js";
-import { enhanceOutcome, type OutcomeOptions, type OutcomeResult } from "./outcome.js";
+import {
+  enhanceOutcome,
+  type Outcome,
+  type OutcomeOptions,
+  type OutcomeResult,
+  type OutcomeUnresolved,
+  type OutcomeWait,
+} from "./outcome.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -76,18 +85,28 @@ function row(): {
     '<table class="cp-table"><tbody><tr><td>[Arid] Frieren S01E04</td><td data-col="actions"><span class="cp-outcome">' +
       '<button class="cp-button" data-size="sm" type="button"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span>' +
       '<span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Download</span></button>' +
-      '</span></td></tr></tbody></table><button type="button" id="after">After</button>',
+      '</span></td></tr></tbody></table><button type="button">After</button>',
   );
+  const after = document.body.lastElementChild as HTMLButtonElement;
+  const table = after.previousElementSibling as HTMLTableElement;
   return {
-    cell: document.querySelector("td[data-col]") as HTMLTableCellElement,
-    button: document.querySelector("td button") as HTMLButtonElement,
-    after: document.querySelector("#after") as HTMLButtonElement,
+    cell: table.querySelector("td[data-col]") as HTMLTableCellElement,
+    button: table.querySelector("td button") as HTMLButtonElement,
+    after,
   };
 }
 
 function wire(button: HTMLButtonElement, extra: Partial<OutcomeOptions> = {}): Deferred[] {
+  return wired(button, extra).calls;
+}
+
+/** `wire`, with the handle `enhanceOutcome` answers. */
+function wired(
+  button: HTMLButtonElement,
+  extra: Partial<OutcomeOptions> = {},
+): { calls: Deferred[]; outcome: Outcome } {
   const calls: Deferred[] = [];
-  enhanceOutcome(button, {
+  const outcome = enhanceOutcome(button, {
     run: () => {
       const d = deferred();
       calls.push(d);
@@ -97,7 +116,7 @@ function wire(button: HTMLButtonElement, extra: Partial<OutcomeOptions> = {}): D
     signal: life.signal,
     ...extra,
   });
-  return calls;
+  return { calls, outcome };
 }
 
 describe("enhanceOutcome", () => {
@@ -406,6 +425,31 @@ describe("enhanceOutcome", () => {
       expect((top + bottom) / 2).toBeCloseTo((box.top + box.bottom) / 2, 0);
     });
 
+    it("holds Rank and the cell's width through the waiting line, past the bound and the act again, to the link", async () => {
+      const { cell } = await ranked(`<span class="cp-outcome">${DOWNLOAD}</span>`);
+      const button = cell.querySelector("button") as HTMLButtonElement;
+      const { calls, outcome } = wired(button, {
+        words: { busy: "Downloading…", again: "Download again" },
+      });
+      const since = new Date(Date.now() - 60_000);
+      const facts = { act: "Download", by: "you", since, waitingFor: "the provider to show it" };
+      const frames = [frame(cell, button)];
+      outcome.wait(facts);
+      frames.push(frame(cell, cell.querySelector(".cp-outcome > .cp-state") as Element));
+      outcome.wait({ ...facts, overdue: true });
+      const again = [...cell.querySelectorAll<HTMLButtonElement>(".cp-outcome > button")].find(
+        (b) => !b.inert,
+      ) as HTMLButtonElement;
+      frames.push(frame(cell, again));
+      again.click();
+      await until(() => again.getAttribute("aria-busy") === "true");
+      frames.push(frame(cell, again));
+      calls[0]?.resolve(PINNED);
+      await until(() => cell.querySelector(".cp-outcome > a") !== null);
+      frames.push(frame(cell, cell.querySelector(".cp-outcome > a") as Element));
+      same(frames);
+    });
+
     it("holds its width when the button is enhanced before it is in its cell", async () => {
       const outcome = document.createElement("span");
       outcome.className = "cp-outcome";
@@ -613,5 +657,430 @@ describe("the failure's sentence", () => {
     shown.inert = false;
     expect(place(state)).toEqual(above);
     expect(above[0]).toBe("1");
+  });
+});
+
+describe("an act still on its way", () => {
+  const near = (at: Date): string => date(at, "near");
+  const SINCE = new Date(Date.now() - 2 * 60_000);
+  const NEXT = new Date(Date.now() + 2 * 60_000);
+  const SENT: OutcomeWait = {
+    act: "Download",
+    by: "you",
+    since: SINCE,
+    waitingFor: "the provider to show it",
+    nextCheck: NEXT,
+  };
+  const WAITING = `Download sent at ${near(SINCE)} by you. Waiting for the provider to show it · next check ${near(NEXT)}`;
+  const OVERDUE = `Download sent at ${near(SINCE)} by you. Not shown yet, and it may still take effect.`;
+  const AGAIN = { busy: "Downloading…", again: "Download again" };
+
+  /** The refusal a press meets while the first press is unresolved, as
+   *  `@cplieger/reactive`'s client answers it. */
+  const unresolved = (detail: Record<string, unknown>, retryAfterMs?: number): object => ({
+    ok: false,
+    failure: "http",
+    status: 409,
+    code: "action_unresolved",
+    noEffect: true,
+    detail,
+    ...(retryAfterMs !== undefined && { retryAfterMs }),
+  });
+
+  const lineIn = (cell: HTMLTableCellElement): HTMLElement =>
+    cell.querySelector(".cp-outcome > .cp-state") as HTMLElement;
+
+  /** The control the module adds for the act offered again. */
+  const againIn = (cell: HTMLTableCellElement): HTMLButtonElement | undefined =>
+    [...cell.querySelectorAll<HTMLButtonElement>(".cp-outcome > button")].find(
+      (b) => b.querySelector(".cp-roll")?.textContent === "Download again",
+    );
+
+  /** The colour `token` paints, read off a probe in the page. */
+  const paint = (token: string): string => {
+    const probe = document.body.appendChild(document.createElement("span"));
+    probe.style.color = `var(${token})`;
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  };
+
+  /** Waits for the polite region to hold words, then empties it, so a
+   *  later announcement shows as words again. */
+  async function heard(words: string): Promise<void> {
+    await until(() => said("polite") === words);
+    (document.querySelector('[aria-live="polite"]') as HTMLElement).textContent = "";
+  }
+
+  it("starts a freshly drawn cell in the waiting line, in the button's place, with every control held", async () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button);
+    outcome.wait(SENT);
+    const line = lineIn(cell);
+    expect([line.dataset["cpState"], line.textContent]).toEqual(["busy", WAITING]);
+    expect([button.inert, retryIn(cell).inert]).toEqual([true, true]);
+    expect(getComputedStyle(button).visibility).toBe("hidden");
+    expect(getComputedStyle(line).color).toBe(paint("--cp-ink-muted"));
+    expect(getComputedStyle(line).color).not.toBe(paint("--cp-danger-11"));
+    const mark = getComputedStyle(line, "::before");
+    expect([mark.content, mark.maskImage === "none", mark.animationName === "none"]).toEqual([
+      '""',
+      false,
+      false,
+    ]);
+    // No control left on show: the line sits where the button was.
+    const box = (cell.querySelector(":scope > .cp-outcome") as HTMLElement).getBoundingClientRect();
+    const { top, bottom } = line.getBoundingClientRect();
+    expect((top + bottom) / 2).toBeCloseTo((box.top + box.bottom) / 2, 0);
+    await until(() => said("polite") === WAITING);
+    expect(said("assertive")).toBe("");
+  });
+
+  it("says the waiting line once when it appears, never on a next-check update", async () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button);
+    outcome.wait(SENT);
+    await heard(WAITING);
+    const later = new Date(NEXT.getTime() + 2 * 60_000);
+    outcome.wait({ ...SENT, nextCheck: later });
+    expect(lineIn(cell).textContent).toBe(
+      `Download sent at ${near(SINCE)} by you. Waiting for the provider to show it · next check ${near(later)}`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect([said("polite"), said("assertive")]).toEqual(["", ""]);
+  });
+
+  it("leaves out the next check when the app cannot say it, and writes the app's own words", async () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button);
+    const { nextCheck: _, ...unsure } = SENT;
+    outcome.wait(unsure);
+    expect(lineIn(cell).textContent).toBe(
+      `Download sent at ${near(SINCE)} by you. Waiting for the provider to show it`,
+    );
+    const seen: OutcomeWait[] = [];
+    const { cell: other, button: second } = row();
+    const { outcome: own } = wired(second, {
+      words: {
+        busy: "Downloading…",
+        waiting: (facts) => {
+          seen.push(facts);
+          return "Download sent. The provider has it.";
+        },
+      },
+    });
+    own.wait(SENT);
+    expect(seen).toEqual([SENT]);
+    expect(lineIn(other).textContent).toBe("Download sent. The provider has it.");
+  });
+
+  it("writes the default line when the app's waiting words throw", () => {
+    const errors = reported();
+    const { cell, button } = row();
+    const { outcome } = wired(button, {
+      words: {
+        busy: "Downloading…",
+        waiting: () => {
+          throw new Error("no words");
+        },
+      },
+    });
+    outcome.wait(SENT);
+    expect(lineIn(cell).textContent).toBe(WAITING);
+    expect(errors).toHaveLength(1);
+  });
+
+  it("throws for a date its default words cannot write, and leaves the cell as it was", () => {
+    const errors = reported();
+    const { cell, button } = row();
+    const { outcome } = wired(button);
+    expect(() => {
+      outcome.wait({ ...SENT, since: new Date(Number.NaN) });
+    }).toThrow(RangeError);
+    expect(lineIn(cell)).toBeNull();
+    expect(button.inert).toBe(false);
+    expect(errors).toHaveLength(0);
+  });
+
+  it("moves focus to the line when it was on the button, which says it once", async () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button);
+    button.focus();
+    outcome.wait(SENT);
+    const line = lineIn(cell);
+    expect(line.tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(line);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect([said("polite"), said("assertive")]).toEqual(["", ""]);
+  });
+
+  it("shows a press refused as action_unresolved as the not-sent line, with no failure", async () => {
+    const { cell, button, after } = row();
+    const { calls } = wired(button);
+    const since = new Date(Math.floor(SINCE.getTime() / 1000) * 1000);
+    button.focus();
+    button.click();
+    after.focus();
+    calls[0]?.reject(unresolved({ action_id: "act-7", since: since.toISOString() }));
+    await until(() => lineIn(cell) !== null);
+    const line = lineIn(cell);
+    const text = `Not sent again: the first press, at ${near(since)}, is still on its way`;
+    expect([line.dataset["cpState"], line.textContent]).toEqual(["busy", text]);
+    expect([button.inert, retryIn(cell).inert]).toEqual([true, true]);
+    expect(getComputedStyle(line).color).not.toBe(paint("--cp-danger-11"));
+    expect(line.textContent).not.toMatch(/refused|failed|unknown/i);
+    expect(document.activeElement).toBe(after);
+    await until(() => said("polite") === text);
+    expect(said("assertive")).toBe("");
+    expect(document.querySelector(".cp-toast")).toBeNull();
+  });
+
+  it("gives the not-sent words the refusal's facts, its next check from Retry-After", async () => {
+    const { cell, button } = row();
+    const facts: OutcomeUnresolved[] = [];
+    const { calls } = wired(button, {
+      words: {
+        busy: "Downloading…",
+        notSent: (refused) => {
+          facts.push(refused);
+          return "Not sent again: the download from earlier is still on its way.";
+        },
+      },
+    });
+    button.click();
+    const reason = unresolved(
+      { action_id: "act-7", since: "2026-12-08T13:02:00.123456789Z" },
+      120_000,
+    );
+    const before = Date.now();
+    calls[0]?.reject(reason);
+    await until(() => lineIn(cell) !== null);
+    const [refused] = facts;
+    expect(refused?.reason).toBe(reason);
+    expect(refused?.since?.getTime()).toBe(Date.UTC(2026, 11, 8, 13, 2, 0, 123));
+    expect(refused?.nextCheck?.getTime()).toBeGreaterThanOrEqual(before + 120_000);
+    expect(refused?.nextCheck?.getTime()).toBeLessThanOrEqual(Date.now() + 120_000);
+    expect(lineIn(cell).textContent).toBe(
+      "Not sent again: the download from earlier is still on its way.",
+    );
+  });
+
+  it("writes the not-sent line from what the refusal holds, its next check included", async () => {
+    const cases: [object, string][] = [
+      [
+        unresolved({ since: "2026-12-08T13:02:00Z" }, 60_000),
+        `Not sent again: the first press, at ${near(new Date(Date.UTC(2026, 11, 8, 13, 2)))}, is still on its way · next check `,
+      ],
+      [unresolved({ since: "yesterday" }), "Not sent again: the first press is still on its way"],
+      [unresolved({}, -5), "Not sent again: the first press is still on its way"],
+      [
+        { code: "action_unresolved", detail: "act-7", retryAfterMs: Number.MAX_VALUE },
+        "Not sent again: the first press is still on its way",
+      ],
+    ];
+    for (const [reason, text] of cases) {
+      document.body.replaceChildren();
+      const { cell, button } = row();
+      const { calls } = wired(button);
+      button.click();
+      calls[0]?.reject(reason);
+      await until(() => lineIn(cell) !== null);
+      expect(lineIn(cell).textContent?.startsWith(text), lineIn(cell).textContent ?? "").toBe(true);
+      if (text.endsWith("next check ")) {
+        expect(lineIn(cell).textContent?.length).toBeGreaterThan(text.length);
+      } else {
+        expect(lineIn(cell).textContent).toBe(text);
+      }
+    }
+  });
+
+  it("shows a refusal the app hands over as evidence as the not-sent line", () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button);
+    outcome.fail(unresolved({ since: "2026-12-08T13:02:00Z" }));
+    expect(lineIn(cell).dataset["cpState"]).toBe("busy");
+    expect(retryIn(cell).inert).toBe(true);
+  });
+
+  it("past the bound, says what was not seen in a neutral tone, above the act offered again in its own words", async () => {
+    const { cell, button } = row();
+    const { calls, outcome } = wired(button, { words: AGAIN });
+    outcome.wait(SENT);
+    await heard(WAITING);
+    button.focus();
+    outcome.wait({ ...SENT, overdue: true });
+    const line = lineIn(cell);
+    const again = againIn(cell) as HTMLButtonElement;
+    expect([line.dataset["cpState"], line.textContent]).toEqual(["idle", OVERDUE]);
+    expect(getComputedStyle(line).color).toBe(paint("--cp-ink-muted"));
+    expect(getComputedStyle(line, "::before").content).toBe("none");
+    expect([button.inert, retryIn(cell).inert, again.inert]).toEqual([true, true, false]);
+    expect(again.type).toBe("button");
+    expect(again.getAttribute("aria-describedby")).toBe(line.id);
+    expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      again.getBoundingClientRect().top,
+    );
+    await heard(OVERDUE);
+    again.focus();
+    again.click();
+    await until(() => again.getAttribute("aria-busy") === "true");
+    expect(calls).toHaveLength(1);
+    calls[0]?.resolve(PINNED);
+    await until(() => cell.querySelector(".cp-outcome > a") !== null);
+    expect(lineIn(cell)).toBeNull();
+    expect(again.inert).toBe(true);
+    expect(again.hasAttribute("aria-describedby")).toBe(false);
+    expect(document.activeElement).toBe(cell.querySelector(".cp-outcome > a"));
+  });
+
+  it("past the bound, shows the line alone when the app holds the act back or names no words for it", () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button, { words: AGAIN });
+    outcome.wait({ ...SENT, overdue: true, again: false });
+    expect(lineIn(cell).textContent).toBe(OVERDUE);
+    expect(
+      [...cell.querySelectorAll(".cp-outcome > button")].every(
+        (b) => (b as HTMLButtonElement).inert,
+      ),
+    ).toBe(true);
+    const { cell: plain, button: second } = row();
+    const { outcome: bare } = wired(second);
+    bare.wait({ ...SENT, overdue: true });
+    expect(lineIn(plain).textContent).toBe(OVERDUE);
+    expect(againIn(plain)).toBeUndefined();
+    expect(
+      [...plain.querySelectorAll(".cp-outcome > button")].every(
+        (b) => (b as HTMLButtonElement).inert,
+      ),
+    ).toBe(true);
+  });
+
+  it("writes the app's own words past the bound", () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button, {
+      words: {
+        ...AGAIN,
+        overdue: (facts) =>
+          `The provider has not shown the download from ${near(facts.since)}. It may still start.`,
+      },
+    });
+    outcome.wait({ ...SENT, overdue: true });
+    expect(lineIn(cell).textContent).toBe(
+      `The provider has not shown the download from ${near(SINCE)}. It may still start.`,
+    );
+  });
+
+  it("replaces the line with the link when the app's row shows the result", async () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button);
+    outcome.wait(SENT);
+    await heard(WAITING);
+    outcome.succeed(PINNED);
+    expect(lineIn(cell)).toBeNull();
+    expect(cell.querySelector(".cp-outcome > a")?.textContent).toBe("Downloaded · Pinned");
+    await until(() => said("polite") === "Downloaded · Pinned");
+  });
+
+  it("replaces the line with the failure above Retry when the app's row shows it failed", async () => {
+    const { cell, button } = row();
+    const { calls, outcome } = wired(button);
+    outcome.wait(SENT);
+    outcome.fail(new Error("The provider timed out."));
+    const line = lineIn(cell);
+    expect([line.dataset["cpState"], line.textContent]).toEqual([
+      "failed",
+      "The provider timed out.",
+    ]);
+    expect(line.hasAttribute("tabindex")).toBe(false);
+    expect(retryIn(cell).inert).toBe(false);
+    expect(retryIn(cell).getAttribute("aria-describedby")).toBe(line.id);
+    await until(() => said("assertive") === "The provider timed out.");
+    retryIn(cell).click();
+    expect(calls).toHaveLength(1);
+  });
+
+  it("drops a press's own answer once the app's row has moved the cell", async () => {
+    const { cell, button } = row();
+    const { calls, outcome } = wired(button);
+    button.click();
+    outcome.wait(SENT);
+    calls[0]?.reject(new Error("The provider timed out."));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(lineIn(cell).textContent).toBe(WAITING);
+    expect(said("assertive")).toBe("");
+    outcome.wait({ ...SENT, overdue: true });
+    const { cell: other, button: second } = row();
+    const { calls: more, outcome: moved } = wired(second);
+    second.click();
+    moved.wait(SENT);
+    more[0]?.resolve(PINNED);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(other.querySelector(".cp-outcome > a")).toBeNull();
+    expect(lineIn(other).textContent).toBe(WAITING);
+  });
+
+  it("writes nothing once its signal has ended", () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button);
+    life.abort();
+    outcome.wait(SENT);
+    outcome.succeed(PINNED);
+    outcome.fail(new Error("The provider timed out."));
+    expect(cell.querySelector(".cp-outcome > :is(a, .cp-state)")).toBeNull();
+    expect(button.inert).toBe(false);
+  });
+
+  it("never reads Unknown, in any state, word or attribute", async () => {
+    const { cell, button } = row();
+    const { calls, outcome } = wired(button, { words: AGAIN });
+    const seen: string[] = [];
+    const look = (): void => {
+      seen.push((cell.querySelector(":scope > .cp-outcome") as HTMLElement).outerHTML);
+    };
+    outcome.wait(SENT);
+    look();
+    outcome.wait({ ...SENT, overdue: true });
+    look();
+    (againIn(cell) as HTMLButtonElement).click();
+    calls[0]?.reject(unresolved({ since: "2026-12-08T13:02:00Z" }, 60_000));
+    await until(() => lineIn(cell).textContent.startsWith("Not sent"));
+    look();
+    expect(seen.join("\n")).not.toMatch(/unknown/i);
+    expect(said("polite")).not.toMatch(/unknown/i);
+  });
+
+  describe("at a phone's width, in both themes", () => {
+    afterEach(async () => {
+      delete document.documentElement.dataset["theme"];
+      await page.viewport(1280, 720);
+    });
+
+    for (const theme of ["light", "dark"] as const) {
+      it(`wraps the waiting and overdue lines inside the cell, muted in the ${theme} theme`, async () => {
+        await page.viewport(360, 720);
+        document.documentElement.dataset["theme"] = theme;
+        const { cell, button } = row();
+        (cell.closest("table") as HTMLTableElement).style.inlineSize = "100%";
+        const { outcome } = wired(button, { words: AGAIN });
+        const box = (
+          cell.querySelector(":scope > .cp-outcome") as HTMLElement
+        ).getBoundingClientRect();
+        const width = cell.getBoundingClientRect().width;
+        for (const facts of [SENT, { ...SENT, overdue: true }]) {
+          outcome.wait(facts);
+          const line = lineIn(cell);
+          const lines = document.createRange();
+          lines.selectNodeContents(line);
+          for (const rect of lines.getClientRects()) {
+            expect(rect.left).toBeGreaterThanOrEqual(box.left - 0.5);
+            expect(rect.right).toBeLessThanOrEqual(box.right + 0.5);
+          }
+          expect(cell.getBoundingClientRect().width).toBe(width);
+          expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+          expect(getComputedStyle(line).color).toBe(paint("--cp-ink-muted"));
+          expect(getComputedStyle(line).colorScheme).toBe(theme);
+        }
+      });
+    }
   });
 });

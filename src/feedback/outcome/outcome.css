@@ -1,9 +1,9 @@
 /* A row action and what it turned into (@cplieger/ui/outcome), stacked in
- * one cell: the button, Retry and the link to the result. A control that is
- * not on show stays laid out, hidden, so the cell holds the widest button
- * state's width throughout. The link and the failure's sentence add no
- * width: they wrap inside it, at the cell's end, the sentence above Retry,
- * or in the button's place when no control is left on show. */
+ * one cell: the button, the act offered again, Retry and the link to the
+ * result. A control that is not on show stays laid out, hidden, so the cell
+ * holds the widest button state's width throughout. The link and the line
+ * add no width: they wrap inside it, at the cell's end, the line above the
+ * control on show, or in the button's place when none is left on show. */
 .cp-outcome {
   display: inline-grid;
   place-items: center end;
