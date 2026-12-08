@@ -11,7 +11,7 @@ import {
 import { userEvent } from "vitest/browser";
 
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
-import { installRowActions, markKept } from "./list-row.js";
+import { installRowActions, markKept, skeletonListRow } from "./list-row.js";
 
 let sheet: HTMLLinkElement;
 
@@ -117,7 +117,11 @@ describe("markKept", () => {
     expect(kept.textContent).toBe("Kept from 03:00: Sonarr walk partial");
     const clock = getComputedStyle(kept, "::before");
     expect(clock.maskImage).toMatch(/^url\(/);
-    expect(clock.width).toBe("14px");
+    // A two-line row's kept line is trimmed, so its clock is at most the
+    // line's band; the band's own test pins that bound.
+    expect(clock.width).toBe(clock.height);
+    expect(parseFloat(clock.width)).toBeGreaterThan(12);
+    expect(parseFloat(clock.width)).toBeLessThanOrEqual(14);
   });
 
   it("names the day too when the row is from another day", () => {
@@ -163,24 +167,250 @@ describe("markKept", () => {
     expect(hostHidden.hidden).toBe(true);
   });
 
-  it("mutes a table row and writes its line in the first cell", () => {
+  it("puts the time and the reason under a stackless table row's title, and gives the row back with null", () => {
     const row = document.createElement("tr");
+    const select = document.createElement("td");
+    select.dataset["col"] = "select";
+    select.innerHTML = '<label><input type="checkbox" aria-label="Select Frieren"></label>';
     const first = document.createElement("td");
-    first.textContent = "Frieren";
+    const name = document.createElement("a");
+    name.href = "#t";
+    name.textContent = "Frieren";
+    first.append(name, " 2023");
     const second = document.createElement("td");
     second.textContent = "1080p";
-    row.append(first, second);
-    const body = document.createElement("tbody");
-    body.append(row);
+    row.append(select, first, second);
     const table = document.createElement("table");
     table.className = "cp-table";
-    table.append(body);
+    table.createTBody().append(row);
     document.body.append(table);
+    const markup = row.innerHTML;
     markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
-    expect(first.querySelector(".cp-kept")?.textContent).toBe(
-      "Kept from 03:00: Sonarr walk partial",
-    );
+    expect(row.hasAttribute("data-kept")).toBe(true);
     expect(getComputedStyle(second).color).toBe(muted());
+    expect(select.querySelector(".cp-kept")).toBeNull();
+    const stack = first.querySelector(":scope > div.cp-cell-stack") as HTMLElement;
+    expect(stack.children).toHaveLength(2);
+    expect(stack.firstElementChild?.textContent).toBe("Frieren 2023");
+    expect(stack.lastElementChild?.matches("small.cp-kept")).toBe(true);
+    expect(stack.lastElementChild?.textContent).toBe("Kept from 03:00: Sonarr walk partial");
+    markKept(row, { from: today(4, 30), reason: "Radarr is not answering" }, { locale: "en-GB" });
+    expect(row.querySelectorAll(".cp-kept")).toHaveLength(1);
+    expect(row.querySelector(".cp-kept")?.textContent).toBe(
+      "Kept from 04:30: Radarr is not answering",
+    );
+    markKept(row, null);
+    expect(row.hasAttribute("data-kept")).toBe(false);
+    expect(row.innerHTML).toBe(markup);
+    expect(getComputedStyle(second).color).not.toBe(muted());
+  });
+
+  it("puts a table row's line in its first cell itself when that cell holds one element", () => {
+    const { row, link } = libraryRow();
+    const cell = row.cells[0] as HTMLTableCellElement;
+    cell.replaceChildren(link);
+    markKept(row, { from: today(3, 0), reason: "Partial" });
+    const stack = cell.querySelector(":scope > .cp-cell-stack") as HTMLElement;
+    expect(stack.firstElementChild).toBe(link);
+    expect(stack.lastElementChild?.matches(".cp-kept")).toBe(true);
+    markKept(row, null);
+    expect([...cell.childNodes]).toEqual([link]);
+  });
+
+  it.each(["table", "list"] as const)(
+    "keeps a field the app put in a %s row's made stack, with its value, focus and caret, when null unwraps it",
+    async (kind) => {
+      let row: Element;
+      let host: Element;
+      if (kind === "table") {
+        const tr = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.textContent = "Frieren 2023";
+        tr.append(cell);
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTBody().append(tr);
+        document.body.append(table);
+        row = tr;
+        host = cell;
+      } else {
+        const div = document.createElement("div");
+        div.className = "cp-list-row";
+        div.textContent = "Frieren 2023";
+        const li = document.createElement("li");
+        li.append(div);
+        const ul = document.createElement("ul");
+        ul.className = "cp-list";
+        ul.append(li);
+        document.body.append(ul);
+        row = li;
+        host = div;
+      }
+      const words = [...host.childNodes];
+      markKept(row, { from: today(3, 0), reason: "Partial" });
+      const stack = host.querySelector(":scope > .cp-cell-stack") as HTMLElement;
+      const input = document.createElement("input");
+      input.setAttribute("aria-label", "Note");
+      (stack.firstElementChild as Element).after(input);
+      await userEvent.type(input, "S02 rewatch");
+      input.setSelectionRange(2, 5, "backward");
+      markKept(row, null);
+      expect(input.parentNode).toBe(host);
+      expect([...host.childNodes]).toEqual([...words, input]);
+      for (const [i, node] of words.entries()) {
+        expect(host.childNodes[i]).toBe(node);
+      }
+      expect(host.querySelector(".cp-cell-stack, .cp-kept")).toBeNull();
+      expect(input.value).toBe("S02 rewatch");
+      expect(document.activeElement).toBe(input);
+      expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([
+        2,
+        5,
+        "backward",
+      ]);
+    },
+  );
+
+  it.each(["table", "list"] as const)(
+    "keeps the focus and the selection on a stackless %s row's title link when marking wraps it",
+    (kind) => {
+      const link = document.createElement("a");
+      link.href = "#frieren";
+      link.textContent = "Frieren";
+      let row: Element;
+      if (kind === "table") {
+        const cell = document.createElement("td");
+        cell.append(link);
+        const tr = document.createElement("tr");
+        tr.append(cell);
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTBody().append(tr);
+        document.body.append(table);
+        row = tr;
+      } else {
+        const div = document.createElement("div");
+        div.className = "cp-list-row";
+        div.append(link, " 2023");
+        const li = document.createElement("li");
+        li.append(div);
+        const ul = document.createElement("ul");
+        ul.className = "cp-list";
+        ul.append(li);
+        document.body.append(ul);
+        row = li;
+      }
+      const text = link.firstChild as Text;
+      link.focus();
+      document.getSelection()?.setBaseAndExtent(text, 1, text, 4);
+      markKept(row, { from: today(3, 0), reason: "Partial" });
+      expect(link.closest(".cp-cell-stack")).not.toBeNull();
+      expect(document.activeElement).toBe(link);
+      const sel = document.getSelection();
+      expect([sel?.anchorNode, sel?.anchorOffset, sel?.focusNode, sel?.focusOffset]).toEqual([
+        text,
+        1,
+        text,
+        4,
+      ]);
+    },
+  );
+
+  it("only mutes a table row whose cells are all controls", () => {
+    const row = document.createElement("tr");
+    row.innerHTML =
+      '<td data-col="select"><label><input type="checkbox" aria-label="Select"></label></td>';
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    table.createTBody().append(row);
+    document.body.append(table);
+    const markup = row.innerHTML;
+    markKept(row, { from: today(3, 0), reason: "Partial" });
+    expect(row.hasAttribute("data-kept")).toBe(true);
+    expect(row.innerHTML).toBe(markup);
+  });
+
+  it.each(["div", "a", "button"] as const)(
+    "puts the time and the reason under a stackless %s list row's title, its lead and end in place, one height with its loading row, and back with null",
+    (tag) => {
+      const row = document.createElement(tag);
+      row.className = "cp-list-row";
+      if (row instanceof HTMLAnchorElement) {
+        row.href = "#f";
+      }
+      row.innerHTML =
+        '\n  <span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span>\n  Frieren <code>S01</code>\n  <span data-part="end"><time>03:00</time></span>\n';
+      const li = document.createElement("li");
+      li.append(row);
+      const ul = document.createElement("ul");
+      ul.className = "cp-list";
+      ul.append(li);
+      document.body.append(ul);
+      const markup = row.innerHTML;
+      markKept(li, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
+      expect(row.hasAttribute("data-kept")).toBe(true);
+      expect(getComputedStyle(row).color).toBe(muted());
+      const kids = [...row.children];
+      expect(kids.map((k) => k.className || k.getAttribute("data-part"))).toEqual([
+        "cp-icon",
+        "cp-cell-stack",
+        "end",
+      ]);
+      const stack = kids[1] as HTMLElement;
+      expect(stack.tagName).toBe("SPAN");
+      expect(stack.firstElementChild?.textContent?.trim()).toBe("Frieren S01");
+      expect(stack.lastElementChild?.textContent).toBe("Kept from 03:00: Sonarr walk partial");
+      const bones = skeletonListRow(ul, li);
+      ul.append(bones);
+      // The rows, since the second item draws the line between them.
+      expect((bones.firstElementChild as Element).getBoundingClientRect().height).toBe(
+        row.getBoundingClientRect().height,
+      );
+      bones.remove();
+      markKept(li, null);
+      expect(row.innerHTML).toBe(markup);
+    },
+  );
+
+  it("only mutes a list row that shows no title", () => {
+    const row = document.createElement("div");
+    row.className = "cp-list-row";
+    row.innerHTML = '<span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span>';
+    const li = document.createElement("li");
+    li.append(row);
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.append(li);
+    document.body.append(ul);
+    markKept(li, { from: today(3, 0), reason: "Sonarr walk partial" });
+    expect(row.hasAttribute("data-kept")).toBe(true);
+    expect(row.children).toHaveLength(1);
+  });
+
+  it("shows a title cell's cut kept line whole in its tip, from the keys and a tap, rewritten on a second mark", () => {
+    const { row } = libraryRow();
+    const stack = row.querySelector(".cp-cell-stack") as HTMLElement;
+    const cell = document.createElement("div");
+    cell.className = "cp-title-cell";
+    stack.replaceWith(cell);
+    cell.append(stack);
+    markKept(row, { from: today(3, 0), reason: "Sonarr walk partial" }, { locale: "en-GB" });
+    const line = row.querySelector(".cp-kept") as HTMLElement;
+    expect(line.dataset["cpTip"]).toBe("Kept from 03:00: Sonarr walk partial");
+    expect(line.matches('button[type="button"]:not([tabindex], [role], [aria-label])')).toBe(true);
+    expect(line.hasAttribute("data-cp-tip-toggle")).toBe(true);
+    markKept(row, { from: today(4, 30), reason: "Radarr is not answering" }, { locale: "en-GB" });
+    expect(line.dataset["cpTip"]).toBe("Kept from 04:30: Radarr is not answering");
+    markKept(row, null);
+    expect(row.querySelector(".cp-kept")).toBeNull();
+  });
+
+  it("gives a list row's kept line, which wraps, no tip", () => {
+    const ul = list();
+    markKept(ul.firstElementChild as Element, { from: today(3, 0), reason: "Partial" });
+    const line = ul.querySelector(".cp-kept") as HTMLElement;
+    expect(line.hasAttribute("data-cp-tip")).toBe(false);
+    expect(line.hasAttribute("tabindex")).toBe(false);
   });
 
   it("puts a table title's meta line aside for the kept line, and back with null", () => {
@@ -453,6 +683,28 @@ describe("installRowActions", () => {
     expect(fill(r)).not.toBe(rest);
   });
 
+  it("makes a row whose one link is on its muted line that link, whole", async () => {
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.style.inlineSize = "40rem";
+    ul.innerHTML =
+      '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>deploy</span><small><a href="#ci">Minted by ci</a></small></span></div></li>';
+    document.body.append(ul);
+    await settle();
+    const r = ul.querySelector(".cp-list-row") as HTMLElement;
+    const link = r.querySelector("a") as HTMLAnchorElement;
+    const box = r.getBoundingClientRect();
+    const cover = getComputedStyle(link, "::after");
+    expect(parseFloat(cover.inlineSize)).toBeCloseTo(box.width, 0);
+    expect(parseFloat(cover.blockSize)).toBeCloseTo(box.height, 0);
+    for (const [x, y] of [
+      [box.left + 2, box.top + 2],
+      [box.right - 2, box.bottom - 2],
+    ] as const) {
+      expect(document.elementFromPoint(x, y), `${String(x)}, ${String(y)}`).toBe(link);
+    }
+  });
+
   it("makes a row of one button that button, whole", async () => {
     const r = row(
       "<span>Quick check</span>",
@@ -477,7 +729,7 @@ describe("installRowActions", () => {
     const buttonHeard = clicks(button);
     await mouseAway();
     const rest = fill(r);
-    const blank = { x: r.getBoundingClientRect().width / 2, y: 4 };
+    const blank = { x: r.getBoundingClientRect().width / 2, y: 1 };
     await userEvent.click(r, { position: blank });
     expect([...linkHeard, ...buttonHeard]).toEqual([]);
     await userEvent.hover(r, { position: blank });
@@ -521,6 +773,120 @@ describe("installRowActions", () => {
     expect(r.querySelector("[data-cp-stretch]")).toBe(r.querySelector("a"));
   });
 
+  /** A table row holding `outer` beside a nested table of one row holding
+   *  `inner`, in a 40rem panel. */
+  function nested(outer: string, inner: string): { outer: HTMLElement; inner: HTMLElement } {
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    table.style.inlineSize = "40rem";
+    table.innerHTML = `<tbody><tr><td>${outer}</td><td><table class="cp-table"><tbody><tr><td>${inner}</td><td>Blank</td></tr></tbody></table></td></tr></tbody>`;
+    document.body.append(table);
+    const [o, i] = table.querySelectorAll("tr");
+    return { outer: o as HTMLElement, inner: i as HTMLElement };
+  }
+
+  it("keeps a nested row its one link, whole, when the row round it is read again", async () => {
+    const t = nested('<a href="#outer">Outer</a>', '<a href="#inner">Inner</a>');
+    await settle();
+    const link = t.inner.querySelector("a") as HTMLAnchorElement;
+    (t.outer.querySelector("a") as HTMLAnchorElement).href = "#moved";
+    await settle();
+    expect(t.outer.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(t.inner.hasAttribute("data-cp-row-action")).toBe(true);
+    expect(link.hasAttribute("data-cp-stretch")).toBe(true);
+    const heard = clicks(link);
+    await userEvent.click(t.inner, { position: farEnd(t.inner) });
+    expect(heard).toEqual([link]);
+  });
+
+  it("does not make a row whole by a link that is a nested row's", async () => {
+    const t = nested("<span>Outer</span>", '<a href="#inner">Inner</a>');
+    await settle();
+    expect(t.outer.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(t.inner.hasAttribute("data-cp-row-action")).toBe(true);
+    expect(t.inner.querySelector("a")?.hasAttribute("data-cp-stretch")).toBe(true);
+  });
+
+  it("reads the row round a nested row again when the nested row takes a link", async () => {
+    const t = nested('<a href="#outer">Outer</a>', "<span>Inner</span>");
+    await settle();
+    expect(t.outer.hasAttribute("data-cp-row-action")).toBe(true);
+    const link = document.createElement("a");
+    link.href = "#inner";
+    link.textContent = "Inner";
+    t.inner.querySelector("td")?.replaceChildren(link);
+    await settle();
+    expect(t.outer.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(t.outer.querySelector("[data-cp-stretch]")).toBe(link);
+    const heard = clicks(link);
+    await userEvent.click(t.inner, { position: farEnd(t.inner) });
+    expect(heard).toEqual([link]);
+  });
+
+  const toggle =
+    '<button class="cp-track-compact" type="button" data-cp-tip-toggle data-cp-tip="Step 2 of 4: Found, Sent, Downloading, Imported">Sent</button>';
+  /** A row of `family` holding a title link and `parts` after it. */
+  function rowOf(family: "list" | "table" | "feed", ...parts: string[]): HTMLElement {
+    const title = '<a href="#dungeon">Delicious in Dungeon</a>';
+    if (family === "list") {
+      return row(title, ...parts);
+    }
+    const host = document.createElement("div");
+    host.style.inlineSize = "40rem";
+    host.innerHTML =
+      family === "table"
+        ? `<table class="cp-table"><tbody><tr><td><div class="cp-cell-stack">${title}<span class="cp-meta">Sonarr, TV, 2024</span></div></td><td>${parts.join("")}</td></tr></tbody></table>`
+        : `<ol class="cp-feed"><li class="cp-feed-entry"><header>${title}</header><p>Grabbed.</p>${parts.join("")}</li></ol>`;
+    document.body.append(host);
+    return host.querySelector("tr, .cp-feed-entry") as HTMLElement;
+  }
+
+  for (const family of ["list", "table", "feed"] as const) {
+    it(`keeps a ${family} row's title link its one action beside a tip toggle, which keeps its own target`, async () => {
+      const r = rowOf(family, toggle);
+      await settle();
+      const link = r.querySelector("a") as HTMLAnchorElement;
+      const part = r.querySelector("button") as HTMLButtonElement;
+      expect(r.hasAttribute("data-cp-row-action")).toBe(true);
+      expect(r.querySelector("[data-cp-stretch]")).toBe(link);
+      const box = part.getBoundingClientRect();
+      expect(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)).toBe(
+        part,
+      );
+      const heard = clicks(link);
+      const rowBox = r.getBoundingClientRect();
+      await userEvent.click(r, { position: { x: rowBox.width - 2, y: rowBox.height - 2 } });
+      expect(heard).toEqual([link]);
+    });
+  }
+
+  it("gives a row whose only control is a tip toggle no row action", async () => {
+    const r = row(
+      "<span>Seeders</span>",
+      '<button type="button" class="cp-info" data-cp-tip="People sharing the release right now" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button>',
+    );
+    await settle();
+    expect(r.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(r.querySelector("[data-cp-stretch]")).toBeNull();
+  });
+
+  it("reads a row again when a button becomes or stops being a tip toggle", async () => {
+    const r = row(
+      '<a href="#frieren">Frieren</a>',
+      '<button class="cp-button" type="button">Grab</button>',
+    );
+    await settle();
+    const button = r.querySelector("button") as HTMLButtonElement;
+    expect(r.hasAttribute("data-cp-row-action")).toBe(false);
+    button.toggleAttribute("data-cp-tip-toggle", true);
+    await settle();
+    expect(r.querySelector("[data-cp-stretch]")).toBe(r.querySelector("a"));
+    button.toggleAttribute("data-cp-tip-toggle", false);
+    await settle();
+    expect(r.hasAttribute("data-cp-row-action")).toBe(false);
+    expect(r.querySelector("[data-cp-stretch]")).toBeNull();
+  });
+
   describe("a row's own tipped parts", () => {
     const tip = () => document.querySelector(".cp-tooltip");
     const tipSays = () => (tip()?.matches(":popover-open") === true ? tip()?.textContent : null);
@@ -530,14 +896,6 @@ describe("installRowActions", () => {
       const box = part.getBoundingClientRect();
       return { x: box.left - row.left + box.width / 2, y: box.top - row.top + box.height / 2 };
     };
-    const tapAt = (r: Element, at: { x: number; y: number }) => {
-      const row = r.getBoundingClientRect();
-      document
-        .elementFromPoint(row.left + at.x, row.top + at.y)
-        ?.dispatchEvent(
-          new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
-        );
-    };
     beforeEach(() => {
       const tips = new AbortController();
       installTooltips({ signal: tips.signal, delay: 100 });
@@ -546,14 +904,14 @@ describe("installRowActions", () => {
       });
     });
 
-    it("puts a focusable part over the row's action: its own target, its tip shown to a mouse and a tap", async () => {
+    it("puts a focusable part over the row's action: its own target, its tip shown to a mouse's rest and kept by its click", async () => {
       const r = row(
         '<a href="#frieren">Frieren</a>',
-        '<span tabindex="0" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</span>',
+        '<button type="button" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</button>',
       );
       await settle();
       const link = r.querySelector("a") as HTMLAnchorElement;
-      const part = r.querySelector("span[tabindex]") as HTMLElement;
+      const part = r.querySelector("[data-cp-tip-toggle]") as HTMLElement;
       const at = centreIn(r, part);
       const box = r.getBoundingClientRect();
       expect(document.elementFromPoint(box.left + at.x, box.top + at.y)).toBe(part);
@@ -567,12 +925,87 @@ describe("installRowActions", () => {
       expect(fill(r)).toBe(rest);
       await userEvent.pointer({ target: r, coords: at, keys: "[/MouseLeft]" });
       expect(heard).toEqual([]);
+      // A press keeps a tip toggle's tip once the mouse leaves, until a
+      // second press.
       await mouseAway();
-      await expect.poll(tipSays).toBeNull();
-      tapAt(r, at);
       expect(tipSays()).toBe("Step 2 of 4: grabbing");
-      tapAt(r, at);
+      await userEvent.pointer({ target: r, coords: at, keys: "[MouseLeft]" });
       expect(tipSays()).toBeNull();
+    });
+
+    const tipped = () =>
+      row(
+        '<a href="#frieren">Frieren</a>',
+        '<button type="button" data-cp-tip-toggle data-cp-tip="Step 2 of 4: grabbing">2/4</button>',
+      );
+
+    it("follows neither row's action when a row lands above the row a mouse press holds", async () => {
+      const r = tipped();
+      await settle();
+      const ul = r.closest("ul") as HTMLElement;
+      const link = r.querySelector("a") as HTMLAnchorElement;
+      const part = r.querySelector("[data-cp-tip-toggle]") as HTMLElement;
+      const at = centreIn(r, part);
+      const heard = clicks(link);
+      const landed = () => {
+        const li = document.createElement("li");
+        li.innerHTML = r.outerHTML.replace("#frieren", "#dandadan");
+        ul.prepend(li);
+        return li.querySelector("a") as HTMLAnchorElement;
+      };
+      // A mouse on the row's far end: the release lands on the new row's.
+      const end = { x: r.getBoundingClientRect().width - 4, y: at.y };
+      await userEvent.pointer({ target: r, coords: end, keys: "[MouseLeft>]" });
+      const other = clicks(landed());
+      await settle();
+      const top = ul.querySelector(".cp-list-row") as HTMLElement;
+      await userEvent.pointer({ target: top, coords: end, keys: "[/MouseLeft]" });
+      expect(heard).toEqual([]);
+      expect(other).toEqual([]);
+    });
+
+    it("follows no action when a mouse pressed on a row lifts off it", async () => {
+      const r = tipped();
+      await settle();
+      const link = r.querySelector("a") as HTMLAnchorElement;
+      const heard = clicks(link);
+      const off = document.createElement("div");
+      off.style.blockSize = "2rem";
+      document.body.append(off);
+      // Moving a press off the link starts the link's native drag, which
+      // takes the release, and in Firefox outlives the test and moves a
+      // later file's :hover to where the drag went.
+      r.addEventListener("dragstart", (e) => {
+        e.preventDefault();
+      });
+      let lifted = false;
+      off.addEventListener("pointerup", () => {
+        lifted = true;
+      });
+      const end = { x: r.getBoundingClientRect().width - 4, y: 8 };
+      await userEvent.pointer({ target: r, coords: end, keys: "[MouseLeft>]" });
+      await userEvent.pointer({ target: off, keys: "[/MouseLeft]" });
+      expect(lifted).toBe(true);
+      expect(heard).toEqual([]);
+      await userEvent.pointer({ target: r, coords: end, keys: "[MouseLeft>]" });
+      await userEvent.pointer({ target: r, coords: end, keys: "[/MouseLeft]" });
+      expect(heard).toEqual([link]);
+    });
+
+    it("takes Enter on the row's link as its action, and on a tip toggle as its tip's toggle, never the action", async () => {
+      const r = tipped();
+      await settle();
+      const link = r.querySelector("a") as HTMLAnchorElement;
+      const part = r.querySelector("[data-cp-tip-toggle]") as HTMLElement;
+      const heard = clicks(link);
+      part.focus({ focusVisible: true });
+      expect(tipSays()).toBe("Step 2 of 4: grabbing");
+      await userEvent.keyboard("{Enter}");
+      expect(heard).toEqual([]);
+      expect(tipSays()).toBeNull();
+      link.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(heard).toEqual([link]);
     });
 
     it("shows a plain tipped part's tip to a mouse resting on it, while a press on it follows the action", async () => {
@@ -641,9 +1074,9 @@ describe("installRowActions", () => {
       expect(heard).toEqual([link]);
     });
 
-    it("keeps a row whole whose action sits inside a focusable cut line", async () => {
+    it("keeps a row whole whose action sits inside a cut line", async () => {
       const r = row(
-        '<span class="cp-truncate" tabindex="0" data-cp-tip-toggle data-cp-tip="Frieren: Beyond Journey\'s End"><a href="#frieren">Frieren: Beyond Journey\'s End</a></span>',
+        '<span class="cp-truncate"><a href="#frieren" data-cp-tip="Frieren: Beyond Journey\'s End">Frieren: Beyond Journey\'s End</a></span>',
       );
       await settle();
       const link = r.querySelector("a") as HTMLAnchorElement;

@@ -62,7 +62,6 @@ afterEach(async () => {
   sheet.remove();
   root.classList.remove("cp");
   root.removeAttribute("data-theme");
-  root.removeAttribute("data-pointer");
   root.style.removeProperty("font-size");
   forgetMeasures();
 });
@@ -554,10 +553,8 @@ describe("the marks", () => {
 });
 
 describe("the page's measures", () => {
-  it("reads a dot row 24 px tall under a mouse and a finger, taller at twice the text size", () => {
+  it("reads a dot row 24 px tall, taller at twice the text size", () => {
     const d = draw(strip(["a", "b"]));
-    expect(readMetrics(d.plot, "en").row).toBe(24);
-    root.dataset["pointer"] = "coarse";
     expect(readMetrics(d.plot, "en").row).toBe(24);
     root.style.fontSize = "32px";
     expect(readMetrics(d.plot, "en").row).toBeCloseTo(45.5, 6);

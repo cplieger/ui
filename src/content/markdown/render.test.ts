@@ -64,6 +64,23 @@ describe("the element vocabulary", () => {
     expect(render(md).innerHTML).toBe(html);
   });
 
+  it("gives a task list, which draws no markers, the list role WebKit would drop, and a plain list none", () => {
+    const el = render("- [x] done\n- [ ] todo\n\n1. one\n2. two");
+    const [tasks, plain] = el.querySelectorAll("ul, ol");
+    expect(tasks?.getAttribute("role")).toBe("list");
+    expect(plain?.hasAttribute("role")).toBe(false);
+  });
+
+  it("gives the list role only to a list, for a task item a sink opens outside one", () => {
+    const el = host();
+    const sink = createDomSink(el);
+    sink.open("list-item");
+    sink.open("list-item");
+    sink.open("checkbox");
+    sink.end();
+    expect(el.querySelector("[role]")).toBeNull();
+  });
+
   it("renders a task box disabled and named, checked when ticked", () => {
     const el = render("- [x] done\n- [ ] todo");
     const [done, todo] = el.querySelectorAll("input");
@@ -224,6 +241,162 @@ describe("unclosed inline tokens", () => {
   it("keeps a closed token inside a label whose own run never closed", () => {
     const el = render("[a *b* c](https://e.example)");
     expect(el.querySelector("a")?.innerHTML).toBe("a <em>b</em> c");
+  });
+});
+
+describe("HTML comments", () => {
+  it("drops a comment that splits two sections", () => {
+    const el = render("**Title.**\n\n<!-- -->Body");
+    expect(el.innerHTML).toBe("<p><strong>Title.</strong></p><p>Body</p>");
+    expect(el.textContent).not.toContain("<!--");
+  });
+
+  const cases: [string, string][] = [
+    ["<!-- <script>x</script> -->", ""],
+    ["a\n\n<!-- x -->\n\nb", "<p>a</p><p>b</p>"],
+    ["a\n<!-- x -->\nb", "<p>a</p><p>b</p>"],
+    ["<!--\nx\n\n# y\n-->\nb", "<p>b</p>"],
+    ["- a\n\n  <!-- x -->\n- b", "<ul><li>a</li><li>b</li></ul>"],
+    ["- a\n  <!-- x -->b", "<ul><li>a<p>b</p></li></ul>"],
+    ["- <!--\nx -->\n- b", "<ul><li></li></ul><p>x --&gt;</p><ul><li>b</li></ul>"],
+    ["a <!-- x --> b", "<p>a  b</p>"],
+    ["foo <!-- this is a --\ncomment - with hyphens -->", "<p>foo </p>"],
+    ["a <!-- b\n--> c", "<p>a  c</p>"],
+    ["> a <!-- b\n> c --> d", "<blockquote><p>a  d</p></blockquote>"],
+    ["> a\n<!-- x\nb -->\nc", "<blockquote><p>a</p></blockquote><p>c</p>"],
+    ["> a\n<!-- x -->\nb", "<blockquote><p>a</p></blockquote><p>b</p>"],
+    ["> a\n> <!-- x -->\n> b", "<blockquote><p>a</p><p>b</p></blockquote>"],
+    ["a <!--> b <!---> c <!-- -- -> --> d", "<p>a  b  c  d</p>"],
+    ["# a <!-- x --> b", "<h1>a  b</h1>"],
+    ["<b>x</b>", "<p>&lt;b&gt;x&lt;/b&gt;</p>"],
+    ["<!- x -->", "<p>&lt;!- x --&gt;</p>"],
+  ];
+
+  it.each(cases)("renders %j as %j", (md, html) => {
+    expect(render(md).innerHTML).toBe(html);
+  });
+
+  it.each(["`<!-- x -->`", "```\n<!-- x -->\n```", "    <!-- x -->"])(
+    "keeps a comment in code %j",
+    (md) => {
+      expect(render(md).querySelector("code")?.textContent).toBe("<!-- x -->");
+    },
+  );
+
+  it("ends a comment at its table cell, as GFM splits the row first", () => {
+    const cells = render("| a | b |\n| - | - |\n| <!-- x | y --> |").querySelectorAll("td");
+    expect([...cells].map((c) => c.textContent.trim())).toEqual(["<!-- x", "y -->"]);
+  });
+
+  // CommonMark 0.31.2 6.6: inline, `<!--` with no `-->` in its paragraph is text. 4.6: a line starting
+  // with `<!--` opens an HTML block that runs to the `-->`, else to the end of its container.
+  const unterminated: [string, string][] = [
+    ["a <!-- b *c*", "<p>a &lt;!-- b <em>c</em></p>"],
+    ["a <!-- b <!-- c\n\nd", "<p>a &lt;!-- b &lt;!-- c</p><p>d</p>"],
+    ["a <!-- b\n# c -->", "<p>a &lt;!-- b</p><h1>c --&gt;</h1>"],
+    ["a <!-- b\n- c -->", "<p>a &lt;!-- b</p><ul><li>c --&gt;</li></ul>"],
+    ["# a <!-- b\nc -->", "<h1>a &lt;!-- b</h1><p>c --&gt;</p>"],
+    ["a\n\n<!-- b\n\nc", "<p>a</p>"],
+    ["> <!-- b\nc", "<blockquote></blockquote><p>c</p>"],
+    [">> <!-- b\n> c", "<blockquote><blockquote></blockquote><p>c</p></blockquote>"],
+    ["- a\n  <!-- b\nc", "<ul><li>a</li></ul><p>c</p>"],
+  ];
+
+  it.each(unterminated)("renders the unterminated %j as %j", (md, html) => {
+    expect(render(md).innerHTML).toBe(html);
+  });
+
+  // Each row's visible result is commonmark.js 0.31.2's, GFM's for tables and bare URLs: a
+  // comment's extent follows the block and inline structure around it.
+  const bounded: [string, string][] = [
+    ["A <!-- [draft](https://e.example/)\n*note* --> B", "<p>A  B</p>"],
+    ["a <!-- note\n2 items -->", "<p>a </p>"],
+    ["a <!-- b\n*c* d -->", "<p>a </p>"],
+    ["a <!-- b\n`x` -->", "<p>a </p>"],
+    ["a <!-- b\n#tag -->", "<p>a </p>"],
+    ["a <!-- b\n_x_ -->", "<p>a </p>"],
+    ["a <!-- b\n<x -->", "<p>a </p>"],
+    ["a <!-- b\n-x -->", "<p>a </p>"],
+    ["a <!-- b\n2. c -->", "<p>a </p>"],
+    ["a <!-- b\n    # c -->", "<p>a </p>"],
+    ["a <!-- b\n```x`y -->", "<p>a </p>"],
+    ["a <!-- b\n<div> -->", "<p>a &lt;!-- b<br>&lt;div&gt; --&gt;</p>"],
+    ["a <!-- b\n***\nc -->", "<p>a &lt;!-- b</p><hr><p>c --&gt;</p>"],
+    ["- a <!-- b\n- c -->", "<ul><li>a &lt;!-- b</li><li>c --&gt;</li></ul>"],
+    ["a <!-- b\n# h <!-- c -->", "<p>a &lt;!-- b</p><h1>h </h1>"],
+    [
+      "> a <!-- b\n> > c -->",
+      "<blockquote><p>a &lt;!-- b</p><blockquote><p>c --&gt;</p></blockquote></blockquote>",
+    ],
+    [
+      "- > a <!-- b\n> c -->",
+      "<ul><li><blockquote><p>a &lt;!-- b</p></blockquote></li></ul><blockquote><p>c --&gt;</p></blockquote>",
+    ],
+    ["a\n\t> c", "<p>a<br>&gt; c</p>"],
+    ["[x](https://e.test/ <!--note-->)", "<p>[x](https://e.test/ )</p>"],
+    ['[x](u "a) more\n\ntext', '<p>[x](u "a) more</p><p>text</p>'],
+    ["<![CDATA[\n<!--\n]]>\n\nAfter", "<p>&lt;![CDATA[<br>&lt;!--<br>]]&gt;</p><p>After</p>"],
+    ["<pre>\n<!--\n</pre>\n\nAfter", "<p>&lt;pre&gt;<br>&lt;!--<br>&lt;/pre&gt;</p><p>After</p>"],
+    ["<?p <!--x--> ?>", "<p>&lt;?p &lt;!--x--&gt; ?&gt;</p>"],
+    [
+      "<div>\nx <!-- y -->\n\nw <!-- v --> u",
+      "<p>&lt;div&gt;<br>x &lt;!-- y --&gt;</p><p>w  u</p>",
+    ],
+    [
+      "- > <!--\n> Visible",
+      "<ul><li><blockquote></blockquote></li></ul><blockquote><p>Visible</p></blockquote>",
+    ],
+    ["-  <!-- draft", "<ul><li></li></ul>"],
+    ["Use `cmd <!--note-->", "<p>Use `cmd </p>"],
+    ["> <!--x-->\nnext", "<blockquote></blockquote><p>next</p>"],
+    ["a <<!--x-->", "<p>a &lt;</p>"],
+    ["a<!--x-->_b_", "<p>a<em>b</em></p>"],
+  ];
+
+  it.each(bounded)("renders %j as %j", (md, html) => {
+    expect(render(md).innerHTML).toBe(html);
+  });
+
+  it("keeps a comment in a code span that wraps a line", () => {
+    expect(render("A `\nb <!--x--> c`").querySelector("p code")?.textContent).toBe("b <!--x--> c");
+  });
+
+  it.each(["-     <!--x-->", "<!-- -->    <!--x-->"])("reads %j's indented code", (md) => {
+    expect(render(md).querySelector("pre code")?.textContent).toBe("<!--x-->");
+  });
+
+  it("selects the image the description's comment does not hide, in both image modes", () => {
+    const md = "![map <!-- ](https://e.example/draft.png) --> label](https://e.example/map.png)";
+    const loaded = render(md, { images: "load" }).querySelector("img");
+    expect(loaded?.getAttribute("src")).toBe("https://e.example/map.png");
+    expect(loaded?.getAttribute("alt")).toBe("map  label");
+    const linked = render(md).querySelector("a");
+    expect(linked?.getAttribute("href")).toBe("https://e.example/map.png");
+    expect(linked?.textContent).toBe("map  label");
+  });
+
+  it("keeps a quoted title's parenthesis in the title, out of the href", () => {
+    const a = render('[x](https://e.test/ "a)<!--q-->")').querySelector("a");
+    expect(a?.getAttribute("href")).toBe("https://e.test/");
+    expect(a?.getAttribute("title")).toBe("a)<!--q-->");
+  });
+
+  it("ends a bare URL at a comment", () => {
+    const el = render("https://e.test/<!--note-->");
+    expect(el.querySelector("a")?.getAttribute("href")).toBe("https://e.test/");
+    expect(el.textContent).toBe("https://e.test/");
+  });
+
+  it("keeps an escaped pipe in a commented table cell", () => {
+    const el = render("|h|\n|-|\n|a <!-- **x**\\|y --> b|");
+    expect([...el.querySelectorAll("td")].map((c) => c.textContent)).toEqual(["a  b"]);
+    expect(el.querySelector("strong")).toBeNull();
+  });
+
+  it("reads an email autolink before a comment", () => {
+    const el = render("a <!--x@y.example> more -->");
+    expect(el.querySelector("a")?.getAttribute("href")).toBe("mailto:!--x@y.example");
+    expect(el.textContent).toBe("a !--x@y.example more -->");
   });
 });
 
@@ -1222,9 +1395,9 @@ const COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
     EM: [],
     STRONG: [],
     DEL: [],
-    UL: [],
+    UL: ["role"],
     LI: [],
-    OL: ["start", "data-cp-digits"],
+    OL: ["start", "data-cp-digits", "role"],
     CODE: ["class", "data-math"],
     INPUT: ["type", "checked", "disabled", "aria-label"],
     TABLE: [],
@@ -1237,7 +1410,7 @@ const COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
     IMG: ["src", "alt", "title", "loading", "referrerpolicy"],
     PRE: ["tabindex"],
     DIV: ["class", "data-variant", "data-part", "role", "aria-label", "tabindex"],
-    SPAN: ["class", "data-part", "data-token", "hidden", "aria-hidden"],
+    SPAN: ["class", "data-part", "data-token", "data-cp-icon", "hidden", "aria-hidden"],
     BUTTON: ["class", "type", "data-variant", "data-size"],
   }).map(([tag, names]) => [tag, new Set(names)]),
 );

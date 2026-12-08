@@ -57,10 +57,6 @@
   appearance: textfield;
 }
 
-:root[data-pointer="fine"] .cp-stepper > :is(input, .cp-stepper-value) {
-  font-size: var(--cp-text-ui);
-}
-
 /* A signed value such as "−60.00" fits, so the bar keeps one width. */
 .cp-stepper > input:not([type="number"]) {
   inline-size: 7ch;
@@ -80,6 +76,13 @@
   color: var(--cp-ink);
   font-size: max(16px, var(--cp-text-ui));
   font-variant-numeric: tabular-nums;
+}
+
+/* After the two rules above and as specific as the value's, so it wins over both. */
+@media (pointer: fine) {
+  .cp-stepper > :is(input, .cp-button.cp-stepper-value) {
+    font-size: var(--cp-text-ui);
+  }
 }
 
 /* Focus on its number rings the whole stepper, as a focused field is. */

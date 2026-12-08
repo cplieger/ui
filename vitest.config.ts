@@ -6,9 +6,21 @@ import { extname, join, normalize } from "node:path";
 
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
-import type { BrowserCommand } from "vitest/node";
+import { BaseSequencer, type BrowserCommand, type TestSpecification } from "vitest/node";
 
 import { fl6Server } from "./src/testing/test-helpers/fl6-server.js";
+
+/** `at`, in the test frame's coordinates, in the page's. */
+async function inPage(
+  ctx: Parameters<BrowserCommand>[0],
+  at: { x: number; y: number },
+): Promise<{ x: number; y: number }> {
+  const box = await (await (await ctx.frame()).frameElement()).boundingBox();
+  if (box === null) {
+    throw new Error("the test frame has no box");
+  }
+  return { x: box.x + at.x, y: box.y + at.y };
+}
 
 /** Moves the mouse to `at`, in the test frame's coordinates. A command of
  *  its own, because vitest ticks a test's fake clock 50ms every 50ms while
@@ -16,28 +28,45 @@ import { fl6Server } from "./src/testing/test-helpers/fl6-server.js";
  *  https://github.com/vitest-dev/vitest/blob/main/packages/browser/src/client/tester/action.ts),
  *  and a test on that clock decides how much time each move takes. */
 const move: BrowserCommand<[at: { x: number; y: number }]> = async (ctx, at) => {
-  const box = await (await (await ctx.frame()).frameElement()).boundingBox();
-  if (box === null) {
-    throw new Error("move: the test frame has no box");
-  }
-  await ctx.page.mouse.move(box.x + at.x, box.y + at.y);
+  const p = await inPage(ctx, at);
+  await ctx.page.mouse.move(p.x, p.y);
+};
+
+/** Presses or releases a mouse button at `at`, in the test frame's
+ *  coordinates, the main one unless `button` names another, so the engine
+ *  makes the click, or the middle button's auxclick, a release on the
+ *  pressed element gives. */
+const press: BrowserCommand<
+  [at: { x: number; y: number }, state: "down" | "up", button?: "left" | "middle"]
+> = async (ctx, at, state, button = "left") => {
+  const p = await inPage(ctx, at);
+  await ctx.page.mouse.move(p.x, p.y);
+  await (state === "down" ? ctx.page.mouse.down({ button }) : ctx.page.mouse.up({ button }));
+};
+
+/** A finger's tap at `at`, in the test frame's coordinates, which the engine
+ *  turns into the pointer, touch and click events of a real tap. Only the
+ *  touch project's context has a touchscreen. */
+const tap: BrowserCommand<[at: { x: number; y: number }]> = async (ctx, at) => {
+  const p = await inPage(ctx, at);
+  await ctx.page.touchscreen.tap(p.x, p.y);
+};
+
+const CHROMIUM = {
+  channel: "chromium",
+  // Chromium caps animation frames at ~60Hz, about 16.7ms per awaited frame.
+  args: ["--disable-frame-rate-limit"],
 };
 
 function chromium() {
   return {
     enabled: true,
     headless: true,
-    provider: playwright({
-      launchOptions: {
-        channel: "chromium",
-        // Chromium caps animation frames at ~60Hz, about 16.7ms per awaited frame.
-        args: ["--disable-frame-rate-limit"],
-      },
-    }),
+    provider: playwright({ launchOptions: CHROMIUM }),
     instances: [{ browser: "chromium" as const }],
     viewport: { width: 1280, height: 720 },
     screenshotFailures: false,
-    commands: { move },
+    commands: { move, press },
   };
 }
 
@@ -55,6 +84,24 @@ function engines() {
         ? { browser }
         : { browser, provider: playwright({ launchOptions: {} }) },
     ),
+  };
+}
+
+// The same engines with a touchscreen, which also makes `(pointer: coarse)`
+// and `(hover: none)` match. The `*.touch.test.ts` files run only there and
+// the `*.tier.test.ts` files run there and under a mouse.
+function touchscreens() {
+  const base = chromium();
+  return {
+    ...base,
+    commands: { ...base.commands, tap },
+    instances: ENGINES.map((browser) => ({
+      browser,
+      provider: playwright({
+        launchOptions: browser === "chromium" ? CHROMIUM : {},
+        contextOptions: { hasTouch: true },
+      }),
+    })),
   };
 }
 
@@ -139,21 +186,85 @@ function shippedFiles(): Plugin {
   };
 }
 
+// Counts the requests made to /__submit-hit/<id>, which GET
+// /__submit-log/<id> answers, so a test sees whether a form submission
+// reached the network rather than which events fired before one.
+function submitProbe(): Plugin {
+  const hits = new Map<string, number>();
+  const idOf = (url: string | undefined): string =>
+    new URL(url ?? "/", "http://x").pathname.slice(1);
+  return {
+    name: "submit-probe",
+    configureServer(server) {
+      server.middlewares.use("/__submit-hit", (req, res) => {
+        const id = idOf(req.url);
+        hits.set(id, (hits.get(id) ?? 0) + 1);
+        res
+          .writeHead(200, { "content-type": "text/html" })
+          .end("<!doctype html><title>sent</title>");
+      });
+      server.middlewares.use("/__submit-redirect", (req, res) => {
+        res.writeHead(307, { location: `/__submit-hit/${idOf(req.url)}` }).end();
+      });
+      server.middlewares.use("/__submit-log", (req, res) => {
+        res
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify(hits.get(idOf(req.url)) ?? 0));
+      });
+    },
+  };
+}
+
+const GALLERY = /\/gallery\/gallery\.\w+\.node\.test\.ts$/;
+
+/** Gives each engine's gallery file, the longest file of its engine, a CI
+ *  shard of its own, and shards the other files as vitest does. */
+class EngineSequencer extends BaseSequencer {
+  override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const { index, count } = this.ctx.config.shard ?? { index: 1, count: 1 };
+    const galleries = files
+      .filter((file) => GALLERY.test(file.moduleId))
+      .toSorted((a, b) => (a.moduleId < b.moduleId ? -1 : 1));
+    if (galleries.length > count) {
+      throw new Error(
+        `${String(galleries.length)} gallery files need cplieger.vitestShards of at least ${String(galleries.length)}, not ${String(count)}`,
+      );
+    }
+    const own = galleries[index - 1];
+    const rest = await super.shard(files.filter((file) => !galleries.includes(file)));
+    return own === undefined ? rest : [own, ...rest];
+  }
+}
+
 export default defineConfig({
   test: {
+    sequence: { sequencer: EngineSequencer },
     projects: [
       {
-        plugins: [fl6Server()],
+        plugins: [fl6Server(), submitProbe()],
         // openTabs registers its service worker on the whole origin.
         server: { headers: { "Service-Worker-Allowed": "/" } },
         test: {
           ...strict,
           name: "elements",
           isolate: true,
-          exclude: [...EXCLUDE, "src/**/*.node.test.ts"],
+          exclude: [...EXCLUDE, "src/**/*.node.test.ts", "src/**/*.touch.test.ts"],
           include: CATEGORIES.map((c) => `src/${c}/**/*.test.ts`),
           setupFiles: ["./src/fc-strict-setup.ts"],
           browser: engines(),
+        },
+      },
+      {
+        test: {
+          ...strict,
+          name: "touch",
+          isolate: true,
+          exclude: EXCLUDE,
+          include: CATEGORIES.flatMap((c) => [
+            `src/${c}/**/*.touch.test.ts`,
+            `src/${c}/**/*.tier.test.ts`,
+          ]),
+          browser: touchscreens(),
         },
       },
       {
@@ -168,12 +279,28 @@ export default defineConfig({
         },
       },
       {
+        plugins: [shippedFiles()],
+        test: {
+          ...strict,
+          name: "system-touch",
+          include: ["src/system/**/*.tier.test.ts"],
+          isolate: true,
+          exclude: EXCLUDE,
+          browser: touchscreens(),
+        },
+      },
+      {
         test: {
           ...strict,
           name: "node",
           environment: "node",
           isolate: true,
-          exclude: EXCLUDE,
+          exclude: [
+            ...EXCLUDE,
+            ...(["chromium", "firefox", "webkit"] as const)
+              .filter((engine) => !ENGINES.includes(engine))
+              .map((engine) => `gallery/gallery.${engine}.node.test.ts`),
+          ],
           include: ["src/**/*.node.test.ts", "gallery/*.node.test.ts"],
         },
       },

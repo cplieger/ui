@@ -10,20 +10,20 @@ A panel of what surrounds the main work, such as a thread's reservations, queue 
     <summary>Reservations, queue and followers</summary>
     <section>
       <h3>Reservations</h3>
-      <ol>
+      <ol role="list">
         <li><a href="#agent-kiro">@kiro</a> holds it</li>
         <li><a href="#agent-codex">@codex</a>, 2nd in queue</li>
       </ol>
     </section>
     <section>
       <h3>Followers</h3>
-      <ul>
+      <ul role="list">
         <li><a href="#agent-kiro">@kiro</a></li>
       </ul>
     </section>
   </details>
   <div class="cp-context-main">
-    <ol class="cp-feed" aria-label="Messages">…</ol>
+    <ol class="cp-feed" role="list" aria-label="Messages">…</ol>
     <div class="cp-feed-foot">…</div>
   </div>
 </div>
@@ -38,7 +38,8 @@ enhanceContextPanel(document.getElementById("thread-context")!, { signal: page.s
 ## The parts
 
 - `.cp-context` holds the panel first and the main column second. The panel comes first in the source in both layouts, so the reading and focus order stay the order on screen.
-- `details.cp-context-panel` holds a `<summary>` naming what it holds, then a `<section>` for each group, an `h3` over its content. The summary draws a chevron that turns as the panel opens.
+- `details.cp-context-panel` holds a `<summary>` naming what it holds, then a `<section>` for each group, an `h3` over its content. The summary takes the boxed [disclosure look](../navigation/disclosure.md#the-look), its chevron at its end, turning as the panel opens.
+- A group's `<ul>` or `<ol>` spaces its items the pointer tier's hit height apart, 24px under a mouse and 44px under a finger, each line centred, so a link alone on its line, such as a follower's name, keeps its target.
 - `.cp-context-main` is the main column, such as a [feed](../data/feed.md) and its pinned foot.
 - While the groups load, a section holds `.cp-skeleton` lines and carries `aria-busy="true"`. An empty group says so in a `.cp-meta` line, such as "No reservations.".
 - Docked, the panel sticks under any sticky header, `--cp-sticky-top` from the top, and scrolls on its own when it is taller than the window. Inside a box of bounded height, a [list-detail](list-detail.md) dialog or the docked detail of its wide variant, the context fills the box. The main column scrolls inside it beside the docked panel, or the whole context scrolls below the open disclosure, so a feed's foot stays pinned to the box's end.

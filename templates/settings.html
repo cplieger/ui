@@ -71,7 +71,7 @@
           <div class="cp-settings">
             <!-- slot: categories: one link per category, each its own address; the open one aria-current="page", one with unsaved changes a dot and its hidden words -->
             <nav class="cp-settings-nav" aria-label="Settings">
-              <ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">
+              <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact">
                 <li>
                   <a class="cp-list-row" href="#" aria-current="page">
                     <span class="cp-cell-stack">Connections</span>
@@ -83,8 +83,8 @@
                 <li><a class="cp-list-row" href="#"><span class="cp-cell-stack">Sign-in</span></a></li>
               </ul>
             </nav>
-            <!-- slot: category: the open category's form; guardChanges from @cplieger/ui/form counts its changes -->
-            <form class="cp-stack" action="#" method="post" novalidate>
+            <!-- slot: category: the open category's form; guardChanges from @cplieger/ui/form counts its changes; method="dialog" sends nothing natively, so the app's script saves it with redirect: "error", since it may hold a secret -->
+            <form class="cp-stack" method="dialog" novalidate>
               <!-- slot: category heading -->
               <h2>Connections</h2>
               <!-- slot: errors: the form's summary, which reportErrors fills and focuses -->
@@ -108,9 +108,9 @@
                       <span class="cp-label" id="sonarr-key-label">API key</span>
                       <span class="cp-help">Settings, then General, in Sonarr.</span>
                     </div>
-                    <div class="cp-secret" data-cp-state="saved">
+                    <div class="cp-secret" data-cp-state="set">
                       <div data-part="saved">
-                        <span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span>Saved</span>
+                        <span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span data-part="state">Saved</span>
                         <button class="cp-button" data-size="sm" type="button" aria-describedby="sonarr-key-label">Replace</button>
                       </div>
                       <div data-part="edit">

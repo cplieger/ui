@@ -12,7 +12,7 @@ import { ask } from "../../overlays/ask/ask.js";
 import { glyph, type Tone } from "../../foundations/icons/glyph.js";
 import { clock, codeOf, reasonOf } from "./answer.js";
 import type { Refusal, Result, StateResponse } from "./client.js";
-import { el, line, notice, uid } from "./dom.js";
+import { el, notice } from "./dom.js";
 import { redrawKeepingFocus, type Heading } from "./focus.js";
 import type { Runner } from "./run.js";
 import type { AccountWords } from "./words.js";
@@ -152,6 +152,7 @@ export function cleanAddress(): void {
   url.searchParams.delete("oidc");
   url.searchParams.delete("auth_error");
   url.searchParams.delete("arrived");
+  url.searchParams.delete("continue");
   if (url.href !== location.href) {
     history.replaceState(history.state, "", url);
   }
@@ -314,38 +315,67 @@ export async function read<T>(work: () => Promise<Result<T>>): Promise<Result<T>
   }
 }
 
-/** How the request that read `state()` travelled. */
-export interface Transport {
-  readonly plain: boolean;
-  /** What HTTPS would add here, of what the screen offers. */
-  readonly withheld: readonly ("passkeys" | "oidc")[];
-  readonly session?: { readonly idle: number; readonly absolute: number };
-  readonly httpsOrigin?: string;
+/** Single sign-on is on. */
+export const ssoOffered = (s: StateResponse): boolean => s.oidc_provider !== undefined;
+
+const MODES: readonly unknown[] = ["alongside", "for_linked", "only"];
+const absentOr = (v: unknown, type: "string" | "boolean"): boolean =>
+  v === undefined || typeof v === type;
+const counts = (v: unknown, keys: readonly string[]): boolean =>
+  typeof v === "object" &&
+  v !== null &&
+  keys.every((k) => Number.isFinite((v as Record<string, unknown>)[k]));
+
+/** Whether `s` holds, with their types, every field a screen derives a
+ *  draw or a transport decision from: a host's structural adapter may
+ *  hand anything, and a state that does not hold them is never read. */
+export function policyHolds(s: unknown): s is StateResponse {
+  if (typeof s !== "object" || s === null) {
+    return false;
+  }
+  const r = s as Record<string, unknown>;
+  return (
+    typeof r["setup_required"] === "boolean" &&
+    typeof r["password_login"] === "boolean" &&
+    typeof r["passkeys"] === "boolean" &&
+    typeof r["secure"] === "boolean" &&
+    absentOr(r["totp"], "boolean") &&
+    absentOr(r["oidc_provider"], "string") &&
+    absentOr(r["https_origin"], "string") &&
+    (r["sso"] === undefined || MODES.includes(r["sso"])) &&
+    (r["password_length"] === undefined || counts(r["password_length"], ["min", "max"]))
+  );
 }
 
-/** Single sign-on is on and this transport may use it. */
-export const ssoOffered = (s: StateResponse): boolean =>
-  s.oidc_provider !== undefined && !s.https_required.includes("oidc");
+/** A state a host passed or a server answered, read once: absent, not
+ *  holding every field (`null` included), or whole. */
+export type Policy =
+  | { readonly kind: "omitted" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "valid"; readonly state: StateResponse };
 
-export function transportOf(s: StateResponse): Transport {
-  const plain = !s.secure;
-  const origin = plain ? httpsOriginOf(s.https_origin) : undefined;
-  const withheld = s.https_required.filter(
-    (m): m is "passkeys" | "oidc" => m === "passkeys" || m === "oidc",
-  );
-  return {
-    plain,
-    withheld: plain ? withheld : [],
-    ...(plain && s.plain_session !== undefined
-      ? {
-          session: {
-            idle: s.plain_session.idle_seconds,
-            absolute: s.plain_session.absolute_seconds,
-          },
-        }
-      : {}),
-    ...(origin === undefined ? {} : { httpsOrigin: origin }),
-  };
+export function ingest(raw: unknown): Policy {
+  if (raw === undefined) {
+    return { kind: "omitted" };
+  }
+  return policyHolds(raw) ? { kind: "valid", state: raw } : { kind: "invalid" };
+}
+
+/** A `state()` answer that does not hold every field, as the refused read
+ *  each screen already draws: the generic server words and Retry. */
+const UNREADABLE: Refusal = { ok: false, status: 502, error: "invalid state" };
+
+/** `state` as a read's answer: whole, or `UNREADABLE`. */
+export const stateOf = (state: unknown): Result<StateResponse> =>
+  policyHolds(state) ? { ok: true, data: state } : UNREADABLE;
+
+/** `client.state()`, with an answer that does not hold every field
+ *  refused like a server error. */
+export async function readState(client: {
+  state(): Promise<Result<StateResponse>>;
+}): Promise<Result<StateResponse>> {
+  const got = await read(() => client.state());
+  return got.ok ? stateOf(got.data) : got;
 }
 
 /**
@@ -375,7 +405,7 @@ export function duration(seconds: number, w: AccountWords): string {
 }
 
 /** A link to the app's HTTPS address, or undefined without one. */
-export function httpsLink(
+function httpsLink(
   t: { readonly httpsOrigin?: string | undefined },
   app: string,
   w: AccountWords,
@@ -388,43 +418,36 @@ export function httpsLink(
   return a;
 }
 
-/** The lines a plain screen shows under its form: what HTTPS would add,
- *  linked to the HTTPS address, and the shorter session. */
-export function plainLines(
-  t: Transport,
-  offered: readonly ("passkeys" | "oidc")[],
-  app: string,
-  w: AccountWords,
-): HTMLElement[] {
-  if (!t.plain) {
-    return [];
-  }
-  const lines: HTMLElement[] = [];
-  const withheld = t.withheld.filter((m) => offered.includes(m));
-  const link = httpsLink(t, app, w);
-  if (withheld.length > 0) {
-    const p = line("cp-help", w["plain.withheld"](withheld));
-    if (link !== undefined) {
-      p.append(" ", link, ".");
-    }
-    p.dataset["part"] = "https";
-    lines.push(p);
-  }
-  if (t.session !== undefined) {
-    const p = line(
-      "cp-help",
-      w["plain.session"](duration(t.session.absolute, w), duration(t.session.idle, w)),
-    );
-    p.dataset["part"] = "plain-session";
-    lines.push(p);
-  }
-  return lines;
+/** A screen's one end over plain HTTP: `signal` is the host's, and `end()`
+ *  aborts it too, ending every request, dialog and listener the screen
+ *  holds, so only the HTTPS refusal the screen then draws stays. */
+export function httpsEnd(host: AbortSignal | undefined): {
+  readonly signal: AbortSignal;
+  readonly end: () => void;
+} {
+  const over = new AbortController();
+  return {
+    signal: host === undefined ? over.signal : AbortSignal.any([host, over.signal]),
+    end: () => {
+      over.abort();
+    },
+  };
 }
 
-/** "This app needs HTTPS", with the way there when the app named one. */
-export function needsHttps(t: Transport, app: string, w: AccountWords): HTMLElement {
+/** "This app needs HTTPS", with the way there when the app named one:
+ *  what a screen draws in place of its forms on a plain request, which
+ *  every credential route refuses. `reopen` says to open the link the
+ *  person was sent again, since its token is never carried over. */
+export function needsHttps(
+  t: { readonly httpsOrigin?: string | undefined; readonly reopen?: boolean },
+  app: string,
+  w: AccountWords,
+): HTMLElement {
   const box = el("div", "cp-empty");
   box.append(glyph("lock"), el("p", undefined, w["plain.needed"]));
+  if (t.reopen === true) {
+    box.append(el("p", undefined, w["plain.reopen"]));
+  }
   const link = httpsLink(t, app, w);
   if (link !== undefined) {
     link.className = "cp-button";
@@ -434,38 +457,10 @@ export function needsHttps(t: Transport, app: string, w: AccountWords): HTMLElem
   return box;
 }
 
-/** Whether `button` is held: by "Needs HTTPS", or by a rate limit's
- *  countdown. A held button keeps focus and ignores a press. */
+/** Whether `button` is held, by a rate limit's countdown. A held button
+ *  keeps focus and ignores a press. */
 export function isHeld(button: HTMLElement): boolean {
   return button.getAttribute("aria-disabled") === "true";
-}
-
-/** Holds each of `buttons` as needing HTTPS, focusable so the reason is
- *  heard, and answers the "Needs HTTPS." line that describes them, linked
- *  to the app's HTTPS address when it named one. */
-export function holdForHttps(
-  buttons: readonly HTMLElement[],
-  t: { readonly httpsOrigin?: string | undefined },
-  app: string,
-  w: AccountWords,
-): HTMLElement {
-  const help = line("cp-help", w["security.needsHttps"]);
-  help.id = uid("https");
-  const link = httpsLink(t, app, w);
-  if (link !== undefined) {
-    help.append(" ", link, ".");
-  }
-  holdBy(buttons, help);
-  return help;
-}
-
-/** Holds each of `buttons` as needing HTTPS, described by `help`, a line
- *  `holdForHttps` made. */
-export function holdBy(buttons: readonly HTMLElement[], help: HTMLElement): void {
-  for (const b of buttons) {
-    b.setAttribute("aria-disabled", "true");
-    b.setAttribute("aria-describedby", help.id);
-  }
 }
 
 /** Asks one question through `ask()`: true when the person answers. A

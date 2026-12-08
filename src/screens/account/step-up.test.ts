@@ -2,19 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { Result } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { stepUp, type StepUpAnswer, type StepUpOptions } from "./step-up.js";
 import {
   everyMethod,
   Fake,
+  httpsPage,
+  type FakeClient,
   meWith,
   noSSO,
   ok,
+  plainLocalhost,
   refuse,
-  signedIn,
-  type FakeClient,
 } from "./test-helpers/fake.js";
 import { reduceMotion } from "./test-helpers/motion.js";
+import { firstNotice } from "./test-helpers/notices.js";
+import { defaultAccountWords } from "./words.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -34,6 +38,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  _resetForTest();
   life.abort();
   life = new AbortController();
   sheet.remove();
@@ -44,13 +49,13 @@ afterEach(() => {
 const REASON = "Revoking a key needs a recent sign-in.";
 const recent = refuse(403, "auth_recent_auth_required");
 
-type Options = Partial<Omit<StepUpOptions<FakeClient>, "client" | "access">>;
+type Options = Partial<Omit<StepUpOptions<FakeClient>, "client">>;
 
 /** Starts a step-up from a focused "Revoke…" button, for an action that
  *  answers `answers` in turn, then "revoked". */
 function start(
   fake = new Fake(),
-  answers: readonly Result<string>[] = [recent],
+  answers: readonly (Result<string> | Promise<Result<string>>)[] = [recent],
   options: Options = {},
 ): {
   fake: Fake;
@@ -127,6 +132,17 @@ describe("stepUp: no step-up needed", () => {
     expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(document.querySelector("dialog")).toBeNull();
     expect(fake.named("me")).toHaveLength(0);
+  });
+
+  it("runs no action and reads no account on an http://localhost page", async () => {
+    plainLocalhost();
+    const { fake, answer } = start(new Fake(), [ok("revoked")]);
+    const got = await answer;
+    expect(got.kind === "failed" ? [got.words, got.refusal?.code] : got).toEqual([
+      "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
+      "auth_https_required",
+    ]);
+    expect([fake.named("me"), document.querySelector("dialog")]).toEqual([[], null]);
   });
 
   it("passes a refusal that carries a reason through, since a step-up cannot cure it", async () => {
@@ -256,14 +272,24 @@ describe("stepUp: the password", () => {
     );
     start(fake);
     const d = await dialogOf();
+    const first = firstNotice(d);
     await userEvent.fill(field(d, "password"), "lantern harbour");
     await userEvent.click(button(d, "Confirm"));
-    await vi.waitFor(() => {
-      expect(noticeOf(d)).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     expect(button(d, "Confirm").getAttribute("aria-disabled")).toBe("true");
     d.querySelector("form")?.requestSubmit();
     expect(fake.named("stepUpPassword")).toHaveLength(1);
+  });
+
+  it("sends the password it accepted when the host resets the form in the same task", async () => {
+    const { fake, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    const form = d.querySelector("form") as HTMLFormElement;
+    form.requestSubmit();
+    form.reset();
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpPassword")[0]?.args).toEqual([{ password: "lantern harbour" }]);
   });
 
   it("runs the step-up write through the host's runner under its action name", async () => {
@@ -327,6 +353,21 @@ describe("stepUp: a code from an authenticator app", () => {
     expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
     expect(fake.named("stepUpCode")[0]?.args).toEqual(["123456"]);
     expect(names).toEqual(["auth.step_up_code"]);
+  });
+
+  it("sends the code it accepted when the host resets the form in the same task", async () => {
+    const fake = new Fake().answer(
+      "me",
+      ok({ ...withApp, methods: { ...withApp.methods, password_step_up: false } }),
+    );
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "code"), "123 456");
+    const form = d.querySelector("form") as HTMLFormElement;
+    form.requestSubmit();
+    form.reset();
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpCode")[0]?.args).toEqual(["123456"]);
   });
 
   it("refuses anything but six digits before sending", async () => {
@@ -525,27 +566,99 @@ describe("stepUp: a passkey and single sign-on", () => {
     );
     start(fake);
     const d = await dialogOf();
+    const first = firstNotice(d);
     await userEvent.click(button(d, "Use a passkey"));
-    await vi.waitFor(() => {
-      expect(noticeOf(d)).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     expect(d.open).toBe(true);
     expect(fake.named("passkeyAssertion")).toHaveLength(0);
     expect(fake.named("stepUpPasskeyFinish")).toHaveLength(0);
   });
 
-  it("leaves for the provider with the host's return path, and never runs the action again", async () => {
+  it("leaves for the provider's answered address, the action held in the continuation, never in the return path", async () => {
     const { fake, sent, went, answer } = start(new Fake(), [recent], {
-      redirect: "/settings/account?confirm=revoke-key-12",
+      redirect: "/settings/account",
+      resume: { action: "key-revoke-12" },
     });
     const d = await dialogOf();
     await userEvent.click(button(d, "Use Authelia"));
     expect(await answer).toEqual({ kind: "redirecting" });
+    expect(fake.named("continuation.put")[0]?.args).toEqual([{ action: "key-revoke-12" }, 600_000]);
     expect(fake.named("oidcStartStepUp")[0]?.args).toEqual([
-      { redirect: "/settings/account?confirm=revoke-key-12" },
+      { redirect: `/settings/account?continue=${"n".repeat(22)}` },
     ]);
     expect(went).toEqual(["https://id.example/authorize?state=s1"]);
     expect(sent()).toBe(1);
+  });
+
+  it("takes a return path that fits access's 512 bytes with its nonce", () => {
+    expect(() =>
+      stepUp(() => Promise.resolve(ok("x")), {
+        client: new Fake().client,
+        access: new Fake().access(),
+        reason: REASON,
+        redirect: `/${"a".repeat(479)}`,
+        signal: life.signal,
+      }),
+    ).not.toThrow();
+  });
+
+  it("says why and leaves nowhere when the tab cannot hold the action for the return", async () => {
+    const fake = new Fake();
+    fake.noStorage = true;
+    const { answer } = start(fake, [recent, ok("revoked")], {
+      redirect: "/settings/account",
+      resume: { action: "key-revoke-12" },
+    });
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(defaultAccountWords["stepUp.noStorage"]);
+    });
+    expect([fake.named("oidcStartStepUp"), fake.named("withStepUp").length > 0]).toEqual([
+      [],
+      true,
+    ]);
+    await userEvent.click(button(d, "Cancel"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+  });
+
+  it("returns by default to this page's path alone, holding nothing with no action to resume", async () => {
+    const { fake, answer } = start(new Fake());
+    await userEvent.click(button(await dialogOf(), "Use Authelia"));
+    expect(await answer).toEqual({ kind: "redirecting" });
+    expect(fake.named("oidcStartStepUp")[0]?.args).toEqual([{ redirect: location.pathname }]);
+    expect(fake.named("continuation.put")).toHaveLength(0);
+  });
+
+  it("refuses a return path that carries a query, a fragment, a control byte or another origin", () => {
+    for (const redirect of [
+      "/a?confirm=revoke-key-12",
+      "/a#x",
+      "//evil.example/a",
+      "a",
+      "",
+      "/\t/evil.example/a",
+      "/a\n",
+      "/a\u007f",
+      "/a/%2f/evil.example",
+      "/a%5Cb",
+      "/a/%2e%2e/b",
+      "/a/../b",
+      "/a/./b",
+      "/a/..",
+      `/${"a".repeat(480)}`,
+    ]) {
+      expect(
+        () =>
+          stepUp(() => Promise.resolve(ok("x")), {
+            client: new Fake().client,
+            access: new Fake().access(),
+            reason: REASON,
+            redirect,
+          }),
+        redirect,
+      ).toThrow(RangeError);
+    }
   });
   it("names the provider from the state it is given, and says single sign-on with none", async () => {
     const named = start(new Fake(), [recent], { state: { ...everyMethod, oidc_provider: "Okta" } });
@@ -586,79 +699,391 @@ describe("stepUp: cancelling", () => {
     expect(await answer).toEqual({ kind: "cancelled" });
   });
 
-  it("opens nothing and answers cancelled when the host ended it while the action ran", async () => {
-    const { fake, answer } = start();
-    life.abort();
-    expect(await answer).toEqual({ kind: "cancelled" });
-    expect(fake.named("me")).toHaveLength(1);
-    expect(document.querySelector("dialog")).toBeNull();
-  });
-});
-
-describe("stepUp: a plain session signs in again", () => {
-  const again = refuse(403, "auth_recent_auth_required", "sign_in_again");
-
-  it("opens the sign-in form with the username fixed in place of the step-up, then runs the action again", async () => {
-    const { fake, sent, answer } = start(new Fake(), [again]);
-    const d = await dialogOf();
-    expect(d.querySelector("h2")?.textContent).toBe("Sign in again to continue");
-    const name = field(d, "username");
-    expect(name.value).toBe("mika");
-    expect(name.readOnly).toBe(true);
-    expect(document.activeElement).toBe(field(d, "password"));
-    expect(buttons(d)).toEqual(["Cancel", "Sign in"]);
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
-    expect(fake.named("loginPassword")[0]?.args).toEqual([
-      { username: "mika", password: "lantern harbour" },
-    ]);
-    expect(fake.named("stepUpPassword")).toHaveLength(0);
-    expect(sent()).toBe(2);
-  });
-
-  it("keeps the form on a wrong password, and answers cancelled on Cancel", async () => {
-    const fake = new Fake().answer("loginPassword", refuse(401, "auth_invalid_credentials"));
-    const { sent, answer } = start(fake, [again]);
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "wrong one");
-    await userEvent.click(button(d, "Sign in"));
-    await vi.waitFor(() => {
-      expect(errorOf(field(d, "password"))).toBe("The password is wrong.");
-    });
-    await userEvent.click(button(d, "Cancel"));
-    expect(await answer).toEqual({ kind: "cancelled" });
-    expect(sent()).toBe(1);
-  });
-
-  it("stops, with words, when the sign-in needs a step the dialog does not hold", async () => {
-    const fake = new Fake().answer(
-      "loginPassword",
-      ok({ pending: { ticket: "t", next: "second_factor", methods: ["totp"] } }),
-    );
-    const { answer } = start(fake, [again]);
-    const d = await dialogOf();
-    await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    expect(await answer).toEqual({
-      kind: "failed",
-      words: "This sign-in needs another step. Sign out, then sign in on the sign-in page.",
-    });
-  });
-
-  it("signs in through the host's runner as a sign-in", async () => {
-    const names: AccountAction[] = [];
-    const fake = new Fake().answer("loginPassword", ok(signedIn));
-    const { answer } = start(fake, [again], {
-      run: (name, work) => {
-        names.push(name);
+  it("sends no step-up and runs the action no more when the host ends it before its runner starts the write", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const { fake, sent, answer } = start(new Fake(), [recent], {
+      run: async (_name, work) => {
+        await started;
         return work();
       },
     });
     const d = await dialogOf();
     await userEvent.fill(field(d, "password"), "lantern harbour");
-    await userEvent.click(button(d, "Sign in"));
-    await answer;
-    expect(names).toEqual(["auth.sign_in"]);
+    await userEvent.click(button(d, "Confirm"));
+    life.abort();
+    release(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs the action no more when the host ends it while the step-up is in flight", async () => {
+    const fake = new Fake();
+    const release = fake.hold("stepUpPassword");
+    const { sent, answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("stepUpPassword")).toHaveLength(1);
+    });
+    life.abort();
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(1);
+  });
+
+  it("does not leave for the provider when the host ends it while single sign-on starts", async () => {
+    const fake = new Fake();
+    const release = fake.hold("oidcStartStepUp");
+    const { went, sent, answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(fake.named("oidcStartStepUp")).toHaveLength(1);
+    });
+    life.abort();
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(went).toEqual([]);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs nothing and answers cancelled when the host ended it before it started", async () => {
+    life.abort();
+    const { fake, sent, answer } = start();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(0);
+    expect(fake.named("me")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("sends no step-up and runs the action no more when the host closes the dialog before its runner starts the write", async () => {
+    const { promise: started, resolve: release } = Promise.withResolvers<undefined>();
+    const { fake, sent, answer } = start(new Fake(), [recent], {
+      run: async (_name, work) => {
+        await started;
+        return work();
+      },
+    });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    d.close();
+    await new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    release(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("runs the action no more when the host closes the dialog while the step-up is in flight", async () => {
+    const fake = new Fake();
+    const release = fake.hold("stepUpPassword");
+    const { sent, answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("stepUpPassword")).toHaveLength(1);
+    });
+    d.close();
+    await new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    release();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(1);
+  });
+
+  it("keeps the action's second answer when the host closes the dialog while it is in flight", async () => {
+    const second = Promise.withResolvers<Result<string>>();
+    const { fake, sent, answer } = start(new Fake(), [recent, second.promise]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    d.close();
+    second.resolve(ok("revoked"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpPassword")).toHaveLength(1);
+    expect(sent()).toBe(2);
+  });
+
+  it("answers cancelled when the host closes the dialog and the action's second answer is a refusal", async () => {
+    const second = Promise.withResolvers<Result<string>>();
+    const { sent, answer } = start(new Fake(), [recent, second.promise]);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    d.close();
+    await new Promise((r) => {
+      d.addEventListener("close", r, { once: true });
+    });
+    second.resolve(refuse(409, "auth_key_label_taken"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(sent()).toBe(2);
+  });
+
+  it("takes no press once Cancel closed the dialog, before its close event", async () => {
+    const { fake, sent, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    button(d, "Cancel").click();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("takes no press while Cancel's exit plays", async () => {
+    vi.unstubAllGlobals();
+    httpsPage();
+    const { fake, sent, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    button(d, "Cancel").click();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("takes no press once the host's native close() closed the dialog, before its close event", async () => {
+    const { fake, sent, answer } = start();
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    d.close();
+    d.querySelector("form")?.requestSubmit();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("stepUpPassword")).toHaveLength(0);
+    expect(sent()).toBe(1);
+  });
+
+  it("opens nothing and answers cancelled when the host ended it while the action ran", async () => {
+    const { fake, answer } = start();
+    life.abort();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    expect(fake.named("me")).toHaveLength(0);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+});
+
+describe("stepUp: a dialog close and the write's own answer", () => {
+  const confirmOf = (d: HTMLElement): HTMLButtonElement =>
+    [...d.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent.trim() === "Confirm",
+    )!;
+
+  it("keeps an ok answer the action returned when the dialog closes before the helper hands it back", async () => {
+    const fake = new Fake();
+    const base = fake.access();
+    const after = Promise.withResolvers<undefined>();
+    const withStepUp: typeof base.withStepUp = async (c, act, o) => {
+      const r = await base.withStepUp(c, act, o);
+      await after.promise;
+      return r;
+    };
+    const { answer, sent } = start(fake, [recent], { access: { ...base, withStepUp } });
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(confirmOf(d));
+    await vi.waitFor(() => {
+      expect(sent()).toBe(2);
+    });
+    d.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    after.resolve(undefined);
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+  });
+});
+
+describe("stepUp: no work outlives its dialog", () => {
+  /** An access module whose helper resumes after `barrier` once the
+   *  proxied `name` read answers, the way a slower helper would. */
+  const paused = (fake: Fake, name: "me") => {
+    const base = fake.access();
+    const barrier = Promise.withResolvers<undefined>();
+    const reached = Promise.withResolvers<undefined>();
+    const withStepUp: typeof base.withStepUp = (c, act, o) =>
+      base.withStepUp(
+        new Proxy(c, {
+          get(target, prop) {
+            const value: unknown = Reflect.get(target, prop);
+            if (prop !== name || typeof value !== "function") {
+              return value;
+            }
+            return async (...args: unknown[]) => {
+              const got: unknown = await (value as (...a: unknown[]) => unknown).apply(
+                target,
+                args,
+              );
+              reached.resolve(undefined);
+              await barrier.promise;
+              return got;
+            };
+          },
+        }),
+        act,
+        o,
+      );
+    return { access: { ...base, withStepUp }, barrier, reached };
+  };
+  const drain = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it("checks no passkey support once it ends between the methods' answer and the helper's next step", async () => {
+    const fake = new Fake();
+    const { access, barrier, reached } = paused(fake, "me");
+    const { answer } = start(fake, [recent], { access });
+    await reached.promise;
+    life.abort();
+    barrier.resolve(undefined);
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await drain();
+    expect(fake.named("passkeySupport")).toHaveLength(0);
+  });
+
+  it("shows no error and moves no focus on an empty submit while Cancel's exit plays", async () => {
+    vi.unstubAllGlobals();
+    httpsPage();
+    const { answer } = start();
+    const d = await dialogOf();
+    const password = field(d, "password");
+    const cancel = button(d, "Cancel");
+    cancel.focus();
+    cancel.click();
+    const at = document.activeElement;
+    d.querySelector("form")?.requestSubmit();
+    expect(password.hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).toBe(at);
+    expect(await answer).toEqual({ kind: "cancelled" });
+  });
+
+  it("says nothing of trying again once the dialog closed during a rate limit's wait", async () => {
+    const fake = new Fake().answer(
+      "stepUpPassword",
+      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "1" }),
+    );
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe("Too many attempts. Try again in 0:01.");
+    });
+    d.close();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(document.body.textContent).not.toContain("You can try again.");
+  });
+
+  it("leaves focus where the host moved it as the dialog closes", async () => {
+    const { answer } = start();
+    const d = await dialogOf();
+    const elsewhere = document.createElement("button");
+    elsewhere.textContent = "Elsewhere";
+    document.body.append(elsewhere);
+    d.close();
+    elsewhere.focus();
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await gone();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+});
+
+describe("stepUp: the client the access helper gets", () => {
+  it("calls each step-up method on the host's client as its receiver", async () => {
+    const fake = new Fake();
+    const { me: _me, ...rest } = fake.client;
+    class Adapter {
+      readonly #client = fake.client;
+      constructor() {
+        Object.assign(this, rest);
+      }
+      me() {
+        return this.#client.me();
+      }
+    }
+    const base = fake.access();
+    let read: unknown;
+    const withStepUp: typeof base.withStepUp = async (c, act, o) => {
+      read = await c.me();
+      return base.withStepUp(c, act, o);
+    };
+    const answer = await stepUp(() => Promise.resolve(ok("revoked")), {
+      client: new Adapter() as unknown as FakeClient,
+      access: { ...base, withStepUp },
+      reason: REASON,
+      state: everyMethod,
+      navigate: () => undefined,
+      signal: life.signal,
+    });
+    expect(answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(read).toEqual(await fake.client.me());
+  });
+});
+
+describe("stepUp: a page that cannot run a passkey", () => {
+  const REFUSED =
+    "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
+  const UNTRUSTED =
+    "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.";
+
+  it("offers no passkey in a browser with no passkeys", async () => {
+    start(new Fake().answer("passkeySupport", { webauthn: false, conditional: false }));
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+  });
+
+  it("drops the passkey for the page's life once the browser refuses it for the page", async () => {
+    const fake = new Fake().answer("passkeyAssertion", { kind: "failed", error: "SecurityError" });
+    const { answer } = start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(buttons(d)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+    await userEvent.click(button(d, "Cancel"));
+    expect(await answer).toEqual({ kind: "cancelled" });
+    await gone();
+    start();
+    const again = await dialogOf();
+    expect(buttons(again)).toEqual(["Use Authelia", "Cancel", "Confirm"]);
+    expect(noticeOf(again)).toBe("");
+  });
+
+  it("keeps the passkey on a page that can run one", async () => {
+    start();
+    const d = await dialogOf();
+    expect(buttons(d)).toContain("Use a passkey");
+  });
+
+  it("says where passkeys work, keeping the session, when a passkey is the only way here", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().answer("me", ok(meWith({ password: false, oidc_linked: false })));
+    const { answer } = start(fake);
+    expect(await answer).toEqual({ kind: "failed", words: UNTRUSTED });
+  });
+
+  it("moves focus to Cancel once the browser refuses a passkey-only step-up", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ password: false, oidc_linked: false })))
+      .answer("passkeyAssertion", { kind: "failed", error: "SecurityError" });
+    start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(buttons(d)).toEqual(["Cancel"]);
+    expect(document.activeElement).toBe(button(d, "Cancel"));
   });
 });

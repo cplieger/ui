@@ -73,7 +73,7 @@ export function usernameWords(r: Refusal, w: AccountWords): string {
 }
 
 /** How many code points `text` holds, as access counts runes. */
-export function runes(text: string): number {
+function runes(text: string): number {
   let n = 0;
   for (const _ of text) {
     n += 1;
@@ -166,11 +166,9 @@ export function passkeyMiss(
       if (typeof outcome.error !== "string") {
         return outcome.error;
       }
-      // The browser refuses a ceremony whose relying party does not fit
-      // this origin, before it asks the person.
       return {
         tone: "danger",
-        text: outcome.error === "SecurityError" ? w.auth_origin_refused : w["passkey.failed"],
+        text: w[outcome.error === "SecurityError" ? "passkey.refused" : "passkey.failed"],
       };
   }
 }
@@ -178,7 +176,10 @@ export function passkeyMiss(
 /** The words for a refusal no screen words itself. */
 export function generic(r: Refusal, w: AccountWords): Said {
   if (r.status === 0) {
-    return { tone: "danger", text: w["generic.network"] };
+    return {
+      tone: "danger",
+      text: w[r.code === "redirect" ? "generic.redirect" : "generic.network"],
+    };
   }
   switch (codeOf(r)) {
     case "auth_busy":

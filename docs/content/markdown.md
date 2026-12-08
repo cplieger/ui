@@ -19,7 +19,7 @@ events.addEventListener("done", () => stream.end());
 ```
 
 - `renderMarkdown` and a stream render after what the host holds. To render again, empty the host first.
-- Load the stylesheet, `@cplieger/ui/css/system`, with the `fonts/` and `icons/` folders beside it as the package ships them: it styles the prose, draws the code block's Copy and check icons from `icons/svg/copy.svg` and `check.svg`, and colours the code. Without it the code block shows its Copy button with two empty icons.
+- Load the stylesheet, `@cplieger/ui/css/system`, with the `fonts/` and `icons/` folders beside it as the package ships them: it styles the prose, draws the code block's `copy` and `check` icon spans from the [icon list](../foundations/icons.md), and colours the code. Without it the code block shows its Copy button with two empty icons.
 - Put `.cp-prose` on the host. The renderer sets no class inside it beyond the code block's and the table region's, so the stylesheet styles every element from outside.
 - The markup carries no `style` attribute, so it renders under a `style-src 'self'` policy.
 
@@ -45,14 +45,14 @@ A `headingLevel` or `maxBytes` out of range throws a `RangeError`, and a `base` 
 | --- | --- |
 | paragraph, heading, blockquote, rule, line break | `p`, `h1` to `h6`, `blockquote`, `hr`, `br` |
 | emphasis, strong, strike, inline code | `em`, `strong`, `del`, `code` |
-| list, task | `ul`, or `ol` with `start`. Once its numbers reach 10, an `ol` also gets `data-cp-digits`, the digit count of its widest number, which `.cp-prose` widens the marker gutter by. A hand-written `ol` can carry it too. A task's box is a disabled `input type="checkbox"` named "Task item" |
+| list, task | `ul`, or `ol` with `start`. Once its numbers reach 10, an `ol` also gets `data-cp-digits`, the digit count of its widest number, which `.cp-prose` widens the marker gutter by. A hand-written `ol` can carry it too. A task's box is a disabled `input type="checkbox"` named "Task item", and a list holding one gets `role="list"`, since a task item draws no marker and WebKit reads a list with no markers as a group |
 | table | `div.cp-table-scroll > table`, each cell's alignment in `data-align="start"`, `"center"` or `"end"`. Every body row has the header's cell count, padded with empty cells or cut. A cell of running text carries `data-cp-wrap`, which keeps it at a readable width once the table is wider than its box and scrolls, and a short cell, under 24 characters such as a size or a date, carries `data-cp-line`, which keeps it on one line. Every cell sits in the middle of its row's height |
 | link, bare URL, email | `a` |
 | image | `a`, or `img` in `"load"` mode |
 | equation | `code` with `data-math="inline"` or `"block"`, the TeX as its text |
 | fenced or indented code | the code block, where a fence is three or more backticks or tildes |
 
-Raw HTML in the text is shown as text. A character reference is decoded once, HTML 4.01's named set, and never read again as markup.
+Raw HTML in the text is shown as text, with two exceptions: `<br>`, `<br/>` and `<br />` are a line break, and an HTML comment is dropped with everything in it. Inline, `<!--` up to the first `-->` in its paragraph is dropped, as CommonMark 0.31.2 defines a comment, and with no `-->` there it is text. The paragraph ends where CommonMark ends it, at a blank line or at a line that opens a block, such as a heading, a quote, a fence, a rule or a list item; a heading or a table cell ends the comment with its line or its cell, where an escaped pipe or one in a code span stays in the cell. An email autolink such as `<!--x@y.example>` is a link, not the start of a comment. A line opening with `<!--` drops through the `-->`, and the rest of that line, its indent included, is read as a new line, unlike a CommonMark HTML block, which keeps the rest of that line; the line after it continues its blockquote or list item only with that container's marker or indent. With no `-->`, it drops to the end of its blockquote or list item, or of the text when it has none. Inside one of CommonMark's other HTML blocks, from a line opening with `<pre`, `<script`, `<style`, `<textarea`, `<?`, `<!` and a letter, `<![CDATA[`, or a block tag such as `<div>`, up to that block's end, a comment is text like the rest of the block. A comment's spelling is not a comment in code, where it is code, nor in a link destination or title, where it is part of the URL or the title; a code span that never closes is text, and a comment in it is dropped. A character reference is decoded once, HTML 4.01's named set, and never read again as markup.
 
 ### The code block
 

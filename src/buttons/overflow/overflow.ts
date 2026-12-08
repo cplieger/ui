@@ -66,7 +66,11 @@ function itemFor(button: HTMLButtonElement): HTMLButtonElement {
       // A strict style-src refuses a copied style attribute, never the CSSOM.
       copy.removeAttribute("style");
       for (const name of icon.style) {
-        copy.style.setProperty(name, icon.style.getPropertyValue(name));
+        copy.style.setProperty(
+          name,
+          icon.style.getPropertyValue(name),
+          icon.style.getPropertyPriority(name),
+        );
       }
       item.append(copy);
     }

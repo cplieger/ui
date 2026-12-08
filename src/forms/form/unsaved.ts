@@ -6,6 +6,7 @@
  */
 
 import { shared } from "../../core/lifetime/lifetime.js";
+import { dialogOpening } from "../../core/top-modal/top-modal.js";
 import { ask } from "../../overlays/ask/ask.js";
 import { type Asker, addAsker, askThenDrop } from "../../overlays/dialog/asker.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
@@ -138,7 +139,7 @@ let passing: Element | null = null;
  */
 export function leavePage(to?: string | URL): Promise<boolean> {
   const url = to === undefined ? null : new URL(to, location.href);
-  return askThenDrop([...live].filter((g) => g.waiting() && (url === null || !g.within(url))));
+  return askThenDrop([...live].filter((g) => url === null || !g.within(url)));
 }
 
 /** Where following `link` in this tab goes, or null when it stays on the
@@ -188,13 +189,13 @@ const links = shared((signal) => {
         return;
       }
       const to = leavingTo(link);
-      const waiting = to === null ? [] : [...live].filter((g) => g.waiting() && !g.within(to));
-      if (waiting.length === 0) {
+      const guards = to === null ? [] : [...live].filter((g) => !g.within(to));
+      if (!guards.some((g) => g.waiting())) {
         return;
       }
       e.preventDefault();
       e.stopImmediatePropagation();
-      void askThenDrop(waiting).then((go) => {
+      void askThenDrop(guards).then((go) => {
         if (go) {
           passing = link;
           link.click();
@@ -672,22 +673,36 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
     notes.set(p.anchor, { note: el, controls: p.controls });
   };
 
-  let pending: Promise<boolean> | null = null;
-  const question = (): Promise<boolean> => {
+  // One question is shown at a time and every caller shares it. It is for
+  // this guard and, in a dialog, this opening of it: once either ends it is
+  // taken down, and a yes given before no longer holds.
+  let pending: Promise<() => boolean> | null = null;
+  const question = (): Promise<() => boolean> => {
     if (pending !== null) {
       return pending;
     }
     const n = changesIn(form).length;
     const answer = typeof words.discard === "function" ? words.discard(n) : words.discard;
-    const opts = { tone: "danger", confirmLabel: answer, cancelLabel: words.keep } as const;
-    pending = (
+    const opening = dialog instanceof HTMLDialogElement ? dialogOpening(dialog) : null;
+    const ends = [opening?.signal, signal].filter((s) => s !== undefined);
+    const opts = {
+      tone: "danger",
+      confirmLabel: answer,
+      cancelLabel: words.keep,
+      ...(ends.length > 0 ? { signal: AbortSignal.any(ends) } : {}),
+    } as const;
+    const holds = (): boolean => !stopped && (opening?.live() ?? true);
+    const asked = (
       words.detail === undefined
         ? ask(words.question, opts)
         : ask(words.detail, { ...opts, title: words.question })
-    ).finally(() => {
-      pending = null;
-    });
-    return pending;
+    )
+      .then((yes) => () => yes && holds())
+      .finally(() => {
+        pending = null;
+      });
+    pending = asked;
+    return asked;
   };
 
   const discard = (): void => {

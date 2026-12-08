@@ -25,9 +25,11 @@
 }
 
 /* Whole pixels at both sizes, so the dot sits centred, not a half pixel off. */
-:root[data-pointer="coarse"] .cp-radio {
-  --cp-radio-size: 1.625rem;
-  --cp-radio-dot: 0.75rem;
+@media (pointer: coarse) {
+  .cp-radio {
+    --cp-radio-size: 1.625rem;
+    --cp-radio-dot: 0.75rem;
+  }
 }
 
 [data-cp-pressed] > .cp-radio:enabled {

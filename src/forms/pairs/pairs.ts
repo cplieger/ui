@@ -95,6 +95,12 @@ export function enhancePairs(box: HTMLElement, options: PairsOptions = {}): void
   if (list === null || signal?.aborted === true) {
     return;
   }
+  // WebKit reads a list drawn with no markers as a group unless its role
+  // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+  // A role the page gave stays.
+  if (!list.hasAttribute("role")) {
+    list.setAttribute("role", "list");
+  }
   let n = list.children.length;
   const add = box.querySelector<HTMLButtonElement>("[data-add-pair]");
 

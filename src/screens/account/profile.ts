@@ -7,18 +7,21 @@
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
-import { codeOf, reasonOf, runes } from "./answer.js";
+import { codeOf, reasonOf } from "./answer.js";
 import type { AccountView, SecurityClient } from "./client.js";
 import { accountForm, actionButton, el, field } from "./dom.js";
-import { NAME_MAX } from "./rename.js";
 import { cycle, slot } from "./screen.js";
 import type { Ctx } from "./security.js";
 
+/** Fills `body` with the profile of `me`. Answers what takes each later
+ *  account read: the read's name becomes the field's default, and its
+ *  value too unless the field holds an edit. A read that lands during a
+ *  save waits for it: a saved name supersedes it, a refusal takes it. */
 export function drawProfile<C extends SecurityClient>(
   ctx: Ctx<C>,
   body: HTMLElement,
   me: AccountView,
-): void {
+): (me: AccountView) => void {
   const { w, client } = ctx;
   const notices = slot(el("div"));
   notices.root.dataset["part"] = "notice";
@@ -29,9 +32,19 @@ export function drawProfile<C extends SecurityClient>(
     label: w["profile.displayName"],
     name: "display_name",
     autocomplete: "name",
-    value: me.user.display_name ?? "",
   });
-  name.input.maxLength = NAME_MAX * 2;
+  name.input.defaultValue = me.user.display_name ?? "";
+  name.input.dataset["cpAction"] = "profile-name";
+  let saving = false;
+  let edits = 0;
+  let missed: AccountView | undefined;
+  const take = (got: AccountView): void => {
+    const stored = got.user.display_name ?? "";
+    if (name.input.value === name.input.defaultValue) {
+      name.input.value = stored;
+    }
+    name.input.defaultValue = stored;
+  };
   const save = actionButton(w["profile.save"], { type: "submit" });
   const confirm = enhanceConfirm(save, {
     busy: w["profile.busy"],
@@ -42,37 +55,53 @@ export function drawProfile<C extends SecurityClient>(
   body.replaceChildren(notices.root, form);
 
   name.input.addEventListener("input", () => {
+    edits += 1;
     clearError(name.input);
   });
   form.addEventListener("submit", () => {
-    const value = name.input.value.trim();
-    if (runes(value) > NAME_MAX) {
-      showError(name.input, w["auth_bad_request.display_name_too_long"]);
-      name.input.focus();
-      return;
-    }
+    // Sent as typed; rename.ts's submit says why.
+    const value = name.input.value;
+    const edit = edits;
     notices.clear();
     void cycle(
       confirm,
-      () =>
-        ctx.write("auth.profile_save", w["security.recent"], () =>
-          client.updateProfile({ display_name: value }),
-        ),
+      () => {
+        saving = true;
+        return ctx.write(
+          "auth.profile_save",
+          w["security.recent"],
+          () => client.updateProfile({ display_name: value }),
+          "profile-name",
+        );
+      },
       (answer) => answer.kind === "done" && answer.result.ok,
     ).then((got) => {
-      if (got === undefined) {
+      // Undefined when a save already running kept this one from starting.
+      // The done state's wait can outlast the screen.
+      if (got === undefined || ctx.signal?.aborted === true) {
         return;
       }
+      saving = false;
+      const late = missed;
+      missed = undefined;
       const answer = got.answer;
       if (answer.kind === "done" && answer.result.ok) {
         // The server stores the mapped name, and clears one that maps to empty.
+        // An edit made while the save was pending is newer, so it stays.
         const saved = answer.result.data.user.display_name ?? "";
-        name.input.value = saved;
+        if (name.input.value === value) {
+          name.input.value = saved;
+        }
         name.input.defaultValue = saved;
         if (ctx.has("passkeys") && ctx.webauthn) {
           void ctx.access.sendSignals(client);
         }
+        // Supersedes a read begun before the save, whose name is older.
+        void ctx.refresh();
         return;
+      }
+      if (late !== undefined) {
+        take(late);
       }
       ctx.settle(answer, notices, (r) => {
         const reason = reasonOf(r);
@@ -80,12 +109,22 @@ export function drawProfile<C extends SecurityClient>(
           codeOf(r) === "auth_bad_request" &&
           (reason === "display_name_disallowed_character" || reason === "display_name_too_long")
         ) {
-          showError(name.input, w[`auth_bad_request.${reason}`]);
-          name.input.focus();
+          // A refusal of an edit since replaced says nothing about the field.
+          if (edit === edits) {
+            showError(name.input, w[`auth_bad_request.${reason}`]);
+            name.input.focus();
+          }
           return null;
         }
         return undefined;
       });
     });
   });
+  return (got) => {
+    if (saving) {
+      missed = got;
+      return;
+    }
+    take(got);
+  };
 }

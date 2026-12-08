@@ -2,10 +2,20 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
+import { _resetForTest, noteRefusal } from "./passkey-page.js";
 import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
-import { Fake, noAnswer, noSSO, ok, refuse, signedIn } from "./test-helpers/fake.js";
-import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import {
+  Fake,
+  noAnswer,
+  noSSO,
+  ok,
+  plainLocalhost,
+  refuse,
+  signedIn,
+} from "./test-helpers/fake.js";
+import { formsOf, sendsOnSubmitCall, submitsNatively } from "./test-helpers/native.js";
+import { firstNotice } from "./test-helpers/notices.js";
 import { nextTask } from "./test-helpers/task.js";
 import {
   button,
@@ -24,6 +34,12 @@ import {
 
 useSignIn();
 
+const REFUSED =
+  "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
+
+const UNTRUSTED =
+  "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.";
+
 describe("mountSignIn: the panel", () => {
   it("never submits a form natively once its signal aborts", async () => {
     const { panel } = mount();
@@ -31,6 +47,42 @@ describe("mountSignIn: the panel", () => {
     endScreen();
     for (const form of formsOf(panel)) {
       expect(await submitsNatively(form)).toBe(false);
+    }
+  });
+
+  it("makes no native submission of a filled form when a host calls its submit()", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    await userEvent.fill(input(panel, "username"), "ada");
+    await userEvent.fill(input(panel, "password"), "correct horse");
+    for (const form of formsOf(panel)) {
+      expect(await sendsOnSubmitCall(form)).toBe(false);
+    }
+  });
+
+  // A request the host's own formdata listener sends is the host's route,
+  // outside the native-action claim: Firefox fires formdata for this call.
+  it("makes no native submission when a host's formdata listener sees its submit()", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    await userEvent.fill(input(panel, "username"), "ada");
+    await userEvent.fill(input(panel, "password"), "correct horse");
+    const form = input(panel, "password").form;
+    expect(form).not.toBeNull();
+    form?.addEventListener("formdata", (e) => {
+      void fetch(`/__submit-hit/side-${crypto.randomUUID()}`, { method: "POST", body: e.formData });
+    });
+    expect(await sendsOnSubmitCall(form as HTMLFormElement)).toBe(false);
+  });
+
+  it("sees a host's submit() on a GET form reach the network", async () => {
+    const form = document.createElement("form");
+    form.append(Object.assign(document.createElement("input"), { name: "q", value: "x" }));
+    document.body.append(form);
+    try {
+      expect(await sendsOnSubmitCall(form)).toBe(true);
+    } finally {
+      form.remove();
     }
   });
 
@@ -74,7 +126,6 @@ describe("mountSignIn: the panel", () => {
       password_login: true,
       passkeys: true,
       secure: true,
-      https_required: [],
     };
     const off = mount(new Fake(), { state: passkeyOnly });
     await drawn(off.panel);
@@ -89,25 +140,17 @@ describe("mountSignIn: the panel", () => {
     expect(passwordOnly.panel.querySelector("hr")).toBeNull();
   });
 
-  it("names the provider from the state's oidc_provider, and holds its button while single sign-on needs HTTPS", async () => {
+  it("names the provider from the state's oidc_provider", async () => {
     const offered = {
       setup_required: false,
       password_login: true,
       passkeys: false,
       secure: true,
-      https_required: [],
       oidc_provider: "Authelia",
     } as const;
     const named = mount(new Fake(), { state: offered });
     await drawn(named.panel);
     expect(button(named.panel, "Continue with").textContent.trim()).toBe("Continue with Authelia");
-    named.panel.remove();
-    const plain = mount(new Fake(), {
-      state: { ...offered, secure: false, https_required: ["oidc"] },
-    });
-    await drawn(plain.panel);
-    expect(plain.panel.querySelector("a[href*='/oidc/']")).toBeNull();
-    expect(plain.panel.textContent).not.toContain("Continue with");
   });
 
   it("draws its glyphs from the system's icon list, with no rule of its own", async () => {
@@ -134,7 +177,6 @@ describe("mountSignIn: the panel", () => {
         passkeys: true,
         oidc_provider: "Authelia",
         secure: true,
-        https_required: [],
       }),
     );
     const { panel } = mount(fake, { parts: ["password", "single-sign-on"] });
@@ -152,7 +194,6 @@ describe("mountSignIn: the panel", () => {
         password_login: false,
         passkeys: true,
         secure: true,
-        https_required: [],
       }),
     );
     const { panel } = mount(fake);
@@ -171,7 +212,6 @@ describe("mountSignIn: the panel", () => {
         passkeys: true,
         oidc_provider: "Authelia",
         secure: true,
-        https_required: [],
       }),
     );
     const { panel } = mount(fake);
@@ -194,7 +234,6 @@ describe("mountSignIn: the panel", () => {
         password_login: false,
         passkeys: false,
         secure: true,
-        https_required: [],
       }),
     );
     const { panel } = mount(fake);
@@ -223,7 +262,6 @@ describe("mountSignIn: the panel", () => {
         password_login: true,
         passkeys: false,
         secure: true,
-        https_required: [],
       },
     });
     await drawn(panel);
@@ -245,6 +283,17 @@ describe("mountSignIn: the panel", () => {
     });
     expect(fake.named("state")).toHaveLength(2);
     expect(noticeOf(panel)).toBeNull();
+  });
+
+  it("says a refused redirect is the app's setup, not the connection", async () => {
+    const redirected = { ok: false, status: 0, error: "redirect", code: "redirect" } as const;
+    const fake = new Fake().answer("state", redirected);
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
+    expect(noticeOf(panel)?.textContent).toContain(
+      "The app sent this request to another address, so it was not sent on. Ask the app's admin.",
+    );
   });
 
   it("is busy with the form's shape while a slow state read runs", async () => {
@@ -330,6 +379,26 @@ describe("mountSignIn: password", () => {
     });
   });
 
+  it.each(["//evil.example/x", "https://evil.example/", "/\\evil.example", "/\t/evil.example"])(
+    "goes home for a next option of %j, as for the query's",
+    async (next) => {
+      const navigate = vi.fn<(url: string) => void>();
+      const onSignedIn = vi.fn();
+      const { panel } = mount(new Fake(), { navigate, next });
+      await drawn(panel);
+      await signIn(panel);
+      await vi.waitFor(() => {
+        expect(navigate).toHaveBeenCalledWith("/");
+      });
+      const other = mount(new Fake(), { onSignedIn, next });
+      await drawn(other.panel);
+      await signIn(other.panel);
+      await vi.waitFor(() => {
+        expect(onSignedIn).toHaveBeenCalledWith({ next: "/", cloneWarning: false });
+      });
+    },
+  );
+
   it("keeps a next's query and fragment on this origin", async () => {
     const navigate = vi.fn<(url: string) => void>();
     const { panel } = mount(new Fake(), {
@@ -407,13 +476,13 @@ describe("mountSignIn: password", () => {
     );
     const { panel } = mount(fake);
     await drawn(panel);
-    await signIn(panel, "mika k");
+    await signIn(panel, "mika\u200d");
     const user = input(panel, "username");
     await vi.waitFor(() => {
       expect(user.getAttribute("aria-invalid")).toBe("true");
     });
     expect(document.getElementById(`${user.id}-error`)?.textContent).toBe(
-      "Usernames have no spaces.",
+      "This username contains a character that cannot be used.",
     );
   });
 
@@ -518,14 +587,12 @@ describe("mountSignIn: password", () => {
           password_login: true,
           passkeys: true,
           secure: true,
-          https_required: [],
         }),
         ok({
           setup_required: false,
           password_login: false,
           passkeys: true,
           secure: true,
-          https_required: [],
         }),
       );
     const { panel } = mount(fake);
@@ -590,11 +657,7 @@ describe("mountSignIn: passkey", () => {
       "danger",
       "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
     ],
-    [
-      { kind: "failed", error: "SecurityError" },
-      "danger",
-      "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
-    ],
+    [{ kind: "failed", error: "SecurityError" }, "danger", REFUSED],
     [
       { kind: "failed", error: "UnknownError" },
       "danger",
@@ -796,11 +859,6 @@ describe("mountSignIn: passkey", () => {
       { ok: false, status: 503, error: "unavailable", code: "auth_unavailable" },
       "Sign-in is unavailable right now. Try again in a few seconds.",
     ],
-    [
-      "a relying party that does not fit the host",
-      "SecurityError",
-      "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
-    ],
   ] as const)(
     "asks the autofill once after %s, and once more per press",
     async (_, error, words) => {
@@ -820,6 +878,19 @@ describe("mountSignIn: passkey", () => {
       expect(noticeOf(panel)?.textContent).toBe(words);
     },
   );
+
+  it("stops the autofill and drops the passkey once the browser refuses it for the page", async () => {
+    const fake = new Fake()
+      .answer("passkeySupport", { webauthn: true, conditional: true })
+      .always("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await new Promise((done) => setTimeout(done, 1000));
+    expect(fake.named("signInWithPasskey")).toHaveLength(1);
+    expect(noticeOf(panel)?.textContent).toBe(REFUSED);
+    expect(input(panel, "username").getAttribute("autocomplete")).toBe("username");
+    expect(button(panel, "passkey")).toBeUndefined();
+  });
 
   it("says the server failed when the autofill's write throws, and does not ask again", async () => {
     const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
@@ -964,33 +1035,35 @@ describe("mountSignIn: lifetime", () => {
   });
 });
 
+/** A plain request, whose every credential route access refuses. */
 const plain = {
   setup_required: false,
   totp: true,
   password_login: true,
-  passkeys: false,
+  passkeys: true,
   oidc_provider: "Authelia",
   secure: false,
-  https_required: ["passkeys", "oidc"],
-  plain_session: { idle_seconds: 1800, absolute_seconds: 43200 },
   https_origin: "https://tracker.example",
 } as const;
 
 describe("mountSignIn: over plain HTTP", () => {
-  it("draws the password form with what HTTPS adds, linked there, and the shorter session", async () => {
+  it("shows This app needs HTTPS, linked there, and no form or other way", async () => {
     const fake = new Fake().answer("state", ok(plain));
-    const { panel } = mount(fake, { app: "Release tracker" });
+    const { panel } = mount(fake, { app: "Release tracker", arrived: "transport-changed" });
     await drawn(panel);
-    expect(panel.querySelector("form")).not.toBeNull();
+    expect(panel.querySelector("form")).toBeNull();
     expect(button(panel, "passkey")).toBeUndefined();
-    const https = panel.querySelector<HTMLElement>("[data-part='https']");
-    expect(https?.textContent).toBe(
-      "Passkeys and single sign-on need HTTPS. Open Release tracker over HTTPS.",
+    expect(panel.querySelector("a[href*='/oidc/']")).toBeNull();
+    const empty = panel.querySelector(".cp-empty");
+    expect(empty?.querySelector("p")?.textContent).toBe("This app needs HTTPS.");
+    const link = empty?.querySelector("a");
+    expect(link?.textContent).toBe("Open Release tracker over HTTPS");
+    expect(link?.dataset["variant"]).toBe("primary");
+    expect(link?.href.startsWith("https://tracker.example/")).toBe(true);
+    expect(noticeOf(panel)?.textContent).toBe(
+      "You were signed out because the connection changed between HTTP and HTTPS.",
     );
-    expect(https?.querySelector("a")?.href.startsWith("https://tracker.example/")).toBe(true);
-    expect(panel.querySelector("[data-part='plain-session']")?.textContent).toBe(
-      "You stay signed in for up to 12 hours, 30 minutes when idle, until you close the browser.",
-    );
+    expect(panel.querySelector("[data-part='https'], [data-part='plain-session']")).toBeNull();
   });
 
   it.each([
@@ -1005,9 +1078,8 @@ describe("mountSignIn: over plain HTTP", () => {
     const fake = new Fake().answer("state", ok({ ...plain, https_origin: origin }));
     const { panel } = mount(fake, { app: "Release tracker" });
     await drawn(panel);
-    const https = panel.querySelector<HTMLElement>("[data-part='https']");
-    expect(https?.textContent).toBe("Passkeys and single sign-on need HTTPS.");
-    expect(https?.querySelector("a")).toBeNull();
+    expect(panel.querySelector(".cp-empty")?.textContent).toBe("This app needs HTTPS.");
+    expect(panel.querySelector(".cp-empty a")).toBeNull();
   });
 
   it("links an HTTPS origin, with its port, to this page there", async () => {
@@ -1017,71 +1089,87 @@ describe("mountSignIn: over plain HTTP", () => {
     );
     const { panel } = mount(fake, { app: "Release tracker" });
     await drawn(panel);
-    expect(panel.querySelector<HTMLAnchorElement>("[data-part='https'] a")?.href).toBe(
+    expect(panel.querySelector<HTMLAnchorElement>(".cp-empty a")?.href).toBe(
       `https://tracker.example:8443${location.pathname}${location.search}`,
-    );
-  });
-
-  it("names only what the host mounts among what HTTPS adds", async () => {
-    const fake = new Fake().answer("state", ok(plain));
-    const { panel } = mount(fake, { parts: ["password", "passkeys"] });
-    await drawn(panel);
-    expect(panel.querySelector("[data-part='https']")?.textContent).toBe(
-      "Passkeys need HTTPS. Open the app over HTTPS.",
-    );
-  });
-
-  it("shows This app needs HTTPS with no form under the strict posture", async () => {
-    const fake = new Fake().answer(
-      "state",
-      ok({ ...plain, password_login: false, https_required: ["password", "passkeys", "oidc"] }),
-    );
-    const { panel } = mount(fake, { app: "Release tracker", arrived: "transport-changed" });
-    await drawn(panel);
-    expect(panel.querySelector("form")).toBeNull();
-    const empty = panel.querySelector(".cp-empty");
-    expect(empty?.querySelector("p")?.textContent).toBe("This app needs HTTPS.");
-    const link = empty?.querySelector("a");
-    expect(link?.textContent).toBe("Open Release tracker over HTTPS");
-    expect(link?.dataset["variant"]).toBe("primary");
-    expect(noticeOf(panel)?.textContent).toBe(
-      "You were signed out because the connection changed between HTTP and HTTPS.",
     );
   });
 
   it("says the sentence alone when the app named no HTTPS address", async () => {
     const { https_origin: _gone, ...bare } = plain;
-    const fake = new Fake().answer("state", ok({ ...bare, https_required: ["password"] }));
+    const fake = new Fake().answer("state", ok(bare));
     const { panel } = mount(fake);
     await drawn(panel);
     expect(panel.querySelector(".cp-empty")?.textContent).toBe("This app needs HTTPS.");
     expect(panel.querySelector(".cp-empty a")).toBeNull();
   });
 
-  it("shows the same state where password sign-in is off and a temporary password could not finish", async () => {
-    const fake = new Fake().answer(
-      "state",
-      ok({ ...plain, password_login: false, temporary_password_https_only: true }),
-    );
-    const { panel } = mount(fake);
-    await drawn(panel);
-    expect(panel.querySelector("form")).toBeNull();
-    expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
-  });
+  it.each([
+    ["http://localhost", plainLocalhost],
+    ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],
+  ])(
+    "draws no form on %s whose state reads it as secure, and asks for HTTPS",
+    async (_page, serve) => {
+      serve();
+      const fake = new Fake().answer("state", ok({ ...plain, secure: true }));
+      const { panel } = mount(fake, { app: "Release tracker" });
+      await drawn(panel);
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+      expect(panel.querySelector("form, input")).toBeNull();
+      expect(fake.named("loginPassword")).toHaveLength(0);
+    },
+  );
 
-  it("points to HTTPS when the next step needs it", async () => {
+  it("ends the autofill and asks no more once a password answers auth_https_required", async () => {
     const fake = new Fake()
-      .answer("state", ok(plain))
+      .answer("passkeySupport", { webauthn: true, conditional: true })
       .answer("loginPassword", refuse(403, "auth_https_required"));
+    fake.always("signInWithPasskey", () => new Promise<never>(() => undefined));
     const { panel } = mount(fake, { app: "Release tracker" });
     await drawn(panel);
     await signIn(panel);
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "The next step of this sign-in needs HTTPS. Open Release tracker over HTTPS.",
-      );
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
     });
-    expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
+    const asked = fake.calls.length;
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.calls.slice(asked)).toEqual([]);
+    const autofill = fake
+      .named("signInWithPasskey")
+      .map((c) => (c.args[1] as { signal?: AbortSignal } | undefined)?.signal?.aborted);
+    expect(autofill.every((aborted) => aborted === true)).toBe(true);
+    expect(panel.querySelector("form, input, button")).toBeNull();
+  });
+
+  it.each([
+    ["the first state read", "state"],
+    ["a passkey sign-in", "signInWithPasskey"],
+  ])("draws only the refusal when %s answers auth_https_required", async (_what, method) => {
+    const refusal = refuse(403, "auth_https_required");
+    const fake = new Fake()
+      .answer("passkeySupport", { webauthn: true, conditional: false })
+      .answer(method, method === "state" ? refusal : { kind: "failed", error: refusal });
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    if (method !== "state") {
+      await userEvent.click(button(panel, "Sign in with a passkey"));
+    }
+    await vi.waitFor(() => {
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(panel.querySelector("form, input, button, [data-cp-action='retry']")).toBeNull();
+    expect(noticeOf(panel)).toBeNull();
+  });
+
+  it("draws only This app needs HTTPS when a step answers auth_https_required", async () => {
+    const fake = new Fake().answer("loginPassword", refuse(403, "auth_https_required"));
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(panel.querySelector("form")).toBeNull();
+    expect(noticeOf(panel)).toBeNull();
   });
 });
 
@@ -1093,7 +1181,6 @@ const temporaryState = {
   oidc_provider: "Authelia",
   totp: true,
   secure: true,
-  https_required: [],
 } as const;
 
 describe("mountSignIn: a temporary password", () => {
@@ -1166,59 +1253,6 @@ describe("mountSignIn: a temporary password", () => {
     await drawn(again.panel);
     expect(button(again.panel, "Use a temporary password")).toBeUndefined();
   });
-
-  it("refuses to send what reads as a temporary password over plain HTTP, sending nothing", async () => {
-    const fake = new Fake().answer("state", ok({ ...plain, temporary_password_https_only: true }));
-    const { panel } = mount(fake);
-    await drawn(panel);
-    expect(button(panel, "Use a temporary password")).toBeUndefined();
-    const pass = input(panel, "password");
-    expect(document.getElementById(pass.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "A temporary password works only on https://tracker.example.",
-    );
-    await signIn(panel, "mika", "abcd 2345 efgh 6789");
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "This looks like a temporary password, which works only on https://tracker.example. If this is your password, sign in there.",
-      );
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(document.activeElement).toBe(pass);
-    await userEvent.fill(pass, "lantern harbour");
-    await userEvent.click(submit(panel));
-    await vi.waitFor(() => {
-      expect(fake.named("loginPassword")).toHaveLength(1);
-    });
-  });
-
-  it("says where to go without an HTTPS address", async () => {
-    const { https_origin: _gone, ...bare } = plain;
-    const fake = new Fake().answer("state", ok({ ...bare, temporary_password_https_only: true }));
-    const { panel } = mount(fake);
-    await drawn(panel);
-    await signIn(panel, "mika", "ABCD-2345-EFGH-6789");
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "This looks like a temporary password, which works only over HTTPS. If this is your password, open the app over HTTPS and sign in there.",
-      );
-    });
-    expect(fake.named("loginPassword")).toHaveLength(0);
-  });
-
-  it("says a temporary password sent in clear no longer works", async () => {
-    const fake = new Fake()
-      .answer("state", ok(plain))
-      .answer("loginPassword", refuse(403, "auth_https_required", "temporary_password_exposed"));
-    const { panel } = mount(fake);
-    await drawn(panel);
-    await signIn(panel);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "This temporary password was sent over an unencrypted connection and no longer works. Ask for a new one, and use https://tracker.example.",
-      );
-    });
-    expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
-  });
 });
 
 /** Creates the first account, mika with "lantern harbour quietly", on a
@@ -1253,11 +1287,11 @@ async function firstSetup(fake: Fake, went: string[]): Promise<void> {
   region.remove();
 }
 
-describe("mountSignIn: from first setup over plain HTTP", () => {
+describe("mountSignIn: from first setup", () => {
   it("sets up the first account, takes a temporary password to a new one, then signs in with it", async () => {
     const fake = new Fake()
-      .answer("state", ok({ ...plain, setup_required: true }))
-      .always("state", ok(plain))
+      .answer("state", ok({ ...noSSO(temporaryState), passkeys: false, setup_required: true }))
+      .always("state", ok({ ...noSSO(temporaryState), passkeys: false }))
       .answer(
         "loginPassword",
         ok({ pending: { ticket: "t1", next: "set_credential", methods: ["password"] } }),
@@ -1304,75 +1338,27 @@ describe("mountSignIn: from first setup over plain HTTP", () => {
       ["mika", "copper lantern harbour"],
     ]);
   });
+});
 
-  it("keeps a temporary password off the wire where the app flags it HTTPS-only, and sends the person's own", async () => {
-    const flagged = { ...plain, sso: "only", temporary_password_https_only: true } as const;
-    const fake = new Fake()
-      .answer("state", ok({ ...flagged, setup_required: true }))
-      .always("state", ok(flagged));
-    const went: string[] = [];
-    const navigate = (url: string): void => {
-      went.push(url);
-    };
-    await firstSetup(fake, went);
-    expect(fake.named("setupPassword")).toHaveLength(1);
-
-    const { panel } = mount(fake, { app: "Release tracker", navigate });
-    await drawn(panel);
-    await signIn(panel, "mika", "ABCD-2345-EFGH-6789");
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "This looks like a temporary password, which works only on https://tracker.example. If this is your password, sign in there.",
-      );
-    });
-    await userEvent.fill(input(panel, "password"), "lantern harbour quietly");
-    await userEvent.click(submit(panel));
-    await vi.waitFor(() => {
-      expect(went).toEqual(["/", "/"]);
-    });
-    expect(fake.named("loginPassword").map((c) => c.args[0])).toEqual([
-      { username: "mika", password: "lantern harbour quietly" },
-    ]);
-  });
-
-  it("holds the password form for HTTPS where the app flags it and the access module has no recogniser, sending nothing", async () => {
-    const fake = new Fake()
-      .without("looksLikeTemporaryPassword")
-      .always("state", ok({ ...plain, temporary_password_https_only: true }));
-    const { panel } = mount(fake, { app: "Release tracker" });
-    await drawn(panel);
-    const send = submit(panel);
-    expect(send.getAttribute("aria-disabled")).toBe("true");
-    const why = document.getElementById(send.getAttribute("aria-describedby") ?? "");
-    expect(why?.textContent).toBe("Needs HTTPS. Open Release tracker over HTTPS.");
-    expect(new URL(why?.querySelector("a")?.href ?? "").origin).toBe("https://tracker.example");
-    await userEvent.fill(input(panel, "username"), "mika");
-    await userEvent.fill(input(panel, "password"), "ABCD-2345-EFGH-6789");
-    // Playwright's click waits for Enabled, which aria-disabled fails
-    // (https://playwright.dev/docs/actionability); a DOM click still reaches the form.
-    send.click();
-    await userEvent.fill(input(panel, "password"), "lantern harbour quietly");
-    await userEvent.keyboard("{Enter}");
-    send.form?.requestSubmit();
-    await nextTask();
-    expect(fake.named("loginPassword")).toHaveLength(0);
-    expect(send.getAttribute("aria-disabled")).toBe("true");
-  });
-
-  it.each([
-    ["a plain request the app flags nothing on", plain],
-    [
-      "an HTTPS request",
-      { ...plain, secure: true, https_required: [], temporary_password_https_only: true },
-    ],
-  ])("needs no recogniser on %s", async (_, state) => {
-    const fake = new Fake().without("looksLikeTemporaryPassword").always("state", ok(state));
+describe("mountSignIn: one read of the submitted credentials", () => {
+  it("sends what was checked when ending the autofill request changes the fields", async () => {
+    const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
+    fake.answer("signInWithPasskey", () => new Promise<never>(() => undefined));
     const { panel } = mount(fake);
     await drawn(panel);
-    expect(submit(panel).hasAttribute("aria-disabled")).toBe(false);
-    await signIn(panel);
+    const o = fake.named("signInWithPasskey")[0]?.args[1] as { signal: AbortSignal };
+    o.signal.addEventListener("abort", () => {
+      input(panel, "username").value = "rin";
+      input(panel, "password").value = "";
+    });
+    await signIn(panel, "mika", "lantern harbour");
     await vi.waitFor(() => {
       expect(fake.named("loginPassword")).toHaveLength(1);
+    });
+    expect(o.signal.aborted).toBe(true);
+    expect(fake.named("loginPassword")[0]?.args[0]).toEqual({
+      username: "mika",
+      password: "lantern harbour",
     });
   });
 });
@@ -1409,7 +1395,6 @@ describe("mountSignIn: answers at the first step", () => {
           oidc_provider: "Authelia",
           sso: "for_linked",
           secure: true,
-          https_required: [],
         }),
       )
       .answer("loginPassword", refuse(403, "auth_sso_only"));
@@ -1433,7 +1418,6 @@ describe("mountSignIn: the single sign-on mode", () => {
       sso: mode,
       ...over,
       secure: true,
-      https_required: [],
     });
 
   it("says who signs in with the provider for linked accounts", async () => {
@@ -1471,17 +1455,6 @@ describe("mountSignIn: the single sign-on mode", () => {
       expect(fake.named("loginPassword")).toHaveLength(1);
     });
   });
-
-  it("shows the owners' form alone over plain HTTP, where the provider cannot run", async () => {
-    const fake = new Fake().answer("state", ok({ ...plain, sso: "only" }));
-    const { panel } = mount(fake);
-    await drawn(panel);
-    expect(panel.querySelector("details")).toBeNull();
-    expect(panel.querySelector("form")?.previousElementSibling?.textContent).toBe(
-      "For the app's owners.",
-    );
-    expect(button(panel, "Authelia")).toBeUndefined();
-  });
 });
 
 describe("mountSignIn: a re-read refused once the form is drawn", () => {
@@ -1491,7 +1464,6 @@ describe("mountSignIn: a re-read refused once the form is drawn", () => {
       password_login: true,
       passkeys: true,
       secure: true,
-      https_required: [],
     };
     const fake = new Fake()
       .answer("state", ok(every), refuse(503, "auth_unavailable"), ok(every))
@@ -1583,10 +1555,9 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     const fake = new Fake().answer("loginPassword", WAIT);
     const { panel, pick } = picking(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await signIn(panel);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     await pick();
     expect(noticeOf(panel)).toBeNull();
     expect(submit(panel).hasAttribute("aria-disabled")).toBe(false);
@@ -1598,15 +1569,14 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     const fake = new Fake().answer("loginPassword", CODE_STEP).answer("loginCode", WAIT);
     const { panel, pick } = picking(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await signIn(panel);
     await vi.waitFor(() => {
       expect(input(panel, "code")).not.toBeNull();
     });
     await userEvent.fill(input(panel, "code"), "123456");
     await userEvent.click(submit(panel));
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     await pick();
     expect(noticeOf(panel)).toBeNull();
   });
@@ -1766,7 +1736,6 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
               password_login: true,
               passkeys: true,
               secure: true,
-              https_required: [],
             })
           : refuse(503, "auth_unavailable"),
       )
@@ -1783,5 +1752,150 @@ describe("mountSignIn: once the autofill's pick signed in", () => {
     await later();
     expect(fake.named("state")).toHaveLength(2);
     expect(fake.named("signInWithPasskey")).toHaveLength(asked);
+  });
+});
+
+describe("mountSignIn: a page that cannot run a passkey", () => {
+  it("drops the passkey for the page's life once the browser refuses it for the page, saying why once", async () => {
+    const fake = new Fake().answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(REFUSED);
+    });
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(input(panel, "password")).not.toBeNull();
+    endScreen();
+    panel.remove();
+    const again = mount();
+    await drawn(again.panel);
+    expect(button(again.panel, "passkey")).toBeUndefined();
+    expect(noticeOf(again.panel)).toBeNull();
+  });
+
+  const passkeyOnlyState = {
+    setup_required: false,
+    password_login: false,
+    passkeys: true,
+    secure: true,
+    https_required: [],
+  };
+  const passkeyOnly = ok(passkeyOnlyState);
+
+  it("keeps saying why a passkey-only sign-in offers nothing once the browser refuses it", async () => {
+    const fake = new Fake()
+      .always("state", passkeyOnly)
+      .answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(REFUSED);
+    });
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(panel.textContent).toContain(UNTRUSTED);
+  });
+
+  it("says why a passkey-only sign-in offers nothing on a page refused before", async () => {
+    noteRefusal({ kind: "failed", error: "SecurityError" });
+    const { panel } = mount(new Fake().always("state", passkeyOnly));
+    await drawn(panel);
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(panel.textContent).toContain(UNTRUSTED);
+  });
+
+  it("says sign-in is off for a passkey-only sign-in in a browser with no passkeys", async () => {
+    const fake = new Fake()
+      .always("state", passkeyOnly)
+      .answer("passkeySupport", { webauthn: false, conditional: false });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(noticeOf(panel)?.textContent).toBe("Sign-in is turned off. Ask the app's admin.");
+  });
+
+  it("keeps the passkey on a page that can run one", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    expect(button(panel, "Sign in with a passkey")).toBeDefined();
+  });
+
+  it("records a refusal that answers after the screen ended, for the next screen", async () => {
+    const fake = new Fake().answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const release = fake.hold("signInWithPasskey");
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    endScreen();
+    panel.remove();
+    release();
+    await vi.waitFor(() => {
+      expect(fake.named("signInWithPasskey")).toHaveLength(1);
+    });
+    await nextTask();
+    const again = mount();
+    await drawn(again.panel);
+    expect(button(again.panel, "passkey")).toBeUndefined();
+  });
+
+  it("drops the refused passkey even when the state cannot be read again", async () => {
+    const fake = new Fake()
+      .answer("state", ok({ ...passkeyOnlyState, password_login: true }), noAnswer)
+      .answer("signInWithPasskey", { kind: "failed", error: "SecurityError" });
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Sign in with a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(REFUSED);
+    });
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(input(panel, "password")).not.toBeNull();
+  });
+
+  it.each(["http://localhost/", "https://nas/", "https://tracker.example./"])(
+    "offers no passkey and runs no ceremony at %s",
+    async (url) => {
+      _resetForTest(url);
+      const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
+      const { panel } = mount(fake);
+      await drawn(panel);
+      expect(button(panel, "passkey")).toBeUndefined();
+      expect(input(panel, "password")).not.toBeNull();
+      await nextTask();
+      expect(fake.named("signInWithPasskey")).toHaveLength(0);
+    },
+  );
+
+  it("spends no temporary password whose only replacement is a passkey this page cannot run", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().always("state", ok({ ...passkeyOnlyState, totp: false }));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(input(panel, "password")).toBeNull();
+    expect(panel.textContent).toContain(UNTRUSTED);
+    expect(fake.named("loginPassword")).toHaveLength(0);
+  });
+
+  it("says where a temporary password works when single sign-on stays offered", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().always(
+      "state",
+      ok({ ...passkeyOnlyState, totp: false, oidc_provider: "Authelia" }),
+    );
+    const { panel } = mount(fake);
+    await drawn(panel);
+    expect(input(panel, "password")).toBeNull();
+    expect(button(panel, "Authelia")).toBeDefined();
+    expect(panel.textContent).toContain(
+      "A temporary password works only when the app is opened at its HTTPS hostname.",
+    );
+  });
+
+  it("keeps an arrival notice and says why a passkey-only page offers nothing", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const { panel } = mount(new Fake().always("state", passkeyOnly), { arrived: "signed-out" });
+    await drawn(panel);
+    expect(noticeOf(panel)?.textContent).toBe("You signed out.");
+    expect(panel.textContent).toContain(UNTRUSTED);
   });
 });

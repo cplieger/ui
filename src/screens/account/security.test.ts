@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import type { AccountView, Result } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
-import { Fake, PHONE, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
+import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import {
   actions,
@@ -157,48 +159,90 @@ describe("mountSecurity: the screen", () => {
   });
 });
 
-describe("mountSecurity: a plain session", () => {
-  const plain = (): Fake =>
-    new Fake()
-      .answer(
-        "state",
-        ok({
-          setup_required: false,
-          password_login: true,
-          passkeys: false,
-          secure: false,
-          https_origin: "https://tracker.example",
-          https_required: [],
-        }),
-      )
-      .answer("me", ok(meWith({}, { session: { ...SESSION, secure: false } })));
-
-  it("reads Plain HTTP with the session's end", async () => {
-    const { region } = mount(plain());
-    await ready(region);
-    const line = region.querySelector("[data-part='plain-session']");
-    expect(line?.querySelector(".cp-state")?.textContent).toBe("Plain HTTP");
-    expect(line?.textContent).toContain("or when you close the browser.");
+describe("mountSecurity: over plain HTTP", () => {
+  const plainState = ok({
+    setup_required: false,
+    password_login: true,
+    passkeys: false,
+    secure: false,
+    https_origin: "https://tracker.example",
   });
 
-  it("offers no Remove password, and holds Add a passkey as needing HTTPS with the way there", async () => {
-    const { fake, region } = mount(plain());
+  it("draws only This app needs HTTPS, linked there, with no section", async () => {
+    const fake = new Fake().always("state", plainState);
+    const { region } = mount(fake, { app: "Release tracker" });
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    const link = region.querySelector<HTMLAnchorElement>(".cp-empty a");
+    expect(link?.textContent).toBe("Open Release tracker over HTTPS");
+    expect(link?.href.startsWith("https://tracker.example/")).toBe(true);
+    expect(region.querySelector("table")).toBeNull();
+    expect(region.querySelector("[data-part='plain-session']")).toBeNull();
+  });
+
+  it("ends the screen when a write answers auth_https_required: its dialog closes and nothing more is read", async () => {
+    const fake = new Fake().answer("setPassword", refuse(403, "auth_https_required"));
+    const { region } = mount(fake, { app: "Release tracker" });
     await ready(region);
-    expect(actions(rowOf(region, "Password"))).toEqual(["Change password…"]);
-    const add = named(rowOf(region, "Passkeys"), "Add a passkey");
-    expect(add.textContent.trim()).toBe("Add");
-    expect(add.getAttribute("aria-disabled")).toBe("true");
-    const help = document.getElementById(add.getAttribute("aria-describedby") ?? "");
-    expect(help?.textContent).toBe("Needs HTTPS. Open Release tracker over HTTPS.");
-    expect(help?.querySelector("a")?.getAttribute("href")).toMatch(/^https:\/\/tracker\.example\//);
-    // A held button stays focusable; Playwright refuses to press it.
-    add.click();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(fake.named("registerPasskey")).toHaveLength(0);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "old words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    const asked = fake.calls.length;
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.calls.slice(asked)).toEqual([]);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(region.querySelector("table, form, button, section")).toBeNull();
+  });
+
+  it("draws the same when a read is refused with auth_https_required", async () => {
+    const fake = new Fake().always("me", refuse(403, "auth_https_required"));
+    const { region } = mount(fake, { app: "Release tracker" });
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("table")).toBeNull();
+    expect(noticeOf(region)).toBe("");
+  });
+
+  it.each([
+    ["http://localhost", plainLocalhost],
+    ["a page that is not a secure context", () => vi.stubGlobal("isSecureContext", false)],
+  ])("reads no account on %s, and draws only This app needs HTTPS", async (_page, serve) => {
+    serve();
+    const fake = new Fake();
+    const { region } = mount(fake, { app: "Release tracker" });
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("table, form, input")).toBeNull();
+    expect([fake.named("me"), fake.named("passkeys")]).toEqual([[], []]);
   });
 });
 
 describe("mountSecurity: the profile", () => {
+  const namedMe = (display_name?: string): AccountView =>
+    display_name === undefined
+      ? meWith()
+      : meWith({}, { user: { id: 1, username: "mika", role: "admin", display_name } });
+
+  /** A server whose me() answers the name stored: `first`, then `saved`
+   *  once a save is taken. */
+  const storing = (first: string | undefined, saved: string | undefined): Fake => {
+    let stored = first;
+    return new Fake()
+      .always("me", () => ok(namedMe(stored)))
+      .answer("updateProfile", () => {
+        stored = saved;
+        return ok(namedMe(stored));
+      });
+  };
+
   it("never submits a form natively once its signal aborts", async () => {
     const { region } = mount();
     await ready(region);
@@ -208,14 +252,15 @@ describe("mountSecurity: the profile", () => {
     }
   });
 
-  it("saves the display name through the runner, trimmed", async () => {
-    const { fake, region, ran } = mount();
+  it("saves the display name as typed through the runner, then shows the one stored", async () => {
+    const fake = storing(undefined, "Mika Laine");
+    const { region, ran } = mount(fake);
     await ready(region);
     const input = field(region, "display_name");
     await userEvent.fill(input, "  Mika Laine ");
     await userEvent.click(button(region, "Save profile"));
     await vi.waitFor(() => {
-      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "Mika Laine" }]);
+      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "  Mika Laine " }]);
     });
     expect(ran).toContain("auth.profile_save");
     await vi.waitFor(() => {
@@ -223,6 +268,76 @@ describe("mountSecurity: the profile", () => {
     });
     // The load's signal, then the new display name for the passkey provider.
     expect(fake.named("sendSignals")).toHaveLength(2);
+  });
+
+  it("keeps a name typed while the save was pending, taking the saved one as the field's default", async () => {
+    const fake = storing(undefined, "Mika");
+    const release = fake.hold("updateProfile");
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, " Mika ");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(fake.named("updateProfile")).toHaveLength(1);
+    });
+    await userEvent.fill(input, "Mika Laine");
+    release();
+    await vi.waitFor(() => {
+      expect(input.defaultValue).toBe("Mika");
+    });
+    expect(input.value).toBe("Mika Laine");
+  });
+
+  it("redraws an untouched display name from a refresh after a rename made elsewhere", async () => {
+    let stored = "Mika Laine";
+    const fake = new Fake().always("me", () => ok(namedMe(stored)));
+    const { region, screen } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    expect(input.value).toBe("Mika Laine");
+    stored = "Mika L.";
+    await screen.refresh();
+    expect([input.value, input.defaultValue]).toEqual(["Mika L.", "Mika L."]);
+  });
+
+  it("keeps an edit of the display name across a refresh, taking the stored name as its default", async () => {
+    let stored = "Mika Laine";
+    const fake = new Fake().always("me", () => ok(namedMe(stored)));
+    const { region, screen } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, "Mika typed");
+    stored = "Mika L.";
+    await screen.refresh();
+    expect([input.value, input.defaultValue]).toEqual(["Mika typed", "Mika L."]);
+  });
+
+  it("lets no read begun before a save draw over the saved name", async () => {
+    let stored = "Mika Laine";
+    const fake = new Fake()
+      .always("me", () => ok(namedMe(stored)))
+      .answer("updateProfile", (r: { readonly display_name: string }) => {
+        stored = r.display_name;
+        return ok(namedMe(stored));
+      });
+    const { region, screen } = mount(fake);
+    await ready(region);
+    const early = Promise.withResolvers<Result<AccountView>>();
+    fake.answer("me", () => early.promise);
+    const reading = screen.refresh();
+    await vi.waitFor(() => {
+      expect(fake.named("me")).toHaveLength(2);
+    });
+    const input = field(region, "display_name");
+    await userEvent.fill(input, "Mika L.");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(input.defaultValue).toBe("Mika L.");
+    });
+    early.resolve(ok(namedMe("Mika Laine")));
+    await reading;
+    expect([input.value, input.defaultValue]).toEqual(["Mika L.", "Mika L."]);
   });
 
   it("tells the passkey provider the accepted passkeys when it loads", async () => {
@@ -307,29 +422,121 @@ describe("mountSecurity: the profile", () => {
   });
 
   it("clears the field when the server maps the display name to empty", async () => {
-    // U+200D survives trim(); RFC 8266 maps it away, so the server clears the name.
-    const fake = new Fake().answer("updateProfile", ok(meWith()));
+    const fake = storing("Mika", undefined);
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    expect(input.value).toBe("Mika");
+    await userEvent.fill(input, "   ");
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(input.value).toBe("");
+      expect(input.defaultValue).toBe("");
+    });
+    expect(fake.named("updateProfile").map((c) => c.args)).toEqual([[{ display_name: "   " }]]);
+  });
+
+  it.each([
+    ["a lone zero-width joiner", "\u200d"],
+    ["a lone byte order mark", "\ufeff"],
+  ])("sends %s as typed and puts the refusal on the field", async (_, typed) => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      refuse(400, "auth_bad_request", "display_name_disallowed_character"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, typed);
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(errorOf(input)).toMatch(/emoji made of several symbols/);
+    });
+    expect(fake.named("updateProfile").map((c) => c.args)).toEqual([[{ display_name: typed }]]);
+  });
+
+  it("sends a name longer than 128 characters that maps within them, setting no maxlength", async () => {
+    const { fake, region } = mount();
+    await ready(region);
+    const input = field(region, "display_name");
+    expect(input.maxLength).toBe(-1);
+    const typed = `A${" ".repeat(127)}B`;
+    await userEvent.fill(input, typed);
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(fake.named("updateProfile").map((c) => c.args)).toEqual([[{ display_name: typed }]]);
+    });
+  });
+
+  it("puts the server's too-long refusal on the field", async () => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      refuse(400, "auth_bad_request", "display_name_too_long"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await userEvent.fill(field(region, "display_name"), "é".repeat(129));
+    await userEvent.click(button(region, "Save profile"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(region, "display_name"))).toBe("Use at most 128 characters.");
+    });
+    expect(fake.named("updateProfile")).toHaveLength(1);
+  });
+
+  /** Waits until Save profile is back at rest and its answer's callback ran. */
+  const atRest = async (region: HTMLElement): Promise<void> => {
+    await vi.waitFor(() => {
+      expect(button(region, "Save profile").hasAttribute("data-cp-state")).toBe(false);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+
+  it("puts a refusal on no edit typed after the refused one, leaving focus where it is", async () => {
+    const fake = new Fake().answer(
+      "updateProfile",
+      refuse(400, "auth_bad_request", "display_name_disallowed_character"),
+    );
+    const release = fake.hold("updateProfile");
     const { region } = mount(fake);
     await ready(region);
     const input = field(region, "display_name");
     await userEvent.fill(input, "\u200d");
     await userEvent.click(button(region, "Save profile"));
     await vi.waitFor(() => {
-      expect(fake.named("updateProfile")[0]?.args).toEqual([{ display_name: "\u200d" }]);
+      expect(fake.named("updateProfile")).toHaveLength(1);
     });
-    await vi.waitFor(() => {
-      expect(input.defaultValue).toBe("");
-    });
-    expect(input.value).toBe("");
+    await userEvent.fill(input, "Mika");
+    input.blur();
+    release();
+    await atRest(region);
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).not.toBe(input);
+    expect(input.value).toBe("Mika");
   });
 
-  it("refuses a name over 128 characters before sending it", async () => {
-    const { fake, region } = mount();
+  it("leaves the field, the signals and the reads alone when the screen ends as a save's done state waits", async () => {
+    const fake = storing(undefined, "Mika");
+    const release = fake.hold("updateProfile");
+    const { region } = mount(fake);
     await ready(region);
-    await userEvent.fill(field(region, "display_name"), "é".repeat(129));
-    await userEvent.click(button(region, "Save profile"));
-    expect(errorOf(field(region, "display_name"))).toBe("Use at most 128 characters.");
-    expect(fake.named("updateProfile")).toHaveLength(0);
+    const input = field(region, "display_name");
+    await userEvent.fill(input, " Mika ");
+    const save = button(region, "Save profile");
+    await userEvent.click(save);
+    // Released once the busy state shows, so its minimum hold still waits.
+    await vi.waitFor(() => {
+      expect(save.getAttribute("data-cp-state")).toBe("busy");
+    });
+    const reads = fake.named("me").length;
+    const signals = fake.named("sendSignals").length;
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(save.getAttribute("data-cp-state")).toBe("busy");
+    endScreen();
+    await atRest(region);
+    expect([input.value, input.defaultValue]).toEqual([" Mika ", ""]);
+    expect(fake.named("me")).toHaveLength(reads);
+    expect(fake.named("sendSignals")).toHaveLength(signals);
   });
 });
 
@@ -446,7 +653,6 @@ describe("mountSecurity: the password", () => {
         oidc_provider: "Authelia",
         password_length: { min: 30, max: 64 },
         secure: true,
-        https_required: [],
       }),
     );
     const { region } = mount(fake);
@@ -629,7 +835,7 @@ describe("mountSecurity: passkeys", () => {
     await userEvent.fill(input, "  ");
     await userEvent.keyboard("{Enter}");
     await vi.waitFor(() => {
-      expect(fake.named("renamePasskey")[0]?.args).toEqual([7, { name: "" }]);
+      expect(fake.named("renamePasskey")[0]?.args).toEqual([7, { name: "  " }]);
     });
     await vi.waitFor(() => {
       expect(passkeyRows(region)[0]?.querySelector("th")?.textContent).toBe("Unnamed passkey");
@@ -638,6 +844,23 @@ describe("mountSecurity: passkeys", () => {
     expect(region.querySelector("tbody input.cp-input")?.getAttribute("aria-label")).toBe(
       "Rename Unnamed passkey",
     );
+  });
+
+  it("sends a lone byte order mark as typed, never as a cleared name", async () => {
+    const fake = new Fake().answer(
+      "renamePasskey",
+      refuse(400, "auth_bad_request", "label_disallowed_character"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(passkeyRows(region)[0] as HTMLElement, "Rename…");
+    const input = region.querySelector("tbody input.cp-input") as HTMLInputElement;
+    await userEvent.fill(input, "\ufeff");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => {
+      expect(errorOf(input)).toMatch(/emoji made of several symbols/);
+    });
+    expect(fake.named("renamePasskey").map((c) => c.args)).toEqual([[7, { name: "\ufeff" }]]);
   });
 
   it("keeps the edit while an input method composes, Enter and Escape alike", async () => {
@@ -708,7 +931,6 @@ describe("mountSecurity: the authenticator app", () => {
           oidc_provider: "Authelia",
           totp: true,
           secure: true,
-          https_required: [],
         }),
       )
       .answer("me", ok(meWith(methods)));
@@ -740,6 +962,15 @@ describe("mountSecurity: the authenticator app", () => {
     });
     expect(ran.filter((n) => n === "auth.totp_set_up")).toHaveLength(2);
     expect(shownCode.querySelector(".cp-code code")?.textContent).toBe("");
+  });
+
+  it("says when the app was set up as the server wrote it when that is no instant", async () => {
+    const fake = offered({
+      totp: { enrolled: true, since: "2026-11-03", usable: true, removable: true },
+    });
+    const { region } = mount(fake);
+    await ready(region);
+    expect(rowOf(region, "Authenticator app").cells[1]?.textContent).toBe("SetSet up 2026-11-03");
   });
 
   it("marks the old app's code when the replacement's current code is wrong", async () => {
@@ -897,6 +1128,26 @@ describe("mountSecurity: the authenticator app", () => {
       { ceremony: "cer-2", assertion: {} },
     ]);
   });
+  it("shows a replaced recovery code once when the screen ends while the replace is in flight", async () => {
+    const fake = offered({
+      recovery_code: true,
+      totp: { enrolled: true, usable: false, removable: true },
+    });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const d = await dialogOf("Confirm with your second factor");
+    const release = fake.hold("regenerateRecoveryCode");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(fake.named("regenerateRecoveryCode")).toHaveLength(1);
+    });
+    endScreen();
+    release();
+    const code = await dialogOf("Your recovery code");
+    expect(code.querySelector(".cp-code code")?.textContent).toBe("WXYZ-2345-EFGH-6789");
+  });
 });
 
 describe("mountSecurity: locks and single sign-on", () => {
@@ -931,7 +1182,6 @@ describe("mountSecurity: locks and single sign-on", () => {
         passkeys: true,
         oidc_provider: "Okta",
         secure: true,
-        https_required: [],
       }),
     );
     const { region } = mount(fake);
@@ -972,6 +1222,65 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
+  it("holds a pressed action that writes at once in the continuation for a single sign-on step-up", async () => {
+    const fake = new Fake().answer("registerPasskey", {
+      kind: "failed",
+      error: refuse(403, "auth_recent_auth_required"),
+    });
+    const { region, went } = mount(fake, { redirect: "/settings/account" });
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await userEvent.click(button(await dialogOf("Confirm it is you"), "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(went).toHaveLength(1);
+    });
+    expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
+      screen: "security",
+      action: "passkey-add",
+    });
+  });
+
+  it("only focuses a held action that writes at once on the return, and sends nothing", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "passkey-add" };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(document.activeElement?.getAttribute("data-cp-action")).toBe("passkey-add");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("registerPasskey")).toHaveLength(0);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  it("reopens a held Add a passkey's proof form on the return, empty, and registers nothing by itself", async () => {
+    const fake = new Fake().always(
+      "me",
+      ok(
+        meWith({
+          second_factor_held: true,
+          totp: { enrolled: true, usable: true, removable: true },
+        }),
+      ),
+    );
+    fake.continued = { screen: "security", action: "passkey-add" };
+    mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    const d = await dialogOf("Confirm with your second factor");
+    expect(field(d, "code").value).toBe("");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("registerPasskey")).toHaveLength(0);
+  });
+
+  it("reads no continuation from a page that is no step-up's return", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "oidc-unlink" };
+    const { region } = mount(fake, { search: `?continue=${"n".repeat(22)}` });
+    await ready(region);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("continuation.take")).toHaveLength(0);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
   it("words a failed link that comes back", async () => {
     const { region } = mount(new Fake(), { search: "?auth_error=auth_identity_taken" });
     await ready(region);
@@ -989,5 +1298,172 @@ describe("mountSecurity: locks and single sign-on", () => {
       expect(noticeOf(region)).toBe("Authelia is unlinked.");
     });
     expect(fake.named("oidcUnlink")).toHaveLength(1);
+  });
+});
+
+describe("mountSecurity: a page that cannot run a passkey", () => {
+  const REFUSED =
+    "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
+
+  it("drops Add a passkey for the page's life once the browser refuses it for the page", async () => {
+    const fake = new Fake().answer("registerPasskey", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(REFUSED);
+    });
+    expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
+    endScreen();
+    region.remove();
+    const again = mount();
+    await ready(again.region);
+    expect(actions(rowOf(again.region, "Passkeys"))).not.toContain("Add a passkey");
+    expect(noticeOf(again.region)).toBe("");
+  });
+
+  it("drops Use a passkey from the proof dialog once the browser refuses it, keeping the code", async () => {
+    const fake = new Fake()
+      .answer(
+        "me",
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(words(d)).toEqual(["Cancel", "Confirm"]);
+    expect(field(d, "code")).toHaveFocus();
+  });
+
+  it("moves focus to Cancel once the browser refuses a passkey-only proof", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ second_factor_held: true })))
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    expect(words(d)).toEqual(["Cancel"]);
+    expect(button(d, "Cancel")).toHaveFocus();
+  });
+
+  it("keeps Add a passkey on a page that can run one", async () => {
+    const { region } = mount();
+    await ready(region);
+    expect(actions(rowOf(region, "Passkeys"))).toContain("Add a passkey");
+  });
+
+  it("offers no refused passkey when Add's proof opens again after Cancel", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            recovery_code: true,
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    await userEvent.click(button(d, "Cancel"));
+    await vi.waitFor(() => {
+      expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
+    });
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const again = await dialogOf("Confirm with your second factor");
+    expect(words(again)).toEqual(["Cancel", "Confirm"]);
+    expect(fake.named("passkeyProof")).toHaveLength(1);
+  });
+
+  it("closes the proof on a locked code once the refused passkey is gone, recommending no passkey", async () => {
+    const fake = new Fake()
+      .always(
+        "me",
+        ok(
+          meWith({
+            recovery_code: true,
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("passkeyProof", { kind: "failed", error: "SecurityError" })
+      .answer("regenerateRecoveryCode", refuse(401, "auth_code_invalid", "method_locked"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Recovery code"), "Replace recovery code…");
+    await answerQuestion("Replace your recovery code?", "Replace code");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(REFUSED);
+    });
+    await userEvent.fill(field(d, "code"), "246810");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(d.isConnected).toBe(false);
+    });
+    expect(document.body.textContent).not.toContain("Sign in with a passkey to unlock it");
+  });
+
+  it("offers no Remove password on an IP address when its only other way is a passkey", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().answer(
+      "me",
+      ok(meWith({ oidc_linked: false, totp: { enrolled: true, usable: true, removable: true } })),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    expect(actions(rowOf(region, "Password"))).toEqual(["Change password…"]);
+  });
+
+  it("offers no Remove password when the only passkey belongs to another address", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ oidc_linked: false })))
+      .answer("passkeys", ok([{ ...PHONE, rp_id: "tracker.example" }]));
+    const { region } = mount(fake);
+    await ready(region);
+    expect(actions(rowOf(region, "Password"))).toEqual(["Change password…"]);
+  });
+
+  it("keeps Remove password with a passkey this page can run", async () => {
+    const fake = new Fake().answer("me", ok(meWith({ oidc_linked: false })));
+    const { region } = mount(fake);
+    await ready(region);
+    expect(actions(rowOf(region, "Password"))).toContain("Remove password…");
+  });
+
+  it("suggests no second passkey where Add cannot run", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().answer("me", ok(meWith({ password: false, oidc_linked: false })));
+    const { region } = mount(fake);
+    await ready(region);
+    expect(actions(rowOf(region, "Passkeys"))).not.toContain("Add a passkey");
+    expect(rowOf(region, "Passkeys").textContent).not.toContain("Add a second passkey");
   });
 });

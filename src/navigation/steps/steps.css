@@ -3,7 +3,9 @@
  * a link back, a line joining them. Each step carries data-state ("done",
  * "current" or "todo") and a visually hidden word for it, so the state is
  * never the glyph alone. In a box under 24rem the list gives way to
- * .cp-steps-compact, "Step 2 of 3". */
+ * .cp-steps-compact, "Step 2 of 3", whose visually hidden words name every
+ * step and its state, so a done step's link is no Tab stop that shows
+ * nothing and a screen reader still hears each step. */
 .cp-steps {
   display: flex;
   gap: var(--cp-space-2);
@@ -95,7 +97,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-steps > li > a:hover {
       color: var(--cp-ink);
     }

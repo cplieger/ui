@@ -5,7 +5,7 @@
 A list of jobs the app runs, such as finding subtitles for a season: what each job does, where as a link, how far with a bar, its phase, and Stop while it can be stopped. An ended job drops its bar and Stop, and keeps its outcome at its end and its cause under its scope. Each job is a row of the [list system](../data/list-row.md), a running job as it describes.
 
 ```html
-<ul class="cp-list" aria-label="Running jobs">
+<ul class="cp-list" role="list" aria-label="Running jobs">
   <li>
     <div class="cp-list-row">
       <span class="cp-cell-stack"><strong data-part="kind">Finding subtitles</strong><a href="/library/frieren/1">Frieren, Season 1</a></span>
@@ -14,7 +14,7 @@ A list of jobs the app runs, such as finding subtitles for a season: what each j
       <small><span data-part="count">12 of 40</span> · <span data-part="phase">Searching providers</span></small>
     </div>
   </li>
-  <li class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Show all 5 running</button></li>
+  <li class="cp-list-foot"><button class="cp-button" type="button">Show all 5 running</button></li>
 </ul>
 ```
 

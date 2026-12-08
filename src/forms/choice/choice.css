@@ -35,7 +35,7 @@
   margin-inline-start: var(--cp-space-2);
 }
 
-/* No `:has()` here: Chromium then restyles the page on every insertion (gallery.node.test.ts). */
+/* No `:has()` here: Chromium then restyles the page on every insertion (gallery/test-helpers/suite.ts). */
 .cp-choices > legend + .cp-button ~ :not(legend, legend + .cp-button) {
   clear: both;
   margin-block-start: var(--cp-space-2);

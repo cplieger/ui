@@ -43,6 +43,7 @@ const PURE = [
   "/list-detail",
   "/list-row",
   "/load-more",
+  "/loader",
   "/loading-region",
   "/markdown",
   "/menu",
@@ -53,8 +54,6 @@ const PURE = [
   "/palette",
   "/panel",
   "/pill",
-  "/pointer",
-  "/pointer/follow",
   "/popconfirm",
   "/press",
   "/proposal",
@@ -72,7 +71,9 @@ const PURE = [
   "/select-panel",
   "/settings",
   "/share-bar",
+  "/shortcuts",
   "/skeleton",
+  "/sparkle",
   "/sparkline",
   "/state-history",
   "/stepper",
@@ -88,6 +89,7 @@ const PURE = [
   "/turn",
   "/video",
   "/view-transition",
+  "/wordmark",
 ];
 
 type Bundle = (entry: string) => Promise<string>;

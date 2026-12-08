@@ -117,7 +117,7 @@
 
 /* Hover follows the pointer tier: a tablet being tapped keeps no hover. */
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     /* :scope names the root, so .cp on <html> matches as well as a .cp subtree. */
     :scope.cp :where(a[href]):hover,
     .cp :where(a[href]):hover {

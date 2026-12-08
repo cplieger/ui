@@ -1057,6 +1057,12 @@ describe("css/system.css", () => {
     expect(squash(now.slice(a, b)), "run npm run system:sync").toBe(squash(colourBlock()));
   });
 
+  // WCAG 3 2.3.2.4: the operating system draws every pointer, at the person's size.
+  it("sets cursor only to a keyword, never an image or none", async () => {
+    const css = await readFile(CSS, "utf8");
+    expect(css.match(/cursor\s*:\s*(?:[^;}]*url\(|none\b)[^;}]*/g) ?? []).toEqual([]);
+  });
+
   it("is built from the element files the manifest lists, in its order", async () => {
     if (SYNC) {
       await writeFile(CSS, await built());

@@ -186,13 +186,13 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
       )
       .then(() => {
         if (ended.kind !== "cancelled") {
-          d.close();
+          void d.close();
         }
       });
   });
   await d.closed;
-  if (code !== undefined && signal?.aborted !== true) {
-    await showRecoveryCode(code, w, signal);
+  if (code !== undefined) {
+    await showRecoveryCode(code, w);
   }
   return ended;
 }
@@ -212,7 +212,6 @@ export function authenticatorKey(
   box.setAttribute("role", "group");
   box.setAttribute("aria-labelledby", keyLabel.id);
   const text = el("code", "cp-mono", inFours(begun.text, " "));
-  text.tabIndex = 0;
   const copy = el("button", "cp-button cp-copy");
   copy.type = "button";
   copy.append(glyph("copy"), glyph("check", "done"), w["shown.copy"]);
@@ -230,11 +229,7 @@ export function authenticatorKey(
 
 /** The recovery code, shown once: copy, download and a box to say it is
  *  saved before the dialog closes. */
-export function showRecoveryCode(
-  code: string,
-  w: AccountWords,
-  signal?: AbortSignal,
-): Promise<void> {
+export function showRecoveryCode(code: string, w: AccountWords): Promise<void> {
   return showSecret(
     {
       title: w["recoveryCode.shownTitle"],
@@ -247,6 +242,5 @@ export function showRecoveryCode(
       done: w["recoveryCode.continue"],
     },
     w,
-    signal,
   );
 }

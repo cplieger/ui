@@ -12,8 +12,8 @@ import { rowActions, rowHead, type Action } from "./actions.js";
 import { codeOf } from "./answer.js";
 import type { Refusal, SecurityClient, SessionView } from "./client.js";
 import { deviceName } from "./device.js";
-import { earliest, instantDate, parseInstant } from "./instant.js";
-import { actionButton, cell, cellStack, clockAt, el, stateMark, table } from "./dom.js";
+import { readInstant } from "./instant.js";
+import { actionButton, cell, cellStack, el, table, time } from "./dom.js";
 import { screenPart } from "./part.js";
 import { nameRefused } from "./rename.js";
 import { cycle, question, read, retryButton, slot } from "./screen.js";
@@ -83,19 +83,12 @@ export function drawSessions<C extends SecurityClient>(
       if (s.current) {
         lines.push(w["sessions.this"]);
       }
-      if (!s.secure) {
-        const plain = el("span", "cp-cluster");
-        plain.append(
-          stateMark("warning", "lock", w["security.plain"]),
-          w["sessions.plainUntil"](clockAt(earliest(s.idle_deadline, s.absolute_deadline))),
-        );
-        lines.push(plain);
-      }
       const actions: Action[] = [];
       if (has("session-rename")) {
         actions.push({
           text: w["sessions.rename"],
           key: `session-rename-${s.id}`,
+          asks: true,
           label: w["sessions.renameLabel"](name),
           run: (opener) => {
             rename(s, nameNode, opener);
@@ -111,10 +104,8 @@ export function drawSessions<C extends SecurityClient>(
           revoke(s, name, opener);
         },
       });
-      const [controls] = rowActions(ctx, name, actions);
-      const last = el("time");
-      last.dateTime = instantDate(s.last_activity).toISOString();
-      enhanceRelativeTime(last, ctx.life);
+      const controls = rowActions(ctx, name, actions);
+      const last = lastActivity(s.last_activity, ctx.life);
       const address = cell();
       address.dataset["priority"] = "low";
       if (s.last_ip !== undefined) {
@@ -137,6 +128,7 @@ export function drawSessions<C extends SecurityClient>(
     if (others > 0) {
       const all = actionButton(w["sessions.others"], { icon: "log-out" });
       all.dataset["cpAction"] = "sessions-others";
+      all.toggleAttribute("data-cp-asks", true);
       const confirm = enhanceConfirm(all, {
         busy: w["sessions.othersBusy"],
         done: false,
@@ -166,8 +158,11 @@ export function drawSessions<C extends SecurityClient>(
       button: opener,
       words: w,
       save: async (name, edit) => {
-        const a = await ctx.write("auth.session_rename", w["security.recent"], () =>
-          client.renameSession(s.id, { name }),
+        const a = await ctx.write(
+          "auth.session_rename",
+          w["security.recent"],
+          () => client.renameSession(s.id, { name }),
+          `session-rename-${s.id}`,
         );
         if (a.kind === "cancelled" || a.kind === "redirecting") {
           return false;
@@ -209,8 +204,11 @@ export function drawSessions<C extends SecurityClient>(
   function revoke(s: SessionView, name: string, opener: HTMLElement): void {
     notices.clear();
     const run = async (): Promise<void> => {
-      const a = await ctx.write("auth.session_revoke", w["security.recent"], () =>
-        client.revokeSession(s.id),
+      const a = await ctx.write(
+        "auth.session_revoke",
+        w["security.recent"],
+        () => client.revokeSession(s.id),
+        `session-revoke-${s.id}`,
       );
       if (a.kind === "done" && a.result.ok) {
         if (s.current) {
@@ -245,8 +243,11 @@ export function drawSessions<C extends SecurityClient>(
         const got = await cycle(
           confirm,
           () =>
-            ctx.write("auth.sessions_revoke_others", w["security.recent"], () =>
-              client.revokeOtherSessions(),
+            ctx.write(
+              "auth.sessions_revoke_others",
+              w["security.recent"],
+              () => client.revokeOtherSessions(),
+              "sessions-others",
             ),
           (a) => a.kind === "done" && a.result.ok,
         );
@@ -267,12 +268,24 @@ export function drawSessions<C extends SecurityClient>(
   return { refresh };
 }
 
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** How long ago `iso` is, kept current; its date and time as plain text
+ *  when HTML has no spelling for it. */
+function lastActivity(iso: string, life: Ctx<SecurityClient>["life"]): Node {
+  const t = time(iso, WHEN);
+  if (t instanceof HTMLTimeElement) {
+    enhanceRelativeTime(t, life);
+  }
+  return t;
+}
+
+/** When `s` was last active; before every instant when that is no wire
+ *  instant. */
+const seen = (s: SessionView): number => readInstant(s.last_activity) ?? Number.MIN_SAFE_INTEGER;
+
 /** This device first, then the others by their last activity, newest
  *  first. */
 function order(sessions: readonly SessionView[]): SessionView[] {
-  return sessions.toSorted(
-    (a, b) =>
-      Number(b.current) - Number(a.current) ||
-      parseInstant(b.last_activity) - parseInstant(a.last_activity),
-  );
+  return sessions.toSorted((a, b) => Number(b.current) - Number(a.current) || seen(b) - seen(a));
 }

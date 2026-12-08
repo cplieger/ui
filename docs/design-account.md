@@ -41,12 +41,13 @@ After a password sign-in, call `storePasswordCredential` so the browser offers t
 | `auth_rate_limited` | a warning notice with a countdown from `Retry-After`, the submit held until it ends | "Too many attempts. Try again in 0:42." |
 | `auth_busy` | one silent retry after a second, then a danger notice | "The server is busy. Try again in a moment." |
 | `auth_unavailable` | a danger notice | "Sign-in is unavailable right now. Try again in a few seconds." |
-| `auth_username_invalid` | a field error on Username | "Enter your username." for `empty`, "Usernames have no spaces." for `disallowed_character` |
+| `auth_username_invalid` | a field error on Username | "Enter your username." for `empty`, "This username contains a character that cannot be used." for `disallowed_character` |
 | `auth_sso_only` | a danger notice, and focus on the provider's button | "Use your organisation's sign-in." |
 | passkey `cancelled` | nothing, since the person closed the prompt | |
 | passkey `timeout`, `ceremony-expired` | a warning notice | "The passkey request ran out of time. Try again." |
 | passkey `unknown-credential` | a warning notice | "That passkey is not registered here. Try another one, or sign in another way." |
 | passkey `verification-failed` | a danger notice | "That passkey could not be checked. Try again." |
+| passkey `failed` `SecurityError` | a danger notice, and the page offers no passkey from then on | "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate." |
 | `auth_origin_refused` | a danger notice | "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL." |
 
 The countdown announces its start and its end only. A lockout never shows on the first step, because the server answers a locked method as a wrong password.
@@ -95,13 +96,30 @@ When the step that binds the first second factor answers with a recovery code, t
 
 ## Plain HTTP
 
-An app may answer over plain HTTP. Its state then says what needs HTTPS, and the screens follow it:
+Access refuses every credential route over plain HTTP with `auth_https_required`; its public setup and sign-in routes may read the body before they check the transport, so the screens send nothing there. A page counts as HTTPS only when its own address is `https:` and the browser reads it as a secure context, so an `http://localhost` port is plain HTTP. Over plain HTTP, sign-in, setup, an invite, Account and security, Users and Access settings draw only "This app needs HTTPS.", with the primary link "Open Release tracker over HTTPS" when the app gives its HTTPS address, and no form. An invite or setup link opened over plain HTTP keeps its token in the address and adds "Then open the link you were sent again, with https:// in place of http://.", since the HTTPS link never carries it. A call refused with `auth_https_required` ends the screen and draws the same, with no Retry, dialog or other section left, and a recent sign-in over plain HTTP says "Confirming it is you needs HTTPS. Open the app over HTTPS to do this."
 
-- Sign-in shows the password form only, with "Passkeys and single sign-on need HTTPS." under it, linked "Open Release tracker over HTTPS" when the app gives its HTTPS address, and the session's length: "You stay signed in for up to 12 hours, 30 minutes when idle, until you close the browser."
-- An app that refuses passwords over plain HTTP shows "This app needs HTTPS." with the link, and no form.
-- A temporary password works only over HTTPS. Over plain HTTP there is no switch, the line "A temporary password works only on `https://tracker.example`." sits beside the field, and a typed value that looks like one is never sent: "This looks like a temporary password, which works only on `https://tracker.example`. If this is your password, sign in there." An access module without the recogniser holds Sign in instead, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link when the app gives its HTTPS address, and sends nothing.
-- In Account and security, the session line and the session's row read "Plain HTTP" as a warning `.cp-state`, with its end. Each action that needs HTTPS stays in place, focusable with `aria-disabled="true"`, described by "Needs HTTPS." with the link. Remove password is not offered at all.
-- A recent sign-in over plain HTTP is a fresh password sign-in: a dialog "Sign in again to continue" with the username fixed, after which the action runs once more.
+## A page that cannot run a passkey
+
+No screen offers a passkey where it cannot run: no passkey button, autofill, second step, setup choice, "Add a passkey", proof or step-up way. Password, the authenticator app and single sign-on stay offered. A page cannot run a passkey when:
+
+- `passkeySupport()` answers no `webauthn`: the page is not a secure context, or the browser has no `PublicKeyCredential`;
+- the page is not served over `https:`. WebAuthn admits `http://localhost`, but the screens need HTTPS for every credential;
+- its host is one `@cplieger/access` takes as no relying party: an IP address, such as an app's own certificate on `https://192.168.1.10:8443`, a single label other than `localhost`, such as `https://nas`, or a name with a trailing dot or an empty label ([WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/#sctn-createCredential), "valid domain"; access `docs/webauthn.md`, "The origin a ceremony expects");
+- the page's permissions policy denies `publickey-credentials-get` or `publickey-credentials-create`, which hides the operation it denies. A browser that cannot report its policy counts as allowing both;
+- a ceremony on it failed with `SecurityError`, the browser refusing passkeys for this page's origin or certificate.
+
+On a refusal every passkey control already drawn leaves the page at once, whichever screen or dialog started the ceremony, even one closed since, and a control pressed after that starts no ceremony. The screen says "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate." The page offers no passkey until it reloads; a reload or another tab starts afresh.
+
+The screens also hold back what only a passkey could finish here:
+
+- Sign-in with password sign-in off offers no temporary password, whose only replacement is then a passkey, and says "A temporary password works only when the app is opened at its HTTPS hostname." when other ways stay. An admin's link by temporary password stays offered.
+- Account and security offers Remove password only when single sign-on is linked or a passkey for this address can run here.
+- Account and security suggests a second passkey, and setup invites one after the password, only where "Add a passkey" can run. A proof whose code locks recommends a passkey only while the dialog still offers one.
+- A pending step's passkey leaves in place: an authenticator key already shown stays, with its code field.
+
+Where a passkey was the only way, sign-in, the second step, linking and step-up say "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them." in place of "Sign-in is turned off. Ask the app's admin.", "This account cannot finish signing in to this app. Ask an admin." and "Nothing on this account can confirm it is you here. Sign out, then sign in again.", and setup says it in place of "This page cannot create the first account. Ask the app's admin." Sign-in keeps an arrival notice above it. A browser with no WebAuthn still says "Sign-in is turned off. Ask the app's admin." and "This page cannot create the first account. Ask the app's admin."
+
+A certificate the browser does not trust shows only as a ceremony's refusal: no browser tells a page about it beforehand. Firefox refuses with `SecurityError` for an exception the person added for an unknown issuer or a wrong name, so the passkey leaves the page after the first try; it runs the ceremony under an exception for an expired certificate alone, and on a loopback host. Chromium refuses with `NotAllowedError`, which `@cplieger/access` 1.0.0-dev.20 reads as the person closing the prompt: the passkey stays offered, and each try ends with no words. WebKit does not refuse a ceremony for a certificate.
 
 ## First run and invites
 
@@ -155,7 +173,7 @@ An action that needs a recent sign-in runs through `withStepUp`. When the server
 
 A person who holds a second factor steps up with it, not a password. If a stale page sends the password anyway, the dialog says "Step up with your code or passkey." and keeps the code and passkey only.
 
-Single sign-on leaves the page, so `withStepUp` cannot run the action again. Put the pending action in the redirect path, such as `?confirm=revoke-key-12`. On the return with `stepped_up`, open that action's confirmation again with focus on it, and never run a destructive action by itself after a redirect.
+Single sign-on leaves the page, so `withStepUp` cannot run the action again. The step-up navigates only to the URL access's start route answers, and returns to a fixed path on this origin with no query or fragment. The action whose write asked for the step-up, named by the write itself and kept across a Retry, is held in `@cplieger/access`'s `continuation`, a `sessionStorage` entry under a nonce that is spent on read, and only `?continue=<nonce>` rides the return. The address never carries an action name or anything the person typed. On the return with `stepped_up`, the screen reopens that action's question or form, its text fields empty, a rename in place included. "Add a passkey" reopens its proof form when the person holds a second factor. An action that writes at once, such as "Add a passkey" without one, only takes focus. Nothing runs by itself after a redirect. A tab that cannot keep the action, such as one whose storage is blocked, stays in the dialog with "This browser tab cannot keep the action while you sign in elsewhere. Allow this site's storage, or confirm another way." and does not leave. The return waits for its section to draw, however slow the first read, until the screen ends.
 
 An `auth_recent_auth_required` with reason `reenable_needs_other_method` opens no dialog. The method's row says "Sign in with another method first, then turn this one back on."
 
@@ -167,7 +185,7 @@ The header reaches it through the account button, `.cp-account`, a menu button w
 
 The page says who is signed in, "Signed in as mika with a passkey.", then has one section each for the profile, the sign-in methods, the sessions and the API keys, in that order, and the security log for an admin. Inside an app's own settings part the sections are `<h3>` under the part's `<h2>`. Each section saves on its own. The methods, passkeys, sessions and keys are `.cp-table`s, since they compare values down columns. Each table sits in a flush `.cp-panel` that scrolls it sideways on a phone. While the table is wider than the panel, the panel is a region named by the table's heading and ", table", such as "API keys, table", with `tabindex="0"`, so the arrow keys reach every column. A table that fits adds no stop. A panel that holds focus when its table comes to fit, after the window widens, keeps its role, name and stop until focus leaves it, so focus never drops to the page. A redraw while the panel holds focus, such as the read the window's focus starts, puts focus on the new panel at the same scroll. A row with one action shows it as a small button with a short word, "Change…" named "Change password…". A row with more holds them in a ⋯ menu, as [row actions](design-patterns.md#tables) asks.
 
-![Account and security in the dark theme: who is signed in, the profile, the sign-in methods with their states, the passkeys with one that may be copied, the sessions with one over plain HTTP, and the API keys with one retiring after a rotation](images/system-security-dark.png)
+![Account and security in the dark theme: who is signed in, the profile, the sign-in methods with their states, the passkeys with one that may be copied, the sessions, and the API keys with one retiring after a rotation](images/system-security-dark.png)
 
 **Profile.** The username as a fact, and the display name, saved with "Save profile".
 
@@ -200,7 +218,7 @@ Where the app manages sign-in through single sign-on for this person (`MeRespons
 
 **API keys.** Each key's label, its two ends in `.cp-mono` (`rt_exa…nce`), its scopes as chips, expiry, last use and state. A key another key made reads "Minted by ci" under its label, and a key with no label reads "Unnamed key".
 
-- "Create key…" asks for a label of at most 128 characters, marked "(Required)" in its label, the scopes, and an expiry of 30, 90 or 365 days or "Never", 90 by default. The scopes are an access level, one of a radio group with "No level" first and none chosen, then extra permissions as checkboxes, each with its line. The form asks for at least one. An app whose every key holds exactly one level drops "No level", may start on its least-privileged level, and the form asks for a level. `auth_key_label_taken` says "You already have a key named Agent." on the label. The key shows once.
+- "Create key…" asks for a label of at most 128 characters once access maps it, marked "(Required)" in its label, the scopes, and an expiry of 30, 90 or 365 days or "Never", 90 by default. The scopes are an access level, one of a radio group with "No level" first and none chosen, then extra permissions as checkboxes, each with its line. The form asks for at least one. An app whose every key holds exactly one level drops "No level", may start on its least-privileged level, and the form asks for a level. `auth_key_label_taken` says "You already have a key named Agent." on the label. The key shows once.
 - "Rename…" edits the label in place: Enter saves and Escape puts it back.
 - "Rotate…", on an active key that has not expired, asks "Rotate backup script?" with "A new secret replaces the current one, shown once. The current secret keeps working until this machine first uses the new one, or for 1 hour." and "Lost or leaked? Revoke it instead." The new secret shows once, and the row reads "Retiring until 14:32" until the machine uses it or the time passes.
 - "Revoke…" asks first and says what stops, as in "Revoke backup script? Anything using it stops working at once, both its current and its previous secret." A key that minted others counts them: "Revoke ci and the key it minted?"

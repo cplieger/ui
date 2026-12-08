@@ -257,7 +257,7 @@ if (urgentPill !== null && urgentPanel !== null && banner !== null) {
         level: "warning",
         urgent: true,
         title: "Sign-in turns off at the next restart",
-        reasons: ["AUTH_DISABLED is set in the environment."],
+        reasons: ["Settings, Sign-in, Require sign-in is off."],
         since: now - 5 * MINUTE,
         href: "#status",
       },
@@ -307,7 +307,7 @@ for (const test of document.querySelectorAll<HTMLButtonElement>("button[data-hs-
           }),
       )
       .catch(() => {
-        toast({ kind: "error", title: "SeaDex still answers 503 Service Unavailable" });
+        toast({ kind: "danger", title: "SeaDex still answers 503 Service Unavailable" });
       });
   });
 }

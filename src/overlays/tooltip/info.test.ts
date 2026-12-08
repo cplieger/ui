@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { cdp, server, userEvent } from "vitest/browser";
 
 import {
   build,
@@ -21,8 +21,21 @@ afterEach(() => {
   life = new AbortController();
 });
 
+// The forced palette exists only under Chromium's media emulation, which
+// goes through the Chrome DevTools Protocol; Firefox and WebKit skip it.
+const emulates = server.browser === "chromium";
+
+async function forceColours(): Promise<void> {
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "forced-colors", value: "active" }],
+  });
+  onTestFinished(async () => {
+    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+  });
+}
+
 const WORDS = "People sharing the release right now";
-const GLYPH = `<span class="cp-info" tabindex="0" role="img" aria-label="About seeders" data-cp-tip="${WORDS}" data-cp-tip-toggle></span>`;
+const GLYPH = `<button type="button" class="cp-info" data-cp-tip="${WORDS}" data-cp-tip-toggle><span class="cp-visually-hidden">About seeders</span></button>`;
 
 /** The centre of the cap band of `text`'s line: a probe one cap tall,
  *  standing on the baseline, spans it. */
@@ -56,12 +69,6 @@ function chrome(el: Element): string[] {
 
 const BARE = ["rgba(0, 0, 0, 0)", "none", "none", "none", "none", "none", "none"];
 
-const touch = (el: Element): void => {
-  el.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerType: "touch" }),
-  );
-};
-
 describe("info glyph", () => {
   for (const [label, markup] of [
     ["a line of body text", `<p>Seeders${GLYPH}</p>`],
@@ -82,7 +89,7 @@ describe("info glyph", () => {
     });
   }
 
-  it("is the bare glyph in the secondary ink, its tip on focus and a tap, with no box in any state", async () => {
+  it("is the bare glyph in the secondary ink, its tip on focus, with no box in any state", async () => {
     installTooltips({ signal: life.signal });
     const el = build(`<p>Seeders${GLYPH}</p>`);
     const glyph = q(el, ".cp-info");
@@ -101,11 +108,37 @@ describe("info glyph", () => {
     expect(glyph.getAttribute("aria-describedby")).toBe(tip.id);
     glyph.blur();
     expect(tip.matches(":popover-open")).toBe(false);
-    touch(glyph);
+  });
+
+  it("is a button named by its own hidden words, which Tab reaches and whose tip describes it once", async () => {
+    installTooltips({ signal: life.signal });
+    const el = build(`<p><button type="button">Before</button> Seeders${GLYPH}</p>`);
+    const glyph = q(el, ".cp-info");
+    // HTML-AAM: a button's role is button and its name comes from its
+    // content, so it needs neither attribute.
+    expect([glyph.localName, glyph.getAttribute("type")]).toEqual(["button", "button"]);
+    expect(glyph.hasAttribute("role")).toBe(false);
+    expect(glyph.hasAttribute("aria-label")).toBe(false);
+    expect(glyph.textContent).toBe("About seeders");
+    q(el, "button").focus();
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(glyph);
+    const tip = q(document, ".cp-tooltip");
     expect(tip.matches(":popover-open")).toBe(true);
-    expect(chrome(glyph)).toEqual(BARE);
-    touch(glyph);
+    expect(glyph.getAttribute("aria-describedby")).toBe(tip.id);
+    expect(tip.textContent).not.toContain("About seeders");
+    await userEvent.keyboard("{Enter}");
     expect(tip.matches(":popover-open")).toBe(false);
+    expect(glyph.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it.skipIf(!emulates)("paints the glyph in CanvasText in forced colours", async () => {
+    await forceColours();
+    const glyph = q(build(`<p>Seeders${GLYPH}</p>`), ".cp-info");
+    // The glyph is the ::before's background seen through its mask, so that
+    // background is what the forced palette must leave visible.
+    expect(getComputedStyle(glyph, "::before").backgroundColor).toBe(resolved("CanvasText"));
+    expect(await drawing(maskUrl(glyph, "::before"))).toBe(await shipped("info"));
   });
 
   it("draws no ring when a mouse press focuses it", async () => {
@@ -115,21 +148,6 @@ describe("info glyph", () => {
     expect(document.activeElement).toBe(glyph);
     expect(getComputedStyle(glyph).outlineStyle).toBe("none");
   });
-
-  for (const [tier, hit] of [
-    ["fine", 24],
-    ["coarse", 44],
-  ] as const) {
-    it(`keeps the text's size and gives a ${tier} pointer a ${String(hit)}px target`, () => {
-      document.documentElement.dataset["pointer"] = tier;
-      const el = build(`<p>Seeders${GLYPH}</p>`);
-      const glyph = q(el, ".cp-info");
-      const size = glyph.getBoundingClientRect().width;
-      expect(size).toBeCloseTo(Number.parseFloat(getComputedStyle(glyph).fontSize), 1);
-      const reach = size - 2 * Number.parseFloat(getComputedStyle(glyph, "::after").left);
-      expect(reach).toBeCloseTo(hit, 1);
-    });
-  }
 
   for (const theme of ["light", "dark"] as const) {
     it(`keeps the glyph at 4.5:1 and its ring at 3:1 on every surface in ${theme}`, async () => {

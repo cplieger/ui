@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installDialogs } from "../dialog/dialog.js";
-import { enhancePalette, type PaletteOptions } from "./palette.js";
+import { enhancePalette, type Palette } from "./palette.js";
 
 let life = new AbortController();
 
@@ -16,7 +16,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function page(options: Partial<PaletteOptions> = {}): {
+function page(): {
+  palette: Palette;
   opener: HTMLButtonElement;
   dialog: HTMLDialogElement;
   field: HTMLInputElement;
@@ -39,12 +40,12 @@ function page(options: Partial<PaletteOptions> = {}): {
   const dialog = root.querySelector("dialog") as HTMLDialogElement;
   const ran: string[] = [];
   installDialogs({ signal: life.signal });
-  enhancePalette(dialog, {
+  const palette = enhancePalette(dialog, {
     onRun: (o) => ran.push(o.querySelector("span")?.textContent ?? ""),
     signal: life.signal,
-    ...options,
   });
   return {
+    palette,
     opener: root.querySelector("#opener") as HTMLButtonElement,
     dialog,
     field: root.querySelector("input") as HTMLInputElement,
@@ -62,9 +63,9 @@ const active = (field: HTMLInputElement): string | undefined =>
     ?.textContent;
 
 describe("enhancePalette", () => {
-  it("opens on Ctrl+K with its field focused, every action shown and the first active", async () => {
-    const { dialog, field } = page();
-    await userEvent.keyboard("{Control>}k{/Control}");
+  it("opens with its field focused, every action shown and the first active", () => {
+    const { palette, dialog, field } = page();
+    palette.open();
     expect(dialog.open).toBe(true);
     expect(document.activeElement).toBe(field);
     expect(field.getAttribute("role")).toBe("combobox");
@@ -119,21 +120,6 @@ describe("enhancePalette", () => {
     await userEvent.keyboard("go{Escape}");
     await expect.poll(() => dialog.open).toBe(false);
     expect(document.activeElement).toBe(opener);
-  });
-
-  it("leaves Ctrl+K alone while another dialog is open, and with no key", async () => {
-    const other = document.createElement("dialog");
-    document.body.append(other);
-    const { dialog } = page();
-    other.showModal();
-    await userEvent.keyboard("{Control>}k{/Control}");
-    expect(dialog.open).toBe(false);
-    other.close();
-    life.abort();
-    life = new AbortController();
-    const second = page({ key: null });
-    await userEvent.keyboard("{Control>}k{/Control}");
-    expect(second.dialog.open).toBe(false);
   });
 
   it("throws without a field or a listbox", () => {

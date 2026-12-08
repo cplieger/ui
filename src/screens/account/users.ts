@@ -32,6 +32,7 @@ import {
   cell,
   cellStack,
   clockAt,
+  clockIf,
   el,
   field,
   heading,
@@ -43,27 +44,30 @@ import {
 } from "./dom.js";
 import { drawKeys, type KeysSection } from "./keys.js";
 import { screenPart } from "./part.js";
+import { reopen, resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   endsSession,
-  holdBy,
-  holdForHttps,
+  httpsEnd,
   httpsOriginOf,
-  isHeld,
   latest,
   leaver,
+  needsHttps,
   partsOf,
   question,
   read,
   retryButton,
   slot,
+  type Policy,
   type ScreenOptions,
   type SignedOutOptions,
   type Slot,
+  readState,
 } from "./screen.js";
+import { PLAIN, secureTransport } from "./send.js";
 import { showSecret } from "./shown.js";
-import { stepUp, type StepUpAnswer } from "./step-up.js";
+import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf } from "./words.js";
 
 export interface UsersOptions<C extends UsersClient> extends ScreenOptions, SignedOutOptions {
@@ -76,10 +80,14 @@ export interface UsersOptions<C extends UsersClient> extends ScreenOptions, Sign
   /** The heading's level; the invites and keys sections take the next.
    *  Default 2. */
   readonly level?: number;
-  /** Where a single sign-on step-up comes back. Default: this page. */
+  /** Where a single sign-on step-up comes back: a canonical path on this
+   *  origin of at most 480 bytes, with no query, fragment, control byte,
+   *  encoded separator or dot segment, else a `RangeError`. Default: this
+   *  page's path. */
   readonly redirect?: string;
   /** The app's invite page, which reads the link's `#token=`. Default
-   *  "/invite". */
+   *  "/invite"; a path that reads as no URL or as no page of this page's
+   *  origin throws a `RangeError` at mount. */
   readonly invitePath?: string;
   /**
    * Writes the key filter into the address: `key`, or none for every
@@ -105,7 +113,6 @@ interface People {
   readonly list: readonly UserView[];
   readonly tokens: readonly TokenView[];
   readonly mode: SSOMode;
-  readonly httpsOrigin: string | undefined;
   readonly provider: string;
   readonly state: StateResponse;
   /** The key filter the people were read for. */
@@ -143,6 +150,22 @@ function keyOf(search: string): number | undefined {
 const paramsOf = (key: number | undefined): URLSearchParams =>
   new URLSearchParams(key === undefined ? {} : { key: String(key) });
 
+/** `path` against this page; throws a `RangeError` where it reads as no
+ *  URL or leads off this app (another origin, a scheme other than http or
+ *  https, a sign-in in the address), so a bad path is found before an
+ *  invite is issued. */
+function inviteLink(path: string): URL {
+  const url = URL.parse(path, location.href);
+  if (url === null) {
+    throw new RangeError(`invitePath "${path}" is not a URL`);
+  }
+  const web = url.protocol === "https:" || url.protocol === "http:";
+  if (!web || url.origin !== location.origin || url.username !== "" || url.password !== "") {
+    throw new RangeError(`invitePath "${path}" is not a page of this app`);
+  }
+  return url;
+}
+
 /** This page's address with `key` as its key filter. */
 function addressOf(key: number | undefined): string {
   const url = new URL(location.href);
@@ -175,25 +198,35 @@ export function mountUsers<C extends UsersClient>(
   region: HTMLElement,
   options: UsersOptions<C>,
 ): UsersScreen {
-  const { client, access, signal } = options;
+  const { client, access } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
+  const invitePath = options.invitePath ?? "/invite";
+  inviteLink(invitePath);
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
   let provider = w.provider;
-  /** The last `state()` answer, for the step-up's provider. */
-  let stated: StateResponse | undefined;
+  /** The last `state()` answer, which every password route reads as it
+   *  sends. Nothing sends before the first read draws. */
+  let policy: Policy = { kind: "invalid" };
   const level = options.level ?? 2;
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   const navigate =
     options.navigate ??
     ((url: string) => {
       location.assign(url);
     });
-  const redirect = options.redirect ?? location.pathname + location.search + location.hash;
+  const search = options.search ?? location.search;
+  const redirect = returnPath(options.redirect);
+  const again = resumed(access.continuation, search, "users");
   const onQuery = options.onQuery ?? writeAddress;
   const leave = leaver(options, navigate);
   installAnnouncer(life);
   installDialogs(life);
+  if (again !== undefined) {
+    reopen(region, again, life);
+  }
 
   const root = el("section", "cp-stack");
   const h = heading(level, w["users.title"]);
@@ -206,6 +239,10 @@ export function mountUsers<C extends UsersClient>(
   const content = el("div", "cp-stack");
   content.dataset["part"] = "users";
   root.append(h, notices.root, bar, content);
+  const plain = (): void => {
+    plainEnd.end();
+    region.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+  };
   const invitesPart = part(w["invites.title"]);
   invitesPart.root.dataset["part"] = "invites";
   const keysPart = part(w["keys.everyTitle"]);
@@ -215,7 +252,7 @@ export function mountUsers<C extends UsersClient>(
   let list: readonly UserView[] = [];
   let keys: readonly KeyView[] = [];
   let tokens: readonly TokenView[] = [];
-  let filter = keyOf(options.search ?? location.search);
+  let filter = keyOf(search);
   let mode: SSOMode = "alongside";
   let httpsOrigin: string | undefined;
   let keysView: KeysSection | undefined;
@@ -256,20 +293,27 @@ export function mountUsers<C extends UsersClient>(
   const write = <T>(
     name: AccountAction,
     work: () => Promise<Result<T>>,
+    action: string,
     reason = w["users.recent"],
+    operation?: AbortController,
   ): Promise<StepUpAnswer<T>> =>
-    stepUp(() => attempt(name, work), {
-      client,
-      access,
-      reason,
-      ...(stated === undefined ? {} : { state: stated }),
-      run,
-      ...(options.words === undefined ? {} : { words: options.words }),
-      ...(options.parts === undefined ? {} : { parts: options.parts }),
-      ...(signal === undefined ? {} : { signal }),
-      ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
-      redirect,
-    });
+    stepUpOn(
+      () => attempt(name, work),
+      {
+        client,
+        access,
+        reason,
+        run,
+        resume: { screen: "users", action },
+        ...(options.words === undefined ? {} : { words: options.words }),
+        ...(options.parts === undefined ? {} : { parts: options.parts }),
+        signal,
+        ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
+        redirect,
+      },
+      () => policy,
+      operation,
+    );
 
   /** The users routes' own refusals, else the shared words; undefined when
    *  the answer only re-reads the list. */
@@ -295,8 +339,6 @@ export function mountUsers<C extends UsersClient>(
           tone: "danger",
           text: reason === "linked" ? w["auth_sso_only.linked"] : w.auth_sso_only,
         };
-      case "auth_https_required":
-        return { tone: "warning", text: w["security.needsHttps"] };
       default:
         return genericSignedIn(r, w);
     }
@@ -312,6 +354,16 @@ export function mountUsers<C extends UsersClient>(
     into: Slot = notices,
     own?: (r: Refusal) => Said | null | undefined,
   ): boolean => {
+    const refusal =
+      answer.kind === "done"
+        ? answer.result
+        : answer.kind === "failed"
+          ? answer.refusal
+          : undefined;
+    if (refusal?.ok === false && codeOf(refusal) === "auth_https_required") {
+      plain();
+      return false;
+    }
     switch (answer.kind) {
       case "cancelled":
       case "redirecting":
@@ -346,6 +398,10 @@ export function mountUsers<C extends UsersClient>(
       notices.show("danger", w["users.forbidden"]);
       return;
     }
+    if (codeOf(r) === "auth_https_required") {
+      plain();
+      return;
+    }
     const said = genericSignedIn(r, w);
     notices.show(said.tone, said.text, retryButton(w["generic.retry"], again));
   };
@@ -366,13 +422,21 @@ export function mountUsers<C extends UsersClient>(
    *  list, no longer known whole. */
   const readAll = async (): Promise<Result<People>> => {
     const key = filter;
+    if (!secureTransport()) {
+      const state = await readState(client);
+      httpsOrigin = state.ok ? httpsOriginOf(state.data.https_origin) : undefined;
+      return PLAIN;
+    }
     const [state, me, users, tokenList] = await Promise.all([
-      read(() => client.state()),
+      readState(client),
       read(() => client.me()),
       read(() => client.adminUsers(key === undefined ? undefined : { key })),
       has("invites") || has("admin-keys") ? read(() => client.adminTokens()) : undefined,
       has("admin-keys") ? keyReads.run(() => read(() => client.adminKeys()), takeKeys) : undefined,
     ]);
+    if (state.ok) {
+      httpsOrigin = httpsOriginOf(state.data.https_origin);
+    }
     if (!me.ok || !users.ok || !state.ok || tokenList?.ok === false) {
       return !me.ok ? me : !users.ok ? users : !state.ok ? state : (tokenList as Refusal);
     }
@@ -383,7 +447,6 @@ export function mountUsers<C extends UsersClient>(
         list: users.data,
         tokens: tokenList?.data ?? [],
         mode: state.data.sso ?? "alongside",
-        httpsOrigin: httpsOriginOf(state.data.https_origin),
         provider: state.data.oidc_provider ?? w.provider,
         state: state.data,
         key,
@@ -404,12 +467,11 @@ export function mountUsers<C extends UsersClient>(
       list = got.list;
       tokens = got.tokens;
       mode = got.mode;
-      httpsOrigin = got.httpsOrigin;
       provider = got.provider;
-      stated = got.state;
+      policy = { kind: "valid", state: got.state };
       shownKey = got.key;
       drawPeople(got.viewer);
-      drawEveryKey(!got.viewer.session.secure);
+      drawEveryKey();
     },
   });
 
@@ -472,12 +534,9 @@ export function mountUsers<C extends UsersClient>(
   /** The heading, the bar, the people and the invites: everything a key's
    *  label is shown in, but the keys table. */
   function drawPeople(me: AccountView): void {
-    const plain = !me.session.secure;
-    const https = plain ? holdForHttps([], { httpsOrigin }, options.app, w) : undefined;
     h.textContent =
       shownKey === undefined ? w["users.title"] : w["users.reachedTitle"](keyLabel(shownKey));
-    const barHeld = drawBar(me, plain, https);
-    let held = false;
+    drawBar(me);
     const parts: Node[] = [];
     if (shownKey !== undefined) {
       const all = el("a", undefined, w["users.showAll"]);
@@ -513,55 +572,38 @@ export function mountUsers<C extends UsersClient>(
         w["table.scroll"],
       );
       for (const u of list) {
-        const actions = actionsOf(u, me, plain);
-        held ||= actions.some((a) => a.https === true);
-        t.body.append(row(u, me, actions, https, through));
+        t.body.append(row(u, me, actionsOf(u, me), through));
       }
       parts.push(t.root);
     }
-    // One "Needs HTTPS." line: beside Add user and Invite when they are
-    // held, else under the rows it holds.
-    if (https !== undefined && barHeld) {
-      bar.append(https);
-    }
-    content.replaceChildren(...parts, ...(https !== undefined && held && !barHeld ? [https] : []));
+    content.replaceChildren(...parts);
     drawInvites(me);
   }
 
-  /** Add user… and Invite…, held on a plain session; true when one is. */
-  function drawBar(me: AccountView, plain: boolean, https: HTMLElement | undefined): boolean {
+  function drawBar(me: AccountView): void {
     bar.replaceChildren();
     if (me.single_user === true) {
       bar.hidden = true;
-      return false;
+      return;
     }
     bar.hidden = false;
     const add = plainButton(w["users.add"], "plus");
     add.dataset["cpAction"] = "user-add";
+    add.toggleAttribute("data-cp-asks", true);
     add.addEventListener("click", () => {
-      if (!isHeld(add)) {
-        addUser(add);
-      }
+      addUser(add);
     });
     const buttons = [add];
     if (has("invites")) {
       const invite = plainButton(w["users.invite"], "users");
       invite.dataset["cpAction"] = "user-invite";
+      invite.toggleAttribute("data-cp-asks", true);
       invite.addEventListener("click", () => {
-        if (!isHeld(invite)) {
-          inviteSomeone(invite);
-        }
+        inviteSomeone(invite);
       });
       buttons.push(invite);
     }
     bar.append(...buttons);
-    // access refuses an invite and a temporary password over plain HTTP,
-    // and adding a user ends in a temporary password.
-    if (plain && https !== undefined) {
-      holdBy(buttons, https);
-      return true;
-    }
-    return false;
   }
 
   /** The live invites, the key filter's alone while it is set. */
@@ -615,7 +657,7 @@ export function mountUsers<C extends UsersClient>(
   }
 
   /** Every account's keys, drawn once and read again after a change. */
-  function drawEveryKey(plain: boolean): void {
+  function drawEveryKey(): void {
     if (!has("admin-keys")) {
       return;
     }
@@ -627,15 +669,12 @@ export function mountUsers<C extends UsersClient>(
       {
         w,
         has,
-        app: options.app,
         signal,
         life,
-        plain,
-        httpsOrigin,
         scopes: undefined,
         keysElsewhere: undefined,
         keyNote: undefined,
-        write: (name, reason, work) => write(name, work, reason),
+        write: (name, reason, work, action) => write(name, work, action, reason),
         settle,
       },
       keysPart.body,
@@ -674,7 +713,6 @@ export function mountUsers<C extends UsersClient>(
     u: UserView,
     me: AccountView,
     actions: readonly Action[],
-    https: HTMLElement | undefined,
     through: boolean,
   ): HTMLTableRowElement {
     const name = el("span", "cp-cluster");
@@ -712,12 +750,7 @@ export function mountUsers<C extends UsersClient>(
         : u.enabled
           ? stateMark("success", "circle-check", w["users.enabled"])
           : stateMark("neutral", "circle-x", w["users.disabled"]);
-    const [controls] = rowActions(
-      { w, app: options.app, httpsOrigin, life },
-      u.username,
-      actions,
-      https,
-    );
+    const controls = rowActions({ w, life }, u.username, actions);
     const tr = el("tr");
     tr.dataset["cpUser"] = String(u.id);
     tr.append(rowHead(lines.length === 0 ? name : cellStack(name, ...lines)), roleCell, signIn);
@@ -740,7 +773,7 @@ export function mountUsers<C extends UsersClient>(
   /** What the viewer may do to `u`: an admin who is not an owner sees an
    *  owner and cannot change them, and nobody acts on their own account
    *  here but to stop being an owner. */
-  function actionsOf(u: UserView, me: AccountView, plain: boolean): Action[] {
+  function actionsOf(u: UserView, me: AccountView): Action[] {
     const name = u.username;
     const id = String(u.id);
     const self = u.id === me.user.id;
@@ -763,6 +796,7 @@ export function mountUsers<C extends UsersClient>(
       actions.push({
         text: w["users.edit"],
         key: `user-edit-${id}`,
+        asks: true,
         label: w["users.editTitle"](name),
         run: (opener) => {
           edit(u, opener);
@@ -774,6 +808,7 @@ export function mountUsers<C extends UsersClient>(
         actions.push({
           text: w["users.removeOwner"],
           key: `user-owner-${id}`,
+          asks: true,
           run: (opener) => {
             void setOwner(u, false, opener);
           },
@@ -782,6 +817,7 @@ export function mountUsers<C extends UsersClient>(
         actions.push({
           text: w["users.makeOwner"],
           key: `user-owner-${id}`,
+          asks: true,
           run: (opener) => {
             void setOwner(u, true, opener);
           },
@@ -798,7 +834,7 @@ export function mountUsers<C extends UsersClient>(
       actions.push({
         text: w["users.temporary"],
         key: `user-temporary-${id}`,
-        https: plain,
+        asks: true,
         run: (opener) => {
           temporary(u, opener, "auth.admin_temporary_password", (o) => issue(u.id, o));
         },
@@ -809,6 +845,7 @@ export function mountUsers<C extends UsersClient>(
       actions.push({
         text: w["users.reset"],
         key: `user-reset-${id}`,
+        asks: true,
         danger: true,
         run: (opener) => {
           void ask(opener, {
@@ -816,6 +853,7 @@ export function mountUsers<C extends UsersClient>(
             sentence: w["users.resetSentence"],
             answer: w["users.resetAnswer"],
             action: "auth.admin_reset_second_factor",
+            key: `user-reset-${id}`,
             work: () => reset(u.id),
             done: w["users.resetDone"](name),
             focus: `user-reset-${id}`,
@@ -829,6 +867,7 @@ export function mountUsers<C extends UsersClient>(
         actions.push({
           text: w["users.unlink"],
           key: `user-unlink-${id}`,
+          asks: true,
           danger: true,
           run: (opener) => {
             void ask(opener, {
@@ -836,6 +875,7 @@ export function mountUsers<C extends UsersClient>(
               sentence: w["users.unlinkNext"](name, nextOf(u)),
               answer: w["users.unlinkAnswer"],
               action: "auth.admin_unlink_oidc",
+              key: `user-unlink-${id}`,
               work: () => unlink(u.id),
               done: w["users.unlinked"](name, provider),
               focus: `user-edit-${id}`,
@@ -848,7 +888,7 @@ export function mountUsers<C extends UsersClient>(
         actions.push({
           text: w["users.relink"],
           key: `user-relink-${id}`,
-          https: plain,
+          asks: true,
           run: (opener) => {
             temporary(u, opener, "auth.admin_relink_oidc", (o) => relink(u.id, o));
           },
@@ -859,6 +899,7 @@ export function mountUsers<C extends UsersClient>(
       actions.push({
         text: w["users.delete"],
         key: `user-delete-${id}`,
+        asks: true,
         danger: true,
         run: (opener) => {
           void ask(opener, {
@@ -866,6 +907,7 @@ export function mountUsers<C extends UsersClient>(
             sentence: w["users.deleteSentence"],
             answer: w["users.deleteAnswer"],
             action: "auth.admin_user_delete",
+            key: `user-delete-${id}`,
             work: () => client.adminDeleteUser(u.id),
             done: w["users.deleted"](name),
           });
@@ -893,7 +935,11 @@ export function mountUsers<C extends UsersClient>(
   ): Promise<void> {
     notices.clear();
     const work = (): Promise<StepUpAnswer<UserView>> =>
-      write("auth.admin_user_update", () => client.adminUpdateUser(u.id, { enabled: true }));
+      write(
+        "auth.admin_user_update",
+        () => client.adminUpdateUser(u.id, { enabled: true }),
+        `user-approve-${String(u.id)}`,
+      );
     const got =
       confirm === undefined
         ? { answer: await work() }
@@ -913,6 +959,8 @@ export function mountUsers<C extends UsersClient>(
       readonly sentence: string;
       readonly answer: string;
       readonly action: AccountAction;
+      /** The asking control's `data-cp-action`. */
+      readonly key: string;
       readonly work: () => Promise<Result<unknown>>;
       readonly done: string;
       readonly focus?: string;
@@ -929,7 +977,7 @@ export function mountUsers<C extends UsersClient>(
       opener.focus();
       return;
     }
-    if (settle(await write(q.action, q.work))) {
+    if (settle(await write(q.action, q.work, q.key))) {
       notices.show("success", q.done);
       await refresh(q.focus);
     } else {
@@ -957,7 +1005,11 @@ export function mountUsers<C extends UsersClient>(
       opener.focus();
       return;
     }
-    if (settle(await write("auth.admin_owner", () => set(u.id, { owner })))) {
+    if (
+      settle(
+        await write("auth.admin_owner", () => set(u.id, { owner }), `user-owner-${String(u.id)}`),
+      )
+    ) {
       notices.show("success", w["users.ownerDone"](u.username, owner));
       await refresh(`user-owner-${String(u.id)}`);
     } else {
@@ -999,13 +1051,18 @@ export function mountUsers<C extends UsersClient>(
         ...(box.checked === u.enabled ? {} : { enabled: box.checked }),
       };
       if (Object.keys(change).length === 0) {
-        d.close();
+        void d.close();
         return;
       }
       d.notices.clear();
       void d
         .run(
-          () => write("auth.admin_user_update", () => client.adminUpdateUser(u.id, change)),
+          () =>
+            write(
+              "auth.admin_user_update",
+              () => client.adminUpdateUser(u.id, change),
+              `user-edit-${String(u.id)}`,
+            ),
           (a) => a.kind === "done" && a.result.ok,
         )
         .then(async (got) => {
@@ -1021,7 +1078,7 @@ export function mountUsers<C extends UsersClient>(
           if (a.kind === "cancelled") {
             return;
           }
-          d.close();
+          await d.close();
           if (settle(a)) {
             notices.show("success", w["users.saved"](u.username));
             await refresh(`user-edit-${String(u.id)}`);
@@ -1073,7 +1130,9 @@ export function mountUsers<C extends UsersClient>(
         ...(keep.checked ? { keep_keys: true } : {}),
       };
       d.notices.clear();
-      void issued(d, u, () => write(action, () => call(o)));
+      void issued(d, u, () =>
+        write(action, () => call(o), `user-${relink ? "relink" : "temporary"}-${String(u.id)}`),
+      );
     });
   }
 
@@ -1086,7 +1145,7 @@ export function mountUsers<C extends UsersClient>(
     if (got === undefined || got.answer.kind === "cancelled") {
       return;
     }
-    d.close();
+    await d.close();
     const a = got.answer;
     if (a.kind !== "done" || !a.result.ok) {
       settle(a);
@@ -1098,15 +1157,16 @@ export function mountUsers<C extends UsersClient>(
   /** Shows `t` once with the words its answer chooses, then reads the
    *  list again. */
   async function passOn(u: UserView, t: TemporaryPasswordResponse): Promise<void> {
-    const until = clockAt(t.expires_at);
+    const until = clockIf(t.expires_at);
     const origin = httpsOriginOf(t.https_origin) ?? location.origin;
     const line = t.dormant
-      ? w["users.temporaryDormant"](u.username, provider, origin, until)
-      : w["users.temporaryGive"](u.username, until);
-    const more = [
-      ...(!t.dormant && t.https_only ? [w["users.temporaryHttps"](origin)] : []),
-      ...(t.dormant && t.password_kept ? [w["users.passwordKept"](u.username)] : []),
-    ];
+      ? until === undefined
+        ? w["users.temporaryDormantUntimed"](u.username, provider, origin)
+        : w["users.temporaryDormant"](u.username, provider, origin, until)
+      : until === undefined
+        ? w["users.temporaryGiveUntimed"](u.username)
+        : w["users.temporaryGive"](u.username, until);
+    const more = [...(t.dormant && t.password_kept ? [w["users.passwordKept"](u.username)] : [])];
     await showSecret(
       {
         title: w["users.temporaryShown"](u.username),
@@ -1116,7 +1176,6 @@ export function mountUsers<C extends UsersClient>(
         ...(more.length === 0 ? {} : { help: more.join(" ") }),
       },
       w,
-      signal,
     );
     await refresh(`user-edit-${String(u.id)}`);
   }
@@ -1125,7 +1184,9 @@ export function mountUsers<C extends UsersClient>(
    *  since a person signs in only once given one. */
   function addUser(opener: HTMLElement): void {
     notices.clear();
-    const issue = client.adminTemporaryPassword?.bind(client);
+    const issue = has("temporary-password")
+      ? client.adminTemporaryPassword?.bind(client)
+      : undefined;
     const d = formDialog({
       title: w["users.addTitle"],
       ...(issue === undefined ? {} : { sentence: w["users.addSentence"] }),
@@ -1162,12 +1223,19 @@ export function mountUsers<C extends UsersClient>(
       }
       d.notices.clear();
       const ttl = Number(lasts.value);
+      // A step-up dismissed while the create was in flight keeps the
+      // account it made but issues it no password.
+      const operation = new AbortController();
       const work = async (): Promise<{
         readonly made: StepUpAnswer<UserView>;
         readonly issued?: StepUpAnswer<TemporaryPasswordResponse>;
       }> => {
-        const made = await write("auth.admin_user_create", () =>
-          client.adminCreateUser({ username, role: role.value }),
+        const made = await write(
+          "auth.admin_user_create",
+          () => client.adminCreateUser({ username, role: role.value }),
+          "user-add",
+          undefined,
+          operation,
         );
         if (issue === undefined || made.kind !== "done" || !made.result.ok) {
           return { made };
@@ -1175,7 +1243,13 @@ export function mountUsers<C extends UsersClient>(
         const id = made.result.data.id;
         return {
           made,
-          issued: await write("auth.admin_temporary_password", () => issue(id, { ttl_hours: ttl })),
+          issued: await write(
+            "auth.admin_temporary_password",
+            () => issue(id, { ttl_hours: ttl }),
+            "user-add",
+            undefined,
+            operation,
+          ),
         };
       };
       void d
@@ -1197,7 +1271,7 @@ export function mountUsers<C extends UsersClient>(
               return;
             }
           }
-          d.close();
+          await d.close();
           if (made.kind !== "done" || !made.result.ok) {
             settle(made);
             return;
@@ -1242,33 +1316,34 @@ export function mountUsers<C extends UsersClient>(
         return;
       }
       d.notices.clear();
+      const link = inviteLink(invitePath);
       const request = { role: role.value, hours: Number(lasts.value) };
       void d
         .run(
-          () => write("auth.admin_invite", () => client.adminInvite(request)),
+          () => write("auth.admin_invite", () => client.adminInvite(request), "user-invite"),
           (a) => a.kind === "done" && a.result.ok,
         )
         .then(async (got) => {
           if (got === undefined || got.answer.kind === "cancelled") {
             return;
           }
-          d.close();
+          await d.close();
           const a = got.answer;
           if (a.kind !== "done" || !a.result.ok) {
             settle(a);
             return;
           }
-          const link = new URL(options.invitePath ?? "/invite", location.href);
           link.hash = `token=${encodeURIComponent(a.result.data.token)}`;
+          const until = clockIf(a.result.data.expires_at);
           await showSecret(
             {
               title: w["users.inviteShown"],
-              line: w["users.inviteLine"](clockAt(a.result.data.expires_at)),
+              line:
+                until === undefined ? w["users.inviteLineUntimed"] : w["users.inviteLine"](until),
               label: w["users.inviteLabel"],
               secret: link.href,
             },
             w,
-            signal,
           );
           notices.show("success", w["users.invited"]);
           await refresh("user-invite");

@@ -14,7 +14,6 @@ import {
 
 useSystemSheet();
 
-const root = document.documentElement;
 const CHECK = '<span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>';
 const button = (pressed = false) =>
   `<button class="cp-filter-chip" type="button" aria-pressed="${String(pressed)}">${CHECK}Releases</button>`;
@@ -39,22 +38,20 @@ async function media(name: string, value: string): Promise<void> {
 }
 
 // Firefox and WebKit take no media emulation from a browser test, so there
-// the linked sheet's own reduced-motion blocks are switched on in place,
+// the linked sheet's own blocks for a feature are switched on in place,
 // keeping their place in the cascade, and put back after the test.
-async function reduceMotion(): Promise<void> {
-  if (emulates) {
-    await media("prefers-reduced-motion", "reduce");
-    return;
-  }
+function switchOn(feature: string, on: string, off: string): void {
   const link = document.querySelector<HTMLLinkElement>('link[href*="css/system.css"]');
   const flipped: [CSSMediaRule, string][] = [];
+  const onAt = new RegExp(`\\(${feature}:\\s*${on}\\)`, "g");
+  const offAt = new RegExp(`\\(${feature}:\\s*${off}\\)`, "g");
   const flip = (rules: CSSRuleList) => {
     for (const rule of rules) {
-      if (rule instanceof CSSMediaRule && /prefers-reduced-motion/.test(rule.media.mediaText)) {
+      if (rule instanceof CSSMediaRule && rule.media.mediaText.includes(feature)) {
         flipped.push([rule, rule.media.mediaText]);
         rule.media.mediaText = rule.media.mediaText
-          .replaceAll(/\(prefers-reduced-motion:\s*reduce\)/g, "(min-width: 0px)")
-          .replaceAll(/\(prefers-reduced-motion:\s*no-preference\)/g, "(max-width: -1px)");
+          .replaceAll(onAt, "(min-width: 0px)")
+          .replaceAll(offAt, "(max-width: -1px)");
       }
       if ("cssRules" in rule) {
         flip(rule.cssRules as CSSRuleList);
@@ -65,12 +62,30 @@ async function reduceMotion(): Promise<void> {
   if (rules !== undefined) {
     flip(rules);
   }
-  expect(flipped.length, "the sheet's reduced-motion blocks").toBeGreaterThan(0);
+  expect(flipped.length, `the sheet's ${feature} blocks`).toBeGreaterThan(0);
   onTestFinished(() => {
     for (const [rule, text] of flipped) {
       rule.media.mediaText = text;
     }
   });
+}
+
+async function reduceMotion(): Promise<void> {
+  if (emulates) {
+    await media("prefers-reduced-motion", "reduce");
+    return;
+  }
+  switchOn("prefers-reduced-motion", "reduce", "no-preference");
+}
+
+// Out of a real forced mode, Firefox and WebKit show what the sheet's
+// forced-colours blocks set, never the palette itself.
+async function forceColours(): Promise<void> {
+  if (emulates) {
+    await media("forced-colors", "active");
+    return;
+  }
+  switchOn("forced-colors", "active", "none");
 }
 
 describe("filter chip", () => {
@@ -113,12 +128,6 @@ describe("filter chip", () => {
       "none",
     ]);
     expect(box(a).height).toBe(26);
-  });
-
-  it("is 44px tall under a finger, as the button is", () => {
-    root.setAttribute("data-pointer", "coarse");
-    const host = build(button() + link());
-    expect([box(q(host, "button")).height, box(q(host, "a")).height]).toEqual([44, 44]);
   });
 
   it("draws a chevron after an in-app link's words, 4px after them, in the muted ink", async () => {
@@ -173,27 +182,7 @@ describe("filter chip", () => {
     expect([icon.width, icon.height, icon.opacity]).toEqual(["14px", "14px", "1"]);
   });
 
-  it("fills a link, strengthens its edge and inks its mark under a mouse, not a finger", async () => {
-    root.setAttribute("data-pointer", "fine");
-    const a = q(build(STILL + link()), "a");
-    await userEvent.hover(a);
-    const cs = getComputedStyle(a);
-    expect([cs.borderTopColor, cs.backgroundColor, mark(a).backgroundColor]).toEqual([
-      resolved("var(--cp-border-strong)"),
-      resolved("var(--cp-fill)"),
-      resolved("var(--cp-ink)"),
-    ]);
-    root.setAttribute("data-pointer", "coarse");
-    expect([cs.borderTopColor, cs.backgroundColor, mark(a).backgroundColor]).toEqual([
-      resolved("var(--cp-line)"),
-      "rgba(0, 0, 0, 0)",
-      resolved("var(--cp-ink-muted)"),
-    ]);
-    await userEvent.unhover(a);
-  });
-
   it("paints a toned link in its tone's wash and ink, with no edge, a deeper wash under a mouse", async () => {
-    root.setAttribute("data-pointer", "fine");
     const host = build(STILL + link(' data-tone="success"') + '<span data-tone="success"></span>');
     const a = q(host, "a");
     const tone = q(host, "span[data-tone]");
@@ -218,7 +207,7 @@ describe("filter chip", () => {
     await userEvent.unhover(a);
   });
 
-  it("moves nothing for longer than the short duration on a press under reduced motion", async () => {
+  it("shows a pressed chip's check at its width at once under reduced motion, fading it in", async () => {
     await reduceMotion();
     const chip = q(build(button()), "button");
     const check = q(chip, ".cp-icon");
@@ -227,14 +216,16 @@ describe("filter chip", () => {
     chip.setAttribute("aria-pressed", "true");
     chip.setAttribute("data-cp-pressed", "");
     const running = [chip, check].flatMap((el) => el.getAnimations());
-    expect(running.length, "the press starts transitions").toBeGreaterThan(0);
-    // The check's inline-size and margin use --cp-dur-medium, which
-    // motion.css sets to --cp-dur-short under reduced motion.
-    const short = Number.parseFloat(getComputedStyle(root).getPropertyValue("--cp-dur-short"));
+    const name = (a: Animation) => (a instanceof CSSTransition ? a.transitionProperty : a.id);
+    expect(running.map(name).filter((p) => /^(inline-size|width|margin)/.test(p))).toEqual([]);
+    expect(getComputedStyle(check).width).toBe("14px");
+    expect(check.getAnimations().map(name)).toContain("opacity");
+    const short = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--cp-dur-short"),
+    );
     expect(short).toBe(160);
     for (const a of running) {
-      const name = a instanceof CSSTransition ? a.transitionProperty : a.id;
-      expect(Number(a.effect?.getTiming().duration), name).toBeLessThanOrEqual(short);
+      expect(Number(a.effect?.getTiming().duration), name(a)).toBeLessThanOrEqual(short);
     }
   });
 
@@ -257,21 +248,22 @@ describe("filter chip", () => {
     },
   );
 
-  it.skipIf(!emulates)(
-    "draws a link's edge and mark in LinkText in forced colours, hovered too",
-    async () => {
-      await media("forced-colors", "active");
-      root.setAttribute("data-pointer", "fine");
-      const host = build(STILL + button() + link());
-      const a = q(host, "a");
-      expect(getComputedStyle(q(host, "button")).borderTopColor).toBe(resolved("ButtonText"));
-      expect([getComputedStyle(a).borderTopColor, mark(a).backgroundColor]).toEqual([
+  it("draws a link's edge and mark in LinkText in forced colours, toned or hovered too", async () => {
+    await forceColours();
+    const host = build(STILL + button() + link() + link(' data-tone="accent"'));
+    expect(getComputedStyle(q(host, "button")).borderTopColor).toBe(resolved("ButtonText"));
+    for (const a of host.querySelectorAll("a")) {
+      const at = a.getAttribute("data-tone") ?? "plain";
+      expect([getComputedStyle(a).borderTopColor, mark(a).backgroundColor], at).toEqual([
         resolved("LinkText"),
         resolved("LinkText"),
       ]);
       await userEvent.hover(a);
-      expect(mark(a).backgroundColor).toBe(resolved("LinkText"));
+      expect([getComputedStyle(a).borderTopColor, mark(a).backgroundColor], at).toEqual([
+        resolved("LinkText"),
+        resolved("LinkText"),
+      ]);
       await userEvent.unhover(a);
-    },
-  );
+    }
+  });
 });

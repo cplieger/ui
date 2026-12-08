@@ -70,6 +70,15 @@ import { clearError, showError } from "@cplieger/ui/form";
 import { qrCode } from "@cplieger/ui/qr";
 import { toast } from "@cplieger/ui/toast";
 
+// The gallery serves its fake screens from a loopback HTTP port, which the
+// screens refuse as plain HTTP; the demo reads its page as HTTPS instead.
+if (location.protocol === "http:" && ["127.0.0.1", "localhost"].includes(location.hostname)) {
+  Object.defineProperty(globalThis, "origin", {
+    value: location.origin.replace(/^http:/, "https:"),
+    configurable: true,
+  });
+}
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Every method on but single sign-on. */
@@ -78,10 +87,42 @@ const LOCAL: StateResponse = {
   password_login: true,
   passkeys: true,
   secure: true,
-  https_required: [],
 };
 const EVERY: StateResponse = { ...LOCAL, oidc_provider: "Authelia" };
 const SIGNED_IN: SignedIn = { user: { username: "mika" } };
+
+/** A name as the demo server stores it: space runs collapsed and trimmed. */
+function nickname(name: string): string {
+  return name.replace(/\p{Zs}+/gu, " ").replace(/^ | $/g, "");
+}
+
+/** The demo server's name rules, a fixed stand-in for access's, which owns
+ *  the real ones. A name with a control or format character (U+FEFF, any
+ *  joiner) is refused, a username with a space too, and the sample name
+ *  "invalid" always is, so a card can show the refusal's words. */
+const DISALLOWED = /[\p{Cc}\p{Cf}]/u;
+const DISALLOWED_USERNAME = /[\p{Cc}\p{Cf}\s]/u;
+const REFUSED_SAMPLE = "invalid";
+
+/** The demo server's refusal of a display name or label it cannot store;
+ *  `field` is "label" or "display_name". */
+function badName(name: string, field: string): Refusal | undefined {
+  return DISALLOWED.test(name) || name === REFUSED_SAMPLE
+    ? refusal(400, "auth_bad_request", `${field}_disallowed_character`)
+    : undefined;
+}
+
+/** The demo server's refusal of a username it cannot store. */
+function badUsername(username: string): Refusal | undefined {
+  return DISALLOWED_USERNAME.test(username) || username === REFUSED_SAMPLE
+    ? refusal(400, "auth_username_invalid", "disallowed_character")
+    : undefined;
+}
+
+/** The demo server's refusal of a mapped name over 128 characters. */
+function tooLong(mapped: string, reason: string): Refusal | undefined {
+  return [...mapped].length > 128 ? refusal(400, "auth_bad_request", reason) : undefined;
+}
 
 function refusal(status: number, code: string, reason?: string, retryAfter?: number): Refusal {
   return {
@@ -147,15 +188,14 @@ const PLAIN: StateResponse = {
   oidc_provider: "Authelia",
   totp: true,
   secure: false,
-  https_required: ["passkeys", "oidc"],
-  plain_session: { idle_seconds: 1800, absolute_seconds: 43200 },
   https_origin: "https://tracker.example",
 };
 
 /** The answers of the page card, by what the person types. */
 function byWords(r: { readonly username: string; readonly password: string }): Result<SignedIn> {
-  if (r.username.includes(" ")) {
-    return refusal(400, "auth_username_invalid", "disallowed_character");
+  const bad = badUsername(r.username);
+  if (bad !== undefined) {
+    return bad;
   }
   switch (r.password) {
     case "wrong":
@@ -262,8 +302,6 @@ function fake(script: Script): {
       return q.get("oidc") === "not_linked" ? { kind: "not_linked" } : { kind: "none" };
     },
     oidcSignInURL: () => "#sign-in",
-    looksLikeTemporaryPassword: (value) =>
-      /^[0-9a-z]{4}(?:[-\s]?[0-9a-z]{4}){3}$/i.test(value.trim()),
     loginSecondPasskey: ceremony,
     loginSetPasskey: ceremony,
     pendingPasskey: ceremony,
@@ -416,15 +454,6 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
   },
   plain: { app: "Release tracker", script: { state: () => ({ ok: true, data: PLAIN }) } },
-  strict: {
-    app: "Release tracker",
-    script: {
-      state: () => ({
-        ok: true,
-        data: { ...PLAIN, password_login: false, https_required: ["password", "passkeys", "oidc"] },
-      }),
-    },
-  },
   temporary: {
     script: {
       state: () => ({ ok: true, data: PART4 }),
@@ -432,14 +461,6 @@ const CARDS: Readonly<Record<string, Card>> = {
     },
     then: (panel) => {
       panel.querySelector<HTMLButtonElement>("[data-part='temporary']")?.click();
-    },
-  },
-  "temporary-plain": {
-    script: {
-      state: () => ({ ok: true, data: { ...PLAIN, temporary_password_https_only: true } }),
-    },
-    then: (panel) => {
-      signInNow(panel, "abcd-2345-efgh-6789");
     },
   },
   "for-linked": {
@@ -623,7 +644,6 @@ const SETUP: StateResponse = {
   ...LOCAL,
   setup_required: true,
   secure: true,
-  https_required: [],
 };
 
 /** The setup answers, by what the person types. */
@@ -635,8 +655,9 @@ function setupByWords(r: {
   if (r.token === "wrong") {
     return refusal(401, "auth_token_invalid");
   }
-  if (r.username.includes(" ")) {
-    return refusal(400, "auth_username_invalid", "disallowed_character");
+  const bad = badUsername(r.username);
+  if (bad !== undefined) {
+    return bad;
   }
   switch (r.password) {
     case "common":
@@ -742,26 +763,7 @@ const SETUP_CARDS: Readonly<Record<string, SetupCard>> = {
   },
   plain: {
     script: {
-      state: {
-        ...SETUP,
-        passkeys: false,
-        secure: false,
-        https_required: ["passkeys"],
-        plain_session: { idle_seconds: 1800, absolute_seconds: 43200 },
-        https_origin: "https://tracker.example",
-      },
-    },
-  },
-  strict: {
-    script: {
-      state: {
-        ...SETUP,
-        password_login: false,
-        passkeys: false,
-        secure: false,
-        https_required: ["password", "setup", "passkeys"],
-        https_origin: "https://tracker.example",
-      },
+      state: { ...SETUP, secure: false, https_origin: "https://tracker.example" },
     },
   },
 };
@@ -919,8 +921,8 @@ interface StepUpScript {
   readonly methods: MethodsView;
   /** The refusal the action answers first. */
   readonly first: Refusal;
-  /** A plain session: the server asks for a fresh sign-in. */
-  readonly signInAgain?: boolean;
+  /** The app's state the step-up reads. Default: EVERY. */
+  readonly state?: StateResponse;
 }
 
 const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string }>> = {
@@ -942,12 +944,6 @@ const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string 
     methods: { ...HOLDS, password: false, oidc_linked: false },
     first: refusal(403, "auth_recent_auth_required"),
     reason: "Removing your password needs a recent sign-in.",
-  },
-  plain: {
-    methods: HOLDS,
-    first: refusal(403, "auth_recent_auth_required", "sign_in_again"),
-    signInAgain: true,
-    reason: "Changing your password needs a recent sign-in.",
   },
 };
 
@@ -996,22 +992,21 @@ function stepUpFake(script: StepUpScript): {
   };
   const access: StepUpAccess<StepUpClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    continuation: held,
     async withStepUp<T>(
       c: StepUpClient,
       action: () => Promise<Result<T>>,
       o: StepUpCallbacks,
     ): Promise<StepUpResult<T>> {
       const first = await action();
-      if (first.ok) {
+      // As access does, only a refusal asking for a recent sign-in steps up.
+      if (first.ok || first.code !== "auth_recent_auth_required") {
         return { kind: "done", result: first };
       }
       const retry = async (): Promise<StepUpResult<T>> => ({
         kind: "done",
         result: await action(),
       });
-      if (script.signInAgain === true && o.signInAgain !== undefined) {
-        return (await o.signInAgain()) ? retry() : { kind: "cancelled" };
-      }
       const me = await c.me();
       if (!me.ok) {
         return { kind: "step-up-failed", error: me };
@@ -1064,7 +1059,7 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
         await wait(300);
         return sent === 1 ? script.first : { ok: true, data: "done" };
       },
-      { client, access, reason: script.reason, state: EVERY, opener },
+      { client, access, reason: script.reason, state: script.state ?? EVERY, opener },
     ).then((answer) => {
       if (answer.kind === "done" && answer.result.ok) {
         toast({ title: "Confirmed: the action ran again" });
@@ -1074,6 +1069,9 @@ for (const opener of document.querySelectorAll<HTMLButtonElement>("[data-step-up
     });
   });
 }
+
+/** A gallery card holds nothing across a provider it never leaves for. */
+const held = { put: () => "gallerygallerygallery0", take: () => undefined };
 
 interface Account {
   me: AccountView;
@@ -1089,8 +1087,9 @@ interface Account {
 
 const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
 
-/** This device, a phone the person named, and a session over plain HTTP. */
-function sessionsOf(secure: boolean): SessionView[] {
+/** This device, a phone the person named, and a session from another
+ *  computer. */
+function sessionsOf(): SessionView[] {
   const session = (s: Partial<SessionView> & Pick<SessionView, "id">): SessionView => ({
     method: "passkey",
     created_at: ago(30 * 24 * HOUR),
@@ -1098,7 +1097,6 @@ function sessionsOf(secure: boolean): SessionView[] {
     idle_deadline: later(0.5 * HOUR),
     absolute_deadline: later(12 * HOUR),
     current: false,
-    secure: true,
     ...s,
   });
   return [
@@ -1107,8 +1105,6 @@ function sessionsOf(secure: boolean): SessionView[] {
       user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
       last_ip: "192.0.2.10",
       current: true,
-      secure,
-      method: secure ? "passkey" : "password",
     }),
     session({
       id: "phone",
@@ -1127,7 +1123,6 @@ function sessionsOf(secure: boolean): SessionView[] {
       last_activity: ago(26 * HOUR),
       idle_deadline: later(0.25 * HOUR),
       absolute_deadline: later(4 * HOUR),
-      secure: false,
     }),
   ];
 }
@@ -1223,7 +1218,6 @@ function account(
         auth_time: new Date().toISOString(),
         idle_deadline: later(0.5 * HOUR),
         absolute_deadline: later(12 * HOUR),
-        secure: more.secure ?? true,
       },
       ...rest,
     },
@@ -1246,7 +1240,7 @@ function account(
         rp_id: location.hostname,
       },
     ].slice(0, methods.passkey_count ?? 2),
-    sessions: more.sessions ?? sessionsOf(more.secure ?? true),
+    sessions: more.sessions ?? sessionsOf(),
     keys: more.keys ?? keysOf(),
     totp: more.totp ?? true,
     secure: more.secure ?? true,
@@ -1259,12 +1253,7 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
   "set-up": () =>
     account({ totp: { enrolled: false, usable: false, removable: false }, recovery_code: false }),
   proof: () => account({ second_factor_held: true }),
-  plain: () =>
-    account(
-      { totp: { enrolled: false, usable: false, removable: false }, recovery_code: false },
-      { session: { ...account().me.session, method: "password", secure: false } },
-      { secure: false },
-    ),
+  plain: () => account({}, {}, { secure: false }),
   locked: () => account({ locks: [{ method: "password", untrusted: true, trusted: false }] }),
   sso: () => account({}, { sso_only: true }),
   sessions: () => account(),
@@ -1280,12 +1269,6 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
           .slice(0, 1)
           .map((k) => ({ ...k, scopes: ["agent"] })),
       },
-    ),
-  "plain-keys": () =>
-    account(
-      {},
-      { session: { ...account().me.session, method: "password", secure: false } },
-      { secure: false, keys: keysOf().slice(0, 2) },
     ),
   "first-passkey": () =>
     account({
@@ -1627,7 +1610,13 @@ function securityFake(a: Account): {
     },
     async updateProfile(r) {
       await wait(600);
-      a.me = { ...a.me, user: { ...a.me.user, display_name: r.display_name } };
+      const name = nickname(r.display_name);
+      const no = badName(r.display_name, "display_name") ?? tooLong(name, "display_name_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      const { display_name: _, ...user } = a.me.user;
+      a.me = { ...a.me, user: name === "" ? user : { ...user, display_name: name } };
       return { ok: true, data: a.me };
     },
     async setPassword(r) {
@@ -1657,7 +1646,12 @@ function securityFake(a: Account): {
     passkeys: () => after({ ok: true, data: a.passkeys }, 300),
     async renamePasskey(id, r) {
       await wait(500);
-      a.passkeys = a.passkeys.map((k) => (k.id === id ? { ...k, name: r.name } : k));
+      const name = nickname(r.name);
+      const no = badName(r.name, "label") ?? tooLong(name, "label_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      a.passkeys = a.passkeys.map((k) => (k.id === id ? { ...k, name } : k));
       return done;
     },
     async removePasskey(id, proof) {
@@ -1725,7 +1719,12 @@ function securityFake(a: Account): {
     sessions: () => after({ ok: true, data: a.sessions }, 300),
     async renameSession(id, r) {
       await wait(500);
-      a.sessions = a.sessions.map((s) => (s.id === id ? { ...s, label: r.name } : s));
+      const label = nickname(r.name);
+      const no = badName(r.name, "label") ?? tooLong(label, "label_too_long");
+      if (no !== undefined) {
+        return no;
+      }
+      a.sessions = a.sessions.map((s) => (s.id === id ? { ...s, label } : s));
       return done;
     },
     async revokeSession(id) {
@@ -1747,13 +1746,25 @@ function securityFake(a: Account): {
       if (no !== undefined) {
         return no;
       }
-      if (taken(r.label)) {
+      const label = nickname(r.label);
+      const bad = badName(r.label, "label");
+      if (bad !== undefined) {
+        return bad;
+      }
+      if (label === "") {
+        return refusal(400, "auth_bad_request", "label_empty");
+      }
+      const long = tooLong(label, "label_too_long");
+      if (long !== undefined) {
+        return long;
+      }
+      if (taken(label)) {
         return refusal(409, "auth_key_label_taken");
       }
       const key = secret();
       const details: KeyView = {
         id: Math.max(0, ...a.keys.map((k) => k.id)) + 1,
-        label: r.label,
+        label,
         prefix: key.slice(0, 6),
         suffix: key.slice(-3),
         scopes: r.scopes,
@@ -1767,10 +1778,19 @@ function securityFake(a: Account): {
     },
     async renameKey(id, r) {
       await wait(500);
-      if (taken(r.name, id)) {
+      const label = nickname(r.name);
+      const no =
+        badName(r.name, "label") ??
+        (label === ""
+          ? refusal(400, "auth_bad_request", "label_empty")
+          : tooLong(label, "label_too_long"));
+      if (no !== undefined) {
+        return no;
+      }
+      if (taken(label, id)) {
         return refusal(409, "auth_key_label_taken");
       }
-      a.keys = a.keys.map((k) => (k.id === id ? { ...k, label: r.name } : k));
+      a.keys = a.keys.map((k) => (k.id === id ? { ...k, label } : k));
       return done;
     },
     async rotateKey(
@@ -1910,7 +1930,6 @@ const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions<SecurityDemo
       return line;
     },
   },
-  "plain-keys": { parts: [...SESSION_PARTS, ...KEY_PARTS], scopes: SCOPES },
 };
 
 for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo]")) {
@@ -1920,7 +1939,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
     continue;
   }
   const { client, access } = securityFake(make());
-  mountSecurity(region, {
+  const screen = mountSecurity(region, {
     parts: METHOD_PARTS,
     ...CARD_OPTIONS[name],
     client,
@@ -1934,6 +1953,10 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
     onSignedOut: () => {
       toast({ title: "Signed out: the app would open its sign-in page" });
     },
+  });
+  const again = region.parentElement?.querySelector<HTMLButtonElement>("[data-security-refresh]");
+  again?.addEventListener("click", () => {
+    void screen.refresh();
   });
 }
 
@@ -2121,7 +2144,6 @@ function usersFake(o: {
       data: {
         password: "K7QM-2XRA-PL9D-4HVT", // gitleaks:allow
         expires_at: expires,
-        https_only: dormant,
         https_origin: "https://tracker.example",
         dormant,
         password_kept: dormant && (u.methods?.password ?? false),
@@ -2138,6 +2160,9 @@ function usersFake(o: {
     },
     async me() {
       await wait(150);
+      if (o.plain === true) {
+        return refusal(403, "auth_https_required");
+      }
       return {
         ok: true,
         data: {
@@ -2151,7 +2176,6 @@ function usersFake(o: {
             auth_time: ago(HOUR),
             idle_deadline: later(HOUR),
             absolute_deadline: later(8 * HOUR),
-            secure: o.plain !== true,
           },
         },
       };
@@ -2279,6 +2303,7 @@ function usersFake(o: {
   };
   const access: StepUpAccess<UsersClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    continuation: held,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },
@@ -2345,19 +2370,13 @@ function settingsFake(o: {
   const client: AccessSettingsClient = {
     async state() {
       await wait(150);
-      return {
-        ok: true,
-        data: {
-          ...EVERY,
-          oidc: !o.blocked && !o.plain,
-          secure: !o.plain,
-          https_origin: "https://tracker.example",
-          sso: mode,
-        },
-      };
+      return { ok: true, data: { ...(o.blocked ? LOCAL : o.plain ? PLAIN : EVERY), sso: mode } };
     },
     async me() {
       await wait(150);
+      if (o.plain) {
+        return refusal(403, "auth_https_required");
+      }
       return {
         ok: true,
         data: {
@@ -2372,7 +2391,6 @@ function settingsFake(o: {
             auth_time: ago(HOUR),
             idle_deadline: later(HOUR),
             absolute_deadline: later(8 * HOUR),
-            secure: !o.plain,
           },
         },
       };
@@ -2393,6 +2411,7 @@ function settingsFake(o: {
   };
   const access: StepUpAccess<AccessSettingsClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    continuation: held,
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },

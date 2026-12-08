@@ -6,11 +6,12 @@ import { mountSecurityLog, type SecurityLogOptions } from "./log.js";
 import {
   everyMethod,
   Fake,
+  type FakeClient,
   meWith,
   noSSO,
   ok,
+  plainLocalhost,
   refuse,
-  type FakeClient,
 } from "./test-helpers/fake.js";
 import { mount as mountScreen, useScreen } from "./test-helpers/security.js";
 
@@ -298,6 +299,15 @@ describe("mountSecurityLog: the address and the pages", () => {
     expect(asked(fake)[0]).toEqual({ limit: 51 });
   });
 
+  it("draws an entry whose occurred_at is no instant as the server wrote it, and spans the range over the rest", async () => {
+    const log = [entry(1, { occurred_at: "yesterday" }), entry(2)];
+    const { region } = mount(new Fake().always("adminSecurityLog", server(log)));
+    const drawn = await rows(region);
+    expect(drawn).toHaveLength(2);
+    expect(drawn[1]?.cells[0]?.textContent).toBe("yesterday");
+    expect(region.querySelector(".cp-pager > span")?.textContent).not.toContain("yesterday");
+  });
+
   it("spans the pager's range from the earliest instant to the latest, whatever their offsets", async () => {
     const log = [
       entry(1, { occurred_at: "2026-11-10T10:00:00+05:00" }),
@@ -499,6 +509,17 @@ describe("mountSecurityLog: its states", () => {
       expect(region.querySelector(".cp-empty")?.textContent).toBe("Nothing has happened yet.");
     });
     expect(queries.at(-1)).toBe("");
+  });
+
+  it("reads no log on an http://localhost page, and says HTTPS is needed", async () => {
+    plainLocalhost();
+    const fake = new Fake().always("adminSecurityLog", server([]));
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("table, select, button")).toBeNull();
+    expect(fake.named("adminSecurityLog")).toHaveLength(0);
   });
 
   it("offers Retry on a failed read, which reads again", async () => {

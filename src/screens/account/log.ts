@@ -22,12 +22,14 @@ import type {
   StateResponse,
 } from "./client.js";
 import { deviceName } from "./device.js";
-import { parseInstant } from "./instant.js";
+import { parseInstant, readInstant } from "./instant.js";
 import { cell, cellStack, el, heading, notice, table, time, uid } from "./dom.js";
 import { screenPart, type Part } from "./part.js";
 import {
   endsSession,
   leaver,
+  needsHttps,
+  policyHolds,
   read,
   retryButton,
   slot,
@@ -35,6 +37,7 @@ import {
   type SignedOutOptions,
   type SignedOutReason,
 } from "./screen.js";
+import { PLAIN, secureTransport } from "./send.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 /** The app's words for a kind, its own (`<app>.<name>`) or one of
@@ -281,7 +284,8 @@ export function mountSecurityLog<C extends LogClient>(
     {
       client: options.client,
       w,
-      provider: options.state?.oidc_provider ?? w.provider,
+      provider:
+        (policyHolds(options.state) ? options.state.oidc_provider : undefined) ?? w.provider,
       options,
       search: options.search ?? location.search,
       user: options.user,
@@ -562,6 +566,9 @@ export function drawLog(
     // `since` answers the page drawn when nothing it shows changed.
     unchanged: (p, drawn) => p === drawn,
     read: (): Promise<Result<Page>> => {
+      if (!secureTransport()) {
+        return Promise.resolve(PLAIN);
+      }
       const p = part.drawn();
       return p?.view === view ? since(p) : pageOf(view);
     },
@@ -588,6 +595,9 @@ export function drawLog(
       return;
     }
     switch (codeOf(r)) {
+      case "auth_https_required":
+        body.replaceChildren(needsHttps({}, "", w));
+        return;
       case "auth_forbidden":
         if (ctx.forbidden !== undefined) {
           ctx.forbidden();
@@ -659,7 +669,11 @@ export function drawLog(
       const type = cell(el("span", "cp-chip", w["log.classOf"](e.class)));
       type.dataset["priority"] = "low";
       tr.append(
-        rowHead(cellStack(time(e.occurred_at, DAY), time(e.occurred_at, CLOCK))),
+        rowHead(
+          readInstant(e.occurred_at) === undefined
+            ? e.occurred_at
+            : cellStack(time(e.occurred_at, DAY), time(e.occurred_at, CLOCK)),
+        ),
         cell(what ?? asSent(e)),
       );
       if (!fixed) {
@@ -700,6 +714,7 @@ export function drawLog(
     nav.setAttribute("aria-label", w["log.pages"]);
     const times = entries
       .map((e) => e.occurred_at)
+      .filter((t) => readInstant(t) !== undefined)
       .toSorted((a, b) => parseInstant(a) - parseInstant(b));
     const from = times[0];
     const to = times[times.length - 1];

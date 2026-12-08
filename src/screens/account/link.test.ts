@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { StateResponse } from "./client.js";
+import { _resetForTest } from "./passkey-page.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
+import { firstNotice } from "./test-helpers/notices.js";
 import {
   button,
   drawn,
@@ -26,7 +28,6 @@ const ONLY: StateResponse = {
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
-  https_required: [],
   totp: true,
   sso: "only",
 };
@@ -63,12 +64,19 @@ const headings = (panel: HTMLElement): string[] =>
 
 describe("mountSignIn: link this identity", () => {
   it("never submits a form natively once its signal aborts", async () => {
-    const { panel } = linkScreen();
+    const fake = new Fake().always("state", ok(ONLY)).answer("oidcPending", CAN_CREATE);
+    const { panel } = linkScreen(fake);
     await drawn(panel);
+    const admin = input(panel, "temporary_password").form;
+    const create = input(panel, "new_username").form;
+    expect(admin).not.toBeNull();
+    expect(create).not.toBeNull();
+    expect(admin).not.toBe(create);
     endScreen();
     for (const form of formsOf(panel)) {
       expect(await submitsNatively(form)).toBe(false);
     }
+    expect(formsOf(panel)).toEqual(expect.arrayContaining([admin, create]));
   });
 
   it("names the identity and offers the account's own ways in, never single sign-on", async () => {
@@ -85,6 +93,21 @@ describe("mountSignIn: link this identity", () => {
     expect(panel.textContent).not.toContain("Create a new account");
     expect(noticeOf(panel)).toBeNull();
     expect(fake.named("oidcPending")).toHaveLength(1);
+  });
+
+  it("says where passkeys work when a passkey is the account's only way in here", async () => {
+    _resetForTest("https://192.168.1.10/");
+    const fake = new Fake().always(
+      "state",
+      ok({ ...ONLY, password_login: false, sso: "alongside" }),
+    );
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    expect(button(panel, "passkey")).toBeUndefined();
+    expect(panel.textContent).toContain(
+      "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.",
+    );
+    expect(panel.textContent).not.toContain("Sign-in is turned off");
   });
 
   it("names the identity without a name when the provider sent none", async () => {
@@ -186,7 +209,11 @@ describe("mountSignIn: create a new account for the identity", () => {
 
   it.each([
     ["auth_username_taken", undefined, "That username is taken. Choose another."],
-    ["auth_username_invalid", "disallowed_character", "Usernames have no spaces."],
+    [
+      "auth_username_invalid",
+      "disallowed_character",
+      "This username contains a character that cannot be used.",
+    ],
   ] as const)("shows %s on the username", async (code, reason, words) => {
     const fake = new Fake()
       .answer("oidcPending", CAN_CREATE)
@@ -254,10 +281,9 @@ describe("mountSignIn: create a new account for the identity", () => {
       );
     const { panel } = linkScreen(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await userEvent.click(button(panel, "Create account"));
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:42.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:42.");
     expect(button(panel, "Create account").getAttribute("aria-disabled")).toBe("true");
   });
 
@@ -394,10 +420,9 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     );
     const { panel } = linkScreen(fake);
     await drawn(panel);
+    const first = firstNotice(panel);
     await send(panel);
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 0:30.");
-    });
+    expect(await first).toBe("Too many attempts. Try again in 0:30.");
     expect(button(panel, "Link account").getAttribute("aria-disabled")).toBe("true");
   });
 

@@ -23,7 +23,7 @@ A busy page can delay a timer by seconds. A key, a press or a dismissal therefor
 
 ## One prefix
 
-Classes are `.cp-*` and custom properties `--cp-*`. `data-cp-*` names the state a script writes and a hook a script reads on any element, such as `data-cp-tip`. An option an author sets on a library element is a plain attribute, such as `data-tone` or `data-variant`. So are `data-theme` and `data-pointer` on `<html>`, which the theme and pointer scripts write and an app may set too.
+Classes are `.cp-*` and custom properties `--cp-*`. `data-cp-*` names the state a script writes and a hook a script reads on any element, such as `data-cp-tip`. An option an author sets on a library element is a plain attribute, such as `data-tone` or `data-variant`. So is `data-theme` on `<html>`, which the theme script writes and an app may set too.
 
 ## Elements follow their container
 
@@ -41,7 +41,7 @@ An app chooses its colour seeds, and every step, tone and harmony colour derives
 
 ## Every input, every engine
 
-Every element works with a finger, a mouse and a keyboard, and follows the last real input rather than a guess. CI tests each one in Chromium, Firefox and WebKit, apart from the few tests that need Chromium's DevTools protocol.
+Every element works with a finger, a mouse and a keyboard, and sizes itself from the device's primary pointer, which the browser reports. CI tests each one in Chromium, Firefox and WebKit, apart from the few tests that need Chromium's DevTools protocol.
 
 ## The gallery is the finish line
 

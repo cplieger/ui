@@ -8,6 +8,7 @@ import {
   actions,
   answerQuestion,
   button,
+  dialogOf,
   errorOf,
   mount,
   noticeOf,
@@ -36,7 +37,6 @@ const LAN: SessionView = {
   method: "password",
   last_activity: "2026-11-13T08:00:00Z",
   current: false,
-  secure: false,
 };
 
 /** The sessions table's rows, once it is drawn. */
@@ -55,6 +55,22 @@ const sessionsSection = (region: HTMLElement): HTMLElement =>
 const three = (): Fake => new Fake().answer("sessions", ok([LAN, PHONE_SESSION, HERE]));
 
 describe("mountSecurity: sessions", () => {
+  it("draws sessions whose times are no instant", async () => {
+    const odd: SessionView = {
+      ...LAN,
+      idle_deadline: "soon",
+      absolute_deadline: "2099-01-01T18:00:00Z",
+      last_activity: "2026-11-13 08:00",
+    };
+    const { region } = mount(new Fake().answer("sessions", ok([odd, HERE])), {
+      parts: ["sessions"],
+    });
+    const rows = await sessionRows(region);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.cells[0]?.textContent).not.toContain("soon");
+    expect(rows[1]?.cells[2]?.textContent).toBe("2026-11-13 08:00");
+  });
+
   it("lists this device first, then the others by their last activity", async () => {
     const { region } = mount(three(), { parts: ["sessions", "session-rename"] });
     const rows = await sessionRows(region);
@@ -67,11 +83,28 @@ describe("mountSecurity: sessions", () => {
     expect(rows[0]?.cells[1]?.textContent).toBe("a passkey");
     expect(rows[0]?.cells[3]?.querySelector(".cp-mono")?.textContent).toBe("192.0.2.10");
     expect(rows[0]?.cells[2]?.querySelector("time")?.dateTime).toBe("2026-11-14T09:30:00.000Z");
-    const plain = rows[2]?.cells[0]?.querySelector(".cp-state");
-    expect(plain?.textContent).toBe("Plain HTTP");
-    expect(rows[2]?.cells[0]?.textContent).toContain("or when the browser closes");
+    expect(rows[2]?.cells[0]?.querySelector(".cp-state")).toBeNull();
     expect(actions(rows[1] as HTMLElement)).toEqual(["Rename…", "Sign out"]);
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("keeps the offset of a last activity whose UTC year HTML cannot spell", async () => {
+    const fake = new Fake().answer(
+      "sessions",
+      ok([
+        { ...LAN, last_activity: "0001-01-01T00:00:00+01:00" },
+        { ...PHONE_SESSION, last_activity: "0000-06-01T00:00:00Z" },
+        { ...HERE, last_activity: "9999-12-31T23:00:00-05:00" },
+      ]),
+    );
+    const { region } = mount(fake, { parts: ["sessions"] });
+    const rows = await sessionRows(region);
+    expect(rows.map((r) => r.cells[2]?.querySelector("time")?.dateTime)).toEqual([
+      "9999-12-31T23:00:00.000-05:00",
+      "0001-01-01T00:00:00.000+01:00",
+      undefined,
+    ]);
+    expect(rows[2]?.cells[2]?.textContent).not.toBe("");
   });
 
   it("offers no Rename without its route", async () => {
@@ -212,6 +245,92 @@ describe("mountSecurity: sessions", () => {
     await vi.waitFor(() => {
       expect(region.textContent).not.toContain("Sign out everywhere else");
     });
+  });
+
+  it("reopens the held sign-out question on a step-up's return, and signs out nothing by itself", async () => {
+    const fake = new Fake().answer("sessions", ok([LAN, PHONE_SESSION, HERE]), ok([HERE]));
+    fake.continued = { screen: "security", action: "sessions-others" };
+    const { region } = mount(fake, {
+      parts: ["sessions"],
+      search: `?oidc=stepped_up&continue=${"n".repeat(22)}`,
+    });
+    await dialogOf("Sign out everywhere else?");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("revokeOtherSessions")).toHaveLength(0);
+    await answerQuestion("Sign out everywhere else?", "Sign out 2 other sessions");
+    await vi.waitFor(() => {
+      expect(noticeOf(sessionsSection(region))).toBe("Every other session is signed out.");
+    });
+    expect(fake.named("revokeOtherSessions")).toHaveLength(1);
+  });
+
+  it("holds the row whose rename was submitted, not the last Rename pressed", async () => {
+    const fake = three().answer("renameSession", refuse(403, "auth_recent_auth_required"));
+    const { region, went } = mount(fake, {
+      parts: ["sessions", "session-rename", "single-sign-on"],
+      redirect: "/settings/account",
+    });
+    const rows = await sessionRows(region);
+    await press(rows[0] as HTMLElement, "Rename…");
+    const first = region.querySelector<HTMLInputElement>("[data-part='sessions'] input");
+    await press(rows[1] as HTMLElement, "Rename…");
+    const inputs = region.querySelectorAll<HTMLInputElement>("[data-part='sessions'] input");
+    const target =
+      inputs.length > 1 ? (first as HTMLInputElement) : (inputs[0] as HTMLInputElement);
+    const id = inputs.length > 1 ? "s1" : "s2";
+    target.focus();
+    await userEvent.keyboard("Desk{Enter}");
+    await userEvent.click(button(await dialogOf("Confirm it is you"), "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(went).toHaveLength(1);
+    });
+    expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
+      screen: "security",
+      action: `session-rename-${id}`,
+    });
+  });
+
+  it("holds Sign out everywhere else across its Retry, for the single sign-on return", async () => {
+    const fake = three().answer(
+      "revokeOtherSessions",
+      refuse(503, "auth_unavailable"),
+      refuse(403, "auth_recent_auth_required"),
+    );
+    const { region, went } = mount(fake, {
+      parts: ["sessions", "single-sign-on"],
+      redirect: "/settings/account",
+    });
+    await sessionRows(region);
+    await userEvent.click(button(sessionsSection(region), "Sign out everywhere else"));
+    await answerQuestion("Sign out everywhere else?", "Sign out 2 other sessions");
+    await vi.waitFor(() => {
+      expect(button(sessionsSection(region), "Retry")).toBeDefined();
+    });
+    await userEvent.click(button(sessionsSection(region), "Retry"));
+    await userEvent.click(button(await dialogOf("Confirm it is you"), "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(went).toHaveLength(1);
+    });
+    expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
+      screen: "security",
+      action: "sessions-others",
+    });
+  });
+
+  it("reopens a held rename empty on the return, and saves nothing by itself", async () => {
+    const fake = three();
+    fake.continued = { screen: "security", action: "session-rename-s2" };
+    const { region } = mount(fake, {
+      parts: ["sessions", "session-rename"],
+      search: `?oidc=stepped_up&continue=${"n".repeat(22)}`,
+    });
+    await vi.waitFor(() => {
+      expect(region.querySelector<HTMLInputElement>("[data-part='sessions'] input")?.value).toBe(
+        "",
+      );
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fake.named("renameSession")).toHaveLength(0);
   });
 
   it("offers Retry when the sessions cannot be read, which reads them again", async () => {

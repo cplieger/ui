@@ -146,7 +146,6 @@ const STATE: StateResponse = {
   passkeys: true,
   oidc_provider: "Authelia",
   secure: true,
-  https_required: [],
 };
 
 const screens: readonly Screen[] = [

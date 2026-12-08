@@ -55,6 +55,10 @@ const PIECES = [
   "---\n",
   "&amp; &#42; &nosuch;",
   "<b>raw</b>",
+  "<!-- -->",
+  "a <!-- b",
+  "a <!-- b\nc -->",
+  "<!--\nhidden\n-->\n",
   "\n",
   "\n\n",
   "word ",
@@ -117,6 +121,65 @@ describe("createMarkdownStream", () => {
       }),
       { numRuns: 200 },
     );
+  });
+
+  it("drops a comment cut between its dashes as one call does", () => {
+    const md = "**Title.**\n\n<!-- -->Body";
+    const el = host();
+    const stream = createMarkdownStream(el, { flushIntervalMs: 0 });
+    for (const chunk of ["**Title.**\n\n<!-", "- -", "->Body"]) {
+      stream.write(chunk);
+    }
+    stream.end();
+    expect(el.innerHTML).toBe(oneShot(md));
+    expect(el.textContent).not.toContain("<!-");
+  });
+
+  // A comment body never reaches the page, whatever has arrived so far.
+  it.each([
+    ["A <!-- [SECRET](https://SECRET.example/)\n*SECRET* --> B", "<p>A  B</p>"],
+    ["![map <!-- ](SECRET.png) --> label](https://e.example/map.png)", "label"],
+    ["https://e.test/<!--SECRET-->", "https://e.test/"],
+    ["|h|\n|-|\n|a <!-- **SECRET**\\|y --> b|", "a  b"],
+    ["**Title.**\n\n<!-- SECRET -->Body", "<p><strong>Title.</strong></p><p>Body</p>"],
+    ["Use `cmd <!--SECRET-->", "<p>Use `cmd </p>"],
+    ["<!--\nSECRET\n-->\nafter", "<p>after</p>"],
+    ["a <!-- SECRET\r\n--> b", "<p>a  b</p>"],
+  ])("never shows the body of %j at any cut", (md, end) => {
+    const check = (chunks: readonly string[]): void => {
+      const el = host();
+      const sink = createDomSink(el);
+      const parser = createParser(sink);
+      for (const chunk of chunks) {
+        parser.write(chunk);
+        expect(el.innerHTML).not.toContain("SECRET");
+      }
+      parser.end();
+      sink.end();
+      expect(el.innerHTML).not.toContain("SECRET");
+      expect(el.innerHTML).toContain(end);
+      expect(el.innerHTML).toBe(oneShot(md));
+    };
+    check([...md]);
+    for (let i = 1; i < md.length; i += 1) {
+      check(cutAt(md, [i]));
+    }
+  });
+
+  it("builds one text node per run wherever the writes are cut", () => {
+    const md = "abcd<!--x-->Z";
+    const one = host();
+    renderMarkdown(one, md);
+    const el = host();
+    const sink = createDomSink(el);
+    const parser = createParser(sink);
+    for (const chunk of ["abc", "d<!--x-->Z"]) {
+      parser.write(chunk);
+    }
+    parser.end();
+    sink.end();
+    expect(el.isEqualNode(one)).toBe(true);
+    expect(el.querySelector("p")?.childNodes).toHaveLength(1);
   });
 
   it("parses a large write in 4 KiB slices, one per task", async () => {

@@ -685,6 +685,7 @@ function historyWeek(weeks: number, ...events: HTMLLIElement[]): Element[] {
   heading.textContent = when.charAt(0).toUpperCase() + when.slice(1);
   const list = document.createElement("ol");
   list.className = "cp-list";
+  list.setAttribute("role", "list");
   list.dataset["variant"] = "timeline";
   list.dataset["surface"] = "plain";
   list.append(...events);
@@ -783,7 +784,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-s
           }),
       )
       .catch(() => {
-        toast({ kind: "error", title: `${name} still refuses the API key` });
+        toast({ kind: "danger", title: `${name} still refuses the API key` });
       });
   });
 }

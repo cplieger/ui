@@ -6,6 +6,6 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["*.ts"],
+  "include": ["*.ts", "test-helpers/*.ts"],
   "exclude": []
 }

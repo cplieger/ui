@@ -35,8 +35,10 @@
   font-size: max(16px, var(--cp-text-ui));
 }
 
-:root[data-pointer="fine"] .cp-input {
-  font-size: var(--cp-text-ui);
+@media (pointer: fine) {
+  .cp-input {
+    font-size: var(--cp-text-ui);
+  }
 }
 
 /* A date or time field is exactly one control tall: its edit fields and

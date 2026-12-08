@@ -21,9 +21,11 @@
   transition: background-color 200ms var(--cp-ease-out);
 }
 
-:root[data-pointer="coarse"] .cp-switch {
-  --cp-switch-w: 3.25rem;
-  --cp-switch-h: 1.875rem;
+@media (pointer: coarse) {
+  .cp-switch {
+    --cp-switch-w: 3.25rem;
+    --cp-switch-h: 1.875rem;
+  }
 }
 
 .cp-switch:dir(rtl) {

@@ -1,7 +1,20 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { server, userEvent } from "vitest/browser";
 
-import { installAnnouncer } from "../../feedback/announce/announce.js";
-import { enhanceKeyedList, type KeyedListOptions } from "./keyed-list.js";
+import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
+import { installRowActions } from "../list-row/list-row.js";
+import { enhanceKeyedList, type KeyedListKeys, type KeyedListOptions } from "./keyed-list.js";
+
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    /** vitest.config.ts owns it. */
+    press: (
+      at: { x: number; y: number },
+      state: "down" | "up",
+      button?: "left" | "middle",
+    ) => Promise<void>;
+  }
+}
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -127,9 +140,26 @@ const frames = () =>
     requestAnimationFrame(() => requestAnimationFrame(resolve));
   });
 
+const settle = () => new Promise((ok) => setTimeout(ok, 0));
+
 const polite = () => document.querySelector('[aria-live="polite"]')?.textContent;
 
 describe("enhanceKeyedList", () => {
+  it("gives its list the list role WebKit drops with the markers, keeping a role the page gave, and a table's body none", () => {
+    const ul = virtualList();
+    enhance(ul, { keys: keysOf(3) });
+    expect(ul.getAttribute("role")).toBe("list");
+    const own = virtualList();
+    own.setAttribute("role", "listbox");
+    enhance(own, { keys: keysOf(3) });
+    expect(own.getAttribute("role")).toBe("listbox");
+    const table = document.createElement("table");
+    const body = table.createTBody();
+    document.body.append(table);
+    enhance(body, { keys: keysOf(3), window: false });
+    expect(body.hasAttribute("role")).toBe(false);
+  });
+
   it("draws only the rows in view of 20,000, and five past each edge, in order", () => {
     const ul = virtualList();
     enhance(ul, { keys: keysOf(20_000) });
@@ -270,7 +300,7 @@ describe("enhanceKeyedList", () => {
       touched.add(node?.closest("tbody > tr") ?? body);
     }
     expect([...touched].map((el) => (el as HTMLElement).dataset["key"]).sort()).toEqual(
-      [...changed].sort(),
+      changed.toSorted(),
     );
     expect(document.activeElement).toBe(link);
     expect(panel.scrollTop).toBe(600);
@@ -374,6 +404,896 @@ describe("enhanceKeyedList", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("draws a skeleton as tall as a loaded row, so the scroll height holds when one is drawn", async () => {
+    const ul = virtualList();
+    enhance(ul, { keys: [...keysOf(100), ...Array<undefined>(900)] });
+    await frames();
+    const loaded = rows(ul)[1]?.getBoundingClientRect().height;
+    const height = ul.scrollHeight;
+    ul.scrollTop = 150 * pitchOf(ul);
+    await frames();
+    await frames();
+    const skeletons = [...ul.querySelectorAll<HTMLElement>(":scope > li:has(> [data-skeleton])")];
+    expect(skeletons.length).toBeGreaterThan(0);
+    for (const li of skeletons) {
+      expect(li.getBoundingClientRect().height).toBe(loaded);
+    }
+    expect(Math.abs(ul.scrollHeight - height)).toBeLessThan(1);
+  });
+
+  /** Scrolls `box` to `top` and waits for the draw it starts. */
+  const scrollTo = async (box: HTMLElement, top: number): Promise<void> => {
+    box.scrollTop = top;
+    await frames();
+    await frames();
+  };
+
+  it("keeps a list's skeletons in the loaded rows' shape once those rows have left the window", async () => {
+    const ul = virtualList();
+    enhance(ul, { keys: [...keysOf(40), ...Array<undefined>(960)] });
+    await frames();
+    const loaded = rows(ul)[1]?.getBoundingClientRect().height;
+    const pitch = pitchOf(ul);
+    const skeletons = () => [
+      ...ul.querySelectorAll<HTMLElement>(":scope > li > .cp-list-row[data-skeleton]"),
+    ];
+    await scrollTo(ul, 45 * pitch);
+    await scrollTo(ul, 200 * pitch);
+    expect(rows(ul)).toHaveLength(0);
+    const height = ul.scrollHeight;
+    await scrollTo(ul, 600 * pitch);
+    expect(skeletons().length).toBeGreaterThan(0);
+    for (const row of skeletons()) {
+      expect(row.parentElement?.getBoundingClientRect().height).toBe(loaded);
+      expect(row.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(1);
+      expect(row.querySelectorAll(':scope > [data-part="end"] > .cp-skeleton')).toHaveLength(1);
+    }
+    expect(Math.abs(ul.scrollHeight - height)).toBeLessThan(1);
+  });
+
+  /** A grouped list's row: a day's heading for a key starting `h`, a title
+   *  row with a second line for one starting `d`, else a title row. */
+  function groupedItem(key: string): HTMLLIElement {
+    if (key.startsWith("h")) {
+      const heading = document.createElement("h3");
+      heading.className = "cp-list-heading";
+      heading.textContent = `Day ${key}`;
+      const li = document.createElement("li");
+      li.dataset["key"] = key;
+      li.append(heading);
+      return li;
+    }
+    const li = titleItem(key);
+    if (key.startsWith("d")) {
+      const meta = document.createElement("span");
+      meta.className = "cp-meta";
+      meta.textContent = "TV, 2024";
+      li.querySelector(".cp-cell-stack")?.append(meta);
+    }
+    return li;
+  }
+
+  /** Each skeleton is `height` tall, with one bar in its stack and one at its end. */
+  function expectTitleSkeletons(ul: HTMLElement, height: number | undefined): void {
+    const skeletons = [
+      ...ul.querySelectorAll<HTMLElement>(":scope > li > .cp-list-row[data-skeleton]"),
+    ];
+    expect(skeletons.length).toBeGreaterThan(0);
+    for (const row of skeletons) {
+      expect(row.parentElement?.getBoundingClientRect().height).toBe(height);
+      expect(row.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(1);
+      expect(row.querySelectorAll(':scope > [data-part="end"] > .cp-skeleton')).toHaveLength(1);
+    }
+  }
+
+  it("passes over a grouped list's first heading for its skeletons' shape, and keeps it once update() drops that row", async () => {
+    const ul = virtualList();
+    const list = enhance(ul, {
+      keys: ["h0", ...keysOf(39, 1), ...Array<undefined>(960)],
+      row: groupedItem,
+    });
+    await frames();
+    const loaded = rows(ul)[1]?.getBoundingClientRect().height;
+    const pitch = pitchOf(ul);
+    await scrollTo(ul, 45 * pitch);
+    await scrollTo(ul, 200 * pitch);
+    await scrollTo(ul, 600 * pitch);
+    expect(rows(ul)).toHaveLength(0);
+    expectTitleSkeletons(ul, loaded);
+    list.update(["h0", ...keysOf(38, 2), ...Array<undefined>(961)]);
+    await frames();
+    await frames();
+    expect(rows(ul)).toHaveLength(0);
+    expectTitleSkeletons(ul, loaded);
+  });
+
+  it("passes over a heading drawn first among update()'s new rows, taking the title row after it", () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: ["d0", "d1", ...Array<undefined>(998)], row: groupedItem });
+    expect(
+      ul.querySelector("li > [data-skeleton] > .cp-cell-stack > .cp-skeleton + .cp-skeleton"),
+    ).not.toBeNull();
+    list.update(["h0", "t1", ...Array<undefined>(998)]);
+    expect(keysIn(ul)).toEqual(["h0", "t1"]);
+    expectTitleSkeletons(ul, list.rowOf("t1")?.getBoundingClientRect().height);
+  });
+
+  it("keeps a cover table's skeletons in its rows' shape once those rows have left the window", async () => {
+    const panel = document.createElement("div");
+    panel.style.blockSize = "15rem";
+    panel.style.inlineSize = "40rem";
+    panel.style.overflowY = "auto";
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    const head = table.createTHead().insertRow();
+    for (const text of ["Title", "Size"]) {
+      const th = document.createElement("th");
+      th.textContent = text;
+      head.append(th);
+    }
+    const body = table.createTBody();
+    body.dataset["virtual"] = "";
+    panel.append(table);
+    document.body.append(panel);
+    const coverRow = (key: string): HTMLTableRowElement => {
+      const tr = document.createElement("tr");
+      tr.dataset["key"] = key;
+      tr.insertCell().innerHTML =
+        `<div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span>` +
+        `<div class="cp-cell-stack"><a href="#${key}">Title ${key}</a><span class="cp-meta">TV, 2024</span></div></div>`;
+      tr.insertCell().textContent = "33.0 GB";
+      return tr;
+    };
+    enhanceKeyedList(body, {
+      keys: [...keysOf(40), ...Array<undefined>(960)],
+      row: coverRow,
+      signal: life.signal,
+    });
+    await frames();
+    const loaded = rows(body)[1]?.getBoundingClientRect().height;
+    const pitch = pitchOf(body);
+    await scrollTo(panel, 45 * pitch);
+    await scrollTo(panel, 200 * pitch);
+    expect(rows(body)).toHaveLength(0);
+    const height = panel.scrollHeight;
+    await scrollTo(panel, 600 * pitch);
+    const skeletons = [...body.querySelectorAll<HTMLTableRowElement>(":scope > tr[data-skeleton]")];
+    expect(skeletons.length).toBeGreaterThan(0);
+    for (const tr of skeletons) {
+      expect(tr.getBoundingClientRect().height).toBe(loaded);
+      expect(tr.querySelectorAll(".cp-title-cell > .cp-skeleton")).toHaveLength(1);
+    }
+    expect(Math.abs(panel.scrollHeight - height)).toBeLessThan(1);
+  });
+
+  /** A scrolling table whose rows keyed `c…` hold a cover and two lines,
+   *  and whose other rows hold one link. */
+  function mixedTable(keys: KeyedListKeys) {
+    const panel = document.createElement("div");
+    panel.style.blockSize = "15rem";
+    panel.style.inlineSize = "40rem";
+    panel.style.overflowY = "auto";
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    const head = table.createTHead().insertRow();
+    for (const text of ["Title", "Size"]) {
+      const th = document.createElement("th");
+      th.textContent = text;
+      head.append(th);
+    }
+    const body = table.createTBody();
+    body.dataset["virtual"] = "";
+    panel.append(table);
+    document.body.append(panel);
+    const anyRow = (key: string): HTMLTableRowElement => {
+      const tr = document.createElement("tr");
+      tr.dataset["key"] = key;
+      tr.insertCell().innerHTML = key.startsWith("c")
+        ? `<div class="cp-title-cell"><span class="cp-cover" aria-hidden="true"></span>` +
+          `<div class="cp-cell-stack"><a href="#${key}">Title ${key}</a><span class="cp-meta">TV, 2024</span></div></div>`
+        : `<a href="#${key}">Copy ${key}</a>`;
+      tr.insertCell().textContent = "33.0 GB";
+      return tr;
+    };
+    const list = enhanceKeyedList(body, { keys, row: anyRow, signal: life.signal });
+    const skeletons = () => [
+      ...body.querySelectorAll<HTMLTableRowElement>(":scope > tr[data-skeleton]"),
+    ];
+    return { panel, body, list, skeletons };
+  }
+
+  it("keeps its skeletons' shape when update() drops the first row while the window holds none", async () => {
+    const { panel, body, list, skeletons } = mixedTable([
+      ...keysOf(40).map((k) => `c${k}`),
+      ...Array<undefined>(960),
+    ]);
+    await frames();
+    const cover = rows(body)[1]?.getBoundingClientRect().height;
+    const pitch = pitchOf(body);
+    await scrollTo(panel, 200 * pitch);
+    await scrollTo(panel, 600 * pitch);
+    expect(rows(body)).toHaveLength(0);
+    const height = panel.scrollHeight;
+    list.update([...keysOf(39, 1).map((k) => `c${k}`), ...Array<undefined>(961)]);
+    await frames();
+    await frames();
+    expect(skeletons().length).toBeGreaterThan(0);
+    for (const tr of skeletons()) {
+      expect(tr.getBoundingClientRect().height).toBe(cover);
+      expect(tr.querySelectorAll(".cp-title-cell > .cp-skeleton")).toHaveLength(1);
+    }
+    expect(Math.abs(panel.scrollHeight - height)).toBeLessThan(1);
+  });
+
+  it("takes its skeletons' shape from a row still drawn once update() drops the first row", async () => {
+    const { panel, body, list, skeletons } = mixedTable([
+      "ct0",
+      ...keysOf(39, 1),
+      ...Array<undefined>(960),
+    ]);
+    await frames();
+    const plain = rows(body)[2]?.getBoundingClientRect().height;
+    await scrollTo(panel, 38 * pitchOf(body));
+    expect(rows(body).length).toBeGreaterThan(0);
+    expect(skeletons().length).toBeGreaterThan(0);
+    expect(body.querySelector("tr[data-skeleton] .cp-title-cell")).not.toBeNull();
+    const drawn = rows(body);
+    list.update([...keysOf(39, 1), ...Array<undefined>(961)]);
+    await frames();
+    await frames();
+    expect(rows(body).filter((tr) => drawn.includes(tr)).length).toBeGreaterThan(0);
+    expect(skeletons().length).toBeGreaterThan(0);
+    for (const tr of skeletons()) {
+      expect(tr.getBoundingClientRect().height).toBe(plain);
+      expect(tr.querySelector(".cp-title-cell")).toBeNull();
+    }
+  });
+
+  it("takes its skeletons' shape anew once update() swaps in rows of another shape", async () => {
+    const tail = Array<undefined>(960);
+    const { panel, body, list } = mixedTable([...keysOf(40).map((k) => `c${k}`), ...tail]);
+    await frames();
+    const cover = rows(body)[1]?.getBoundingClientRect().height;
+    await scrollTo(panel, 200 * pitchOf(body));
+    expect(body.querySelector("tr[data-skeleton] .cp-title-cell")).not.toBeNull();
+    list.update([...keysOf(40).map((k) => `p${k}`), ...tail]);
+    await scrollTo(panel, 0);
+    const plain = rows(body)[1]?.getBoundingClientRect().height;
+    expect(plain).not.toBe(cover);
+    await scrollTo(panel, 600 * pitchOf(body));
+    const skeletons = [...body.querySelectorAll<HTMLTableRowElement>(":scope > tr[data-skeleton]")];
+    expect(skeletons.length).toBeGreaterThan(0);
+    for (const tr of skeletons) {
+      expect(tr.getBoundingClientRect().height).toBe(plain);
+      expect(tr.querySelector(".cp-title-cell")).toBeNull();
+    }
+  });
+
+  it("draws a skeleton in a table body outside a table, and its columns once the body is in one", () => {
+    const body = document.createElement("tbody");
+    const edited = document.createElement("input");
+    edited.value = "Edited";
+    body.insertRow().insertCell().append(edited);
+    const list = enhance(body, { keys: [undefined], window: false });
+    const [alone] = body.rows;
+    expect(alone?.hasAttribute("data-skeleton")).toBe(true);
+    expect(alone?.cells).toHaveLength(1);
+    expect(edited.isConnected).toBe(false);
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    const head = table.createTHead().insertRow();
+    for (const text of ["Title", "Verdict", "Size"]) {
+      head.insertCell().textContent = text;
+    }
+    table.append(body);
+    document.body.append(table);
+    list.update([undefined, undefined]);
+    expect([...body.rows].map((tr) => tr.cells.length)).toEqual([3, 3]);
+  });
+
+  it("leaves the container's children when row() throws on the first draw", () => {
+    const ul = virtualList();
+    const held = document.createElement("li");
+    ul.append(held);
+    expect(() =>
+      enhance(ul, {
+        keys: ["a"],
+        row: () => {
+          throw new Error("no row");
+        },
+      }),
+    ).toThrow("no row");
+    expect([...ul.children]).toEqual([held]);
+  });
+
+  it.each(["list", "table"] as const)(
+    "puts a %s's edited child, its focus and its state back when row() throws on a later round of the first draw",
+    async (kind) => {
+      const panel = document.createElement("div");
+      panel.style.blockSize = "400px";
+      panel.style.overflowY = "auto";
+      document.body.append(panel);
+      let container: HTMLUListElement | HTMLTableSectionElement;
+      let held: HTMLElement;
+      const input = document.createElement("input");
+      if (kind === "list") {
+        container = virtualList();
+        held = document.createElement("li");
+        held.append(input);
+        panel.append(container);
+      } else {
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTHead().insertRow().insertCell().textContent = "Copy";
+        container = table.createTBody();
+        const tr = container.insertRow();
+        tr.insertCell().append(input);
+        held = tr;
+        panel.append(table);
+      }
+      container.append(held);
+      input.focus();
+      input.value = "edited";
+      input.setSelectionRange(2, 4);
+      let calls = 0;
+      // The first round draws the 48px estimate's few rows; once they are
+      // measured at about 10px, the next round reaches row 20.
+      const row = (key: string, i: number): HTMLElement => {
+        calls += 1;
+        if (i === 20) {
+          throw new Error("no row");
+        }
+        const el = kind === "list" ? titleItem(key) : copyRow(key);
+        el.style.blockSize = "10px";
+        el.style.overflow = "hidden";
+        for (const cell of el instanceof HTMLTableRowElement ? el.cells : []) {
+          cell.style.cssText = "padding: 0; block-size: 10px; font-size: 8px; line-height: 10px";
+        }
+        return el;
+      };
+      const keys: KeyedListKeys = ["t0", undefined, ...keysOf(198, 2)];
+      expect(() => enhance(container, { keys, overscan: 0, row })).toThrow("no row");
+      expect([...container.children]).toEqual([held]);
+      expect(container.children[0]).toBe(held);
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe("edited");
+      expect([input.selectionStart, input.selectionEnd]).toEqual([2, 4]);
+      expect(container.hasAttribute("aria-busy")).toBe(false);
+      expect(container.closest("table")?.hasAttribute("aria-rowcount") ?? false).toBe(false);
+      const after = calls;
+      // Nothing the failed draw observed or asked for draws again.
+      held.style.blockSize = "30px";
+      await frames();
+      await frames();
+      expect(calls).toBe(after);
+      expect(container.children[0]).toBe(held);
+      expect(container.children).toHaveLength(1);
+      expect(document.activeElement).toBe(input);
+    },
+  );
+
+  it.each(["list", "table"] as const)(
+    "puts back a %s's own nodes, a row row() reused without its marks, and a selection in a row it removed when the first draw throws on a later round",
+    (kind) => {
+      const panel = document.createElement("div");
+      panel.style.blockSize = "400px";
+      panel.style.overflowY = "auto";
+      document.body.append(panel);
+      const short = (el: HTMLElement): HTMLElement => {
+        el.style.blockSize = "10px";
+        el.style.overflow = "hidden";
+        for (const cell of el instanceof HTMLTableRowElement ? el.cells : []) {
+          cell.style.cssText = "padding: 0; block-size: 10px; font-size: 8px; line-height: 10px";
+        }
+        return el;
+      };
+      const editable = document.createElement("span");
+      editable.contentEditable = "true";
+      editable.textContent = "edited text";
+      let container: HTMLUListElement | HTMLTableSectionElement;
+      let held: HTMLElement;
+      let edited: HTMLElement;
+      if (kind === "list") {
+        container = virtualList();
+        held = titleItem("t0");
+        edited = document.createElement("li");
+        edited.append(editable);
+        panel.append(container);
+      } else {
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTHead().insertRow().insertCell().textContent = "Copy";
+        container = table.createTBody();
+        held = copyRow("t0");
+        const tr = document.createElement("tr");
+        tr.insertCell().append(editable);
+        edited = tr;
+        panel.append(table);
+      }
+      const sentinel = document.createComment("app");
+      container.append(sentinel, short(held), edited);
+      const text = editable.firstChild as Text;
+      editable.focus();
+      document.getSelection()?.setBaseAndExtent(text, 1, text, 4);
+      // Round one draws the 48px estimate's eight rows, the held one among
+      // them; once they measure 10px, the next round reaches row 12.
+      const row = (key: string, i: number): HTMLElement => {
+        if (i === 12) {
+          throw new Error("no row");
+        }
+        return key === "t0" ? held : short(kind === "list" ? titleItem(key) : copyRow(key));
+      };
+      const keys: KeyedListKeys = ["t0", undefined, ...keysOf(198, 2)];
+      expect(() => enhance(container, { keys, overscan: 0, row })).toThrow("no row");
+      expect(container.childNodes).toHaveLength(3);
+      expect(container.childNodes[0]).toBe(sentinel);
+      expect(container.childNodes[1]).toBe(held);
+      expect(container.childNodes[2]).toBe(edited);
+      for (const name of ["aria-setsize", "aria-posinset", "aria-rowindex"]) {
+        expect(held.hasAttribute(name)).toBe(false);
+      }
+      expect(document.activeElement).toBe(editable);
+      const selection = document.getSelection();
+      expect([selection?.anchorNode, selection?.anchorOffset]).toEqual([text, 1]);
+      expect([selection?.focusNode, selection?.focusOffset]).toEqual([text, 4]);
+    },
+  );
+
+  it.each([true, false])(
+    "leaves the count and every lookup as they were when update() is refused, and takes the same update again, window %s",
+    (window) => {
+      const ul = virtualList();
+      const count = document.createElement("p");
+      document.body.append(count);
+      const twin = titleItem("twin");
+      let share = true;
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        count,
+        row: (key) => (share && key !== "a" ? twin : titleItem(key)),
+      });
+      const a = list.rowOf("a");
+      const link = a?.querySelector("a");
+      link?.focus();
+      expect(() => {
+        list.update(["b", "c"]);
+      }).toThrow('row() gave the row of "b" for "c"');
+      expect(rows(ul)).toHaveLength(1);
+      expect(rows(ul)[0]).toBe(a);
+      expect(list.length).toBe(1);
+      expect(list.rowOf("a")).toBe(a);
+      expect(list.rowOf("b")).toBeUndefined();
+      expect(list.rowOf("c")).toBeUndefined();
+      expect(twin.isConnected).toBe(false);
+      expect(document.activeElement).toBe(link);
+      expect(count.textContent).toBe("1 of 1 titles");
+      share = false;
+      list.update(["b", "c"]);
+      expect(keysIn(ul)).toEqual(["b", "c"]);
+      expect(list.length).toBe(2);
+      expect(list.rowOf("a")).toBeUndefined();
+      expect(list.rowOf("b")?.isConnected).toBe(true);
+      expect(list.rowOf("c")?.isConnected).toBe(true);
+      expect(count.textContent).toBe("2 of 2 titles");
+    },
+  );
+
+  it.each(["update", "reset"] as const)(
+    "puts back the rows, their marks and places, focus, the scroll and every lookup when %s() throws on a later round",
+    async (call) => {
+      const panel = document.createElement("div");
+      panel.style.blockSize = "400px";
+      panel.style.overflowY = "auto";
+      document.body.append(panel);
+      const ul = virtualList();
+      panel.append(ul);
+      const count = document.createElement("p");
+      document.body.append(count);
+      let refuse = true;
+      // A kept row is 30px and a new one 10px: the first round draws the
+      // new rows at the kept ones' estimate, and once they measure short the
+      // next round asks for more, which row() refuses.
+      const row = (key: string): HTMLElement => {
+        if (refuse && key.startsWith("n") && ul.querySelector('[data-key^="n"]') !== null) {
+          throw new Error("no row");
+        }
+        const el = titleItem(key);
+        el.style.blockSize = key.startsWith("n") ? "10px" : "30px";
+        el.style.overflow = "hidden";
+        return el;
+      };
+      const old = keysOf(300);
+      const list = enhance(ul, { keys: old, count, row });
+      panel.scrollTop = 1500;
+      await frames();
+      await frames();
+      const top = rowAt(ul, panel.getBoundingClientRect().top);
+      const at = old.indexOf(top.dataset["key"] ?? "");
+      const link = list.rowOf(old[at + 2] ?? "")?.querySelector("a");
+      link?.focus();
+      await frames();
+      const nodes = [...ul.childNodes];
+      const marks = nodes.map((n) =>
+        n instanceof HTMLElement
+          ? [
+              n.getAttribute("aria-setsize"),
+              n.getAttribute("aria-posinset"),
+              n.style.blockSize,
+              Math.round(n.getBoundingClientRect().top),
+            ]
+          : [],
+      );
+      const looked = new Map(rows(ul).map((el) => [el.dataset["key"] ?? "", el]));
+      const scroll = panel.scrollTop;
+      const fresh = (n: number): string[] => Array.from({ length: n }, (_, i) => `n${String(i)}`);
+      const next =
+        call === "update"
+          ? [...old.slice(0, at + 9), ...fresh(100), ...old.slice(at + 9)]
+          : fresh(300);
+      const same = (): void => {
+        expect(ul.childNodes).toHaveLength(nodes.length);
+        expect([...ul.childNodes].every((n, i) => n === nodes[i])).toBe(true);
+        expect(
+          nodes.map((n) =>
+            n instanceof HTMLElement
+              ? [
+                  n.getAttribute("aria-setsize"),
+                  n.getAttribute("aria-posinset"),
+                  n.style.blockSize,
+                  Math.round(n.getBoundingClientRect().top),
+                ]
+              : [],
+          ),
+        ).toEqual(marks);
+        expect(panel.scrollTop).toBe(scroll);
+        expect(document.activeElement).toBe(link);
+        expect(list.length).toBe(300);
+        for (const [key, el] of looked) {
+          expect(list.rowOf(key)).toBe(el);
+        }
+        expect(list.rowOf("n0")).toBeUndefined();
+        expect(count.textContent).toBe("300 of 300 titles");
+      };
+      expect(() => {
+        list[call](next);
+      }).toThrow("no row");
+      same();
+      await frames();
+      await frames();
+      same();
+      refuse = false;
+      list[call](next);
+      expect(list.length).toBe(next.length);
+      expect(list.rowOf("n0")?.isConnected).toBe(true);
+    },
+  );
+
+  it("draws its skeletons again once a retained row's patch changes its shape", () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: ["a", undefined], window: false });
+    const meta = document.createElement("span");
+    meta.className = "cp-meta";
+    meta.textContent = "TV, 2024";
+    list.rowOf("a")?.querySelector(".cp-cell-stack")?.append(meta);
+    list.update(["a", undefined, undefined]);
+    // The first row has no line above it, so the rows' own boxes compare.
+    const height = list.rowOf("a")?.querySelector(".cp-list-row")?.getBoundingClientRect().height;
+    const skeletons = [...ul.querySelectorAll(":scope > li > .cp-list-row[data-skeleton]")];
+    expect(skeletons).toHaveLength(2);
+    for (const row of skeletons) {
+      expect(row.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(2);
+      // Firefox keeps a px length to a float's precision, 0.00002px off.
+      expect(row.getBoundingClientRect().height).toBeCloseTo(height ?? 0, 3);
+    }
+  });
+
+  it("re-marks a long list's new skeletons once each, never the whole list per row, when its model's shape changes", async () => {
+    const actions = new AbortController();
+    installRowActions({ signal: actions.signal });
+    const ul = virtualList();
+    const list = enhance(ul, { keys: ["a", ...Array<undefined>(2000)], window: false });
+    await settle();
+    // The spy is on before the patch: a list drawn whole may reshape on
+    // the model's resize, before update() runs.
+    const scans = vi.spyOn(Element.prototype, "querySelectorAll");
+    const meta = document.createElement("span");
+    meta.className = "cp-meta";
+    meta.textContent = "TV, 2024";
+    list.rowOf("a")?.querySelector(".cp-cell-stack")?.append(meta);
+    list.update(["a", ...Array<undefined>(2000)]);
+    await frames();
+    await settle();
+    const ofList = scans.mock.contexts.filter((el) => el === ul).length;
+    scans.mockRestore();
+    actions.abort();
+    expect(ul.querySelectorAll(":scope > li > .cp-list-row[data-skeleton]")).toHaveLength(2000);
+    expect(
+      ul.querySelector(":scope > li > .cp-list-row[data-skeleton] > .cp-cell-stack")?.children,
+    ).toHaveLength(2);
+    expect(list.rowOf("a")?.querySelector(".cp-list-row")?.hasAttribute("data-cp-row-action")).toBe(
+      true,
+    );
+    expect(ofList).toBe(0);
+  });
+
+  it("takes its skeletons' shape from the model's new row once row() draws its key again", async () => {
+    const ul = virtualList();
+    let lines = 1;
+    const row = (key: string): HTMLLIElement => {
+      const li = titleItem(key);
+      if (key === "t0" && lines === 2) {
+        const meta = document.createElement("span");
+        meta.className = "cp-meta";
+        meta.textContent = "TV, 2024";
+        li.querySelector(".cp-cell-stack")?.append(meta);
+      }
+      return li;
+    };
+    const list = enhance(ul, { keys: ["t0", undefined, ...keysOf(400, 2)], row });
+    await frames();
+    const first = list.rowOf("t0");
+    await scrollTo(ul, ul.scrollHeight / 2);
+    expect(list.rowOf("t0")).toBeUndefined();
+    lines = 2;
+    await scrollTo(ul, 0);
+    const again = list.rowOf("t0");
+    expect(again).not.toBe(first);
+    const skeleton = ul.querySelector(":scope > li > .cp-list-row[data-skeleton]");
+    expect(skeleton?.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(2);
+    // The first row has no line above it, so the rows' own boxes compare.
+    const height = again?.querySelector(".cp-list-row")?.getBoundingClientRect().height ?? 0;
+    expect(skeleton?.getBoundingClientRect().height).toBeCloseTo(height, 3);
+  });
+
+  it("keeps its model's shape once row() hands the model's element to a two-line row, before the model comes back", async () => {
+    const ul = virtualList();
+    let spare: HTMLLIElement | undefined;
+    const row = (key: string): HTMLLIElement => {
+      if (key !== "b" || spare === undefined) {
+        const li = titleItem(key);
+        if (key === "a") {
+          spare = li;
+        }
+        return li;
+      }
+      // The app recycles the model's element, out of the window now.
+      const two = titleItem(key);
+      const meta = document.createElement("span");
+      meta.className = "cp-meta";
+      meta.textContent = "TV, 2024";
+      two.querySelector(".cp-cell-stack")?.append(meta);
+      spare.dataset["key"] = key;
+      spare.replaceChildren(...two.childNodes);
+      return spare;
+    };
+    const keys: KeyedListKeys = ["a", ...Array<undefined>(60), "b", ...Array<undefined>(600)];
+    const list = enhance(ul, { keys, row });
+    await frames();
+    const skeletons = () => [
+      ...ul.querySelectorAll<HTMLElement>(":scope > li > .cp-list-row[data-skeleton]"),
+    ];
+    const height = skeletons()[1]?.parentElement?.getBoundingClientRect().height;
+    await scrollTo(ul, ul.scrollHeight / 2);
+    list.reveal("b");
+    await frames();
+    await frames();
+    expect(list.rowOf("a")).toBeUndefined();
+    expect(list.rowOf("b")).toBe(spare);
+    expect(spare?.querySelectorAll(".cp-cell-stack > *")).toHaveLength(2);
+    expect(skeletons().length).toBeGreaterThan(1);
+    for (const skeleton of skeletons()) {
+      expect(skeleton.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(1);
+      expect(skeleton.parentElement?.getBoundingClientRect().height).toBe(height);
+    }
+    // A new width shapes the skeletons again, from the model's last shape.
+    ul.style.inlineSize = "30rem";
+    await frames();
+    await frames();
+    expect(list.rowOf("a")).toBeUndefined();
+    for (const skeleton of skeletons()) {
+      expect(skeleton.querySelectorAll(":scope > .cp-cell-stack > .cp-skeleton")).toHaveLength(1);
+    }
+  });
+
+  /** A table of two columns whose body the test fills. */
+  function twoColumns(): HTMLTableSectionElement {
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    const head = table.createTHead().insertRow();
+    for (const text of ["Pick", "Title"]) {
+      const th = document.createElement("th");
+      th.textContent = text;
+      head.append(th);
+    }
+    const body = table.createTBody();
+    document.body.append(table);
+    return body;
+  }
+
+  /** Per row, the columns its own cells span, and whether its last cell
+   *  ends at the head's last, so no row adds a column. */
+  const columnsOf = (body: HTMLTableSectionElement): [number, boolean][] => {
+    const end = body.closest("table")?.tHead?.rows[0]?.cells[1]?.getBoundingClientRect().right;
+    return [...body.rows].map((tr) => [
+      [...tr.cells].reduce((n, cell) => n + cell.colSpan, 0),
+      Math.abs((tr.cells[tr.cells.length - 1]?.getBoundingClientRect().right ?? 0) - (end ?? 0)) <
+        1,
+    ]);
+  };
+
+  /** The row spans of a body's skeletons' cells. */
+  const standSpans = (body: HTMLTableSectionElement): number[] =>
+    [...body.querySelectorAll<HTMLTableCellElement>(":scope > tr[data-skeleton] > td")].map(
+      (td) => td.rowSpan,
+    );
+
+  it("draws a skeleton under a row's cell spanning two rows in the columns it leaves free", () => {
+    const body = twoColumns();
+    const row = (key: string): HTMLTableRowElement => {
+      const tr = document.createElement("tr");
+      tr.dataset["key"] = key;
+      const pick = tr.insertCell();
+      pick.rowSpan = 2;
+      pick.textContent = "x";
+      tr.insertCell().innerHTML = `<a href="#${key}">Title ${key}</a>`;
+      return tr;
+    };
+    enhance(body, { keys: ["a", undefined, undefined], row, window: false });
+    expect(body.rows[1]?.dataset["skeleton"]).toBe("");
+    expect(columnsOf(body)).toEqual([
+      [2, true],
+      [1, true],
+      [2, true],
+    ]);
+    expect(standSpans(body)).toEqual([1, 1, 1]);
+  });
+
+  it("draws a skeleton in every column once a row above spans down into its model row", () => {
+    const body = twoColumns();
+    const row = (key: string): HTMLTableRowElement => {
+      const tr = document.createElement("tr");
+      tr.dataset["key"] = key;
+      const pick = tr.insertCell();
+      pick.textContent = "x";
+      if (key === "x") {
+        pick.rowSpan = 2;
+      }
+      tr.insertCell().innerHTML = `<a href="#${key}">Title ${key}</a>`;
+      return tr;
+    };
+    const list = enhance(body, { keys: ["a", undefined], row, window: false });
+    // The app patches its row under the cell the new row above spans down.
+    (list.rowOf("a") as HTMLTableRowElement | undefined)?.cells[0]?.remove();
+    list.update(["x", "a", undefined]);
+    expect(body.rows[2]?.dataset["skeleton"]).toBe("");
+    expect(columnsOf(body)).toEqual([
+      [2, true],
+      [1, true],
+      [2, true],
+    ]);
+    expect(standSpans(body)).toEqual([1, 1]);
+  });
+
+  it.each(["list", "table"] as const)(
+    "gives a %s drawn whole the skeleton height of its model as drawn, and again once the model's height changes",
+    async (kind) => {
+      const long = "A title long enough to wrap onto a few lines in a narrow box";
+      let container: HTMLUListElement | HTMLTableSectionElement;
+      let box: HTMLElement;
+      if (kind === "list") {
+        container = document.createElement("ul");
+        container.className = "cp-list";
+        box = container;
+      } else {
+        const table = document.createElement("table");
+        table.className = "cp-table";
+        table.createTHead().insertRow().insertCell().textContent = "Title";
+        container = table.createTBody();
+        box = table;
+      }
+      box.style.inlineSize = "14rem";
+      document.body.append(box);
+      const row = (key: string): HTMLElement => {
+        const link = document.createElement("a");
+        link.href = `#${key}`;
+        link.textContent = long;
+        if (container instanceof HTMLTableSectionElement) {
+          const tr = document.createElement("tr");
+          tr.insertCell().append(link);
+          return tr;
+        }
+        const stack = document.createElement("span");
+        stack.className = "cp-cell-stack";
+        stack.append(link);
+        const shape = document.createElement("div");
+        shape.className = "cp-list-row";
+        shape.append(stack);
+        const li = document.createElement("li");
+        li.append(shape);
+        return li;
+      };
+      const list = enhance(container, { keys: ["a", undefined], window: false, row });
+      const boxOf = (el: Element | null | undefined) =>
+        (kind === "list" ? el?.querySelector(":scope > .cp-list-row") : el)?.getBoundingClientRect()
+          .height ?? 0;
+      const model = () => boxOf(list.rowOf("a"));
+      const skeleton = () =>
+        boxOf(
+          [...container.children].find(
+            (el) => el.matches("[data-skeleton]") || el.querySelector("[data-skeleton]") !== null,
+          ),
+        );
+      const wrapped = model();
+      expect(skeleton()).toBeCloseTo(wrapped, 3);
+      // The app patches the model taller, with no update().
+      const link = list.rowOf("a")?.querySelector("a");
+      if (link instanceof HTMLElement) {
+        link.style.display = "block";
+        link.style.paddingBlock = "1rem";
+      }
+      await frames();
+      await frames();
+      expect(model()).toBeGreaterThan(wrapped + 1);
+      expect(skeleton()).toBeCloseTo(model(), 3);
+    },
+  );
+
+  it("draws skeletons measured before a smaller text size at its row height", async () => {
+    const root = document.documentElement;
+    try {
+      const ul = virtualList();
+      enhance(ul, { keys: [...keysOf(3), ...Array<undefined>(997)] });
+      await frames();
+      const skeletons = () =>
+        [...ul.querySelectorAll<HTMLElement>(":scope > li:has(> [data-skeleton])")].map(
+          (li) => li.getBoundingClientRect().height,
+        );
+      const was = skeletons()[0];
+      expect(was).toBeDefined();
+      await scrollTo(ul, 600 * pitchOf(ul));
+      expect(rows(ul)).toHaveLength(0);
+      root.style.fontSize = "12px";
+      await scrollTo(ul, ul.scrollTop + 1);
+      const heights = skeletons();
+      expect(heights.length).toBeGreaterThan(0);
+      await scrollTo(ul, 0);
+      const loaded = rows(ul)[1]?.getBoundingClientRect().height;
+      expect(loaded).not.toBe(was);
+      expect(heights).toEqual(heights.map(() => loaded));
+    } finally {
+      root.style.removeProperty("font-size");
+    }
+  });
+
+  it("draws a table's skeleton in its rows' shape, under the head's columns", () => {
+    const table = document.createElement("table");
+    table.className = "cp-table";
+    const head = table.createTHead().insertRow();
+    for (const [name, col] of [
+      ["Title", undefined],
+      ["Verdict", undefined],
+      ["Size", "num"],
+    ] as const) {
+      const th = document.createElement("th");
+      th.textContent = name;
+      if (col !== undefined) {
+        th.dataset["col"] = col;
+      }
+      head.append(th);
+    }
+    const body = table.createTBody();
+    document.body.append(table);
+    enhance(body, { keys: [...keysOf(2), undefined], window: false });
+    const skeleton = body.rows[2] as HTMLTableRowElement;
+    expect(skeleton.hasAttribute("data-skeleton")).toBe(true);
+    expect(skeleton.getAttribute("aria-hidden")).toBe("true");
+    expect([...skeleton.cells].map((c) => c.dataset["col"])).toEqual([undefined, undefined, "num"]);
+    expect(skeleton.getBoundingClientRect().height).toBe(
+      body.rows[1]?.getBoundingClientRect().height,
+    );
+  });
+
   it("writes the count in subflux's words, and says it once a new set settles", async () => {
     const ul = virtualList();
     const count = document.createElement("span");
@@ -383,6 +1303,28 @@ describe("enhanceKeyedList", () => {
     list.reset(keysOf(5), 640);
     expect(count.textContent).toBe("5 of 640 titles");
     await expect.poll(polite).toBe("5 of 640 titles");
+  });
+
+  it("says only the last of counts settling 20ms apart, after another source's words", async () => {
+    const ul = virtualList();
+    const count = document.createElement("span");
+    document.body.append(count);
+    const list = enhance(ul, { keys: keysOf(640), count, settle: 0 });
+    const region = document.querySelector('[aria-live="polite"]') as HTMLElement;
+    const heard: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (region.textContent !== "") {
+        heard.push(region.textContent);
+      }
+    });
+    watch.observe(region, { childList: true, characterData: true, subtree: true });
+    list.reset(keysOf(5), 640);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    announce("Export finished");
+    list.reset(keysOf(6), 640);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    watch.disconnect();
+    expect(heard).toEqual(["Export finished. 6 of 640 titles"]);
   });
 
   it("writes a live update's count without saying it", async () => {
@@ -409,6 +1351,89 @@ describe("enhanceKeyedList", () => {
     list.reset(keysOf(500, 1));
     expect(ul.scrollTop).toBe(0);
     expect(keysIn(ul)[0]).toBe("t1");
+  });
+
+  it("lands focus on the new set's row in its place without scrolling back from the start, on reset()", async () => {
+    const ul = virtualList();
+    const list = enhance(ul, { keys: keysOf(300) });
+    const link = list.reveal("t150")?.querySelector("a") as HTMLAnchorElement;
+    link.focus();
+    await frames();
+    expect(ul.scrollTop).toBeGreaterThan(0);
+    list.reset(keysOf(300, 1000));
+    await frames();
+    expect(document.activeElement).toBe(list.rowOf("t1150")?.querySelector("a"));
+    expect(link.isConnected).toBe(false);
+    expect(ul.scrollTop).toBe(0);
+  });
+
+  it.each(["update", "reset"] as const)(
+    "draws an update() row() makes during %s() once that draw ends, every row kept in order",
+    (how) => {
+      const ul = virtualList();
+      let once = true;
+      // row() reads list only for "b", after enhance() has returned it.
+      const list: ReturnType<typeof enhance> = enhance(ul, {
+        keys: ["a"],
+        window: false,
+        row: (key) => {
+          if (key === "b" && once) {
+            once = false;
+            list.update(["b", "c"]);
+          }
+          return titleItem(key);
+        },
+      });
+      list[how](["b"]);
+      expect(keysIn(ul)).toEqual(["b", "c"]);
+      expect(list.length).toBe(2);
+      expect(list.rowOf("b")?.isConnected).toBe(true);
+      expect(list.rowOf("c")?.isConnected).toBe(true);
+      expect(list.rowOf("a")).toBeUndefined();
+    },
+  );
+
+  it("drops an update() row() makes during a draw that then throws, leaving the list as it was", () => {
+    const ul = virtualList();
+    const list: ReturnType<typeof enhance> = enhance(ul, {
+      keys: ["a"],
+      window: false,
+      row: (key) => {
+        if (key === "b") {
+          list.update(["c"]);
+          throw new Error("no b");
+        }
+        return titleItem(key);
+      },
+    });
+    expect(() => {
+      list.reset(["b"]);
+    }).toThrow("no b");
+    expect(keysIn(ul)).toEqual(["a"]);
+    expect(list.length).toBe(1);
+    list.update(["a", "c"]);
+    expect(keysIn(ul)).toEqual(["a", "c"]);
+  });
+
+  it("asks a new set for its missing rows though an earlier set's request for the same places is out, on reset()", () => {
+    const ul = virtualList();
+    const asked: [number, number][] = [];
+    const list = enhance(ul, {
+      keys: [undefined, undefined],
+      need: (start, end) => {
+        asked.push([start, end]);
+      },
+    });
+    expect(asked).toEqual([[0, 2]]);
+    list.update([undefined, undefined]);
+    expect(asked).toEqual([[0, 2]]);
+    list.reset([undefined, undefined]);
+    list.reset([undefined, undefined]);
+    expect(asked).toEqual([
+      [0, 2],
+      [0, 2],
+      [0, 2],
+    ]);
   });
 
   it("adds no listener's mark, tab stop or role to a row: its title link is its one stop", () => {
@@ -561,6 +1586,248 @@ describe("enhanceKeyedList", () => {
       }),
     ).toThrow(TypeError);
   });
+
+  it.each([true, false])(
+    "refuses one row for two drawn keys and leaves the list as it was, window %s",
+    (window) => {
+      const ul = virtualList();
+      const one = titleItem("a");
+      expect(() => enhance(ul, { keys: ["a", "b"], window, row: () => one })).toThrow(
+        'row() gave the row of "a" for "b"',
+      );
+      expect([...ul.children]).toEqual([]);
+
+      const made = new Map<string, HTMLLIElement>();
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          const el = made.get("a") ?? titleItem(key);
+          made.set(key, el);
+          return el;
+        },
+      });
+      const a = list.rowOf("a");
+      expect(() => {
+        list.update(["a", "b"]);
+      }).toThrow(TypeError);
+      expect(rows(ul)).toEqual([a]);
+      expect(list.rowOf("b")).toBeUndefined();
+    },
+  );
+
+  it.each([true, false])(
+    "keeps a focused row the app hands from a leaving key to the key in its place, window %s",
+    (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const input = document.createElement("input");
+      li.append(input);
+      const list = enhance(ul, { keys: ["a"], window, row: () => li });
+      input.focus();
+      list.update(["b"]);
+      expect(list.rowOf("b")).toBe(li);
+      expect(list.rowOf("a")).toBeUndefined();
+      expect(li.parentElement).toBe(ul);
+      expect([...ul.children].filter((el) => el === li)).toHaveLength(1);
+      expect(document.activeElement).toBe(input);
+    },
+  );
+
+  it.each([true, false])(
+    "runs a press's action for the record it began on, not the one row() hands its row to before the release, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Delete";
+      li.append(button);
+      let bound = "";
+      const deleted: string[] = [];
+      button.addEventListener("click", () => {
+        deleted.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      const box = button.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down");
+      list.update(["b"]);
+      expect(list.rowOf("b")).toBe(button.parentElement);
+      await server.commands.press(at, "up");
+      expect(deleted).toEqual([]);
+      await server.commands.press(at, "down");
+      await server.commands.press(at, "up");
+      expect(deleted).toEqual(["b"]);
+    },
+  );
+
+  it.each([true, false])(
+    "leaves a press on a control in the list's foot to that control, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const foot = document.createElement("li");
+      foot.className = "cp-list-foot";
+      const more = document.createElement("button");
+      more.type = "button";
+      more.textContent = "Show older";
+      foot.append(more);
+      ul.append(foot);
+      const pressed: string[] = [];
+      more.addEventListener("click", () => {
+        pressed.push("more");
+      });
+      enhance(ul, { keys: ["a", "b"], window });
+      const box = more.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down");
+      await server.commands.press(at, "up");
+      expect(pressed).toEqual(["more"]);
+    },
+  );
+
+  it.each([true, false])(
+    "runs the action of a click no pointer made for the record its row holds then, after a press that made no click, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = "Frieren";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Delete";
+      li.append(title, button);
+      let bound = "";
+      const deleted: string[] = [];
+      button.addEventListener("click", () => {
+        deleted.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      // WebKit sends no click for a tap on a plain span: the press ends
+      // at its lift.
+      const at = { pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true };
+      title.dispatchEvent(new PointerEvent("pointerdown", at));
+      title.dispatchEvent(new PointerEvent("pointerup", at));
+      list.update(["b"]);
+      expect(list.rowOf("b")).toBe(li);
+      button.click();
+      expect(deleted).toEqual(["b"]);
+    },
+  );
+
+  it.each([true, false])(
+    "runs the action of a key's click for the record its row holds then, after a real press that made no click, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = "Frieren";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Delete";
+      li.append(title, button);
+      let bound = "";
+      const deleted: string[] = [];
+      button.addEventListener("click", () => {
+        deleted.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      // The middle button's press makes an auxclick, never a click
+      // (https://www.w3.org/TR/uievents/#event-type-auxclick).
+      const box = title.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down", "middle");
+      await server.commands.press(at, "up", "middle");
+      list.update(["b"]);
+      expect(list.rowOf("b")).toBe(li);
+      button.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(deleted).toEqual(["b"]);
+    },
+  );
+
+  it.each([true, false])(
+    "judges a release after a context menu against the record its press began on, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = "Frieren";
+      li.append(title);
+      let bound = "";
+      const opened: string[] = [];
+      title.addEventListener("click", () => {
+        opened.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      const box = title.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down");
+      title.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      list.update(["b"]);
+      await server.commands.press(at, "up");
+      expect(opened).toEqual([]);
+    },
+  );
+
+  it.each([true, false])(
+    "judges a release after a key pressed mid-press against the record its press began on, window %s",
+    async (window) => {
+      const ul = virtualList();
+      const li = document.createElement("li");
+      const title = document.createElement("span");
+      title.textContent = "Frieren";
+      li.append(title);
+      let bound = "";
+      const opened: string[] = [];
+      title.addEventListener("click", () => {
+        opened.push(bound);
+      });
+      const list = enhance(ul, {
+        keys: ["a"],
+        window,
+        row: (key) => {
+          bound = key;
+          return li;
+        },
+      });
+      const box = title.getBoundingClientRect();
+      const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      await server.commands.press(at, "down");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+      list.update(["b"]);
+      await server.commands.press(at, "up");
+      expect(opened).toEqual([]);
+    },
+  );
 
   describe("with rows of different heights", () => {
     /** A day-by-day history: every 40th row a day's heading, the others
@@ -913,6 +2180,61 @@ describe("enhanceKeyedList", () => {
         expect(Math.abs(seen.getBoundingClientRect().top - was)).toBeLessThan(1);
         expect(painted.length).toBeGreaterThan(0);
         expect(Math.abs(painted[0] ?? Infinity)).toBeLessThan(1);
+      },
+    );
+
+    /** How far the row in view moved, in the frame a row above it grows
+     *  in, read by a resize observer after layout and before paint. */
+    async function paintedShift(ul: HTMLUListElement, scroller: HTMLElement): Promise<number> {
+      scroller.scrollTop += 300.5 * pitchOf(ul);
+      await frames();
+      const seen = rowAt(ul, viewTop(scroller));
+      const was = seen.getBoundingClientRect().top;
+      const above = rows(ul)[0] as HTMLElement;
+      const painted: number[] = [];
+      let grown = false;
+      const watch = new ResizeObserver(() => {
+        if (grown) {
+          painted.push(seen.getBoundingClientRect().top - was);
+        }
+      });
+      watch.observe(above);
+      await frames();
+      grown = true;
+      (above.firstElementChild as HTMLElement).style.minBlockSize = "10rem";
+      await frames();
+      await frames();
+      watch.disconnect();
+      expect(Math.abs(seen.getBoundingClientRect().top - was)).toBeLessThan(1);
+      return painted[0] ?? Infinity;
+    }
+
+    it.each(SHAPES)(
+      "keeps the row in view still in the frame a row above it grows in, with the engine's anchoring off, in %s",
+      async (_, make) => {
+        const { ul, scroller } = make();
+        scroller.style.overflowAnchor = "none";
+        enhance(ul, { keys: keysOf(5000) });
+        expect(Math.abs(await paintedShift(ul, scroller))).toBeLessThan(1);
+      },
+    );
+
+    it.each(SHAPES)(
+      "keeps the row in view still in the frame a row above it grows in, once the page laid out an anchor-positioned element, in %s",
+      async (_, make) => {
+        // WebKit stops its own anchoring in every scroller of the page once
+        // an element placed with position-anchor was laid out, as a list
+        // row's press areas are.
+        const host = document.createElement("div");
+        host.style.position = "relative";
+        host.innerHTML =
+          '<span style="anchor-name: --probe">a</span><i style="position: absolute; position-anchor: --probe; inset-block-start: anchor(end)">b</i>';
+        document.body.append(host);
+        await frames();
+        host.remove();
+        const { ul, scroller } = make();
+        enhance(ul, { keys: keysOf(5000) });
+        expect(Math.abs(await paintedShift(ul, scroller))).toBeLessThan(1);
       },
     );
 

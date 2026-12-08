@@ -1,7 +1,8 @@
 /* A dialog: a native <dialog> opened with showModal(), so focus moves in,
  * the page goes inert and Escape closes it. It fades and settles in the
  * middle, and on a phone it rises from the bottom edge. Its parts are a
- * header, a body that scrolls and a footer of buttons, inside a <form>. */
+ * header, a body that scrolls and a footer of buttons, inside a <form>, or
+ * a div[data-part="frame"] when it submits nothing. */
 .cp-dialog {
   --cp-chart-surface: var(--cp-surface-overlay);
 
@@ -39,8 +40,9 @@
   }
 }
 
-/* Opened without its entrance, as on a page that loads with it open. */
-.cp-dialog[data-cp-still],
+/* Opened without its entrance, as on a page that loads with it open, or
+ * closing where it was drawn in place, with no exit. */
+.cp-dialog:is([data-cp-still], [data-cp-shut]),
 .cp-dialog[data-cp-still]::backdrop {
   transition: none;
 }
@@ -63,15 +65,37 @@
   }
 }
 
-.cp-dialog > form,
+/* The form or detail shrinks to the dialog's content box, so whatever caps
+ * the dialog's height, its own or a page's, the footer stays above the
+ * bottom border while the body scrolls. */
+.cp-dialog[open]:has(> :is(form, [data-part="frame"], .cp-detail)) {
+  display: flex;
+  flex-direction: column;
+}
+
+.cp-dialog > :is(form, [data-part="frame"]),
 .cp-dialog > .cp-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  max-block-size: inherit;
+  min-block-size: 0;
 }
 
-.cp-dialog :is(form, .cp-detail) > :is(header, footer) {
+/* Each part keeps its own row, so a question with no header still scrolls
+ * its body and keeps its footer whole. */
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > header {
+  grid-row: 1;
+}
+
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > :is(.cp-dialog-body, .cp-detail-body) {
+  grid-row: 2;
+}
+
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > footer {
+  grid-row: 3;
+}
+
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > :is(header, footer) {
   display: flex;
   align-items: center;
   gap: var(--cp-space-2);
@@ -80,17 +104,17 @@
 
 /* The body scrolls, so it keeps 4px above its first control for a focus
  * ring, which its overflow would clip; the header gives those 4px back. */
-.cp-dialog :is(form, .cp-detail) > header {
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > header {
   padding-block-end: calc(var(--cp-space-4) - var(--cp-space-1));
 }
 
-.cp-dialog :is(form, .cp-detail) > header > :is(h2, h3) {
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > header > :is(h2, h3) {
   flex: 1;
   min-inline-size: 0;
   font-size: var(--cp-text-lg);
 }
 
-.cp-dialog :is(form, .cp-detail) > footer {
+.cp-dialog :is(form, [data-part="frame"], .cp-detail) > footer {
   flex-wrap: wrap;
   justify-content: end;
   border-block-start: var(--cp-line-w) solid var(--cp-line);
@@ -105,7 +129,16 @@
   padding: var(--cp-space-1) var(--cp-space-5) var(--cp-space-5);
   overflow: auto;
   overscroll-behavior: contain;
+  /* A field Tab reaches comes into view with its focus ring. */
+  scroll-padding-block: var(--cp-space-3);
   line-height: var(--cp-leading-body);
+}
+
+/* Firefox's focus scroll leaves a field whose box is already in the body
+ * where it is, past the scroll padding, so the field's ring counts as its
+ * own scroll margin, at no specificity, so a part's own margin wins. */
+:where(.cp-dialog .cp-dialog-body, .cp-dialog .cp-detail-body) * {
+  scroll-margin-block: calc(var(--cp-focus-w) + var(--cp-focus-offset));
 }
 
 :is(.cp-dialog-body, .cp-dialog .cp-detail-body) > .cp-button {
@@ -183,9 +216,31 @@
   }
 }
 
-.cp-dialog[data-variant="sheet"] > form {
+.cp-dialog[data-variant="sheet"] > :is(form, [data-part="frame"], .cp-detail) {
   block-size: 100%;
+}
+
+/* A dialog opened without showModal() is drawn in the page's flow, so the
+ * variants' modal widths, the phone's square corners and the sheet's slide
+ * are restated or undone. */
+.cp-dialog[open]:not(:modal) {
+  position: static;
+  inline-size: min(32rem, 100%);
+  margin: 0;
+  border-radius: var(--cp-radius-overlay);
+  transition: none;
+}
+
+.cp-dialog[data-variant="confirm"][open]:not(:modal) {
+  inline-size: min(26rem, 100%);
+}
+
+.cp-dialog[data-variant="sheet"][open]:not(:modal) {
+  inline-size: min(26rem, 100%);
+  block-size: auto;
   max-block-size: none;
+  border: var(--cp-line-w) solid var(--cp-line);
+  translate: none;
 }
 
 /* A dialog that keeps typed changes says no to a press outside, and
@@ -259,19 +314,21 @@
     animation-name: cp-refuse-still;
   }
 
-  .cp-dialog {
+  /* The :is() lifts these to the right-to-left sheet's specificity, so a
+   * sheet and a dialog on a phone fade in place too. */
+  .cp-dialog:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 0;
     scale: 1;
     translate: 0 0;
   }
 
-  .cp-dialog[open] {
+  .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
     opacity: 1;
     translate: 0 0;
   }
 
   @starting-style {
-    .cp-dialog[open] {
+    .cp-dialog[open]:is(*, [data-variant="sheet"]:dir(rtl)) {
       opacity: 0;
       translate: 0 0;
     }

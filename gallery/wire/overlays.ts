@@ -9,10 +9,12 @@ import { enhanceConfirm, type Confirm } from "@cplieger/ui/confirm";
 import { closeDialog, installDialogs } from "@cplieger/ui/dialog";
 import { enhanceContextMenu, enhanceMenu } from "@cplieger/ui/menu";
 import { enhanceOverflow } from "@cplieger/ui/overflow";
-import { enhancePalette } from "@cplieger/ui/palette";
+import { enhancePalette, type Palette } from "@cplieger/ui/palette";
 import { enhancePanel } from "@cplieger/ui/panel";
 import { enhancePopconfirm } from "@cplieger/ui/popconfirm";
+import { enhanceRovingFocus } from "@cplieger/ui/roving-focus";
 import { enhanceSelectPanel } from "@cplieger/ui/select-panel";
+import { enhanceShortcuts, type Shortcut } from "@cplieger/ui/shortcuts";
 import { toast } from "@cplieger/ui/toast";
 import { enhancePill } from "@cplieger/ui/pill";
 import { enhanceToggle } from "@cplieger/ui/toggle";
@@ -29,10 +31,9 @@ const say = (item: HTMLElement): void => {
     toast({ kind: item.dataset["tone"] === "danger" ? "warning" : "info", title });
   }
 };
-// A toolbar's More menu is enhanced by enhanceOverflow, below.
-for (const menu of document.querySelectorAll<HTMLElement>(
-  ".cp-menu[popover]:not(.cp-overflow > *)",
-)) {
+// A menu no component owns is marked data-wire="menu"; a toolbar's More
+// menu is enhanceOverflow's, below.
+for (const menu of document.querySelectorAll<HTMLElement>("[data-wire='menu']")) {
   enhanceMenu(menu, { onSelect: say });
 }
 // A list marked data-context opens the menu its rows' ⋯ buttons open.
@@ -86,7 +87,9 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(
 )) {
   enhanceToggle(b);
 }
-for (const g of document.querySelectorAll<HTMLElement>(".cp-segmented")) {
+// A frame's width picker is enhanced as it is made, by wire/chrome.ts and
+// wire/templates.ts.
+for (const g of document.querySelectorAll<HTMLElement>("[data-wire='pill']")) {
   enhancePill(g);
 }
 
@@ -136,16 +139,18 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-filter-panel]"
   const trigger = document.querySelector<HTMLElement>(
     `[popovertarget="${panel.id}"]:not([popovertargetaction])`,
   );
+  // The badge reads ", 2 on" to a screen reader, its number the one text
+  // node between two hidden words, so the button's name holds its words.
   const badge = trigger?.querySelector<HTMLElement>(".cp-badge");
+  const count = [...(badge?.childNodes ?? [])].find((n) => n instanceof Text);
   const boxes = [...panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
   const showButton = panel.querySelector("[data-panel-show]");
   const update = (): void => {
     const n = boxes.filter((b) => b.checked).length;
-    if (trigger !== null && badge !== null && badge !== undefined) {
-      badge.textContent = String(n);
+    if (trigger !== null && badge !== null && badge !== undefined && count !== undefined) {
+      count.textContent = String(n);
       badge.hidden = n === 0;
       trigger.toggleAttribute("data-active", n > 0);
-      trigger.setAttribute("aria-label", n > 0 ? `Filters, ${String(n)} on` : "Filters");
     }
     if (showButton !== null) {
       // The gallery's made-up result counts for none to three filters.
@@ -160,24 +165,6 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-filter-panel]"
     update();
   });
   update();
-}
-
-// The shortcut list: ? opens it anywhere outside a field and while no other
-// dialog is open.
-const keys = document.getElementById("keys");
-if (keys instanceof HTMLDialogElement) {
-  document.addEventListener("keydown", (e) => {
-    const t = e.target;
-    if (
-      e.key !== "?" ||
-      e.defaultPrevented ||
-      (t instanceof Element && t.closest("input, textarea, select, [contenteditable]") !== null) ||
-      document.querySelector("dialog:modal") !== null
-    ) {
-      return;
-    }
-    keys.showModal();
-  });
 }
 
 const DONE = "done";
@@ -333,12 +320,61 @@ for (const d of document.querySelectorAll<HTMLDialogElement>("[data-filter-sheet
 }
 
 // The palette's actions only say what they would do.
-const palette = document.getElementById("palette");
-if (palette instanceof HTMLDialogElement) {
-  enhancePalette(palette, {
-    onRun: (option) => {
-      toast({ kind: "info", title: option.querySelector("span:not(.cp-icon)")?.textContent ?? "" });
+const paletteDialog = document.getElementById("palette");
+const palette: Palette | null =
+  paletteDialog instanceof HTMLDialogElement
+    ? enhancePalette(paletteDialog, {
+        onRun: (option) => {
+          toast({
+            kind: "info",
+            title: option.querySelector("span:not(.cp-icon)")?.textContent ?? "",
+          });
+        },
+      })
+    : null;
+
+// One map holds the page's keys, and ? opens the list drawn from it.
+const keysList = document.getElementById("keys");
+const keyRows = document.querySelector<HTMLElement>("[data-demo-keys-rows]");
+if (keysList instanceof HTMLDialogElement && keyRows !== null) {
+  const rows = enhanceRovingFocus(keyRows, { items: "a", orientation: "vertical" });
+  const map: Shortcut[] = [
+    {
+      keys: "g p",
+      label: "Go to the command palette",
+      group: "Anywhere",
+      run: () => {
+        location.hash = "#palette-sec";
+      },
     },
+    { keys: "j", label: "Next row", group: "Library", run: () => rows.move(1) },
+    {
+      keys: "k",
+      label: "Previous row",
+      group: "Library",
+      run: () => rows.move(-1),
+    },
+    {
+      keys: "x",
+      label: "Select the row",
+      group: "Library",
+      run: () => {
+        rows.current()?.closest(".cp-list-row")?.querySelector("input")?.click();
+      },
+    },
+  ];
+  if (palette !== null) {
+    map.unshift({
+      keys: "Mod+K",
+      label: "Command palette",
+      group: "Anywhere",
+      run: () => palette.open(),
+    });
+  }
+  const shortcuts = enhanceShortcuts(map, { list: keysList });
+  const on = document.querySelector<HTMLInputElement>("[data-demo-keys-on]");
+  on?.addEventListener("change", () => {
+    shortcuts.setEnabled(on.checked);
   });
 }
 

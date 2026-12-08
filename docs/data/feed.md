@@ -6,8 +6,8 @@ An open conversation: its entries in time order, oldest at the top, with the com
 
 ```html
 <div class="cp-detail-body">
-  <div class="cp-feed-head"><button class="cp-button" data-size="sm" type="button">Show older</button></div>
-  <ol class="cp-feed" aria-label="Messages">
+  <div class="cp-feed-head"><button class="cp-button" type="button">Show older</button></div>
+  <ol class="cp-feed" role="list" aria-label="Messages">
     <li class="cp-feed-day"><time datetime="2026-11-11">11 November</time></li>
     <li class="cp-feed-entry">
       <header>
@@ -48,9 +48,9 @@ for (const t of list.querySelectorAll("time[datetime*='T']")) {
 - An entry whose one action is its author's link is that link, whole, under `installRowActions()` from [list-row](list-row.md), and takes the row fill under a mouse. An entry with more actions takes none.
 - `data-own` marks the person's own entry, whose author reads "You". It sits on the sunken fill, with its text on the same edge as everyone else's.
 - An own entry still sending carries `data-state="sending"` and `aria-busy="true"`, and its footer holds a `.cp-inline-load` "Sending…". One that failed carries `data-state="failed"`, and its footer holds a danger `.cp-state` "Not sent." and a small plain Retry button.
-- The read summary, "Read by 3 of 5", is a quiet small button opening a `.cp-popover.cp-feed-readers` with a `<section>` each for "Read" and "Not read yet", an `h4` over a list of links. The names load on each open through [loading-region](../feedback/loading-region.md), since people read the message while the popover is closed: on the first open the popover holds a `.cp-inline-load`, such as "Loading who read it…", and a later open reloads them under the accent line over the last names. When the first load fails, a danger `.cp-notice`, such as "The readers could not be loaded.", takes their place with Retry. When a reload fails, a warning one sits above the last names.
-- While the entries load, the feed carries `aria-busy="true"` and holds `li.cp-feed-entry[data-skeleton]` items of four `.cp-skeleton` lines. With none, the detail says so in a sentence, such as "No messages in the last 72 hours.", in place of the feed.
-- `.cp-feed-head` comes before the feed in its scroller, not pinned, and holds the button that shows older entries above the first, such as "Show older", which [load-more](load-more.md) drives with `edge: "start"`. Its press moves focus to the oldest entry it added, so the reader reads down to where they were, and the feed takes that as the reader's new place. Once the oldest page is in, the head goes.
+- The read summary, "Read by 3 of 5", is a quiet small button opening a `.cp-popover.cp-feed-readers` with a `<section>` each for "Read" and "Not read yet", an `h4` over a list of links. The names load on each open through [loading-region](../feedback/loading-region.md), since people read the message while the popover is closed: on the first open the popover holds a `.cp-inline-load`, such as "Loading who read it…", or the two sections' shape in skeleton bars, hidden from a screen reader, beside those words in a `.cp-visually-hidden` so they are heard once, and a later open reloads them under the accent line over the last names. When the first load fails, a danger `.cp-notice`, such as "The readers could not be loaded.", takes their place with Retry. When a reload fails, a warning one sits above the last names.
+- While the entries load, the feed carries `aria-busy="true"` and holds `li.cp-feed-entry[data-skeleton]` items of four `.cp-skeleton` lines, each `aria-hidden="true"` so a screen reader counts no empty entry. With none, the detail says so in a sentence, such as "No messages in the last 72 hours.", in place of the feed.
+- `.cp-feed-head` comes before the feed in its scroller, not pinned: a full-width row, divided from the first entry by a line, that is the button that shows older entries above the first, such as "Show older", which [load-more](load-more.md) drives with `edge: "start"`. Its press moves focus to the oldest entry it added, so the reader reads down to where they were, and the feed takes that as the reader's new place. Once the oldest page is in, the head goes.
 - `.cp-feed-foot` follows the feed in its scroller and stays pinned to the scroller's end. It holds `button.cp-feed-jump`, `hidden` until the script shows it, and the composer.
 - A feed the reader can read but not write in, such as a conversation between two others, a locked or archived thread, or one the reader has no right to post in, keeps its foot and puts in the composer's place a tight stack: a sentence saying who writes there and a tight cluster with one button per way to write. The foot needs no other rule, and the script measures it as it measures the composer.
 
@@ -72,7 +72,7 @@ for (const t of list.querySelectorAll("time[datetime*='T']")) {
 Everything one person or agent has said or been told is a feed too, read newest first and never written in. It takes no `enhanceFeed`: nothing arrives while the reader is there, and the newest entry is at the top where the page opens. Each entry's origin is an `a.cp-filter-chip` in its `data-tone`, linking to its conversation, and Show older is the feed's last item, a `li.cp-list-foot` that [load-more](load-more.md) drives at its end edge.
 
 ```html
-<ol class="cp-feed" aria-label="History of @codex">
+<ol class="cp-feed" role="list" aria-label="History of @codex">
   <li class="cp-feed-day"><time datetime="2026-11-14">14 November</time></li>
   <li class="cp-feed-entry">
     <header>

@@ -35,8 +35,8 @@
         <div class="cp-heading-row">
           <h1>Components</h1>
         </div>
-        <div class="parts">
-          <section>
+        <div class="cp-grid" data-min="wide">
+          <section class="cp-stack">
             <h2>Buttons</h2>
             <div class="cp-toolbar">
               <button
@@ -100,7 +100,7 @@
               </button>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Groups, toggles and confirming</h2>
             <div class="cp-cluster">
               <div class="cp-split" role="group" aria-label="Grab">
@@ -136,9 +136,9 @@
               </div>
             </div>
           </section>
-          <section class="wide">
+          <section class="cp-stack list-detail-specimen" data-span="row">
             <h2>List and detail</h2>
-            <div class="cp-list-detail" data-cp-docked>
+            <div class="cp-list-detail">
               <div class="cp-panel" data-flush>
                 <table class="cp-table">
                   <thead><tr><th>Source</th><th data-col="num">Entries</th></tr></thead>
@@ -157,7 +157,7 @@
               </section>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Fields</h2>
             <div class="cp-stack">
               <div class="cp-field">
@@ -217,7 +217,7 @@
               </div>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Switches and choices</h2>
             <div class="cp-stack">
               <div class="cp-setting">
@@ -308,7 +308,7 @@
               </div>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Chips</h2>
             <div class="cp-toolbar">
               <span
@@ -363,7 +363,7 @@
               >
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Notices</h2>
             <div class="cp-stack">
               <div
@@ -412,7 +412,7 @@
               </div>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Tabs and progress</h2>
             <div class="cp-stack">
               <div
@@ -456,7 +456,7 @@
               >
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Loading and empty</h2>
             <div class="cp-panel">
               <div class="cp-stack">
@@ -480,10 +480,10 @@
               </button>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Prose and code</h2>
             <div class="cp-prose">
-              <p>Set <code>SONARR_URL</code> in <code>config/library.env</code>, then restart the checker:</p>
+              <p>Set Sonarr's address in Settings, Connections, then restart the checker:</p>
               <div
                 class="cp-code"
                 data-variant="block"
@@ -499,9 +499,11 @@
                     >
                       <span
                         class="cp-icon"
+                        data-cp-icon="copy"
                         aria-hidden="true"
                       ></span><span
                         class="cp-icon"
+                        data-cp-icon="check"
                         data-part="done"
                         aria-hidden="true"
                       ></span>Copy
@@ -528,9 +530,11 @@
                     >
                       <span
                         class="cp-icon"
+                        data-cp-icon="copy"
                         aria-hidden="true"
                       ></span><span
                         class="cp-icon"
+                        data-cp-icon="check"
                         data-part="done"
                         aria-hidden="true"
                       ></span>Copy
@@ -544,100 +548,99 @@
               </div>
             </div>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Sheet</h2>
-            <div class="sheet-frame">
-              <div
-                class="cp-dialog"
-                data-variant="sheet"
-                role="group"
-                aria-labelledby="sheet-title"
-              >
-                <form method="dialog">
-                <header>
-                  <h3 id="sheet-title">Filters</h3>
-                  <button
-                    class="cp-button"
-                    data-variant="quiet"
-                    type="button"
-                    aria-label="Close filters"
+            <dialog
+              class="cp-dialog"
+              data-variant="sheet"
+              aria-labelledby="sheet-title"
+              open
+            >
+              <!-- [html-validate-disable-next wcag/h32: a scriptless specimen drawn in place, whose buttons submit nothing so it stays on the page] -->
+              <form method="dialog">
+              <header>
+                <h3 id="sheet-title">Filters</h3>
+                <button
+                  class="cp-button"
+                  data-variant="quiet"
+                  type="button"
+                  aria-label="Close filters"
+                >
+                  <span
+                    class="cp-icon"
+                    data-cp-icon="x"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+              </header>
+              <div class="cp-dialog-body">
+                <div>
+                  <div class="cp-list-heading">Verdict</div>
+                  <ul
+                    class="cp-list"
+                    data-surface="plain"
+                    data-divider="none"
+                    data-density="compact"
                   >
-                    <span
-                      class="cp-icon"
-                      data-cp-icon="x"
-                      aria-hidden="true"
-                    ></span>
-                  </button>
-                </header>
-                <div class="cp-dialog-body">
-                  <div>
-                    <div class="cp-list-heading">Verdict</div>
-                    <ul
-                      class="cp-list"
-                      data-surface="plain"
-                      data-divider="none"
-                      data-density="compact"
-                    >
-                      <li>
-                        <button
-                          class="cp-list-row"
-                          type="button"
-                          aria-pressed="false"
-                        >
-                          <span class="cp-cell-stack">All entries</span><span data-part="end"><span class="cp-badge" data-variant="quiet">412</span></span>
-                        </button>
-                      </li>
-                      <li>
-                        <button
-                          class="cp-list-row"
-                          type="button"
-                          aria-pressed="true"
-                          data-tone="worse"
-                        >
-                          <span class="cp-swatch"></span><span class="cp-cell-stack">Not the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">33</span></span>
-                        </button>
-                      </li>
-                      <li>
-                        <button
-                          class="cp-list-row"
-                          type="button"
-                          aria-pressed="true"
-                          data-tone="missing"
-                        >
-                          <span class="cp-swatch"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span>
-                        </button>
-                      </li>
-                    </ul>
-                  </div>
+                    <li>
+                      <button
+                        class="cp-list-row"
+                        type="button"
+                        aria-pressed="false"
+                      >
+                        <span class="cp-cell-stack">All entries</span><span data-part="end"><span class="cp-badge" data-variant="quiet">412</span></span>
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        class="cp-list-row"
+                        type="button"
+                        aria-pressed="true"
+                        data-tone="worse"
+                      >
+                        <span class="cp-swatch"></span><span class="cp-cell-stack">Not the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">33</span></span>
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        class="cp-list-row"
+                        type="button"
+                        aria-pressed="true"
+                        data-tone="missing"
+                      >
+                        <span class="cp-swatch"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span>
+                      </button>
+                    </li>
+                  </ul>
                 </div>
-                <footer>
-                  <button
-                    class="cp-button"
-                    data-variant="quiet"
-                    type="button"
-                  >
-                    Clear all
-                  </button>
-                  <button
-                    class="cp-button"
-                    data-variant="primary"
-                    type="submit"
-                  >
-                    Show 42 results
-                  </button>
-                </footer>
-                </form>
               </div>
-            </div>
+              <footer>
+                <button
+                  class="cp-button"
+                  data-variant="quiet"
+                  type="button"
+                >
+                  Clear all
+                </button>
+                <button
+                  class="cp-button"
+                  data-variant="primary"
+                  type="button"
+                >
+                  Show 42 results
+                </button>
+              </footer>
+              </form>
+            </dialog>
           </section>
-          <section>
+          <section class="cp-stack">
             <h2>Lists</h2>
             <div class="cp-stack">
               <ul class="cp-list" aria-label="Conversations">
                 <li><a class="cp-list-row" href="#c-feed" aria-current="page"><span class="cp-cell-stack"><span class="cp-truncate cp-mono" data-cut="start" dir="ltr" data-cp-tip="/workspace/ui/src/data/feed">/workspace/ui/src/data/feed</span><small class="cp-truncate">@codex: The queue moves to you once the scroll fix merges.</small></span><span data-part="end"><time datetime="2026-11-11T09:40:00Z" data-cp-tip="11 Nov 2026, 09:40">20m ago<span class="cp-visually-hidden"> 11 Nov 2026, 09:40</span></time><span class="cp-cluster"><span class="cp-meta"><span class="cp-icon" data-cp-icon="users" aria-hidden="true"></span>5<span class="cp-visually-hidden"> participants</span></span></span></span></a></li>
                 <li><a class="cp-list-row" href="#c-direct" data-unread><span class="cp-cell-stack"><span class="cp-truncate">@kiro and @codex</span><small class="cp-truncate">@codex: Can you take the reservation after me?</small></span><span data-part="end"><time datetime="2026-11-11T08:30:00Z" data-cp-tip="11 Nov 2026, 08:30">1h ago<span class="cp-visually-hidden"> 11 Nov 2026, 08:30</span></time><span class="cp-cluster"><span class="cp-meta"><span class="cp-icon" data-cp-icon="users" aria-hidden="true"></span>2<span class="cp-visually-hidden"> participants</span></span><span class="cp-badge" data-variant="quiet">2<span class="cp-visually-hidden"> unread</span></span></span></span></a></li>
                 <li><a class="cp-list-row" href="#c-announce"><span class="cp-cell-stack"><span class="cp-truncate">Announcements</span><small class="cp-truncate">@kiro: The dev release is out with the feed.</small></span><span data-part="end"><time datetime="2026-11-10T16:00:00Z" data-cp-tip="10 Nov 2026, 16:00">18h ago<span class="cp-visually-hidden"> 10 Nov 2026, 16:00</span></time><span class="cp-cluster"><span class="cp-meta"><span class="cp-icon" data-cp-icon="users" aria-hidden="true"></span>12<span class="cp-visually-hidden"> participants</span></span></span></span></a></li>
-                <li><div class="cp-list-row" data-skeleton><span class="cp-skeleton"></span><span class="cp-cell-stack"><span class="cp-skeleton"></span><span class="cp-skeleton"></span></span></div></li>
+                <li aria-hidden="true"><div class="cp-list-row" data-skeleton><span class="cp-cell-stack"><span class="cp-skeleton"></span><span class="cp-skeleton"></span></span><span data-part="end"><span class="cp-skeleton"></span><span class="cp-skeleton"></span></span></div></li>
               </ul>
               <div class="cp-cluster">
                 <span class="cp-dot" data-tone="success" data-live></span>Checking now
@@ -647,9 +650,9 @@
               </div>
             </div>
           </section>
-          <section class="wide">
+          <section class="cp-stack" data-span="row">
             <h2>Messages</h2>
-            <div class="feed-frame">
+            <div class="cp-list-scroll">
               <ol class="cp-feed" aria-label="Messages">
                 <li class="cp-feed-day"><time datetime="2026-11-10">10 November</time></li>
                 <li class="cp-feed-entry">

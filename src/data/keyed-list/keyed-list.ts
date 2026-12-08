@@ -8,8 +8,10 @@
 
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { announce } from "../../feedback/announce/announce.js";
-import { focusOn, landing } from "../list-row/row.js";
+import { skeletonListRow } from "../list-row/list-row.js";
+import { focusOn, holdFocus, landing } from "../list-row/row.js";
 import { scrollerOf, seenOf, viewOf } from "../list-row/scroller.js";
+import { bodySkeleton, fitStands } from "../table/skeleton-row.js";
 
 /** A row's key, or `undefined` for a row not loaded yet. */
 export type KeyedListKeys = readonly (string | undefined)[];
@@ -22,8 +24,9 @@ export interface KeyedListWords {
 export interface KeyedListOptions {
   /** The rows' keys in order; each key once. Its length is the list's. */
   readonly keys: KeyedListKeys;
-  /** The host's row for `key`: an `li` in a list, a `tr` in a table body.
-   *  Called when the row is first drawn; its element is kept while drawn. */
+  /** The host's row for `key`: an `li` in a list, a `tr` in a table body,
+   *  and not another drawn key's. Called when the row is first drawn; its
+   *  element is kept while drawn. */
   readonly row: (key: string, index: number) => HTMLElement;
   /** Draws only the rows in view and `overscan` each side. Default true;
    *  false draws every row. */
@@ -149,10 +152,36 @@ function rising(seq: readonly number[]): number[] {
   return out.reverse();
 }
 
+/** Puts `nodes` back as `container`'s children, in order, moving the fewest
+ *  and never `hold`, since a re-inserted node loses focus and selection. */
+function putBack(container: Node, nodes: readonly Node[], hold: Node | undefined): void {
+  const order = new Map<Node, number>(nodes.map((n, i) => [n, i]));
+  for (const child of [...container.childNodes]) {
+    if (!order.has(child)) {
+      container.removeChild(child);
+    }
+  }
+  const present = [...container.childNodes].map((n) => order.get(n) ?? -1);
+  const keep = steady(present, hold === undefined ? undefined : order.get(hold));
+  let next: Node | null = null;
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const n = nodes[i];
+    if (n === undefined) {
+      continue;
+    }
+    if (!keep.has(i) || n.parentNode !== container) {
+      container.insertBefore(n, next);
+    }
+    next = n;
+  }
+}
+
 /**
  * Keeps the rows of `container`, a `ul.cp-list` or `ol.cp-list` of `li`
  * rows or a `.cp-table`'s `tbody`, keyed by `options.keys`. The module owns
- * the container's children but a `.cp-list-foot`, which stays last.
+ * the container's children but a `.cp-list-foot`, which stays last. A draw
+ * whose `row()` throws, the first or an `update()` or `reset()`, puts the
+ * list and every lookup back as they were and rethrows.
  */
 export function enhanceKeyedList(container: Body, options: KeyedListOptions): KeyedList {
   const { row, need, signal, overscan = 5, settle = 500 } = options;
@@ -161,6 +190,12 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   // is drawn whole, and windowed again once it is back to rows.
   const windows = (): boolean => windowed && container.dataset["layout"] !== "grid";
   const table = container instanceof HTMLTableSectionElement;
+  // WebKit reads a list drawn with no markers as a group unless its role
+  // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+  // A role the page gave stays.
+  if (!table && signal?.aborted !== true && !container.hasAttribute("role")) {
+    container.setAttribute("role", "list");
+  }
   const words = options.words?.count ?? defaultCount;
   const counter = options.count;
 
@@ -169,6 +204,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   let of: number | undefined;
   const drawn = new Map<string, HTMLElement>();
   const keyOf = new Map<Element, string>();
+  // Each handing of an element to a key, numbered: a press compares it.
+  const owners = new WeakMap<Element, number>();
+  let handed = 0;
   const loading = new Map<number, HTMLElement>();
   const sized = new WeakMap<HTMLElement, number>();
   const mids: HTMLElement[] = [];
@@ -178,10 +216,11 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   const slots = new Map<string, number>();
   const pool = new Map<string, number>();
   let sum = 0;
-  let blank = 3 * (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
-  let seed = blank;
+  // A skeleton takes its rows' shape, so until one is measured its slot is
+  // theirs.
+  let blank: number | undefined;
+  const seed = 3 * (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
   let gap = 0;
-  let fitted = "";
   let sums = new Float64Array(1);
   let stale = true;
   let asked = "";
@@ -196,11 +235,20 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       });
     }
   };
-  // A drawn row or the list resizing, such as at a pointer tier change,
+  // A drawn row or the list resizing, such as at a pointer media change,
   // moves the slots. Drawing inside the observer's own callback resizes
   // what it observes and raises "ResizeObserver loop completed", so it
   // waits a frame.
-  const sizes = windowed ? new ResizeObserver(soon) : undefined;
+  const sizes = windowed
+    ? new ResizeObserver(() => {
+        hold();
+        soon();
+      })
+    : undefined;
+  // A list drawn whole observes no row, so it observes the model while
+  // skeletons take its height.
+  const shaper = windowed ? undefined : new ResizeObserver(soon);
+  let watched: HTMLElement | undefined;
 
   const spacer = (): HTMLElement => {
     const el = document.createElement(table ? "tr" : "li");
@@ -214,10 +262,30 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   const head = spacer();
   const tail = spacer();
 
+  // The attributes a change wrote, each one's value before it, kept until
+  // the change is drawn whole so a throw can put them back.
+  let journal: Map<Element, Map<string, string | null>> | undefined;
+  const note = (el: Element, name: string): void => {
+    if (journal === undefined) {
+      return;
+    }
+    let names = journal.get(el);
+    if (names === undefined) {
+      names = new Map();
+      journal.set(el, names);
+    }
+    if (!names.has(name)) {
+      names.set(name, el.getAttribute(name));
+    }
+  };
+  // Each handing a change made, the number each element had before it.
+  let handings: Map<Element, number | undefined> | undefined;
+
   const put = (el: Element, name: string, value: string | null): void => {
     if (el.getAttribute(name) === value) {
       return;
     }
+    note(el, name);
     if (value === null) {
       el.removeAttribute(name);
     } else {
@@ -239,6 +307,31 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     return Math.max(1, n);
   };
 
+  // The first row drawn, never a heading, shapes every skeleton even after
+  // it leaves the window. Once its key leaves the list it is retired but
+  // still shapes them, until a row of the new keys is drawn. A data-row
+  // shape is not kept: a loaded row replaces it. `shape` is the skeleton
+  // every one not loaded clones, taken at `shapedAt`'s width and text size;
+  // `unmeasured` while taken from a model out of the document.
+  let model: { readonly key: string; readonly el: HTMLElement; retired: boolean } | undefined;
+  let shape: HTMLElement | undefined;
+  let shapedAt = "";
+  let unmeasured = false;
+  // The model row as it was when it left the window: row() may hand its
+  // element to another key, whose row would then shape the skeletons.
+  let copy: HTMLElement | undefined;
+  const owned = (): boolean => model !== undefined && drawn.get(model.key) === model.el;
+  const shapes = (el: HTMLElement): boolean =>
+    table || el.querySelector(":scope > .cp-list-row") !== null;
+  const adopt = (key: string, el: HTMLElement): void => {
+    model = { key, el, retired: false };
+    copy = undefined;
+    shape = undefined;
+    blank = undefined;
+    loading.clear();
+    stale = true;
+  };
+
   const setKeys = (next: KeyedListKeys, total: number | undefined): void => {
     const index = new Map<string, number>();
     next.forEach((key, i) => {
@@ -253,6 +346,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     keys = next;
     at = index;
     of = total ?? of;
+    if (model !== undefined && !index.has(model.key)) {
+      model.retired = true;
+    }
     for (const key of slots.keys()) {
       if (!index.has(key)) {
         slots.delete(key);
@@ -275,29 +371,12 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       sums = new Float64Array(n + 1);
       for (let i = 0; i < n; i += 1) {
         const key = keys[i];
-        sums[i + 1] = (sums[i] ?? 0) + (key === undefined ? blank : (slots.get(key) ?? mean));
+        sums[i + 1] =
+          (sums[i] ?? 0) + (key === undefined ? (blank ?? mean) : (slots.get(key) ?? mean));
       }
       stale = false;
     }
     return sums;
-  };
-
-  /** A new gap, text size or pointer tier moves every row, so the slots
-   *  kept are dropped. A new width keeps them: a row it wraps anew takes
-   *  its slot again when it is drawn. */
-  const fit = (): void => {
-    const style = getComputedStyle(container);
-    const g = Number.parseFloat(style.rowGap) || 0;
-    const now = `${getComputedStyle(document.documentElement).fontSize} ${style.getPropertyValue("--cp-control-h-sm")}`;
-    if (g !== gap || now !== fitted) {
-      gap = g;
-      fitted = now;
-      seed = guess();
-      slots.clear();
-      pool.clear();
-      sum = 0;
-      stale = true;
-    }
   };
 
   const rowFor = (key: string, i: number): HTMLElement => {
@@ -307,43 +386,66 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       if (!(table ? el instanceof HTMLTableRowElement : el instanceof HTMLLIElement)) {
         throw new TypeError(`enhanceKeyedList: row() must give a ${table ? "tr" : "li"}`);
       }
+      // A row drawn for another key: one node cannot stand at two places.
+      // An undrawn key's element is free to hand over: layout drops it first.
+      const other = keyOf.get(el);
+      if (other !== undefined && drawn.get(other) === el) {
+        throw new TypeError(`enhanceKeyedList: row() gave the row of "${other}" for "${key}"`);
+      }
       drawn.set(key, el);
       keyOf.set(el, key);
+      if (handings !== undefined && !handings.has(el)) {
+        handings.set(el, owners.get(el));
+      }
+      handed += 1;
+      owners.set(el, handed);
       sizes?.observe(el);
     }
     return el;
   };
 
+  /** A skeleton in the model's shape, or in the host's `data-row` shape
+   *  without one. */
+  const shaped = (): HTMLElement => {
+    const from = owned() ? model?.el : (copy ?? model?.el);
+    return container instanceof HTMLTableSectionElement
+      ? bodySkeleton(container, from instanceof HTMLTableRowElement ? from : undefined)
+      : skeletonListRow(container, from instanceof HTMLLIElement ? from : undefined);
+  };
+
+  /** Takes the skeletons' shape anew, and draws every one again, once the
+   *  model's lines, parts or drawn height or the table around a body has
+   *  changed. A model out of the window keeps the shape it last gave until
+   *  the width or text size changes, which moves the drawn height it
+   *  cannot give again: its shape alone stands then. */
+  const reshape = (): void => {
+    const text = getComputedStyle(document.documentElement).fontSize;
+    const now = `${text} ${String(container.clientWidth)}`;
+    const away = model !== undefined && (!owned() || !model.el.isConnected);
+    if (shape !== undefined && away && now === shapedAt) {
+      return;
+    }
+    shapedAt = now;
+    unmeasured = away;
+    const next = shaped();
+    if (shape?.outerHTML === next.outerHTML) {
+      return;
+    }
+    shape = next;
+    blank = undefined;
+    loading.clear();
+    stale = true;
+  };
+
+  // The columns each body skeleton was fit to, by fitStands.
+  let fits = new WeakMap<HTMLTableRowElement, string>();
+
   const skeleton = (i: number): HTMLElement => {
     let el = loading.get(i);
-    if (el !== undefined) {
-      return el;
+    if (el === undefined) {
+      el = (shape ?? shaped()).cloneNode(true) as HTMLElement;
+      loading.set(i, el);
     }
-    const bar = () => {
-      const s = document.createElement("span");
-      s.className = "cp-skeleton";
-      return s;
-    };
-    if (table) {
-      const tr = document.createElement("tr");
-      for (let c = columns(); c > 0; c -= 1) {
-        tr.insertCell().append(bar());
-      }
-      tr.dataset["skeleton"] = "";
-      el = tr;
-    } else {
-      const stack = document.createElement("span");
-      stack.className = "cp-cell-stack";
-      stack.append(bar(), bar());
-      const body = document.createElement("div");
-      body.className = "cp-list-row";
-      body.dataset["skeleton"] = "";
-      body.append(stack);
-      el = document.createElement("li");
-      el.append(body);
-    }
-    el.setAttribute("aria-hidden", "true");
-    loading.set(i, el);
     return el;
   };
 
@@ -496,6 +598,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     for (const [key, el] of drawn) {
       const i = at.get(key);
       if (i === undefined || !wanted.has(i)) {
+        if (model?.el === el) {
+          copy = el.cloneNode(true) as HTMLElement;
+        }
         drawn.delete(key);
         keyOf.delete(el);
         sizes?.unobserve(el);
@@ -506,6 +611,35 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         loading.delete(i);
         el.remove();
       }
+    }
+    const order = [...wanted].sort((a, b) => a - b);
+    // Rows are drawn before any skeleton, so a row that replaces a missing
+    // or retired model shapes this pass's skeletons.
+    let first: { readonly key: string; readonly el: HTMLElement } | undefined;
+    for (const i of order) {
+      const key = keys[i];
+      if (key === undefined) {
+        continue;
+      }
+      const el = rowFor(key, i);
+      if (first === undefined && shapes(el)) {
+        first = { key, el };
+      }
+    }
+    if (first !== undefined && (model === undefined || model.retired)) {
+      adopt(first.key, first.el);
+    } else if (model !== undefined) {
+      // row() made the model's key anew after it left the window: the new
+      // element is the model, shaped again however the width stands.
+      const el = drawn.get(model.key);
+      if (el !== undefined && el !== model.el) {
+        model = { key: model.key, el, retired: false };
+        copy = undefined;
+        shapedAt = "";
+      }
+    }
+    if (order.some((i) => keys[i] === undefined)) {
+      reshape();
     }
     const want: HTMLElement[] = [];
     const rows: { el: HTMLElement; i: number }[] = [];
@@ -528,6 +662,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       // before it stands for the first of its rows' gaps.
       const px = Math.max(0, (tops[to] ?? 0) - (tops[from] ?? 0) - gap);
       if (sized.get(el) !== px) {
+        note(el, "style");
         sized.set(el, px);
         el.style.blockSize = `${String(px)}px`;
       }
@@ -535,12 +670,13 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         const cell = el.cells[0];
         const span = columns();
         if (cell !== undefined && cell.colSpan !== span) {
+          note(cell, "colspan");
           cell.colSpan = span;
         }
       }
       want.push(el);
     };
-    for (const i of [...wanted].sort((a, b) => a - b)) {
+    for (const i of order) {
       fill(next, i);
       const key = keys[i];
       const el = key === undefined ? skeleton(i) : rowFor(key, i);
@@ -550,6 +686,12 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
     fill(next, n);
     place(want, focused(), linger);
+    if (container instanceof HTMLTableSectionElement && loading.size > 0) {
+      const template = shape ?? shaped();
+      if (template instanceof HTMLTableRowElement) {
+        fitStands(container, template, fits);
+      }
+    }
     // A row out of the document is missing from the count a screen reader
     // makes, so a windowed row says its place itself.
     const placed = windows();
@@ -631,6 +773,24 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       }
     | undefined;
 
+  /** Puts the row the last draw kept in view back where it was when the
+   *  scroller has not moved since, so a row above growing never shows the
+   *  reader a shifted frame. It runs after layout and before paint, so it
+   *  lands in the frame the growth paints whether or not the engine
+   *  anchors: WebKit stops anchoring every scroller of a page once it has
+   *  laid out an element placed with position-anchor. */
+  const hold = (): void => {
+    const el = last === undefined ? undefined : drawn.get(last.key);
+    if (last === undefined || el === undefined || last.scroller.scrollTop !== last.scroll) {
+      return;
+    }
+    const by = el.getBoundingClientRect().top - (viewOf(last.scroller).top + last.off);
+    if (Math.abs(by) >= 0.5) {
+      last.scroller.scrollBy({ top: by, behavior: "instant" });
+      last = { ...last, scroll: last.scroller.scrollTop };
+    }
+  };
+
   const markOf = (key: string): Mark | undefined => {
     const el = drawn.get(key);
     return el === undefined ? undefined : { key, top: el.getBoundingClientRect().top };
@@ -645,7 +805,9 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     scroller.style.overflowAnchor = "none";
     let rows: readonly { readonly el: HTMLElement; readonly i: number }[] = [];
     try {
-      fit();
+      // A slot kept through a new gap, width or text size is taken again
+      // when its row is drawn.
+      gap = Number.parseFloat(getComputedStyle(container).rowGap) || 0;
       // With no scroll since the last draw, a row that moved moved because
       // one above it changed height, so it goes back to where it was.
       const still =
@@ -685,19 +847,34 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
           // never undone by an offset read before it.
           scroller.scrollBy({ top: by, behavior: "instant" });
         }
+        // A shape taken before its model was placed has no height yet.
+        const owed = unmeasured && owned() && model?.el.isConnected === true && loading.size > 0;
         if (!windows()) {
-          break;
+          if (!owed) {
+            break;
+          }
+          continue;
         }
         // A row placed in the wrong slot or a scroll moves the window, so
         // it is drawn again, about the row in view.
         const moved = measure(rows);
-        if (!moved && !scrolled) {
+        if (!moved && !scrolled && !owed) {
           break;
         }
         mark ??= anchorOf(at);
       }
     } finally {
       scroller.style.overflowAnchor = anchoring;
+    }
+    const follow = loading.size > 0 && signal?.aborted !== true && owned() ? model?.el : undefined;
+    if (shaper !== undefined && follow !== watched) {
+      if (watched !== undefined) {
+        shaper.unobserve(watched);
+      }
+      if (follow !== undefined) {
+        shaper.observe(follow);
+      }
+      watched = follow;
     }
     const seen = anchorOf(at);
     last =
@@ -734,7 +911,7 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
       const now = words(keys.length, of ?? keys.length);
       if (now !== said) {
         said = now;
-        announce(now);
+        announce(now, "polite", { from: container });
       }
     }, settle);
   };
@@ -754,6 +931,105 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     }
   };
 
+  /** Runs `change`, and when it throws puts the rows, their marks, focus,
+   *  the scroll and every lookup back as they were before rethrowing. */
+  const atomically = (change: () => void): void => {
+    const was = {
+      keys,
+      at,
+      of,
+      drawn: [...drawn],
+      keyOf: [...keyOf],
+      loading: [...loading],
+      slots: [...slots],
+      pool: [...pool],
+      sum,
+      blank,
+      gap,
+      asked,
+      last,
+      model: model === undefined ? undefined : { ...model },
+      shape,
+      shapedAt,
+      unmeasured,
+      copy,
+      mids: mids.length,
+    };
+    const nodes = [...container.childNodes];
+    const refocus = holdFocus(container);
+    const scroller = scrollerOf(container, true);
+    const top = scroller.scrollTop;
+    const writes = new Map<Element, Map<string, string | null>>();
+    const handing = new Map<Element, number | undefined>();
+    journal = writes;
+    handings = handing;
+    try {
+      change();
+    } catch (error) {
+      const kept = new Set(was.drawn.map(([, el]) => el));
+      for (const el of drawn.values()) {
+        if (!kept.has(el)) {
+          sizes?.unobserve(el);
+        }
+      }
+      const now = new Set(drawn.values());
+      for (const el of kept) {
+        if (!now.has(el)) {
+          sizes?.observe(el);
+        }
+      }
+      const refill = <K, V>(map: Map<K, V>, entries: readonly (readonly [K, V])[]): void => {
+        map.clear();
+        for (const [k, v] of entries) {
+          map.set(k, v);
+        }
+      };
+      ({ keys, at, of, sum, blank, gap, asked, last } = was);
+      ({ model, shape, shapedAt, unmeasured, copy } = was);
+      refill(drawn, was.drawn);
+      refill(keyOf, was.keyOf);
+      refill(loading, was.loading);
+      refill(slots, was.slots);
+      refill(pool, was.pool);
+      for (const [el, n] of handing) {
+        if (n === undefined) {
+          owners.delete(el);
+        } else {
+          owners.set(el, n);
+        }
+      }
+      for (const el of [head, tail, ...mids]) {
+        sized.delete(el);
+      }
+      mids.length = was.mids;
+      // A skeleton the change fit anew is put back with its new cells.
+      fits = new WeakMap();
+      stale = true;
+      let hold: Node | null = document.activeElement;
+      while (hold !== null && hold.parentNode !== container) {
+        hold = hold.parentNode;
+      }
+      putBack(container, nodes, hold ?? undefined);
+      for (const [el, names] of writes) {
+        for (const [name, value] of names) {
+          if (value === null) {
+            el.removeAttribute(name);
+          } else {
+            el.setAttribute(name, value);
+          }
+        }
+      }
+      refocus();
+      if (scroller.scrollTop !== top) {
+        scroller.scrollTo({ top, behavior: "instant" });
+      }
+      throw error;
+    } finally {
+      journal = undefined;
+      handings = undefined;
+    }
+  };
+
   const apply = (next: KeyedListKeys, total: number | undefined, fresh: boolean): void => {
     const before = at;
     const child = focused();
@@ -762,13 +1038,25 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
     const gone = child !== undefined && key !== undefined && !at.has(key);
     const target = gone ? Math.min(before.get(key) ?? 0, keys.length - 1) : undefined;
     // Focus leaves a row whose key left for the row now in its place, and
-    // only then does the row go, so focus never drops to the page.
+    // only then does the row go, so focus never drops to the page. A row
+    // row() handed to another key stays, and focus with it.
     const refocus = (): void => {
+      if (child !== undefined && keyOf.has(child)) {
+        return;
+      }
       const k = target === undefined ? undefined : keys[target];
-      focusOn(k === undefined ? container : landing(rowFor(k, target ?? 0)));
+      // A new set has gone back to its start, so focus moves without
+      // scrolling the row it lands on back into view.
+      focusOn(
+        k === undefined ? container : landing(rowFor(k, target ?? 0)),
+        fresh ? { preventScroll: true } : undefined,
+      );
       child?.remove();
     };
     if (fresh) {
+      // A new set's rows are new spans, asked for even where an earlier
+      // set's request for the same places is still out.
+      asked = "";
       toStart();
     }
     draw(
@@ -776,16 +1064,20 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
         ? { before, anchor: !fresh, linger: child, refocus, also: target }
         : { before, anchor: !fresh },
     );
-    writeCount(fresh);
   };
 
-  setKeys(options.keys, options.of);
-  for (const child of [...container.children]) {
-    if (!child.matches(".cp-list-foot")) {
-      child.remove();
-    }
+  try {
+    atomically(() => {
+      setKeys(options.keys, options.of);
+      draw();
+    });
+  } catch (error) {
+    sizes?.disconnect();
+    shaper?.disconnect();
+    cancelAnimationFrame(frame);
+    frame = 0;
+    throw error;
   }
-  draw();
   writeCount(false);
   said = counter?.textContent ?? undefined;
 
@@ -812,18 +1104,110 @@ export function enhanceKeyedList(container: Body, options: KeyedListOptions): Ke
   }
   whenAborted(signal, () => {
     sizes?.disconnect();
+    shaper?.disconnect();
     cancelAnimationFrame(frame);
   });
   whenAborted(signal, () => {
     clearTimeout(timer);
   });
 
+  // A press acts only on the record it began on: a row row() hands to
+  // another key before the release would run the new record's action at
+  // the click the release makes (https://www.w3.org/TR/uievents/#click).
+  // Only the press's own trusted click is judged, its pointer's or "mouse"
+  // (WebKit labels a touch's click so), so a press that made no click
+  // never meets a click from the keys or el.click(). Window capture runs
+  // before the page's own listeners.
+  let press:
+    | {
+        readonly el: Element;
+        readonly owner: number | undefined;
+        readonly id: number;
+        readonly type: string;
+      }
+    | undefined;
+  const rowAt = (t: EventTarget | null): Element | undefined => {
+    let el = t instanceof Element ? t : undefined;
+    while (el !== undefined && el.parentElement !== container) {
+      el = el.parentElement ?? undefined;
+    }
+    return el;
+  };
+  addEventListener(
+    "pointerdown",
+    (e) => {
+      // Only a keyed row's press is judged: the foot and any other child
+      // the list does not own keep their clicks.
+      const el = rowAt(e.target);
+      press =
+        el === undefined || !keyOf.has(el)
+          ? undefined
+          : { el, owner: owners.get(el), id: e.pointerId, type: e.pointerType };
+    },
+    until(signal, true),
+  );
+  addEventListener(
+    "click",
+    (e) => {
+      const was = press;
+      if (
+        was === undefined ||
+        !e.isTrusted ||
+        (e.pointerType !== "mouse" && (e.pointerType !== was.type || e.pointerId !== was.id))
+      ) {
+        return;
+      }
+      press = undefined;
+      if (
+        was.el.contains(e.target as Node | null) &&
+        (!keyOf.has(was.el) || owners.get(was.el) !== was.owner)
+      ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    until(signal, true),
+  );
+
+  // An update() or reset() made during another's draw, such as from row()
+  // or a focus listener, waits for that draw to end: drawn inside it, its
+  // rows would be laid out by the outer draw's stale order and dropped.
+  // A change that throws drops the ones waiting on it.
+  let changing = false;
+  const waiting: (() => void)[] = [];
+  const change = (run: () => void): void => {
+    if (changing) {
+      waiting.push(run);
+      return;
+    }
+    changing = true;
+    try {
+      run();
+      for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+        next();
+      }
+    } finally {
+      changing = false;
+      waiting.length = 0;
+    }
+  };
+
   return {
     update(next, total) {
-      apply(next, total, false);
+      change(() => {
+        atomically(() => {
+          apply(next, total, false);
+        });
+        writeCount(false);
+      });
     },
     reset(next, total) {
-      apply(next, total, true);
+      change(() => {
+        atomically(() => {
+          apply(next, total, true);
+        });
+        writeCount(true);
+      });
     },
     rowOf(key) {
       return drawn.get(key);

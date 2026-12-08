@@ -34,7 +34,7 @@
 }
 
 @media (any-hover: hover) {
-  @scope (:root:not([data-pointer="coarse"])) {
+  @media not (pointer: coarse) {
     .cp-nav-item:not([aria-current]):hover {
       background: var(--cp-shell-hover);
     }

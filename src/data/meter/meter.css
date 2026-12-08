@@ -32,22 +32,24 @@
   border: 0;
   border-radius: 2px;
   background: var(--cp-fill);
-  color: var(--cp-accent);
+  color: var(--cp-meter-fill, var(--cp-accent));
   overflow: clip;
 }
 
+/* The fill's colour is a property, so the forced-colours rule below sets
+ * color over every tone and level at the lowest specificity. */
 .cp-meter[data-series] meter,
 .cp-meter[data-tone] meter,
 .cp-meter meter:is([data-series], [data-tone]) {
-  color: var(--cp-tone-9);
+  --cp-meter-fill: var(--cp-tone-9);
 }
 
 .cp-meter meter[data-cp-level="suboptimum"] {
-  color: var(--cp-warning-9);
+  --cp-meter-fill: var(--cp-warning-9);
 }
 
 .cp-meter meter[data-cp-level="even-less-good"] {
-  color: var(--cp-danger-9);
+  --cp-meter-fill: var(--cp-danger-9);
 }
 
 /* Chromium's UA sheet makes the inner element a grid whose bar spans only
@@ -147,8 +149,9 @@
     color: CanvasText;
   }
 
+  /* As specific as the level rules, so it outranks their tone. */
   .cp-meter > [data-part="marks"] > span::before,
-  .cp-meter > [data-part="words"]::before {
+  .cp-meter[data-cp-level] > [data-part="words"]::before {
     forced-color-adjust: none;
     background: CanvasText;
   }

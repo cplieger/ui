@@ -10,7 +10,7 @@ import { enhanceMenu } from "../../overlays/menu/menu.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import type { IconName } from "../../foundations/icons/icons.js";
 import { cell, el, rowButton, uid } from "./dom.js";
-import { holdBy, holdForHttps, isHeld } from "./screen.js";
+import { isHeld } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
 /** One thing a row's person can do. */
@@ -22,38 +22,33 @@ export interface Action {
   readonly short?: string;
   /** Marks its control with `data-cp-action`, for focus after a redraw. */
   readonly key: string;
+  /** It asks before it writes, so a step-up's return may press it again
+   *  (`reopen`). */
+  readonly asks?: boolean;
   /** Its busy words, when it runs a request in place. */
   readonly busy?: string;
   readonly icon?: IconName;
   readonly danger?: boolean;
   /** The row's name added to its accessible name, as "Rename Phone". */
   readonly label?: string;
-  /** Held on this plain session, since it needs HTTPS. */
-  readonly https?: boolean;
   /** `confirm` is the control's own busy cycle, absent in a menu. */
   readonly run: (opener: HTMLElement, confirm: Confirm | undefined) => void;
 }
 
 interface ActionsCtx {
   readonly w: AccountWords;
-  readonly app: string;
-  readonly httpsOrigin: string | undefined;
   readonly life: { readonly signal?: AbortSignal };
 }
 
-/** The actions cell of the row named `name`, and the "Needs HTTPS." line
- *  its held actions name, for the row's state column; with `shared`, they
- *  name that line, which the caller shows once for every row. */
+/** The actions cell of the row named `name`. */
 export function rowActions(
   ctx: ActionsCtx,
   name: string,
   actions: readonly Action[],
-  shared?: HTMLElement,
-): [HTMLTableCellElement, HTMLElement | undefined] {
+): HTMLTableCellElement {
   const { w } = ctx;
   const td = cell();
   td.dataset["col"] = "actions";
-  const held: HTMLElement[] = [];
   const [only] = actions;
   if (actions.length === 1 && only !== undefined) {
     const label = only.label ?? (only.short === undefined ? undefined : only.text);
@@ -62,6 +57,7 @@ export function rowActions(
       ...(label === undefined ? {} : { label }),
     });
     b.dataset["cpAction"] = only.key;
+    b.toggleAttribute("data-cp-asks", only.asks === true);
     if (only.danger === true) {
       b.dataset["tone"] = "danger";
     }
@@ -79,9 +75,6 @@ export function rowActions(
       },
       ctx.life,
     );
-    if (only.https === true) {
-      held.push(b);
-    }
     td.append(b);
   } else if (actions.length > 1) {
     const more = el("button", "cp-button");
@@ -101,11 +94,9 @@ export function rowActions(
       item.type = "button";
       item.setAttribute("role", "menuitem");
       item.dataset["cpAction"] = a.key;
+      item.toggleAttribute("data-cp-asks", a.asks === true);
       if (a.danger === true) {
         item.dataset["tone"] = "danger";
-      }
-      if (a.https === true) {
-        held.push(item);
       }
       chosen.set(item, a);
       menu.append(item);
@@ -120,14 +111,7 @@ export function rowActions(
     });
     td.append(more, menu);
   }
-  if (held.length === 0) {
-    return [td, undefined];
-  }
-  if (shared !== undefined) {
-    holdBy(held, shared);
-    return [td, undefined];
-  }
-  return [td, holdForHttps(held, ctx, ctx.app, w)];
+  return td;
 }
 
 /** A row's first cell, its header. */

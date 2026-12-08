@@ -23,21 +23,26 @@ import type {
 } from "./client.js";
 import { accountForm, actionButton, el, heading, line, uid } from "./dom.js";
 import { screenPart } from "./part.js";
+import { returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   endsSession,
-  holdForHttps,
+  httpsEnd,
   httpsOriginOf,
   leaver,
   latest,
+  needsHttps,
   read,
   retryButton,
   slot,
+  type Policy,
   type ScreenOptions,
   type SignedOutOptions,
+  readState,
 } from "./screen.js";
-import { stepUp, type StepUpAnswer } from "./step-up.js";
+import { PLAIN, secureTransport } from "./send.js";
+import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
 export interface AccessSettingsOptions<C extends AccessSettingsClient>
@@ -50,7 +55,10 @@ export interface AccessSettingsOptions<C extends AccessSettingsClient>
   readonly app: string;
   /** The heading's level. Default 2. */
   readonly level?: number;
-  /** Where a single sign-on step-up comes back. Default: this page. */
+  /** Where a single sign-on step-up comes back: a canonical path on this
+   *  origin of at most 480 bytes, with no query, fragment, control byte,
+   *  encoded separator or dot segment, else a `RangeError`. Default: this
+   *  page's path. */
   readonly redirect?: string;
 }
 
@@ -104,20 +112,24 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   region: HTMLElement,
   options: AccessSettingsOptions<C>,
 ): AccessSettingsScreen {
-  const { client, access, signal } = options;
+  const { client, access } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   let provider = w.provider;
-  /** The last `state()` answer, for the step-up's provider. */
-  let stated: StateResponse | undefined;
+  /** The last `state()` answer, which names the step-up's provider. */
+  let policy: Policy = { kind: "invalid" };
+  /** The app's HTTPS address, from the last `state()` read. */
+  let httpsOrigin: string | undefined;
   const level = options.level ?? 2;
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   const navigate =
     options.navigate ??
     ((url: string) => {
       location.assign(url);
     });
-  const redirect = options.redirect ?? location.pathname + location.search + location.hash;
+  const redirect = returnPath(options.redirect);
   const leave = leaver(options, navigate);
   installAnnouncer(life);
   installDialogs(life);
@@ -131,6 +143,15 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const content = el("div", "cp-stack");
   content.dataset["part"] = "sso-mode";
   root.append(h, notices.root, content);
+  /** True, having ended the screen, when `r` is access's refusal over plain HTTP. */
+  const plain = (r: Refusal): boolean => {
+    if (codeOf(r) !== "auth_https_required") {
+      return false;
+    }
+    plainEnd.end();
+    region.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+    return true;
+  };
 
   let current: SSOMode = "alongside";
 
@@ -138,7 +159,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     work: () => Promise<Result<T>>,
     name: AccountAction,
   ): Promise<StepUpAnswer<T>> =>
-    stepUp(
+    stepUpOn(
       async () => {
         try {
           return await run(name, work);
@@ -150,21 +171,18 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         client,
         access,
         reason: w["settings.recent"],
-        ...(stated === undefined ? {} : { state: stated }),
         run,
         ...(options.words === undefined ? {} : { words: options.words }),
-        ...(signal === undefined ? {} : { signal }),
+        signal,
         ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
         redirect,
       },
+      () => policy,
     );
 
   const wordsFor = (r: Refusal): Said => {
     if (r === NOT_RUN) {
       return { tone: "danger", text: w["generic.server"] };
-    }
-    if (codeOf(r) === "auth_https_required") {
-      return { tone: "warning", text: w["security.needsHttps"] };
     }
     const said = blocker(codeOf(r), reasonOf(r), w);
     return said === undefined ? genericSignedIn(r, w) : { tone: "danger", text: said };
@@ -187,7 +205,11 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     notices,
     signal,
     read: async () => {
-      const [state, me] = await Promise.all([read(() => client.state()), read(() => client.me())]);
+      const [state, me] = await Promise.all([
+        readState(client),
+        secureTransport() ? read(() => client.me()) : PLAIN,
+      ]);
+      httpsOrigin = state.ok ? httpsOriginOf(state.data.https_origin) : undefined;
       if (!me.ok || !state.ok) {
         return me.ok ? (state as Refusal) : me;
       }
@@ -200,6 +222,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       if (!root.isConnected) {
         region.replaceChildren(root);
       }
+      if (plain(r)) {
+        return;
+      }
       const said = genericSignedIn(r, w);
       notices.show(said.tone, said.text, retryButton(w["generic.retry"], again));
     },
@@ -208,17 +233,17 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         region.replaceChildren();
         return;
       }
-      stated = state;
+      policy = { kind: "valid", state };
       provider = state.oidc_provider ?? w.provider;
       if (!root.isConnected) {
         region.replaceChildren(root);
       }
       current = state.sso ?? "alongside";
-      draw(me, httpsOriginOf(state.https_origin));
+      draw(me);
     },
   });
 
-  function draw(me: AccountView, httpsOrigin: string | undefined): void {
+  function draw(me: AccountView): void {
     // One form's readiness reads: a newer choice drops an older one's answer.
     const checks = latest(signal);
     const form = accountForm("cp-form");
@@ -242,16 +267,8 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     const owns = changes(me);
     const help = line("cp-help", owns ? w["settings.help"] : w["auth_forbidden.not_owner"]);
     help.id = uid("sso-help");
-    const described = [help.id];
     const parts: HTMLElement[] = [set, help];
-    // access refuses the readiness read and the change over plain HTTP.
-    if (!me.session.secure) {
-      set.disabled = true;
-      const https = holdForHttps([], { httpsOrigin }, options.app, w);
-      described.push(https.id);
-      parts.push(https);
-    }
-    set.setAttribute("aria-describedby", described.join(" "));
+    set.setAttribute("aria-describedby", help.id);
     const readiness = slot(el("div"), () => radios.find((r) => r.checked));
     readiness.root.dataset["part"] = "readiness";
     const apply = actionButton(w["settings.apply"], { primary: true, type: "submit" });
@@ -286,7 +303,12 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       const box = el("div", "cp-stack");
       box.dataset["gap"] = "tight";
       const list = el("ul", "cp-stack");
+      // WebKit reads a list drawn with no markers as a group unless its role
+      // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
+      list.setAttribute("role", "list");
       list.dataset["gap"] = "tight";
+      // A list that draws no marker is a list to WebKit only by its role.
+      list.setAttribute("role", "list");
       for (const l of lines) {
         list.append(el("li", undefined, l));
       }
@@ -314,7 +336,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       readiness.root.removeAttribute("aria-busy");
       if (!r.ok) {
-        if (!endsSession(r, leave)) {
+        if (!plain(r) && !endsSession(r, leave)) {
           const said = wordsFor(r);
           readiness.show(said.tone, said.text, passing(r) ? retry(mode) : undefined);
         }
@@ -349,7 +371,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         () => guarded(() => change(mode), "auth.admin_sso_apply"),
         (a) => a.kind === "done" && a.result.ok,
       ).then((got) => {
-        if (got === undefined || signal?.aborted === true) {
+        if (got === undefined || signal.aborted) {
           return;
         }
         const a = got.answer;
@@ -358,6 +380,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
           case "redirecting":
             return;
           case "failed":
+            if (a.refusal !== undefined && plain(a.refusal)) {
+              return;
+            }
             if (a.refusal === undefined || !endsSession(a.refusal, leave)) {
               readiness.show("danger", a.words);
             }
@@ -373,7 +398,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
           notices.show("success", w["settings.applied"](label(mode)));
           return;
         }
-        if (endsSession(r, leave)) {
+        if (plain(r) || endsSession(r, leave)) {
           return;
         }
         // A change refused for the state it meets, the readiness read's own
