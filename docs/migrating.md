@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The theme is stored under ui's own key
+
+### `createTheme`, `applyTheme` and `themeInitSnippet` take no key
+
+- **Before and now.** Each app passed its own `storageKey` to `createTheme`, `applyTheme`, `themeInitSnippet` and `themeInitSnippetFromJSON`. An app could also keep the theme in its own JSON value through a `storage` adapter. The choice now lives under one key ui names, `localStorage["cp-theme"]`. `createTheme` and `applyTheme` take no `storageKey`, and `themeInitSnippet` takes no key. `themeInitSnippetFromJSON` is gone. `storage` stays only for a test or a demo that must not keep the choice.
+- **Why.** Every app stores the theme the same way, so no app names a key or keeps the theme anywhere else. [App conventions](app-conventions.md#theme-storage) states the rule.
+- **Search for.** `storageKey`, `themeInitSnippet` and `themeInitSnippetFromJSON` in TypeScript and JavaScript, and a `storage` adapter passed to `createTheme` in app code. Remove `storageKey`, drop the key from `themeInitSnippet`, and replace `themeInitSnippetFromJSON` with `themeInitSnippet`. In Go templates, search the `*.go`, `*.gohtml`, `*.tmpl` and `*.html` files for a server-rendered snippet that names a key.
+- **Left alone.** A call that passes `storageKey` fails to compile on the excess property. A call to `themeInitSnippetFromJSON` fails on the missing export. ui reads no old key and adds no fallback. A choice stored under the app's old key is read again only when the app copies it to `cp-theme` itself. The copy runs before the first `createTheme` or `applyTheme`.
+- **Apps affected.** None known. No app imports `@cplieger/ui/theme` yet.
+- **Check.** Choose Dark in Settings, then run `localStorage.getItem("cp-theme")` in the browser console. It returns `"dark"`.
+- **Page templates.** None changed.
+
 ## An app can state the pointer tier on the root
 
 ### `data-pointer="coarse"` or `"fine"` on `<html>` sets ui's pointer tier

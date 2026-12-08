@@ -1095,11 +1095,13 @@ describe("css/system.css", () => {
 
   // An app may allow only the classes this stylesheet draws, so a module that
   // writes or looks up any other cp- class breaks that app. A hook a script
-  // finds an element by is a data-cp-* attribute.
+  // finds an element by is a data-cp-* attribute. `cp-theme` is theme.ts's
+  // localStorage key, not a class.
   it("draws every cp- class a module's source names", async () => {
-    const drawn = new Set(
-      (await readFile(CSS, "utf8")).match(/(?<=\.)cp-[a-z0-9]+(?:-[a-z0-9]+)*/g),
-    );
+    const drawn = new Set([
+      ...((await readFile(CSS, "utf8")).match(/(?<=\.)cp-[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? []),
+      "cp-theme",
+    ]);
     const missing: string[] = [];
     const walk = async (dir: string): Promise<void> => {
       for (const e of await readdir(dir, { withFileTypes: true })) {

@@ -492,7 +492,6 @@ if (themes !== null) {
   };
   let stored = root.dataset["theme"] === "dark" ? "dark" : "light";
   const theme = createTheme({
-    storageKey: "gallery-theme",
     storage: {
       get: () => stored,
       set: (value) => {

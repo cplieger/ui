@@ -7,7 +7,7 @@ This page covers the settings page every app has. It builds on [Design patterns]
 ## The page
 
 1. The page heads with the `<h1>` "Settings". Its categories are a plain compact [list](data/list-row.md) of `a.cp-list-row` links in a `.cp-settings-nav`, beside the open category in a `.cp-settings`. A category with unsaved changes holds a `.cp-dot` in its end, with ", unsaved changes" for a screen reader. Below 48rem the links become a select labelled "Category" above the open category, whose changed categories read "Checks, unsaved changes". When each category is its own route, the app marks the open category's link `aria-current="page"`. A page of sections leaves that unset, and [settings](layout/settings.md) marks the section in view with `aria-current="location"`, as its page describes. The script also makes the select and writes the dots. Without script the links stay, in a row that scrolls sideways.
-2. Each category has its own address, such as `/settings/connections`, and its own `<h2>`. Opening Settings opens the first category.
+2. Each category has its own address and its own `<h2>`. Opening Settings opens the first category. [App conventions](app-conventions.md#settings-categories) names the addresses and the shared categories in their order.
 3. A category holds its settings in groups, each a `<section>` with a heading over a `.cp-panel` of `.cp-setting` rows.
 4. A row holds the label and its `.cp-help` at the start and the control at the end. A wide control, such as a text field or a list, wraps under the words.
 5. Fields sit in a `.cp-form`, so none is wider than what it holds.

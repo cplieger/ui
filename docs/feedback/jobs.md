@@ -2,7 +2,7 @@
 
 `@cplieger/ui/jobs`
 
-A list of jobs the app runs, such as finding subtitles for a season: what each job does, where as a link, how far with a bar, its phase, and Stop while it can be stopped. An ended job drops its bar and Stop, and keeps its outcome at its end and its cause under its scope. Each job is a row of the [list system](../data/list-row.md), a running job as it describes.
+A list of jobs the app runs, such as finding subtitles for a season: what each job does, where as a link, how far with a bar, its phase, and Stop while it can be stopped. An ended job drops its bar and Stop, and keeps its outcome at its end and its cause under its scope. Each job is a row of the [list system](../data/list-row.md), a running job as it describes. The jobs screen's addresses are in [App conventions](../app-conventions.md#jobs).
 
 ```html
 <ul class="cp-list" role="list" aria-label="Running jobs">
