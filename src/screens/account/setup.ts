@@ -280,9 +280,12 @@ export function mountSetup<C extends SetupClient>(
     return part.load();
   };
 
+  /** The form `draw` drew last. */
+  let shown: SetupForm | undefined;
   const draw = (passkey: boolean): void => {
     holdable = [];
     const f = setupForm();
+    shown = f;
     const nodes: Node[] = [f.form];
     if (passkey) {
       nodes.push(el("hr"), passkeyButton(f));
@@ -490,6 +493,14 @@ export function mountSetup<C extends SetupClient>(
           },
           restart: (said) => {
             void load(said);
+          },
+          // The attempt is spent: setup starts again from the form.
+          setupToken: (r) => {
+            void load().then((drew) => {
+              if (drew && shown !== undefined) {
+                setupRefused(r, shown);
+              }
+            });
           },
           // After `lend`, whose loan it ends.
           loan: part.life(),

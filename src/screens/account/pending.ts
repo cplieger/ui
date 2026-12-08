@@ -80,6 +80,9 @@ interface PendingContext<C extends PendingClient> {
   readonly restart: (said?: Said) => void;
   /** Ends when the screen takes `body` back to draw in it. */
   readonly loan?: AbortSignal;
+  /** Setup's: a finish answering `auth_setup_token_required` ends the
+   *  step and hands its refusal here. Absent, it reads as any refusal. */
+  readonly setupToken?: (r: Refusal) => void;
   /** Aborts once the screen took a sign-in, by this step or another way:
    *  the step then sends nothing and draws nothing. */
   readonly handed: AbortSignal;
@@ -328,11 +331,18 @@ export function continueSignIn<C extends PendingClient>(
         }
         notices.show("danger", generic(r, w).text);
         return;
-      default: {
-        const said = generic(r, w);
-        notices.show(said.tone, said.text);
-      }
+      case "auth_setup_token_required":
+        if (x.setupToken !== undefined) {
+          over.abort();
+          x.setupToken(r);
+          return;
+        }
+        break;
+      default:
+        break;
     }
+    const said = generic(r, w);
+    notices.show(said.tone, said.text);
   };
 
   /** Sends one step on `confirm`'s cycle and takes its answer. */

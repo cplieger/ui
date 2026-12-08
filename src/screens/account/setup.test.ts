@@ -628,6 +628,11 @@ describe("mountSetup: with a passkey", () => {
       { kind: "failed", error: refuse(401, "auth_token_invalid") },
       "That setup token does not work. Make a new one with the command above.",
     ],
+    [
+      "a finish that needs the setup token",
+      { kind: "failed", error: refuse(401, "auth_setup_token_required") },
+      "Enter the setup token.",
+    ],
   ];
   for (const [what, outcome, words] of outcomes) {
     it(`shows ${what}`, async () => {
@@ -1006,6 +1011,78 @@ describe("mountSetup: a second factor first", () => {
     });
     expect(input(region, "password")).not.toBeNull();
   });
+
+  const tokenFinishes: readonly [
+    string,
+    (fake: Fake) => Fake,
+    (region: HTMLElement) => Promise<void>,
+  ][] = [
+    [
+      "the authenticator code's finish",
+      (fake) =>
+        fake
+          .answer(
+            "pendingTOTPBegin",
+            ok({ uri: "otpauth://totp/x?secret=JBSWY3DP", text: "JBSWY3DP" }),
+          )
+          .answer("pendingTOTPFinish", refuse(401, "auth_setup_token_required")),
+      async (region) => {
+        await vi.waitFor(() => {
+          expect(input(region, "code")).not.toBeNull();
+        });
+        await userEvent.fill(input(region, "code"), "123456");
+        await userEvent.click(button(region, "Turn on"));
+      },
+    ],
+    [
+      "the passkey's finish",
+      (fake) =>
+        fake.answer("pendingPasskey", {
+          kind: "failed",
+          error: refuse(401, "auth_setup_token_required"),
+        }),
+      async (region) => {
+        const register = await vi.waitFor(() => {
+          const b = button(region, "Register a passkey");
+          expect(b).toBeDefined();
+          return b;
+        });
+        await userEvent.click(register);
+      },
+    ],
+  ];
+  for (const [what, answers, finish] of tokenFinishes) {
+    it(`goes back to the form and asks for the token when ${what} needs one`, async () => {
+      const fake = answers(new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol));
+      const { region, went } = mount(fake, { token: { help: "Run setup-token.", value: "tok-1" } });
+      await drawn(region);
+      await create(region);
+      await finish(region);
+      await vi.waitFor(() => {
+        expect(errorOf(region, "token")).toBe("Enter the setup token.");
+      });
+      expect(input(region, "token").value).toBe("tok-1");
+      expect(input(region, "password")).not.toBeNull();
+      expect(input(region, "code")).toBeNull();
+      expect(button(region, "Register a passkey")).toBeUndefined();
+      expect(fake.named("storePasswordCredential")).toHaveLength(0);
+      expect(went).toEqual([]);
+    });
+
+    it(`says the token is needed over the form when ${what} needs one and the app asks for no token field`, async () => {
+      const fake = answers(new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol));
+      const { region, went } = mount(fake);
+      await drawn(region);
+      await create(region);
+      await finish(region);
+      await vi.waitFor(() => {
+        expect(noticeOf(region)?.textContent).toBe("Enter the setup token.");
+      });
+      expect(input(region, "password")).not.toBeNull();
+      expect(input(region, "code")).toBeNull();
+      expect(went).toEqual([]);
+    });
+  }
 
   it("leaves no step behind when the read after a lapsed ticket is refused, and Retry says why", async () => {
     const fake = new Fake()

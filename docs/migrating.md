@@ -88,6 +88,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** With an admission rule the provider's account does not meet, choose "Sign in with Authelia". The sign-in screen reads "This app does not admit this account. Ask an administrator.".
 - **Page templates.** None changed.
 
+### A setup whose finish asks for the token starts again at the form
+
+- **Before and now.** During a setup under the second-factor rule, an authenticator code or passkey finish answering `auth_setup_token_required` read "Enter the setup token." over the step and kept the step drawn, though its ticket was spent. The screen now goes back to the setup form, keeps the token field's value and marks it with "Enter the setup token.", or says it in a notice when the app asks for no token field.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a setup begun with no token finishes only while the app still asks that client for none. Otherwise `authSetupPasskeyFinish`, `authPendingTOTPFinish` and `authPendingPasskeyFinish` answer 401 `auth_setup_token_required`, create nothing and end the attempt.
+- **Search for.** In end-to-end tests, a setup's second-factor step still drawn after that answer. No type, CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** Nothing to change in an app.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Under the second-factor rule, set up from an address the app asks a token of, leaving the token empty, and finish the authenticator step. The setup form returns with "Enter the setup token." on the token field.
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`
