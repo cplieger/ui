@@ -862,6 +862,20 @@ describe("css/system.css figure", () => {
     expect(getComputedStyle(fig, "::after").content).toBe("none");
   });
 
+  it("puts a kept line under the number in the number's column, alone, beside a sparkline or a chevron", () => {
+    const kept = '<small class="cp-kept">Partial read, last whole read at 14:05</small>';
+    const beside = figure('data-series="4"', "div", `<span class="cp-sparkline"></span>${kept}`);
+    const spark = beside.querySelector(".cp-sparkline") as HTMLElement;
+    renderSparkline(spark, [1, 3, 2], { last: false });
+    for (const fig of [figure("", "div", kept), beside, figure("", "a", kept)]) {
+      const value = box(fig.querySelector('[data-part="value"]'));
+      const under = box(fig.querySelector(".cp-kept"));
+      expect(under.top, fig.outerHTML).toBeGreaterThanOrEqual(value.bottom);
+      expect(under.left, fig.outerHTML).toBeCloseTo(value.left, 0);
+    }
+    expect(box(beside.querySelector(".cp-kept")).right).toBeLessThanOrEqual(box(spark).left);
+  });
+
   it("ends a figure that opens something in a chevron, down for a list, turned while it is open", () => {
     const link = figure("", "a");
     expect(glyph(link, "::after")).toContain("m9 18 6-6-6-6");

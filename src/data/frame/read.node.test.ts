@@ -154,7 +154,7 @@ describe("readFrame", () => {
     expect(copy.read).not.toBe(given.read);
   });
 
-  it("copies only the fields frame.ts names", () => {
+  it("copies only the fields the contract names", () => {
     const frame = {
       ...fixture("categories"),
       marks: [],
@@ -236,7 +236,7 @@ describe("readFrame", () => {
     }
   });
 
-  // Each rule frame.ts and chartdata's constructors state, broken once.
+  // Each rule the contract and chartdata's constructors state, broken once.
   const RULES: readonly (readonly [string, string, Change, string, ErrorConstructor])[] = [
     ["an unknown type", "series", set(["type"], "pie"), "data.type", TypeError],
     ["a name that is no string", "series", set(["name"], 1), "data.name", TypeError],

@@ -71,6 +71,18 @@ copyOldTheme("app-theme"); // or copyOldTheme("app-settings", "theme") for a JSO
 - **Check.** Play a video in a tab panel and switch to another tab. The sound stops, and back on the tab the video is paused where it was.
 - **Page templates.** None changed.
 
+## The chart data frames follow go/chartdata v2
+
+### A tree part and a flow link always carry `value`
+
+- **Before and now.** `FrameTreePart.value` and `FrameFlowLink.value` were optional numbers, and the chart read a part or a link without one. Both are now required and `number | null`, `null` for no data, as for any gap. `renderChart` and `applyEvent` refuse a part or a link without `value` with a `TypeError` naming it, such as `data.parts[0].value must be a number or null`. A frame's `type` is now its own frame type's name, such as `"tree"`, so a check of `type` narrows a `Frame` to that frame.
+- **Why.** The frames now come from `github.com/cplieger/go/chartdata/v2`, whose contract types both values as required, so a service always sends one and a frame without it is broken.
+- **Search for.** `FrameTreePart`, `FrameFlowLink`, `TreeFrame` and `FlowFrame` in TypeScript and JavaScript, and the `parts:`, `children:` and `links:` literals of a frame built in the page: give each part and link a `value`, `null` where there is none. Under a check of a frame's `type`, an `as BinsFrame` or other `as <X>Frame` cast is now one typescript-eslint's `no-unnecessary-type-assertion` reports: remove it. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A part or a link without `value` fails to compile, and in JavaScript `renderChart` throws its `TypeError`, so the chart is not drawn. A cast left in place still compiles.
+- **Apps affected.** None known. No app in the fleet draws a tree frame or reads a flow frame yet.
+- **Check.** Open a treemap whose service sends a part with `value: null`. The chart draws, with no tile for that part.
+- **Page templates.** None changed.
+
 ## Account calls refuse a redirect
 
 ### The account client's fetch instance takes `redirect: "error"`
