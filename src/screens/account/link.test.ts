@@ -31,6 +31,12 @@ const ONLY: StateResponse = {
   totp: true,
   sso: "only",
 };
+const EXPIRED =
+  "Your sign-in with Authelia ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.";
+/** Every single sign-on call but the pending read: none may follow an
+ *  ended attempt. */
+const sent = (fake: Fake): string[] =>
+  fake.calls.map((c) => c.name).filter((n) => n.startsWith("oidc") && n !== "oidcPending");
 const CAN_CREATE = ok<PendingLinkView>({
   issuer: "https://id.example",
   username_hint: "mika@example.com",
@@ -139,7 +145,7 @@ describe("mountSignIn: link this identity", () => {
       409,
       "Your account already has a single sign-on identity. Unlink it first.",
     ],
-    ["auth_not_found", 404, "Your sign-in expired. Sign in with Authelia again."],
+    ["auth_not_found", 404, EXPIRED],
   ] as const)(
     "signs in but says why %s left the identity unlinked, with Continue",
     async (code, status, words) => {
@@ -158,14 +164,26 @@ describe("mountSignIn: link this identity", () => {
     },
   );
 
-  it("shows a lapsed pending sign-in as expired, with the provider's button", async () => {
+  it("ends the attempt on a pending read's auth_not_found, sending nothing", async () => {
     const fake = new Fake().answer("oidcPending", refuse(404, "auth_not_found"));
     const { panel } = linkScreen(fake);
     await drawn(panel);
     expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
-    expect(noticeOf(panel)?.textContent).toBe("Your sign-in expired. Sign in with Authelia again.");
+    expect(noticeOf(panel)?.textContent).toBe(EXPIRED);
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(button(panel, "Continue with Authelia")).toBeDefined();
+    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(sent(fake)).toEqual([]);
+  });
+
+  it("ends the attempt on a return's auth_error=auth_not_found, reading nothing", async () => {
+    const { panel, fake } = linkScreen(new Fake(), { search: "?auth_error=auth_not_found" });
+    await drawn(panel);
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
+    expect(noticeOf(panel)?.textContent).toBe(EXPIRED);
+    expect(headings(panel)).toEqual(["Sign in"]);
+    expect(fake.named("oidcPending")).toHaveLength(0);
+    expect(sent(fake)).toEqual([]);
   });
 
   it("words the identity as before when the host mounts no pending link", async () => {
@@ -230,7 +248,7 @@ describe("mountSignIn: create a new account for the identity", () => {
     });
   });
 
-  it("goes back to sign-in, expired, when the pending sign-in lapsed", async () => {
+  it("ends the attempt on the submit's auth_not_found, sending nothing more", async () => {
     const fake = new Fake()
       .answer("oidcPending", CAN_CREATE)
       .answer("oidcCreatePending", refuse(404, "auth_not_found"));
@@ -238,13 +256,13 @@ describe("mountSignIn: create a new account for the identity", () => {
     await drawn(panel);
     await userEvent.click(button(panel, "Create account"));
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "Your sign-in expired. Sign in with Authelia again.",
-      );
+      expect(noticeOf(panel)?.textContent).toBe(EXPIRED);
     });
     await drawn(panel);
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(button(panel, "Continue with Authelia")).toBeDefined();
+    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(sent(fake)).toEqual(["oidcCreatePending"]);
   });
 
   it("says an invite used meanwhile no longer works", async () => {
@@ -402,19 +420,19 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     expect(input(panel, "temporary_password")).toBeNull();
   });
 
-  it("goes back to sign-in, expired, when the pending sign-in lapsed", async () => {
+  it("ends the attempt on the submit's auth_not_found, sending nothing more", async () => {
     const fake = onlyFake().answer("oidcLinkByAdmin", refuse(404, "auth_not_found"));
     const { panel } = linkScreen(fake);
     await drawn(panel);
     await send(panel);
     await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "Your sign-in expired. Sign in with Authelia again.",
-      );
+      expect(noticeOf(panel)?.textContent).toBe(EXPIRED);
     });
     await drawn(panel);
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(button(panel, "Sign in with Authelia")).toBeDefined();
+    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(sent(fake)).toEqual(["oidcLinkByAdmin"]);
   });
 
   it("holds Link account through a rate limit's wait", async () => {

@@ -754,7 +754,8 @@ export interface AccountWords {
   readonly "link.notNow": string;
   readonly "link.create": string;
   readonly "link.createLine": (provider: string) => string;
-  /** The pending sign-in lapsed: start over at the provider. */
+  /** This single sign-on attempt ended (`auth_not_found`): its 10 minutes
+   *  passed, or a sign-in or sign-out in this browser replaced it. */
   readonly "link.expired": (provider: string) => string;
   /** Signed in, but linking the identity was refused with words of its
    *  own. */
@@ -1701,7 +1702,8 @@ export const defaultAccountWords: AccountWords = {
     "This way of linking is not available now. Sign in to the account and link from it.",
   "link.create": "Create a new account",
   "link.createLine": (provider) => `A new account here, signing in with ${provider}.`,
-  "link.expired": (provider) => `Your sign-in expired. Sign in with ${provider} again.`,
+  "link.expired": (provider) =>
+    `Your sign-in with ${provider} ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.`,
   "link.continue": "Continue",
   auth_username_taken: "That username is taken. Choose another.",
   "auth_token_invalid.invite": "This invite no longer works. Ask whoever sent it for a new one.",

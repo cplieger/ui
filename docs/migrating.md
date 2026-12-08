@@ -48,6 +48,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** On the sign-in page, set the username field to `"a\ud800"` in the browser console, then sign in. The notice reads "The app could not read what was sent.".
 - **Page templates.** None changed.
 
+### An ended single sign-on attempt says a newer sign-in can replace it
+
+- **Before and now.** `link.expired` read "Your sign-in expired. Sign in with Authelia again.", and a return with `?auth_error=auth_not_found` read "Single sign-on did not finish. Try again, or sign in another way.". Both now read "Your sign-in with Authelia ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again." as a warning over the plain sign-in screen, which sends nothing more for that attempt.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a pending single sign-on identity belongs to the browser session its callback ran in: a sign-in or sign-out in that browser ends it, and the pending read, the confirm and every submit then answer `auth_not_found`, as they do once its 10 minutes pass.
+- **Search for.** `link.expired` in an app's own `AccountWords` or overrides, and in end-to-end tests the text "Your sign-in expired". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** An override of `link.expired` keeps its own words, now shown for the return's `auth_not_found` too.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Sign in with single sign-on to an identity no account uses, sign in in another tab of the same browser, then reload the first tab. It reads "Your sign-in with Authelia ended".
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`
