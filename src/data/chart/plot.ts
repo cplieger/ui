@@ -6,6 +6,7 @@
  */
 
 import type { Unit } from "../../core/format/format.js";
+import type { Read } from "../frame/frame.js";
 import type { Format } from "../scale/format.js";
 
 import type { ChartSpec } from "./spec.js";
@@ -236,4 +237,7 @@ export interface Plot {
   readonly empty?: string;
   /** A calendar's frame's zone, which its days are in. */
   readonly zone?: string;
+  /** The frames' reads that were not whole, in panel order; `panel` is a
+   *  panel's name under `facets`, else "". */
+  readonly reads: readonly { readonly panel: string; readonly read: Read }[];
 }

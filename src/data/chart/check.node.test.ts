@@ -556,6 +556,49 @@ describe("facets", () => {
   });
 });
 
+describe("a frame's read", () => {
+  const partial = { state: "partial", as_of: "2026-11-18T14:05:00Z", reason: "rate_limited" };
+
+  it("carries a read that was not whole to the plot, with no panel", () => {
+    const data = { ...seriesFrame([0, HOUR], [[1, 2]]), read: partial };
+    expect(check(line({ data })).reads).toEqual([{ panel: "", read: partial }]);
+    expect(check(line()).reads).toEqual([]);
+  });
+
+  it("carries each panel's read after its name, in panel order, and none for a whole one", () => {
+    const panel = (key: string, read?: object) => ({
+      key,
+      data: { ...seriesFrame([0, 1], [[1, 2]], { series: [{ key, values: [1, 2] }] }), read },
+    });
+    const plot = check({
+      mark: { mark: "line" },
+      facets: {
+        panels: [panel("a"), panel("b", partial), panel("c", { state: "blind", as_of: null })],
+      },
+    });
+    expect(plot.reads).toEqual([
+      { panel: "b", read: partial },
+      { panel: "c", read: { state: "blind", as_of: null } },
+    ]);
+  });
+
+  it("refuses a frame's read the contract refuses, naming the panel", () => {
+    expect(() =>
+      check({
+        mark: { mark: "line" },
+        facets: {
+          panels: [
+            {
+              key: "a",
+              data: { ...seriesFrame([0], [[1]]), read: { state: "complete", as_of: null } },
+            },
+          ],
+        },
+      }),
+    ).toThrow(/facets\.panels\[0\]\.data\.read\.state must be/);
+  });
+});
+
 describe("chartdata's frame fixtures", () => {
   const dir = join(import.meta.dirname, "..", "frame", "contract", "fixtures");
   const fixture = (name: string): Record<string, unknown> =>
@@ -567,6 +610,7 @@ describe("chartdata's frame fixtures", () => {
     ["bins", "rect", {}],
     ["series", "line", {}],
     ["series", "area", {}],
+    ["series-read", "line", {}],
     ["categories", "bar", {}],
     ["categories", "point", {}],
     ["boxes", "box", {}],

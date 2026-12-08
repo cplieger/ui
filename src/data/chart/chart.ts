@@ -8,6 +8,7 @@
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
+import { asOfWords } from "../frame/describe.js";
 import { afterFontsSettle } from "../scale/measure.js";
 
 import { colourKey, drawPlot, frameLegend, readMetrics, sizeKey } from "./draw.js";
@@ -94,6 +95,9 @@ function caption(figure: HTMLElement): { title: HTMLElement; summary: HTMLElemen
     content.selectNodeContents(cap);
     title.append(content.extractContents());
     cap.append(title);
+  }
+  for (const line of cap.querySelectorAll(':scope > [data-part="read"]')) {
+    line.remove();
   }
   let summary = cap.querySelector<HTMLElement>(':scope > [data-part="summary"]');
   if (summary === null) {
@@ -267,6 +271,32 @@ export function renderChart(
     summaryEl.hidden = !visible;
   };
 
+  // The figure's description is the summary, then these lines.
+  const reads = part("div", "read");
+  reads.id = `${base}-read`;
+  const setReads = (model: Model | undefined): void => {
+    const lines = document.createDocumentFragment();
+    for (const { panel, read } of model?.spec.reads ?? []) {
+      const line = document.createElement("small");
+      line.className = "cp-kept";
+      line.textContent = words.read(
+        read.state,
+        asOfWords(read.as_of, locale),
+        read.reason ?? "",
+        panel,
+      );
+      lines.append(line);
+    }
+    reads.replaceChildren(lines);
+    const any = reads.childElementCount > 0;
+    if (!any) {
+      reads.remove();
+    } else if (reads.parentElement === null) {
+      summaryEl.after(reads);
+    }
+    figure.setAttribute("aria-describedby", any ? `${summaryEl.id} ${reads.id}` : summaryEl.id);
+  };
+
   // The plot's border box fills the figure's content box, which the
   // stylesheet's container queries read.
   const chartWidth = (): number => plot.getBoundingClientRect().width;
@@ -386,6 +416,7 @@ export function renderChart(
     notice = undefined;
     shown = model.empty ? "empty" : "ready";
     state = shown;
+    setReads(model);
     if (model.empty) {
       resetExplorers();
       drawn = undefined;
@@ -448,6 +479,7 @@ export function renderChart(
       drawn = undefined;
       listed = false;
       setSummary("", false);
+      setReads(undefined);
       arrange([el]);
     }
     setToggle();
@@ -482,6 +514,7 @@ export function renderChart(
     tableStale = true;
     figure.setAttribute("aria-busy", "true");
     setSummary("", false);
+    setReads(undefined);
     if (lastHeight !== undefined) {
       box.style.blockSize = `${String(lastHeight)}px`;
     }

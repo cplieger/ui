@@ -52,8 +52,7 @@ const marked = <F extends ChartFrame>(
   ...(notes.length === 0 ? {} : { notes: notes.map(([at, key]): FrameNote => ({ key, at })) }),
 });
 // A part of a tree frame, no data for null.
-const part = (key: string, value: number | null): FrameTreePart =>
-  value === null ? { key } : { key, value };
+const part = (key: string, value: number | null): FrameTreePart => ({ key, value });
 
 // 24 quarter hours: bucket 13 is the busiest closed one, bucket 23 the open one.
 const kinds = named(

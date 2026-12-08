@@ -86,6 +86,12 @@
   mask-image: url("../icons/svg/circle-x.svg");
 }
 
+/* A count whose latest read was not whole: its last whole value, then
+ * this line under it. */
+.cp-figure > .cp-kept {
+  grid-column: 1;
+}
+
 .cp-figure > .cp-sparkline {
   grid-row: 2;
   grid-column: 2;

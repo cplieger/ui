@@ -47,8 +47,7 @@ const marked = <F extends ChartFrame>(
   ...(notes.length === 0 ? {} : { notes: notes.map(([at, key]): FrameNote => ({ key, at })) }),
 });
 // A part of a tree frame, no data for null.
-const part = (key: string, value: number | null): FrameTreePart =>
-  value === null ? { key } : { key, value };
+const part = (key: string, value: number | null): FrameTreePart => ({ key, value });
 // A categories frame of `names` and its named series.
 const rows = (names: readonly string[], ...series: (readonly [string, Values])[]) =>
   categories(names, [], { series: named(...series) });

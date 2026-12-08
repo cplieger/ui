@@ -8,7 +8,6 @@
 import type {
   BinsFrame,
   BoxesFrame,
-  CalendarFrame,
   CategoriesFrame,
   EventsFrame,
   Frame,
@@ -571,7 +570,7 @@ function unitAxes(kind: Kind, frame: Frame): readonly [("x" | "y") | undefined, 
     case "cell": {
       // A grid's binned axes are continuous, so a ref may name one; its
       // unit is on the colour, which holds no rule.
-      const grid = frame.type === "grid" ? (frame as GridFrame) : undefined;
+      const grid = frame.type === "grid" ? frame : undefined;
       const binned = (["x", "y"] as const).filter((a) => grid?.[a].edges !== undefined);
       return [undefined, binned];
     }
@@ -883,7 +882,6 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room): Rec {
     case "cell": {
       const weekStart = m["weekStart"];
       if (frame.type === "calendar") {
-        const k = frame as CalendarFrame;
         if (
           weekStart !== undefined &&
           !(
@@ -897,7 +895,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room): Rec {
         }
         return {
           mark: "cell",
-          days: { start: k.start, values: k.values, ...opt("open", k.open) },
+          days: { start: frame.start, values: frame.values, ...opt("open", frame.open) },
           ...opt("weekStart", weekStart),
         };
       }
@@ -1004,24 +1002,24 @@ function checkInstants(frame: Frame, f: string, x: Rec | undefined, refsOnX: boo
   }
   switch (frame.type) {
     case "bins":
-      each((frame as BinsFrame).x1, `${f}.x1`);
-      each((frame as BinsFrame).x2, `${f}.x2`);
+      each(frame.x1, `${f}.x1`);
+      each(frame.x2, `${f}.x2`);
       break;
     case "series":
-      each((frame as SeriesFrame).x, `${f}.x`);
+      each(frame.x, `${f}.x`);
       break;
     case "events":
-      (frame as EventsFrame).rows.forEach((row, r) => {
+      frame.rows.forEach((row, r) => {
         each(row.at, `${f}.rows[${String(r)}].at`);
       });
       break;
     case "categories":
-      (frame as CategoriesFrame).series.forEach((s, k) => {
+      frame.series.forEach((s, k) => {
         each(s.values, `${f}.series[${String(k)}].values`);
       });
       break;
     case "grid":
-      each((frame as GridFrame).x.edges, `${f}.x.edges`);
+      each(frame.x.edges, `${f}.x.edges`);
       break;
     default:
       break;
@@ -1202,23 +1200,21 @@ function ownShared(frame: Frame): [string, unknown][] {
     case "boxes":
       return [["names", (frame as CategoriesFrame).names]];
     case "bins":
-      return [["axis", (frame as BinsFrame).axis]];
+      return [["axis", frame.axis]];
     case "points":
-      return [["units", (frame as PointsFrame).units]];
+      return [["units", frame.units]];
     case "grid":
       return [
-        ["x", (frame as GridFrame).x],
-        ["y", (frame as GridFrame).y],
+        ["x", frame.x],
+        ["y", frame.y],
       ];
-    case "calendar": {
-      const k = frame as CalendarFrame;
+    case "calendar":
       return [
-        ["zone", k.zone],
-        ["start", k.start],
-        ["values.length", k.values.length],
-        ["open", k.open === true],
+        ["zone", frame.zone],
+        ["start", frame.start],
+        ["values.length", frame.values.length],
+        ["open", frame.open === true],
       ];
-    }
     default:
       return [];
   }
@@ -1410,7 +1406,11 @@ function readFacets(facets: unknown, c: MarkCopy, words: Words, d: Door, spec: R
     chart,
     scales: mergeScales(read.map((p) => p.read.scales)),
     most,
-    zone: head.read.frame.type === "calendar" ? (head.read.frame as CalendarFrame).zone : undefined,
+    zone: head.read.frame.type === "calendar" ? head.read.frame.zone : undefined,
+    reads: read.flatMap((p, k) => {
+      const r = p.read.frame.read;
+      return r === undefined ? [] : [{ panel: panelNames[k] ?? "", read: r }];
+    }),
   };
 }
 
@@ -1491,7 +1491,8 @@ export function check(given: unknown): Plot {
       ...p.scales,
       marks: [p.input as unknown as Input, ...marks],
       unplaced,
-      ...opt("zone", p.frame.type === "calendar" ? (p.frame as CalendarFrame).zone : undefined),
+      ...opt("zone", p.frame.type === "calendar" ? p.frame.zone : undefined),
+      reads: p.frame.read === undefined ? [] : [{ panel: "", read: p.frame.read }],
     };
   } else {
     const f = readFacets(facets, c, words, d, spec);
@@ -1502,6 +1503,7 @@ export function check(given: unknown): Plot {
       unplaced: f.chart.unplaced,
       facets: f.facets,
       ...opt("zone", f.zone),
+      reads: f.reads,
     };
   }
   const height = spec["height"];

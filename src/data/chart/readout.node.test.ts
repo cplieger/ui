@@ -1328,8 +1328,7 @@ describe("the legend row of a pie", () => {
 describe("the legend row of a treemap", () => {
   // GDP in 2023, bn USD: 62,580 in all, Asia 41%, the Americas 47% and Europe 12%.
   // A part of `key`, no data for null.
-  const part = (key: string, value: number | null): FrameTreePart =>
-    value === null ? { key } : { key, value };
+  const part = (key: string, value: number | null): FrameTreePart => ({ key, value });
   const gdp = (india: number | null = 3550): ChartSpec => ({
     data: treeFrame({
       groups: [

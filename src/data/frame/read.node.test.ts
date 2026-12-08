@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { FrameType } from "./frame.js";
 import { MAX_CALENDAR_DAYS, MAX_ROWS, MAX_VALUES } from "./limits.js";
-import { door, readFrame } from "./read.js";
+import { door, readCount, readFrame, readRead } from "./read.js";
 
 const FIXTURES = join(import.meta.dirname, "contract", "fixtures");
 
@@ -37,6 +37,8 @@ async function fixtures(prefix: string): Promise<(readonly [string, unknown])[]>
 }
 
 const FRAMES = await fixtures("frame-");
+const COUNTS = await fixtures("count-");
+const READS = await fixtures("read-");
 const REFUSALS = await fixtures("refusal-");
 const fixture = (name: string): Record<string, unknown> =>
   structuredClone(FRAMES.find(([f]) => f === `frame-${name}.json`)?.[1]) as Record<string, unknown>;
@@ -44,7 +46,8 @@ const fixture = (name: string): Record<string, unknown> =>
 const escape = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 // The field an error names is its subject, before anything that would extend it.
-const naming = (field: string): RegExp => new RegExp(`^test: ${escape(field)}(?![\\w.[])`, "u");
+const naming = (field: string, prefix = "test"): RegExp =>
+  new RegExp(`^${prefix}: ${escape(field)}(?![\\w.[])`, "u");
 
 function refusal(f: () => unknown): Error {
   try {
@@ -95,30 +98,60 @@ describe("readFrame", () => {
   });
 
   // chartdata's refusal fixtures name chartdata's own fields; this is what
-  // the page names for each, with the error it throws.
-  const NAMED: Readonly<Record<string, readonly [string, ErrorConstructor]>> = {
-    "refusal-bin.json": ["data.x2[1]", RangeError],
-    "refusal-duplicate.json": ["data.names[1]", RangeError],
-    "refusal-empty.json": ["data.names[0]", RangeError],
-    "refusal-finite.json": ["data.series[0].values[0]", RangeError],
-    "refusal-length.json": ["data.series[0].values", TypeError],
-    "refusal-limit.json": ["data.names", RangeError],
-    "refusal-magnitude.json": ["data.series[0].values[0]", RangeError],
-    "refusal-negative.json": ["data.parts[0].value", RangeError],
-    "refusal-order.json": ["data.x[1]", RangeError],
-    "refusal-shape.json": ["data.series[0]", TypeError],
+  // the page names for each, under the envelope the fixture carries it in,
+  // with the error it throws.
+  const NAMED: Readonly<
+    Record<string, readonly ["frame" | "count" | "read", string, ErrorConstructor]>
+  > = {
+    "refusal-bin.json": ["frame", "data.x2[1]", RangeError],
+    "refusal-duplicate.json": ["frame", "data.names[1]", RangeError],
+    "refusal-empty.json": ["frame", "data.names[0]", RangeError],
+    "refusal-finite.json": ["frame", "data.series[0].values[0]", RangeError],
+    "refusal-length.json": ["frame", "data.series[0].values", TypeError],
+    "refusal-limit.json": ["frame", "data.names", RangeError],
+    "refusal-magnitude.json": ["frame", "data.series[0].values[0]", RangeError],
+    "refusal-negative.json": ["frame", "data.parts[0].value", RangeError],
+    "refusal-order.json": ["frame", "data.x[1]", RangeError],
+    "refusal-read-as-of-year.json": ["frame", "data.read.as_of", RangeError],
+    "refusal-read-complete-without-as-of.json": ["read", "read.as_of", RangeError],
+    "refusal-read-complete.json": ["frame", "data.read.state", TypeError],
+    "refusal-read-count-as-of-without-value.json": ["count", "count.value", RangeError],
+    "refusal-read-count-as-of-year.json": ["count", "count.as_of", RangeError],
+    "refusal-read-count-complete-without-as-of.json": ["count", "count.as_of", RangeError],
+    "refusal-read-count-reason.json": ["count", "count.reason", TypeError],
+    "refusal-read-count-value-without-as-of.json": ["count", "count.value", RangeError],
+    "refusal-read-reason-length.json": ["frame", "data.read.reason", RangeError],
+    "refusal-read-reason.json": ["frame", "data.read.reason", RangeError],
+    "refusal-read-state.json": ["frame", "data.read.state", TypeError],
+    "refusal-shape.json": ["frame", "data.series[0]", TypeError],
   };
+
+  const READERS = {
+    frame: ["test", (v: unknown) => read(v)],
+    count: ["readCount", readCount],
+    read: ["readRead", readRead],
+  } as const;
 
   it("names a field for every refusal fixture", () => {
     expect(REFUSALS.map(([f]) => f)).toEqual(Object.keys(NAMED).sort());
   });
 
   it.each(REFUSALS)("refuses %s by the field at fault", (name, given) => {
-    const { frame } = given as { readonly frame: unknown };
-    const [field, type] = NAMED[name] ?? ["", Error];
-    const e = refusal(() => read(frame));
+    const [envelope, field, type] = NAMED[name] ?? ["frame", "", Error];
+    const [prefix, reader] = READERS[envelope];
+    const e = refusal(() => reader((given as Record<string, unknown>)[envelope]));
     expect(e).toBeInstanceOf(type);
-    expect(e.message).toMatch(naming(field));
+    expect(e.message).toMatch(naming(field, prefix));
+  });
+
+  it.each(FRAMES)("copies a read that was not whole on %s", (_, frame) => {
+    const given = {
+      ...(frame as object),
+      read: { state: "blind", as_of: null, reason: "root_unavailable" },
+    };
+    const copy = read(given) as typeof given;
+    expect(copy).toStrictEqual(given);
+    expect(copy.read).not.toBe(given.read);
   });
 
   it("copies only the fields frame.ts names", () => {
@@ -139,11 +172,17 @@ describe("readFrame", () => {
     expect(read(frame)).toStrictEqual(frame);
   });
 
-  it("reads a tree part and a flow link with no value as no data", () => {
+  it("refuses a tree part and a flow link with no value, since the contract always sends one", () => {
     const tree = { type: "tree", name: "t", unit: "count", parts: [{ key: "a" }] };
-    expect(read(tree)).toStrictEqual(tree);
     const flow = { type: "flow", name: "f", unit: "count", links: [{ from: "a", to: "b" }] };
-    expect(read(flow)).toStrictEqual(flow);
+    for (const [frame, field] of [
+      [tree, "data.parts[0].value"],
+      [flow, "data.links[0].value"],
+    ] as const) {
+      const e = refusal(() => read(frame));
+      expect(e).toBeInstanceOf(TypeError);
+      expect(e.message).toMatch(naming(field));
+    }
   });
 
   it("reads a tree with neither parts nor groups as an empty whole", () => {
@@ -821,5 +860,127 @@ describe("readFrame at the values ceiling", () => {
     const e = refusal(() => read(frame(past)));
     expect(e.message).toMatch(naming("data.series"));
     expect(reads()).toBe(0);
+  });
+});
+
+describe("readCount and readRead", () => {
+  it.each(COUNTS)("reads %s to an equal copy", (_, count) => {
+    const copy = readCount(count);
+    expect(copy).toStrictEqual(count);
+    expect(copy).not.toBe(count);
+  });
+
+  it.each(READS)("reads %s to an equal copy", (_, given) => {
+    const copy = readRead(given);
+    expect(copy).toStrictEqual(given);
+    expect(copy).not.toBe(given);
+  });
+
+  it("copies only the fields the contract names", () => {
+    const given = { state: "partial", as_of: null, reason: "rate_limited", value: 1, at: 2 };
+    expect(readRead(given)).toStrictEqual({
+      state: "partial",
+      as_of: null,
+      reason: "rate_limited",
+    });
+  });
+
+  // RFC 3339 section 5.6, as time.Time's JSON writes an instant: a year of
+  // four digits, the date and time each in range, an offset under 24 hours.
+  it.each([
+    "0000-01-01T00:00:00Z",
+    "9999-12-31T23:59:59.999999999Z",
+    "2024-02-29T12:00:00+23:59",
+    "2026-11-18T14:05:00-05:30",
+  ])("reads the instant %s as written", (asOf) => {
+    expect(readRead({ state: "complete", as_of: asOf })).toStrictEqual({
+      state: "complete",
+      as_of: asOf,
+    });
+  });
+
+  it.each([
+    ["2025-02-29T00:00:00Z", RangeError],
+    ["2026-04-31T00:00:00Z", RangeError],
+    ["2026-13-01T00:00:00Z", RangeError],
+    ["2026-11-18T24:00:00Z", RangeError],
+    ["2026-11-18T14:60:00Z", RangeError],
+    ["2026-11-18T14:05:60Z", RangeError],
+    ["2026-11-18T14:05:00+24:00", RangeError],
+    ["2026-11-18 14:05:00Z", TypeError],
+    ["2026-11-18T14:05:00", TypeError],
+    ["2026-11-18T14:05Z", TypeError],
+    [1_763_474_700_000, TypeError],
+  ] as const)("refuses the as_of %s", (asOf, type) => {
+    const e = refusal(() => readRead({ state: "partial", as_of: asOf }));
+    expect(e).toBeInstanceOf(type);
+    expect(e.message).toMatch(naming("read.as_of", "readRead"));
+  });
+
+  it.each([
+    ["no state", { as_of: null }, "read.state", TypeError],
+    ["a state outside the six", { state: "stale", as_of: null }, "read.state", TypeError],
+    ["no as_of", { state: "unread" }, "read.as_of", TypeError],
+    [
+      "a reason that is no string",
+      { state: "partial", as_of: null, reason: 1 },
+      "read.reason",
+      TypeError,
+    ],
+    [
+      "a complete read with a reason",
+      { state: "complete", as_of: "2026-11-18T14:05:00Z", reason: "slow" },
+      "read.reason",
+      TypeError,
+    ],
+    [
+      "a reason of 65 bytes",
+      { state: "partial", as_of: null, reason: "a".repeat(65) },
+      "read.reason",
+      RangeError,
+    ],
+    [
+      "a reason with a byte outside a-z, 0-9 and _",
+      { state: "partial", as_of: null, reason: "rate-limited" },
+      "read.reason",
+      RangeError,
+    ],
+  ] as const)("refuses a read with %s", (_, given, field, type) => {
+    const e = refusal(() => readRead(given));
+    expect(e).toBeInstanceOf(type);
+    expect(e.message).toMatch(naming(field, "readRead"));
+  });
+
+  it("reads a reason of 64 bytes, the most", () => {
+    const given = { state: "partial", as_of: null, reason: "a".repeat(64) };
+    expect(readRead(given)).toStrictEqual(given);
+  });
+
+  it.each([
+    ["no value", { state: "unread", as_of: null }, TypeError],
+    [
+      "a value that is no number",
+      { value: "5", state: "partial", as_of: "2026-11-18T14:05:00Z" },
+      TypeError,
+    ],
+    [
+      "a value past the largest magnitude",
+      { value: 1e301, state: "partial", as_of: "2026-11-18T14:05:00Z" },
+      RangeError,
+    ],
+    [
+      "a value that is not finite",
+      { value: Number.NaN, state: "partial", as_of: "2026-11-18T14:05:00Z" },
+      RangeError,
+    ],
+  ] as const)("refuses a count with %s", (_, given, type) => {
+    const e = refusal(() => readCount(given));
+    expect(e).toBeInstanceOf(type);
+    expect(e.message).toMatch(naming("count.value", "readCount"));
+  });
+
+  it("refuses a count or a read that is no object", () => {
+    expect(refusal(() => readCount([])).message).toMatch(naming("count", "readCount"));
+    expect(refusal(() => readRead(null)).message).toMatch(naming("read", "readRead"));
   });
 });

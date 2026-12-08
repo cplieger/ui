@@ -6841,6 +6841,18 @@ th[aria-sort="descending"] > .cp-sort::after {
   text-wrap: wrap;
 }
 
+/* The frames' reads that were not whole, a line each under the summary. */
+.cp-chart > figcaption:has(> [data-part="read"]) {
+  grid-row: 1 / span 3;
+}
+
+.cp-chart > figcaption > [data-part="read"] {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--cp-space-1);
+  font-weight: var(--cp-weight-body);
+}
+
 .cp-chart > .cp-toolbar {
   grid-row: 1;
   grid-column: 2;
@@ -11897,6 +11909,12 @@ div.cp-list-foot {
 
 .cp-figure[data-tone="danger"] > [data-part="value"]::before {
   mask-image: url("../icons/svg/circle-x.svg");
+}
+
+/* A count whose latest read was not whole: its last whole value, then
+ * this line under it. */
+.cp-figure > .cp-kept {
+  grid-column: 1;
 }
 
 .cp-figure > .cp-sparkline {

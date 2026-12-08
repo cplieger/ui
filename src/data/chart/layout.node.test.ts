@@ -1443,8 +1443,7 @@ describe("a pie", () => {
 
 describe("a treemap", () => {
   // A part of `key`, no data for null.
-  const part = (key: string, value: number | null): FrameTreePart =>
-    value === null ? { key } : { key, value };
+  const part = (key: string, value: number | null): FrameTreePart => ({ key, value });
   const regions = (asia: Values = [3, 1], europe = 4, more: More = {}): ChartSpec => ({
     data: tree({
       groups: [

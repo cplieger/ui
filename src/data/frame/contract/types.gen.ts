@@ -6,6 +6,15 @@ export type FrameEventKind = "append" | "replace" | "reset" | "set";
 
 export type FrameType = "series" | "bins" | "categories" | "boxes" | "points" | "grid" | "calendar" | "tree" | "flow" | "events" | "states" | "value";
 
+export type ReadState = "complete" | "partial" | "blind" | "unread" | "unsupported" | "excluded";
+
+export const ENUM_VALUES = {
+  FrameAxis: ["time", "value"],
+  FrameEventKind: ["append", "replace", "reset", "set"],
+  FrameType: ["series", "bins", "categories", "boxes", "points", "grid", "calendar", "tree", "flow", "events", "states", "value"],
+  ReadState: ["complete", "partial", "blind", "unread", "unsupported", "excluded"],
+} as const;
+
 /**
  * FrameEvent changes a frame already drawn, sent on the app's own event
  * stream. Key names the frame the page drew; each kind sets only its own
@@ -67,7 +76,7 @@ export type FrameEvent =
  * is below its X2.
  */
 export interface BinsFrame {
-  type: FrameType;
+  type: "bins";
   name: string;
   unit: string;
   axis: FrameAxis;
@@ -77,6 +86,8 @@ export interface BinsFrame {
   /** Domain is the span the axis covers, from and to. */
   domain?: number[];
   resets?: number[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
   /** Open says the last bin is still filling. */
@@ -88,11 +99,13 @@ export interface BinsFrame {
  * plots. The server computes the five numbers; the chart computes none.
  */
 export interface BoxesFrame {
-  type: FrameType;
+  type: "boxes";
   name: string;
   unit: string;
   names: string[];
   series: FrameBoxes[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
 }
@@ -104,12 +117,14 @@ export interface BoxesFrame {
  * change.
  */
 export interface CalendarFrame {
-  type: FrameType;
+  type: "calendar";
   name: string;
   unit: string;
   /** Zone is the IANA time zone the days are in. */
   zone: string;
   values: (number | null)[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
   start: number;
@@ -123,20 +138,44 @@ export interface CalendarFrame {
  * ranked bars. Names are unique and never empty.
  */
 export interface CategoriesFrame {
-  type: FrameType;
+  type: "categories";
   name: string;
   unit: string;
   names: string[];
   series: FrameSeries[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
 }
 
+/**
+ * Count is an API row's figure for a count read elsewhere: the last whole
+ * read's value and time, and how the latest read went. Value and AsOf are
+ * both null before the first whole read, and both set after it. Build it
+ * with CountOf: the zero Count's state is empty, which the generated
+ * decoders refuse.
+ */
+export interface Count {
+  /** Value is the last whole read's value, never a later cut read's. */
+  value: number | null;
+  state: ReadState;
+  /** AsOf is the last whole read's instant, an RFC 3339 string. */
+  as_of: string | null;
+  /**
+   * Reason is the app's code for why the read is not whole, absent when
+   * it is.
+   */
+  reason?: string;
+}
+
 /** EventsFrame is rows of instants, drawn as a dot timeline strip. */
 export interface EventsFrame {
-  type: FrameType;
+  type: "events";
   name: string;
   rows: FrameTimes[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
 }
@@ -147,12 +186,14 @@ export interface EventsFrame {
  * a node's value is the sum of its links.
  */
 export interface FlowFrame {
-  type: FrameType;
+  type: "flow";
   name: string;
   unit: string;
   nodes?: FrameFlowNode[];
   stages?: string[];
   links: FrameFlowLink[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
 }
@@ -178,7 +219,7 @@ export interface FrameBoxes {
  * data. In an alluvial diagram Stage names the stage the link leaves.
  */
 export interface FrameFlowLink {
-  value?: number;
+  value: number | null;
   from: string;
   to: string;
   stage?: string;
@@ -275,7 +316,7 @@ export interface FrameTreeGroup {
  * data.
  */
 export interface FrameTreePart {
-  value?: number;
+  value: number | null;
   key: string;
 }
 
@@ -292,12 +333,14 @@ export interface FrameUnits {
  * a row of values per y entry, each as long as x's names or bins.
  */
 export interface GridFrame {
-  type: FrameType;
+  type: "grid";
   name: string;
   unit: string;
   x: FrameGridAxis;
   y: FrameGridAxis;
   values: (number | null)[][];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
 }
@@ -307,12 +350,31 @@ export interface GridFrame {
  * scatter or bubble chart.
  */
 export interface PointsFrame {
-  type: FrameType;
+  type: "points";
   name: string;
   units: FrameUnits;
   series: FramePoints[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
+}
+
+/**
+ * Read is how a read went, on the wire: beside a figure that is not a
+ * count, such as a list's total, and as a frame's read when the read was not
+ * whole. Build it with ReadOf: the zero Read's state is empty, which the
+ * generated decoders refuse.
+ */
+export interface Read {
+  state: ReadState;
+  /**
+   * AsOf is the last whole read's instant, an RFC 3339 string; null
+   * before the first.
+   */
+  as_of: string | null;
+  /** Reason is the app's code for why the read is not whole. */
+  reason?: string;
 }
 
 /**
@@ -321,7 +383,7 @@ export interface PointsFrame {
  * increasing, and every series holds a value per x.
  */
 export interface SeriesFrame {
-  type: FrameType;
+  type: "series";
   name: string;
   unit: string;
   x: number[];
@@ -336,6 +398,8 @@ export interface SeriesFrame {
    * there instead of joining across them.
    */
   resets?: number[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
   /** Open says the last column is still filling. */
@@ -347,10 +411,12 @@ export interface SeriesFrame {
  * history: Keys and At are equally long, and a null key is a gap.
  */
 export interface StatesFrame {
-  type: FrameType;
+  type: "states";
   name: string;
   keys: (string | null)[];
   at: number[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
 }
@@ -361,11 +427,13 @@ export interface StatesFrame {
  * Siblings' keys are unique.
  */
 export interface TreeFrame {
-  type: FrameType;
+  type: "tree";
   name: string;
   unit: string;
   parts?: FrameTreePart[];
   groups?: FrameTreeGroup[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
 }
@@ -375,10 +443,12 @@ export interface TreeFrame {
  * language.
  */
 export interface ValueFrame {
-  type: FrameType;
+  type: "value";
   name: string;
   unit: string;
   meters: FrameMeter[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
   refs?: FrameRef[];
   notes?: FrameNote[];
 }

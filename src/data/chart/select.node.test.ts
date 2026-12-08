@@ -1619,8 +1619,7 @@ describe("a tree's keys, pointer and readings", () => {
     { name: "France", value: 3031 },
   ];
   // A part of the tree frame, no data for null.
-  const piece = (n: Node): FrameTreePart =>
-    n.value === null ? { key: n.name } : { key: n.name, value: n.value };
+  const piece = (n: Node): FrameTreePart => ({ key: n.name, value: n.value });
   const gdp = (asia = ASIA, order: readonly number[] = [0, 1, 2]): ChartSpec => {
     const groups = [
       { key: "Asia", children: asia.map(piece) },

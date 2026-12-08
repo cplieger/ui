@@ -421,8 +421,8 @@ describe("applyEvent", () => {
     );
   });
 
-  // chartdata's refusal fixtures name chartdata's own fields; this is what
-  // the page names for each, with the error it throws.
+  // chartdata's refusal fixtures of a frame name chartdata's own fields;
+  // this is what the page names for each, with the error it throws.
   const NAMED: Readonly<Record<string, readonly [string, ErrorConstructor]>> = {
     "refusal-bin.json": ["x2[1]", RangeError],
     "refusal-duplicate.json": ["names[1]", RangeError],
@@ -433,14 +433,22 @@ describe("applyEvent", () => {
     "refusal-magnitude.json": ["series[0].values[0]", RangeError],
     "refusal-negative.json": ["parts[0].value", RangeError],
     "refusal-order.json": ["x[1]", RangeError],
+    "refusal-read-as-of-year.json": ["read.as_of", RangeError],
+    "refusal-read-complete.json": ["read.state", TypeError],
+    "refusal-read-reason-length.json": ["read.reason", RangeError],
+    "refusal-read-reason.json": ["read.reason", RangeError],
+    "refusal-read-state.json": ["read.state", TypeError],
     "refusal-shape.json": ["series[0]", TypeError],
   };
 
-  it("names a field for every refusal fixture", () => {
-    expect(REFUSALS.map(([f]) => f)).toEqual(Object.keys(NAMED).sort());
+  // The refusals of a count or a read alone are readCount's and readRead's.
+  const SENT = REFUSALS.filter(([, given]) => Object.hasOwn(given as object, "frame"));
+
+  it("names a field for every refusal fixture of a frame", () => {
+    expect(SENT.map(([f]) => f)).toEqual(Object.keys(NAMED).sort());
   });
 
-  it.each(REFUSALS)("refuses a set of %s as readFrame does, under the event", (name, given) => {
+  it.each(SENT)("refuses a set of %s as readFrame does, under the event", (name, given) => {
     const { frame: sent } = given as { readonly frame: { readonly type: FrameType } };
     const [field, type] = NAMED[name] ?? ["", Error];
     const e = refusal(() =>
@@ -448,6 +456,42 @@ describe("applyEvent", () => {
     );
     expect(e).toBeInstanceOf(type);
     expect(e.message).toMatch(naming(`event.${sent.type}.${field}`));
+  });
+
+  // frame-series-read.json: two columns a minute apart, no domain, built
+  // from a partial read.
+  const READ = {
+    state: "partial",
+    as_of: "2026-11-18T14:05:00.123456789Z",
+    reason: "rate_limited",
+  };
+
+  it("draws a set frame's read and drops the drawn frame's", () => {
+    const sent = frame("series-read");
+    expect(sent.read).toStrictEqual(READ);
+    expect(applyEvent(frame("series"), { kind: "set", key: "k", series: sent })).toStrictEqual(
+      sent,
+    );
+    const { read: _read, ...whole } = sent;
+    expect(applyEvent(sent, { kind: "set", key: "k", series: whole })).toStrictEqual(whole);
+  });
+
+  it("keeps a set frame's read when its domain drops columns", () => {
+    const sent = { ...frame("series-read"), domain: [1772323260000, 1772323320000] };
+    const drawn = applyEvent(frame("series-read"), { kind: "set", key: "k", series: sent });
+    expect(drawn).toStrictEqual({
+      ...sent,
+      x: [1772323260000],
+      series: [{ key: "p95", values: [0.9] }],
+    });
+  });
+
+  it("keeps the drawn frame's read through an append, a replace and a reset", () => {
+    const drawn = frame("series-read");
+    const column = { kind: "append", key: "k", x: 1772323320000, values: [1.2] };
+    for (const given of [column, { kind: "replace", key: "k", values: [1] }, event("reset")]) {
+      expect(applyEvent(drawn, given).read).toStrictEqual(READ);
+    }
   });
 
   // An event's own fields broken by each refusal rule an event can break.
