@@ -47,6 +47,7 @@ export function hostPasses(client: access.AuthClient, answer: ApiResult<number>)
 
 it("finds every function the screens call in the access module", () => {
   const called = [
+    "confirmPendingLink",
     "loginSecondPasskey",
     "loginSetPasskey",
     "passkeyProof",
@@ -58,6 +59,7 @@ it("finds every function the screens call in the access module", () => {
     "sendSignals",
     "setupWithPasskey",
     "signInWithPasskey",
+    "startOIDC",
     "storePasswordCredential",
     "takeFragmentToken",
     "withStepUp",

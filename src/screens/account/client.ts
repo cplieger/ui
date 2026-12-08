@@ -114,7 +114,7 @@ export type RegisterOutcome =
 
 /** Where a single sign-on round trip came back, from the address. */
 export type OIDCReturn =
-  | { readonly kind: "none" | "not_linked" | "linked" | "stepped_up" }
+  | { readonly kind: "none" | "not_linked" | "linked" | "stepped_up" | "confirmed" }
   | { readonly kind: "error"; readonly code: string | undefined };
 
 /** A password sign-in's, setup's or invite's answer: the session, from a
@@ -148,6 +148,11 @@ export interface SignInClient extends PendingClient {
   oidcPending?(): Promise<Result<PendingLinkView>>;
   /** Links the pending identity to the account just signed in. */
   oidcLinkPending?(): Promise<Result<unknown>>;
+  /** The provider's address to sign the pending identity in again, when
+   *  its proof is no longer fresh. */
+  oidcStartConfirm?(): Promise<Result<{ readonly url: string }>>;
+  /** The provider's address to link an identity to the signed-in account. */
+  oidcStartLink?(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
   /** A new account for the pending identity. */
   oidcCreatePending?(r: { readonly username: string }): Promise<Result<SignedIn>>;
   /** Under `sso: "only"`: links the pending identity to an account with
@@ -163,9 +168,12 @@ export interface PendingLinkView {
   readonly issuer: string;
   readonly username_hint?: string;
   readonly email?: string;
-  /** "Create a new account" is offered. Absent reads as false. */
-  readonly can_create?: boolean;
+  /** "Create a new account" is offered. */
+  readonly can_create: boolean;
   readonly suggested_username?: string;
+  /** A link may use the identity's proof now; when false, a link renews
+   *  it first through `confirmPendingLink`. */
+  readonly fresh: boolean;
 }
 
 /** The client calls the invite screen makes. */
@@ -207,6 +215,14 @@ export interface SignInAccess<C> extends PendingAccess<C> {
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
   readOIDCReturn(search: string): OIDCReturn;
   oidcSignInURL(c: C, redirect?: string): string;
+  /** Signs the pending identity in again at the provider. */
+  readonly confirmPendingLink?: (c: C) => Promise<Result<{ readonly url: string }>>;
+  /** The provider's address for a link or a step-up. */
+  readonly startOIDC?: (
+    c: C,
+    intent: "link" | "stepup",
+    redirect?: string,
+  ) => Promise<Result<{ readonly url: string }>>;
 }
 
 /** The client calls the setup screen makes. */
@@ -258,7 +274,8 @@ export interface MeView {
 /** `MeResponse.session`: the session this page runs on. */
 export interface SessionNow {
   readonly method: string;
-  readonly auth_time: string;
+  /** Absent when the identity provider stated no sign-in time. */
+  readonly auth_time?: string;
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
 }
@@ -409,6 +426,8 @@ export interface SessionView {
   readonly method: string;
   readonly created_at: string;
   readonly last_activity: string;
+  /** Absent when the identity provider stated no sign-in time. */
+  readonly auth_time?: string;
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
   readonly current: boolean;

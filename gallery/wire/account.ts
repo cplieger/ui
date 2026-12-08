@@ -156,7 +156,12 @@ interface Script {
   readonly admin?: (temporary: string) => Result<SignedIn>;
 }
 
-const ALICE: PendingLinkView = { issuer: "https://id.example", username_hint: "mika@example.com" };
+const ALICE: PendingLinkView = {
+  issuer: "https://id.example",
+  username_hint: "mika@example.com",
+  can_create: false,
+  fresh: true,
+};
 
 /** A pending sign-in: a step after the first factor. */
 const step = (

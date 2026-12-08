@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { assertToLastRun } from "../../core/test-helpers/runs.js";
-import type { StateResponse } from "./client.js";
+import type { PendingLinkView, StateResponse } from "./client.js";
 import { mountInvite } from "./invite.js";
 import { mountSetup } from "./setup.js";
 import { mountSignIn } from "./sign-in.js";
@@ -209,7 +209,12 @@ const screens: readonly Screen[] = [
     fake: () =>
       new Fake().always(
         "oidcPending",
-        ok({ issuer: "https://id.example", can_create: true, suggested_username: "mika" }),
+        ok<PendingLinkView>({
+          issuer: "https://id.example",
+          can_create: true,
+          suggested_username: "mika",
+          fresh: true,
+        }),
       ),
     mount: (region, fake, handOn, _gate, signal) => {
       mountSignIn(region, {

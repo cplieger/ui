@@ -371,7 +371,15 @@ export class Fake {
       }),
     ],
     ["adminApplySSO", ok(undefined)],
-    ["oidcPending", ok({ issuer: "https://id.example", username_hint: "mika@example.com" })],
+    [
+      "oidcPending",
+      ok<PendingLinkView>({
+        issuer: "https://id.example",
+        username_hint: "mika@example.com",
+        can_create: false,
+        fresh: true,
+      }),
+    ],
     ["oidcLinkPending", ok(meWith())],
     ["oidcCreatePending", ok(signedIn)],
     ["oidcLinkByAdmin", ok(signedIn)],

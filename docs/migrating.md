@@ -4,6 +4,20 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens on @cplieger/access 1.0.0-dev.24
+
+The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.24".
+
+### The account types take access 1.0.0-dev.24's shapes
+
+- **Before and now.** `PendingLinkView.can_create` was optional, and is now required beside a new required `fresh`, which is false when a link must sign the identity in again with the provider first. `OIDCReturn` gains `{ kind: "confirmed" }`, the return from that second sign-in. `SessionNow.auth_time` is optional, and `SessionView` gains an optional `auth_time`: both are absent for a single sign-on session whose provider stated no sign-in time. `SignInClient` gains the optional `oidcStartConfirm` and `oidcStartLink`, and `SignInAccess` the optional `confirmPendingLink` and `startOIDC`, which the host's `@cplieger/access` client and module already carry.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 answers these fields, and its strict decoders refuse an answer without the required ones.
+- **Search for.** `@cplieger/access` in `package.json`: pin 1.0.0-dev.24. In TypeScript and JavaScript, a test double of the access client whose `oidcPending` answers a `PendingLinkView` without `can_create` or `fresh`, and code that reads `auth_time` from `me().session` or a `SessionView` as always present. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A typed test double without `can_create` or `fresh` fails to compile, and so does an app still on `@cplieger/access` 1.0.0-dev.20, whose client's pending read has no `fresh` and so does not fit `SignInClient`.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** After a single sign-on sign-in that left an identity unlinked, the sign-in page still offers to link it or create an account.
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`

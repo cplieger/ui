@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { StateResponse } from "./client.js";
+import type { PendingLinkView, StateResponse } from "./client.js";
 import { _resetForTest } from "./passkey-page.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
@@ -31,11 +31,12 @@ const ONLY: StateResponse = {
   totp: true,
   sso: "only",
 };
-const CAN_CREATE = ok({
+const CAN_CREATE = ok<PendingLinkView>({
   issuer: "https://id.example",
   username_hint: "mika@example.com",
   can_create: true,
   suggested_username: "mika",
+  fresh: true,
 });
 
 function linkScreen(
@@ -111,7 +112,10 @@ describe("mountSignIn: link this identity", () => {
   });
 
   it("names the identity without a name when the provider sent none", async () => {
-    const fake = new Fake().answer("oidcPending", ok({ issuer: "https://id.example" }));
+    const fake = new Fake().answer(
+      "oidcPending",
+      ok<PendingLinkView>({ issuer: "https://id.example", can_create: false, fresh: true }),
+    );
     const { panel } = linkScreen(fake);
     await drawn(panel);
     expect(panel.textContent).toContain("You signed in with Authelia.");

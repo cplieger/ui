@@ -494,6 +494,7 @@ export function mountSignIn<C extends SignInClient>(
       case "none":
       case "linked":
       case "stepped_up":
+      case "confirmed":
         return undefined;
       case "not_linked":
         return linking
@@ -591,7 +592,7 @@ export function mountSignIn<C extends SignInClient>(
       );
       nodes.push(existing);
     }
-    if (pending.can_create === true && client.oidcCreatePending !== undefined) {
+    if (pending.can_create && client.oidcCreatePending !== undefined) {
       nodes.push(createSection(linkContext(), pending));
     }
     if (nodes.length === 1) {
