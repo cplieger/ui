@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { Readiness } from "./client.js";
-import { Fake, SESSION, meWith, ok, refuse } from "./test-helpers/fake.js";
+import { Fake, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
 import type { AccountAction, Runner } from "./run.js";
@@ -29,7 +29,6 @@ const owned = (sso: "alongside" | "for_linked" | "only" = "alongside"): Fake =>
         oidc_provider: "Authelia",
         sso,
         secure: true,
-        https_required: [],
       }),
     )
     .always("me", ok(meWith({}, { owner: true, single_user: false })));
@@ -124,7 +123,6 @@ describe("mountAccessSettings", () => {
           oidc_provider: "Okta",
           sso: "alongside",
           secure: true,
-          https_required: [],
         }),
       )
       .always("me", ok(meWith({}, { owner: true, single_user: false })));
@@ -382,32 +380,37 @@ describe("mountAccessSettings", () => {
     });
   });
 
-  it("holds the choice on a plain session with the Needs HTTPS line", async () => {
-    const fake = owned()
-      .always(
-        "state",
-        ok({
-          setup_required: false,
-          password_login: true,
-          passkeys: true,
-          secure: false,
-          https_origin: "https://tracker.example",
-          sso: "alongside" as const,
-          https_required: [],
-        }),
-      )
-      .always(
-        "me",
-        ok(meWith({}, { owner: true, single_user: false, session: { ...SESSION, secure: false } })),
-      );
+  it("draws only This app needs HTTPS when a read is refused with auth_https_required", async () => {
+    const fake = owned().always("me", refuse(403, "auth_https_required"));
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("fieldset")).toBeNull();
+    expect(region.querySelector("[data-cp-action='retry']")).toBeNull();
+    expect(fake.named("adminSSOReadiness")).toHaveLength(0);
+  });
+
+  it("reads no account on an http://localhost page, and draws only This app needs HTTPS", async () => {
+    plainLocalhost();
+    const fake = owned();
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("fieldset")).toBeNull();
+    expect([fake.named("me"), fake.named("adminSSOReadiness")]).toEqual([[], []]);
+  });
+
+  it("ends the screen when a readiness check answers auth_https_required", async () => {
+    const fake = owned().answer("adminSSOReadiness", refuse(403, "auth_https_required"));
     const { region } = mount(fake);
     await radios(region);
-    const set = region.querySelector("fieldset")!;
-    expect(set.disabled).toBe(true);
-    const ids = (set.getAttribute("aria-describedby") ?? "").split(" ");
-    const https = ids.map((id) => document.getElementById(id)?.textContent ?? "");
-    expect(https[1]).toBe("Needs HTTPS. Open Release tracker over HTTPS.");
-    expect(fake.named("adminSSOReadiness")).toHaveLength(0);
+    await choose(region, "Single sign-on only");
+    await vi.waitFor(() => {
+      expect(region.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(region.querySelector("fieldset, button, h2")).toBeNull();
   });
 
   it("draws the newer of two loads when the older answers last", async () => {
@@ -419,7 +422,6 @@ describe("mountAccessSettings", () => {
         oidc_provider: "Authelia",
         sso,
         secure: true,
-        https_required: [],
       });
     const late = Promise.withResolvers<unknown>();
     const fake = owned().answer("state", () => late.promise, stored("only"));

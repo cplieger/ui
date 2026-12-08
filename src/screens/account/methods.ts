@@ -89,11 +89,9 @@ export function drawMethods<C extends SecurityClient>(
     notes.dataset["part"] = "notice";
   }
   const notices = slot(notes);
-  const plain = !me.session.secure;
   const dormant = me.sso_only === true && me.owner !== true;
   const ways = proofWays(m, access, {
     webauthn: ctx.webauthn && passkeysWork("get"),
-    secure: !plain,
     has,
   });
   const needsProof = m.second_factor_held === true;
@@ -126,7 +124,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.change"],
         short: w["password.changeShort"],
         key: "password-change",
-        https: !ctx.passwordAllowed(),
+        asks: true,
         run: (opener) => {
           passwordDialog("change", opener);
         },
@@ -137,10 +135,11 @@ export function drawMethods<C extends SecurityClient>(
         ctx.webauthn &&
         passkeysWork("get") &&
         passkeys.some((k) => ctx.usableHere(k.rp_id));
-      if (!plain && (keyHere || m.oidc_linked)) {
+      if (keyHere || m.oidc_linked) {
         actions.push({
           text: w["password.remove"],
           key: "password-remove",
+          asks: true,
           danger: true,
           run: (opener) => {
             dropPassword(opener);
@@ -152,7 +151,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["password.set"],
         short: w["password.setShort"],
         key: "password-set",
-        https: !ctx.passwordAllowed(),
+        asks: true,
         run: (opener) => {
           passwordDialog("set", opener);
         },
@@ -177,15 +176,16 @@ export function drawMethods<C extends SecurityClient>(
       m.passkeys_available &&
       ctx.webauthn &&
       passkeysWork("create") &&
-      (plain || !needsProof || ways.code || ways.passkey);
+      (!needsProof || ways.code || ways.passkey);
     if (addable) {
       actions.push({
         text: w["passkeys.add"],
         short: w["passkeys.addShort"],
         key: "passkey-add",
+        // With a second factor it opens the proof form before it writes.
+        asks: needsProof && (ways.code || ways.passkey),
         icon: "plus",
         busy: w["passkeys.addBusy"],
-        https: plain,
         run: (_opener, confirm) => {
           addPasskey(confirm);
         },
@@ -222,7 +222,6 @@ export function drawMethods<C extends SecurityClient>(
         short: w["totp.setUpShort"],
         key: "totp-set-up",
         busy: w["totp.loading"],
-        https: plain,
         run: (_opener, confirm) => {
           factor(false, confirm);
         },
@@ -233,7 +232,6 @@ export function drawMethods<C extends SecurityClient>(
         text: w["totp.replace"],
         key: "totp-replace",
         busy: w["totp.loading"],
-        https: plain,
         run: (_opener, confirm) => {
           factor(true, confirm);
         },
@@ -244,6 +242,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["totp.remove"],
         short: w["totp.removeShort"],
         key: "totp-remove",
+        asks: true,
         danger: true,
         run: (opener) => {
           removeFactor(opener);
@@ -291,13 +290,13 @@ export function drawMethods<C extends SecurityClient>(
       !dormant &&
       m.recovery_code &&
       client.regenerateRecoveryCode !== undefined &&
-      (plain || ways.code || ways.passkey)
+      (ways.code || ways.passkey)
     ) {
       actions.push({
         text: w["recoveryCode.replaceLabel"],
         short: w["recoveryCode.replace"],
         key: "recovery-code-replace",
-        https: plain,
+        asks: true,
         run: (opener) => {
           replaceRecoveryCode(opener);
         },
@@ -322,6 +321,7 @@ export function drawMethods<C extends SecurityClient>(
         text: w["oidc.unlinkLabel"](provider),
         short: w["oidc.unlink"],
         key: "oidc-unlink",
+        asks: true,
         danger: true,
         run: (opener) => {
           unlinkProvider(opener);
@@ -332,7 +332,6 @@ export function drawMethods<C extends SecurityClient>(
         text: w["oidc.link"](provider),
         key: "oidc-link",
         busy: w["oidc.linkBusy"],
-        https: plain,
         run: (_opener, confirm) => {
           linkProvider(confirm);
         },
@@ -359,10 +358,9 @@ export function drawMethods<C extends SecurityClient>(
     w["table.scroll"],
   );
   for (const r of rows) {
-    const [controls, help] = rowActions(ctx, r.name, r.actions);
-    const state = help === undefined ? r.state : cellStack(r.state, help);
+    const controls = rowActions(ctx, r.name, r.actions);
     const tr = el("tr");
-    tr.append(rowHead(r.name), cell(state), controls);
+    tr.append(rowHead(r.name), cell(r.state), controls);
     t.body.append(tr);
   }
   const content = el("div", "cp-stack");
@@ -405,27 +403,26 @@ export function drawMethods<C extends SecurityClient>(
         actions.push({
           text: w["passkeys.rename"],
           key: `passkey-rename-${String(k.id)}`,
+          asks: true,
           label: w["passkeys.renameLabel"](nameOf(k)),
           run: (opener) => {
             renamePasskey(k, nameNode, opener);
           },
         });
-        if (k.removable !== false && (plain || !needsProof || ways.code || ways.passkey)) {
+        if (k.removable !== false && (!needsProof || ways.code || ways.passkey)) {
           actions.push({
             text: w["passkeys.remove"],
             key: `passkey-remove-${String(k.id)}`,
+            asks: true,
             label: w["passkeys.removeLabel"](nameOf(k)),
             danger: true,
-            // Over plain HTTP only a code proves the second factor.
-            https: plain && needsProof && !ways.code,
             run: (opener) => {
               removePasskey(k, opener);
             },
           });
         }
       }
-      const [controls, help] = rowActions(ctx, nameOf(k), actions);
-      const whereCell = help === undefined ? where : cellStack(where, help);
+      const controls = rowActions(ctx, nameOf(k), actions);
       const last = cell(
         k.last_used_at === undefined ? w["passkeys.never"] : time(k.last_used_at, DAY),
       );
@@ -433,7 +430,7 @@ export function drawMethods<C extends SecurityClient>(
       const added = cell(time(k.created_at, DAY));
       added.dataset["priority"] = "mid";
       const tr = el("tr");
-      tr.append(rowHead(nameNode), added, last, cell(whereCell), controls);
+      tr.append(rowHead(nameNode), added, last, cell(where), controls);
       p.body.append(tr);
     }
     return [h, p.root];
@@ -466,23 +463,15 @@ export function drawMethods<C extends SecurityClient>(
     return ctx.settle(answer, notices);
   }
 
-  /** `send`'s gate for a password in `d`: a password the state no longer
-   *  lets cross keeps `d` open, saying so; `held` is then true. */
-  function withheldIn(d: FormDialog): Gate & { readonly held: boolean } {
+  /** `send`'s gate for a password: a page that is not HTTPS ends the
+   *  screen; `held` is then true. */
+  function withheld(): Gate & { readonly held: boolean } {
     let held = false;
-    const recognise = (access as Partial<typeof access>).looksLikeTemporaryPassword;
     return {
-      policy: ctx.policy(),
       signal: ctx.signal,
-      ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
-      withheld: (why) => {
+      withheld: () => {
         held = true;
-        d.notices.show(
-          "warning",
-          why === "temporary" && recognise !== undefined
-            ? w["signIn.looksTemporary"](ctx.httpsOrigin)
-            : w["security.needsHttps"],
-        );
+        ctx.plain();
       },
       get held() {
         return held;
@@ -590,15 +579,11 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       d.notices.clear();
-      if (!ctx.passwordAllowed()) {
-        d.notices.show("warning", w["security.needsHttps"]);
-        return;
-      }
       const request = {
         ...(current === undefined ? {} : { current_password: current.input.value }),
         password: fresh.input.value,
       };
-      const gate = withheldIn(d);
+      const gate = withheld();
       void d
         .run(
           () =>
@@ -606,6 +591,7 @@ export function drawMethods<C extends SecurityClient>(
               "auth.password_set",
               w["password.recentSet"],
               send(gate, "set-password", client, request),
+              `password-${mode}`,
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
@@ -691,7 +677,7 @@ export function drawMethods<C extends SecurityClient>(
       }
       d.notices.clear();
       const request = { current_password: current.input.value };
-      const gate = withheldIn(d);
+      const gate = withheld();
       void d
         .run(
           () =>
@@ -699,6 +685,7 @@ export function drawMethods<C extends SecurityClient>(
               "auth.password_remove",
               w["password.recentRemove"],
               send(gate, "remove-password", client, request),
+              "password-remove",
             ),
           (a) => a.kind === "done" && a.result.ok,
         )
@@ -764,19 +751,24 @@ export function drawMethods<C extends SecurityClient>(
       confirm,
       () =>
         proved(needsProof, w["proof.add"], (proof) =>
-          ctx.write("auth.passkey_add", w["passkeys.recentAdd"], async () => {
-            // A proof's refusal can retire passkeys while its dialog stays.
-            const outcome: RegisterOutcome = !passkeysWork("create")
-              ? { kind: "failed", error: "SecurityError" }
-              : noteRefusal(
-                  proof === undefined
-                    ? await access.registerPasskey(client)
-                    : await access.registerPasskey(client, proof),
-                );
-            return outcome.kind === "failed" && typeof outcome.error !== "string"
-              ? outcome.error
-              : { ok: true as const, data: outcome };
-          }),
+          ctx.write(
+            "auth.passkey_add",
+            w["passkeys.recentAdd"],
+            async () => {
+              // A proof's refusal can retire passkeys while its dialog stays.
+              const outcome: RegisterOutcome = !passkeysWork("create")
+                ? { kind: "failed", error: "SecurityError" }
+                : noteRefusal(
+                    proof === undefined
+                      ? await access.registerPasskey(client)
+                      : await access.registerPasskey(client, proof),
+                  );
+              return outcome.kind === "failed" && typeof outcome.error !== "string"
+                ? outcome.error
+                : { ok: true as const, data: outcome };
+            },
+            "passkey-add",
+          ),
         ),
       (a) => a.kind === "done" && a.result.ok && a.result.data.kind === "registered",
     ).then((got) => {
@@ -812,8 +804,11 @@ export function drawMethods<C extends SecurityClient>(
       button: opener,
       words: w,
       save: async (name, edit) => {
-        const a = await ctx.write("auth.passkey_rename", w["security.recent"], () =>
-          client.renamePasskey(k.id, { name }),
+        const a = await ctx.write(
+          "auth.passkey_rename",
+          w["security.recent"],
+          () => client.renamePasskey(k.id, { name }),
+          `passkey-rename-${String(k.id)}`,
         );
         if (a.kind === "cancelled" || a.kind === "redirecting") {
           return false;
@@ -866,8 +861,12 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       const a = await proved(needsProof, w["proof.remove"], (proof) =>
-        ctx.write("auth.passkey_remove", w["passkeys.recentRemove"], () =>
-          proof === undefined ? client.removePasskey(k.id) : client.removePasskey(k.id, proof),
+        ctx.write(
+          "auth.passkey_remove",
+          w["passkeys.recentRemove"],
+          () =>
+            proof === undefined ? client.removePasskey(k.id) : client.removePasskey(k.id, proof),
+          `passkey-remove-${String(k.id)}`,
         ),
       );
       if (ctx.settle(a, notices)) {
@@ -880,6 +879,7 @@ export function drawMethods<C extends SecurityClient>(
   }
 
   function factor(replace: boolean, confirm: Confirm | undefined): void {
+    const totpKey = replace ? "totp-replace" : "totp-set-up";
     const beginTOTP = client.beginTOTP?.bind(client);
     const finishTOTP = client.finishTOTP?.bind(client);
     if (beginTOTP === undefined || finishTOTP === undefined) {
@@ -888,7 +888,7 @@ export function drawMethods<C extends SecurityClient>(
     notices.clear();
     void busyRun(
       confirm,
-      () => ctx.write("auth.totp_set_up", w["totp.recentSetUp"], beginTOTP),
+      () => ctx.write("auth.totp_set_up", w["totp.recentSetUp"], beginTOTP, totpKey),
       (a) => a.kind === "done" && a.result.ok,
     ).then(async (got) => {
       if (got === undefined) {
@@ -903,7 +903,8 @@ export function drawMethods<C extends SecurityClient>(
         begun: a.result.data,
         replace,
         words: w,
-        finish: (r) => ctx.write("auth.totp_set_up", w["totp.recentSetUp"], () => finishTOTP(r)),
+        finish: (r) =>
+          ctx.write("auth.totp_set_up", w["totp.recentSetUp"], () => finishTOTP(r), totpKey),
         ...ctx.life,
       });
       if (end.kind === "done") {
@@ -951,8 +952,11 @@ export function drawMethods<C extends SecurityClient>(
         return;
       }
       const a = await proved(totp?.usable === true, w["proof.removeTotp"], (proof) =>
-        ctx.write("auth.totp_remove", w["totp.recentRemove"], () =>
-          proof === undefined ? removeTOTP() : removeTOTP(proof),
+        ctx.write(
+          "auth.totp_remove",
+          w["totp.recentRemove"],
+          () => (proof === undefined ? removeTOTP() : removeTOTP(proof)),
+          "totp-remove",
         ),
       );
       if (ctx.settle(a, notices, factorWords)) {
@@ -980,8 +984,11 @@ export function drawMethods<C extends SecurityClient>(
       const a = await withProof(
         { client, access, words: w, reason: w["proof.replace"], ...ways, ...ctx.life },
         (proof) =>
-          ctx.write("auth.recovery_code_replace", w["recoveryCode.recent"], () =>
-            regenerate(proof),
+          ctx.write(
+            "auth.recovery_code_replace",
+            w["recoveryCode.recent"],
+            () => regenerate(proof),
+            "recovery-code-replace",
           ),
       );
       if (a.kind === "done" && a.result.ok) {
@@ -999,8 +1006,11 @@ export function drawMethods<C extends SecurityClient>(
     void busyRun(
       confirm,
       () =>
-        ctx.write("auth.method_reenable", w["security.recent"], () =>
-          client.reenableMethod(method),
+        ctx.write(
+          "auth.method_reenable",
+          w["security.recent"],
+          () => client.reenableMethod(method),
+          `unlock-${method}`,
         ),
       (a) => a.kind === "done" && a.result.ok,
     ).then((got) => {
@@ -1023,8 +1033,11 @@ export function drawMethods<C extends SecurityClient>(
     void busyRun(
       confirm,
       () =>
-        ctx.write("auth.oidc_link", w["security.recent"], () =>
-          client.oidcStartLink({ redirect: ctx.redirect }),
+        ctx.write(
+          "auth.oidc_link",
+          w["security.recent"],
+          () => client.oidcStartLink({ redirect: ctx.redirect }),
+          "oidc-link",
         ),
       (a) => a.kind === "done" && a.result.ok,
     ).then((got) => {
@@ -1055,8 +1068,11 @@ export function drawMethods<C extends SecurityClient>(
       if (!yes) {
         return;
       }
-      const a = await ctx.write("auth.oidc_unlink", w["security.recent"], () =>
-        client.oidcUnlink(),
+      const a = await ctx.write(
+        "auth.oidc_unlink",
+        w["security.recent"],
+        () => client.oidcUnlink(),
+        "oidc-unlink",
       );
       if (ctx.settle(a, notices)) {
         done(w["oidc.unlinked"](provider), "oidc-link");

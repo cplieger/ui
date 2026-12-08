@@ -28,21 +28,12 @@ export interface StateResponse {
   /** The single sign-on provider's name, whenever single sign-on is on,
    *  on any transport. */
   readonly oidc_provider?: string;
+  /** False on a plain request, which every credential route refuses. */
   readonly secure: boolean;
-  /** Only on a plain request to an app that allows one. */
-  readonly plain_session?: {
-    readonly idle_seconds: number;
-    readonly absolute_seconds: number;
-  };
-  /** What HTTPS would add: only what the app offers and the transport
-   *  withholds. */
-  readonly https_required: readonly ("password" | "setup" | "passkeys" | "oidc")[];
+  /** The app's HTTPS address, which a plain screen links to. */
   readonly https_origin?: string;
   /** The app offers authenticator apps. Absent: no. */
   readonly totp?: boolean;
-  /** On a plain request only: this form must not send a temporary
-   *  password. */
-  readonly temporary_password_https_only?: boolean;
   /** How single sign-on sits beside local sign-in. Absent reads as
    *  `"alongside"`. */
   readonly sso?: SSOMode;
@@ -193,9 +184,6 @@ export interface InviteClient extends PendingClient {
  *  the host's client type `C`; the passkey steps are optional. */
 export interface PendingAccess<C> {
   storePasswordCredential(username: string, password: string): Promise<void>;
-  /** True when `value` reads as a temporary password. Without it, flagged
-   *  plain HTTP sends no new password. */
-  readonly looksLikeTemporaryPassword?: (value: string) => boolean;
   /** A passkey as the second step. */
   readonly loginSecondPasskey?: (c: C, ticket: string) => Promise<PendingPasskeyOutcome>;
   /** A passkey in place of a password, after a temporary password. */
@@ -219,8 +207,6 @@ export interface SignInAccess<C> extends PendingAccess<C> {
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
   readOIDCReturn(search: string): OIDCReturn;
   oidcSignInURL(c: C, redirect?: string): string;
-  /** True when `value` reads as a temporary password, in any spelling. */
-  looksLikeTemporaryPassword(value: string): boolean;
 }
 
 /** The client calls the setup screen makes. */
@@ -275,8 +261,6 @@ export interface SessionNow {
   readonly auth_time: string;
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
-  /** False for a session made over plain HTTP. */
-  readonly secure: boolean;
 }
 
 /** `GET /me` as Account and security reads it. */
@@ -330,8 +314,6 @@ export interface StepUpCallbacks {
   readonly password: () => Promise<string | null>;
   /** A code from the authenticator app. */
   readonly code: () => Promise<string | null>;
-  /** A fresh sign-in for a plain session. */
-  readonly signInAgain?: () => Promise<boolean>;
   readonly redirect?: string;
   readonly navigate?: (url: string) => void;
 }
@@ -357,16 +339,22 @@ export interface StepUpClient {
   }): Promise<Result<PasswordAnswer>>;
 }
 
+/** `@cplieger/access`'s `continuation`: a value held in this tab's
+ *  `sessionStorage` under a nonce, spent on read. */
+export interface Continuation {
+  put(value: unknown, maxAgeMs: number): string;
+  take(search: string): unknown;
+}
+
 /** The `@cplieger/access` functions a step-up calls. */
 export interface StepUpAccess<C> {
+  readonly continuation: Continuation;
   withStepUp<T>(
     c: C,
     action: () => Promise<Result<T>>,
     o: StepUpCallbacks,
   ): Promise<StepUpResult<T>>;
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
-  /** True when `value` reads as a temporary password, in any spelling. */
-  looksLikeTemporaryPassword(value: string): boolean;
 }
 
 /** The `@cplieger/access` functions the setup screen calls. */
@@ -424,8 +412,6 @@ export interface SessionView {
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
   readonly current: boolean;
-  /** False for a session made over plain HTTP. */
-  readonly secure: boolean;
 }
 
 /** An API key of the person's. `previous_until` is set while a rotated
@@ -604,12 +590,11 @@ export interface TemporaryPasswordOptions {
   readonly keep_keys?: boolean;
 }
 
-/** A temporary password, shown once. `https_only`, `dormant` and
- *  `password_kept` choose the words the admin passes on with it. */
+/** A temporary password, shown once. `dormant` and `password_kept`
+ *  choose the words the admin passes on with it. */
 export interface TemporaryPasswordResponse {
   readonly password: string;
   readonly expires_at: string;
-  readonly https_only: boolean;
   readonly https_origin?: string;
   readonly dormant: boolean;
   readonly password_kept: boolean;

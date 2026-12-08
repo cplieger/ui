@@ -20,6 +20,8 @@ export interface PageHost {
 export interface AccountWords {
   /** A request that got no answer. */
   readonly "generic.network": string;
+  /** A request the fetch instance stopped at a redirect. */
+  readonly "generic.redirect": string;
   /** An answer with no words of its own. */
   readonly "generic.server": string;
   readonly "generic.retry": string;
@@ -59,18 +61,9 @@ export interface AccountWords {
   readonly "signIn.ownPassword": string;
   readonly "signIn.temporaryLabel": string;
   readonly "signIn.temporaryHelp": string;
-  /** On a plain screen where a temporary password cannot finish; `origin`
-   *  is the app's HTTPS address when it named one. */
-  readonly "signIn.temporaryHttps": (origin: string | undefined) => string;
   /** A temporary password this page withholds, since its replacement
    *  passkey cannot run here. */
   readonly "signIn.temporaryHere": string;
-  /** The refusal before sending a typed value that reads as a temporary
-   *  password, on such a screen. */
-  readonly "signIn.looksTemporary": (origin: string | undefined) => string;
-  readonly "auth_https_required.temporary_password_exposed": (origin: string | undefined) => string;
-  /** `auth_https_required` at the first step: the next one needs HTTPS. */
-  readonly "signIn.nextNeedsHttps": string;
   readonly "auth_second_factor_required.enrol_needs_known_device": string;
   /** `auth_forbidden` `no_usable_method` on the sign-in screen, or a step
    *  holding no method this page can run. */
@@ -152,6 +145,8 @@ export interface AccountWords {
   readonly "stepUp.usePasskey": string;
   readonly "stepUp.passkeyBusy": string;
   readonly "stepUp.useProvider": (provider: string) => string;
+  /** Single sign-on cannot leave: the tab could not keep the action for the return. */
+  readonly "stepUp.noStorage": string;
   readonly "stepUp.passwordEmpty": string;
   readonly "stepUp.codeFormat": string;
   /** A wrong password: the person is signed in, so it names the password. */
@@ -166,13 +161,6 @@ export interface AccountWords {
   readonly "stepUp.https": string;
   /** Said when a rate limit's countdown ends. */
   readonly "stepUp.again": string;
-  /** A plain session's fresh sign-in, in place of the step-up. */
-  readonly "stepUp.signInTitle": string;
-  readonly "stepUp.signIn": string;
-  readonly "stepUp.signInBusy": string;
-  /** The fresh sign-in needs a step this dialog does not hold. */
-  readonly "stepUp.signInElsewhere": string;
-  readonly "stepUp.signInPage": string;
 
   readonly "auth_code_invalid.code_invalid": string;
   readonly "auth_code_invalid.code_reused": string;
@@ -180,22 +168,16 @@ export interface AccountWords {
   readonly "auth_code_invalid.method_locked": (passkey: boolean) => string;
   readonly auth_totp_disabled: string;
   readonly auth_second_factor_unavailable: string;
-  /** What HTTPS would add on a plain request, from `https_required`. */
-  readonly "plain.withheld": (methods: readonly ("passkeys" | "oidc")[]) => string;
-  /** The plain session's length, each part already worded ("12 hours"). */
-  readonly "plain.session": (absolute: string, idle: string) => string;
   readonly "plain.needed": string;
   readonly "plain.open": (app: string) => string;
+  /** Under "This app needs HTTPS." on a screen opened from a sent link. */
+  readonly "plain.reopen": string;
   readonly "plain.hours": (n: number) => string;
   readonly "plain.minutes": (n: number) => string;
 
   readonly "security.signedIn": (who: string, how: string) => string;
   /** How this session signed in, from `session.method`. */
   readonly "security.method": (method: string, provider: string) => string;
-  readonly "security.plain": string;
-  /** `time` is the session's end, such as "18:40". */
-  readonly "security.plainUntil": (time: string) => string;
-  readonly "security.needsHttps": string;
   readonly "security.cancel": string;
   /** A write that needs a recent sign-in, named for "Confirm it is you". */
   readonly "security.recent": string;
@@ -394,8 +376,6 @@ export interface AccountWords {
   readonly "sessions.othersAnswer": (n: number) => string;
   readonly "sessions.othersBusy": string;
   readonly "sessions.othersDone": string;
-  /** A plain session's end, such as "18:40". */
-  readonly "sessions.plainUntil": (time: string) => string;
 
   readonly "keys.title": string;
   readonly "keys.label": string;
@@ -542,7 +522,6 @@ export interface AccountWords {
   readonly "users.temporaryGive": (name: string, until: string) => string;
   /** `users.temporaryGive` when the answer's time does not read. */
   readonly "users.temporaryGiveUntimed": (name: string) => string;
-  readonly "users.temporaryHttps": (origin: string) => string;
   readonly "users.temporaryDormant": (
     name: string,
     provider: string,
@@ -950,6 +929,8 @@ function logKind(e: LogEntryView, how: (method: string) => string): string | und
 
 export const defaultAccountWords: AccountWords = {
   "generic.network": "The app is not answering. Check your connection, then try again.",
+  "generic.redirect":
+    "The app sent this request to another address, so it was not sent on. Ask the app's admin.",
   "generic.server": "The server could not do this. Try again in a moment.",
   "generic.retry": "Retry",
   "generic.unavailable": "The app cannot do this right now. Try again in a few seconds.",
@@ -981,17 +962,6 @@ export const defaultAccountWords: AccountWords = {
   "signIn.temporaryHelp": "An admin gave it to you. You choose your own password next.",
   "signIn.temporaryHere":
     "A temporary password works only when the app is opened at its HTTPS hostname.",
-  "signIn.temporaryHttps": (origin) =>
-    origin === undefined
-      ? "A temporary password works only over HTTPS. Open the app over HTTPS to use one."
-      : `A temporary password works only on ${origin}.`,
-  "signIn.looksTemporary": (origin) =>
-    origin === undefined
-      ? "This looks like a temporary password, which works only over HTTPS. If this is your password, open the app over HTTPS and sign in there."
-      : `This looks like a temporary password, which works only on ${origin}. If this is your password, sign in there.`,
-  "auth_https_required.temporary_password_exposed": (origin) =>
-    `This temporary password was sent over an unencrypted connection and no longer works. Ask for a new one, and use ${origin ?? "the app's HTTPS address"}.`,
-  "signIn.nextNeedsHttps": "The next step of this sign-in needs HTTPS.",
   "auth_second_factor_required.enrol_needs_known_device":
     "Set up a second factor from a device you have signed in on before, or ask an admin for a temporary password.",
   "signIn.noUsableMethod": "This account cannot finish signing in to this app. Ask an admin.",
@@ -1076,6 +1046,8 @@ export const defaultAccountWords: AccountWords = {
   "stepUp.usePasskey": "Use a passkey",
   "stepUp.passkeyBusy": "Waiting for your passkey…",
   "stepUp.useProvider": (provider) => `Use ${provider}`,
+  "stepUp.noStorage":
+    "This browser tab cannot keep the action while you sign in elsewhere. Allow this site's storage, or confirm another way.",
   "stepUp.passwordEmpty": "Enter your password.",
   "stepUp.codeFormat": "Enter the 6 digits from your authenticator app.",
   "stepUp.wrong": "The password is wrong.",
@@ -1085,12 +1057,6 @@ export const defaultAccountWords: AccountWords = {
     "Nothing on this account can confirm it is you here. Sign out, then sign in again.",
   "stepUp.https": "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
   "stepUp.again": "You can try again.",
-  "stepUp.signInTitle": "Sign in again to continue",
-  "stepUp.signIn": "Sign in",
-  "stepUp.signInBusy": "Signing in…",
-  "stepUp.signInElsewhere":
-    "This sign-in needs another step. Sign out, then sign in on the sign-in page.",
-  "stepUp.signInPage": "Sign out, then sign in again on the sign-in page to do this.",
 
   "auth_code_invalid.code_invalid": "That code is not right.",
   "auth_code_invalid.code_reused":
@@ -1103,16 +1069,9 @@ export const defaultAccountWords: AccountWords = {
   auth_second_factor_unavailable:
     "Codes from an authenticator app cannot be checked right now. Try again later, or confirm it is you another way.",
 
-  "plain.withheld": (methods) =>
-    methods.length === 2
-      ? "Passkeys and single sign-on need HTTPS."
-      : methods[0] === "oidc"
-        ? "Single sign-on needs HTTPS."
-        : "Passkeys need HTTPS.",
-  "plain.session": (absolute, idle) =>
-    `You stay signed in for up to ${absolute}, ${idle} when idle, until you close the browser.`,
   "plain.needed": "This app needs HTTPS.",
   "plain.open": (app) => `Open ${app} over HTTPS`,
+  "plain.reopen": "Then open the link you were sent again, with https:// in place of http://.",
   "plain.hours": (n) => (n === 1 ? "1 hour" : `${String(n)} hours`),
   "plain.minutes": (n) => (n === 1 ? "1 minute" : `${String(n)} minutes`),
 
@@ -1129,9 +1088,6 @@ export const defaultAccountWords: AccountWords = {
         return "another way";
     }
   },
-  "security.plain": "Plain HTTP",
-  "security.plainUntil": (time) => `This session ends at ${time}, or when you close the browser.`,
-  "security.needsHttps": "Needs HTTPS.",
   "security.cancel": "Cancel",
   "security.recent": "This change needs a recent sign-in.",
 
@@ -1331,7 +1287,6 @@ export const defaultAccountWords: AccountWords = {
     n === 1 ? "Sign out 1 other session" : `Sign out ${String(n)} other sessions`,
   "sessions.othersBusy": "Signing out…",
   "sessions.othersDone": "Every other session is signed out.",
-  "sessions.plainUntil": (time) => `Until ${time}, or when the browser closes`,
 
   "keys.title": "API keys",
   "keys.label": "Label",
@@ -1492,8 +1447,6 @@ export const defaultAccountWords: AccountWords = {
   "users.temporaryGive": (name, until) =>
     `Give ${name} this temporary password. It works once, until ${until}.`,
   "users.temporaryGiveUntimed": (name) => `Give ${name} this temporary password. It works once.`,
-  "users.temporaryHttps": (origin) =>
-    `Enter it on ${origin}. It does not work on the plain address.`,
   "users.temporaryDormant": (name, provider, origin, until) =>
     `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. It works once, until ${until}.`,
   "users.temporaryDormantUntimed": (name, provider, origin) =>

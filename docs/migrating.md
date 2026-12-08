@@ -4,6 +4,118 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Account calls refuse a redirect
+
+### The account client's fetch instance takes `redirect: "error"`
+
+- **Before and now.** The account screens' examples made the client on any `@cplieger/reactive/fetch` instance, and a credential call followed a redirect. The app now makes that instance with `createFetch({ redirect: "error" })`, on `@cplieger/reactive` 2.5.0-dev.2 or later, so no call the screens make follows one. A refused redirect fails with status 0 and code `redirect`, and the screens word it with the new `generic.redirect`, "The app sent this request to another address, so it was not sent on. Ask the app's admin.", where a missing answer reads `generic.network`.
+- **Why.** A credential call that follows a redirect can send its credential to an address the app did not choose, and a 301, 302 or 303 turns a write into a GET with no body.
+- **Search for.** `createAuthClient` in TypeScript and JavaScript, and the `createFetch` call that makes its `fetch`: add `redirect: "error"`, and move `@cplieger/reactive` to 2.5.0-dev.2 or later. An app's complete `AccountWords` adds `generic.redirect`. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A credential call still follows a redirect. A complete `AccountWords` without `generic.redirect` fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Behind a proxy that redirects `/api/auth/state`, open the sign-in page. It reads "The app sent this request to another address, so it was not sent on. Ask the app's admin."
+- **Page templates.** None changed.
+
+## A secret is never a value set elsewhere
+
+### `.cp-set-elsewhere` holds no secret's state
+
+- **Before and now.** A secret the server took from its environment was a `.cp-set-elsewhere` line: `<strong>` with its name, its `.cp-state` word, then a chip such as "from `SONARR_API_KEY`". That pattern is gone. Every secret is a `.cp-secret` field in the app's settings, which the environment may seed once at first start. A `.cp-set-elsewhere` line now shows only a value a file on the host the app documents, such as config.yaml, or an administrator sets.
+- **Why.** An app reads no product setting from its environment after first start, so a secret is always the app's own setting, and a line naming an environment variable sent the person to a place the app no longer reads.
+- **Search for.** `cp-set-elsewhere` holding a `cp-state` or a chip naming an environment variable, in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript. Replace each with a `.cp-secret` field, as [secret](forms/secret.md) shows, saved through the app's settings.
+- **Left alone.** The line still draws as before: the stylesheet did not change.
+- **Apps affected.** None known. No app in the fleet writes a `.cp-set-elsewhere` yet.
+- **Check.** Open Settings: each API key is a field with Replace, and no row reads "from" an environment variable.
+- **Page templates.** None changed.
+
+## A secret field shows the read's state and can be cleared
+
+### `.cp-secret` takes `set`, `not_set` or `unreadable`
+
+- **Before and now.** A `.cp-secret` had `data-cp-state="saved"` or `"edit"`, and showed Saved for any stored secret. Its `data-cp-state` is now the state the read's `secrets` object gives for the field's path, `"set"`, `"not_set"` or `"unreadable"`, and `enhanceSecret` throws a `TypeError` on any other value, `"saved"` included. Its words are ui's: Saved, Not set, and "Saved, but it cannot be read" in the danger tone. The state text is the `data-part="state"` span. A secret that may be empty takes a `data-part="clear"` Clear button and a hidden `input[type=checkbox][name=clear]` whose `value` is the field's path, so a save sends that path in `clear`. Ship the field and the checkbox `disabled`, so a form sends neither before the script runs. `enhanceSecret` returns `read(state)` for a state a read answered and `saved(outcome)` for what a save answered for the path (`kept`, `replaced` or `cleared`); either keeps what the person changed while the save was busy. A submit with the field open and empty is stopped with the field's error.
+- **Why.** A read reports a stored secret as set, not set, or stored but unreadable, and a save clears a secret only when its path is in `clear`. Saved alone hid a secret whose seal no longer opens, and no field could clear one.
+- **Search for.** `cp-secret` with `data-cp-state="saved"` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript, and `cpState` set to `"saved"` on one. Write the read's state there, mark the Saved span `data-part="state"`, and add Clear and its checkbox to each secret the server lets the person clear. A server that read an empty value as clearing reads `clear` now.
+- **Left alone.** `enhanceSecret` throws on `"saved"`, so the page's script stops there. Without the script, `"saved"` hides the field and shows the state box as before.
+- **Apps affected.** None known. No app in the fleet writes a `.cp-secret` yet.
+- **Check.** Open Settings with a stored API key whose seal does not open. Its row reads "Saved, but it cannot be read" in red, with Replace and Clear.
+- **Page templates.** `templates/settings.html`: the Sonarr API key's `data-cp-state` is `"set"` and its state span is `data-part="state"`.
+
+## The page templates send no credential natively
+
+### `gate-steps.html` takes no key, and `settings.html` posts nothing
+
+- **Before and now.** The steps form of the gate page asked for Sonarr's API key in a form that posts with no script, and the settings page's form had `method="post"`. The steps form now takes no key, token or password, and says to add the key in Settings once setup is done. The settings form is `method="dialog"`, so the browser sends nothing natively, and the app's script saves it with `redirect: "error"`. The connection-test example sends its check with `redirect: "error"` too.
+- **Why.** A form that posts natively sends a key over whatever transport the page has, and a 307 or 308 sends its body on to another address.
+- **Search for.** A copy of `gate-steps.html` or `settings.html` in an app's HTML or Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`): an `<input>` for a key, token or password inside a `.cp-gate` form, and `method="post"` on a settings form. In TypeScript, a `fetch` that sends such a form without `redirect: "error"`.
+- **Left alone.** A copied steps form still posts its key natively, and a settings form still posts natively when its script does not stop the submit.
+- **Apps affected.** None known.
+- **Check.** Submit the settings form with its script blocked. The network panel shows no request.
+- **Page templates.** `gate-steps.html` and `settings.html`.
+
+## The account screens over plain HTTP draw only the refusal
+
+### An `http://localhost` page counts as plain HTTP
+
+- **Before and now.** The account screens sent a credential from any secure context, so an `http://localhost` port, which the browser reads as one, drew the forms. A screen now draws its forms, reads the account and sends a credential only when the page's own origin is `https:` and it is a secure context (`secureTransport()`). An `http://localhost` port, or an HTTPS page framed under a plain one, draws only "This app needs HTTPS." with the link to `state()`'s `https_origin`, and `stepUp` there runs nothing and answers `"failed"` with `auth_https_required`. The sign-in screen checks its `next` option as it checks the `next` query value.
+- **Why.** Access refuses every credential over plain HTTP, loopback included, and a session cookie the browser keeps for `localhost` could otherwise ride the first account read.
+- **Search for.** An app or its tests that open the account screens on `http://localhost` or `http://127.0.0.1`, in TypeScript, Playwright and vitest configs. Serve them over HTTPS, or, in a test double, stub `origin` to an `https:` one.
+- **Left alone.** Over a loopback HTTP port the screens draw the refusal, and no form or account read runs.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the sign-in page on `http://localhost:<port>`. It shows only "This app needs HTTPS." and no form.
+- **Page templates.** None changed.
+
+### An invite or setup link over plain HTTP keeps its token
+
+- **Before and now.** `mountInvite` and `mountSetup` took the link's `#token=` from the address bar on any page, so following "Open Release tracker over HTTPS" from a plain page opened an invite with no token, which said the link does not work. On a plain page they now leave the token in the address bar, draw only the HTTPS refusal, and add `plain.reopen`, "Then open the link you were sent again, with https:// in place of http://.". The HTTPS link never carries the token.
+- **Why.** The HTTPS address comes from a read over plain HTTP, so a token sent there could reach an address an attacker chose.
+- **Search for.** Nothing: the screens change on their own. An app with its own `words` adds `plain.reopen` if it words every key.
+- **Left alone.** An app that passes `token` itself still gets the refusal and the line.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open an invite link with `http://`. The screen shows the HTTPS refusal with the line to open the link again, and the address bar keeps `#token=`.
+- **Page templates.** None changed.
+
+### A refusal over plain HTTP ends the whole screen
+
+- **Before and now.** A write refused with `auth_https_required` showed "Needs HTTPS." in its notice or dialog, Users replaced only its list, and a refused first `state()` read offered Retry. Each account screen now ends on that refusal: its requests, the passkey autofill, its dialogs and its listeners stop, and the region holds only "This app needs HTTPS." with the link. `AccountWords` loses `security.needsHttps`.
+- **Why.** Access refuses every credential over plain HTTP, so a control left on the screen can only be refused again.
+- **Search for.** `security.needsHttps` in TypeScript, in an app's `words` override.
+- **Left alone.** An object literal typed as `Partial<AccountWords>` that still sets `security.needsHttps` fails to compile on the excess property.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Over plain HTTP behind a proxy that reports HTTPS, open Account and security and change the password. The screen shows only "This app needs HTTPS." and no dialog stays open.
+- **Page templates.** None changed.
+
+### `looksLikeTemporaryPassword` leaves the access types
+
+- **Before and now.** `SignInAccess` and `StepUpAccess` required `looksLikeTemporaryPassword(value): boolean`, and `PendingAccess`, with `SetupAccess` and `InviteAccess`, took it as optional. `SecurityAccess` and the `access` of `mountUsers` and `mountAccessSettings`, which extend `StepUpAccess`, required it too. None of them has it now, and no screen calls it. `StepUpCallbacks.signInAgain` is gone too.
+- **Why.** Access refuses every credential route over plain HTTP with `auth_https_required` before it reads anything, so no password a screen could check is ever read there, and over HTTPS a temporary password is safe to send.
+- **Search for.** `looksLikeTemporaryPassword` and `signInAgain` in TypeScript and JavaScript, test doubles included, wherever an app builds its own `access` object for `mountSignIn`, `mountSetup`, `mountInvite`, `mountSecurity`, `mountUsers`, `mountAccessSettings` or `stepUp`, or its own `withStepUp`. An app that passes `import * as access` from `@cplieger/access` changes nothing. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An object literal typed as one of these interfaces that still sets `looksLikeTemporaryPassword` fails to compile on the excess property. One built another way compiles, and the function is never called.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the sign-in page over plain HTTP. It shows only "This app needs HTTPS." with "Open Release tracker over HTTPS", and no form.
+- **Page templates.** None changed.
+
+### The plain-HTTP fields and words leave the account types
+
+- **Before and now.** `StateResponse` had `https_required`, `plain_session` and `temporary_password_https_only`, `SessionNow` and `SessionView` had `secure`, and `TemporaryPasswordResponse` had `https_only`. Each is gone. `AccountWords` loses `signIn.temporaryHttps`, `signIn.looksTemporary`, `signIn.nextNeedsHttps`, `auth_https_required.temporary_password_exposed`, `stepUp.signInTitle`, `stepUp.signIn`, `stepUp.signInBusy`, `stepUp.signInElsewhere`, `stepUp.signInPage`, `plain.withheld`, `plain.session`, `security.plain`, `security.plainUntil`, `sessions.plainUntil` and `users.temporaryHttps`. Over plain HTTP, sign-in, setup, an invite, Account and security, Users and Access settings draw only "This app needs HTTPS." with the link to `https_origin`, and every call that would carry a credential stays home. The "Passkeys and single sign-on need HTTPS." line, the plain session's length, the "Plain HTTP" session line and row, the "Needs HTTPS." holds and the step-up's fresh sign-in are gone.
+- **Why.** No plain session exists, and access answers every credential request over plain HTTP with `auth_https_required`, so each of these drew a state that cannot happen.
+- **Search for.** `https_required`, `plain_session`, `temporary_password_https_only`, `https_only` and `.secure` on a session in TypeScript and JavaScript, test fixtures and fakes included; and each word above in an app's own `AccountWords` or overrides. Search end-to-end tests for "Plain HTTP", "Needs HTTPS.", "Sign in again to continue" and "A temporary password works only on". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A fixture typed as one of these answers that still sets a removed field fails to compile on the excess property, and so does a complete `AccountWords` that keeps a removed word. A word override for a removed key is never read. A test that expects a plain-HTTP form or line fails.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Account and security over plain HTTP. It shows only "This app needs HTTPS." with the link, and the sessions table, the methods and the keys are absent.
+- **Page templates.** None changed.
+
+## A single sign-on step-up returns to a fixed path
+
+### `redirect` is a bare path, and the action rides the continuation
+
+- **Before and now.** `stepUp`, `mountSecurity`, `mountUsers` and `mountAccessSettings` returned from a single sign-on step-up to `redirect`, default this page's path, query and fragment, and a host put the pending action in it, such as `?confirm=revoke-key-12`. Now `redirect` must be a canonical path on this origin of at most 480 bytes, with no query, fragment, control byte, encoded separator or dot segment, else a `RangeError`, and its default is this page's path alone. `StepUpAccess` requires `continuation`. Account and security and Users hold in it the action whose write asked for the step-up, and reopen that action's question or form, its text fields empty, on the return. `stepUp` takes `resume`, a value it holds the same way.
+- **Why.** A return address must carry no action name or typed value, and the return must never run an action by itself.
+- **Search for.** `redirect:` passed to `stepUp`, `mountSecurity`, `mountUsers` or `mountAccessSettings` with a `?` or `#`, and `confirm=` in TypeScript, JavaScript and end-to-end tests; an app's own `access` object for these screens or `stepUp`, test doubles included, which needs `continuation`. An app that passes `import * as access` from `@cplieger/access` changes nothing there. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A `redirect` with a query throws at mount, so the screen draws nothing. An `access` object without `continuation` fails to compile. A host that read `?confirm=` on the return never sees it.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. The provider's address has no action in its return, and coming back opens the Revoke question again with nothing revoked.
+- **Page templates.** None changed.
+
 ## A page that cannot run a passkey offers none
 
 ### No passkey choice on a page with no WebAuthn, off HTTPS, at a host access refuses, or after a refused ceremony

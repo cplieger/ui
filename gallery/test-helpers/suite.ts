@@ -1473,37 +1473,6 @@ export function galleryTests(name: string): void {
       await tab.close();
     }, 60_000);
 
-    // The plain step-up card's app lets no temporary password cross plain HTTP.
-    // The count reads the notice alone: the dialog's live region repeats it.
-    it("holds a temporary-looking password in the plain step-up card's sign-in, keeping its dialog open", async () => {
-      const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/account.html`);
-      // Account and security draws a Change password… of its own once its read
-      // lands, so the button is picked by its card.
-      await tab.locator("#step-up [data-step-up-demo='plain']").click();
-      const dialog = tab.locator("dialog[open]");
-      const password = dialog.getByLabel("Password", { exact: true });
-      await expect.poll(() => password.count(), { timeout: 10_000 }).toBe(1);
-      await password.fill("ABCD-EFGH-JKLM-NPQR");
-      await password.press("Enter");
-      await expect
-        .poll(
-          () =>
-            dialog
-              .locator("[data-part='notice']")
-              .getByText("This looks like a temporary password")
-              .count(),
-          { timeout: 10_000 },
-        )
-        .toBe(1);
-      await tab.waitForTimeout(1_500);
-      expect([
-        await dialog.count(),
-        await tab.getByText("Confirmed: the action ran again").count(),
-      ]).toEqual([1, 0]);
-      await tab.close();
-    }, 60_000);
-
     it("clears every row of a choices set whose legend has a button under the floats, and no other set's", async () => {
       const wrong: string[] = [];
       let floated = 0;
@@ -3938,6 +3907,24 @@ export function galleryTests(name: string): void {
       );
     }, 60_000);
 
+    it("sets a value elsewhere on the forms page only from a host file or an administrator, never a secret", async () => {
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/forms.html`);
+      const lines = await tab.evaluate(() =>
+        [...document.querySelectorAll(".cp-set-elsewhere")].map((line) => ({
+          chip: line.querySelector(".cp-chip")?.textContent.trim(),
+          state: line.querySelector(".cp-state") !== null,
+        })),
+      );
+      await tab.close();
+      expect(lines).toEqual(
+        ["from config.yaml", "from config.yaml", "set by your administrator"].map((chip) => ({
+          chip,
+          state: false,
+        })),
+      );
+    }, 60_000);
+
     // An empty `required` field matches :invalid at rest, and Firefox and WebKit
     // then expose it as an invalid entry before anything was typed (WCAG 2.2
     // 3.3.1), so the composer marks its fields aria-required and checks on send.
@@ -4109,7 +4096,7 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    it("names the provider on each access settings card whose state has one", async () => {
+    it("names the provider on each access settings card whose state has one, and plain HTTP draws only its refusal", async () => {
       const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/account.html`);
       const legend = (card: string) =>
@@ -4117,14 +4104,17 @@ export function galleryTests(name: string): void {
       const said = {
         owner: await legend("owner"),
         blocked: await legend("blocked"),
-        plain: await legend("plain"),
         admin: await legend("admin"),
       };
+      const plain = await tab
+        .locator("[data-access-settings-demo='plain'] .cp-empty p")
+        .first()
+        .textContent();
       await tab.close();
+      expect(plain).toBe("This app needs HTTPS.");
       expect(said).toEqual({
         owner: "How people sign in with Authelia",
         blocked: "How people sign in with single sign-on",
-        plain: "How people sign in with Authelia",
         admin: "How people sign in with Authelia",
       });
     }, 60_000);

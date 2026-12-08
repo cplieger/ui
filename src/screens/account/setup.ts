@@ -54,20 +54,17 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
   holdFor,
+  httpsEnd,
   httpsOriginOf,
   needsHttps,
   partsOf,
-  plainLines,
   retryButton,
   slot,
-  transportOf,
   type Hold,
   type ScreenOptions,
-  type Transport,
-  ingest,
   readState,
 } from "./screen.js";
-import { send, watched } from "./send.js";
+import { secureTransport, send, watched } from "./send.js";
 import { pageHost, wordsOf } from "./words.js";
 
 export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
@@ -112,8 +109,10 @@ export function mountSetup<C extends SetupClient>(
   region: HTMLElement,
   options: SetupOptions<C>,
 ): void {
-  const { client, access, signal, app } = options;
-  if (signal?.aborted === true) {
+  const { client, access, app } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
+  if (signal.aborted) {
     return;
   }
   const w = wordsOf(options.words);
@@ -124,9 +123,13 @@ export function mountSetup<C extends SetupClient>(
     ((url: string) => {
       location.assign(url);
     });
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   // Before anything else runs, so the token leaves the address bar at once.
-  const linked = options.token === undefined ? undefined : access.takeFragmentToken("token");
+  // A plain page leaves it there, for the person to open over HTTPS.
+  const linked =
+    options.token === undefined || !secureTransport()
+      ? undefined
+      : access.takeFragmentToken("token");
   installAnnouncer(life);
   installTooltips(life);
 
@@ -150,10 +153,10 @@ export function mountSetup<C extends SetupClient>(
   // no read runs and no other answer draws. The host is handed on once.
   const taken = new AbortController();
   let handed = false;
-  const until = signal === undefined ? taken.signal : AbortSignal.any([signal, taken.signal]);
+  const until = AbortSignal.any([signal, taken.signal]);
   const isTaken = (): boolean => taken.signal.aborted;
   const held = (): boolean => taken.signal.aborted || hold?.active() === true;
-  const ended = (): boolean => signal?.aborted === true || handed;
+  const ended = (): boolean => signal.aborted || handed;
   let holdable: HTMLElement[] = [];
   let passwordLength = passwordLengthOf(undefined);
   /** The last `state()` answer, for a further step's password route. */
@@ -196,6 +199,21 @@ export function mountSetup<C extends SetupClient>(
 
   /** What a write's answer leaves for the next draw to say. */
   let said: Said | undefined;
+  /** "This app needs HTTPS" in place of the forms: access refuses every
+   *  credential route over plain HTTP. */
+  const https = (): void => {
+    holdable = [];
+    plainEnd.end();
+    region.removeAttribute("aria-busy");
+    notices.clear();
+    body.replaceChildren(
+      needsHttps(
+        { httpsOrigin: httpsOriginOf(stated?.https_origin), reopen: options.token !== undefined },
+        app,
+        w,
+      ),
+    );
+  };
   const part = screenPart<{ readonly state: StateResponse; readonly webauthn: boolean }>({
     content: body,
     scope: stack,
@@ -217,6 +235,10 @@ export function mountSetup<C extends SetupClient>(
     },
     // `said` stays for the draw Retry brings.
     refused: (r, again) => {
+      if (codeOf(r) === "auth_https_required") {
+        https();
+        return;
+      }
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
     draw: ({ state: s, webauthn: can }) => {
@@ -229,30 +251,24 @@ export function mountSetup<C extends SetupClient>(
         alreadyDone();
         return;
       }
-      const t = transportOf(s);
-      const required = s.https_required;
-      if (t.plain && (required.includes("setup") || required.includes("password"))) {
-        body.replaceChildren(needsHttps(t, app, w));
+      if (!s.secure || !secureTransport()) {
+        https();
         return;
       }
       passwordLength = passwordLengthOf(s);
       webauthn = can;
-      const passkey =
-        has("setup-passkey") && s.passkeys && can && passkeysWork("create") && !t.plain;
+      const passkey = has("setup-passkey") && s.passkeys && can && passkeysWork("create");
       if (!has("password") && !passkey) {
-        if (t.plain && has("setup-passkey") && s.passkeys) {
-          body.replaceChildren(needsHttps(t, app, w));
-        } else if (has("setup-passkey") && s.passkeys && can) {
-          body.replaceChildren();
+        body.replaceChildren();
+        if (has("setup-passkey") && s.passkeys && can) {
           const shown = words ?? { tone: "danger", text: w["passkey.untrusted"] };
           notices.show(shown.tone, shown.text);
         } else {
-          body.replaceChildren();
           notices.show("neutral", w["setup.noWay"]);
         }
         return;
       }
-      draw(t, passkey);
+      draw(passkey);
       if (words !== undefined) {
         notices.show(words.tone, words.text);
       }
@@ -264,12 +280,10 @@ export function mountSetup<C extends SetupClient>(
     return part.load();
   };
 
-  const draw = (t: Transport, passkey: boolean): void => {
+  const draw = (passkey: boolean): void => {
     holdable = [];
     const f = setupForm();
     const nodes: Node[] = [f.form];
-    const offered: ("passkeys" | "oidc")[] = has("setup-passkey") ? ["passkeys"] : [];
-    nodes.push(...plainLines(t, offered, app, w));
     if (passkey) {
       nodes.push(el("hr"), passkeyButton(f));
     }
@@ -402,12 +416,7 @@ export function mountSetup<C extends SetupClient>(
     const request = { ...tokenOf(f), username: f.username.value, password: f.password.value };
     const kept = (): Promise<void> =>
       access.storePasswordCredential(request.username, request.password);
-    const recognise = access.looksLikeTemporaryPassword;
-    const gate = watched({
-      policy: ingest(stated),
-      signal: until,
-      ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
-    });
+    const gate = watched({ signal: until });
     const got = await cycle(
       f.confirm,
       async () => {
@@ -423,7 +432,7 @@ export function mountSetup<C extends SetupClient>(
       },
       (answer) => answer?.ok === true && !("pending" in answer.data),
     );
-    if (got === undefined || signal?.aborted === true) {
+    if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
@@ -448,13 +457,8 @@ export function mountSetup<C extends SetupClient>(
     if (taken.signal.aborted) {
       return;
     }
-    if (gate.why() === "temporary" && recognise !== undefined) {
-      notices.show("warning", w["signIn.looksTemporary"](httpsOriginOf(stated?.https_origin)));
-      f.password.focus();
-    } else if (gate.why() !== undefined && stated !== undefined) {
-      // This plain page's state keeps the password home, whatever its
-      // `secure` said.
-      body.replaceChildren(needsHttps(transportOf({ ...stated, secure: false }), app, w));
+    if (gate.why() !== undefined) {
+      https();
     } else if (answer === null) {
       notices.show("danger", w["generic.server"], resubmit(f));
     } else if (!answer.ok) {
@@ -473,7 +477,7 @@ export function mountSetup<C extends SetupClient>(
           webauthn,
           username: request.username,
           passwordLength,
-          policy: () => ingest(stated),
+          https,
           has,
           finish: () => {
             taken.abort();
@@ -532,7 +536,7 @@ export function mountSetup<C extends SetupClient>(
         alreadyDone();
         return;
       case "auth_https_required":
-        void load();
+        https();
         return;
       case "auth_forbidden":
         if (reasonOf(r) === "no_usable_method") {
@@ -603,7 +607,7 @@ export function mountSetup<C extends SetupClient>(
             taken.abort();
           },
         ).then((got) => {
-          if (got === undefined || signal?.aborted === true) {
+          if (got === undefined || signal.aborted) {
             return;
           }
           const outcome: PasskeySignInOutcome | null = got.answer;

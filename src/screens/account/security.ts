@@ -30,10 +30,9 @@ import type {
   SecurityClient,
   StateResponse,
 } from "./client.js";
-import { clockAt, el, heading, sketch, stateMark } from "./dom.js";
+import { el, heading, sketch } from "./dom.js";
 import { redrawKeepingFocus } from "./focus.js";
 import { checkScopes, drawKeys, type KeyNote, type KeyScopes, type KeysSection } from "./keys.js";
-import { earliest } from "./instant.js";
 import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
 import { drawMethods } from "./methods.js";
 import { drawProfile } from "./profile.js";
@@ -43,11 +42,12 @@ import { runDirect, type AccountAction } from "./run.js";
 import {
   cleanAddress,
   endsSession,
+  httpsEnd,
   httpsOriginOf,
   leaver,
   latest,
+  needsHttps,
   partsOf,
-  passwordSendable,
   read,
   retryButton,
   slot,
@@ -59,6 +59,8 @@ import {
   type Slot,
   readState,
 } from "./screen.js";
+import { PLAIN, secureTransport } from "./send.js";
+import { reopen, resumed, returnPath } from "./resume.js";
 import { drawSessions, type SessionsSection } from "./sessions.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
@@ -76,7 +78,10 @@ export interface SecurityOptions<C extends SecurityClient> extends ScreenOptions
   /** The app's passkey relying party ID. Default: a passkey is usable here
    *  when this page's host is its `rp_id` or under it. */
   readonly rpId?: string;
-  /** Where linking single sign-on comes back. Default: this page. */
+  /** Where linking single sign-on and a single sign-on step-up come
+   *  back: a canonical path on this origin of at most 480 bytes, with no
+   *  query, fragment, control byte, encoded separator or dot segment, else a
+   *  `RangeError`. Default: this page's path. */
   readonly redirect?: string;
   /** The scopes Create key… offers. Default: none, so a key is made with
    *  no scope. */
@@ -118,34 +123,29 @@ export interface Ctx<C extends SecurityClient> {
   readonly redirect: string;
   /** Whether a passkey with `rp_id` signs in on this page. */
   readonly usableHere: (rpId: string) => boolean;
-  /** The app's HTTPS address, read from `state()` on a plain request. */
-  readonly httpsOrigin: string | undefined;
   /** The app offers authenticator apps. */
   readonly appTotp: boolean;
   /** The bounds of a new password. */
   readonly passwordLength: PasswordLength;
   readonly webauthn: boolean;
-  /** This page's session was made over plain HTTP. */
-  readonly plain: boolean;
-  /** Whether the last `state()` answer lets a password cross this
-   *  transport: asked as a password form is offered and right before it
-   *  sends. */
-  readonly passwordAllowed: () => boolean;
-  /** The last `state()` answer, for `send`'s gate. */
-  readonly policy: () => Policy;
   readonly scopes: KeyScopes | undefined;
   readonly keysElsewhere: { readonly words: string; readonly href: string } | undefined;
   readonly keyNote: KeyNote | undefined;
   /** Ends the screen for `reason`, as `onSignedOut` says. */
   signedOut(reason: SignedOutReason): void;
+  /** Ends the screen over plain HTTP, leaving only the HTTPS refusal. */
+  plain(): void;
   /**
    * Runs a write through the host's runner under `name`; when the server
    * asks for a recent sign-in, asks with `reason` and runs it once more.
+   * `action` is the `data-cp-action` of the control that started it, which
+   * a single sign-on return opens again.
    */
   write<T>(
     name: AccountAction,
     reason: string,
     work: () => Promise<Result<T>>,
+    action: string,
   ): Promise<StepUpAnswer<T>>;
   /**
    * Shows in `into` what a write answered, and ends the screen when the
@@ -178,33 +178,41 @@ export function mountSecurity<C extends SecurityClient>(
   region: HTMLElement,
   options: SecurityOptions<C>,
 ): SecurityScreen {
-  const { client, access, signal } = options;
+  const { client, access } = options;
+  const plainEnd = httpsEnd(options.signal);
+  const signal = plainEnd.signal;
   checkScopes(options.scopes);
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
   let provider = w.provider;
-  /** The last `state()` answer, which every password route reads as it
-   *  sends. Nothing sends before the first read draws. */
+  /** The last `state()` answer, which names a step-up's provider. */
   let policy: Policy = { kind: "invalid" };
+  /** The app's HTTPS address, from the last `state()` answer. */
+  let httpsOrigin: string | undefined;
   const level = options.level ?? 2;
-  const life = signal === undefined ? {} : { signal };
+  const life = { signal };
   const navigate =
     options.navigate ??
     ((url: string) => {
       location.assign(url);
     });
-  const back = access.readOIDCReturn(options.search ?? location.search);
+  const search = options.search ?? location.search;
+  const back = access.readOIDCReturn(search);
   if (back.kind !== "none") {
     cleanAddress();
   }
-  const redirect = options.redirect ?? location.pathname + location.search + location.hash;
+  const redirect = returnPath(options.redirect);
+  const again = resumed(access.continuation, search, "security");
   const host = location.hostname;
   const usableHere = (rpId: string): boolean =>
     options.rpId === undefined ? host === rpId || host.endsWith(`.${rpId}`) : options.rpId === rpId;
   installAnnouncer(life);
   installDialogs(life);
   installTooltips(life);
+  if (again !== undefined) {
+    reopen(region, again, life);
+  }
 
   const top = el("div", "cp-stack");
   /** The first section's heading, where focus goes when its control is
@@ -226,6 +234,11 @@ export function mountSecurity<C extends SecurityClient>(
   const logPart = section(w["log.title"]);
   top.append(session, notices.root);
   region.replaceChildren(top);
+  const plain = (): void => {
+    plainEnd.end();
+    region.removeAttribute("aria-busy");
+    region.replaceChildren(needsHttps({ httpsOrigin }, options.app, w));
+  };
 
   let ctx: Ctx<C> | undefined;
   const loads = latest(signal);
@@ -266,6 +279,7 @@ export function mountSecurity<C extends SecurityClient>(
     name: AccountAction,
     reason: string,
     work: () => Promise<Result<T>>,
+    action: string,
   ): Promise<StepUpAnswer<T>> =>
     stepUpOn(
       () => attempt(name, work),
@@ -274,9 +288,10 @@ export function mountSecurity<C extends SecurityClient>(
         access,
         reason,
         run,
+        resume: { screen: "security", action },
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
-        ...(signal === undefined ? {} : { signal }),
+        signal,
         ...(options.navigate === undefined ? {} : { navigate: options.navigate }),
         redirect,
       },
@@ -288,6 +303,16 @@ export function mountSecurity<C extends SecurityClient>(
     into: Slot,
     own?: (r: Refusal) => Said | null | undefined,
   ): boolean => {
+    const refusal =
+      answer.kind === "done"
+        ? answer.result
+        : answer.kind === "failed"
+          ? answer.refusal
+          : undefined;
+    if (refusal?.ok === false && codeOf(refusal) === "auth_https_required") {
+      plain();
+      return false;
+    }
     switch (answer.kind) {
       case "cancelled":
       case "redirecting":
@@ -330,8 +355,6 @@ export function mountSecurity<C extends SecurityClient>(
               ? w["auth_last_method.last_second_factor"]
               : w.auth_last_method,
         };
-      case "auth_https_required":
-        return { tone: "warning", text: w["security.needsHttps"] };
       case "auth_not_found":
       case "auth_method_not_locked":
         void refresh();
@@ -354,14 +377,6 @@ export function mountSecurity<C extends SecurityClient>(
       w["security.signedIn"](m.user.username, w["security.method"](m.session.method, provider)),
     );
     session.replaceChildren(p);
-    if (!m.session.secure) {
-      const ends = earliest(m.session.idle_deadline, m.session.absolute_deadline);
-      const line = el("p", "cp-cluster");
-      line.dataset["part"] = "plain-session";
-      line.append(stateMark("warning", "lock", w["security.plain"]));
-      line.append(el("span", undefined, w["security.plainUntil"](clockAt(ends))));
-      session.append(line);
-    }
   };
 
   // A passkey's Rename… holds the methods' redraw, not the session line's.
@@ -374,6 +389,9 @@ export function mountSecurity<C extends SecurityClient>(
     read: async () => {
       if (ctx === undefined) {
         return undefined;
+      }
+      if (!secureTransport()) {
+        return PLAIN;
       }
       const [state, got, keys] = await Promise.all([
         readState(client),
@@ -414,6 +432,10 @@ export function mountSecurity<C extends SecurityClient>(
   /** Shows why a read failed, with Retry running `again`, unless the
    *  session is gone. */
   const refusedRead = (r: Refusal, again: () => unknown): void => {
+    if (codeOf(r) === "auth_https_required") {
+      plain();
+      return;
+    }
     if (!signedOut(r)) {
       const said = genericSignedIn(r, w);
       notices.show(said.tone, said.text, retryButton(w["generic.retry"], again));
@@ -438,9 +460,10 @@ export function mountSecurity<C extends SecurityClient>(
         top.replaceChildren(session, notices.root, sketch());
       });
     }, life);
+    const secure = secureTransport();
     const [state, got, support] = await Promise.all([
       readState(client),
-      read(() => client.me()),
+      secure ? read(() => client.me()) : PLAIN,
       access.passkeySupport(),
     ]);
     const keys = got.ok ? await readPasskeys() : undefined;
@@ -465,6 +488,11 @@ export function mountSecurity<C extends SecurityClient>(
     region.removeAttribute("aria-busy");
     notices.clear();
     top.replaceChildren(session, notices.root);
+    httpsOrigin = state.ok ? httpsOriginOf(state.data.https_origin) : undefined;
+    if (!secureTransport() || (state.ok && !state.data.secure)) {
+      plain();
+      return;
+    }
     // The app's state decides which methods are offered: without it the
     // screen would draw as if some were off.
     if (!got.ok) {
@@ -496,17 +524,14 @@ export function mountSecurity<C extends SecurityClient>(
       navigate,
       redirect,
       usableHere,
-      httpsOrigin: httpsOriginOf(state.data.https_origin),
       appTotp: state.data.totp === true,
       passwordLength: passwordLengthOf(state.data),
       webauthn,
-      plain: !me.session.secure,
-      passwordAllowed: () => policy.kind === "valid" && passwordSendable(policy.state, "ordinary"),
-      policy: () => policy,
       scopes: options.scopes,
       keysElsewhere: options.keysCreatedElsewhere,
       keyNote: options.keyNote,
       signedOut: leave,
+      plain,
       write,
       settle,
       refresh,

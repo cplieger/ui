@@ -1,0 +1,135 @@
+/**
+ * resume.ts — what a single sign-on step-up's return opens again: the
+ * `data-cp-action` of the control whose write asked for it, held in
+ * `@cplieger/access`'s continuation, never in the address.
+ * @module
+ */
+
+import type { Continuation } from "./client.js";
+import { cleanAddress } from "./screen.js";
+
+/** The screens that open a held action again. */
+type ResumeScreen = "security" | "users";
+
+/** What a screen's step-up holds for its return. */
+interface Resume {
+  readonly screen: ResumeScreen;
+  readonly action: string;
+}
+
+/** How long a return may wait for its screen to mount. */
+const WAIT_MS = 10_000;
+
+// access refuses a step-up start whose redirect passes its
+// MaxOIDCRedirectBytes, 512, and the path carries "?continue=" and a
+// 22-character nonce on top.
+const MAX_PATH_BYTES = 512 - "?continue=".length - 22;
+
+/**
+ * Where a single sign-on step-up returns: `redirect`, else this page's
+ * path. Throws a `RangeError` for a path off this origin, one with a
+ * query or fragment, the parts that could carry an action or a value, one
+ * with a control byte, which the URL parser strips, an encoded separator
+ * or dot, or a dot segment, which normalise to another path, or one past
+ * 480 bytes, which access refuses with its nonce.
+ */
+export function returnPath(redirect: string | undefined): string {
+  const path = redirect ?? location.pathname;
+  if (
+    !path.startsWith("/") ||
+    path.startsWith("//") ||
+    /[?#\\\p{Cc}]|%(?:2f|5c|2e)|\/\.{1,2}(?:\/|$)/iu.test(path) ||
+    new TextEncoder().encode(path).length > MAX_PATH_BYTES
+  ) {
+    throw new RangeError(
+      `redirect must be a canonical path on this origin of at most ${String(MAX_PATH_BYTES)} bytes, with no query, fragment, control byte, encoded separator or dot segment`,
+    );
+  }
+  return path;
+}
+
+// Taken once per return: screens sharing a page each read it, and one may
+// mount after another has cleaned the address.
+let held: (Resume & { readonly at: number }) | undefined;
+
+/** The action a step-up's return in `search` holds for `screen`. */
+export function resumed(c: Continuation, search: string, screen: ResumeScreen): string | undefined {
+  if (new URLSearchParams(search).getAll("oidc").join() === "stepped_up") {
+    const v: unknown = c.take(search);
+    cleanAddress();
+    const r = typeof v === "object" && v !== null ? (v as Partial<Resume>) : {};
+    held =
+      (r.screen === "security" || r.screen === "users") && typeof r.action === "string"
+        ? { screen: r.screen, action: r.action, at: Date.now() }
+        : undefined;
+  }
+  if (held?.screen !== screen || Date.now() - held.at > WAIT_MS) {
+    return undefined;
+  }
+  const { action } = held;
+  held = undefined;
+  return action;
+}
+
+const TYPED =
+  "input:not([type]), input[type=text], input[type=password], input[type=email], input[type=search], input[type=url], textarea";
+
+/** Empties the text fields of the form or dialog holding `focused`, or
+ *  `focused` alone, saying so to their listeners. */
+function blank(focused: Element | null): void {
+  const box = focused?.closest("form, dialog") ?? focused;
+  const fields = box === null ? [] : [box, ...box.querySelectorAll(TYPED)];
+  for (const f of fields) {
+    if (
+      (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement) &&
+      f.matches(TYPED) &&
+      f.value !== ""
+    ) {
+      f.value = "";
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+}
+
+/**
+ * Opens again the control `action` names in `region` once it is drawn,
+ * however long the first draw takes, until `life.signal` ends the screen:
+ * one marked `data-cp-asks` is pressed, and the text fields of what it
+ * opened are emptied; any other only takes focus, so no write runs by itself.
+ */
+export function reopen(
+  region: HTMLElement,
+  action: string,
+  life: { readonly signal?: AbortSignal },
+): void {
+  const find = (): boolean => {
+    const control = region.querySelector<HTMLElement>(`[data-cp-action="${CSS.escape(action)}"]`);
+    if (control === null) {
+      return false;
+    }
+    if (control.hasAttribute("data-cp-asks")) {
+      control.click();
+      blank(document.activeElement);
+      return true;
+    }
+    const menu = control.closest<HTMLElement>("[role='menu']");
+    (menu === null
+      ? control
+      : region.querySelector<HTMLElement>(`[popovertarget="${menu.id}"]`)
+    )?.focus();
+    return true;
+  };
+  if (find()) {
+    return;
+  }
+  const watch = new MutationObserver(() => {
+    if (find()) {
+      stop();
+    }
+  });
+  const stop = (): void => {
+    watch.disconnect();
+  };
+  life.signal?.addEventListener("abort", stop, { once: true });
+  watch.observe(region, { childList: true, subtree: true });
+}

@@ -1531,14 +1531,24 @@ describe("css/system.css", () => {
     expect(getComputedStyle(wrap.querySelector("select") as Element).paddingInlineEnd).toBe("40px");
   });
 
-  it("shows a saved secret's Saved part or its field, never both", () => {
+  it("shows a stored secret's state or its field, never both, and an unreadable one in the danger tone", () => {
     theme("light");
     const el = build(
-      '<div class="cp-secret" data-cp-state="saved"><div data-part="saved">Saved</div><div data-part="edit">Field</div></div>',
+      '<div class="cp-secret" data-cp-state="set"><div data-part="saved">Saved</div><div data-part="edit">Field</div></div>',
     );
     const secret = el.firstElementChild as HTMLElement;
+    const saved = secret.firstElementChild as HTMLElement;
     const shown = () => [...secret.children].map((c) => getComputedStyle(c).display !== "none");
-    expect(shown()).toEqual([true, false]);
+    const ink = getComputedStyle(saved).color;
+    for (const state of ["set", "not_set", "unreadable", "clear"]) {
+      secret.dataset["cpState"] = state;
+      expect([state, ...shown()]).toEqual([state, true, false]);
+    }
+    expect(getComputedStyle(saved).color).toBe(ink);
+    secret.dataset["cpState"] = "unreadable";
+    expect(getComputedStyle(saved).color).toBe(
+      getComputedStyle(host("", { style: "color: var(--cp-danger-11)" })).color,
+    );
     secret.dataset["cpState"] = "edit";
     expect(shown()).toEqual([false, true]);
   });
@@ -1548,10 +1558,10 @@ describe("css/system.css", () => {
     const el = build(
       '<div style="inline-size: 20rem"><div class="cp-setting"><div><span class="cp-label">Data folder</span><span class="cp-help">Changes only at startup.</span></div>' +
         '<div class="cp-set-elsewhere"><code class="cp-mono">averyveryverylongvaluewithnoplacetobreakatallinsidethisrow</code><span class="cp-chip" data-tone="neutral">from config.yaml</span></div></div>' +
-        '<div class="cp-set-elsewhere"><strong>Sonarr API key</strong><span class="cp-state" data-tone="success">Set</span></div>' +
+        '<div class="cp-set-elsewhere"><strong>Sign-in by password</strong><span>Off</span><span class="cp-chip" data-tone="neutral">set by your administrator</span></div>' +
         '<span style="color: var(--cp-ink)"></span></div>',
     );
-    const [line, secret] = [...el.querySelectorAll(".cp-set-elsewhere")] as [
+    const [line, named] = [...el.querySelectorAll(".cp-set-elsewhere")] as [
       HTMLElement,
       HTMLElement,
     ];
@@ -1562,7 +1572,7 @@ describe("css/system.css", () => {
     expect(value.getBoundingClientRect().right).toBeLessThanOrEqual(
       (el.firstElementChild as Element).getBoundingClientRect().right + 0.5,
     );
-    const name = getComputedStyle(secret.querySelector("strong") as Element);
+    const name = getComputedStyle(named.querySelector("strong") as Element);
     expect([name.color, name.fontWeight]).toEqual([ink, "500"]);
   });
 

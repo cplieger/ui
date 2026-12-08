@@ -48,17 +48,7 @@ import {
 import { authenticatorKey, showRecoveryCode } from "./factor.js";
 import { noteRefusal, passkeysWork, whenRefused, type PasskeyUse } from "./passkey-page.js";
 import type { AccountAction, Runner } from "./run.js";
-import {
-  cycle,
-  holdFor,
-  httpsOriginOf,
-  passwordSendable,
-  read,
-  type AccountPart,
-  type Hold,
-  type Policy,
-  type Slot,
-} from "./screen.js";
+import { cycle, holdFor, read, type AccountPart, type Hold, type Slot } from "./screen.js";
 import { send as dispatch, sendable, watched } from "./send.js";
 import type { AccountWords } from "./words.js";
 
@@ -76,10 +66,9 @@ interface PendingContext<C extends PendingClient> {
   readonly username: string;
   /** The bounds of a password the person chooses. */
   readonly passwordLength: PasswordLength;
-  /** The screen's last `state()` answer, read as a credential sends: a
-   *  ticket offering a password this transport may not carry draws no
-   *  password form, and sends none once the state forbids it. */
-  readonly policy: () => Policy;
+  /** Draws "This app needs HTTPS" in place of the step: access refused a
+   *  step for want of HTTPS, or the page is not HTTPS. */
+  readonly https: () => void;
   /** Whether the host mounts a part: a method of a part left out is never
    *  offered, whatever the ticket lists. */
   readonly has: (p: AccountPart) => boolean;
@@ -137,12 +126,7 @@ export function continueSignIn<C extends PendingClient>(
   let current: Pending | undefined;
   let hold: Hold | undefined;
   const held = (): boolean => handedOn.aborted || hold?.active() === true;
-  const recognise = access.looksLikeTemporaryPassword;
-  const gate = watched({
-    policy: x.policy(),
-    signal: stop,
-    ...(recognise === undefined ? {} : { recognise: (v: string) => recognise.call(access, v) }),
-  });
+  const gate = watched({ signal: stop });
   const ended = (): boolean => stop.aborted;
   const restart = (said?: Said): void => {
     over.abort();
@@ -334,7 +318,8 @@ export function continueSignIn<C extends PendingClient>(
         drop("password", { tone: "neutral", text: w["pending.passwordOff"] });
         return;
       case "auth_https_required":
-        notices.show("warning", w["signIn.nextNeedsHttps"]);
+        over.abort();
+        x.https();
         return;
       case "auth_forbidden":
         if (reason === "no_usable_method") {
@@ -384,13 +369,9 @@ export function continueSignIn<C extends PendingClient>(
       await took(a.data);
     } else if (ended()) {
       return;
-    } else if (gate.why() === "temporary" && recognise !== undefined) {
-      const p = x.policy();
-      const origin = p.kind === "valid" ? httpsOriginOf(p.state.https_origin) : undefined;
-      notices.show("warning", w["signIn.looksTemporary"](origin));
-      at.input?.focus();
     } else if (gate.why() !== undefined) {
-      notices.show("warning", w["signIn.nextNeedsHttps"]);
+      over.abort();
+      x.https();
     } else if (a === null) {
       notices.show("danger", w["generic.server"]);
     } else {
@@ -634,12 +615,7 @@ export function continueSignIn<C extends PendingClient>(
     const title = heading(2, w["pending.choose"]);
     const nodes: Node[] = [title, el("p", undefined, w["pending.chooseLine"])];
     let focus: HTMLElement | undefined;
-    const now = x.policy();
-    const crosses = now.kind === "valid" && passwordSendable(now.state, "ordinary");
-    if (methods.includes("password") && !crosses) {
-      nodes.push(el("p", "cp-help", w["signIn.nextNeedsHttps"]));
-    }
-    if (methods.includes("password") && sendable(client, "set-credential") && crosses) {
+    if (methods.includes("password") && sendable(client, "set-credential")) {
       const f = passwordField(
         {
           label: w["pending.newPassword"],

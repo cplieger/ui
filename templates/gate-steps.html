@@ -31,17 +31,8 @@
               <label class="cp-label" for="sonarr-url">Address</label>
               <input class="cp-input" id="sonarr-url" name="url" type="url" value="http://sonarr.lan:8989" spellcheck="false" enterkeyhint="next">
             </div>
-            <div class="cp-field">
-              <label class="cp-label" for="sonarr-key">API key</label>
-              <input class="cp-input" id="sonarr-key" name="key" type="text" autocomplete="off" spellcheck="false" enterkeyhint="next" aria-describedby="sonarr-key-help">
-              <span class="cp-help" id="sonarr-key-help">In Sonarr: Settings, then General.</span>
-            </div>
-            <div class="cp-cluster">
-              <button class="cp-button" type="button">
-                <span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Test connection
-              </button>
-              <span class="cp-state" data-size="ui"></span>
-            </div>
+            <!-- The step posts with no script, so a key, token or password is set in Settings over HTTPS once setup is done -->
+            <p class="cp-help">Add Sonarr's API key in Settings once setup is done.</p>
             <!-- slot: actions: Back, a link to the step before, first; the one primary last -->
             <div data-part="actions">
               <a class="cp-button" data-variant="quiet" href="#">Back</a>

@@ -176,7 +176,10 @@ export function passkeyMiss(
 /** The words for a refusal no screen words itself. */
 export function generic(r: Refusal, w: AccountWords): Said {
   if (r.status === 0) {
-    return { tone: "danger", text: w["generic.network"] };
+    return {
+      tone: "danger",
+      text: w[r.code === "redirect" ? "generic.redirect" : "generic.network"],
+    };
   }
   switch (codeOf(r)) {
     case "auth_busy":
