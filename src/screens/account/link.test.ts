@@ -542,3 +542,139 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     expect(fake.named("oidcStartLink")).toHaveLength(0);
   });
 });
+
+describe("mountSignIn: confirm the identity before linking it", () => {
+  const STALE = ok<PendingLinkView>({
+    issuer: "https://id.example",
+    username_hint: "mika@example.com",
+    can_create: true,
+    suggested_username: "mika",
+    fresh: false,
+  });
+  const CONFIRM_URL = "https://id.example/authorize?state=confirm";
+  const only = (): Fake =>
+    new Fake().always("state", ok(ONLY)).answer("oidcStartConfirm", ok({ url: CONFIRM_URL }));
+  const screen = (
+    fake: Fake,
+    search = RETURN,
+  ): { panel: HTMLElement; fake: Fake; navigated: string[] } => {
+    const navigated: string[] = [];
+    const { panel } = linkScreen(fake, {
+      search,
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    return { panel, fake, navigated };
+  };
+
+  it("offers Confirm in place of the admin link while the proof is not fresh", async () => {
+    const { panel, fake, navigated } = screen(only().answer("oidcPending", STALE));
+    await drawn(panel);
+    expect(input(panel, "temporary_password")).toBeNull();
+    expect(button(panel, "Link account")).toBeUndefined();
+    expect(panel.textContent).toContain(
+      "Linking needs a new sign-in with Authelia first, to confirm this identity is yours.",
+    );
+    expect(input(panel, "new_username").value).toBe("mika");
+    await userEvent.click(button(panel, "Confirm with Authelia"));
+    await vi.waitFor(() => {
+      expect(navigated).toEqual([CONFIRM_URL]);
+    });
+    expect(fake.named("oidcStartConfirm").map((c) => c.args)).toEqual([[]]);
+    expect(fake.named("oidcLinkByAdmin")).toHaveLength(0);
+  });
+
+  it("draws the admin link at once while the proof is fresh", async () => {
+    const { panel, fake } = screen(only());
+    await drawn(panel);
+    expect(input(panel, "temporary_password")).not.toBeNull();
+    expect(button(panel, "Confirm with Authelia")).toBeUndefined();
+    expect(fake.named("oidcStartConfirm")).toHaveLength(0);
+  });
+
+  it("confirms when the admin link answers confirm_required", async () => {
+    const fake = only().answer(
+      "oidcLinkByAdmin",
+      refuse(401, "auth_oidc_failed", "confirm_required"),
+    );
+    const { panel, navigated } = screen(fake);
+    await drawn(panel);
+    await userEvent.fill(input(panel, "username"), "mika");
+    await userEvent.fill(input(panel, "temporary_password"), "ABCD-2345-EFGH-6789");
+    await userEvent.click(button(panel, "Link account"));
+    await vi.waitFor(() => {
+      expect(navigated).toEqual([CONFIRM_URL]);
+    });
+    expect(fake.named("oidcLinkByAdmin")).toHaveLength(1);
+    expect(fake.named("oidcStartConfirm")).toHaveLength(1);
+  });
+
+  it("confirms when Create answers confirm_required", async () => {
+    const fake = new Fake()
+      .answer("oidcPending", CAN_CREATE)
+      .answer("oidcCreatePending", refuse(401, "auth_oidc_failed", "confirm_required"))
+      .answer("oidcStartConfirm", ok({ url: CONFIRM_URL }));
+    const { panel, navigated } = screen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Create account"));
+    await vi.waitFor(() => {
+      expect(navigated).toEqual([CONFIRM_URL]);
+    });
+    expect(fake.named("oidcCreatePending")).toHaveLength(1);
+    expect(fake.named("oidcStartConfirm")).toHaveLength(1);
+  });
+
+  it("ends the attempt when the confirm's start answers auth_not_found", async () => {
+    const fake = new Fake()
+      .always("state", ok(ONLY))
+      .answer("oidcPending", STALE)
+      .answer("oidcStartConfirm", refuse(404, "auth_not_found"));
+    const { panel, navigated } = screen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Confirm with Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(EXPIRED);
+    });
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+    expect(navigated).toEqual([]);
+    expect(sent(fake)).toEqual(["oidcStartConfirm"]);
+  });
+
+  it("reads the identity again on ?oidc=confirmed and asks for the form once more", async () => {
+    const { panel, fake, navigated } = screen(only(), "?oidc=confirmed");
+    await drawn(panel);
+    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(headings(panel)).toEqual(["Link this identity", "Link to an existing account"]);
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("success");
+    expect(noticeOf(panel)?.textContent).toBe(
+      "Authelia confirmed this identity. Fill in the form again and send it.",
+    );
+    expect(input(panel, "username").value).toBe("");
+    expect(input(panel, "temporary_password").value).toBe("");
+    expect(fake.named("oidcLinkByAdmin")).toHaveLength(0);
+    expect(navigated).toEqual([]);
+  });
+
+  it("says the provider signed in another account after a confirm", async () => {
+    const { panel, fake } = screen(only(), "?auth_error=auth_invalid_credentials");
+    await drawn(panel);
+    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(headings(panel)).toEqual(["Link this identity", "Link to an existing account"]);
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
+    expect(noticeOf(panel)?.textContent).toBe(
+      "Authelia signed in a different account from the one waiting to be linked.",
+    );
+  });
+
+  it("words a failed sign-in as before when no identity waits", async () => {
+    const fake = new Fake().answer("oidcPending", refuse(404, "auth_not_found"));
+    const { panel } = screen(fake, "?auth_error=auth_invalid_credentials");
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+    expect(noticeOf(panel)?.textContent).toBe(
+      "Single sign-on did not finish. Try again, or sign in another way.",
+    );
+  });
+});

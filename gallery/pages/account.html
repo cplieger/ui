@@ -157,7 +157,17 @@
       <div class="card" data-new>
         <h2>Single sign-on only</h2>
         <section class="cp-panel" data-account-demo="link-admin"></section>
-        <footer>The account's username and an admin's temporary password. The temporary password "wrong" is refused.</footer>
+        <footer>The account's username and an admin's temporary password. The temporary password "wrong" is refused, and "confirm" asks Authelia to confirm the identity first.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Confirm the identity first</h2>
+        <section class="cp-panel" data-account-demo="link-confirm"></section>
+        <footer>The identity came from a plain sign-in, so a link needs Authelia to sign it in once more. Confirm goes there; the temporary password form comes after.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Back from confirming</h2>
+        <section class="cp-panel" data-account-demo="link-confirmed"></section>
+        <footer>Authelia confirmed the identity. The form asks again for what did not survive the trip.</footer>
       </div>
       <div class="card" data-new>
         <h2>The sign-in ended</h2>

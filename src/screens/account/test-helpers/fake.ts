@@ -381,6 +381,7 @@ export class Fake {
         fresh: true,
       }),
     ],
+    ["oidcStartConfirm", ok({ url: "https://id.example/authorize?state=confirm" })],
     ["oidcCreatePending", ok(signedIn)],
     ["oidcLinkByAdmin", ok(signedIn)],
     ["inviteAcceptPassword", ok(signedIn)],
@@ -587,6 +588,7 @@ export class Fake {
       adminSSOReadiness: (mode: SSOMode) => call<Result<Readiness>>("adminSSOReadiness", [mode]),
       adminApplySSO: (mode: SSOMode) => call<Result<void>>("adminApplySSO", [mode]),
       oidcPending: () => call<Result<PendingLinkView>>("oidcPending", []),
+      oidcStartConfirm: () => call<Result<{ readonly url: string }>>("oidcStartConfirm", []),
       oidcCreatePending: (r) => call<Result<SignedIn>>("oidcCreatePending", [r]),
       oidcLinkByAdmin: (r) => call<Result<SignedIn>>("oidcLinkByAdmin", [r]),
       inviteAcceptPassword: (r) => call<Result<PasswordAnswer>>("inviteAcceptPassword", [r]),
@@ -672,6 +674,8 @@ function readReturn(search: string): OIDCReturn {
       return { kind: "linked" };
     case "stepped_up":
       return { kind: "stepped_up" };
+    case "confirmed":
+      return { kind: "confirmed" };
     default:
       return { kind: "none" };
   }

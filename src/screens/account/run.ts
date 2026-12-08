@@ -21,6 +21,7 @@ export const accountActions = [
   "auth.enrol_passkey",
   "auth.pending_create",
   "auth.pending_link_admin",
+  "auth.pending_confirm",
   "auth.invite_accept",
   "auth.invite_accept_oidc",
   "auth.step_up",

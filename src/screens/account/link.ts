@@ -6,7 +6,7 @@
  * @module
  */
 
-import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
+import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { codeOf, generic, reasonOf, usernameWords, type Said } from "./answer.js";
 import type { PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
@@ -43,6 +43,7 @@ export interface LinkContext {
   /** Draws "This app needs HTTPS" in place of the link: the page is not
    *  HTTPS, where access refuses every credential route. */
   readonly https: () => void;
+  readonly navigate: (url: string) => void;
   readonly signal?: AbortSignal;
 }
 
@@ -60,6 +61,61 @@ export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
     default:
       return generic(r, w);
   }
+}
+
+/** A submit the rules refused until the provider signs the identity in
+ *  again. */
+const confirmRequired = (r: Refusal): boolean =>
+  codeOf(r) === "auth_oidc_failed" && reasonOf(r) === "confirm_required";
+
+/** Sends the person to the provider to sign the pending identity in
+ *  again; its return (`?oidc=confirmed`) draws the link afresh. */
+async function confirmPending(x: LinkContext, confirm?: Confirm): Promise<void> {
+  const work = (): Promise<Result<{ readonly url: string }> | null> =>
+    x.attempt(
+      "auth.pending_confirm",
+      (): Promise<Result<{ readonly url: string }>> =>
+        x.client.oidcStartConfirm?.() ?? Promise.reject(new Error("no call")),
+    );
+  const answer =
+    confirm === undefined
+      ? await work()
+      : (await cycle(confirm, work, (a) => a?.ok === true))?.answer;
+  if (answer === undefined || ended(x)) {
+    return;
+  }
+  if (answer?.ok === true) {
+    x.navigate(answer.data.url);
+  } else if (answer === null) {
+    x.notices.show("danger", x.words["generic.server"]);
+  } else if (codeOf(answer) === "auth_not_found") {
+    x.reload(lapsed(answer, x.words, x.provider));
+  } else {
+    x.refused(answer);
+  }
+}
+
+/** The admin link's place while the identity's proof is not fresh: a link
+ *  would answer `confirm_required`, so the provider confirms it first. */
+export function confirmFirst(x: LinkContext): HTMLElement {
+  const { words: w, signal } = x;
+  const life = signal === undefined ? {} : { signal };
+  const root = el("div", "cp-stack");
+  const go = actionButton(w["link.confirm"](x.provider), { primary: true });
+  x.holdable.push(go);
+  const confirm = enhanceConfirm(go, { busy: w["link.confirmBusy"], done: false, ...life });
+  go.addEventListener(
+    "click",
+    () => {
+      if (!x.held()) {
+        x.notices.clear();
+        void confirmPending(x, confirm);
+      }
+    },
+    life,
+  );
+  root.append(line("cp-help", w["link.confirmLine"](x.provider)), go);
+  return root;
 }
 
 const empty = (input: HTMLInputElement): boolean => input.value.trim() === "";
@@ -163,6 +219,8 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       secret.input.select();
     } else if (codeOf(answer) === "auth_not_found") {
       x.reload(lapsed(answer, w, x.provider));
+    } else if (confirmRequired(answer)) {
+      await confirmPending(x);
     } else {
       x.refused(answer);
     }
@@ -236,6 +294,10 @@ export function createSection(x: LinkContext, pending: PendingLinkView): HTMLEle
     }
     if (answer === null) {
       x.notices.show("danger", w["generic.server"]);
+      return;
+    }
+    if (confirmRequired(answer)) {
+      await confirmPending(x);
       return;
     }
     switch (codeOf(answer)) {

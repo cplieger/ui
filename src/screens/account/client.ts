@@ -170,7 +170,7 @@ export interface PendingLinkView {
   readonly can_create: boolean;
   readonly suggested_username?: string;
   /** A link may use the identity's proof now; when false, a link renews
-   *  it first through `confirmPendingLink`. */
+   *  it first through `oidcStartConfirm`. */
   readonly fresh: boolean;
 }
 
@@ -213,8 +213,6 @@ export interface SignInAccess<C> extends PendingAccess<C> {
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
   readOIDCReturn(search: string): OIDCReturn;
   oidcSignInURL(c: C, redirect?: string): string;
-  /** Signs the pending identity in again at the provider. */
-  readonly confirmPendingLink?: (c: C) => Promise<Result<{ readonly url: string }>>;
 }
 
 /** The client calls the setup screen makes. */

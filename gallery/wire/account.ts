@@ -153,6 +153,8 @@ interface Script {
   readonly pending?: () => Result<PendingLinkView>;
   /** The link flow's start, after a sign-in on the pending screen. */
   readonly startLink?: () => Result<{ readonly url: string }>;
+  /** The confirm's start, when the identity's proof is not fresh. */
+  readonly confirm?: () => Result<{ readonly url: string }>;
   readonly create?: (username: string) => Result<SignedIn>;
   readonly admin?: (temporary: string) => Result<SignedIn>;
 }
@@ -277,6 +279,10 @@ function fake(script: Script): {
       await wait(400);
       return (script.startLink ?? (() => ({ ok: true, data: { url: "#account-security" } })))();
     },
+    async oidcStartConfirm() {
+      await wait(400);
+      return (script.confirm ?? (() => ({ ok: true, data: { url: "#link" } })))();
+    },
     async oidcCreatePending(r) {
       await wait(700);
       return (script.create ?? (() => ({ ok: true, data: SIGNED_IN })))(r.username);
@@ -305,7 +311,14 @@ function fake(script: Script): {
       if (error !== null) {
         return { kind: "error", code: error };
       }
-      return q.get("oidc") === "not_linked" ? { kind: "not_linked" } : { kind: "none" };
+      switch (q.get("oidc")) {
+        case "not_linked":
+          return { kind: "not_linked" };
+        case "confirmed":
+          return { kind: "confirmed" };
+        default:
+          return { kind: "none" };
+      }
     },
     oidcSignInURL: () => "#sign-in",
     loginSecondPasskey: ceremony,
@@ -565,11 +578,28 @@ const CARDS: Readonly<Record<string, Card>> = {
         ok: true,
         data: { ...ALICE, can_create: true, suggested_username: "mika" },
       }),
-      admin: (temporary) =>
-        temporary === "wrong"
-          ? refusal(401, "auth_invalid_credentials")
-          : { ok: true, data: SIGNED_IN },
+      admin: (temporary) => {
+        switch (temporary) {
+          case "wrong":
+            return refusal(401, "auth_invalid_credentials");
+          case "confirm":
+            return refusal(401, "auth_oidc_failed", "confirm_required");
+          default:
+            return { ok: true, data: SIGNED_IN };
+        }
+      },
     },
+  },
+  "link-confirm": {
+    search: "?oidc=not_linked",
+    script: {
+      state: () => ({ ok: true, data: { ...PART4, sso: "only" } }),
+      pending: () => ({ ok: true, data: { ...ALICE, fresh: false } }),
+    },
+  },
+  "link-confirmed": {
+    search: "?oidc=confirmed",
+    script: { state: () => ({ ok: true, data: { ...PART4, sso: "only" } }) },
   },
   "link-expired": {
     search: "?oidc=not_linked",

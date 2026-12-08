@@ -761,6 +761,15 @@ export interface AccountWords {
   readonly "link.expired": (provider: string) => string;
   /** Signed in, but the link flow's start was refused. */
   readonly "link.continue": string;
+  /** The admin link's place while the identity's proof is not fresh. */
+  readonly "link.confirmLine": (provider: string) => string;
+  readonly "link.confirm": (provider: string) => string;
+  readonly "link.confirmBusy": string;
+  /** Back from the provider with `?oidc=confirmed`: the typed values did
+   *  not survive the navigation. */
+  readonly "link.confirmedAgain": (provider: string) => string;
+  /** Back from a confirm whose provider sign-in was another identity. */
+  readonly "link.otherAccount": (provider: string) => string;
   readonly auth_username_taken: string;
   /** A pending create through an invite used or revoked meanwhile. */
   readonly "auth_token_invalid.invite": string;
@@ -1708,6 +1717,14 @@ export const defaultAccountWords: AccountWords = {
   "link.expired": (provider) =>
     `Your sign-in with ${provider} ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.`,
   "link.continue": "Continue",
+  "link.confirmLine": (provider) =>
+    `Linking needs a new sign-in with ${provider} first, to confirm this identity is yours.`,
+  "link.confirm": (provider) => `Confirm with ${provider}`,
+  "link.confirmBusy": "Confirming…",
+  "link.confirmedAgain": (provider) =>
+    `${provider} confirmed this identity. Fill in the form again and send it.`,
+  "link.otherAccount": (provider) =>
+    `${provider} signed in a different account from the one waiting to be linked.`,
   auth_username_taken: "That username is taken. Choose another.",
   "auth_token_invalid.invite": "This invite no longer works. Ask whoever sent it for a new one.",
   "auth_forbidden.provisioning_disabled":

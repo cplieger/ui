@@ -51,7 +51,7 @@ import {
   passwordField,
   uid,
 } from "./dom.js";
-import { adminLinkForm, createSection, lapsed, type LinkContext } from "./link.js";
+import { adminLinkForm, confirmFirst, createSection, lapsed, type LinkContext } from "./link.js";
 import { continueSignIn, stepOf } from "./pending.js";
 import { returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
@@ -240,9 +240,12 @@ export function mountSignIn<C extends SignInClient>(
   let opened = false;
   let typed = options.username;
   let ssoLinkNode: HTMLAnchorElement | undefined;
-  /** The return left an identity to link, and the host mounts the link. */
+  /** The return left an identity to link, or came back from confirming
+   *  one, and the host mounts the link; the pending read decides. */
   let linking =
-    back.kind === "not_linked" &&
+    (back.kind === "not_linked" ||
+      back.kind === "confirmed" ||
+      (back.kind === "error" && back.code === "auth_invalid_credentials")) &&
     has("pending-link") &&
     client.oidcPending !== undefined &&
     client.oidcStartLink !== undefined;
@@ -339,14 +342,17 @@ export function mountSignIn<C extends SignInClient>(
     const hidden = s.passkeys && has("passkeys") && webauthn && !usable;
     provider = s.oidc_provider ?? w.provider;
     passwordLength = passwordLengthOf(s);
-    let said = after ?? opening();
-    opened = true;
     if (pending?.ok === false && codeOf(pending) === "auth_https_required") {
       https();
       return;
     }
     if (pending?.ok === false) {
       linking = false;
+    }
+    let said = after ?? opening();
+    opened = true;
+    // A failed sign-in may leave no identity: its own words stand then.
+    if (pending?.ok === false && back.kind !== "error") {
       said = lapsed(pending, w, provider);
     }
     if (title !== undefined) {
@@ -501,8 +507,9 @@ export function mountSignIn<C extends SignInClient>(
       case "none":
       case "linked":
       case "stepped_up":
-      case "confirmed":
         return undefined;
+      case "confirmed":
+        return linking ? { tone: "success", text: w["link.confirmedAgain"](provider) } : undefined;
       case "not_linked":
         return linking
           ? undefined
@@ -519,6 +526,10 @@ export function mountSignIn<C extends SignInClient>(
             return { tone: "danger", text: w.auth_oidc_unavailable };
           case "auth_not_found":
             return { tone: "warning", text: w["link.expired"](provider) };
+          case "auth_invalid_credentials":
+            return linking
+              ? { tone: "danger", text: w["link.otherAccount"](provider) }
+              : { tone: "danger", text: w.auth_oidc_failed };
           default:
             return { tone: "danger", text: w.auth_oidc_failed };
         }
@@ -575,7 +586,11 @@ export function mountSignIn<C extends SignInClient>(
       ssoLinkNode = undefined;
       local = sendable(client, "admin-link");
       if (local) {
-        methods.append(adminLinkForm(linkContext()));
+        methods.append(
+          pending.fresh || client.oidcStartConfirm === undefined
+            ? adminLinkForm(linkContext())
+            : confirmFirst(linkContext()),
+        );
       }
     } else {
       local = draw(
@@ -633,6 +648,7 @@ export function mountSignIn<C extends SignInClient>(
     take,
     taken: taken.signal,
     https,
+    navigate,
     ...life,
   });
 
