@@ -802,8 +802,39 @@ const noInlineStyle = {
 const kind = (/** @type {object} */ node, /** @type {string} */ key) =>
   /** @type {Record<string, unknown>} */ (node)[key];
 
-/** A module specifier naming a stylesheet, its query (`?url`) aside. */
-const SHEET_FILE = /\.(?:css|scss|sass|less|styl|pcss)(?:[?#].*)?$/i;
+/** A module specifier's path, its query (`?url`) and hash cut off, naming a stylesheet. */
+const SHEET_FILE = /\.(?:css|scss|sass|less|styl|pcss)$/i;
+
+/** An import source's values as Parts, one per conditional arm.
+ *  @returns {Parts[]} */
+function sourceForms(/** @type {Node} */ node) {
+  if (node.type === "ConditionalExpression") {
+    return [
+      ...sourceForms(/** @type {Node} */ (node.consequent)),
+      ...sourceForms(/** @type {Node} */ (node.alternate)),
+    ];
+  }
+  const parts = sourceParts(node);
+  return parts.length === 0 ? [] : [parts];
+}
+
+/** A source as Parts: a template's strings and substitutions, its one string, a `+` chain of these
+ *  with any other operand as a substitution, or none for any other expression. */
+function sourceParts(/** @type {Node} */ node) {
+  if (node.type === "TemplateLiteral") {
+    return templateParts(node);
+  }
+  if (node.type === "BinaryExpression" && node.operator === "+") {
+    /** @type {Parts} */
+    const parts = [];
+    for (const side of [node.left, node.right]) {
+      const p = sourceParts(/** @type {Node} */ (side));
+      parts.push(...(p.length === 0 ? [/** @type {Node} */ (side)] : p));
+    }
+    return parts.some((p) => typeof p === "string") ? parts : [];
+  }
+  return node.type === "Literal" && typeof node.value === "string" ? [node.value] : [];
+}
 
 /** The `styles` option's entries. */
 function sheetEntries(/** @type {unknown[]} */ [options]) {
@@ -834,14 +865,20 @@ const noOwnSheet = {
   },
   create(context) {
     const entries = sheetEntries(context.options);
-    const imports = (/** @type {Node} */ node, /** @type {unknown} */ source) => {
-      if (
-        typeof source === "string" &&
-        SHEET_FILE.test(source) &&
-        !source.startsWith("@cplieger/ui/") &&
-        !entries.has(source)
-      ) {
-        context.report({ node, messageId: "import", data: { source } });
+    const imports = (/** @type {Node} */ node, /** @type {Node} */ specifier) => {
+      for (const parts of sourceForms(specifier)) {
+        const head = parts[0];
+        const source = parts.map((p) => (typeof p === "string" ? p : "${…}")).join("");
+        const spelled = parts
+          .map((p) => (typeof p === "string" ? p : `\${${context.sourceCode.getText(p)}}`))
+          .join("");
+        if (
+          SHEET_FILE.test(source.replace(/[?#].*/s, "")) &&
+          !(typeof head === "string" && head.startsWith("@cplieger/ui/")) &&
+          !entries.has(spelled)
+        ) {
+          context.report({ node, messageId: "import", data: { source } });
+        }
       }
     };
     const adopted = (/** @type {Node} */ node) => {
@@ -888,7 +925,7 @@ const noOwnSheet = {
         },
         ImportDeclaration(node) {
           if (kind(node, "importKind") !== "type") {
-            imports(node, node.source.value);
+            imports(node, /** @type {Node} */ (node.source));
           }
         },
         ExportNamedDeclaration(node) {
@@ -897,16 +934,16 @@ const noOwnSheet = {
             node.source !== undefined &&
             kind(node, "exportKind") !== "type"
           ) {
-            imports(node, node.source.value);
+            imports(node, /** @type {Node} */ (node.source));
           }
         },
         ExportAllDeclaration(node) {
           if (kind(node, "exportKind") !== "type") {
-            imports(node, node.source.value);
+            imports(node, /** @type {Node} */ (node.source));
           }
         },
         ImportExpression(node) {
-          imports(node, staticText(/** @type {Node} */ (node.source)));
+          imports(node, /** @type {Node} */ (node.source));
         },
       },
     );
