@@ -1230,7 +1230,9 @@ describe("installRowActions", () => {
       const t = titled(CUT("cut", GLYPH("g")));
       await settle();
       const marked = () =>
-        [r, t].flatMap((el) => [...el.querySelectorAll("[data-cp-stretch-line]")].map((m) => m.id));
+        [r, t].flatMap((el) =>
+          [...el.querySelectorAll("[id][data-cp-stretch-line]")].map((m) => m.id),
+        );
       expect(marked()).toEqual(["one"]);
       expect(t.querySelector("#title")?.hasAttribute("data-cp-stretch")).toBe(true);
       q(r, "#two").prepend(q(r, "#act"));
@@ -1242,6 +1244,42 @@ describe("installRowActions", () => {
       (r.lastElementChild as HTMLElement).remove();
       await settle();
       expect(marked()).toEqual(["two"]);
+    });
+
+    it("places a line made a cut line after the row was read as one holding the action", async () => {
+      const r = listOf(`<small id="cut">From ${ACTION}${GLYPH("g")} today</small>`);
+      const t = titled(
+        `<small id="line">By ${ACTION.replace("act", "act2")}${GLYPH("g2")}</small>`,
+      );
+      q(t, "#title").removeAttribute("href");
+      const wrap = q(t, ".cp-title-cell");
+      wrap.className = "";
+      await settle();
+      q(r, "#cut").classList.add("cp-truncate");
+      wrap.className = "cp-title-cell";
+      await settle();
+      expect([placed(r, "#cut"), placed(t, "#line")]).toEqual([
+        ["#cut static edge -", "g relative block top 0 still"],
+        ["#line static edge -", "g2 relative block top 0 still"],
+      ]);
+    });
+
+    it("places a cut line round a row that holds the action as holding it", async () => {
+      const r = listOf(
+        CUT("cut", `<div class="cp-list-row"><span class="cp-cell-stack">${ACTION}</span></div>`),
+      );
+      await settle();
+      expect(placed(r, "#cut")[0]).toBe("#cut static edge -");
+    });
+
+    it("places every cut line round the action, one inside another, as holding it", async () => {
+      const r = titled(`<span id="line">Frieren ${CUT("cut", ACTION + GLYPH("g"))}</span>`);
+      q(r, "#title").removeAttribute("href");
+      await settle();
+      expect([placed(r, "#line")[0], placed(r, "#cut")]).toEqual([
+        "#line static edge -",
+        ["#cut static edge -", "g relative block top 0 still"],
+      ]);
     });
   });
 });
