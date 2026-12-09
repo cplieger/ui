@@ -5,6 +5,8 @@ https://github.com/cplieger/ui
 The drawings under icons/svg/ named in iconNames are derived from Lucide
 (https://lucide.dev), restyled with a 2.25-unit stroke, ISC License, with some
 derived from Feather, MIT License. Both notices are in icons/LICENSE-lucide.
-pin-filled, heart-filled, funnel-filled and tag-filled are Lucide's pin, heart,
-funnel and tag filled, under the same notices.
+pin-filled, heart-filled, bell-ring-filled, funnel-filled and tag-filled are
+Lucide's pin, heart, bell-ring, funnel and tag filled, and bell-body-filled and
+bell-clapper are bell-ring-filled's body and clapper alone, all under the same
+notices.
 spinner-arc is this package's own.
