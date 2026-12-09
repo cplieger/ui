@@ -120,7 +120,7 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 
 ### Passkey refusals and a proof the page did not know of are worded
 
-- **Before and now.** A passkey add, setup or proof that the server refused with `auth_ceremony_invalid`, `auth_unknown_credential` or `auth_assertion_failed` read as the generic server error. It now reads as the matching passkey outcome: "The passkey request ran out of time. Try again.", "That passkey is not registered here. …" or "That passkey could not be checked. Try again." A passkey add or removal answered `auth_bad_request` `second_factor_proof_required` read as the generic error too. Account and security now reads the account again and says the next press asks for the second factor.
+- **Before and now.** A passkey add, setup or proof that the server refused with `auth_ceremony_invalid`, `auth_unknown_credential`, `auth_assertion_failed` or `auth_registration_failed` read as the generic server error. It now reads as the matching passkey outcome: "The passkey request ran out of time. Try again.", "That passkey is not registered here. …" or "That passkey could not be checked. Try again." A passkey add or removal answered `auth_bad_request` `second_factor_proof_required` read as the generic error too. Account and security now reads the account again and says the next press asks for the second factor.
 - **Why.** In `@cplieger/access` 1.0.0-dev.24 a registration's server refusals reach the screen as a refusal, not as a passkey outcome, and a change made from a page drawn before a second factor was set up elsewhere is refused until it carries a proof.
 - **Search for.** Nothing: no key, option or type changed.
 - **Left alone.** Every app.
@@ -146,6 +146,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Left alone.** A `token: { help }` option, an import of `PageHost` and a function for `auth_setup_token_required` fail to compile. A complete `AccountWords` without `setup.tokenHelp` fails to compile; a partial `words` override keeps the default.
 - **Apps affected.** None known. No app mounts the account screens yet.
 - **Check.** Open the setup page at `localhost` and at the app's hostname. Both show "Run this on the app's host to print it:" and the same whole command under the token field.
+- **Page templates.** None changed.
+
+### A registration screen creates accounts while access takes them
+
+- **Before and now.** No screen called access's registration routes, so an app that turned registration on had no way for a person to use it. `mountRegister(panel, options)` is new: a username with a password (`registerPassword`) or a passkey (`signUpWithPasskey`), the second factor a rule asks for, the wait for an administrator's approval, and every refusal of the routes in words. `mountSignIn` links it as "Create an account" while `state()` reads `registration` `"open"` or `"approval"`, at `registerPath` (default "/register"). `StateResponse` gains `registration?`, `RegistrationMode` is exported with `RegisterClient`, `RegisterAccess` and `RegisterOptions`, `accountActions` gains `auth.register` and `auth.register_passkey`, and `AccountWords` gains `signIn.register`, `registration.title`, `registration.approval`, `registration.signIn`, `registration.noWay`, `auth_registration_closed` and `auth_registration_full`.
+- **Why.** access 1.0.0-dev.24 offers self-registration, and the account screens represent access's account API whole.
+- **Search for.** An app whose access rules set a registration mode: mount `mountRegister` at `registerPath`. An app's own `AccountWords`, which needs the new keys, and its own runner's action list. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** Under `registration` `"off"`, or with none in `state()`, the sign-in screen links nothing. A partial `words` override keeps the default words for the new keys.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** With registration open, the sign-in screen shows "Create an account"; on that page a username and a password create the account and sign it in. Under approval, the same steps end on "Your account is waiting for an administrator's approval."
 - **Page templates.** None changed.
 
 ## The pill keys on its place, not on a mark

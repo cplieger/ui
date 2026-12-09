@@ -39,7 +39,12 @@ export interface StateResponse {
   readonly sso?: SSOMode;
   /** The bounds a new password must fit, when the server sends them. */
   readonly password_length?: PasswordLength;
+  /** Who may create their own account. Absent reads as `"off"`. */
+  readonly registration?: RegistrationMode;
 }
+
+/** No one, anyone, or anyone an administrator then approves. */
+export type RegistrationMode = "off" | "open" | "approval";
 
 /** A password's bounds, in characters of its NFC form. */
 export interface PasswordLength {
@@ -202,6 +207,21 @@ export interface PendingAccess<C> {
 export interface InviteAccess<C> extends PendingAccess<C> {
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
   takeFragmentToken(name: string): string | undefined;
+}
+
+/** The client calls the registration screen makes. */
+export interface RegisterClient extends PendingClient {
+  state(): Promise<Result<StateResponse>>;
+  registerPassword(r: {
+    readonly username: string;
+    readonly password: string;
+  }): Promise<Result<SignInOutcome | WaitingApproval>>;
+}
+
+/** The `@cplieger/access` functions the registration screen calls. */
+export interface RegisterAccess<C> extends PendingAccess<C> {
+  passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
+  signUpWithPasskey(c: C, r: { readonly username: string }): Promise<PendingPasskeyOutcome>;
 }
 
 /** The `@cplieger/access` functions the sign-in screen calls. */

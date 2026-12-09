@@ -1,14 +1,16 @@
 /**
  * The one way out for a password, a temporary password, a setup or
- * recovery credential, a sign-in step's code, an invite, and a step-up's
- * proof. `send` hands the runner a closure that decides, as the runner
- * calls it, whether the call may go: the flow is on, and the page is
- * HTTPS (`secureTransport`). No other file calls these client methods.
+ * recovery credential, a sign-in step's code, an invite, a registration
+ * and a step-up's proof. `send` hands the runner a closure that decides,
+ * as the runner calls it, whether the call may go: the flow is on, and the
+ * page is HTTPS (`secureTransport`). No other file calls these client
+ * methods.
  * @module
  */
 
 import type {
   InviteClient,
+  RegisterClient,
   Refusal,
   PasswordAnswer,
   PendingClient,
@@ -73,6 +75,10 @@ const ROUTES = {
   ) => c.inviteAcceptPassword(q),
   "invite-oidc": (c: Pick<InviteClient, "inviteAcceptOIDC">, q: { readonly token: string }) =>
     call(c.inviteAcceptOIDC?.bind(c), q),
+  register: (
+    c: Pick<RegisterClient, "registerPassword">,
+    q: Parameters<RegisterClient["registerPassword"]>[0],
+  ) => c.registerPassword(q),
   setup: (c: Pick<SetupClient, "setupPassword">, q: Parameters<SetupClient["setupPassword"]>[0]) =>
     c.setupPassword(q),
   "pending-code": (
@@ -103,6 +109,7 @@ const METHOD = {
   "admin-link": "oidcLinkByAdmin",
   "invite-accept": "inviteAcceptPassword",
   "invite-oidc": "inviteAcceptOIDC",
+  register: "registerPassword",
   setup: "setupPassword",
   "pending-code": "loginCode",
   "pending-totp-begin": "pendingTOTPBegin",

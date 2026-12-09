@@ -25,6 +25,8 @@ import type {
   PendingPasskeyOutcome,
   ProofOutcome,
   Refusal,
+  RegisterAccess,
+  RegisterClient,
   RegisterOutcome,
   Result,
   SecondFactorProof,
@@ -51,6 +53,7 @@ import type {
   TotpBegin,
   UserView,
   UsersClient,
+  WaitingApproval,
 } from "../client.js";
 
 // The account tests run on an HTTP page; the screens see an HTTPS one.
@@ -244,6 +247,7 @@ interface StepUpCalls {
 export type FakeClient = SignInClient &
   SetupClient &
   InviteClient &
+  RegisterClient &
   StepUpClient &
   SecurityClient &
   UsersClient &
@@ -386,6 +390,8 @@ export class Fake {
     ["oidcLinkByAdmin", ok(signedIn)],
     ["inviteAcceptPassword", ok(signedIn)],
     ["inviteAcceptOIDC", ok({ url: "https://id.example/authorize?state=invite" })],
+    ["registerPassword", ok({ signed_in: signedIn })],
+    ["signUpWithPasskey", { kind: "answered", result: { signed_in: signedIn } }],
   ]);
   /** Calls the client leaves out, as an app that does not wire them. */
   readonly #without = new Set<string>();
@@ -593,6 +599,8 @@ export class Fake {
       oidcLinkByAdmin: (r) => call<Result<SignedIn>>("oidcLinkByAdmin", [r]),
       inviteAcceptPassword: (r) => call<Result<PasswordAnswer>>("inviteAcceptPassword", [r]),
       inviteAcceptOIDC: (r) => call<Result<{ readonly url: string }>>("inviteAcceptOIDC", [r]),
+      registerPassword: (r) =>
+        call<Result<SignInOutcome | WaitingApproval>>("registerPassword", [r]),
     };
     for (const n of this.#without) {
       Reflect.deleteProperty(client, n);
@@ -603,6 +611,7 @@ export class Fake {
   /** The access module, as the screens type it. */
   access(): SignInAccess<FakeClient> &
     InviteAccess<FakeClient> &
+    RegisterAccess<FakeClient> &
     SetupAccess<FakeClient> &
     StepUpAccess<FakeClient> &
     SecurityAccess<FakeClient> {
@@ -626,6 +635,7 @@ export class Fake {
         call<PendingPasskeyOutcome>("loginSecondPasskey", [c, ticket]),
       loginSetPasskey: (c, ticket) => call<PendingPasskeyOutcome>("loginSetPasskey", [c, ticket]),
       pendingPasskey: (c, ticket) => call<PendingPasskeyOutcome>("pendingPasskey", [c, ticket]),
+      signUpWithPasskey: (c, r) => call<PendingPasskeyOutcome>("signUpWithPasskey", [c, r]),
       takeFragmentToken: (name) => {
         this.calls.push({ name: "takeFragmentToken", args: [name] });
         return this.fragment;
@@ -649,6 +659,7 @@ export class Fake {
         `${c.oidcPrefix}/start/signin${redirect === undefined ? "" : `?${new URLSearchParams({ redirect }).toString()}`}`,
     } satisfies SignInAccess<FakeClient> &
       InviteAccess<FakeClient> &
+      RegisterAccess<FakeClient> &
       SetupAccess<FakeClient> &
       StepUpAccess<FakeClient> &
       SecurityAccess<FakeClient>;

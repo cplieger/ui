@@ -41,6 +41,8 @@ export interface AccountWords {
   readonly "signIn.passkeyBusy": string;
   readonly "signIn.provider": (provider: string) => string;
   readonly "signIn.recoveryHint": string;
+  /** The link to the registration screen, while registration is on. */
+  readonly "signIn.register": string;
   readonly "signIn.off": string;
   /** Password sign-in was turned off while the screen was open. */
   readonly "signIn.passwordOff": string;
@@ -784,6 +786,16 @@ export interface AccountWords {
   readonly "invite.broken": string;
   readonly "invite.off": string;
 
+  readonly "registration.title": (app: string) => string;
+  /** Under the approval mode, over the form. */
+  readonly "registration.approval": string;
+  /** The way back to the sign-in screen, under every state. */
+  readonly "registration.signIn": string;
+  /** No way to create an account that this page can offer. */
+  readonly "registration.noWay": string;
+  readonly auth_registration_closed: string;
+  readonly auth_registration_full: string;
+
   readonly "register.duplicate": string;
   readonly "register.not-discoverable": string;
 
@@ -968,6 +980,7 @@ export const defaultAccountWords: AccountWords = {
   "signIn.passkeyBusy": "Waiting for your passkey…",
   "signIn.provider": (provider) => `Continue with ${provider}`,
   "signIn.recoveryHint": "Lost access? Ask an admin for a temporary password.",
+  "signIn.register": "Create an account",
   "signIn.off": "Sign-in is turned off. Ask the app's admin.",
   "signIn.passwordOff": "Password sign-in is turned off. Sign in another way.",
   "signIn.usernameEmpty": "Enter your username.",
@@ -1744,6 +1757,15 @@ export const defaultAccountWords: AccountWords = {
   "invite.role": (provider) => `Your role comes from ${provider} after your first sign-in.`,
   "invite.broken": "This invite link does not work. Ask whoever sent it for a new one.",
   "invite.off": "This invite cannot be accepted here. Ask whoever sent it.",
+
+  "registration.title": (app) => `Create your ${app} account`,
+  "registration.approval":
+    "An administrator approves each new account. You can sign in once yours is approved.",
+  "registration.signIn": "Back to sign-in",
+  "registration.noWay": "This page cannot create an account. Ask an administrator.",
+  auth_registration_closed:
+    "This app is not taking new accounts. Ask an administrator for an invite.",
+  auth_registration_full: "Too many new accounts are waiting for approval. Try again later.",
 
   "register.duplicate": "That passkey is already on your account.",
   "register.not-discoverable":

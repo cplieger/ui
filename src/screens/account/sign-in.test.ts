@@ -122,7 +122,7 @@ describe("mountSignIn: the panel", () => {
   });
 
   it("offers no registration while the server reads registration off", async () => {
-    const closed = { ...everyMethod, registration: "off" };
+    const closed = { ...everyMethod, registration: "off" as const };
     const { panel } = mount(new Fake(), { state: closed });
     await drawn(panel);
     const offers = [...panel.querySelectorAll("a, button")].map((n) => n.textContent.trim());
@@ -131,6 +131,24 @@ describe("mountSignIn: the panel", () => {
       expect(name).not.toMatch(/regist|sign up|create (an |your )?account/i);
     }
     expect(panel.querySelector("a[href*='/register']")).toBeNull();
+  });
+
+  it("links the registration screen in either mode that takes new accounts", async () => {
+    for (const registration of ["open", "approval"] as const) {
+      const { panel } = mount(new Fake(), { state: { ...everyMethod, registration } });
+      await drawn(panel);
+      const link = [...panel.querySelectorAll("a")].find(
+        (a) => a.textContent === "Create an account",
+      );
+      expect(link?.getAttribute("href"), registration).toBe("/register");
+      panel.remove();
+    }
+    const { panel } = mount(new Fake(), {
+      state: { ...everyMethod, registration: "open" },
+      registerPath: "/join",
+    });
+    await drawn(panel);
+    expect(panel.querySelector("a[href='/join']")?.textContent).toBe("Create an account");
   });
 
   it("draws no single sign-on when the server names no provider", async () => {

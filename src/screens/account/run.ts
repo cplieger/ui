@@ -24,6 +24,8 @@ export const accountActions = [
   "auth.pending_confirm",
   "auth.invite_accept",
   "auth.invite_accept_oidc",
+  "auth.register",
+  "auth.register_passkey",
   "auth.step_up",
   "auth.step_up_code",
   "auth.profile_save",

@@ -20,6 +20,7 @@ import {
   type SecurityOptions,
   type SessionView,
   mountInvite,
+  mountRegister,
   mountSetup,
   mountSignIn,
   mountUsers,
@@ -30,6 +31,10 @@ import {
   type InviteAccess,
   type InviteClient,
   type InviteOptions,
+  type RegisterAccess,
+  type RegisterClient,
+  type RegisterOptions,
+  type RegistrationMode,
   type PendingLinkView,
   type MeView,
   type MethodsView,
@@ -66,6 +71,7 @@ import {
   type TokenView,
   type UserView,
   type UsersClient,
+  type WaitingApproval,
 } from "@cplieger/ui/account";
 import { clearError, showError } from "@cplieger/ui/form";
 import { qrCode } from "@cplieger/ui/qr";
@@ -391,6 +397,10 @@ const ownerHint = (): Node => {
 };
 
 const CARDS: Readonly<Record<string, Card>> = {
+  registration: {
+    registerPath: "#register",
+    script: { state: () => ({ ok: true, data: { ...EVERY, registration: "open" } }) },
+  },
   page: {
     arrived: "session-ended",
     script: {
@@ -912,6 +922,95 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-invite-demo]")
     },
     onSignedIn: () => {
       toast({ title: "Joined: the app would open" });
+    },
+    ...options,
+    client,
+    access,
+  });
+  if (then !== undefined) {
+    runOnPress(panel, then);
+  }
+}
+
+/** The registration answers, by what the person types: "taken" is a name
+ *  in use, "common" a refused password, and "full" the cap on waiting
+ *  accounts; under approval every other account waits. */
+function registerByWords(
+  mode: RegistrationMode,
+): (r: {
+  readonly username: string;
+  readonly password: string;
+}) => Result<SignInOutcome | WaitingApproval> {
+  return (r) => {
+    if (r.username === "taken") {
+      return refusal(409, "auth_username_taken");
+    }
+    switch (r.password) {
+      case "common":
+        return refusal(400, "auth_password_rejected", "common");
+      case "full":
+        return refusal(403, "auth_registration_full");
+      default:
+        return mode === "approval"
+          ? { ok: true, data: { waiting_approval: true } }
+          : { ok: true, data: { signed_in: SIGNED_IN } };
+    }
+  };
+}
+
+type RegisterCard = Omit<RegisterOptions<RegisterClient>, "client" | "access" | "app"> & {
+  readonly mode: RegistrationMode;
+  readonly register?: ReturnType<typeof registerByWords>;
+  readonly then?: (panel: HTMLElement) => void;
+};
+
+const REGISTER_CARDS: Readonly<Record<string, RegisterCard>> = {
+  open: { mode: "open" },
+  approval: { mode: "approval" },
+  rule: {
+    mode: "open",
+    register: () => step("enrol", ["totp", "passkey"]),
+    then: createAccount,
+  },
+  off: { mode: "off" },
+};
+
+for (const panel of document.querySelectorAll<HTMLElement>("[data-register-demo]")) {
+  const card = REGISTER_CARDS[panel.dataset["registerDemo"] ?? ""];
+  if (card === undefined) {
+    continue;
+  }
+  const { mode, register = registerByWords(mode), then, ...options } = card;
+  const client: RegisterClient = {
+    async state() {
+      await wait(300);
+      return { ok: true, data: { ...LOCAL, registration: mode } };
+    },
+    async registerPassword(r) {
+      await wait(700);
+      return register(r);
+    },
+    ...ENROL,
+  };
+  const access: RegisterAccess<RegisterClient> = {
+    passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    storePasswordCredential: () => Promise.resolve(),
+    pendingPasskey: ceremony,
+    signUpWithPasskey: async () => {
+      await wait(900);
+      return mode === "approval"
+        ? {
+            kind: "answered",
+            result: { waiting_approval: true, recovery_code: "M9XRTB4HNW6P7KQ2" },
+          }
+        : { kind: "answered", result: { signed_in: SIGNED_IN } };
+    },
+  };
+  mountRegister(panel, {
+    app: "Release tracker",
+    signInPath: "#register",
+    onSignedIn: () => {
+      toast({ title: "Account created: the app would open" });
     },
     ...options,
     client,

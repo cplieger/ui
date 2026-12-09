@@ -36,8 +36,11 @@ export type {
   ProofOutcome,
   Readiness,
   Refusal,
+  RegisterAccess,
+  RegisterClient,
   RegisterMiss,
   RegisterOutcome,
+  RegistrationMode,
   Result,
   SSOMode,
   SecondFactorProof,
@@ -72,6 +75,8 @@ export type {
 } from "./client.js";
 export { mountInvite } from "./invite.js";
 export type { InviteOptions } from "./invite.js";
+export { mountRegister } from "./register.js";
+export type { RegisterOptions } from "./register.js";
 export { accountActions, accountRunner, runDirect } from "./run.js";
 export type { KeyNote, KeyScope, KeyScopes } from "./keys.js";
 export { mountSecurityLog } from "./log.js";

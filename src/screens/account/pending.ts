@@ -83,6 +83,9 @@ interface PendingContext<C extends PendingClient> {
   /** Setup's: a finish answering `auth_setup_token_required` ends the
    *  step and hands its refusal here. Absent, it reads as any refusal. */
   readonly setupToken?: (r: Refusal) => void;
+  /** Registration's: an enrolment that left the account waiting for an
+   *  administrator ends the step here. Absent, it restarts saying so. */
+  readonly waiting?: () => void;
   /** Aborts once the screen took a sign-in, by this step or another way:
    *  the step then sends nothing and draws nothing. */
   readonly handed: AbortSignal;
@@ -208,8 +211,14 @@ export function continueSignIn<C extends PendingClient>(
     if (code !== undefined) {
       await showRecoveryCode(code, w);
     }
-    if (!ended()) {
+    if (ended()) {
+      return;
+    }
+    if (x.waiting === undefined) {
       restart({ tone: "neutral", text: w["pending.waiting"] });
+    } else {
+      over.abort();
+      x.waiting();
     }
   };
 

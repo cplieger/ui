@@ -4,7 +4,7 @@
     <p>The shared screens of an app built on @cplieger/access, from <code>@cplieger/ui/account</code>, each running here on a fake client. A screen fills the element the app gives it, takes the app's words for any answer, and shows a method only while the app mounts it and the server has it on.</p>
   </header>
 
-  <nav class="g-index" aria-label="On this page"><a href="#sign-in">Sign-in</a><a href="#sign-in-steps">The next steps</a><a href="#link">Link an identity</a><a href="#setup">Setup</a><a href="#invite">Invite</a><a href="#step-up">Step-up</a><a href="#account-security">Account and security</a><a href="#account-keys">Sessions and API keys</a><a href="#security-log">Security log</a><a href="#users">Users</a><a href="#access-settings">Access settings</a><a href="#qr">QR code</a></nav>
+  <nav class="g-index" aria-label="On this page"><a href="#sign-in">Sign-in</a><a href="#sign-in-steps">The next steps</a><a href="#link">Link an identity</a><a href="#setup">Setup</a><a href="#invite">Invite</a><a href="#register">Registration</a><a href="#step-up">Step-up</a><a href="#account-security">Account and security</a><a href="#account-keys">Sessions and API keys</a><a href="#security-log">Security log</a><a href="#users">Users</a><a href="#access-settings">Access settings</a><a href="#qr">QR code</a></nav>
 
   <section class="g-section" id="sign-in">
     <h2>Sign-in</h2>
@@ -259,6 +259,40 @@
         <h2>Over plain HTTP</h2>
         <section class="cp-panel" data-invite-demo="plain"></section>
         <footer>Accepting an invite needs HTTPS.</footer>
+      </div>
+    </div>
+  </section>
+  <section class="g-section" id="register">
+    <h2>Registration</h2>
+    <p><code>mountRegister(panel, options)</code> lets a person create their own account while access's registration mode is open or approval: a username and a password, or a passkey. The sign-in screen links it as "Create an account" in either mode.</p>
+    <div class="g-grid">
+      <div class="card g-wide" data-new>
+        <h2>The registration page</h2>
+        <div class="cp-gate">
+          <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
+          <section class="cp-panel" data-register-demo="open"></section>
+        </div>
+        <footer>Registration open. Type the username "taken" for a name in use, the password "common" for a refused password, or "full" for too many accounts waiting. Any other password, or a passkey, creates the account and signs it in.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>An administrator approves</h2>
+        <section class="cp-panel" data-register-demo="approval"></section>
+        <footer>Registration under approval: the account exists and waits, disabled, until an administrator approves it. A passkey shows its recovery code once first.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>A second factor first</h2>
+        <section class="cp-panel" data-register-demo="rule"></section>
+        <footer>An app that requires a second factor: the account exists only once the person sets one up. Type 000000 for a wrong code; any other six digits finish, and the recovery code follows once.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Registration off</h2>
+        <section class="cp-panel" data-register-demo="off"></section>
+        <footer>No form while access takes no new accounts, with the way back to sign-in.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>The link on sign-in</h2>
+        <section class="cp-panel" data-account-demo="registration"></section>
+        <footer>While registration is open or under approval, the sign-in screen links the registration page.</footer>
       </div>
     </div>
   </section>

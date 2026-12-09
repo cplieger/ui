@@ -121,6 +121,9 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
    *  ended. A path on this origin as `returnPath` takes it, else a
    *  `RangeError`. Default: the path of `next`. */
   readonly linkReturn?: string;
+  /** The registration screen's path, linked while `state()` reads a
+   *  registration mode other than `"off"`. Default "/register". */
+  readonly registerPath?: string;
 }
 
 /** How the password form takes a temporary password: a switch under the
@@ -142,6 +145,8 @@ interface Methods {
   readonly conditional: boolean;
   readonly temporary: Temporary;
   readonly mode: NonNullable<StateResponse["sso"]>;
+  /** Links the registration screen. */
+  readonly register: boolean;
 }
 
 interface PasswordForm {
@@ -380,6 +385,7 @@ export function mountSignIn<C extends SignInClient>(
       conditional: support.conditional,
       temporary,
       mode: s.sso ?? "alongside",
+      register: (s.registration ?? "off") !== "off",
     });
     if (!drawn && hidden) {
       body.replaceChildren(line("", w["passkey.untrusted"]));
@@ -470,6 +476,11 @@ export function mountSignIn<C extends SignInClient>(
     }
     if (has("single-sign-on")) {
       offered.push("oidc");
+    }
+    if (methods.register) {
+      const a = el("a", undefined, w["signIn.register"]);
+      a.href = options.registerPath ?? "/register";
+      nodes.push(line("cp-meta", a));
     }
     const hint = options.recoveryHint ?? w["signIn.recoveryHint"];
     if (hint !== false) {
@@ -603,6 +614,7 @@ export function mountSignIn<C extends SignInClient>(
           conditional,
           temporary,
           mode: "alongside",
+          register: false,
         },
         methods,
       );

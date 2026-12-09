@@ -193,6 +193,7 @@ export function generic(r: Refusal, w: AccountWords): Said {
     case "auth_unknown_credential":
       return { tone: "warning", text: w["passkey.unknown-credential"] };
     case "auth_assertion_failed":
+    case "auth_registration_failed":
       return { tone: "danger", text: w["passkey.verification-failed"] };
     default:
       return {
