@@ -336,6 +336,9 @@ export function continueSignIn<C extends PendingClient>(
         over.abort();
         x.https();
         return;
+      case "auth_origin_refused":
+        notices.show("danger", w.auth_origin_refused);
+        return;
       case "auth_forbidden":
         if (reason === "no_usable_method") {
           restart({ tone: "danger", text: w["signIn.noUsableMethod"] });

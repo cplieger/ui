@@ -176,11 +176,14 @@ describe("mountRegister: each registration mode", () => {
     expect(signInLink(panel)).toBe("/sign-in");
   });
 
-  it("draws only the HTTPS refusal over plain HTTP", async () => {
-    plainLocalhost();
+  it.each([
+    ["a plain page", { secure: true }, plainLocalhost],
+    ["a state that says the request came over plain HTTP", { secure: false }, () => undefined],
+  ])("draws only the HTTPS refusal for %s", async (_, state, page) => {
+    page();
     const fake = new Fake().always(
       "state",
-      ok({ ...OPEN, secure: false, https_origin: "https://tracker.example" }),
+      ok({ ...OPEN, ...state, https_origin: "https://tracker.example" }),
     );
     const { panel } = mount(fake);
     await vi.waitFor(() => {
@@ -213,6 +216,47 @@ describe("mountRegister: each outcome", () => {
     expect(fake.named("storePasswordCredential").map((c) => c.args)).toEqual([
       ["noor", "lantern harbour quietly"],
     ]);
+  });
+
+  it("shows the recovery code a registration issued after the screen ended, and hands the host none", async () => {
+    const fake = new Fake()
+      .always("state", ok(OPEN))
+      .answer(
+        "registerPassword",
+        ok({ signed_in: { user: { username: "noor" }, recovery_code: "M9XRTB4HNW6P7KQ2" } }),
+      );
+    const release = fake.hold("registerPassword");
+    const events: object[] = [];
+    const { panel } = mount(fake, { onSignedIn: (s) => events.push(s) });
+    await drawn(panel);
+    await register(panel);
+    await vi.waitFor(() => {
+      expect(fake.named("registerPassword")).toHaveLength(1);
+    });
+    life.abort();
+    release();
+    const shown = await dialogOf("Your recovery code");
+    expect(shown.querySelector(".cp-code code")?.textContent).toBe("M9XR-TB4H-NW6P-7KQ2");
+    await keepCode(shown);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(events).toEqual([]);
+  });
+
+  it("hands the host the sign-in without the recovery code it showed", async () => {
+    const fake = new Fake()
+      .always("state", ok(OPEN))
+      .answer(
+        "registerPassword",
+        ok({ signed_in: { user: { username: "noor" }, recovery_code: "M9XRTB4HNW6P7KQ2" } }),
+      );
+    const events: object[] = [];
+    const { panel } = mount(fake, { onSignedIn: (s) => events.push(s) });
+    await drawn(panel);
+    await register(panel);
+    await keepCode(await dialogOf("Your recovery code"));
+    await vi.waitFor(() => {
+      expect(events).toEqual([{ user: { username: "noor" } }]);
+    });
   });
 
   it("settles on the wait for approval, with the way back to sign-in", async () => {
@@ -460,19 +504,33 @@ describe("mountRegister: each refusal", () => {
     });
   });
 
-  it("holds the form through a rate limit's wait", async () => {
-    const fake = new Fake()
-      .always("state", ok(OPEN))
-      .answer(
-        "registerPassword",
-        refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
-      );
-    const { panel } = mount(fake);
-    await drawn(panel);
-    await register(panel);
-    await vi.waitFor(() => {
-      expect(button(panel, "Create account")?.getAttribute("aria-disabled")).toBe("true");
-    });
-    expect(noticeOf(panel)).not.toBe("");
+  it("holds the form through a rate limit's wait, then sends again", async () => {
+    // The countdown's ticks alone run on fake time.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const fake = new Fake()
+        .always("state", ok(OPEN))
+        .answer(
+          "registerPassword",
+          refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
+        );
+      const { panel } = mount(fake);
+      await drawn(panel);
+      await register(panel);
+      await vi.waitFor(() => {
+        expect(noticeOf(panel)).toBe("Too many attempts. Try again in 0:30.");
+      });
+      const form = (button(panel, "Create account") as HTMLButtonElement).form as HTMLFormElement;
+      form.requestSubmit();
+      expect(fake.named("registerPassword")).toHaveLength(1);
+      vi.advanceTimersByTime(30_000);
+      expect(button(panel, "Create account")?.hasAttribute("aria-disabled")).toBe(false);
+      form.requestSubmit();
+      await vi.waitFor(() => {
+        expect(fake.named("registerPassword")).toHaveLength(2);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

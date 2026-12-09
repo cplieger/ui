@@ -319,6 +319,7 @@ export async function read<T>(work: () => Promise<Result<T>>): Promise<Result<T>
 export const ssoOffered = (s: StateResponse): boolean => s.oidc_provider !== undefined;
 
 const MODES: readonly unknown[] = ["alongside", "for_linked", "only"];
+const REGISTRATIONS: readonly unknown[] = ["off", "open", "approval"];
 const absentOr = (v: unknown, type: "string" | "boolean"): boolean =>
   v === undefined || typeof v === type;
 const counts = (v: unknown, keys: readonly string[]): boolean =>
@@ -343,6 +344,7 @@ export function policyHolds(s: unknown): s is StateResponse {
     absentOr(r["oidc_provider"], "string") &&
     absentOr(r["https_origin"], "string") &&
     (r["sso"] === undefined || MODES.includes(r["sso"])) &&
+    (r["registration"] === undefined || REGISTRATIONS.includes(r["registration"])) &&
     (r["password_length"] === undefined || counts(r["password_length"], ["min", "max"]))
   );
 }

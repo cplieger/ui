@@ -65,6 +65,10 @@ export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
   }
 }
 
+/** A refusal that says this browser has no session. */
+export const signedOutBy = (r: Refusal): boolean =>
+  codeOf(r) === "auth_session_expired" || codeOf(r) === "auth_required";
+
 /** A submit the rules refused until the provider signs the identity in
  *  again. */
 const confirmRequired = (r: Refusal): boolean =>
@@ -183,7 +187,7 @@ export function directLink(x: LinkContext, username: string): HTMLElement {
     } else if (codeOf(answer) === "auth_recent_auth_required") {
       // A step-up would rotate the session, which ends the pending identity.
       x.signedOut({ tone: "warning", text: w["link.notRecent"](username) });
-    } else if (codeOf(answer) === "auth_session_expired") {
+    } else if (signedOutBy(answer)) {
       x.signedOut({ tone: "neutral", text: w["arrived.session-ended"] });
     } else if (confirmRequired(answer)) {
       await confirmPending(x);
@@ -308,6 +312,9 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
     } else if (codeOf(answer) === "auth_not_found") {
       x.reload(lapsed(answer, w, x.provider));
     } else if (confirmRequired(answer)) {
+      // The form comes back empty from the provider, and the page left may
+      // stay in the back/forward cache.
+      secret.input.value = "";
       await confirmPending(x);
     } else if (notAdmitted(answer)) {
       x.reload(denied(w));

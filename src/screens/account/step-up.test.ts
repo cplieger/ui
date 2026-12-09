@@ -664,6 +664,16 @@ describe("stepUp: a passkey and single sign-on", () => {
     expect(await answer).toEqual({ kind: "cancelled" });
   });
 
+  it("says the provider is down when the single sign-on start answers so", async () => {
+    const fake = new Fake().answer("oidcStartStepUp", refuse(503, "auth_oidc_unavailable"));
+    start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(defaultAccountWords.auth_oidc_unavailable);
+    });
+  });
+
   it("returns by default to this page's path alone, holding nothing with no action to resume", async () => {
     const { fake, answer } = start(new Fake());
     await userEvent.click(button(await dialogOf(), "Use Authelia"));

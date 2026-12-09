@@ -58,6 +58,7 @@ import {
   createSection,
   directLink,
   lapsed,
+  signedOutBy,
   type LinkContext,
 } from "./link.js";
 import { continueSignIn, stepOf } from "./pending.js";
@@ -258,16 +259,14 @@ export function mountSignIn<C extends SignInClient>(
   let typed = options.username;
   let ssoLinkNode: HTMLAnchorElement | undefined;
   /** The return left an identity to link, or came back from confirming
-   *  one, and the host mounts the link and names its return; the pending
-   *  read decides. */
+   *  one, and the host mounts the link; the pending read decides. */
   let linking =
     (back.kind === "not_linked" ||
       back.kind === "confirmed" ||
       (back.kind === "error" && back.code === "auth_invalid_credentials")) &&
     has("pending-link") &&
     client.oidcPending !== undefined &&
-    client.oidcStartLink !== undefined &&
-    linkReturn !== undefined;
+    client.oidcStartLink !== undefined;
   /** The link reads the browser's session and offers its account. */
   let direct = client.me !== undefined && client.oidcLinkPending !== undefined;
 
@@ -326,6 +325,11 @@ export function mountSignIn<C extends SignInClient>(
       ]);
       if (isTaken()) {
         return undefined;
+      }
+      // Only a session access says is gone reads as signed out: a link
+      // from the sign-in form would end this browser's session.
+      if (account?.ok === false && !signedOutBy(account)) {
+        return account;
       }
       return state.ok
         ? {
@@ -646,6 +650,13 @@ export function mountSignIn<C extends SignInClient>(
       if (local) {
         methods.append(fresh ? adminLinkForm(linkContext()) : confirmFirst(linkContext()));
       }
+    } else if (linkReturn === undefined) {
+      // A sign-in here links through the link flow, which needs the page
+      // it returns to.
+      holdable = [];
+      conditionalOn = false;
+      ssoLinkNode = undefined;
+      local = false;
     } else {
       local = draw(
         {
@@ -689,6 +700,8 @@ export function mountSignIn<C extends SignInClient>(
     },
     reload: (said) => {
       linking = false;
+      // The ended attempt's forms go before the read, which may fail.
+      part.lend().replaceChildren();
       void load(said);
     },
     redraw: (said) => {
@@ -1125,7 +1138,9 @@ export function mountSignIn<C extends SignInClient>(
 
   const ssoLink = (primary: boolean, text: string): HTMLAnchorElement => {
     const link = el("a", "cp-button");
-    link.href = access.oidcSignInURL(client, next);
+    // The start request's query reaches the server and its logs; a
+    // fragment, which can hold a link's token, stays in the browser.
+    link.href = access.oidcSignInURL(client, next.replace(/#.*/su, ""));
     if (primary) {
       link.dataset["variant"] = "primary";
     }

@@ -106,6 +106,7 @@ export interface AccountWords {
 
   readonly "setup.title": (app: string) => string;
   readonly "setup.token": string;
+  readonly "setup.tokenShow": string;
   /** Before the host command, which follows it in `<code>`. */
   readonly "setup.tokenHelp": string;
   readonly "setup.username": string;
@@ -1049,6 +1050,7 @@ export const defaultAccountWords: AccountWords = {
 
   "setup.title": (app) => `Set up ${app}`,
   "setup.token": "Setup token",
+  "setup.tokenShow": "Show setup token",
   "setup.tokenHelp": "Run this on the app's host to print it:",
   "setup.username": "Username",
   "setup.usernameHelp": "Letters, digits, dots, dashes and underscores. No spaces.",

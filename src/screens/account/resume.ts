@@ -56,7 +56,8 @@ let held: (Resume & { readonly at: number }) | undefined;
 
 /** The action a step-up's return in `search` holds for `screen`. */
 export function resumed(c: Continuation, search: string, screen: ResumeScreen): string | undefined {
-  if (new URLSearchParams(search).getAll("oidc").join() === "stepped_up") {
+  const q = new URLSearchParams(search);
+  if (!q.has("auth_error") && q.getAll("oidc").join() === "stepped_up") {
     const v: unknown = c.take(search);
     cleanAddress();
     const r = typeof v === "object" && v !== null ? (v as Partial<Resume>) : {};

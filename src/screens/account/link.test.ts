@@ -4,7 +4,7 @@ import { userEvent } from "vitest/browser";
 import type { PendingLinkView, StateResponse } from "./client.js";
 import { _resetForTest } from "./passkey-page.js";
 import { whileBusy } from "./test-helpers/busy.js";
-import { Fake, meWith, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import { everyMethod, Fake, meWith, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { firstNotice } from "./test-helpers/notices.js";
 import {
@@ -162,13 +162,13 @@ describe("mountSignIn: link this identity", () => {
     expect(went).toEqual([]);
   });
 
-  it("offers no link while the host names no page for it to return to", async () => {
-    const fake = new Fake();
+  it("offers no sign-in that links while the host names no page for it to return to, and keeps Create", async () => {
+    const fake = new Fake().answer("oidcPending", CAN_CREATE);
     const { panel } = mount(fake, { search: RETURN });
     await drawn(panel);
-    expect(headings(panel)).not.toContain("Link this identity");
-    expect(noticeOf(panel)?.textContent).toContain("is not linked to an account here");
-    expect(fake.named("oidcPending")).toHaveLength(0);
+    expect(headings(panel)).toEqual(["Link this identity", "Create a new account"]);
+    expect(input(panel, "password")).toBeNull();
+    expect(button(panel, "Sign in with a passkey")).toBeUndefined();
   });
 
   it("refuses a link return off this origin before drawing", () => {
@@ -309,6 +309,24 @@ describe("mountSignIn: create a new account for the identity", () => {
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(button(panel, "Continue with Authelia")).toBeDefined();
     expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(sent(fake)).toEqual(["oidcCreatePending"]);
+  });
+
+  it("sends nothing more from the ended attempt's form when the read after it fails", async () => {
+    const fake = new Fake()
+      .answer("state", ok(everyMethod), refuse(503, "auth_unavailable"))
+      .answer("oidcPending", CAN_CREATE)
+      .answer("oidcCreatePending", refuse(404, "auth_not_found"));
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    const create = button(panel, "Create account") as HTMLButtonElement;
+    await userEvent.click(create);
+    await vi.waitFor(() => {
+      expect(fake.named("state")).toHaveLength(2);
+    });
+    await drawn(panel);
+    create.form?.requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(sent(fake)).toEqual(["oidcCreatePending"]);
   });
 
@@ -692,6 +710,26 @@ describe("mountSignIn: confirm the identity before linking it", () => {
     expect(fake.named("oidcStartConfirm")).toHaveLength(1);
   });
 
+  it("empties the temporary password before it goes to the provider to confirm", async () => {
+    const fake = only().answer(
+      "oidcLinkByAdmin",
+      refuse(401, "auth_oidc_failed", "confirm_required"),
+    );
+    const secrets: string[] = [];
+    const { panel } = linkScreen(fake, {
+      navigate: () => {
+        secrets.push(input(panel, "temporary_password").value);
+      },
+    });
+    await drawn(panel);
+    await userEvent.fill(input(panel, "username"), "mika");
+    await userEvent.fill(input(panel, "temporary_password"), "ABCD-2345-EFGH-6789");
+    await userEvent.click(button(panel, "Link account"));
+    await vi.waitFor(() => {
+      expect(secrets).toEqual([""]);
+    });
+  });
+
   it("confirms when Create answers confirm_required", async () => {
     const fake = new Fake()
       .answer("oidcPending", CAN_CREATE)
@@ -804,6 +842,19 @@ describe("mountSignIn: link to the account this browser is signed in to", () => 
     return { panel, fake, went, navigated, ran };
   };
 
+  it("offers Retry, never the sign-in form, when the account read fails", async () => {
+    const fake = new Fake().answer("me", refuse(503, "auth_unavailable"), ALICE);
+    const { panel } = screen(fake);
+    await vi.waitFor(() => {
+      expect(button(panel, "Retry")).toBeDefined();
+    });
+    expect(input(panel, "password")).toBeNull();
+    await userEvent.click(button(panel, "Retry") as HTMLElement);
+    await vi.waitFor(() => {
+      expect(button(panel, "Link to alice")).toBeDefined();
+    });
+  });
+
   it("offers the signed-in account in place of a sign-in, and goes on once linked", async () => {
     const { panel, fake, went, ran } = screen(signedInAs());
     await drawn(panel);
@@ -900,6 +951,7 @@ describe("mountSignIn: link to the account this browser is signed in to", () => 
       refuse(401, "auth_session_expired", "session_gone"),
       "Your session ended. Sign in to continue.",
     ],
+    [refuse(401, "auth_required"), "Your session ended. Sign in to continue."],
   ])("offers the sign-in that links when the link answers %j", async (answer, words) => {
     const fake = signedInAs().answer("oidcLinkPending", answer);
     const { panel, navigated } = screen(fake);

@@ -115,11 +115,8 @@ export function mountInvite<C extends InviteClient>(
   const life = { signal };
   // Before anything else runs, so the token leaves the address bar at once.
   // A plain page leaves it there, for the recipient to open over HTTPS.
-  const token = (
-    options.token ??
-    (secureTransport() ? access.takeFragmentToken("token") : undefined) ??
-    ""
-  ).trim();
+  const linked = secureTransport() ? access.takeFragmentToken("token") : undefined;
+  const token = (options.token ?? linked ?? "").trim();
   installAnnouncer(life);
   installTooltips(life);
 
@@ -167,7 +164,9 @@ export function mountInvite<C extends InviteClient>(
       if (options.onSignedIn === undefined) {
         navigate("/");
       } else {
-        options.onSignedIn(result);
+        // The screen showed the code; the host never needs it.
+        const { recovery_code: _, ...shown } = result;
+        options.onSignedIn(shown);
       }
     });
   };

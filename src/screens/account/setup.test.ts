@@ -166,6 +166,17 @@ describe("mountSetup: the form", () => {
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
   });
 
+  it("hides the token until the person shows it", async () => {
+    const { region } = mount(undefined, { token: { command: COMMAND, value: "tok-1" } });
+    await drawn(region);
+    expect(input(region, "token").type).toBe("password");
+    const reveal = region.querySelector<HTMLElement>("button[aria-label='Show setup token']");
+    expect(reveal).not.toBeNull();
+    await userEvent.click(reveal as HTMLElement);
+    expect(input(region, "token").type).toBe("text");
+    expect(input(region, "token").value).toBe("tok-1");
+  });
+
   it("fills the token from the link's fragment, taken before the state is read", async () => {
     const fake = new Fake().answer("state", ok(SETUP));
     fake.fragment = "tok-9f2";
@@ -670,6 +681,17 @@ describe("mountSetup: the passkey offer", () => {
     expect(went).toEqual(["/"]);
   });
 
+  it("goes straight on when the gate throws", async () => {
+    const { region, went } = mount(undefined, {
+      offerPasskey: () => Promise.reject(new Error("gate down")),
+    });
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+  });
+
   it("goes straight on when the gate says no", async () => {
     const { region, went } = mount(undefined, { offerPasskey: () => Promise.resolve(false) });
     await drawn(region);
@@ -1061,6 +1083,19 @@ describe("mountSetup: a second factor first", () => {
       expect(button(region, "Register a passkey")).toBeUndefined();
       expect(fake.named("storePasswordCredential")).toHaveLength(0);
       expect(went).toEqual([]);
+    });
+
+    it(`keeps the token the person typed when ${what} needs one`, async () => {
+      const fake = answers(new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol));
+      const { region } = mount(fake, { token: { command: COMMAND, value: "tok-1" } });
+      await drawn(region);
+      await userEvent.fill(input(region, "token"), "tok-typed");
+      await create(region);
+      await finish(region);
+      await vi.waitFor(() => {
+        expect(errorOf(region, "token")).toBe("Enter the setup token.");
+      });
+      expect(input(region, "token").value).toBe("tok-typed");
     });
 
     it(`says the token is needed over the form when ${what} needs one and the app asks for no token field`, async () => {

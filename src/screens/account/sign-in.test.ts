@@ -1,6 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import type { StateResponse } from "./client.js";
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { _resetForTest, noteRefusal } from "./passkey-page.js";
 import { mountSetup } from "./setup.js";
@@ -32,6 +33,7 @@ import {
   submit,
   useSignIn,
 } from "./test-helpers/sign-in.js";
+import { defaultAccountWords } from "./words.js";
 
 useSignIn();
 
@@ -121,6 +123,14 @@ describe("mountSignIn: the panel", () => {
     expect(panel.querySelectorAll("[style]")).toHaveLength(0);
   });
 
+  it("leaves the return page's fragment out of the single sign-on start", async () => {
+    const { panel } = mount(new Fake(), { search: "?next=/invite%3Fstep%3D2%23token%3Dinv-1" });
+    await drawn(panel);
+    const link = button(panel, "Continue with") as HTMLAnchorElement;
+    expect(link.href).not.toContain("inv-1");
+    expect(new URL(link.href).searchParams.get("redirect")).toBe("/invite?step=2");
+  });
+
   it("offers no registration while the server reads registration off", async () => {
     const closed = { ...everyMethod, registration: "off" as const };
     const { panel } = mount(new Fake(), { state: closed });
@@ -131,6 +141,16 @@ describe("mountSignIn: the panel", () => {
       expect(name).not.toMatch(/regist|sign up|create (an |your )?account/i);
     }
     expect(panel.querySelector("a[href*='/register']")).toBeNull();
+  });
+
+  it("offers no registration for a mode it does not know", async () => {
+    const { panel } = mount(new Fake(), {
+      state: { ...everyMethod, registration: "invite" } as unknown as StateResponse,
+    });
+    await drawn(panel);
+    expect(panel.querySelector("a[href*='/register']")).toBeNull();
+    expect(noticeOf(panel)?.textContent).toContain(defaultAccountWords["generic.server"]);
+    expect(button(panel, "Retry")).toBeDefined();
   });
 
   it("links the registration screen in either mode that takes new accounts", async () => {

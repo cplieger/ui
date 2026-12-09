@@ -453,6 +453,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
         return "stale";
       case "auth_https_required":
         return { kind: "failed", words: w["stepUp.https"], refusal: error };
+      case "auth_oidc_unavailable":
+        d.say({ tone: "danger", text: w.auth_oidc_unavailable });
+        return undefined;
       case "auth_required":
       case "auth_session_expired":
         return { kind: "failed", words: generic(error, w).text, refusal: error };

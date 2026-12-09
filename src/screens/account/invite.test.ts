@@ -245,6 +245,20 @@ describe("mountInvite: the token", () => {
     });
   });
 
+  it("takes the link's token off the address while the host passes its own, and sends the host's", async () => {
+    const fake = new Fake();
+    fake.fragment = "inv-from-link";
+    const { panel } = mount(fake, {}, "inv-from-host");
+    expect(fake.named("takeFragmentToken")[0]?.args).toEqual(["token"]);
+    await drawn(panel);
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(fake.named("inviteAcceptPassword")[0]?.args[0]).toMatchObject({
+        token: "inv-from-host",
+      });
+    });
+  });
+
   it("reads the link's token and sends it with the account", async () => {
     const fake = new Fake();
     fake.fragment = "inv-from-link";

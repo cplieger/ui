@@ -77,9 +77,11 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
       : {}),
   });
 
-  let url: string | undefined;
+  // The download outlives the code's text unless it goes with it: on close,
+  // and on a page hide that the back/forward cache may restore.
+  const drop = new AbortController();
   if (spec.download !== undefined) {
-    url = URL.createObjectURL(new Blob([`${spec.secret}\n`], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([`${spec.secret}\n`], { type: "text/plain" }));
     const a = el("a", "cp-button");
     a.href = url;
     a.download = spec.download;
@@ -87,6 +89,13 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     const actions = el("div", "cp-cluster");
     actions.append(a);
     stack.append(actions);
+    const gone = (): void => {
+      URL.revokeObjectURL(url);
+      actions.remove();
+      drop.abort();
+    };
+    addEventListener("pagehide", gone, { signal: drop.signal });
+    dialog.addEventListener("close", gone, { signal: drop.signal });
   }
   if (spec.help !== undefined) {
     stack.append(typeof spec.help === "string" ? el("p", "cp-help", spec.help) : spec.help);
@@ -147,9 +156,6 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
     dialog.addEventListener(
       "close",
       () => {
-        if (url !== undefined) {
-          URL.revokeObjectURL(url);
-        }
         dialog.remove();
         resolve();
       },

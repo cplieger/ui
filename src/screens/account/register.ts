@@ -158,7 +158,9 @@ export function mountRegister<C extends RegisterClient>(
     if (options.onSignedIn === undefined) {
       navigate("/");
     } else {
-      options.onSignedIn(result);
+      // The screen showed the code; the host never needs it.
+      const { recovery_code: _, ...shown } = result;
+      options.onSignedIn(shown);
     }
   };
 
@@ -435,6 +437,10 @@ export function mountRegister<C extends RegisterClient>(
     }
   };
 
+  /** An answer that made the account. `took` shows its recovery code even
+   *  after the screen ended, since the person has no other copy. */
+  const made = (a: Answer): boolean => !("pending" in a);
+
   const byPassword = async (f: RegisterForm): Promise<void> => {
     if (f.password === undefined || f.confirm === undefined || !filled(f, true)) {
       return;
@@ -458,7 +464,10 @@ export function mountRegister<C extends RegisterClient>(
       },
       (answer) => answer?.ok === true && !("pending" in answer.data),
     );
-    if (got === undefined || signal.aborted) {
+    if (
+      got === undefined ||
+      (signal.aborted && !(got.answer?.ok === true && made(got.answer.data)))
+    ) {
       return;
     }
     const answer = got.answer;
@@ -579,7 +588,10 @@ export function mountRegister<C extends RegisterClient>(
             taken.abort();
           },
         ).then(async (got) => {
-          if (got === undefined || signal.aborted) {
+          if (
+            got === undefined ||
+            (signal.aborted && !(got.answer?.kind === "answered" && made(got.answer.result)))
+          ) {
             return;
           }
           const outcome: PendingPasskeyOutcome | null = got.answer;

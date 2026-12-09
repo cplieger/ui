@@ -284,6 +284,8 @@ export function mountSetup<C extends SetupClient>(
 
   /** The form `draw` drew last. */
   let shown: SetupForm | undefined;
+  /** The token the last setup sent, for the form a further step draws. */
+  let sent: string | undefined;
   const draw = (passkey: boolean): void => {
     holdable = [];
     const f = setupForm();
@@ -303,13 +305,17 @@ export function mountSetup<C extends SetupClient>(
     form.append(summary);
     let token: HTMLInputElement | undefined;
     if (options.token !== undefined) {
-      const value = options.token.value ?? linked;
-      const t = field({
-        label: w["setup.token"],
-        name: "token",
-        autocomplete: "off",
-        ...(value === undefined ? {} : { value }),
-      });
+      const value = sent ?? options.token.value ?? linked;
+      const t = passwordField(
+        {
+          label: w["setup.token"],
+          name: "token",
+          autocomplete: "off",
+          ...(value === undefined ? {} : { value }),
+        },
+        w["setup.tokenShow"],
+      );
+      enhanceReveal(t.reveal, t.input, life);
       const help = line("cp-help", `${w["setup.tokenHelp"]} `);
       help.append(el("code", "cp-mono", options.token.command));
       help.id = `${t.input.id}-help`;
@@ -404,8 +410,13 @@ export function mountSetup<C extends SetupClient>(
     reportErrors(f.form, errors, { summary: f.summary, heading: w["form.summary"] });
   };
 
-  const tokenOf = (f: SetupForm): { readonly token?: string } =>
-    f.token === undefined ? {} : { token: f.token.value.trim() };
+  const tokenOf = (f: SetupForm): { readonly token?: string } => {
+    if (f.token === undefined) {
+      return {};
+    }
+    sent = f.token.value.trim();
+    return { token: sent };
+  };
 
   const setUp = async (f: SetupForm): Promise<void> => {
     // Without the password part the form sends nothing itself: Enter in
@@ -427,7 +438,7 @@ export function mountSetup<C extends SetupClient>(
         );
         if (answer?.ok === true && !("pending" in answer.data)) {
           taken.abort();
-          await kept();
+          await kept().catch(() => undefined);
         }
         return answer;
       },
@@ -439,12 +450,15 @@ export function mountSetup<C extends SetupClient>(
     const answer = got.answer;
     if (answer?.ok === true && !("pending" in answer.data)) {
       // No offer once another way handed on while the password was kept.
+      // A host gate that throws is no offer: the account exists either way.
       const offer =
         !handed &&
         has("passkeys") &&
         webauthn &&
         passkeysWork("create") &&
-        (await options.offerPasskey?.()) === true;
+        (await Promise.resolve()
+          .then(() => options.offerPasskey?.())
+          .catch(() => false)) === true;
       if (ended()) {
         return;
       }

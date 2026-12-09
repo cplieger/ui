@@ -1372,6 +1372,22 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
+  it("offers no held action on a return that also failed", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "passkey-add" };
+    const { region } = mount(fake, {
+      search: `?oidc=stepped_up&auth_error=auth_oidc_failed&continue=${"n".repeat(22)}`,
+    });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Single sign-on did not finish. Try again, or sign in another way.",
+      );
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(region.textContent).not.toContain("Continue:");
+  });
+
   it("words a failed link that comes back", async () => {
     const { region } = mount(new Fake(), { search: "?auth_error=auth_identity_taken" });
     await ready(region);
