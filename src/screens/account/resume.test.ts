@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Continuation } from "./client.js";
-import { reopen, resumed } from "./resume.js";
+import { _resetForTest, reopen, resumed } from "./resume.js";
 import { slot } from "./screen.js";
 import { defaultAccountWords } from "./words.js";
 
@@ -13,6 +13,7 @@ afterEach(() => {
   vi.useRealTimers();
   life.abort();
   life = new AbortController();
+  _resetForTest();
   document.body.replaceChildren();
 });
 
@@ -42,7 +43,7 @@ describe("reopen", () => {
     vi.useFakeTimers();
     const { region, notices } = screen();
     const presses = { n: 0 };
-    reopen(region, HELD, slot(notices), defaultAccountWords, life, viewer);
+    reopen(region, HELD, 1, slot(notices), defaultAccountWords, life, viewer);
     vi.advanceTimersByTime(60_000);
     region.append(control("key-revoke-12", presses));
     await vi.waitFor(() => {
@@ -60,7 +61,7 @@ describe("reopen", () => {
   it("offers nothing once the screen ended", async () => {
     const { region, notices } = screen();
     const presses = { n: 0 };
-    reopen(region, HELD, slot(notices), defaultAccountWords, life, viewer);
+    reopen(region, HELD, 1, slot(notices), defaultAccountWords, life, viewer);
     life.abort();
     region.append(control("key-revoke-12", presses));
     await new Promise((done) => setTimeout(done, 20));
@@ -89,8 +90,8 @@ describe("resumed", () => {
   it("routes one return to its screen whichever screens read it first", () => {
     const c = holding({ screen: "security", ...HELD });
     const search = `?oidc=stepped_up&continue=${"m".repeat(22)}`;
-    expect(resumed(c, search, "users")).toBeUndefined();
-    expect(resumed(c, search, "settings")).toBeUndefined();
+    expect(resumed(c, search, "users")).toBe("elsewhere");
+    expect(resumed(c, search, "settings")).toBe("elsewhere");
     expect(resumed(c, search, "security")).toEqual(HELD);
     expect(c.reads.n).toBe(1);
   });

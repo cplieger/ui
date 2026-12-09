@@ -861,6 +861,25 @@ describe("continueSignIn: an authenticator key on a page the browser hides", () 
     expect(input(panel, "code")).toBeNull();
   });
 
+  it("begins no key on a page brought back once the sign-in moved past the enrolment", async () => {
+    const fake = new Fake().answer("pendingPasskey", {
+      kind: "answered",
+      result: { pending: { ticket: "t2", next: "second_factor", methods: ["totp", "passkey"] } },
+    });
+    const { panel } = await stepped(fake, enrolling);
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    await userEvent.click(button(panel, "Register a passkey"));
+    await vi.waitFor(() => {
+      expect(button(panel, "Use a passkey")).toBeDefined();
+    });
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+  });
+
   it("begins no key on a page shown fresh rather than from the cache", async () => {
     const fake = new Fake();
     const { panel } = await stepped(fake, enrolling);

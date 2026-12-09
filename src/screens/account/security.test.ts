@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import type { AccountView, Result } from "./client.js";
 import { clockAt } from "./dom.js";
 import { _resetForTest } from "./passkey-page.js";
+import { mountAccessSettings } from "./settings.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -1399,9 +1400,53 @@ describe("mountSecurity: locks and single sign-on", () => {
     const go = await vi.waitFor(() => button(region, "Continue: Add a passkey"));
     fake.always("me", ok({ ...held, user: { id: 2, username: "sam", role: "admin" } }));
     await userEvent.click(go);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
     await new Promise((done) => setTimeout(done, 50));
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(region.textContent).not.toContain("Continue:");
+  });
+
+  it("offers a held action once a first read of the account that failed is tried again", async () => {
+    const fake = new Fake().answer("me", refuse(503, "auth_unavailable"));
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await userEvent.click(await vi.waitFor(() => button(region, "Retry")));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    expect(button(region, "Continue: Add a passkey")).toBeDefined();
+  });
+
+  it("says the identity is confirmed for a held action another account began, after Access settings took the return", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "passkey-add", user: 2 };
+    const before = location.href;
+    const settings = new AbortController();
+    history.replaceState(null, "", `?oidc=stepped_up&continue=${"n".repeat(22)}`);
+    try {
+      const box = document.createElement("div");
+      document.body.append(box);
+      mountAccessSettings(box, {
+        client: fake.client,
+        access: fake.access(),
+        app: "Release tracker",
+        navigate: () => undefined,
+        signal: settings.signal,
+      });
+      const { region } = mount(fake);
+      await ready(region);
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe("Identity confirmed.");
+      });
+      await new Promise((done) => setTimeout(done, 50));
+      expect(region.textContent).not.toContain("Continue:");
+      expect(noticeOf(box)).toBe("");
+    } finally {
+      settings.abort();
+      history.replaceState(null, "", before);
+    }
   });
 
   it("reopens a held Add a passkey's proof form on Continue, empty, and registers nothing by itself", async () => {

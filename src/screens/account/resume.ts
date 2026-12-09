@@ -27,6 +27,18 @@ interface Resume {
 /** A held action and the account it belongs to. */
 type Held = Omit<Resume, "screen">;
 
+/**
+ * What `screen`'s step-up holds for the return of `action`, begun by
+ * `user`: none while no account is drawn, so the return offers nothing.
+ */
+export function holding(
+  screen: ResumeScreen,
+  action: string,
+  user: number | undefined,
+): Resume | undefined {
+  return user === undefined ? undefined : { screen, action, user };
+}
+
 /** A fresh read of the signed-in account. */
 type Viewer = () => Promise<Result<{ readonly user: { readonly id: number } }>>;
 
@@ -61,36 +73,55 @@ export function returnPath(redirect: string | undefined): string {
   return path;
 }
 
-// A return's held action, decoded once: access spends the continuation on
-// its first read, and screens sharing a page each read the return, after
-// another has cleaned the address or with the same `search`.
-let held: (Resume & { readonly at: number; readonly from: string }) | undefined;
+// The last return decoded: access spends the continuation on its first
+// read, and screens sharing a page each read the return, after another has
+// cleaned the address or with the same `search`. `resume` goes once its
+// screen takes it.
+let last: { readonly from: string; readonly at: number; resume: Resume | undefined } | undefined;
 
 /**
- * The action a step-up's return in `search` holds for `screen`. Every
- * screen a step-up returns to calls it, so whichever mounts first takes
- * the return and a screen mounting later still finds its action.
+ * What a step-up's return in `search` holds for `screen`: its action, or
+ * "elsewhere" while it holds another screen's, which that screen says.
+ * Every screen a step-up returns to calls it, so whichever mounts first
+ * takes the return and a screen mounting later still finds its action.
  */
-export function resumed(c: Continuation, search: string, screen: ReturnScreen): Held | undefined {
+export function resumed(
+  c: Continuation,
+  search: string,
+  screen: ReturnScreen,
+): Held | "elsewhere" | undefined {
   const q = new URLSearchParams(search);
-  if (held?.from !== search && !q.has("auth_error") && q.getAll("oidc").join() === "stepped_up") {
+  if (last?.from !== search && !q.has("auth_error") && q.getAll("oidc").join() === "stepped_up") {
     const v: unknown = c.take(search);
     cleanAddress();
     const r = typeof v === "object" && v !== null ? (v as Partial<Resume>) : {};
-    held =
-      (r.screen === "security" || r.screen === "users") &&
-      typeof r.action === "string" &&
-      typeof r.user === "number" &&
-      Number.isSafeInteger(r.user)
-        ? { screen: r.screen, action: r.action, user: r.user, at: Date.now(), from: search }
-        : undefined;
+    last = {
+      from: search,
+      at: Date.now(),
+      resume:
+        (r.screen === "security" || r.screen === "users") &&
+        typeof r.action === "string" &&
+        typeof r.user === "number" &&
+        Number.isSafeInteger(r.user)
+          ? { screen: r.screen, action: r.action, user: r.user }
+          : undefined,
+    };
   }
-  if (held?.screen !== screen || Date.now() - held.at > WAIT_MS) {
+  const held = last?.resume;
+  if (last === undefined || held === undefined || Date.now() - last.at > WAIT_MS) {
     return undefined;
   }
-  const { action, user } = held;
-  held = undefined;
-  return { action, user };
+  if (held.screen !== screen) {
+    return "elsewhere";
+  }
+  last.resume = undefined;
+  return { action: held.action, user: held.user };
+}
+
+/** Test seam: forgets the last return decoded. */
+// deadset:ignore DS1102 -- test seam: the account tests start each case with no return decoded
+export function _resetForTest(): void {
+  last = undefined;
 }
 
 const TYPED =
@@ -124,25 +155,30 @@ const nameOf = (c: HTMLElement): string =>
     .replace(/…$/u, "");
 
 /**
- * Once `held.action`'s control in `region` is drawn, until `life.signal`
- * ends the screen, offers Continue in `notices`. `me` must answer
- * `held.user` before the offer and again on the press, else it drops.
- * The press clicks a `data-cp-asks` control and empties the text fields
- * it opened, or focuses any other. Nothing opens or writes by itself.
+ * Offers Continue on `held.action` in `notices` once its control in
+ * `region` is drawn, until `life.signal` ends the screen, if `viewer`
+ * began it. The press reads `me` again, then clicks a `data-cp-asks`
+ * control, emptying the fields it opened, or focuses any other. Another
+ * account, a failed read or a control gone says "Identity confirmed."
+ * alone. Nothing opens or writes by itself.
  */
 export function reopen(
   region: HTMLElement,
   held: Held,
+  viewer: number,
   notices: Slot,
   w: AccountWords,
   life: { readonly signal?: AbortSignal },
   me: Viewer,
 ): void {
   const { action } = held;
-  const same = async (): Promise<boolean> => {
-    const got = await read(me);
-    return got.ok && got.data.user.id === held.user && life.signal?.aborted !== true;
+  const alone = (): void => {
+    notices.show("success", w["stepUp.returned"]);
   };
+  if (viewer !== held.user) {
+    alone();
+    return;
+  }
   const query = (): HTMLElement | null =>
     region.querySelector<HTMLElement>(`[data-cp-action="${CSS.escape(action)}"]`);
   const open = (control: HTMLElement): void => {
@@ -168,9 +204,14 @@ export function reopen(
       "click",
       () => {
         notices.drop(box);
-        void same().then((yes) => {
-          const now = yes ? query() : null;
-          if (now !== null) {
+        void read(me).then((got) => {
+          if (life.signal?.aborted === true) {
+            return;
+          }
+          const now = got.ok && got.data.user.id === held.user ? query() : null;
+          if (now === null) {
+            alone();
+          } else {
             open(now);
           }
         });
@@ -179,22 +220,17 @@ export function reopen(
     );
     return true;
   };
-  void same().then((yes) => {
-    if (life.signal?.aborted === true) {
-      return;
+  if (find()) {
+    return;
+  }
+  const watch = new MutationObserver(() => {
+    if (find()) {
+      stop();
     }
-    if (!yes || find()) {
-      return;
-    }
-    const watch = new MutationObserver(() => {
-      if (find()) {
-        stop();
-      }
-    });
-    const stop = (): void => {
-      watch.disconnect();
-    };
-    life.signal?.addEventListener("abort", stop, { once: true });
-    watch.observe(region, { childList: true, subtree: true });
   });
+  const stop = (): void => {
+    watch.disconnect();
+  };
+  life.signal?.addEventListener("abort", stop, { once: true });
+  watch.observe(region, { childList: true, subtree: true });
 }

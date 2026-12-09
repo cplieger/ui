@@ -61,7 +61,7 @@ import {
   readState,
 } from "./screen.js";
 import { PLAIN, secureTransport } from "./send.js";
-import { reopen, resumed, returnPath } from "./resume.js";
+import { holding, reopen, resumed, returnPath } from "./resume.js";
 import { drawSessions, type SessionsSection } from "./sessions.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
@@ -232,9 +232,6 @@ export function mountSecurity<C extends SecurityClient>(
   const logPart = section(w["log.title"]);
   top.append(session, notices.root);
   region.replaceChildren(top);
-  if (again !== undefined) {
-    reopen(region, again, notices, w, life, () => client.me());
-  }
   const plain = (): void => {
     plainEnd.end();
     region.removeAttribute("aria-busy");
@@ -289,7 +286,7 @@ export function mountSecurity<C extends SecurityClient>(
         access,
         reason,
         run,
-        resume: { screen: "security", action, user: account.drawn()?.me.user.id },
+        resume: holding("security", action, account.drawn()?.me.user.id),
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
         signal,
@@ -595,7 +592,7 @@ export function mountSecurity<C extends SecurityClient>(
     if (keys !== undefined && !keys.ok) {
       account.failed(keys);
     }
-    const said = returned(me);
+    const said = returned();
     if (said !== undefined) {
       const into = methods.body.querySelector<HTMLElement>("[data-part='notice']");
       if (into === null) {
@@ -604,17 +601,19 @@ export function mountSecurity<C extends SecurityClient>(
         slot(into).show(said.tone, said.text);
       }
     }
+    if (typeof again === "object") {
+      reopen(region, again, me.user.id, notices, w, life, () => client.me());
+    }
   };
 
-  /** The notice a single sign-on link or step-up brings back. */
-  const returned = (me: AccountView): Said | undefined => {
+  /** The notice a single sign-on link or step-up brings back; `reopen`
+   *  says a held action's. */
+  const returned = (): Said | undefined => {
     switch (back.kind) {
       case "linked":
         return { tone: "success", text: w["oidc.linked"](provider) };
       case "stepped_up":
-        return again?.user === me.user.id
-          ? undefined
-          : { tone: "success", text: w["stepUp.returned"] };
+        return again === undefined ? { tone: "success", text: w["stepUp.returned"] } : undefined;
       case "error":
         switch (back.code) {
           case "auth_identity_taken":

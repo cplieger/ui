@@ -670,6 +670,7 @@ describe("mountUsers", () => {
     await rowOf(region, "alice");
     await new Promise((done) => setTimeout(done, 50));
     expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(noticeOf(region)).toBe("");
   });
 
   it.each(["before", "after"])(
@@ -678,9 +679,7 @@ describe("mountUsers", () => {
       const fake = people(ME, ALICE_USER);
       fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}`, user: 1 };
       const before = location.href;
-      // A nonce of its own, as each return has: the return an earlier
-      // test held for Account and security is still held for its nonce.
-      history.replaceState(null, "", `?oidc=stepped_up&continue=${order[0]!.repeat(22)}`);
+      history.replaceState(null, "", `?oidc=stepped_up&continue=${"n".repeat(22)}`);
       const settings = (): void => {
         const box = document.createElement("div");
         document.body.append(box);
@@ -704,6 +703,10 @@ describe("mountUsers", () => {
         await vi.waitFor(() => {
           expect(region.textContent).toContain("Continue: Delete");
         });
+        const said = document.querySelectorAll(
+          "[data-part='notice'] .cp-notice [data-part='body']",
+        );
+        expect([...said].map((n) => n.textContent)).toEqual(["Identity confirmed."]);
         expect(location.search).toBe("");
         expect(fake.named("continuation.take")).toHaveLength(1);
       } finally {

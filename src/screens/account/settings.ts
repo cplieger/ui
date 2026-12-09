@@ -136,7 +136,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   if (back.kind !== "none") {
     cleanAddress();
   }
-  resumed(access.continuation, search, "settings");
+  const elsewhere = resumed(access.continuation, search, "settings") !== undefined;
   const leave = leaver(options, navigate);
   installAnnouncer(life);
   installDialogs(life);
@@ -152,7 +152,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   root.append(h, notices.root, content);
   /** A failed return's notice, shown on the first draw: it names the state's provider. */
   let unsaid = back.kind === "error";
-  if (back.kind === "stepped_up") {
+  if (back.kind === "stepped_up" && !elsewhere) {
     notices.show("success", w["stepUp.returned"]);
   }
   /** True, having ended the screen, when `r` is access's refusal over plain HTTP. */

@@ -51,7 +51,7 @@ import {
 } from "./dom.js";
 import { drawKeys, type KeysSection } from "./keys.js";
 import { screenPart } from "./part.js";
-import { reopen, resumed, returnPath } from "./resume.js";
+import { holding, reopen, resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cleanAddress,
@@ -249,13 +249,10 @@ export function mountUsers<C extends UsersClient>(
   content.dataset["part"] = "users";
   root.append(h, notices.root, bar, content);
   /** A return's notice the first draw shows: a failure names the state's
-   *  provider, and a held action counts once the viewer is read. */
-  let unsaid = back.kind === "error" || again !== undefined;
+   *  provider, and a held action waits for the viewer. */
+  let unsaid = back.kind === "error" || typeof again === "object";
   if (back.kind === "stepped_up" && again === undefined) {
     notices.show("success", w["stepUp.returned"]);
-  }
-  if (again !== undefined) {
-    reopen(region, again, notices, w, life, () => client.me());
   }
   const plain = (): void => {
     plainEnd.end();
@@ -322,7 +319,7 @@ export function mountUsers<C extends UsersClient>(
         access,
         reason,
         run,
-        resume: { screen: "users", action, user: people.drawn()?.viewer.user.id },
+        resume: holding("users", action, people.drawn()?.viewer.user.id),
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
         signal,
@@ -492,14 +489,11 @@ export function mountUsers<C extends UsersClient>(
       drawEveryKey();
       if (unsaid) {
         unsaid = false;
-        const said =
-          back.kind === "error"
-            ? failedReturn(back.code, w, provider)
-            : again?.user === got.viewer.user.id
-              ? undefined
-              : ({ tone: "success", text: w["stepUp.returned"] } as const);
-        if (said !== undefined) {
+        if (back.kind === "error") {
+          const said = failedReturn(back.code, w, provider);
           notices.show(said.tone, said.text);
+        } else if (typeof again === "object") {
+          reopen(region, again, got.viewer.user.id, notices, w, life, () => client.me());
         }
       }
     },
