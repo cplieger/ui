@@ -20,7 +20,7 @@ Each fixed segment of an address is kebab-case, such as `/settings/media-servers
 
 ## Settings categories
 
-The shared categories come in this order, and an app leaves out any it has no settings for. The id is the category's segment in `/settings/<category>`, and the same word names the category in the app's settings API.
+The shared categories come in this order, and an app leaves out any it has no settings for. A category's id names it in the app's settings API, and is the words of its name in lowercase joined by `_`. Its segment in `/settings/<category>` is the id with each `_` written as `-`, the rule [httpwire](https://github.com/cplieger/go/blob/httpwire/v1.0.0-dev.25/httpwire/docs/app-api-layer.md#11-declare-every-route-as-one-row-of-its-contracts-table) gives a custom method's verb. So Media servers is `media_servers` in the API and `/settings/media-servers` on screen.
 
 | Category | Id |
 | --- | --- |
