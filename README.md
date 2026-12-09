@@ -11,7 +11,7 @@ The stylesheet styles the browser's own elements and a set of `.cp-*` classes, i
 ## Why use it
 
 - Dialogs, popovers and disclosures are the browser's own `<dialog>`, `popover` and `<details>`, so focus, Escape, a press outside a popover and the top layer work with no script.
-- Every control is one height and sizes itself for a mouse or a finger from the device's primary pointer, so a row of fields and buttons lines up on a desktop and under a thumb.
+- Every control is one height and sizes itself for a mouse or a finger from the device's primary pointer, or from the tier the app states, so a row of fields and buttons lines up on a desktop and under a thumb.
 - The stylesheet computes every colour step, both themes and the harmony colours from an accent hue and a neutral hue, and a test holds each pair of text and fill to its contrast.
 - Each component starts from a call you make and touches nothing as it loads, so a bundler drops what you do not import. One that stays on the page takes an `AbortSignal` for its lifetime.
 

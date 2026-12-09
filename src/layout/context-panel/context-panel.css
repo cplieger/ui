@@ -179,7 +179,7 @@
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-context-panel > summary:hover {
       background: var(--cp-fill);
     }

@@ -493,7 +493,7 @@
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-meta[data-part="about"] a:hover {
       color: var(--cp-accent-ink);
     }
@@ -516,7 +516,7 @@
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-cell-stack > a:first-child:hover {
       color: var(--cp-accent-ink);
     }

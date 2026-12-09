@@ -25,7 +25,7 @@
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-button.cp-account:hover:enabled {
       background: transparent;
     }

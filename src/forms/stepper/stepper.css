@@ -79,7 +79,7 @@
 }
 
 /* After the two rules above and as specific as the value's, so it wins over both. */
-@media (pointer: fine) {
+@container style(--cp-pointer: fine) {
   .cp-stepper > :is(input, .cp-button.cp-stepper-value) {
     font-size: var(--cp-text-ui);
   }

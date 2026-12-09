@@ -56,7 +56,7 @@
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-share-legend a.cp-chip:hover {
       background: var(--cp-tone-4);
     }
