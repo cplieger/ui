@@ -3,7 +3,8 @@
  * on the library: the region refreshing over its old content, the message
  * feed's read summaries, which load on first open, announcements that
  * reach a dialog, the proposals shown before they apply, the batched
- * action, the running jobs and a row's action settling into its outcome.
+ * action, the running jobs, and a row's action settling into its outcome
+ * or waiting for an act still on its way.
  */
 
 import { anchorTo } from "@cplieger/ui/anchor";
@@ -12,7 +13,12 @@ import { enhanceBatchedAction } from "@cplieger/ui/batch-report";
 import { enhanceJobs } from "@cplieger/ui/jobs";
 import { enhanceLoadMore } from "@cplieger/ui/load-more";
 import { enhanceLoadingRegion } from "@cplieger/ui/loading-region";
-import { enhanceOutcome } from "@cplieger/ui/outcome";
+import {
+  enhanceOutcome,
+  type Outcome,
+  type OutcomeResult,
+  type OutcomeWait,
+} from "@cplieger/ui/outcome";
 import { enhancePanel } from "@cplieger/ui/panel";
 import { enhanceProposal } from "@cplieger/ui/proposal";
 import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
@@ -358,6 +364,76 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-o
         reason instanceof Gone
           ? "Download failed: the provider removed this release."
           : "Download failed: the provider timed out.",
+    },
+  });
+}
+
+/** httpwire's refusal of a press while the act's first press is unseen,
+ *  sent two minutes ago under a 30-minute bound. */
+class Unresolved extends Error {
+  readonly code = "action_unresolved";
+  readonly detail = { since: new Date(Date.now() - 120_000).toISOString() };
+  readonly retryAfterMs = 28 * 60_000;
+}
+
+/** A press whose answer was lost, so it may have run. */
+class Lost extends Error {}
+
+// Each row stands in for an app's record of its re-run, which `check` reads
+// and the feed's timer moves, as outcome.md's app does. "lost" and "bound"
+// lose the press's answer though GitHub got it: "lost" then sees the run,
+// and "bound" passes the bound and offers the act again. "refused" meets
+// another tab's press still on its way.
+for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-outcome-wait]")) {
+  const kind = button.dataset["outcomeWait"];
+  const facts = (since: Date): OutcomeWait => ({
+    act: "Re-run",
+    by: kind === "refused" ? "Ana" : "you",
+    since,
+    waitingFor: "GitHub to show it",
+    nextCheck: new Date(Date.now() + 120_000),
+  });
+  let record: OutcomeWait | OutcomeResult | undefined =
+    kind === "refused" ? facts(new Date(Date.now() - 120_000)) : undefined;
+  const draw = (): void => {
+    if (record === undefined) {
+      outcome.rest();
+    } else if ("href" in record) {
+      outcome.succeed(record);
+    } else {
+      outcome.wait(record);
+    }
+  };
+  const outcome: Outcome = enhanceOutcome(button, {
+    run: async (signal) => {
+      await after(1400, signal);
+      if (kind === "refused") {
+        throw new Unresolved("The act's first press is still on its way.");
+      }
+      if (record !== undefined) {
+        return { href: "#table", words: "Run 302" };
+      }
+      const sent = facts(new Date());
+      record = sent;
+      setTimeout(
+        () => {
+          record =
+            kind === "bound" ? { ...sent, overdue: true } : { href: "#table", words: "Run 413" };
+          draw();
+        },
+        kind === "bound" ? 4000 : 8000,
+      );
+      throw new Lost("GitHub did not answer.");
+    },
+    mayHaveRun: (reason) => reason instanceof Lost,
+    check: async (signal) => {
+      await after(300, signal);
+      draw();
+    },
+    words: {
+      busy: "Re-running…",
+      again: "Re-run again",
+      checking: "Checking whether the re-run was sent",
     },
   });
 }

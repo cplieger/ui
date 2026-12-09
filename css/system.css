@@ -6065,11 +6065,11 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A row action and what it turned into (@cplieger/ui/outcome), stacked in
- * one cell: the button, Retry and the link to the result. A control that is
- * not on show stays laid out, hidden, so the cell holds the widest button
- * state's width throughout. The link and the failure's sentence add no
- * width: they wrap inside it, at the cell's end, the sentence above Retry,
- * or in the button's place when no control is left on show. */
+ * one cell: the button, the act offered again, Retry and the link to the
+ * result. A control that is not on show stays laid out, hidden, so the cell
+ * holds the widest button state's width throughout. The link and the line
+ * add no width: they wrap inside it, at the cell's end, the line above the
+ * control on show, or in the button's place when none is left on show. */
 .cp-outcome {
   display: inline-grid;
   place-items: center end;
@@ -6104,6 +6104,18 @@ th[aria-sort="descending"] > .cp-sort::after {
   justify-content: end;
   text-align: end;
   white-space: normal;
+}
+
+/* A sentence wraps in the cell's width, so its glyph flows with its first
+ * line; centred beside the whole block, it stands apart from its words. */
+.cp-outcome > .cp-state {
+  display: block;
+}
+
+.cp-outcome > .cp-state::before {
+  display: inline-block;
+  margin-inline-end: var(--cp-space-1);
+  vertical-align: -0.125em;
 }
 
 .cp-outcome > a {

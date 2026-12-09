@@ -68,6 +68,20 @@
         </div>
         <footer>Download turns into Downloading… while busy, then into a link to the result, or an error with Retry, in the same cell, and focus moves to it; the third row fails for good: its sentence stays with no Retry. The rank is the row's data; the chevron at the row's start opens why it ranks there, a row of compared facts, each Same, Differs or Fewer in words and a glyph, gliding open as every disclosure does.</footer>
       </div>
+      <div class="card g-wide" data-new>
+        <h2>An act still on its way</h2>
+        <div class="cp-panel" data-flush>
+          <table class="cp-table">
+            <thead><tr><th scope="col">Workflow</th><th scope="col" data-col="actions"><span class="cp-visually-hidden">Actions</span></th></tr></thead>
+            <tbody>
+              <tr><td><div class="cp-cell-stack"><strong>CI</strong><span class="cp-meta">dev, run 412, failed</span></div></td><td data-col="actions"><span class="cp-outcome"><button class="cp-button" data-size="sm" type="button" aria-label="Re-run CI on dev" data-outcome-wait="lost"><span class="cp-icon" data-cp-icon="rotate-cw" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Re-run</span></button></span></td></tr>
+              <tr><td><div class="cp-cell-stack"><strong>Release</strong><span class="cp-meta">v3.2.0, run 88, failed</span></div></td><td data-col="actions"><span class="cp-outcome"><button class="cp-button" data-size="sm" type="button" aria-label="Re-run Release for v3.2.0" data-outcome-wait="refused"><span class="cp-icon" data-cp-icon="rotate-cw" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Re-run</span></button></span></td></tr>
+              <tr><td><div class="cp-cell-stack"><strong>Nightly</strong><span class="cp-meta">main, run 301, failed</span></div></td><td data-col="actions"><span class="cp-outcome"><button class="cp-button" data-size="sm" type="button" aria-label="Re-run Nightly on main" data-outcome-wait="bound"><span class="cp-icon" data-cp-icon="rotate-cw" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-roll">Re-run</span></button></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <footer>Re-run on the first and third rows reaches GitHub, but its answer is lost: the cell checks whether it was sent, then waits in the busy tone. The first row then links to the run GitHub shows. The second row's re-run was already sent from another tab, so a press here is not sent again and the line says when it can be. The third row passes the app's bound with nothing seen: the line turns neutral, says the first re-run may still start, and Re-run again sends it once more. An app draws these lines from its own record of the act, so they show in every tab and after a reload.</footer>
+      </div>
     </div>
   </section>
 
