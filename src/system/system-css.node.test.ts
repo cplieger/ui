@@ -1110,7 +1110,10 @@ describe("css/system.css", () => {
           }
         } else if (e.name.endsWith(".ts") && !e.name.endsWith(".test.ts")) {
           for (const name of cpClasses(await readFile(path, "utf8"))) {
-            if (!drawn.has(name)) {
+            // theme.ts names `cp-theme` as its localStorage key, not a class.
+            const storageKey =
+              name === "cp-theme" && path.endsWith(join("core", "theme", "theme.ts"));
+            if (!drawn.has(name) && !storageKey) {
               missing.push(`${path.slice(ROOT.length + 1)}: ${name}`);
             }
           }

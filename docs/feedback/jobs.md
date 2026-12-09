@@ -2,13 +2,13 @@
 
 `@cplieger/ui/jobs`
 
-A list of jobs the app runs, such as finding subtitles for a season: what each job does, where as a link, how far with a bar, its phase, and Stop while it can be stopped. An ended job drops its bar and Stop, and keeps its outcome at its end and its cause under its scope. Each job is a row of the [list system](../data/list-row.md), a running job as it describes.
+A list of jobs the app runs, such as finding subtitles for a season: what each job does, where as a link, how far with a bar, its phase, and Stop while it can be stopped. An ended job drops its bar and Stop, and keeps its outcome at its end and its cause under its scope. Each job is a row of the [list system](../data/list-row.md), a running job as it describes. The jobs screen's addresses are in [App conventions](../app-conventions.md#jobs).
 
 ```html
 <ul class="cp-list" role="list" aria-label="Running jobs">
   <li>
-    <div class="cp-list-row">
-      <span class="cp-cell-stack"><strong data-part="kind">Finding subtitles</strong><a href="/library/frieren/1">Frieren, Season 1</a></span>
+    <div class="cp-list-row" data-job="41">
+      <span class="cp-cell-stack"><strong data-part="kind">Finding subtitles</strong><a href="/library/frieren/1">Frieren, Season 1</a><a href="/jobs/41" aria-label="Details of Finding subtitles, Frieren Season 1">Details</a></span>
       <button class="cp-button" data-size="sm" type="button" data-part="stop">Stop</button>
       <progress max="40" value="12" aria-label="Finding subtitles, Frieren Season 1"></progress>
       <small><span data-part="count">12 of 40</span> · <span data-part="phase">Searching providers</span></small>
@@ -27,7 +27,8 @@ const jobs = enhanceJobs(list, {
   signal: view.signal,
 });
 events.on("job", (e) => {
-  const row = list.querySelector(`[data-job="${e.id}"]`);
+  const row = list.querySelector(`[data-job="${CSS.escape(e.id)}"]`);
+  if (row === null) return; // a job outside the rows drawn so far
   if (e.ended) jobs.end(row, { words: "Finished", tone: "success", cause: `All ${e.total} done` });
   else {
     jobs.progress(row, e.done, e.total);
@@ -41,11 +42,13 @@ enhanceLoadMore(list.querySelector(".cp-list-foot button"), {
 });
 ```
 
+Each row carries its job's id from the server in `data-job`. Stop reads it to name the job to the server, and the job stream uses it to find the row. It also links to the job's own address, `/jobs/<id>`. `rowsFor` draws the rows of the next page the same way.
+
 Ended, a job reads:
 
 ```html
-<div class="cp-list-row" data-ended>
-  <span class="cp-cell-stack"><strong data-part="kind">Finding subtitles</strong><a href="/library/frieren/1">Frieren, Season 1</a><small data-part="cause">Stopped by you at 12 of 40</small></span>
+<div class="cp-list-row" data-job="41" data-ended>
+  <span class="cp-cell-stack"><strong data-part="kind">Finding subtitles</strong><a href="/library/frieren/1">Frieren, Season 1</a><a href="/jobs/41" aria-label="Details of Finding subtitles, Frieren Season 1">Details</a><small data-part="cause">Stopped by you at 12 of 40</small></span>
   <span data-part="end"><span class="cp-state" data-tone="neutral"><span class="cp-icon" data-cp-icon="info" aria-hidden="true"></span>Stopped</span></span>
 </div>
 ```

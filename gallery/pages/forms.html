@@ -365,7 +365,7 @@
             <section class="cp-stack" id="sc-display" aria-labelledby="sc-display-h">
               <h3 id="sc-display-h">Display</h3>
               <div class="cp-panel">
-                <div class="cp-setting"><div><label class="cp-label" for="sc-name">Display name</label><span class="cp-help">Shown on your sessions.</span></div><input class="cp-input" id="sc-name" name="name" value="Christophe"></div>
+                <div class="cp-setting"><div><label class="cp-label" for="sc-rows">Rows per page</label><span class="cp-help">On every list.</span></div><input class="cp-input" id="sc-rows" name="rows" type="number" min="10" value="50"></div>
               </div>
             </section>
             <div class="cp-savebar" role="group" aria-label="Unsaved changes" hidden><span data-part="count"></span><button class="cp-button" type="reset">Discard</button><button class="cp-button" data-variant="primary" type="submit"><span class="cp-icon" data-cp-icon="save" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Save changes</span></button></div>
@@ -379,31 +379,31 @@
         <div class="cp-settings" data-categories>
           <nav class="cp-settings-nav" aria-label="Settings with errors">
             <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact">
-              <li><a class="cp-list-row" href="#se-account" aria-current="page"><span class="cp-cell-stack">Account and security</span></a></li>
-              <li><a class="cp-list-row" href="#se-sources"><span class="cp-cell-stack">Sources</span></a></li>
+              <li><a class="cp-list-row" href="#se-sources"><span class="cp-cell-stack">Connections</span></a></li>
+              <li><a class="cp-list-row" href="#se-account" aria-current="page"><span class="cp-cell-stack">Security</span></a></li>
             </ul>
           </nav>
           <form class="cp-stack" novalidate id="se-form">
             <div class="cp-notice" data-variant="banner" data-tone="danger" hidden id="se-notice"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span><div data-part="body"></div></div>
             <div class="cp-notice" data-tone="danger" hidden id="se-summary"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span><div data-part="body"></div></div>
-            <section class="cp-stack" id="se-account" aria-labelledby="se-account-h">
-              <h3 id="se-account-h">Account and security</h3>
-              <div class="cp-panel">
-                <div class="cp-setting"><div><label class="cp-label" for="se-name">Display name</label><span class="cp-help">Shown on your sessions and in the security log.</span></div><input class="cp-input" id="se-name" value=""></div>
-              </div>
-            </section>
             <section class="cp-stack" id="se-sources" aria-labelledby="se-sources-h" hidden>
-              <h3 id="se-sources-h">Sources</h3>
+              <h3 id="se-sources-h">Connections</h3>
               <div class="cp-panel">
                 <div class="cp-setting"><div><label class="cp-label" for="se-sonarr">Sonarr address</label></div><input class="cp-input" id="se-sonarr" type="url" value="http://media.lan:8989" spellcheck="false"></div>
                 <div class="cp-setting"><div><label class="cp-label" for="se-radarr">Radarr address</label></div><input class="cp-input" id="se-radarr" type="url" value="http://media.lan:8989" spellcheck="false"></div>
                 <div class="cp-setting"><div><label class="cp-label" for="se-every">Check every</label><span class="cp-help">In minutes, 5 or more.</span></div><input class="cp-input" id="se-every" type="number" min="5" value="2"></div>
               </div>
             </section>
+            <section class="cp-stack" id="se-account" aria-labelledby="se-account-h">
+              <h3 id="se-account-h">Security</h3>
+              <div class="cp-panel">
+                <div class="cp-setting"><div><label class="cp-label" for="se-session">Session length (days)</label><span class="cp-help">How long a sign-in lasts on a device.</span></div><input class="cp-input" id="se-session" type="number" min="1" value=""></div>
+              </div>
+            </section>
             <div class="cp-cluster"><button class="cp-button" data-variant="primary" type="submit">Save changes</button><button class="cp-button" type="submit" data-elsewhere>Save over a newer copy</button></div>
           </form>
         </div>
-        <footer>Save lists each error under its category's name: a link to its field, opening Sources first when it is hidden, or, with no one field to fix, a link to its section's heading. An error of the whole document, here a save over settings changed on another device, shows in the banner at the form's top.</footer>
+        <footer>Save lists each error under its category's name: a link to its field, opening Connections first when it is hidden, or, with no one field to fix, a link to its section's heading. An error of the whole document, here a save over settings changed on another device, shows in the banner at the form's top.</footer>
       </div>
       <div class="card" data-new>
         <h2>At a phone's width</h2>

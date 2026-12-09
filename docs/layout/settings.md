@@ -10,16 +10,16 @@ The script of a settings page, as [Settings](../design-settings.md) describes it
 <div class="cp-settings">
   <nav class="cp-settings-nav" aria-label="Settings">
     <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact">
-      <li><a class="cp-list-row" href="#connections"><span class="cp-cell-stack">Connections</span></a></li>
-      <li><a class="cp-list-row" href="#checks"><span class="cp-cell-stack">Checks</span></a></li>
+      <li><a class="cp-list-row" href="/settings/connections" aria-current="page"><span class="cp-cell-stack">Connections</span></a></li>
+      <li><a class="cp-list-row" href="/settings/checks"><span class="cp-cell-stack">Checks</span></a></li>
     </ul>
   </nav>
-  <form class="cp-stack" action="/settings" method="post">
-    <section class="cp-stack" id="connections" aria-labelledby="connections-h">
-      <h2 id="connections-h">Connections</h2>
+  <form class="cp-stack" method="dialog" novalidate>
+    <h2>Connections</h2>
+    <section class="cp-stack" aria-labelledby="sonarr-h">
+      <h3 id="sonarr-h">Sonarr</h3>
       <div class="cp-panel">…</div>
     </section>
-    <section class="cp-stack" id="checks" aria-labelledby="checks-h">…</section>
     <div class="cp-savebar" role="group" aria-label="Unsaved changes" hidden>
       <span data-part="count"></span>
       <button class="cp-button" type="reset">Discard</button>
@@ -29,7 +29,7 @@ The script of a settings page, as [Settings](../design-settings.md) describes it
 </div>
 ```
 
-A page of sections links each category to its section by its fragment. An app with one route per category links each to its address and marks the open one `aria-current="page"`: every field of the form is then that category's.
+An app links each category to its address, `/settings/<category>`, as [App conventions](../app-conventions.md#screen-paths) says, and marks the open one `aria-current="page"`: every field of the form is then that category's. Opening `/settings` opens the first category the app has. The script also drives a page of sections whose links are fragments, such as `#connections`, and marks the section in view there. The gallery uses that page, but an app's categories are addresses.
 
 ## Script
 
@@ -40,7 +40,7 @@ import { enhanceSettings } from "@cplieger/ui/settings";
 const settings = enhanceSettings(form, { signal: page.signal });
 const guard = guardChanges(form, {
   onChange: settings.paint,
-  within: (to) => to.pathname.startsWith("/settings/"),
+  within: (to) => to.pathname === "/settings" || to.pathname.startsWith("/settings/"),
   signal: page.signal,
 });
 settings.paint(guard.changes());

@@ -1,5 +1,5 @@
 {
-  "sources": "0b656896a6f698db67569005a0bc3c59d3fcc42ff637e7a8893454101e55b2c1",
+  "sources": "64de2411a9cf8bba19ad90a1a4ab1966c5bdee0ce17bda6319ce105eba06e91a",
   "images": {
     "system-library-dark": {
       "page": "library",
@@ -66,7 +66,7 @@
       "theme": "light",
       "pointer": "fine",
       "size": [1440, 900],
-      "sha256": "2b660cee89dd569edf511b27df1c2f36f78ee919d3069ee839694ebf81ddc0d7"
+      "sha256": "f6d9652f1e8099dea05e48df364ddae877660534f84d699a42b873049e4748bd"
     },
     "system-security-dark": {
       "page": "security",

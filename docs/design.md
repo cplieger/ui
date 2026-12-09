@@ -2,6 +2,8 @@
 
 This page covers the foundations of the design language that `@cplieger/ui/css/system` implements, for type, layout, touch, shape and motion. [Colour](design-colour.md) covers its colours and [Components](design-components.md) its classes. [Design patterns](design-patterns.md) covers loading, forms, tables, lists, tabs, dialogs, notifications, messages, first run, navigation and language, [Settings](design-settings.md) the settings page, and [Account and sign-in](design-account.md) the screens around accounts. Read this page and the patterns before you build a screen with the stylesheet. [Principles](principles.md) covers how the parts are built, and [Accessibility](accessibility.md) the bar every part is built and reviewed against.
 
+[App conventions](app-conventions.md) names the screen paths, settings categories, theme key, words and jobs screen every app shares.
+
 The language is for screens someone works in, such as libraries, queues, settings and logs, so the layout, the navigation and the controls stay the ones people already know.
 
 ![A library screen in the dark theme: a brand-coloured header whose status says a full check is working, a filter sidebar with counts, a bar of actions for two selected rows, a notice and a table of entries with coloured verdict chips](images/system-library-dark.png)
@@ -37,7 +39,7 @@ The pre-paint script of step 4 is an external blocking `<script src>` in `<head>
 ```ts
 import { applyTheme } from "@cplieger/ui/theme";
 
-applyTheme({ storageKey: "app-theme" });
+applyTheme();
 ```
 
 The module imports nothing, so the script carries that one file and nothing else. A bundler that bounds what a script may reach holds it there with an allow list of the one subpath: `Allow: ["@cplieger/ui/theme"]`.

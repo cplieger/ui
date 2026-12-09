@@ -1,7 +1,8 @@
 import fc from "fast-check";
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
+import { server } from "vitest/browser";
 
-import { applyTheme, createTheme, themeInitSnippet, themeInitSnippetFromJSON } from "./theme.js";
+import { applyTheme, createTheme, themeInitSnippet } from "./theme.js";
 import type { ThemeStorage } from "./theme.js";
 
 interface MediaState {
@@ -38,8 +39,7 @@ function fireSystemChange(matches: boolean): void {
   }
 }
 
-/** A single-slot in-memory ThemeStorage adapter (the value IS the preference;
- *  the adapter owns where it lives, so there is no key). */
+/** A single-slot in-memory ThemeStorage adapter. */
 function memoryStorage(): ThemeStorage {
   let value: string | null = null;
   return {
@@ -65,7 +65,7 @@ afterEach(() => {
 describe("createTheme", () => {
   it("defaults to system and resolves the concrete theme via matchMedia", () => {
     media.matches = true; // system = dark
-    const t = createTheme({ storageKey: "k", storage: memoryStorage() });
+    const t = createTheme({ storage: memoryStorage() });
     expect(t.get()).toBe("system");
     expect(t.resolved()).toBe("dark");
     expect(t.getSystem()).toBe("dark");
@@ -75,7 +75,7 @@ describe("createTheme", () => {
 
   it("set() persists and applies a concrete choice", () => {
     const storage = memoryStorage();
-    const t = createTheme({ storageKey: "k", storage });
+    const t = createTheme({ storage });
     t.set("light");
     expect(t.get()).toBe("light");
     expect(t.resolved()).toBe("light");
@@ -85,7 +85,7 @@ describe("createTheme", () => {
   });
 
   it("cycle goes light -> dark -> system -> light", () => {
-    const t = createTheme({ storageKey: "k", storage: memoryStorage() });
+    const t = createTheme({ storage: memoryStorage() });
     t.set("light");
     t.cycle();
     expect(t.get()).toBe("dark");
@@ -98,7 +98,7 @@ describe("createTheme", () => {
 
   it("follows the OS while in system, but not once pinned", () => {
     const onChange = vi.fn();
-    const t = createTheme({ storageKey: "k", storage: memoryStorage(), onChange });
+    const t = createTheme({ storage: memoryStorage(), onChange });
     expect(t.resolved()).toBe("light");
     fireSystemChange(true);
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
@@ -112,7 +112,7 @@ describe("createTheme", () => {
   it("reads a persisted preference on creation", () => {
     const storage = memoryStorage();
     storage.set("dark");
-    const t = createTheme({ storageKey: "k", storage });
+    const t = createTheme({ storage });
     expect(t.get()).toBe("dark");
     expect(t.resolved()).toBe("dark");
     t.dispose();
@@ -122,7 +122,7 @@ describe("createTheme", () => {
     media.matches = true; // OS = dark
     const storage = memoryStorage();
     storage.set("light");
-    const t = createTheme({ storageKey: "k", storage });
+    const t = createTheme({ storage });
     expect(t.get()).toBe("light");
     expect(t.resolved()).toBe("light");
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
@@ -131,7 +131,7 @@ describe("createTheme", () => {
 
   it("ignores an OS change once a concrete choice is pinned", () => {
     const onChange = vi.fn();
-    const t = createTheme({ storageKey: "k", storage: memoryStorage(), onChange });
+    const t = createTheme({ storage: memoryStorage(), onChange });
     t.set("light");
     onChange.mockClear();
     fireSystemChange(true); // OS flips to dark
@@ -141,14 +141,14 @@ describe("createTheme", () => {
   });
 
   it("dispose removes the matchMedia listener", () => {
-    const t = createTheme({ storageKey: "k", storage: memoryStorage() });
+    const t = createTheme({ storage: memoryStorage() });
     expect(media.listeners.size).toBe(1);
     t.dispose();
     expect(media.listeners.size).toBe(0);
   });
 
   it("supports a custom attribute", () => {
-    const t = createTheme({ storageKey: "k", storage: memoryStorage(), attribute: "data-mode" });
+    const t = createTheme({ storage: memoryStorage(), attribute: "data-mode" });
     t.set("dark");
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
     t.dispose();
@@ -156,48 +156,68 @@ describe("createTheme", () => {
 });
 
 describe("themeInitSnippet", () => {
+  afterEach(() => {
+    localStorage.removeItem("cp-theme");
+  });
+
   it("returns an IIFE string that applies a stored concrete theme when evaluated", () => {
-    localStorage.setItem("snip", "dark");
-    const snippet = themeInitSnippet("snip");
+    localStorage.setItem("cp-theme", "dark");
+    const snippet = themeInitSnippet();
     document.documentElement.removeAttribute("data-theme");
     (0, eval)(snippet);
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    localStorage.removeItem("snip");
   });
 
   it("resolves a system preference via matchMedia and honors a custom attribute", () => {
     media.matches = true; // dark
-    localStorage.setItem("snip", "system");
-    const snippet = themeInitSnippet("snip", "data-mode");
+    localStorage.setItem("cp-theme", "system");
+    const snippet = themeInitSnippet({ attribute: "data-mode" });
     (0, eval)(snippet);
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
-    localStorage.removeItem("snip");
   });
 
-  it("escapes the storage key against the <script> context (no raw </script> or line seps)", () => {
-    const snippet = themeInitSnippet("</script><x>\u2028\u2029");
+  it("escapes the attribute against the <script> context (no raw </script> or line seps)", () => {
+    const snippet = themeInitSnippet({ attribute: "</script><x>\u2028\u2029" });
     expect(snippet).not.toContain("</script>");
     expect(snippet).not.toContain("\u2028");
     expect(snippet).not.toContain("\u2029");
     expect(snippet).toContain("\\x3C"); // '<' was escaped
   });
 
-  it("still applies the theme when the storage key contains script-breaking characters", () => {
-    const key = "</script>\u2028weird";
-    localStorage.setItem(key, "dark");
-    const snippet = themeInitSnippet(key);
-    document.documentElement.removeAttribute("data-theme");
-    (0, eval)(snippet);
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    localStorage.removeItem(key);
+  it("refuses the old positional key string, in types and when it runs", () => {
+    // @ts-expect-error The attribute goes in the options object, so a call passing a key string fails to compile.
+    expect(() => themeInitSnippet("app-theme", "data-mode")).toThrow(
+      "themeInitSnippet takes no key: call themeInitSnippet({ attribute })",
+    );
+  });
+
+  it("paints light with no matchMedia for an absent, unknown or blocked choice, and a pinned dark as dark", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    const paint = (): string | null => {
+      document.documentElement.removeAttribute("data-theme");
+      (0, eval)(themeInitSnippet());
+      return document.documentElement.getAttribute("data-theme");
+    };
+    const absent = paint();
+    localStorage.setItem("cp-theme", "system");
+    const system = paint();
+    localStorage.setItem("cp-theme", "dark");
+    const dark = paint();
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage blocked");
+    });
+    const blocked = paint();
+    spy.mockRestore();
+    expect([absent, system, dark, blocked]).toEqual(["light", "light", "dark", "light"]);
+    expect(applyTheme({ storage: memoryStorage() })).toBe("light");
   });
 
   it("its catch fallback resolves the system preference, not a hardcoded light", () => {
     media.matches = true; // system = dark
-    const spy = vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("storage blocked");
     });
-    const snippet = themeInitSnippet("k");
+    const snippet = themeInitSnippet();
     document.documentElement.removeAttribute("data-theme");
     (0, eval)(snippet);
     // catch resolves system (dark), not a flash of light.
@@ -206,17 +226,141 @@ describe("themeInitSnippet", () => {
   });
 });
 
-describe("createTheme — default localStorage adapter", () => {
-  it("reads and writes the bare localStorage key when no storage is supplied", () => {
-    localStorage.removeItem("dt");
-    const t = createTheme({ storageKey: "dt" });
+describe("the cp-theme key", () => {
+  afterEach(() => {
+    localStorage.removeItem("cp-theme");
+  });
+
+  it("is where createTheme writes and reads the choice", () => {
+    const t = createTheme();
     t.set("dark");
-    expect(localStorage.getItem("dt")).toBe("dark");
-    const t2 = createTheme({ storageKey: "dt" });
+    expect(localStorage.getItem("cp-theme")).toBe("dark");
+    const t2 = createTheme();
     expect(t2.get()).toBe("dark");
     t.dispose();
     t2.dispose();
-    localStorage.removeItem("dt");
+  });
+
+  it("is where applyTheme reads the choice", () => {
+    localStorage.setItem("cp-theme", "dark");
+    expect(applyTheme()).toBe("dark");
+  });
+
+  it.each([false, true])(
+    "resolves an unknown stored value as system, with a dark OS %s",
+    (dark) => {
+      media.matches = dark;
+      localStorage.setItem("cp-theme", "sepia");
+      document.documentElement.removeAttribute("data-theme");
+      (0, eval)(themeInitSnippet());
+      const painted = document.documentElement.getAttribute("data-theme");
+      const t = createTheme();
+      const live = [t.get(), t.resolved()];
+      t.dispose();
+      expect([painted, live, applyTheme()]).toEqual([
+        dark ? "dark" : "light",
+        ["system", dark ? "dark" : "light"],
+        dark ? "dark" : "light",
+      ]);
+    },
+  );
+});
+
+describe("the removed storageKey option", () => {
+  const removed = "The storageKey option was removed, and ui stores the theme under cp-theme";
+
+  it("throws in each entry point when a shared options variable carries it", () => {
+    const opts = { storageKey: "app-theme", attribute: "data-theme" };
+    const thrown = (call: () => unknown): unknown => {
+      try {
+        call();
+      } catch (e) {
+        return e;
+      }
+      return undefined;
+    };
+    expect([
+      thrown(() => applyTheme(opts)),
+      thrown(() => createTheme(opts)),
+      thrown(() => themeInitSnippet(opts)),
+    ]).toEqual([new TypeError(removed), new TypeError(removed), new TypeError(removed)]);
+  });
+
+  it("throws for an untyped caller, before writing anything", () => {
+    const untyped = createTheme as (opts: unknown) => unknown;
+    expect(() => untyped({ storageKey: "app-theme" })).toThrow(removed);
+    expect(() => (applyTheme as (opts: unknown) => unknown)({ storageKey: undefined })).toThrow(
+      removed,
+    );
+    expect([
+      localStorage.getItem("cp-theme"),
+      document.documentElement.getAttribute("data-theme"),
+    ]).toEqual([null, null]);
+  });
+});
+
+describe("the upgrade guide's copy from an old key", () => {
+  let copy: (oldKey: string, field?: string) => void;
+  beforeAll(async () => {
+    const guide = await server.commands.readFile("docs/migrating.md");
+    const code = /### Copying a choice stored under the old key\n[\s\S]*?```js\n([\s\S]*?)```/.exec(
+      guide,
+    )?.[1];
+    expect(code).toBeDefined();
+    copy = (0, eval)(`(function () {\n${code ?? ""}\nreturn copyOldTheme;\n})()`) as typeof copy;
+  });
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it("keeps a choice made after the copy through a reload and another app's copy", () => {
+    localStorage.clear();
+    localStorage.setItem("app-theme", "dark");
+    const reload = (): string => {
+      copy("app-theme");
+      return applyTheme();
+    };
+    const first = reload();
+    const theme = createTheme();
+    theme.set("light");
+    theme.dispose();
+    const again = reload();
+    const sibling = JSON.stringify({ theme: "dark", lang: "fr" });
+    localStorage.setItem("other-settings", sibling);
+    copy("other-settings", "theme");
+    expect([first, again, applyTheme(), localStorage.getItem("other-settings")]).toEqual([
+      "dark",
+      "light",
+      "light",
+      sibling,
+    ]);
+  });
+
+  it("copies a JSON field, and skips invalid JSON, an unknown value and blocked storage", () => {
+    const stored = JSON.stringify({ theme: "system", lang: "fr" });
+    localStorage.setItem("app-settings", stored);
+    copy("app-settings", "theme");
+    const field = localStorage.getItem("cp-theme");
+    localStorage.removeItem("cp-theme");
+    localStorage.setItem("broken", "{");
+    copy("broken", "theme");
+    localStorage.setItem("empty", "null");
+    copy("empty", "theme");
+    localStorage.setItem("odd", "sepia");
+    copy("odd");
+    const skipped = localStorage.getItem("cp-theme");
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("storage blocked");
+    });
+    expect(() => {
+      copy("app-theme");
+    }).not.toThrow();
+    spy.mockRestore();
+    expect([field, skipped, localStorage.getItem("app-settings")]).toEqual([
+      "system",
+      null,
+      stored,
+    ]);
   });
 });
 
@@ -235,7 +379,7 @@ describe("createTheme — custom storage adapter", () => {
         stored = v;
       },
     };
-    const t = createTheme({ storageKey: "unused", storage });
+    const t = createTheme({ storage });
     expect(getCalls).toBeGreaterThan(0);
     expect(t.get()).toBe("dark");
     t.set("light");
@@ -246,7 +390,6 @@ describe("createTheme — custom storage adapter", () => {
 
   it("degrades to in-memory when the adapter throws on get and set", () => {
     const t = createTheme({
-      storageKey: "k",
       storage: {
         get: () => {
           throw new Error("blocked");
@@ -264,108 +407,12 @@ describe("createTheme — custom storage adapter", () => {
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     t.dispose();
   });
-
-  it("persists into a JSON blob field via a read-modify-write adapter (marotte pattern)", () => {
-    const KEY = "app.ui-state";
-    localStorage.setItem(KEY, JSON.stringify({ sidebar: "open", theme: "dark" }));
-    const jsonAdapter: ThemeStorage = {
-      get: () => {
-        const raw = localStorage.getItem(KEY);
-        if (raw === null) {
-          return null;
-        }
-        const parsed = JSON.parse(raw) as { theme?: string };
-        return parsed.theme ?? null;
-      },
-      set: (value) => {
-        const raw = localStorage.getItem(KEY);
-        const blob = raw !== null ? (JSON.parse(raw) as Record<string, unknown>) : {};
-        blob["theme"] = value;
-        localStorage.setItem(KEY, JSON.stringify(blob));
-      },
-    };
-    const t = createTheme({ storageKey: KEY, storage: jsonAdapter });
-    expect(t.get()).toBe("dark");
-    t.set("light");
-    const after = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>;
-    expect(after["theme"]).toBe("light");
-    expect(after["sidebar"]).toBe("open");
-    t.dispose();
-    localStorage.removeItem(KEY);
-  });
-});
-
-describe("themeInitSnippetFromJSON", () => {
-  it("applies a theme read from a JSON blob field when evaluated", () => {
-    localStorage.setItem("st", JSON.stringify({ theme: "dark", sidebar: "open" }));
-    const snippet = themeInitSnippetFromJSON("st", "theme");
-    document.documentElement.removeAttribute("data-theme");
-    (0, eval)(snippet);
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    localStorage.removeItem("st");
-  });
-
-  it("honors a custom field and attribute", () => {
-    localStorage.setItem("st", JSON.stringify({ mode: "light" }));
-    const snippet = themeInitSnippetFromJSON("st", "mode", "data-mode");
-    (0, eval)(snippet);
-    expect(document.documentElement.getAttribute("data-mode")).toBe("light");
-    localStorage.removeItem("st");
-  });
-
-  it("resolves the system preference when the field is absent (2-state first paint)", () => {
-    media.matches = true; // system = dark
-    localStorage.setItem("st", JSON.stringify({ sidebar: "open" }));
-    const snippet = themeInitSnippetFromJSON("st", "theme");
-    document.documentElement.removeAttribute("data-theme");
-    (0, eval)(snippet);
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    localStorage.removeItem("st");
-  });
-
-  it('resolves system when the field is exactly "system"', () => {
-    media.matches = false; // system = light
-    localStorage.setItem("st", JSON.stringify({ theme: "system" }));
-    const snippet = themeInitSnippetFromJSON("st", "theme");
-    (0, eval)(snippet);
-    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-    localStorage.removeItem("st");
-  });
-
-  it("escapes the key and field against the <script> context", () => {
-    const snippet = themeInitSnippetFromJSON("</script><x>\u2028", "the\u2029me");
-    expect(snippet).not.toContain("</script>");
-    expect(snippet).not.toContain("\u2028");
-    expect(snippet).not.toContain("\u2029");
-    expect(snippet).toContain("\\x3C"); // '<' escaped
-  });
-
-  it("falls back to the system preference when the blob is malformed JSON", () => {
-    media.matches = true; // system = dark
-    localStorage.setItem("st", "{not valid json");
-    const snippet = themeInitSnippetFromJSON("st", "theme");
-    document.documentElement.removeAttribute("data-theme");
-    (0, eval)(snippet);
-    // catch resolves system (dark), not a flash of light.
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    localStorage.removeItem("st");
-  });
-
-  it("resolves system when the stored value is not an object (bare number)", () => {
-    media.matches = false; // system = light
-    localStorage.setItem("st", "123");
-    const snippet = themeInitSnippetFromJSON("st", "theme");
-    document.documentElement.removeAttribute("data-theme");
-    (0, eval)(snippet);
-    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-    localStorage.removeItem("st");
-  });
 });
 
 describe("createTheme: an engine with no matchMedia", () => {
   it("degrades to light and attaches no OS listener", () => {
     vi.stubGlobal("matchMedia", undefined);
-    const t = createTheme({ storageKey: "k", storage: memoryStorage() });
+    const t = createTheme({ storage: memoryStorage() });
     // No matchMedia means nothing to subscribe to; consulting it would throw.
     expect(t.getSystem()).toBe("light");
     expect(t.resolved()).toBe("light");
@@ -375,7 +422,7 @@ describe("createTheme: an engine with no matchMedia", () => {
 });
 
 describe("applyTheme", () => {
-  const KEY = "apply-theme-test";
+  const KEY = "cp-theme";
   afterEach(() => {
     localStorage.removeItem(KEY);
   });
@@ -393,7 +440,7 @@ describe("applyTheme", () => {
       localStorage.setItem(KEY, stored);
     }
     media.matches = dark;
-    expect(applyTheme({ storageKey: KEY })).toBe(written);
+    expect(applyTheme()).toBe(written);
     expect(document.documentElement.getAttribute("data-theme")).toBe(written);
     expect(media.listeners.size).toBe(0);
   });
@@ -406,10 +453,10 @@ describe("applyTheme", () => {
       },
       set: () => undefined,
     };
-    expect(applyTheme({ storageKey: KEY, storage: throwing, attribute: "data-mode" })).toBe("dark");
+    expect(applyTheme({ storage: throwing, attribute: "data-mode" })).toBe("dark");
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
     (window as { matchMedia?: unknown }).matchMedia = undefined;
-    expect(applyTheme({ storageKey: KEY, storage: throwing })).toBe("light");
+    expect(applyTheme({ storage: throwing })).toBe("light");
   });
 
   it("agrees with a live controller for any stored value and OS preference", () => {
@@ -421,10 +468,10 @@ describe("applyTheme", () => {
           const storage = memoryStorage();
           storage.set(stored);
           media.matches = dark;
-          const live = createTheme({ storageKey: KEY, storage });
+          const live = createTheme({ storage });
           const expected = live.resolved();
           live.dispose();
-          expect(applyTheme({ storageKey: KEY, storage })).toBe(expected);
+          expect(applyTheme({ storage })).toBe(expected);
         },
       ),
     );
@@ -432,7 +479,7 @@ describe("applyTheme", () => {
 });
 
 describe("createTheme: other tabs", () => {
-  const KEY = "theme-tabs-test";
+  const KEY = "cp-theme";
   afterEach(() => {
     localStorage.removeItem(KEY);
   });
@@ -450,7 +497,7 @@ describe("createTheme: other tabs", () => {
 
   it("follows a choice another tab stored, without writing it back", () => {
     const changes: string[] = [];
-    const theme = createTheme({ storageKey: KEY, onChange: (r) => changes.push(r) });
+    const theme = createTheme({ onChange: (r) => changes.push(r) });
     changes.length = 0;
     otherTab(KEY, "dark");
     expect([theme.get(), document.documentElement.getAttribute("data-theme"), changes]).toEqual([
@@ -464,7 +511,7 @@ describe("createTheme: other tabs", () => {
 
   it("re-reads after another tab clears storage", () => {
     localStorage.setItem(KEY, "dark");
-    const theme = createTheme({ storageKey: KEY });
+    const theme = createTheme();
     localStorage.clear();
     otherTab(null, null);
     expect([theme.get(), localStorage.getItem(KEY)]).toEqual(["system", null]);
@@ -472,7 +519,7 @@ describe("createTheme: other tabs", () => {
   });
 
   it("ignores another key, session storage, and everything once disposed", () => {
-    const theme = createTheme({ storageKey: KEY });
+    const theme = createTheme();
     localStorage.setItem(KEY, "dark");
     otherTab("another-key", "dark");
     otherTab(KEY, "dark", sessionStorage);
@@ -482,16 +529,14 @@ describe("createTheme: other tabs", () => {
     expect(theme.get()).toBe("system");
   });
 
-  it("follows a custom adapter that subscribes", () => {
+  it("follows no other tab through a custom adapter, and never calls its subscribe", () => {
+    let subscribed = 0;
+    const subscribe = (): (() => void) => (subscribed++, () => undefined);
     const storage = memoryStorage();
-    let notify: () => void = () => undefined;
-    const theme = createTheme({
-      storageKey: KEY,
-      storage: { ...storage, subscribe: (cb) => ((notify = cb), () => undefined) },
-    });
+    const theme = createTheme({ storage: Object.assign(storage, { subscribe }) });
     storage.set("dark");
-    notify();
-    expect(theme.get()).toBe("dark");
+    otherTab(KEY, "dark");
+    expect([theme.get(), subscribed]).toEqual(["system", 0]);
     theme.dispose();
   });
 });
@@ -500,7 +545,7 @@ describe("createTheme: onSystemChange", () => {
   it("reports an OS change while pinned and while following it", () => {
     const seen: string[] = [];
     const storage = memoryStorage();
-    const theme = createTheme({ storageKey: "k", storage, onSystemChange: (s) => seen.push(s) });
+    const theme = createTheme({ storage, onSystemChange: (s) => seen.push(s) });
     fireSystemChange(true);
     theme.set("light");
     fireSystemChange(false);
@@ -532,7 +577,6 @@ describe("createTheme's signal", () => {
       q.includes("color-scheme") ? mql : real(q)) as typeof globalThis.matchMedia;
     try {
       createTheme({
-        storageKey: "t",
         storage,
         onSystemChange: (s) => seen.push(s),
         signal: life.signal,

@@ -10,7 +10,31 @@ import { until } from "../../core/lifetime/lifetime.js";
 import { clearError, showError } from "../form/field-error.js";
 import { holdDialog } from "../../overlays/dialog/dialog.js";
 
+/** The words `enhanceSecret` writes. Each defaults to the word in quotes. */
+export interface SecretWords {
+  /** The state of a stored secret. Default "Saved". */
+  readonly set?: string;
+  /** The state of a secret with no value. Default "Not set". */
+  readonly notSet?: string;
+  /** The state of a stored secret that cannot be read. Default "Saved, but it cannot be read". */
+  readonly unreadable?: string;
+  /** The state while Clear is pressed. Default "Clears when you save". */
+  readonly clears?: string;
+  /** The button that opens the field for a stored secret. Default "Replace". */
+  readonly replace?: string;
+  /** The button that opens the field for a secret with no value. Default "Set". */
+  readonly setNew?: string;
+  /** The button that closes the field of a stored secret. Default "Keep saved value". */
+  readonly keep?: string;
+  /** The button that closes the field of a secret with no value. Default "Cancel". */
+  readonly cancel?: string;
+  /** The error of a submit with the field open and empty, given the closing
+   *  button's words. Default "Type the new value, or choose {keep}." */
+  readonly empty?: (keep: string) => string;
+}
+
 export interface SecretOptions {
+  readonly words?: SecretWords;
   /** Removes the listeners. */
   readonly signal?: AbortSignal;
 }
@@ -33,11 +57,11 @@ export interface Secret {
   saved(outcome: SecretOutcome): void;
 }
 
-const LOOK = {
-  set: { icon: "lock", state: "Saved" },
-  not_set: { icon: "circle-dashed", state: "Not set" },
-  unreadable: { icon: "triangle-alert", state: "Saved, but it cannot be read" },
-  clear: { icon: "trash-2", state: "Clears when you save" },
+const ICONS = {
+  set: "lock",
+  not_set: "circle-dashed",
+  unreadable: "triangle-alert",
+  clear: "trash-2",
 } as const;
 
 // The refused value may be the secret itself, so no error or attribute holds it.
@@ -77,7 +101,13 @@ function clear(input: HTMLInputElement): void {
  * in `edit`, and `data-part="keep"`. An open, empty field stops a submit.
  */
 export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}): Secret {
-  const { signal } = options;
+  const { signal, words: w = {} } = options;
+  const states = {
+    set: w.set ?? "Saved",
+    not_set: w.notSet ?? "Not set",
+    unreadable: w.unreadable ?? "Saved, but it cannot be read",
+    clear: w.clears ?? "Clears when you save",
+  };
   let wire: SecretState;
   try {
     wire = stateOf(secret.dataset["cpState"]);
@@ -118,14 +148,14 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
       }
       box.disabled = !on;
     }
-    const look = LOOK[next === "edit" ? wire : next];
-    saved.querySelector(".cp-icon")?.setAttribute("data-cp-icon", look.icon);
+    const look = next === "edit" ? wire : next;
+    saved.querySelector(".cp-icon")?.setAttribute("data-cp-icon", ICONS[look]);
     const words = saved.querySelector("[data-part='state']");
     if (words !== null) {
-      words.textContent = look.state;
+      words.textContent = states[look];
     }
-    replace.textContent = wire === "not_set" ? "Set" : "Replace";
-    keep.textContent = wire === "not_set" ? "Cancel" : "Keep saved value";
+    replace.textContent = wire === "not_set" ? (w.setNew ?? "Set") : (w.replace ?? "Replace");
+    keep.textContent = wire === "not_set" ? (w.cancel ?? "Cancel") : (w.keep ?? "Keep saved value");
     if (wipe !== null) {
       wipe.hidden = wire === "not_set";
       wipe.setAttribute("aria-pressed", String(next === "clear"));
@@ -209,7 +239,13 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
       if (view === "edit" && input.value === "") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        showError(input, `Type the new value, or choose ${keep.textContent}.`, undefined, "secret");
+        const choose = keep.textContent;
+        showError(
+          input,
+          w.empty?.(choose) ?? `Type the new value, or choose ${choose}.`,
+          undefined,
+          "secret",
+        );
         input.focus();
         return;
       }

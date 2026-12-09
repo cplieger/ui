@@ -3,20 +3,28 @@
     <div class="cp-heading-row">
       <div>
         <h1 tabindex="-1">Settings</h1>
-        <p class="cp-meta">Empty the display name and save: Save stops at the field, in Account and security. Simulate a change elsewhere with a change waiting, then save: the save is refused until you load the latest.</p>
+        <p class="cp-meta">Empty the session length and save: Save stops at the field, in Security. Simulate a change elsewhere with a change waiting, then save: the save is refused until you load the latest.</p>
       </div>
       <div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button" data-elsewhere="st-form">Simulate a change elsewhere</button></div>
     </div>
     <div class="cp-settings">
-      <nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact"><li><a class="cp-list-row" href="#st-appearance"><span class="cp-icon" data-cp-icon="palette" aria-hidden="true"></span><span class="cp-cell-stack">Appearance</span></a></li><li><a class="cp-list-row" href="#st-checks"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span><span class="cp-cell-stack">Checks</span></a></li><li><a class="cp-list-row" href="#st-notify"><span class="cp-icon" data-cp-icon="bell" aria-hidden="true"></span><span class="cp-cell-stack">Notifications</span></a></li><li><a class="cp-list-row" href="#st-sources"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack">Sources</span></a></li><li><a class="cp-list-row" href="#st-account"><span class="cp-icon" data-cp-icon="shield-check" aria-hidden="true"></span><span class="cp-cell-stack">Account and security</span></a></li></ul></nav>
+      <nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact"><li><a class="cp-list-row" href="#st-appearance"><span class="cp-icon" data-cp-icon="palette" aria-hidden="true"></span><span class="cp-cell-stack">General</span></a></li><li><a class="cp-list-row" href="#st-sources"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack">Connections</span></a></li><li><a class="cp-list-row" href="#st-checks"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span><span class="cp-cell-stack">Checks</span></a></li><li><a class="cp-list-row" href="#st-notify"><span class="cp-icon" data-cp-icon="bell" aria-hidden="true"></span><span class="cp-cell-stack">Notifications</span></a></li><li><a class="cp-list-row" href="#st-account"><span class="cp-icon" data-cp-icon="shield-check" aria-hidden="true"></span><span class="cp-cell-stack">Security</span></a></li></ul></nav>
       <form class="cp-stack" id="st-form" novalidate>
         <div class="cp-notice" data-tone="warning" id="st-elsewhere" role="status" hidden><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span><span>These settings changed on another device while you were editing.</span><button class="cp-button" type="button" data-rebase>Load the latest and keep my changes</button></div>
         <div class="cp-notice" data-tone="danger" id="st-summary" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span><div data-part="body"></div></div>
         <section class="cp-panel cp-stack" id="st-appearance" aria-labelledby="st-appearance-h">
-          <h2 id="st-appearance-h">Appearance</h2>
+          <h2 id="st-appearance-h">General</h2>
           <div class="cp-setting"><div><span class="cp-label" id="st-theme-l">Theme</span></div><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="st-theme-l" data-demo-theme><label><input type="radio" name="g-theme" value="system"><span class="cp-icon" data-cp-icon="monitor" aria-hidden="true"></span><span data-demo-system>System</span></label><label><input type="radio" name="g-theme" value="light" checked><span class="cp-icon" data-cp-icon="sun" aria-hidden="true"></span>Light</label><label><input type="radio" name="g-theme" value="dark"><span class="cp-icon" data-cp-icon="moon" aria-hidden="true"></span>Dark</label></div></div>
           <div class="cp-setting"><div><span class="cp-label" id="st-accent-l">Accent colour</span></div><div class="cp-segmented" data-wire="pill" data-variant="icons" role="radiogroup" aria-labelledby="st-accent-l" data-demo-accent><label data-cp-tip="Blue"><input type="radio" name="g-accent" value="255" data-chroma="0.13" checked><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Blue</span></label><label data-cp-tip="Green"><input type="radio" name="g-accent" value="162" data-chroma="0.13"><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Green</span></label><label data-cp-tip="Terracotta"><input type="radio" name="g-accent" value="27" data-chroma="0.13"><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Terracotta</span></label><label data-cp-tip="Teal"><input type="radio" name="g-accent" value="200" data-chroma="0.09"><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Teal</span></label><label data-cp-tip="Violet"><input type="radio" name="g-accent" value="300" data-chroma="0.13"><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Violet</span></label><label data-cp-tip="Pink"><input type="radio" name="g-accent" value="350" data-chroma="0.13"><span class="cp-swatch" data-tone="accent" aria-hidden="true"></span><span class="cp-visually-hidden">Pink</span></label></div></div>
           <p class="cp-help">Theme and accent apply immediately to this page.</p>
+        </section>
+
+        <section class="cp-stack" id="st-sources" aria-labelledby="st-sources-h">
+          <div class="cp-heading-row"><h2 id="st-sources-h">Connections</h2><div class="cp-toolbar"><a class="cp-button" href="forms.html#form"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a source</a></div></div>
+          <ul class="cp-list" role="list" aria-labelledby="st-sources-h">
+            <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack"><span>Sonarr</span><small>http://sonarr.lan:8989, 351 series</small></span><span data-part="end"><span class="cp-state" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Answering</span></span><a class="cp-button" data-size="sm" href="forms.html#form" aria-label="Edit Sonarr">Edit</a></div></li>
+            <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack"><span>Radarr</span><small>http://radarr.lan:7878, not answering since <time data-ago="5400"></time></small></span><span data-part="end"><span class="cp-state" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Not answering</span></span><a class="cp-button" data-size="sm" href="forms.html#form" aria-label="Edit Radarr">Edit</a></div></li>
+          </ul>
         </section>
 
         <section class="cp-stack" id="st-checks" aria-labelledby="st-checks-h">
@@ -37,42 +45,18 @@
           </div>
         </section>
 
-        <section class="cp-stack" id="st-sources" aria-labelledby="st-sources-h">
-          <div class="cp-heading-row"><h2 id="st-sources-h">Sources</h2><div class="cp-toolbar"><a class="cp-button" href="forms.html#form"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a source</a></div></div>
-          <ul class="cp-list" role="list" aria-labelledby="st-sources-h">
-            <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack"><span>Sonarr</span><small>http://sonarr.lan:8989, 351 series</small></span><span data-part="end"><span class="cp-state" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Answering</span></span><a class="cp-button" data-size="sm" href="forms.html#form" aria-label="Edit Sonarr">Edit</a></div></li>
-            <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="server" aria-hidden="true"></span><span class="cp-cell-stack"><span>Radarr</span><small>http://radarr.lan:7878, not answering since <time data-ago="5400"></time></small></span><span data-part="end"><span class="cp-state" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Not answering</span></span><a class="cp-button" data-size="sm" href="forms.html#form" aria-label="Edit Radarr">Edit</a></div></li>
-          </ul>
-        </section>
-
         <section class="cp-stack" id="st-account" aria-labelledby="st-account-h">
-          <h2 id="st-account-h">Account and security</h2>
-          <div class="cp-panel cp-stack">
-            <div class="cp-field"><label class="cp-label" for="st-name">Display name</label><input class="cp-input" id="st-name" name="name" type="text" value="Christophe" aria-required="true" aria-describedby="st-name-help"><span class="cp-help" id="st-name-help">Required.</span></div>
-            <h3 class="cp-label" id="st-passkeys-h">Passkeys</h3>
-            <ul class="cp-list" role="list" id="st-passkeys" aria-labelledby="st-passkeys-h">
-              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="key-round" aria-hidden="true"></span><span class="cp-cell-stack"><span>This Mac</span><small>Added <time data-ago="2592000"></time></small></span><button class="cp-button" data-size="sm" type="button" aria-label="Remove This Mac">Remove</button></div></li>
-            </ul>
-            <p class="cp-meta" id="st-no-keys" hidden>No passkeys: you sign in with your password.</p>
-            <template id="st-key-row"><li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="key-round" aria-hidden="true"></span><span class="cp-cell-stack"><span></span><small>Added just now</small></span><button class="cp-button" data-size="sm" type="button">Remove</button></div></li></template>
-            <div><button class="cp-button" type="button" id="st-add-key"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span>Add a passkey</button></div>
-            <h3 class="cp-label" id="st-sessions-h" tabindex="-1">Sessions</h3>
-            <ul class="cp-list" role="list" id="st-sessions" aria-labelledby="st-sessions-h">
-              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="monitor" aria-hidden="true"></span><span class="cp-cell-stack"><span>Firefox on Linux</span><small>This device</small></span></div></li>
-              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span><span class="cp-cell-stack"><span>Safari on iPad</span><small>Last active <time data-ago="10800"></time></small></span><button class="cp-button" data-size="sm" type="button" aria-label="Sign out Safari on iPad">Sign out</button></div></li>
-            </ul>
-            <div><button class="cp-button" data-variant="primary" data-tone="danger" type="button" commandfor="d-others" command="show-modal">Sign out every other session…</button></div>
+          <h2 id="st-account-h">Security</h2>
+          <div class="cp-panel">
+            <div class="cp-setting"><div><label class="cp-label" for="st-require">Require sign-in</label><span class="cp-help">Off, anyone who reaches the app can use it.</span></div><input class="cp-checkbox" id="st-require" name="require" type="checkbox" checked></div>
+            <div class="cp-setting"><div><label class="cp-label" for="st-password">Sign-in by password</label><span class="cp-help">Passkeys and single sign-on work either way.</span></div><input class="cp-checkbox" id="st-password" name="password" type="checkbox" checked></div>
+            <div class="cp-field"><label class="cp-label" for="st-session">Session length (days)</label><input class="cp-input" id="st-session" name="session" type="number" min="1" value="30" aria-required="true" aria-describedby="st-session-help"><span class="cp-help" id="st-session-help">Required.</span></div>
           </div>
+          <p class="cp-help">Your display name, passkeys and sessions are on <a href="account.html">Account and security</a>.</p>
         </section>
 
         <div class="cp-savebar" role="group" aria-label="Unsaved changes" hidden><span data-part="count"></span><button class="cp-button" data-variant="quiet" type="reset">Discard</button><button class="cp-button" data-variant="primary" type="submit"><span class="cp-icon" data-cp-icon="save" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Save changes</span></button></div>
       </form>
     </div>
   </div>
-  <dialog class="cp-dialog" data-variant="confirm" id="d-others" data-says="1 other session signed out" role="alertdialog" aria-labelledby="d-others-title" aria-describedby="d-others-body">
-    <form method="dialog">
-      <div class="cp-dialog-body"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span><div><h2 id="d-others-title">Sign out 1 other session?</h2><p id="d-others-body">Safari on iPad will need to sign in again.</p></div></div>
-      <footer><button class="cp-button" type="button" commandfor="d-others" command="close" autofocus>Keep it</button><button class="cp-button" data-variant="primary" data-tone="danger" type="submit" value="delete">Sign it out</button></footer>
-    </form>
-  </dialog>
 </main>

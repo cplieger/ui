@@ -1,8 +1,9 @@
 /**
- * theme.ts — The stored theme choice, light, dark or system, written to an
- * attribute on `<html>` as the concrete theme and following the OS while it
- * is system. `applyTheme` and `themeInitSnippet` apply it before first paint;
- * the module imports nothing, so a pre-paint bundle loads it alone.
+ * theme.ts — The stored theme choice, light, dark or system, written to an attribute on
+ * `<html>` as the concrete theme and following the OS while it is system. It lives under
+ * `localStorage["cp-theme"]`, one choice per browser and origin that every app on the origin
+ * shares. `applyTheme` and `themeInitSnippet` apply it before first paint; the module
+ * imports nothing, so a pre-paint bundle loads it alone.
  * @module
  */
 
@@ -12,34 +13,18 @@
 export type ThemeChoice = "light" | "dark" | "system";
 type Resolved = "light" | "dark";
 
-/** Persistence adapter for the theme preference. Encapsulates WHERE and HOW the
- *  value is stored, so an app can keep the theme inside its own structure (for
- *  example a field of a larger JSON blob) rather than a bare localStorage key. */
+/** Where the preference is read and written in place of `cp-theme`. */
 export interface ThemeStorage {
   /** Read the persisted preference, or `null` when nothing is stored yet. */
   get(): string | null;
   /** Persist the preference value. */
   set(value: string): void;
-  /** Call `onExternalChange` when the stored value changes outside this
-   *  controller, as in another tab. Returns an unsubscribe. The default adapter
-   *  implements it over the `storage` event. */
-  subscribe?(onExternalChange: () => void): () => void;
 }
 
-/** Where the preference is persisted, which attribute carries the resolved
- *  theme, and a hook for each application. `storageKey` is the only required
- *  field; supply `storage` when the value must live somewhere other than a
- *  bare localStorage key. */
+/** Which attribute carries the resolved theme, and a hook for each application. */
 export interface ThemeOptions {
-  /** localStorage key the default adapter persists under. Unused when a custom
-   *  `storage` adapter is supplied (the adapter owns where the value lives). */
-  storageKey: string;
-  /** Persistence adapter. Defaults to bare `localStorage[storageKey]`. Supply a
-   *  custom adapter to read/write the theme inside your own structure — e.g. a
-   *  `theme` field of a JSON blob: `get` parses the blob and returns the field,
-   *  `set` does a read-modify-write of that field. Everything else (tri-state
-   *  resolution, following the OS while `system`, the applied attribute) is
-   *  unchanged; a 2-state app simply never calls `set("system")`. */
+  /** Replaces `localStorage["cp-theme"]`, for a test or demo that must not
+   *  persist the choice. */
   storage?: ThemeStorage;
   /** Attribute set on `<html>` with the resolved value. Default `data-theme`. */
   attribute?: string;
@@ -72,39 +57,53 @@ export interface ThemeController {
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const DEFAULT_ATTRIBUTE = "data-theme";
+const STORAGE_KEY = "cp-theme";
 
 function isChoice(value: string | null): value is ThemeChoice {
   return value === "light" || value === "dark" || value === "system";
 }
 
-/** The bare-localStorage adapter. Reads and writes may throw where storage is
+/** Throws a `TypeError` for options still carrying the removed `storageKey`,
+ *  which a shared options variable or an untyped caller passes unchecked. */
+function refuseKey(opts: object): void {
+  if ("storageKey" in opts) {
+    throw new TypeError(
+      "The storageKey option was removed, and ui stores the theme under cp-theme",
+    );
+  }
+}
+
+/** The `cp-theme` adapter. Reads and writes may throw where storage is
  *  blocked; the callers catch. */
-function defaultStorage(storageKey: string): ThemeStorage {
+function defaultStorage(): ThemeStorage {
   return {
-    get: () => window.localStorage.getItem(storageKey),
+    get: () => window.localStorage.getItem(STORAGE_KEY),
     set: (value) => {
-      window.localStorage.setItem(storageKey, value);
+      window.localStorage.setItem(STORAGE_KEY, value);
     },
-    subscribe: (onExternalChange) => {
-      // The storage event fires only in other documents of the origin, so a
-      // tab's own write never calls back (HTML "The storage event").
-      const onStorage = (e: StorageEvent): void => {
-        let ours: boolean;
-        try {
-          ours = e.storageArea === window.localStorage;
-        } catch {
-          // Reading localStorage throws where storage is blocked.
-          ours = false;
-        }
-        if (ours && (e.key === storageKey || e.key === null)) {
-          onExternalChange();
-        }
-      };
-      window.addEventListener("storage", onStorage);
-      return () => {
-        window.removeEventListener("storage", onStorage);
-      };
-    },
+  };
+}
+
+/** Call `onExternalChange` when another document of the origin changes or
+ *  clears `cp-theme`. Returns an unsubscribe. */
+function followOtherTabs(onExternalChange: () => void): () => void {
+  // The storage event fires only in other documents of the origin, so a
+  // tab's own write never calls back (HTML "The storage event").
+  const onStorage = (e: StorageEvent): void => {
+    let ours: boolean;
+    try {
+      ours = e.storageArea === window.localStorage;
+    } catch {
+      // Reading localStorage throws where storage is blocked.
+      ours = false;
+    }
+    if (ours && (e.key === STORAGE_KEY || e.key === null)) {
+      onExternalChange();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -128,13 +127,13 @@ function resolve(choice: ThemeChoice, system: Resolved): Resolved {
 }
 
 /** Resolve the stored choice once and write the attribute, leaving no
- *  listener: the call for an external blocking pre-paint script. Never throws:
- *  a storage error or an unknown stored value resolves as "system", and a
- *  missing `matchMedia` as "light". Returns the value written. */
-export function applyTheme(
-  opts: Pick<ThemeOptions, "storageKey" | "storage" | "attribute">,
-): Resolved {
-  const value = resolve(readChoice(opts.storage ?? defaultStorage(opts.storageKey)), systemTheme());
+ *  listener: the call for an external blocking pre-paint script. Throws only
+ *  the `storageKey` `TypeError`: a storage error or an unknown stored value
+ *  resolves as "system", and a missing `matchMedia` as "light". Returns the
+ *  value written. */
+export function applyTheme(opts: Pick<ThemeOptions, "storage" | "attribute"> = {}): Resolved {
+  refuseKey(opts);
+  const value = resolve(readChoice(opts.storage ?? defaultStorage()), systemTheme());
   try {
     document.documentElement.setAttribute(opts.attribute ?? DEFAULT_ATTRIBUTE, value);
   } catch {
@@ -143,13 +142,15 @@ export function applyTheme(
   return value;
 }
 
-/** Create a theme controller bound to the given storage key. Applies the
- *  resolved theme immediately and starts following the OS while in "system". */
-export function createTheme(opts: ThemeOptions): ThemeController {
+/** Create a theme controller. Applies the resolved theme immediately and
+ *  starts following the OS while in "system". Throws the `storageKey`
+ *  `TypeError`. */
+export function createTheme(opts: ThemeOptions = {}): ThemeController {
+  refuseKey(opts);
   const attribute = opts.attribute ?? DEFAULT_ATTRIBUTE;
   // try/catch-wrapped below, so blocked or absent storage degrades to
   // in-memory rather than throwing at construction.
-  const storage: ThemeStorage = opts.storage ?? defaultStorage(opts.storageKey);
+  const storage: ThemeStorage = opts.storage ?? defaultStorage();
   const mql = typeof window.matchMedia === "function" ? window.matchMedia(DARK_QUERY) : null;
 
   let choice: ThemeChoice = readChoice(storage);
@@ -168,7 +169,7 @@ export function createTheme(opts: ThemeOptions): ThemeController {
     try {
       storage.set(next);
     } catch {
-      // Storage denied, or a custom adapter threw — apply in memory only.
+      // Storage denied: apply in memory only.
     }
     apply();
   };
@@ -185,12 +186,15 @@ export function createTheme(opts: ThemeOptions): ThemeController {
   };
   mql?.addEventListener("change", onSystemChange);
 
-  // Another tab's choice re-applies here without writing it back, so two tabs
-  // never echo each other.
-  const unsubscribe = storage.subscribe?.(() => {
-    choice = readChoice(storage);
-    apply();
-  });
+  // Only `cp-theme` follows another tab. Its choice re-applies here without
+  // writing it back, so two tabs never echo each other.
+  const unsubscribe =
+    opts.storage === undefined
+      ? followOtherTabs(() => {
+          choice = readChoice(storage);
+          apply();
+        })
+      : undefined;
 
   apply();
 
@@ -215,15 +219,17 @@ export function createTheme(opts: ThemeOptions): ThemeController {
 }
 
 /** Build a self-contained IIFE string that reads the stored preference and sets
- *  the resolved theme attribute synchronously. Inline it in a blocking `<head>`
- *  script so the correct theme is painted before stylesheets parse:
- *
- *      <script>{themeInitSnippet("app-theme")}</script>
- */
-export function themeInitSnippet(storageKey: string, attribute = DEFAULT_ATTRIBUTE): string {
-  const key = jsonForScript(storageKey);
-  const attr = jsonForScript(attribute);
-  const system = `window.matchMedia("${DARK_QUERY}").matches?"dark":"light"`;
+ *  the resolved theme attribute synchronously, for a blocking `<head>` script
+ *  that paints the theme before stylesheets parse. Throws a `TypeError` for a
+ *  key string or the `storageKey` option; the snippet itself never throws. */
+export function themeInitSnippet(opts: Pick<ThemeOptions, "attribute"> = {}): string {
+  if (typeof opts !== "object") {
+    throw new TypeError("themeInitSnippet takes no key: call themeInitSnippet({ attribute })");
+  }
+  refuseKey(opts);
+  const key = jsonForScript(STORAGE_KEY);
+  const attr = jsonForScript(opts.attribute ?? DEFAULT_ATTRIBUTE);
+  const system = `window.matchMedia&&window.matchMedia("${DARK_QUERY}").matches?"dark":"light"`;
   return (
     `(function(){try{` +
     `var c=localStorage.getItem(${key});` +
@@ -232,33 +238,6 @@ export function themeInitSnippet(storageKey: string, attribute = DEFAULT_ATTRIBU
     `document.documentElement.setAttribute(${attr},r);` +
     // Falls back to the system preference, matching createTheme's runtime
     // default, rather than a hardcoded "light".
-    `}catch(e){document.documentElement.setAttribute(${attr},${system});}})();`
-  );
-}
-
-/** Like {@link themeInitSnippet}, but the preference is the `field` of a JSON
- *  object stored under `storageKey`, for a custom `storage` adapter that keeps
- *  the theme in a JSON blob. A missing, blank or non-object blob, or a
- *  `"system"` or unrecognized field, resolves to the OS preference. All three
- *  arguments are escaped for the inline-`<script>` context. */
-export function themeInitSnippetFromJSON(
-  storageKey: string,
-  field: string,
-  attribute = DEFAULT_ATTRIBUTE,
-): string {
-  const key = jsonForScript(storageKey);
-  const fld = jsonForScript(field);
-  const attr = jsonForScript(attribute);
-  const system = `window.matchMedia("${DARK_QUERY}").matches?"dark":"light"`;
-  return (
-    `(function(){try{` +
-    `var raw=localStorage.getItem(${key});` +
-    `var o=raw?JSON.parse(raw):null;` +
-    `var c=o&&typeof o==="object"?o[${fld}]:null;` +
-    `if(c!=="light"&&c!=="dark"&&c!=="system"){c="system";}` +
-    `var r=c==="system"?(${system}):c;` +
-    `document.documentElement.setAttribute(${attr},r);` +
-    // Same system-preference fallback as themeInitSnippet.
     `}catch(e){document.documentElement.setAttribute(${attr},${system});}})();`
   );
 }

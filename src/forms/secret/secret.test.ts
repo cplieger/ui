@@ -104,6 +104,44 @@ describe("enhanceSecret", () => {
     }
   });
 
+  it("writes the words it is given for each state, its buttons and its error", async () => {
+    const words = {
+      set: "Gespeichert",
+      notSet: "Nicht gesetzt",
+      unreadable: "Unlesbar",
+      clears: "Wird gelöscht",
+      replace: "Ersetzen",
+      setNew: "Setzen",
+      keep: "Behalten",
+      cancel: "Abbrechen",
+      empty: (keep: string) => `Neuen Wert eingeben oder ${keep} wählen.`,
+    };
+    const seen = [];
+    for (const state of ["set", "not_set", "unreadable"]) {
+      const { secret } = saved(state);
+      enhanceSecret(secret, { words, signal: life.signal });
+      seen.push(looks(secret).slice(1, 4));
+      document.body.replaceChildren();
+    }
+    const { form, secret, replace, wipe } = saved();
+    enhanceSecret(secret, { words, signal: life.signal });
+    await userEvent.click(wipe);
+    seen.push([secret.querySelector("[data-part='state']")?.textContent]);
+    await userEvent.click(replace);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+    });
+    form.requestSubmit();
+    seen.push([form.querySelector(".cp-field-error")?.textContent]);
+    expect(seen).toEqual([
+      ["Gespeichert", "Ersetzen", "Behalten"],
+      ["Nicht gesetzt", "Setzen", "Abbrechen"],
+      ["Unlesbar", "Ersetzen", "Behalten"],
+      ["Wird gelöscht"],
+      ["Neuen Wert eingeben oder Behalten wählen."],
+    ]);
+  });
+
   it("refuses a state a read does not answer", () => {
     const { secret } = saved("saved");
     expect(() => enhanceSecret(secret, { signal: life.signal })).toThrow(TypeError);
