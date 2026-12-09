@@ -371,11 +371,11 @@ class Unresolved extends Error {
 }
 
 // Each Re-run's answer is lost, and the app's feed then delivers its record
-// of the act: data-waiting="lost" waits until GitHub shows the run, "bound"
+// of the act: data-outcome-wait="lost" waits until GitHub shows the run, "bound"
 // passes the bound and offers the act again, and "refused" is refused,
 // another tab's press still on its way.
-for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-waiting]")) {
-  const kind = button.dataset["waiting"];
+for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-outcome-wait]")) {
+  const kind = button.dataset["outcomeWait"];
   let sent = false;
   const outcome: Outcome = enhanceOutcome(button, {
     run: async (signal) => {
