@@ -277,6 +277,9 @@ tester.run("no-own-sheet", rule("no-own-sheet"), {
     'import rows from "./rows.json";',
     'const v = <div className="cp" />;',
     { code: 'import "./app.css";', options: [{ styles: ["./app.css"] }] },
+    "await import(`./themes/${name}.json`);",
+    "await import(`@cplieger/ui/css/${name}.css`);",
+    { code: "await import(`./app.css`);", options: [{ styles: ["./app.css"] }] },
   ],
   invalid: [
     { code: 'import "./panel.css";', options: [{ styles: ["./app.css"] }], errors: one("import") },
@@ -302,6 +305,19 @@ tester.run("no-own-sheet", rule("no-own-sheet"), {
     { code: 'import "./panel.css";', errors: one("import") },
     { code: 'import url from "./panel.css?url";', errors: one("import") },
     { code: 'await import("./panel.css");', errors: one("import") },
+    { code: "await import(`./panel.css`);", errors: one("import") },
+    {
+      code: "await import(`./themes/${name}.css`);",
+      errors: [{ messageId: "import", data: { source: "./themes/${…}.css" } }],
+    },
+    {
+      code: "await import(`${base}/${name}.SCSS?inline`);",
+      errors: [{ messageId: "import", data: { source: "${…}/${…}.SCSS?inline" } }],
+    },
+    {
+      code: "await import(`./themes/${name}.css#dark`);",
+      errors: [{ messageId: "import", data: { source: "./themes/${…}.css#dark" } }],
+    },
     { code: 'export { default } from "./panel.css";', errors: one("import") },
   ],
 });
