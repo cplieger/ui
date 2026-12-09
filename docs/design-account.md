@@ -235,6 +235,7 @@ A new API key or secret, a recovery code, a temporary password, an invite link a
 1. Show it in a dialog, never in a toast, in a `.cp-code` with a Copy button, as [copy](forms/copy.md) describes. The `<code>` takes `tabindex="0"`, so the arrow keys reach the end of a long value.
 2. Above it, a warning notice: "Copy it now. It will not be shown again."
 3. Hold it with [secret](forms/secret.md)'s `shownOnce`, which clears it when the dialog closes and on `pagehide`. "Done" dismisses it, and until it is copied, Escape and a press outside keep the dialog open.
+   An authenticator app's key, during setup or a pending sign-in's enrolment, leaves the page on `pagehide`: the setup dialog closes, at once or once a finish already sent answers, and a pending enrolment that the back/forward cache brings back begins a new key.
 4. An API key, new or rotated, may carry the app's own line under it, saying where the secret goes.
 5. A recovery code adds "Download", the line "Keep it offline, such as on paper, away from this device." and a checkbox "I saved my recovery code" that enables Continue.
 

@@ -818,6 +818,61 @@ describe("mountSignIn: the end of a pending sign-in", () => {
   });
 });
 
+describe("continueSignIn: an authenticator key on a page the browser hides", () => {
+  const enrolling = pending({ next: "enrol", methods: ["totp", "passkey"] });
+
+  it("goes with the page, and a page brought back begins a new key", async () => {
+    const fake = new Fake();
+    const { panel } = await stepped(fake, enrolling);
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(panel.querySelector("svg.cp-qr")).toBeNull();
+    expect(panel.querySelector(".cp-code code")).toBeNull();
+    expect(input(panel, "code")).toBeNull();
+    expect(button(panel, "Register a passkey")).toBeDefined();
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    expect(fake.named("pendingTOTPBegin").map((c) => c.args)).toEqual([
+      [{ ticket: "t1" }],
+      [{ ticket: "t1" }],
+    ]);
+    await userEvent.fill(input(panel, "code"), "123456");
+    await userEvent.click(button(panel, "Turn on"));
+    await vi.waitFor(() => {
+      expect(fake.named("pendingTOTPFinish")[0]?.args).toEqual(["t1", "123456"]);
+    });
+  });
+
+  it("draws no key that arrives after the page was hidden", async () => {
+    const fake = new Fake();
+    const release = fake.hold("pendingTOTPBegin");
+    const { panel } = await stepped(fake, enrolling);
+    await vi.waitFor(() => {
+      expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+    });
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(panel.querySelector("svg.cp-qr")).toBeNull();
+    expect(input(panel, "code")).toBeNull();
+  });
+
+  it("begins no key on a page shown fresh rather than from the cache", async () => {
+    const fake = new Fake();
+    const { panel } = await stepped(fake, enrolling);
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+  });
+});
+
 describe("continueSignIn: a step that ended, still drawn", () => {
   it("keeps its code in the page while the form is read again after Start again", async () => {
     const fake = new Fake().answer("loginPassword", pending({ methods: ["totp"] }));

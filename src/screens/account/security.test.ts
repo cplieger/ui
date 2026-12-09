@@ -1036,6 +1036,49 @@ describe("mountSecurity: the authenticator app", () => {
     expect(shownCode.querySelector(".cp-code code")?.textContent).toBe("");
   });
 
+  it("takes the key and its setup off a hidden page, and a second press begins again", async () => {
+    const fake = offered({ totp: { enrolled: false, usable: false, removable: false } });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+    const d = await dialogOf("Set up an authenticator app");
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(d.querySelector("svg.cp-qr")).toBeNull();
+    expect(d.querySelector(".cp-code code")).toBeNull();
+    await vi.waitFor(() => {
+      expect(d.isConnected).toBe(false);
+    });
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+    await dialogOf("Set up an authenticator app");
+    expect(fake.named("beginTOTP")).toHaveLength(2);
+    expect(fake.named("finishTOTP")).toHaveLength(0);
+  });
+
+  it("closes a setup the page hid while its finish ran, once the finish is refused", async () => {
+    const fake = offered({ totp: { enrolled: false, usable: false, removable: false } }).answer(
+      "finishTOTP",
+      refuse(401, "auth_code_invalid", "code_invalid"),
+    );
+    const release = fake.hold("finishTOTP");
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+    const d = await dialogOf("Set up an authenticator app");
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(fake.named("finishTOTP")).toHaveLength(1);
+    });
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(d.querySelector("svg.cp-qr")).toBeNull();
+    expect(d.open).toBe(true);
+    release();
+    await vi.waitFor(() => {
+      expect(d.isConnected).toBe(false);
+    });
+  });
+
   it("says when the app was set up as the server wrote it when that is no instant", async () => {
     const fake = offered({
       totp: { enrolled: true, since: "2026-11-03", usable: true, removable: true },

@@ -33,6 +33,7 @@ import type {
   Result,
   SignInOutcome,
   SignedIn,
+  TotpBegin,
   WaitingApproval,
 } from "./client.js";
 import { codeField, groupedField, recoveryCode, sixDigits } from "./code.js";
@@ -710,7 +711,6 @@ export function continueSignIn<C extends PendingClient>(
     let slotForKey: HTMLElement | undefined;
     if (methods.includes("totp") && totp) {
       slotForKey = el("div", "cp-stack");
-      slotForKey.append(sketch());
       nodes.push(slotForKey);
     }
     let passkey: HTMLButtonElement | undefined;
@@ -732,13 +732,9 @@ export function continueSignIn<C extends PendingClient>(
       return;
     }
     const into = slotForKey;
-    into.setAttribute("aria-busy", "true");
-    const begin = dispatch(gate, "pending-totp-begin", client, { ticket: p.ticket });
-    void attempt("auth.enrol_totp", () => read(begin)).then((begun) => {
-      // A method dropped meanwhile redraws this attempt without `into`.
-      if (ended() || current !== p) {
-        return;
-      }
+    // A method dropped meanwhile redraws this attempt without `into`.
+    const gone = (): boolean => ended() || current !== p || !into.isConnected;
+    const showKey = (begun: Result<Pick<TotpBegin, "uri" | "text">> | null): void => {
       into.removeAttribute("aria-busy");
       if (begun === null) {
         into.remove();
@@ -782,7 +778,41 @@ export function continueSignIn<C extends PendingClient>(
       if (document.activeElement === title) {
         f.input.focus();
       }
-    });
+    };
+    // Counts begins and page hides: an answer draws only if neither came
+    // after its begin.
+    let drawing = 0;
+    const begin = (): void => {
+      const mine = (drawing += 1);
+      into.replaceChildren(sketch());
+      into.setAttribute("aria-busy", "true");
+      const sent = dispatch(gate, "pending-totp-begin", client, { ticket: p.ticket });
+      void attempt("auth.enrol_totp", () => read(sent)).then((begun) => {
+        if (!gone() && mine === drawing) {
+          showKey(begun);
+        }
+      });
+    };
+    // The back/forward cache keeps the page as `pagehide` leaves it, so the
+    // key goes then; a restored page begins again, which replaces the seed.
+    addEventListener(
+      "pagehide",
+      () => {
+        drawing += 1;
+        into.replaceChildren();
+      },
+      life,
+    );
+    addEventListener(
+      "pageshow",
+      (e) => {
+        if (e.persisted && !gone()) {
+          begin();
+        }
+      },
+      life,
+    );
+    begin();
   };
 
   const draw = (nodes: readonly Node[], focus: HTMLElement | undefined): void => {
