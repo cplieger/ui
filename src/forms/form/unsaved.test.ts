@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { codec, defineRoutes, query, startRouter } from "@cplieger/reactive/router";
+import type { Router } from "@cplieger/reactive/router";
+
 import { closeDialog } from "../../overlays/dialog/dialog.js";
 import { enhancePairs } from "../pairs/pairs.js";
 import { enhanceTokens } from "../tokens/tokens.js";
@@ -644,10 +647,18 @@ describe("guardChanges: leaving the page", () => {
       "click",
       (e) => {
         const a = e.target instanceof Element ? e.target.closest("a") : null;
-        if (a !== null) {
+        if (a !== null && !e.defaultPrevented) {
           e.preventDefault();
           seen.push(a.getAttribute("href") ?? "");
         }
+      },
+      { signal: life.signal },
+    );
+    // A middle press opens a tab from its auxclick.
+    document.addEventListener(
+      "auxclick",
+      (e) => {
+        e.preventDefault();
       },
       { signal: life.signal },
     );
@@ -683,8 +694,15 @@ describe("guardChanges: leaving the page", () => {
     link.removeAttribute("target");
     link.download = "a.txt";
     await userEvent.click(link);
+    link.removeAttribute("download");
+    for (const key of ["Control", "Shift"]) {
+      await userEvent.keyboard(`{${key}>}`);
+      await userEvent.click(link);
+      await userEvent.keyboard(`{/${key}}`);
+    }
+    await userEvent.click(link, { button: "middle" });
     expect(question()).toBeNull();
-    expect(seen).toEqual(["#part", "/elsewhere", "/elsewhere"]);
+    expect(seen).toEqual(["#part", "/elsewhere", "/elsewhere", "/elsewhere", "/elsewhere"]);
   });
 
   it("asks for this page's address without a fragment from one with it, and nothing for a bare #", async () => {
@@ -708,6 +726,56 @@ describe("guardChanges: leaving the page", () => {
     }
   });
 
+  it("asks nothing for a link the page's <base target> opens in another tab, and asks for target=_SELF", async () => {
+    const f = form(FIELDS);
+    const { link, seen } = route();
+    const guard = guardChanges(f, { signal: life.signal });
+    get<HTMLInputElement>(f, "#name").value = "Mine";
+    const base = document.createElement("base");
+    base.target = "_blank";
+    document.head.append(base);
+    try {
+      await userEvent.click(link);
+      expect([question(), seen]).toEqual([null, ["/elsewhere?tab=2"]]);
+      link.setAttribute("target", "_SELF");
+      await userEvent.click(link);
+      expect([title(), guard.count]).toEqual(["Discard your changes?", 1]);
+      await answer("Keep editing");
+    } finally {
+      base.remove();
+    }
+  });
+
+  it("asks for a link whose target is this window: an inherited <base target=_top>, _parent, or the window's own name", async () => {
+    const f = form(FIELDS);
+    const { link, seen } = route();
+    guardChanges(f, { signal: life.signal });
+    get<HTMLInputElement>(f, "#name").value = "Mine";
+    const base = document.createElement("base");
+    base.target = "_top";
+    document.head.append(base);
+    const name = window.name;
+    window.name = "cp-main";
+    try {
+      for (const target of [null, "_PARENT", "cp-main"]) {
+        if (target !== null) {
+          link.setAttribute("target", target);
+        }
+        await userEvent.click(link);
+        expect(title()).toBe("Discard your changes?");
+        await answer("Keep editing");
+      }
+      for (const target of ["_blank", "CP-MAIN"]) {
+        link.setAttribute("target", target);
+        await userEvent.click(link);
+      }
+      expect([question(), seen]).toEqual([null, ["/elsewhere?tab=2", "/elsewhere?tab=2"]]);
+    } finally {
+      window.name = name;
+      base.remove();
+    }
+  });
+
   it("asks nothing once its signal ends", async () => {
     const f = form(FIELDS);
     const { link, seen } = route();
@@ -717,6 +785,23 @@ describe("guardChanges: leaving the page", () => {
     end.abort();
     await userEvent.click(link);
     expect([question(), seen]).toEqual([null, ["/elsewhere?tab=2"]]);
+  });
+
+  it("leaves a press to a running router that marks the page, and asks again once the mark goes", async () => {
+    const f = form(FIELDS);
+    const { link, seen } = route();
+    const guard = guardChanges(f, { signal: life.signal });
+    get<HTMLInputElement>(f, "#name").value = "Mine";
+    document.documentElement.setAttribute("data-router-links", "");
+    try {
+      await userEvent.click(link);
+      expect([question(), seen, guard.count]).toEqual([null, ["/elsewhere?tab=2"], 1]);
+    } finally {
+      document.documentElement.removeAttribute("data-router-links");
+    }
+    await userEvent.click(link);
+    expect([title(), seen]).toEqual(["Discard your changes?", ["/elsewhere?tab=2"]]);
+    await answer("Keep editing");
   });
 
   it("lets a link to an address the guard's page keeps reach the router, and asks for one that leaves it", async () => {
@@ -793,6 +878,34 @@ describe("guardChanges: leaving the page", () => {
     expect(title()).toBe("Leave the note?");
     await answer("Discard 1 change");
     expect([await go, ga.count, gb.count]).toEqual([true, 0, 0]);
+  });
+
+  it("asks no later guard once one is refused, discarding nothing", async () => {
+    const a = form(FIELDS);
+    const b = form('<input name="note" aria-label="Note">');
+    const ga = guardChanges(a, { signal: life.signal });
+    const gb = guardChanges(b, { words: { question: "Leave the note?" }, signal: life.signal });
+    get<HTMLInputElement>(a, "#name").value = "Mine";
+    get<HTMLInputElement>(b, "input").value = "Typed";
+    const go = leavePage();
+    expect(title()).toBe("Discard your changes?");
+    await answer("Keep editing");
+    expect(question()).toBeNull();
+    expect([await go, ga.count, gb.count]).toEqual([false, 1, 1]);
+  });
+
+  it("takes its question down and discards nothing once the caller's signal ends", async () => {
+    const f = form(FIELDS);
+    const guard = guardChanges(f, { signal: life.signal });
+    get<HTMLInputElement>(f, "#name").value = "Mine";
+    const move = new AbortController();
+    const go = leavePage("/elsewhere", move.signal);
+    expect(title()).toBe("Discard your changes?");
+    move.abort();
+    await vi.waitFor(() => {
+      expect(question()).toBeNull();
+    });
+    expect([await go, guard.count]).toEqual([false, 1]);
   });
 
   it("holds the browser's own prompt for a reload only while a change waits", () => {
@@ -1216,6 +1329,352 @@ describe("guardChanges: in a dialog", () => {
     await userEvent.click(link);
     expect([question(), seen]).toEqual([null, ["router"]]);
     expect(await guard.leave()).toBe(true);
+  });
+});
+
+describe("guardChanges: under @cplieger/reactive/router", () => {
+  const routes = defineRoutes({
+    inbox: { path: "/inbox", query: { compose: query(codec.oneOf(["new"])) } },
+    items: { path: "/items" },
+    item: {
+      path: "/items/:id",
+      params: { id: codec.int({ min: 1 }) },
+      query: { tab: query(codec.oneOf(["notes", "files"]), "notes") },
+    },
+  });
+  type Route = Parameters<typeof routes.href>[0];
+  const composing: Route = { name: "inbox", params: {}, query: { compose: "new" } };
+  const words = { question: "Discard this message?", discard: "Discard", keep: "Keep writing" };
+  const testPage = location.href;
+  let run = new AbortController();
+
+  afterEach(() => {
+    run.abort();
+    run = new AbortController();
+    history.replaceState(null, "", testPage);
+  });
+
+  function start(at: string, confirm = true): Router<Route> {
+    history.pushState(null, "", at);
+    return startRouter({
+      routes,
+      confirmLeave: confirm ? leavePage : undefined,
+      signal: AbortSignal.any([run.signal, life.signal]),
+    });
+  }
+
+  const address = (): string => location.pathname + location.search;
+  const asked = (): number => document.querySelectorAll('dialog[data-variant="confirm"]').length;
+
+  /** The inbox's compose dialog, guarded, and bound to its route unless
+   *  `router` is null. */
+  function composer(router: Router<Route> | null): {
+    d: HTMLDialogElement;
+    subject: HTMLInputElement;
+    unbind: () => void;
+  } {
+    const d = document.createElement("dialog");
+    d.className = "cp-dialog";
+    d.id = "msg";
+    d.setAttribute("closedby", "any");
+    // A box well inside the window, so a press at its corner is outside it.
+    Object.assign(d.style, { inlineSize: "300px", blockSize: "200px", padding: "0" });
+    const f = document.createElement("form");
+    f.method = "dialog";
+    // Static test markup, never caller text.
+    f.setHTMLUnsafe(
+      '<input id="subject" name="subject" aria-label="Subject" autocomplete="off"><button type="button" commandfor="msg" command="close">Cancel</button><button type="button" id="ask" commandfor="msg" command="request-close">Ask</button>',
+    );
+    d.append(f);
+    document.body.append(d);
+    guardChanges(f, { words, signal: life.signal });
+    const bound = new AbortController();
+    router?.bindDialog(
+      d,
+      {
+        open: (r) => r.name === "inbox" && r.query.compose !== null,
+        close: (r) => (r.name === "inbox" ? { ...r, query: { compose: null } } : r),
+      },
+      AbortSignal.any([bound.signal, life.signal]),
+    );
+    return {
+      d,
+      subject: get(f, "#subject"),
+      unbind: () => {
+        bound.abort();
+      },
+    };
+  }
+
+  async function opened(): Promise<{
+    router: Router<Route>;
+    d: HTMLDialogElement;
+    subject: HTMLInputElement;
+    unbind: () => void;
+  }> {
+    const router = start("/inbox");
+    const c = composer(router);
+    await router.go(composing);
+    await userEvent.type(c.subject, "Hello");
+    return { router, ...c };
+  }
+
+  const presses: [string, (d: HTMLDialogElement) => Promise<unknown>][] = [
+    ["Escape", () => userEvent.keyboard("{Escape}")],
+    ["a press outside", () => userEvent.click(document.body, { position: { x: 5, y: 5 } })],
+    [
+      "a cancel the engine sends",
+      (d) => {
+        d.requestClose();
+        return Promise.resolve();
+      },
+    ],
+    ["a request-close command", (d) => userEvent.click(get(d, "#ask"))],
+    ["a close command", (d) => userEvent.click(get(d, "[command=close]"))],
+  ];
+
+  it.each(presses)(
+    "leaves %s on a routed dialog to the router, which asks once and keeps everything on Keep",
+    async (_, press) => {
+      const { d, subject } = await opened();
+      await press(d);
+      await vi.waitFor(() => {
+        expect(title()).toBe("Discard this message?");
+      });
+      expect([asked(), d.open, subject.value]).toEqual([1, true, "Hello"]);
+      await answer("Keep writing");
+      await vi.waitFor(() => {
+        expect(address()).toBe("/inbox?compose=new");
+      });
+      expect([question(), d.open, subject.value]).toEqual([null, true, "Hello"]);
+    },
+  );
+
+  it("closes a routed dialog and drops its change on Discard, leaving its route", async () => {
+    const { d, subject } = await opened();
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => {
+      expect(title()).toBe("Discard this message?");
+    });
+    await answer("Discard");
+    await vi.waitFor(() => {
+      expect([d.open, address()]).toEqual([false, "/inbox"]);
+    });
+    expect(subject.value).toBe("");
+  });
+
+  it("closes a dialog opened at its route's own address by replacing it, on Discard", async () => {
+    const router = start("/inbox?compose=new");
+    const { d, subject } = composer(router);
+    await userEvent.type(subject, "Hello");
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => {
+      expect(title()).toBe("Discard this message?");
+    });
+    await answer("Discard");
+    await vi.waitFor(() => {
+      expect([d.open, address()]).toEqual([false, "/inbox"]);
+    });
+  });
+
+  it("asks no form question when a router guard refuses the close, keeping the dialog and its change", async () => {
+    const { router, d, subject } = await opened();
+    let guarded = 0;
+    router.guard(() => {
+      guarded += 1;
+      return false;
+    }, life.signal);
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => {
+      expect(guarded).toBe(1);
+    });
+    await vi.waitFor(() => {
+      expect(address()).toBe("/inbox?compose=new");
+    });
+    expect([question(), d.open, subject.value]).toEqual([null, true, "Hello"]);
+  });
+
+  // HTML makes a second Escape with no activation between send a cancel no
+  // listener can refuse (https://html.spec.whatwg.org/multipage/interaction.html#close-requests),
+  // which a stopped keydown never sends; the test engines send a cancelable
+  // one either way, so the stopped keys are counted too.
+  it("asks on a second Escape after a router guard refused the first, each key stopped and the dialog kept open", async () => {
+    const { router, d, subject } = await opened();
+    const stopped: boolean[] = [];
+    addEventListener(
+      "keydown",
+      (e) => {
+        stopped.push(e.defaultPrevented);
+      },
+      { signal: life.signal },
+    );
+    let guarded = 0;
+    router.guard(() => {
+      guarded += 1;
+      return guarded > 1;
+    }, life.signal);
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => {
+      expect([guarded, address()]).toEqual([1, "/inbox?compose=new"]);
+    });
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => {
+      expect(title()).toBe("Discard this message?");
+    });
+    expect([d.open, subject.value]).toEqual([true, "Hello"]);
+    await answer("Keep writing");
+    await vi.waitFor(() => {
+      expect(address()).toBe("/inbox?compose=new");
+    });
+    expect([d.open, subject.value, stopped]).toEqual([true, "Hello", [true, true]]);
+  });
+
+  // A close request no listener can refuse, as a phone's back gesture sends
+  // with no activation since the last.
+  it("shows a routed dialog the platform closed again, asks about its change, and keeps it on Keep", async () => {
+    const { d, subject } = await opened();
+    d.dispatchEvent(new Event("cancel"));
+    d.close();
+    await vi.waitFor(() => {
+      expect(title()).toBe("Discard this message?");
+    });
+    expect([d.open, subject.value]).toEqual([true, "Hello"]);
+    await answer("Keep writing");
+    await vi.waitFor(() => {
+      expect([d.open, address()]).toEqual([true, "/inbox?compose=new"]);
+    });
+    expect(subject.value).toBe("Hello");
+  });
+
+  it("asks on Escape itself once the binding ends", async () => {
+    const { d, unbind } = await opened();
+    unbind();
+    await userEvent.keyboard("{Escape}");
+    expect([title(), asked(), d.open]).toEqual(["Discard this message?", 1, true]);
+    await answer("Keep writing");
+  });
+
+  it("asks on Escape itself once the router stops", async () => {
+    const { d } = await opened();
+    run.abort();
+    await userEvent.keyboard("{Escape}");
+    expect([title(), asked(), d.open]).toEqual(["Discard this message?", 1, true]);
+    await answer("Keep writing");
+  });
+
+  it("takes its question down and keeps the change when the router stops before the answer", async () => {
+    const router = start("/inbox");
+    const f = form(FIELDS);
+    guardChanges(f, { signal: life.signal });
+    get<HTMLInputElement>(f, "#name").value = "Mine";
+    const moving = router.go({ name: "items", params: {}, query: {} });
+    await vi.waitFor(() => {
+      expect(title()).toBe("Discard your changes?");
+    });
+    run.abort();
+    expect(await moving).toBe(false);
+    await vi.waitFor(() => {
+      expect(question()).toBeNull();
+    });
+    expect([address(), get<HTMLInputElement>(f, "#name").value]).toEqual(["/inbox", "Mine"]);
+  });
+
+  it("takes an abandoned move's question down and asks once for the move that replaced it", async () => {
+    const router = start("/inbox");
+    const f = form(FIELDS);
+    guardChanges(f, { signal: life.signal });
+    get<HTMLInputElement>(f, "#name").value = "Mine";
+    const first = router.go({ name: "items", params: {}, query: {} });
+    await vi.waitFor(() => {
+      expect(title()).toBe("Discard your changes?");
+    });
+    const second = router.go({ name: "item", params: { id: 7 }, query: { tab: "notes" } });
+    expect(await first).toBe(false);
+    await vi.waitFor(() => {
+      expect([title(), asked()]).toEqual(["Discard your changes?", 1]);
+    });
+    await answer("Keep editing");
+    expect(await second).toBe(false);
+    expect([address(), get<HTMLInputElement>(f, "#name").value]).toEqual(["/inbox", "Mine"]);
+  });
+
+  it("asks on Escape on a dialog the router does not bind", async () => {
+    start("/inbox");
+    const { d, subject } = composer(null);
+    d.showModal();
+    await userEvent.type(subject, "Hello");
+    await userEvent.keyboard("{Escape}");
+    expect([title(), asked(), d.open]).toEqual(["Discard this message?", 1, true]);
+    await answer("Keep writing");
+  });
+
+  it("asks on Escape itself under a router without a confirmLeave", async () => {
+    const router = start("/inbox", false);
+    const { d, subject } = composer(router);
+    await router.go(composing);
+    await userEvent.type(subject, "Hello");
+    await userEvent.keyboard("{Escape}");
+    expect([title(), asked(), d.open]).toEqual(["Discard this message?", 1, true]);
+    await answer("Keep writing");
+  });
+
+  // What the docs call unsupported: with no confirmLeave the router takes a
+  // close command and Back and never asks the guard.
+  it("closes on a close command and goes Back unasked under a router without a confirmLeave", async () => {
+    const router = start("/inbox", false);
+    const { d, subject } = composer(router);
+    await router.go(composing);
+    await userEvent.type(subject, "Hello");
+    await userEvent.click(get(d, "[command=close]"));
+    await vi.waitFor(() => {
+      expect([d.open, address()]).toEqual([false, "/inbox"]);
+    });
+    expect(question()).toBeNull();
+    const f = form(FIELDS);
+    guardChanges(f, { signal: life.signal });
+    await router.go({ name: "items", params: {}, query: {} });
+    get<HTMLInputElement>(f, "#name").value = "Mine";
+    history.back();
+    await vi.waitFor(() => {
+      expect(address()).toBe("/inbox");
+    });
+    expect(question()).toBeNull();
+  });
+
+  it("asks on Escape for a bound dialog its show-modal opener opened off its route", async () => {
+    const router = start("/inbox");
+    const { d, subject } = composer(router);
+    d.showModal();
+    await userEvent.type(subject, "Hello");
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => {
+      expect(title()).toBe("Discard this message?");
+    });
+    expect(d.open).toBe(true);
+  });
+
+  it("asks for a Back to another path, and nothing for a Back between an item's tabs, with within comparing the path it mounted at", async () => {
+    const router = start("/items");
+    await router.go({ name: "item", params: { id: 7 }, query: { tab: "notes" } });
+    const f = form(FIELDS);
+    const here = location.pathname;
+    const guard = guardChanges(f, { within: (to) => to.pathname === here, signal: life.signal });
+    get<HTMLInputElement>(f, "#name").value = "Mine";
+    await router.go({ name: "item", params: { id: 7 }, query: { tab: "files" } });
+    history.back();
+    await vi.waitFor(() => {
+      expect(address()).toBe("/items/7");
+    });
+    expect([question(), guard.count]).toEqual([null, 1]);
+    history.back();
+    await vi.waitFor(() => {
+      expect(title()).toBe("Discard your changes?");
+    });
+    await answer("Keep editing");
+    await vi.waitFor(() => {
+      expect(address()).toBe("/items/7");
+    });
+    expect(guard.count).toBe(1);
   });
 });
 

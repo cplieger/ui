@@ -12,8 +12,10 @@ export interface Asker {
   readonly waiting: () => boolean;
   /** Asks; resolves whether the yes still holds when read, which it stops
    *  doing once what it was asked for, such as its dialog's opening, has
-   *  ended. A no, or a question taken down, is false. */
-  readonly ask: () => Promise<() => boolean>;
+   *  ended. Once `signal` ends it resolves false, and the question is taken
+   *  down when no other caller still waits on it. A no, or a question taken
+   *  down, is false. */
+  readonly ask: (signal?: AbortSignal) => Promise<() => boolean>;
   /** Drops what waits, once every question has had its yes. */
   readonly dropped: () => void;
 }
@@ -43,22 +45,28 @@ export function askersOf(dialog: HTMLDialogElement): readonly Asker[] {
 }
 
 /**
- * Asks each of `askers` that waits when its turn comes, in turn, and only
- * once every one said yes and every yes still holds drops what each one
- * asked still holds, so a no on a later question, or a yes outlived by what
- * it was for, leaves every change in place, and a change no question asked
- * about is never dropped. Resolves whether nothing waits now: false at a no,
- * at a yes that no longer holds, when one not asked has changes, or when a
- * listener cancelled a drop's reset.
+ * Asks each of `askers` that waits, in turn, stopping at the first no, and
+ * drops what each asked still holds only once every yes still holds and
+ * `signal` has not ended; a change no question asked about is never dropped.
+ * Resolves whether nothing waits now: false at a no, a yes that no longer
+ * holds, an ended `signal`, one not asked that has changes, or a drop's
+ * reset a listener cancelled.
  */
-export async function askThenDrop(askers: readonly Asker[]): Promise<boolean> {
+export async function askThenDrop(
+  askers: readonly Asker[],
+  signal?: AbortSignal,
+): Promise<boolean> {
   const asked: [Asker, () => boolean][] = [];
   for (const asker of askers) {
     if (asker.waiting()) {
-      asked.push([asker, await asker.ask()]);
+      const holds = await asker.ask(signal);
+      if (!holds()) {
+        return false;
+      }
+      asked.push([asker, holds]);
     }
   }
-  if (!asked.every(([, holds]) => holds())) {
+  if (signal?.aborted === true || !asked.every(([, holds]) => holds())) {
     return false;
   }
   for (const [asker] of asked) {

@@ -256,6 +256,70 @@ describe("installDialogs", () => {
     expect(await shut).toBe(false);
   });
 
+  // Both marks a running router sets, and the cancels its bound dialog's
+  // listener would take as close requests: those no listener refused.
+  function routed(d: HTMLDialogElement): () => number {
+    let requests = 0;
+    d.setAttribute("data-router-dialog", "");
+    document.documentElement.setAttribute("data-router-links", "");
+    onTestFinished(() => {
+      document.documentElement.removeAttribute("data-router-links");
+    });
+    d.addEventListener(
+      "cancel",
+      (e) => {
+        if (!e.defaultPrevented) {
+          requests += 1;
+        }
+      },
+      { signal: life.signal },
+    );
+    return () => requests;
+  }
+
+  it("still shakes a held dialog the router binds, on Escape, sending the router nothing", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({}, '<button type="button" id="done">Done</button>');
+    const requests = routed(d);
+    const shakes = refusals(d);
+    holdDialog(d, () => true, { signal: life.signal });
+    d.showModal();
+    (d.querySelector("#done") as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Escape}");
+    await settled();
+    expect([d.open, shakes(), requests()]).toEqual([true, 1, 0]);
+  });
+
+  it("still shakes a data-keep-typed dialog the router binds, on a press outside it holding typed changes, sending the router nothing", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({ "data-keep-typed": "" }, '<input value="Sonarr">');
+    const requests = routed(d);
+    const shakes = refusals(d);
+    d.showModal();
+    (d.querySelector("input") as HTMLInputElement).value = "Sonarr 4K";
+    await userEvent.click(document.body, { position: { x: 5, y: 5 } });
+    await settled();
+    expect([d.open, shakes(), requests()]).toEqual([true, 1, 0]);
+  });
+
+  it("keeps a dialog open when a page's one-shot listener refuses its Escape, sending the router nothing", async () => {
+    installDialogs({ signal: life.signal });
+    const d = dialog({}, '<button type="button" id="done">Done</button>');
+    const requests = routed(d);
+    addEventListener(
+      "cancel",
+      (e) => {
+        e.preventDefault();
+      },
+      { capture: true, once: true, signal: life.signal },
+    );
+    d.showModal();
+    (d.querySelector("#done") as HTMLButtonElement).focus();
+    await userEvent.keyboard("{Escape}");
+    await settled();
+    expect([d.open, requests()]).toEqual([true, 0]);
+  });
+
   it("closes a held dialog when the person chooses to, by a close command", async () => {
     installDialogs({ signal: life.signal });
     const d = dialog({}, "");
@@ -466,26 +530,29 @@ describe("installDialogs", () => {
 
   // closedBy is taken off the prototype for an engine without it; a synthetic
   // press sends no light dismiss, so only the library can close the dialog.
-  it("closes a closedby=any dialog in an engine without closedby on a touch tap outside whose click comes a task after the lift", async () => {
-    const closedBy = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "closedBy");
-    Reflect.deleteProperty(HTMLDialogElement.prototype, "closedBy");
-    try {
-      installDialogs({ signal: life.signal });
-      const d = dialog({ closedby: "any" }, "<p>Hi</p>");
-      d.showModal();
-      const shut = closing(d);
-      const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerType: "touch" };
-      d.dispatchEvent(new PointerEvent("pointerdown", at));
-      d.dispatchEvent(new PointerEvent("pointerup", at));
-      await new Promise((r) => setTimeout(r));
-      d.dispatchEvent(new MouseEvent("click", at));
-      expect(await shut).toBe(false);
-    } finally {
-      if (closedBy !== undefined) {
-        Object.defineProperty(HTMLDialogElement.prototype, "closedBy", closedBy);
+  it.each(["any", "ANY"])(
+    "closes a closedby=%s dialog in an engine without closedby on a touch tap outside whose click comes a task after the lift",
+    async (closedby) => {
+      const closedBy = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "closedBy");
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "closedBy");
+      try {
+        installDialogs({ signal: life.signal });
+        const d = dialog({ closedby }, "<p>Hi</p>");
+        d.showModal();
+        const shut = closing(d);
+        const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerType: "touch" };
+        d.dispatchEvent(new PointerEvent("pointerdown", at));
+        d.dispatchEvent(new PointerEvent("pointerup", at));
+        await new Promise((r) => setTimeout(r));
+        d.dispatchEvent(new MouseEvent("click", at));
+        expect(await shut).toBe(false);
+      } finally {
+        if (closedBy !== undefined) {
+          Object.defineProperty(HTMLDialogElement.prototype, "closedBy", closedBy);
+        }
       }
-    }
-  });
+    },
+  );
 
   it("keeps a dialog open when the page refuses its close command at the dialog, a typed change kept", async () => {
     installDialogs({ signal: life.signal });

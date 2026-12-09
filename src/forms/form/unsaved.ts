@@ -132,22 +132,34 @@ let passing: Element | null = null;
 /**
  * Asks every guard holding a change before the page goes to `to`, as a
  * press on a link that leaves does, for an app's router to call before it
- * acts on the browser's Back: each guard's question in turn, and only once
- * every one said yes, each form discarded. A guard whose `within` accepts
- * `to` asks nothing. Resolves true to go on, or false, nothing discarded,
- * to stay. Throws a `TypeError` for an address that does not parse.
+ * acts on the browser's Back, then discards each form once every one said
+ * yes. A guard whose `within` accepts `to` asks nothing. Resolves false,
+ * nothing discarded, to stay, as when `signal` ends, which takes the
+ * question down. Throws a `TypeError` for an address that does not parse.
  */
-export function leavePage(to?: string | URL): Promise<boolean> {
+export function leavePage(to?: string | URL, signal?: AbortSignal): Promise<boolean> {
   const url = to === undefined ? null : new URL(to, location.href);
-  return askThenDrop([...live].filter((g) => url === null || !g.within(url)));
+  return askThenDrop(
+    [...live].filter((g) => url === null || !g.within(url)),
+    signal,
+  );
 }
 
 /** Where following `link` in this tab goes, or null when it stays on the
  *  document, as a jump to a fragment does, or opens another tab, a download
  *  or a mail link. */
 function leavingTo(link: HTMLAnchorElement | HTMLAreaElement): URL | null {
-  const target = link.target;
-  if ((target !== "" && target !== "_self") || link.hasAttribute("download")) {
+  // HTML "get an element's target": the link's own target, else the first
+  // <base target>. Its keywords match ASCII case-insensitively and a name
+  // exactly; _parent and _top replace this document from a frame too
+  // (https://html.spec.whatwg.org/multipage/document-sequences.html#the-rules-for-choosing-a-navigable).
+  const target =
+    link.getAttribute("target") ??
+    document.querySelector("base[target]")?.getAttribute("target") ??
+    "";
+  const replaces =
+    ["", "_self", "_parent", "_top"].includes(target.toLowerCase()) || target === window.name;
+  if (!replaces || link.hasAttribute("download")) {
     return null;
   }
   const to = URL.parse(link.href);
@@ -165,12 +177,15 @@ function leavingTo(link: HTMLAnchorElement | HTMLAreaElement): URL | null {
 
 // A press on a link that leaves is stopped before the page's router sees it,
 // so in the window's capture phase, and pressed again once every guard lets
-// it go.
+// it go. A @cplieger/reactive/router given confirmLeave marks
+// <html data-router-links> and asks its guards, then confirmLeave, so a
+// guard's no comes before any discard; the press is then the router's alone.
 const links = shared((signal) => {
   addEventListener(
     "click",
     (e) => {
       if (
+        document.documentElement.hasAttribute("data-router-links") ||
         e.defaultPrevented ||
         e.button !== 0 ||
         e.metaKey ||
@@ -675,34 +690,68 @@ export function guardChanges(form: HTMLFormElement, options: GuardOptions = {}):
 
   // One question is shown at a time and every caller shares it. It is for
   // this guard and, in a dialog, this opening of it: once either ends it is
-  // taken down, and a yes given before no longer holds.
-  let pending: Promise<() => boolean> | null = null;
-  const question = (): Promise<() => boolean> => {
-    if (pending !== null) {
-      return pending;
-    }
+  // taken down, and a yes given before no longer holds. A caller whose signal
+  // ends is answered no at once, and the question is taken down once every
+  // caller's has, so a caller after that is asked afresh.
+  interface Shown {
+    readonly answer: Promise<() => boolean>;
+    readonly gone: AbortController;
+    callers: number;
+  }
+  let pending: Shown | null = null;
+  const show = (): Shown => {
     const n = changesIn(form).length;
     const answer = typeof words.discard === "function" ? words.discard(n) : words.discard;
-    const opening = dialog instanceof HTMLDialogElement ? dialogOpening(dialog) : null;
-    const ends = [opening?.signal, signal].filter((s) => s !== undefined);
+    const opening =
+      dialog instanceof HTMLDialogElement && dialog.open ? dialogOpening(dialog) : null;
+    const gone = new AbortController();
+    const ends = [opening?.signal, signal, gone.signal].filter((s) => s !== undefined);
     const opts = {
       tone: "danger",
       confirmLabel: answer,
       cancelLabel: words.keep,
-      ...(ends.length > 0 ? { signal: AbortSignal.any(ends) } : {}),
+      signal: AbortSignal.any(ends),
     } as const;
     const holds = (): boolean => !stopped && (opening?.live() ?? true);
-    const asked = (
-      words.detail === undefined
+    const shown: Shown = {
+      answer: (words.detail === undefined
         ? ask(words.question, opts)
         : ask(words.detail, { ...opts, title: words.question })
-    )
-      .then((yes) => () => yes && holds())
-      .finally(() => {
-        pending = null;
+      )
+        .then((yes) => () => yes && holds())
+        .finally(() => {
+          if (pending === shown) {
+            pending = null;
+          }
+        }),
+      gone,
+      callers: 0,
+    };
+    return shown;
+  };
+  const question = (asker?: AbortSignal): Promise<() => boolean> => {
+    if (asker?.aborted === true) {
+      return Promise.resolve(() => false);
+    }
+    const shown = (pending ??= show());
+    shown.callers++;
+    return new Promise((resolve) => {
+      const leave = (): void => {
+        resolve(() => false);
+        shown.callers--;
+        if (shown.callers === 0) {
+          if (pending === shown) {
+            pending = null;
+          }
+          shown.gone.abort();
+        }
+      };
+      asker?.addEventListener("abort", leave, { once: true });
+      void shown.answer.then((holds) => {
+        asker?.removeEventListener("abort", leave);
+        resolve(holds);
       });
-    pending = asked;
-    return asked;
+    });
   };
 
   const discard = (): void => {
