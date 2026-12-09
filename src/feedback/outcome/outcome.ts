@@ -31,6 +31,9 @@ export interface OutcomeWait {
   /** What the app is waiting to see, such as "GitHub to show it". */
   readonly waitingFor: string;
   readonly nextCheck?: Date;
+  /** When the app's bound ends: the cell runs `check` once then, while the
+   *  line is still on show. */
+  readonly boundEnds?: Date;
   /** The app's bound has passed with nothing seen: the line turns neutral
    *  and the act is offered again, since the first press may still take
    *  effect. */
@@ -71,11 +74,21 @@ export interface OutcomeWords {
   /** The line for a refused press. Default "Not sent again: the first
    *  press, at 2:02 PM, is still on its way · can be sent again after
    *  2:32 PM", or "Not sent again: Re-run from 2:02 PM is still on its way.
-   *  Waiting for GitHub to show it" once a `wait` gave the facts. */
+   *  Waiting for GitHub to show it · next check 2:04 PM" once a `wait` gave
+   *  the facts. */
   readonly notSent?: (refused: OutcomeUnresolved) => string;
   /** The act offered again past the bound, such as "Re-run again". Default
    *  the button itself. */
   readonly again?: string;
+  /** The line while the cell checks whether a press that may have run was
+   *  sent. Default "Checking whether it was sent". */
+  readonly checking?: string;
+  /** That line once `check` failed. Default "Couldn't check whether it was
+   *  sent". */
+  readonly unchecked?: string;
+  /** The words of the control that runs `check` again. Default "Check
+   *  status". */
+  readonly check?: string;
 }
 
 export interface OutcomeOptions {
@@ -85,14 +98,29 @@ export interface OutcomeOptions {
   /** Whether Retry may follow what `run` rejected with. A failure it answers
    *  false for is final: its sentence stays with no Retry. Default true. */
   readonly retryable?: (reason: unknown) => boolean;
+  /** Whether what `run` rejected with means the act may have been sent,
+   *  such as no answer or `outcome_unknown`: the cell then shows the
+   *  checking line and runs `check`, never the failure. Default false. */
+  readonly mayHaveRun?: (reason: unknown) => boolean;
+  /** The app's one read of its record of the act, which it draws on the
+   *  handle, `rest` for no record. The cell runs it after a press that may
+   *  have run or was refused, at a bound's end and on `Outcome.check`; its
+   *  signal aborts when the cell next moves. A rejection offers the control
+   *  that runs it again. */
+  readonly check?: (signal: AbortSignal) => Promise<void>;
+  /** Runs each time a control is back at rest after a run, such as a batch
+   *  bar's `sync`, which relabels its action. */
+  readonly onRest?: () => void;
   /** Ends the wiring and any action under way, which then writes nothing. */
   readonly signal?: AbortSignal;
 }
 
-/** The cell, moved by the app from its own record of the act. Each call
- *  drops the answer of a press under way. After `signal` ends, nothing. */
+/** The cell, moved by the app from its own record of the act. Each move ends
+ *  a press under way, whose answer is then dropped, except a refusal while
+ *  an act on its way is still on show. After `signal` ends, nothing. */
 export interface Outcome {
-  /** Shows the waiting line, or the line past the bound. Throws Intl's
+  /** Shows the waiting line, or the line past the bound. A not-sent line
+   *  on show stays, with these facts, for the same act. Throws Intl's
    *  RangeError for an invalid date its default words write, and then
    *  changes nothing. */
   wait(facts: OutcomeWait): void;
@@ -102,6 +130,9 @@ export interface Outcome {
   /** Shows the failure, or the refused press's line for an
    *  `action_unresolved` reason. */
   fail(reason: unknown): void;
+  /** Runs `check` while an act on its way is on show, such as when the
+   *  change feed reconnects; otherwise does nothing. */
+  check(): void;
 }
 
 const sentenceOf = (reason: unknown): string =>
@@ -124,8 +155,12 @@ const notSentWords = (
     return `Not sent again: the first press${since === undefined ? "" : `, at ${near(since)},`} is still on its way${sendable}`;
   }
   const first = since ?? dateAt(known.since.getTime());
-  return `Not sent again: ${known.act}${first === undefined ? "" : ` from ${near(first)}`} is still on its way. Waiting for ${known.waitingFor}${sendable}`;
+  const next = (known.nextCheck?.getTime() ?? 0) > Date.now() ? known.nextCheck : undefined;
+  return `Not sent again: ${known.act}${first === undefined ? "" : ` from ${near(first)}`} is still on its way. Waiting for ${known.waitingFor}${nextOf(next)}${sendable}`;
 };
+
+/** Two waits for the same act, such as a next check moving, share it. */
+const identity = (f: OutcomeWait): string => `${f.act}\n${f.by}\n${String(f.since.getTime())}`;
 
 // RFC 3339 as the server writes it, cut to the milliseconds a Date holds:
 // Date.parse of more fraction digits is implementation-defined.
@@ -158,13 +193,25 @@ function unresolvedOf(reason: unknown): OutcomeUnresolved | undefined {
 
 let lines = 0;
 
+// The longest delay setTimeout holds; a longer one fires at once.
+const LONGEST_MS = 2 ** 31 - 1;
+
+type Kind = "checking" | "waiting" | "overdue" | "notSent";
+
+/** A line of an act on its way, as the cell holds it. */
+interface Held {
+  readonly kind: Kind;
+  readonly key: string;
+  readonly text: string;
+  readonly bound: Date | undefined;
+}
+
 /**
  * Wires `button`, a row's action holding a `.cp-roll` and its `spinner-arc`
  * busy span, in the `.cp-outcome` that is its cell's content. A press runs
- * `run` through the button's busy cycle, then shows the link, the failure
- * above Retry, a final failure alone, or an `action_unresolved` refusal's
- * not-sent line. Answers the handle the app moves the cell with. Throws a
- * TypeError without the `.cp-roll`, or outside a `.cp-outcome`.
+ * `run` through the button's busy cycle, then shows its result, failure,
+ * not-sent line or checking line. Answers the handle the app moves the cell
+ * with. Throws a TypeError without the `.cp-roll`, or outside a `.cp-outcome`.
  */
 export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOptions): Outcome {
   if (button.querySelector(".cp-roll") === null) {
@@ -207,62 +254,103 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
           button.querySelector(":scope > .cp-icon:not([data-part])")?.cloneNode(true) ?? null,
         );
   const retry = control(words.retry ?? "Retry", glyph("refresh-cw"));
-  const controls = again === button ? [button, retry] : [button, again, retry];
+  const checker =
+    options.check === undefined
+      ? undefined
+      : control(words.check ?? "Check status", glyph("refresh-cw"));
+  const runs = again === button ? [button, retry] : [button, again, retry];
+  const controls = checker === undefined ? runs : [...runs, checker];
 
   const state = document.createElement("span");
   state.className = "cp-state";
   state.id = `cp-outcome-state-${String(++lines)}`;
   let link: HTMLAnchorElement | undefined;
   // Bumped by each call on the handle: a press answers only while it is
-  // the one it started under.
+  // the one it started under, and `gone` ends its busy cycle.
   let moved = 0;
-  // Set by each way in before it writes: a press's answer, or the app.
+  let gone = Promise.withResolvers<undefined>();
+  // Set by a press, and read once by the next change of the cell.
   let pressed = false;
-  // The line on show, so each kind is said once though two share a tone.
-  let held: "waiting" | "overdue" | "notSent" | undefined;
+  // The line of an act on its way on show, so each act and kind is said
+  // once though a later `wait` rewrites it.
+  let held: Held | undefined;
+  // Whether `check` failed for the line on show, which then offers it again.
+  let unanswered = false;
   // The last facts `wait` gave, which name the act in the not-sent line.
   let known: OutcomeWait | undefined;
+  let refusal: OutcomeUnresolved | undefined;
+  let checking: AbortController | undefined;
+  let bound: ReturnType<typeof setTimeout> | undefined;
 
-  // Focus follows only when it was in the cell, or had dropped to the page
-  // under a press; a reader who moved on keeps their place, and a line the
-  // app draws on load takes no focus. Answers whether focus landed: a hidden
-  // row refuses it. What leaves the cell is removed after it, since removing
-  // a focused node drops focus to the page.
-  const settle = (to: HTMLElement): boolean => {
-    const follow =
-      outcome.contains(document.activeElement) ||
-      (pressed && document.activeElement === document.body);
-    for (const c of controls) {
-      c.inert = c !== to;
+  const quiet = (): void => {
+    checking?.abort();
+    checking = undefined;
+    clearTimeout(bound);
+  };
+  whenAborted(life.signal, quiet);
+
+  // Only the line's own id: the app's descriptions stay.
+  const describe = (c: HTMLElement, on: boolean): void => {
+    const ids = (c.getAttribute("aria-describedby") ?? "")
+      .split(/\s+/)
+      .filter((id) => id !== "" && id !== state.id);
+    const all = on ? [state.id, ...ids] : ids;
+    if (all.length === 0) {
       c.removeAttribute("aria-describedby");
+    } else {
+      c.setAttribute("aria-describedby", all.join(" "));
     }
-    if (follow) {
+  };
+
+  // Focus follows only when it was in the cell, or on the page under a
+  // press; a reader who moved on keeps their place, and a line the app
+  // draws on load takes no focus. Read before the cell changes, since
+  // hiding a focused node, or ending its tabindex, drops focus to the page.
+  const owned = (): boolean => {
+    const at = document.activeElement;
+    const own = outcome.contains(at) || (pressed && at === document.body);
+    pressed = false;
+    return own;
+  };
+
+  // Answers whether focus moved onto `to`, which then speaks its words and
+  // description. What leaves the cell is removed after this, since removing
+  // a focused node drops focus to the page.
+  const land = (to: HTMLElement, own: boolean, described: boolean): boolean => {
+    const was = document.activeElement;
+    for (const c of controls) {
+      describe(c, described && c === to);
+      c.inert = c !== to;
+    }
+    if (own) {
       to.focus();
     }
-    return document.activeElement === to;
+    return was !== to && document.activeElement === to;
   };
 
   const succeed = (result: OutcomeResult): void => {
+    const own = owned();
+    held = undefined;
     const left = link;
     link = document.createElement("a");
     link.href = result.href;
     link.append(glyph(toneGlyph("success")), result.words);
     outcome.append(link);
-    settle(link);
+    const spoke = land(link, own, false);
     left?.remove();
     state.remove();
-    announce(
-      safely(
-        () => words.said?.(result) ?? result.words,
-        () => result.words,
-      ),
+    const said = safely(
+      () => words.said?.(result) ?? result.words,
+      () => result.words,
     );
+    if (!(spoke && said === result.words)) {
+      announce(said);
+    }
   };
 
-  // The line above `offer`, or alone in the button's place. With no control
-  // left on show it holds focus in the cell, and moving focus to it says
-  // it, so `said` is not announced as well; new words on a line that
-  // already had focus are not said by focus.
+  // The line above `offer`, or alone in the button's place, where it holds
+  // focus in the cell. `said` is not announced when focus moving onto the
+  // line or `offer` speaks the same words.
   const show = (
     tone: string,
     text: string,
@@ -270,7 +358,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     said: string | undefined,
     politeness: Politeness = "polite",
   ): void => {
-    held = undefined;
+    const own = owned();
     state.dataset["cpState"] = tone;
     state.textContent = text;
     // Re-seating a focused line would blur it.
@@ -282,40 +370,97 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     } else {
       state.removeAttribute("tabindex");
     }
-    const there = document.activeElement === state;
-    const focused = settle(offer ?? state);
+    const spoke = land(offer ?? state, own, offer !== undefined);
     link?.remove();
     link = undefined;
-    offer?.setAttribute("aria-describedby", state.id);
-    if (said !== undefined && !(focused && offer === undefined && !there)) {
+    if (said !== undefined && !(spoke && said === text)) {
       announce(said, politeness);
     }
   };
 
-  // A line is said once, when its kind appears; later words of the same
-  // kind, such as the next check moving, are written silently.
-  const hold = (
-    kind: "waiting" | "overdue" | "notSent",
-    text: string,
-    offer?: HTMLButtonElement,
-  ): void => {
-    const shown = held === kind && state.parentElement === outcome;
-    show(kind === "overdue" ? "idle" : "busy", text, offer, shown ? undefined : text);
-    held = kind;
+  const draw = (line: Held, say: boolean): void => {
+    const plain = line.kind === "checking" && unanswered;
+    const text = plain ? (words.unchecked ?? "Couldn't check whether it was sent") : line.text;
+    const offer = line.kind === "overdue" ? again : unanswered ? checker : undefined;
+    show(line.kind === "overdue" || plain ? "idle" : "busy", text, offer, say ? text : undefined);
   };
 
-  const fail = (reason: unknown): void => {
-    const refused = unresolvedOf(reason);
-    if (refused !== undefined) {
-      hold(
-        "notSent",
-        safely(
-          () => words.notSent?.(refused) ?? notSentWords(refused, known),
-          () => notSentWords(refused, known),
-        ),
-      );
+  const recheck = (): void => {
+    const { check } = options;
+    if (check === undefined || held === undefined || life.signal.aborted) {
       return;
     }
+    checking?.abort();
+    const mine = new AbortController();
+    checking = mine;
+    const at = moved;
+    const signal = AbortSignal.any([life.signal, mine.signal]);
+    Promise.resolve()
+      .then(() => check(signal))
+      .then(undefined, () => {
+        if (at === moved && !signal.aborted && held !== undefined && held.kind !== "overdue") {
+          unanswered = true;
+          draw(held, held.kind === "checking");
+        }
+      });
+  };
+
+  // A line is said once, when its act or kind appears; later words for the
+  // same act, such as the next check moving, are written silently.
+  const hold = (line: Held): void => {
+    const shown =
+      held?.kind === line.kind && held.key === line.key && state.parentElement === outcome;
+    held = line;
+    unanswered = false;
+    draw(line, !shown);
+    clearTimeout(bound);
+    const ms = (line.bound?.getTime() ?? Number.NaN) - Date.now();
+    if (ms > 0) {
+      bound = setTimeout(recheck, Math.min(ms, LONGEST_MS));
+    }
+  };
+
+  const notSentLine = (refused: OutcomeUnresolved, facts: OutcomeWait | undefined): Held => ({
+    kind: "notSent",
+    key: "",
+    text: safely(
+      () => words.notSent?.(refused) ?? notSentWords(refused, facts),
+      () => notSentWords(refused, facts),
+    ),
+    bound: refused.boundEnds ?? facts?.boundEnds,
+  });
+
+  const refuse = (refused: OutcomeUnresolved): void => {
+    refusal = refused;
+    hold(notSentLine(refused, known));
+  };
+
+  const fail = (reason: unknown, press: boolean): void => {
+    const refused = unresolvedOf(reason);
+    if (refused !== undefined) {
+      refuse(refused);
+      if (press) {
+        recheck();
+      }
+      return;
+    }
+    if (
+      press &&
+      safely(
+        () => options.mayHaveRun?.(reason) ?? false,
+        () => false,
+      )
+    ) {
+      hold({
+        kind: "checking",
+        key: "",
+        text: words.checking ?? "Checking whether it was sent",
+        bound: undefined,
+      });
+      recheck();
+      return;
+    }
+    held = undefined;
     const sentence = safely(
       () => words.failed?.(reason) ?? sentenceOf(reason),
       () => sentenceOf(reason),
@@ -336,7 +481,7 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     );
   };
 
-  for (const c of controls) {
+  for (const c of runs) {
     // Fixed whatever the cell: the hold must not depend on where the button
     // was when it was enhanced.
     const cycle = enhanceConfirm(c, {
@@ -344,8 +489,8 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       done: false,
       width: "fixed",
       signal: life.signal,
+      ...(options.onRest !== undefined && { onRest: options.onRest }),
     });
-    let result: OutcomeResult | undefined;
     c.addEventListener(
       "click",
       () => {
@@ -353,34 +498,72 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
           return;
         }
         const at = moved;
+        const left = gone.promise;
         const current = (): boolean => at === moved && !life.signal.aborted;
+        let sent: Promise<OutcomeResult> | undefined;
+        let result: OutcomeResult | undefined;
+        // A refusal that comes after the cell moved still says this press
+        // was not sent, while the act it waits on is on show.
+        const late = (): void => {
+          sent?.then(undefined, (reason: unknown) => {
+            const refused = unresolvedOf(reason);
+            if (refused !== undefined && held !== undefined && !life.signal.aborted) {
+              pressed = true;
+              quiet();
+              refuse(refused);
+              recheck();
+            }
+          });
+        };
         cycle
           .run(async () => {
-            result = await options.run(life.signal);
+            pressed = true;
+            sent = options.run(life.signal);
+            result = await Promise.race([sent, left]);
           })
           .then(
             (ran) => {
-              if (ran && result !== undefined && current()) {
+              if (ran && !current()) {
+                late();
+              } else if (ran && result !== undefined) {
                 pressed = true;
+                quiet();
                 succeed(result);
               }
             },
             (reason: unknown) => {
-              if (current()) {
-                pressed = true;
-                fail(reason);
+              if (!current()) {
+                late();
+                return;
               }
+              pressed = true;
+              quiet();
+              fail(reason, true);
             },
           );
       },
       until(life.signal),
     );
   }
+  checker?.addEventListener(
+    "click",
+    () => {
+      if (!checker.inert && held !== undefined) {
+        pressed = true;
+        unanswered = false;
+        draw(held, false);
+        recheck();
+      }
+    },
+    until(life.signal),
+  );
 
   const move = (to: () => void): void => {
     if (!life.signal.aborted) {
       moved++;
-      pressed = false;
+      gone.resolve(undefined);
+      gone = Promise.withResolvers();
+      quiet();
       to();
     }
   };
@@ -392,16 +575,26 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
       const overdue = facts.overdue === true;
       const fallback = (): string => (overdue ? overdueWords(facts) : waitingWords(facts));
       const own = overdue ? words.overdue : words.waiting;
-      const text = own === undefined ? fallback() : safely(() => own(facts), fallback);
+      const same = known === undefined || identity(known) === identity(facts);
+      const line: Held =
+        !overdue && held?.kind === "notSent" && refusal !== undefined && same
+          ? notSentLine(refusal, facts)
+          : {
+              kind: overdue ? "overdue" : "waiting",
+              key: identity(facts),
+              text: own === undefined ? fallback() : safely(() => own(facts), fallback),
+              bound: overdue ? undefined : facts.boundEnds,
+            };
       move(() => {
         known = facts;
-        hold(overdue ? "overdue" : "waiting", text, overdue ? again : undefined);
+        hold(line);
       });
     },
     rest: () => {
       move(() => {
         known = undefined;
-        settle(button);
+        held = undefined;
+        land(button, owned(), false);
         link?.remove();
         link = undefined;
         state.remove();
@@ -414,8 +607,9 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     },
     fail: (reason) => {
       move(() => {
-        fail(reason);
+        fail(reason, false);
       });
     },
+    check: recheck,
   };
 }

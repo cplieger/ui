@@ -13,7 +13,12 @@ import { enhanceBatchedAction } from "@cplieger/ui/batch-report";
 import { enhanceJobs } from "@cplieger/ui/jobs";
 import { enhanceLoadMore } from "@cplieger/ui/load-more";
 import { enhanceLoadingRegion } from "@cplieger/ui/loading-region";
-import { enhanceOutcome, type Outcome, type OutcomeWait } from "@cplieger/ui/outcome";
+import {
+  enhanceOutcome,
+  type Outcome,
+  type OutcomeResult,
+  type OutcomeWait,
+} from "@cplieger/ui/outcome";
 import { enhancePanel } from "@cplieger/ui/panel";
 import { enhanceProposal } from "@cplieger/ui/proposal";
 import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
@@ -371,45 +376,64 @@ class Unresolved extends Error {
   readonly retryAfterMs = 28 * 60_000;
 }
 
-// data-outcome-wait="lost" and "bound" lose the first press's answer, and
-// `run` moves the cell into the waiting line before it rejects, as
-// outcome.md's app does; "lost" then sees the run, and "bound" passes the
-// bound and offers the act again. "refused" is refused on every press,
+/** A press whose answer was lost, so it may have run. */
+class Lost extends Error {}
+
+// Each row stands in for an app's record of its re-run, which `check` reads
+// and the feed's timer moves, as outcome.md's app does. "lost" and "bound"
+// lose the press's answer though GitHub got it: "lost" then sees the run,
+// and "bound" passes the bound and offers the act again. "refused" meets
 // another tab's press still on its way.
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-outcome-wait]")) {
   const kind = button.dataset["outcomeWait"];
-  let sent = false;
+  const facts = (since: Date): OutcomeWait => ({
+    act: "Re-run",
+    by: kind === "refused" ? "Ana" : "you",
+    since,
+    waitingFor: "GitHub to show it",
+    nextCheck: new Date(Date.now() + 120_000),
+  });
+  let record: OutcomeWait | OutcomeResult | undefined =
+    kind === "refused" ? facts(new Date(Date.now() - 120_000)) : undefined;
+  const draw = (): void => {
+    if (record === undefined) {
+      outcome.rest();
+    } else if ("href" in record) {
+      outcome.succeed(record);
+    } else {
+      outcome.wait(record);
+    }
+  };
   const outcome: Outcome = enhanceOutcome(button, {
     run: async (signal) => {
       await after(1400, signal);
-      if (sent) {
-        return { href: "#table", words: "Run 302" };
-      }
       if (kind === "refused") {
         throw new Unresolved("The act's first press is still on its way.");
       }
-      sent = true;
-      const facts: OutcomeWait = {
-        act: "Re-run",
-        by: "you",
-        since: new Date(),
-        waitingFor: "GitHub to show it",
-        nextCheck: new Date(Date.now() + 120_000),
-      };
-      outcome.wait(facts);
+      if (record !== undefined) {
+        return { href: "#table", words: "Run 302" };
+      }
+      const sent = facts(new Date());
+      record = sent;
       setTimeout(
         () => {
-          if (kind === "bound") {
-            outcome.wait({ ...facts, overdue: true });
-          } else {
-            outcome.succeed({ href: "#table", words: "Run 413" });
-          }
+          record =
+            kind === "bound" ? { ...sent, overdue: true } : { href: "#table", words: "Run 413" };
+          draw();
         },
         kind === "bound" ? 4000 : 8000,
       );
-      // The lost answer, which the cell drops now that `wait` moved it.
-      throw new Error("GitHub did not answer.");
+      throw new Lost("GitHub did not answer.");
     },
-    words: { busy: "Re-running…", again: "Re-run again" },
+    mayHaveRun: (reason) => reason instanceof Lost,
+    check: async (signal) => {
+      await after(300, signal);
+      draw();
+    },
+    words: {
+      busy: "Re-running…",
+      again: "Re-run again",
+      checking: "Checking whether the re-run was sent",
+    },
   });
 }
