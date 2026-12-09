@@ -7,11 +7,7 @@
   --cp-radius-chip: 0.25rem;
   --cp-radius-round: 999px;
   --cp-line-w: 1px;
-  --cp-control-h: 2rem;
-  --cp-control-h-sm: 1.625rem;
   --cp-control-pad-x: 0.75rem;
-  --cp-hit-min: 24px;
-  --cp-row-h: 2.25rem;
   --cp-cover-row-w: 2rem;
   --cp-cover-inset: 0.375rem;
   --cp-focus-w: 2px;
@@ -20,12 +16,42 @@
   --cp-rail-w: 15rem;
 }
 
-/* A finger's or a pen's sizes, where the primary pointer is coarse. */
-@media (pointer: coarse) {
-  :root {
-    --cp-control-h: 2.75rem;
-    --cp-control-h-sm: 2.75rem;
-    --cp-hit-min: 44px;
-    --cp-row-h: 3rem;
+/* The pointer tier's sizes: a finger's, a mouse's where the primary pointer
+ * is not coarse, and either one where the app states data-pointer on the
+ * root (the media feature reports only the primary pointer, Media Queries 4
+ * §pointer). The attribute sits in :where() so an app's later plain :root
+ * still wins. --cp-pointer names the tier for the @container style() rules; the root,
+ * which no container query reaches, takes its fine-tier rules here. */
+:root {
+  --cp-pointer: coarse;
+  --cp-control-h: 2.75rem;
+  --cp-control-h-sm: 2.75rem;
+  --cp-hit-min: 44px;
+  --cp-row-h: 3rem;
+}
+
+@media not (pointer: coarse) {
+  :root:where(:not([data-pointer="coarse"])) {
+    --cp-pointer: fine;
+    --cp-control-h: 2rem;
+    --cp-control-h-sm: 1.625rem;
+    --cp-hit-min: 24px;
+    --cp-row-h: 2.25rem;
   }
+
+  :where(html.cp:not([data-pointer="coarse"])) {
+    overscroll-behavior: none;
+  }
+}
+
+:root:where([data-pointer="fine"]) {
+  --cp-pointer: fine;
+  --cp-control-h: 2rem;
+  --cp-control-h-sm: 1.625rem;
+  --cp-hit-min: 24px;
+  --cp-row-h: 2.25rem;
+}
+
+:where(html.cp[data-pointer="fine"]) {
+  overscroll-behavior: none;
 }

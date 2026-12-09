@@ -97,7 +97,7 @@
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-steps > li > a:hover {
       color: var(--cp-ink);
     }

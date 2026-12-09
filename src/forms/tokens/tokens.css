@@ -52,7 +52,7 @@
   font-size: max(16px, var(--cp-text-ui));
 }
 
-@media (pointer: fine) {
+@container style(--cp-pointer: fine) {
   .cp-tokens > input {
     font-size: var(--cp-text-ui);
   }
@@ -62,7 +62,7 @@
  * size square around a 1.5rem button. The rows, the neighbours past a
  * chip's 2px end and the field's edge sit that far apart, so no target
  * covers another or leaves the field, and one line stays one control tall. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-tokens {
     gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
     padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
@@ -109,7 +109,7 @@
 }
 
 /* Under a finger, the remove button's target reaches the tier's minimum. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-token > button::after {
     content: "";
     position: absolute;
@@ -118,7 +118,7 @@
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-token > button:hover {
       background: oklch(from var(--cp-accent-9) l c h / 18%);
     }

@@ -81,18 +81,22 @@ Inside a region, an element follows its own box. A heading row's toolbar takes a
 
 ## Touch and mouse
 
-Width and input are separate, since a tablet can have a trackpad and a laptop a touchscreen. The stylesheet sizes controls from the device's primary pointer, the [`pointer`](https://drafts.csswg.org/mediaqueries-4/#pointer) media feature, with no script:
+Width and input are separate, since a tablet can have a trackpad and a laptop a touchscreen. The stylesheet sizes controls for a pointer tier, with no script. Unless the app states the tier, it is the device's primary pointer, the [`pointer`](https://drafts.csswg.org/mediaqueries-4/#pointer) media feature:
 
-| Primary pointer | Controls | Table rows | Hit area |
+| Tier | Controls | Table rows | Hit area |
 | --- | --- | --- | --- |
 | `fine` or none, such as a mouse, a trackpad or a keyboard | 32px, 26px small | 36px | 24px at least |
 | `coarse`, such as a finger | 44px, small too | 48px | 44px at least |
 
 The hit area binds every control, the header's account button and wordmark among them. A link inside a line of text, such as an author's name at the head of an entry, a value in a facts list or a chip's words, is an inline target: it keeps its line's height, which the inline exception of [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) allows.
 
-The browser reports the primary pointer and updates the media feature when it changes, so the layout follows with nothing to install. A touchscreen laptop whose primary pointer is its trackpad keeps the mouse sizes when tapped.
+The media feature reports only the primary pointer, as [Media Queries 4](https://drafts.csswg.org/mediaqueries-4/#pointer) defines it, and the browser updates it when that changes, so the layout follows with nothing to install. A touchscreen laptop whose primary pointer is its trackpad keeps the mouse sizes when tapped, and Chromium can miss an attached mouse altogether ([crbug 398065927](https://issues.chromium.org/issues/398065927)).
 
-Hover styles apply under `@media (any-hover: hover)` while the primary pointer is not `coarse`, so a tapped control keeps no hover fill. Pressed and focus styles apply on every tier. A press scales the control to 97%, except an icon-only button, which takes the pressed fill instead, since a scaled 18px icon blurs on a 1x screen. A checkbox or radio pressed through its label scales to 88% and springs back. On touch an input stays at 16px so iOS does not zoom.
+An app that lets the person choose, such as a touch mode setting, states the tier on `<html>`: `data-pointer="coarse"` gives the finger's sizes and `data-pointer="fine"` the mouse's, whatever the primary pointer, and taking the attribute away returns to the media feature. The app owns the attribute: it writes it, in its pre-paint script when the choice is stored. ui never writes or stores it, and reads it in one place, the script helper that sizes a [sparkle](core/sparkle.md) for the tier. Any other value states nothing.
+
+The tier sets five properties on `:root`: `--cp-pointer`, `fine` or `coarse`, and the sizes `--cp-control-h`, `--cp-control-h-sm`, `--cp-hit-min` and `--cp-row-h`. At the fine tier it also stops the page's overscroll. Every size, hit area and hover rule in the stylesheet follows the tier, so an app reads the five properties and never sets them, on the root or on a subtree: a later `:root` value of its own outranks the tier's on every tier, and a subtree's `--cp-pointer` changes the tier ui's rules see there. An app's own CSS that differs by tier keys on `@container style(--cp-pointer: coarse)` or `fine`, which any element inside `<html>` can query and which follows a stated tier as ui's rules do, and not on the media feature, which does not. Safari 26.4 can drop such a rule from an element whose parent is `display: contents` when the element restyles ([WebKit bug 301871](https://bugs.webkit.org/show_bug.cgi?id=301871)), so a rule keyed on the tier sits under a parent that draws a box.
+
+Hover styles apply under `@media (any-hover: hover)` while the tier is `fine`, so at the `coarse` tier a tapped control keeps no hover fill. At the `fine` tier a control under a mouse takes it, and on a touchscreen that also reports a hover pointer a tapped control can keep it. Pressed and focus styles apply on every tier. A press scales the control to 97%, except an icon-only button, which takes the pressed fill instead, since a scaled 18px icon blurs on a 1x screen. A checkbox or radio pressed through its label scales to 88% and springs back. At the `coarse` tier an input stays at 16px so iOS does not zoom.
 
 A press is drawn from `:active` and from the `data-cp-pressed` that [press](core/press.md) sets, since iOS Safari gives a tapped control no `:active`. Controls take `touch-action: manipulation`, so a fast second tap never zooms the page.
 

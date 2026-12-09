@@ -2441,11 +2441,7 @@
   --cp-radius-chip: 0.25rem;
   --cp-radius-round: 999px;
   --cp-line-w: 1px;
-  --cp-control-h: 2rem;
-  --cp-control-h-sm: 1.625rem;
   --cp-control-pad-x: 0.75rem;
-  --cp-hit-min: 24px;
-  --cp-row-h: 2.25rem;
   --cp-cover-row-w: 2rem;
   --cp-cover-inset: 0.375rem;
   --cp-focus-w: 2px;
@@ -2454,14 +2450,44 @@
   --cp-rail-w: 15rem;
 }
 
-/* A finger's or a pen's sizes, where the primary pointer is coarse. */
-@media (pointer: coarse) {
-  :root {
-    --cp-control-h: 2.75rem;
-    --cp-control-h-sm: 2.75rem;
-    --cp-hit-min: 44px;
-    --cp-row-h: 3rem;
+/* The pointer tier's sizes: a finger's, a mouse's where the primary pointer
+ * is not coarse, and either one where the app states data-pointer on the
+ * root (the media feature reports only the primary pointer, Media Queries 4
+ * §pointer). The attribute sits in :where() so an app's later plain :root
+ * still wins. --cp-pointer names the tier for the @container style() rules; the root,
+ * which no container query reaches, takes its fine-tier rules here. */
+:root {
+  --cp-pointer: coarse;
+  --cp-control-h: 2.75rem;
+  --cp-control-h-sm: 2.75rem;
+  --cp-hit-min: 44px;
+  --cp-row-h: 3rem;
+}
+
+@media not (pointer: coarse) {
+  :root:where(:not([data-pointer="coarse"])) {
+    --cp-pointer: fine;
+    --cp-control-h: 2rem;
+    --cp-control-h-sm: 1.625rem;
+    --cp-hit-min: 24px;
+    --cp-row-h: 2.25rem;
   }
+
+  :where(html.cp:not([data-pointer="coarse"])) {
+    overscroll-behavior: none;
+  }
+}
+
+:root:where([data-pointer="fine"]) {
+  --cp-pointer: fine;
+  --cp-control-h: 2rem;
+  --cp-control-h-sm: 1.625rem;
+  --cp-hit-min: 24px;
+  --cp-row-h: 2.25rem;
+}
+
+:where(html.cp[data-pointer="fine"]) {
+  overscroll-behavior: none;
 }
 
 /* Motion: enter eases out; exit is shorter and eases in; colour changes are
@@ -2638,12 +2664,6 @@
   font-size: var(--cp-text-ui);
 }
 
-@media (pointer: fine) {
-  :where(html.cp) {
-    overscroll-behavior: none;
-  }
-}
-
 :where(.cp) :where(body) {
   margin: 0;
 }
@@ -2731,7 +2751,7 @@
 
 /* Hover follows the pointer tier: a tablet being tapped keeps no hover. */
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     /* :scope names the root, so .cp on <html> matches as well as a .cp subtree. */
     :scope.cp :where(a[href]):hover,
     .cp :where(a[href]):hover {
@@ -3096,7 +3116,7 @@
   transition: background-color 200ms var(--cp-ease-out);
 }
 
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-switch {
     --cp-switch-w: 3.25rem;
     --cp-switch-h: 1.875rem;
@@ -3469,7 +3489,7 @@ form:has(.cp-savebar:not([hidden])) {
 }
 
 /* Under a finger, the control's target reaches the tier's minimum. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-input-wrap > .cp-button::after {
     content: "";
     position: absolute;
@@ -3613,7 +3633,7 @@ a.cp-wordmark {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-nav-item:not([aria-current]):hover {
       background: var(--cp-shell-hover);
     }
@@ -4045,7 +4065,7 @@ a.cp-wordmark {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--cp-fill-hover);
     }
@@ -4145,7 +4165,7 @@ a.cp-wordmark {
   font-size: max(16px, var(--cp-text-ui));
 }
 
-@media (pointer: fine) {
+@container style(--cp-pointer: fine) {
   .cp-input {
     font-size: var(--cp-text-ui);
   }
@@ -4262,7 +4282,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
       var(--cp-checkbox-press-ease, var(--cp-ease-bounce));
 }
 
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-checkbox {
     --cp-checkbox-size: 1.625rem;
   }
@@ -4396,7 +4416,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 }
 
 /* Whole pixels at both sizes, so the dot sits centred, not a half pixel off. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-radio {
     --cp-radio-size: 1.625rem;
     --cp-radio-dot: 0.75rem;
@@ -4716,7 +4736,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 }
 
 /* After the two rules above and as specific as the value's, so it wins over both. */
-@media (pointer: fine) {
+@container style(--cp-pointer: fine) {
   .cp-stepper > :is(input, .cp-button.cp-stepper-value) {
     font-size: var(--cp-text-ui);
   }
@@ -4796,7 +4816,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 }
 
 /* Under a finger, Replace's target reaches the tier's minimum. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-secret > [data-part="saved"] > .cp-button::after {
     content: "";
     position: absolute;
@@ -4877,7 +4897,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 
 /* The box's border sits inside its one control height, so under a finger
  * Copy's target reaches past it to the tier's minimum. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-code > .cp-copy::after {
     content: "";
     position: absolute;
@@ -5051,7 +5071,7 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
 }
 
 /* Under a finger, the clear button's target reaches the tier's minimum. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-search > .cp-button::after {
     content: "";
     position: absolute;
@@ -5308,7 +5328,7 @@ textarea.cp-input {
   font-size: max(16px, var(--cp-text-ui));
 }
 
-@media (pointer: fine) {
+@container style(--cp-pointer: fine) {
   .cp-tokens > input {
     font-size: var(--cp-text-ui);
   }
@@ -5318,7 +5338,7 @@ textarea.cp-input {
  * size square around a 1.5rem button. The rows, the neighbours past a
  * chip's 2px end and the field's edge sit that far apart, so no target
  * covers another or leaves the field, and one line stays one control tall. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-tokens {
     gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
     padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
@@ -5365,7 +5385,7 @@ textarea.cp-input {
 }
 
 /* Under a finger, the remove button's target reaches the tier's minimum. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-token > button::after {
     content: "";
     position: absolute;
@@ -5374,7 +5394,7 @@ textarea.cp-input {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-token > button:hover {
       background: oklch(from var(--cp-accent-9) l c h / 18%);
     }
@@ -5964,7 +5984,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     th:not([aria-sort]) > .cp-sort:hover::after {
       opacity: 0.4;
     }
@@ -6498,7 +6518,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* Under a finger, wrapped rows sit far enough apart that the chips' remove
  * targets, the tier's hit size around a 1.5rem button, never overlap. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-active-filters {
     row-gap: calc(var(--cp-hit-min) - 1.5rem);
   }
@@ -7871,7 +7891,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-meta[data-part="about"] a:hover {
       color: var(--cp-accent-ink);
     }
@@ -7894,7 +7914,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-cell-stack > a:first-child:hover {
       color: var(--cp-accent-ink);
     }
@@ -9252,7 +9272,7 @@ button.cp-list-row[aria-pressed] .cp-badge {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     /* Only a row that is one action takes a fill under the mouse; a row
      * of two actions or none leaves the mouse to its controls. */
     /* stylelint-disable-next-line selector-max-pseudo-class -- the fill keys on the stretched action, :where keeps the row rule's specificity */
@@ -9372,7 +9392,7 @@ button.cp-list-row[aria-pressed] .cp-badge {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :where(.cp-list[data-layout="grid"] > li) > :is(a[href], button).cp-list-row:hover > .cp-cover {
       scale: 1.03;
       box-shadow: var(--cp-shadow-overlay);
@@ -9432,10 +9452,10 @@ div.cp-list-foot {
   padding-inline: var(--cp-space-2);
 }
 
-/* Under the same media query as button.css's hovers and after them, so
+/* Under the same hover gate as button.css's hovers and after them, so
  * the row's fill wins theirs; the press rule's scope wins over the hover. */
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]),
     .cp-feed-head > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--cp-list-row-hover, var(--cp-fill));
@@ -9853,7 +9873,7 @@ div.cp-list-foot {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-feed-entry > header > a:not(.cp-filter-chip):hover {
       color: var(--cp-accent-ink);
     }
@@ -10229,7 +10249,7 @@ div.cp-list-foot {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-notice .cp-button:not([data-variant="primary"], :disabled, [aria-disabled="true"]):hover {
       background: var(--cp-tone-2);
     }
@@ -10955,7 +10975,7 @@ div.cp-list-foot {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-context-panel > summary:hover {
       background: var(--cp-fill);
     }
@@ -11030,7 +11050,7 @@ div.cp-list-foot {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-tab:not([aria-selected="true"]):hover,
     .cp-tabs > a:not([aria-current="page"]):hover,
     .cp-segmented > label:hover {
@@ -11069,8 +11089,8 @@ div.cp-list-foot {
 }
 
 /* The radio reaches over the track's padding above and below its label, so
- * a segment's target is the control's whole height, a finger's under a
- * coarse pointer. */
+ * a segment's target is the control's whole height, a finger's at the
+ * coarse tier. */
 .cp-segmented > label > input {
   position: absolute;
   inset: calc(-1 * var(--cp-space-1)) 0;
@@ -11112,7 +11132,7 @@ div.cp-list-foot {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     /* A scoped rule outranks an unscoped one of the same specificity. */
     .cp-segmented > label:has(:disabled):hover {
       color: var(--cp-ink-disabled);
@@ -11701,7 +11721,7 @@ div.cp-list-foot {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-share-legend a.cp-chip:hover {
       background: var(--cp-tone-4);
     }
@@ -11949,7 +11969,7 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :is(button, a).cp-figure:hover {
       border-color: var(--cp-border-strong);
     }
@@ -12762,7 +12782,7 @@ button.cp-figure[aria-expanded="true"]::after {
 
 /* Under a finger, Dismiss's target reaches the tier's minimum; the action
  * buttons reach it by the tier's small control height. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-toast-close::after {
     content: "";
     position: absolute;
@@ -12926,7 +12946,7 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-steps > li > a:hover {
       color: var(--cp-ink);
     }
@@ -13527,9 +13547,8 @@ button.cp-figure[aria-expanded="true"]::after {
 
 /* A select panel (@cplieger/ui/select-panel): a .cp-popover holding a field
  * that filters a list of options to check, and the button that applies
- * them. Its form only groups them, so the popover lays them out. Its
- * options are the popup option row, their box the menu's check items', in
- * menu.css. */
+ * them. Its options are the popup option row, their box the menu's check
+ * items', in menu.css. */
 .cp-popover.cp-select-panel {
   display: grid;
   gap: var(--cp-space-2);
@@ -13541,8 +13560,12 @@ button.cp-figure[aria-expanded="true"]::after {
   display: none;
 }
 
+/* The form lays out the parts at the popover's gap. A box of its own, not
+ * display: contents, keeps the filter's tier rule through a restyle in
+ * Safari 26.4 (WebKit bug 301871). */
 .cp-select-panel > form {
-  display: contents;
+  display: grid;
+  gap: inherit;
 }
 
 .cp-select-panel [role="listbox"] {
@@ -13737,7 +13760,7 @@ button.cp-figure[aria-expanded="true"]::after {
   --cp-option-gap: calc(var(--cp-space-1) / 2);
 }
 
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
     --cp-option-h: var(--cp-control-h);
   }
@@ -13802,7 +13825,7 @@ button.cp-figure[aria-expanded="true"]::after {
  * hover: a scoped rule beats an unscoped one of equal specificity
  * (https://drafts.csswg.org/css-cascade-6/#cascade-proximity). */
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
       :is([role^="menuitem"], [role="option"]):hover {
       background: var(--cp-fill);
@@ -13850,10 +13873,12 @@ button.cp-figure[aria-expanded="true"]::after {
   min-inline-size: 12rem;
 }
 
-/* A zone enhanceContextMenu opens a menu in: under a finger a hold opens it,
- * so the hold selects no text and raises no callout. A mouse still selects. */
-@media (pointer: coarse) {
-  [data-cp-context] {
+/* A zone enhanceContextMenu opens a menu in: at the coarse tier a hold opens
+ * it, so the hold selects no text and raises no callout; at the fine tier it
+ * still selects. The root cannot query the tier, so a root zone's body does. */
+@container style(--cp-pointer: coarse) {
+  [data-cp-context],
+  :where(:root[data-cp-context]) > body {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -14364,7 +14389,7 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-cp-state]) {
       background-color: var(--cp-tone-10);
       background-clip: padding-box;
@@ -14593,7 +14618,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 /* The hint tints the drawing alone, so the words keep the quiet hover's
  * ink, which differs in the header. */
 @media (any-hover: hover) and (forced-colors: none) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :where(.cp-toggle):hover:enabled > .cp-icon {
       background-color: var(--cp-toggle-hint, currentcolor);
     }
@@ -14601,7 +14626,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 }
 
 @media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :where(.cp-toggle):hover:enabled > .cp-icon {
       translate: var(--cp-toggle-lift, none);
     }
@@ -14896,7 +14921,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :where(a).cp-filter-chip:hover {
       background: var(--cp-fill);
     }
@@ -14976,7 +15001,7 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-button.cp-account:hover:enabled {
       background: transparent;
     }

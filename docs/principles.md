@@ -41,7 +41,7 @@ An app chooses its colour seeds, and every step, tone and harmony colour derives
 
 ## Every input, every engine
 
-Every element works with a finger, a mouse and a keyboard, and sizes itself from the device's primary pointer, which the browser reports. CI tests each one in Chromium, Firefox and WebKit, apart from the few tests that need Chromium's DevTools protocol.
+Every element works with a finger, a mouse and a keyboard, and sizes itself for the pointer tier: the device's primary pointer, which the browser reports, or the tier the app states. CI tests each one in Chromium, Firefox and WebKit, apart from the few tests that need Chromium's DevTools protocol.
 
 ## The gallery is the finish line
 

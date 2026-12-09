@@ -1176,7 +1176,7 @@ button.cp-list-row[aria-pressed] .cp-badge {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     /* Only a row that is one action takes a fill under the mouse; a row
      * of two actions or none leaves the mouse to its controls. */
     /* stylelint-disable-next-line selector-max-pseudo-class -- the fill keys on the stretched action, :where keeps the row rule's specificity */
@@ -1296,7 +1296,7 @@ button.cp-list-row[aria-pressed] .cp-badge {
 }
 
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     :where(.cp-list[data-layout="grid"] > li) > :is(a[href], button).cp-list-row:hover > .cp-cover {
       scale: 1.03;
       box-shadow: var(--cp-shadow-overlay);
@@ -1356,10 +1356,10 @@ div.cp-list-foot {
   padding-inline: var(--cp-space-2);
 }
 
-/* Under the same media query as button.css's hovers and after them, so
+/* Under the same hover gate as button.css's hovers and after them, so
  * the row's fill wins theirs; the press rule's scope wins over the hover. */
 @media (any-hover: hover) {
-  @media not (pointer: coarse) {
+  @container style(--cp-pointer: fine) {
     .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]),
     .cp-feed-head > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--cp-list-row-hover, var(--cp-fill));

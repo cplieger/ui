@@ -9,7 +9,7 @@
 
 /* Under a finger, wrapped rows sit far enough apart that the chips' remove
  * targets, the tier's hit size around a 1.5rem button, never overlap. */
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-active-filters {
     row-gap: calc(var(--cp-hit-min) - 1.5rem);
   }

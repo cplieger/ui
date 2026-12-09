@@ -31,7 +31,7 @@
       var(--cp-checkbox-press-ease, var(--cp-ease-bounce));
 }
 
-@media (pointer: coarse) {
+@container style(--cp-pointer: coarse) {
   .cp-checkbox {
     --cp-checkbox-size: 1.625rem;
   }
