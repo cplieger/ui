@@ -148,12 +148,14 @@ describe("the shipped icon set", () => {
     }
   });
 
-  it("ships the files, Lucide's license and the notices on npm and JSR", async () => {
+  it("ships the files, Lucide's license and the notices, which name each own drawing, on npm and JSR", async () => {
     const pkg = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as {
       files: string[];
       exports: Record<string, string>;
     };
-    expect(pkg.files).toContain("icons/");
+    expect(pkg.files).toEqual(
+      expect.arrayContaining(["icons/", "NOTICE", "THIRD_PARTY_NOTICES.md"]),
+    );
     expect(pkg.exports["./icons"]).toBe("./src/foundations/icons/icons.ts");
     expect(pkg.exports["./icons/svg/*"]).toBe("./icons/svg/*");
     const jsr = JSON.parse(await readFile(join(ROOT, "jsr.json"), "utf8")) as {
@@ -162,10 +164,21 @@ describe("the shipped icon set", () => {
     };
     expect(jsr.exports["./icons"]).toBe("./src/foundations/icons/icons.ts");
     expect(jsr.publish.include).toEqual(
-      expect.arrayContaining(["icons/svg/*.svg", "icons/LICENSE-lucide"]),
+      expect.arrayContaining([
+        "icons/svg/*.svg",
+        "icons/LICENSE-lucide",
+        "NOTICE",
+        "THIRD_PARTY_NOTICES.md",
+      ]),
     );
     expect(await readFile(join(ROOT, "icons", "LICENSE-lucide"), "utf8")).toMatch(/^ISC License/);
-    expect(await readFile(join(ROOT, "NOTICE"), "utf8")).toContain("icons/LICENSE-lucide");
+    const notice = await readFile(join(ROOT, "NOTICE"), "utf8");
+    const thirdParty = await readFile(join(ROOT, "THIRD_PARTY_NOTICES.md"), "utf8");
+    expect(notice).toContain("icons/LICENSE-lucide");
+    for (const name of ownIconNames) {
+      expect(notice, "NOTICE").toContain(name);
+      expect(thirdParty, "THIRD_PARTY_NOTICES.md").toContain(name);
+    }
   });
 });
 
