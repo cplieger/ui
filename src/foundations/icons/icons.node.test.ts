@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { iconNames, ownIconNames } from "./icons.js";
+import { drift, type Release, restyle, STROKE } from "./test-helpers/lucide.js";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const SHIPPED = join(ROOT, "icons", "svg");
@@ -13,78 +14,9 @@ const require = createRequire(import.meta.url);
 const PINNED = dirname(require.resolve("lucide-static/package.json"));
 const RELEASE = join(PINNED, "icons");
 
-/** The package's stroke on the 24-unit grid: 2.25 units is 1.7px at the 18px
- *  `ui` size, which a 1x screen still draws solid, where 2 thins to grey. */
-const STROKE = "2.25";
+const NAMES = { lucide: iconNames, own: ownIconNames };
 const SHAPE = /<(?:path|circle|rect|line|polyline|polygon|ellipse)\b[^>]*?\/>/gs;
-const LICENCE = /<!--[^>]*@license[^>]*-->/;
-
-/** A Lucide drawing in the package's style: the same lines, its own stroke, and
- *  one fixed root element, under Lucide's licence line without the release
- *  version, so a lucide-static bump changes only the files whose lines moved. */
-function restyle(lucide: string): string {
-  const licence = (LICENCE.exec(lucide)?.[0] ?? "").replace(/ v\d\S*/, "");
-  const shapes = [...lucide.matchAll(SHAPE)].map((m) => `  ${m[0].replace(/\s+/g, " ")}`);
-  return [
-    licence,
-    "<!-- Restyled by @cplieger/ui: the same lines with its own stroke. -->",
-    `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round">`,
-    ...shapes,
-    "</svg>",
-    "",
-  ].join("\n");
-}
-
-/**
- * What keeps `dir`, and the LICENSE-lucide beside it, from being the pinned
- * lucide-static release of exactly iconNames. Under
- * `npm run icons:sync` it rewrites them to match instead and reports only
- * names the release lacks.
- */
-async function drift(dir: string, sync = false): Promise<string[]> {
-  const problems: string[] = [];
-  for (const name of iconNames) {
-    let want: Buffer;
-    try {
-      want = Buffer.from(restyle(await readFile(join(RELEASE, `${name}.svg`), "utf8")));
-    } catch {
-      problems.push(`${name}: not in the pinned lucide-static`);
-      continue;
-    }
-    const have = await readFile(join(dir, `${name}.svg`)).catch(() => null);
-    if (have?.equals(want) === true) {
-      continue;
-    }
-    if (sync) {
-      await writeFile(join(dir, `${name}.svg`), want);
-    } else {
-      problems.push(
-        `${name}.svg: ${have === null ? "missing" : "differs from the restyled pinned lucide-static"}`,
-      );
-    }
-  }
-  const license = await readFile(join(PINNED, "LICENSE"));
-  const shippedLicense = join(dirname(dir), "LICENSE-lucide");
-  const haveLicense = await readFile(shippedLicense).catch(() => null);
-  if (haveLicense?.equals(license) !== true) {
-    if (sync) {
-      await writeFile(shippedLicense, license);
-    } else {
-      problems.push("LICENSE-lucide: differs from the pinned lucide-static LICENSE");
-    }
-  }
-  const names = new Set<string>([...iconNames, ...ownIconNames]);
-  for (const file of await readdir(dir)) {
-    if (file.endsWith(".svg") && !names.has(file.slice(0, -4))) {
-      if (sync) {
-        await rm(join(dir, file));
-      } else {
-        problems.push(`${file}: no name in iconNames or ownIconNames`);
-      }
-    }
-  }
-  return problems;
-}
+const pinned: Release = (path) => readFile(join(PINNED, path)).catch(() => null);
 
 describe("the shipped icon set", () => {
   it("lists each name once, sorted", () => {
@@ -112,14 +44,14 @@ describe("the shipped icon set", () => {
   });
 
   it("has exactly one file per name, the pinned lucide-static drawing restyled", async () => {
-    expect(await drift(SHIPPED, process.env["npm_lifecycle_event"] === "icons:sync")).toEqual([]);
+    expect(await drift(SHIPPED, pinned, NAMES)).toEqual([]);
   });
 
   it("keeps its own drawings through a sync", async () => {
     const dir = await mkdtemp(join(tmpdir(), "ui-icons-"));
     try {
       await cp(join(ROOT, "icons"), dir, { recursive: true });
-      expect(await drift(join(dir, "svg"), true)).toEqual([]);
+      expect(await drift(join(dir, "svg"), pinned, NAMES, true)).toEqual([]);
       for (const name of ownIconNames) {
         await expect(readFile(join(dir, "svg", `${name}.svg`))).resolves.toBeInstanceOf(Buffer);
       }
@@ -137,7 +69,7 @@ describe("the shipped icon set", () => {
       await writeFile(join(svg, "x.svg"), "<svg/>");
       await rm(join(svg, "zap.svg"));
       await writeFile(join(svg, "extra.svg"), "<svg/>");
-      expect((await drift(svg)).sort()).toEqual([
+      expect((await drift(svg, pinned, NAMES)).sort()).toEqual([
         "LICENSE-lucide: differs from the pinned lucide-static LICENSE",
         "extra.svg: no name in iconNames or ownIconNames",
         "x.svg: differs from the restyled pinned lucide-static",

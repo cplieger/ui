@@ -25,5 +25,9 @@
     "allowUnusedLabels": false
   },
   "include": ["src/**/*.ts", "src/**/*.js"],
-  "exclude": ["src/**/*.test.ts", "src/testing/test-helpers/**"]
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/testing/test-helpers/**",
+    "src/foundations/icons/test-helpers/**"
+  ]
 }
