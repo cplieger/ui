@@ -150,13 +150,11 @@ interface Dialog {
 }
 
 /**
- * Runs `action`; when the server asks for a recent sign-in, confirms it is
- * you with the methods the account holds and the host mounts, then runs
- * `action` once more. `action` gets a signal that aborts once the host's
- * signal aborts or the dialog closes; a write it hands its runner after
- * that abort is the host's. An ok answer `action` returns still comes back
- * after a dialog close. On a page `secureTransport` refuses, nothing runs and
- * it fails with `auth_https_required`.
+ * Runs `action`; when the server asks for a recent sign-in, confirms it is you with the methods
+ * the account holds and the host mounts, then runs `action` once more. `action` gets a signal that
+ * aborts once the host's signal aborts or the dialog closes; a write it hands its runner after that
+ * abort is the host's. An ok answer `action` returns still comes back after a dialog close. On a
+ * page `secureTransport` refuses, nothing runs and it fails with `auth_https_required`.
  */
 export function stepUp<T, C extends StepUpClient>(
   action: (cancelled: AbortSignal) => Promise<Result<T>>,

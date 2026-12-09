@@ -128,6 +128,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** With Account and security open, set up an authenticator app from another device, then press "Add a passkey" on the open page without reloading it. The notice asks for the code, and pressing again opens "Confirm with your second factor".
 - **Page templates.** None changed.
 
+### A link's identity conflicts and an unavailable provider are worded on "Link this identity"
+
+- **Before and now.** On "Link this identity", the admin link answering `auth_identity_taken` or `auth_already_linked`, and the admin link, "Create account" or "Confirm with Authelia" answering `auth_oidc_unavailable`, read "The server could not do this. Try again in a moment.". They now read "That identity is linked to another account.", "Your account already has a single sign-on identity. Unlink it first." and "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.", and the form stays.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 lists these codes among the answers of the pending create, the admin link and the confirm's start.
+- **Search for.** Nothing: no key, option or type changed.
+- **Left alone.** Every app.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Under single sign-on only, link a waiting identity with an admin's temporary password to an account that already has one. The notice reads "Your account already has a single sign-on identity. Unlink it first.".
+- **Page templates.** None changed.
+
 ### A single sign-on step-up's return offers the held action instead of opening it
 
 - **Before and now.** Coming back from a single sign-on step-up, Account and security and Users opened the held action's question or form by themselves, or focused its control. Now the screen says "Identity confirmed." in its notice, with a button naming the action, such as "Continue: Revoke". Only that button opens the question or form, its text fields empty, or focuses an action that writes at once. A return that holds no action, Access settings' included, shows "Identity confirmed." alone. `AccountWords` gains `stepUp.returned` and `stepUp.reopen`.

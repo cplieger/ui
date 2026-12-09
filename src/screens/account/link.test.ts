@@ -346,6 +346,20 @@ describe("mountSignIn: create a new account for the identity", () => {
     });
   });
 
+  it("says single sign-on is unavailable when Create answers so", async () => {
+    const fake = new Fake()
+      .answer("oidcPending", CAN_CREATE)
+      .answer("oidcCreatePending", refuse(503, "auth_oidc_unavailable"));
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Create account"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+      );
+    });
+  });
+
   it("drops Create when new accounts by single sign-on were turned off", async () => {
     const fake = new Fake()
       .answer("oidcPending", CAN_CREATE)
@@ -474,6 +488,29 @@ describe("mountSignIn: link with an admin's temporary password", () => {
       expect(noticeOf(panel)?.textContent).toBe("The username or temporary password is wrong.");
     });
     expect(document.activeElement).toBe(input(panel, "temporary_password"));
+  });
+
+  it.each([
+    ["auth_identity_taken", 409, "That identity is linked to another account."],
+    [
+      "auth_already_linked",
+      409,
+      "Your account already has a single sign-on identity. Unlink it first.",
+    ],
+    [
+      "auth_oidc_unavailable",
+      503,
+      "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+  ] as const)("words the admin link's %s and keeps the form", async (code, status, words) => {
+    const fake = onlyFake().answer("oidcLinkByAdmin", refuse(status, code));
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    await send(panel);
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(words);
+    });
+    expect(button(panel, "Link account")).toBeDefined();
   });
 
   it("offers signing in to the account once the mode is no longer single sign-on only", async () => {
@@ -688,6 +725,22 @@ describe("mountSignIn: confirm the identity before linking it", () => {
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(navigated).toEqual([]);
     expect(sent(fake)).toEqual(["oidcStartConfirm"]);
+  });
+
+  it("says single sign-on is unavailable when the confirm's start answers so", async () => {
+    const fake = new Fake()
+      .always("state", ok(ONLY))
+      .answer("oidcPending", STALE)
+      .answer("oidcStartConfirm", refuse(503, "auth_oidc_unavailable"));
+    const { panel, navigated } = screen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Confirm with Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+      );
+    });
+    expect(navigated).toEqual([]);
   });
 
   it("reads the identity again on ?oidc=confirmed and asks for the form once more", async () => {

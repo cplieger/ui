@@ -78,6 +78,24 @@ const denied = (w: AccountWords): Said => ({
   text: w["auth_forbidden.not_admitted"],
 });
 
+/** Shows a refusal of a pending submit or the confirm's start, wording
+ *  the identity's conflicts and a provider that is down. */
+function refusedLink(x: LinkContext, r: Refusal): void {
+  switch (codeOf(r)) {
+    case "auth_identity_taken":
+      x.notices.show("danger", x.words.auth_identity_taken);
+      return;
+    case "auth_already_linked":
+      x.notices.show("danger", x.words.auth_already_linked);
+      return;
+    case "auth_oidc_unavailable":
+      x.notices.show("danger", x.words.auth_oidc_unavailable);
+      return;
+    default:
+      x.refused(r);
+  }
+}
+
 /** Sends the person to the provider to sign the pending identity in
  *  again; its return (`?oidc=confirmed`) draws the link afresh. */
 async function confirmPending(x: LinkContext, confirm?: Confirm): Promise<void> {
@@ -101,7 +119,7 @@ async function confirmPending(x: LinkContext, confirm?: Confirm): Promise<void> 
   } else if (codeOf(answer) === "auth_not_found") {
     x.reload(lapsed(answer, x.words, x.provider));
   } else {
-    x.refused(answer);
+    refusedLink(x, answer);
   }
 }
 
@@ -234,7 +252,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
     } else if (notAdmitted(answer)) {
       x.reload(denied(w));
     } else {
-      x.refused(answer);
+      refusedLink(x, answer);
     }
   };
   f.addEventListener(
@@ -325,9 +343,6 @@ export function createSection(x: LinkContext, pending: PendingLinkView): HTMLEle
       case "auth_token_invalid":
         x.notices.show("danger", w["auth_token_invalid.invite"]);
         return;
-      case "auth_identity_taken":
-        x.notices.show("danger", w.auth_identity_taken);
-        return;
       case "auth_forbidden":
         if (reasonOf(answer) === "provisioning_disabled") {
           section.remove();
@@ -338,10 +353,10 @@ export function createSection(x: LinkContext, pending: PendingLinkView): HTMLEle
           x.reload(denied(w));
           return;
         }
-        x.refused(answer);
+        refusedLink(x, answer);
         return;
       default:
-        x.refused(answer);
+        refusedLink(x, answer);
     }
   };
   f.addEventListener(

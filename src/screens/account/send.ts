@@ -1,10 +1,9 @@
 /**
- * The one way out for a password, a temporary password, a setup or
- * recovery credential, a sign-in step's code, an invite, a registration
- * and a step-up's proof. `send` hands the runner a closure that decides,
- * as the runner calls it, whether the call may go: the flow is on, and the
- * page is HTTPS (`secureTransport`). No other file calls these client
- * methods.
+ * The one way out for a password, a temporary password, a setup or recovery
+ * credential, a sign-in step's code, an invite, a registration and a step-up's
+ * proof. `send` hands the runner a closure that decides, as the runner calls
+ * it, whether the call may go: the flow is on, and the page is HTTPS
+ * (`secureTransport`). No other file calls these client methods.
  * @module
  */
 
