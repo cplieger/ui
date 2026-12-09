@@ -80,9 +80,12 @@ interface PendingContext<C extends PendingClient> {
   readonly restart: (said?: Said) => void;
   /** Ends when the screen takes `body` back to draw in it. */
   readonly loan?: AbortSignal;
-  /** Setup's: a finish answering `auth_setup_token_required` ends the
+  /** A creating screen's: an enrolment finish refused for the attempt
+   *  itself (`auth_setup_token_required`, `auth_setup_complete`,
+   *  `auth_username_taken`, `auth_registration_closed`,
+   *  `auth_registration_full`, each of which spends the ticket) ends the
    *  step and hands its refusal here. Absent, it reads as any refusal. */
-  readonly setupToken?: (r: Refusal) => void;
+  readonly ended?: (r: Refusal) => void;
   /** Registration's: an enrolment that left the account waiting for an
    *  administrator ends the step here. Absent, it restarts saying so. */
   readonly waiting?: () => void;
@@ -341,9 +344,13 @@ export function continueSignIn<C extends PendingClient>(
         notices.show("danger", generic(r, w).text);
         return;
       case "auth_setup_token_required":
-        if (x.setupToken !== undefined) {
+      case "auth_setup_complete":
+      case "auth_username_taken":
+      case "auth_registration_closed":
+      case "auth_registration_full":
+        if (x.ended !== undefined) {
           over.abort();
-          x.setupToken(r);
+          x.ended(r);
           return;
         }
         break;

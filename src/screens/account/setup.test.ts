@@ -1078,6 +1078,26 @@ describe("mountSetup: a second factor first", () => {
     });
   }
 
+  it("goes to sign-in when another tab finished setup during the enrolment", async () => {
+    const fake = new Fake()
+      .always("state", ok(SETUP))
+      .answer("setupPassword", enrol)
+      .answer("pendingTOTPBegin", ok({ uri: "otpauth://totp/x?secret=JBSWY3DP", text: "JBSWY3DP" }))
+      .answer("pendingTOTPFinish", refuse(409, "auth_setup_complete"));
+    const { region, went } = mount(fake);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(input(region, "code")).not.toBeNull();
+    });
+    await userEvent.fill(input(region, "code"), "123456");
+    await userEvent.click(button(region, "Turn on"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/sign-in?arrived=setup-complete"]);
+    });
+    expect(fake.named("storePasswordCredential")).toHaveLength(0);
+  });
+
   it("leaves no step behind when the read after a lapsed ticket is refused, and Retry says why", async () => {
     const fake = new Fake()
       .always("state", ok(SETUP))

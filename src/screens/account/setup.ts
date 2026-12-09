@@ -493,9 +493,9 @@ export function mountSetup<C extends SetupClient>(
             void load(said);
           },
           // The attempt is spent: setup starts again from the form.
-          setupToken: (r) => {
+          ended: (r) => {
             void load().then((drew) => {
-              if (drew && shown !== undefined) {
+              if (drew && shown?.form.isConnected === true) {
                 setupRefused(r, shown);
               }
             });

@@ -135,7 +135,7 @@ After a password setup the app may offer a passkey: "Add a passkey to sign in wi
 
 | Answer | Words |
 | --- | --- |
-| `auth_setup_token_required` | on the token field, "Enter the setup token." When the second-factor step's finish answers it, the attempt is over: the screen goes back to the form, its token kept, and says it there. |
+| `auth_setup_token_required` | on the token field, "Enter the setup token." When the second-factor step's finish answers it, the attempt is over: the screen goes back to the form, its token kept, and says it there. So does every refusal that finish ends the attempt with (`auth_setup_complete` on setup, `auth_username_taken` on an invite or a registration, `auth_registration_closed` and `auth_registration_full` on a registration), each worded as on the form's own submit. |
 | `auth_token_invalid` | on the token field, "That setup token does not work. Make a new one with the command above." |
 | `auth_setup_complete` | the sign-in page, with a neutral notice "Setup is already done. Sign in." |
 | `auth_breach_check_unavailable` | a warning notice, "The password check is not answering. Try again in a moment. Your password can stay as it is." |

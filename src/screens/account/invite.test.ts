@@ -576,6 +576,30 @@ describe("mountInvite: a second factor first", () => {
     ]);
   });
 
+  it("goes back to the form and marks the name when another person took it during the enrolment", async () => {
+    const fake = new Fake()
+      .answer(
+        "inviteAcceptPassword",
+        ok({ pending: { ticket: "t1", next: "enrol", methods: ["totp"] } }),
+      )
+      .answer("pendingTOTPBegin", ok({ uri: "otpauth://totp/x?secret=JBSWY3DP", text: "JBSWY3DP" }))
+      .answer("pendingTOTPFinish", refuse(409, "auth_username_taken"));
+    const { panel, joined } = mount(fake);
+    await drawn(panel);
+    await accept(panel);
+    await vi.waitFor(() => {
+      expect(input(panel, "code")).not.toBeNull();
+    });
+    await userEvent.fill(input(panel, "code"), "123456");
+    await userEvent.click(button(panel, "Turn on"));
+    await vi.waitFor(() => {
+      expect(errorOf(panel, "username")).toBe("That username is taken. Choose another.");
+    });
+    expect(input(panel, "code")).toBeNull();
+    expect(fake.named("storePasswordCredential")).toHaveLength(0);
+    expect(joined).toEqual([]);
+  });
+
   it("leaves no step behind when the read after a lapsed ticket is refused, and Retry says why", async () => {
     const fake = new Fake()
       .answer(

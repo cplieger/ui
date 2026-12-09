@@ -277,6 +277,61 @@ describe("mountRegister: each outcome", () => {
     expect(joined).toEqual([]);
   });
 
+  /** Registers with a password into an enrolment whose code's finish
+   *  answers `refusal`. */
+  async function enrolRefused(
+    refusal: ReturnType<typeof refuse>,
+  ): Promise<{ panel: HTMLElement; fake: Fake; joined: string[] }> {
+    const fake = new Fake()
+      .always("state", ok(OPEN))
+      .answer(
+        "registerPassword",
+        ok({ pending: { ticket: "t1", next: "enrol", methods: ["totp"] } }),
+      )
+      .answer("pendingTOTPFinish", refusal);
+    const mounted = mount(fake);
+    await drawn(mounted.panel);
+    await register(mounted.panel);
+    await vi.waitFor(() => {
+      expect(input(mounted.panel, "code")).not.toBeNull();
+    });
+    await userEvent.fill(input(mounted.panel, "code") as HTMLInputElement, "123456");
+    await userEvent.click(button(mounted.panel, "Turn on") as HTMLElement);
+    return mounted;
+  }
+
+  it("goes back to the form and marks the name when another person took it during the enrolment", async () => {
+    const { panel, fake, joined } = await enrolRefused(refuse(409, "auth_username_taken"));
+    await vi.waitFor(() => {
+      expect(errorOf(panel, "username")).toBe("That username is taken. Choose another.");
+    });
+    expect(input(panel, "code")).toBeNull();
+    expect(fake.named("storePasswordCredential")).toHaveLength(0);
+    expect(joined).toEqual([]);
+  });
+
+  it("goes back to the form and says so when the waiting accounts filled up during the enrolment", async () => {
+    const { panel, joined } = await enrolRefused(refuse(403, "auth_registration_full"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)).toBe(
+        "Too many new accounts are waiting for approval. Try again later.",
+      );
+    });
+    expect(input(panel, "code")).toBeNull();
+    expect(input(panel, "username")).not.toBeNull();
+    expect(joined).toEqual([]);
+  });
+
+  it("settles on the closed words when registration closed during the enrolment", async () => {
+    const { panel, joined } = await enrolRefused(refuse(403, "auth_registration_closed"));
+    await vi.waitFor(() => {
+      expect(emptyOf(panel)).toContain(CLOSED);
+    });
+    expect(panel.querySelector("form")).toBeNull();
+    expect(signInLink(panel)).toBe("/sign-in");
+    expect(joined).toEqual([]);
+  });
+
   it("signs the new account in with a passkey", async () => {
     const { panel, fake, joined } = mount();
     await drawn(panel);

@@ -262,9 +262,12 @@ export function mountRegister<C extends RegisterClient>(
     return part.load();
   };
 
+  /** The form `draw` drew last. */
+  let shown: RegisterForm | undefined;
   const draw = (approval: boolean, password: boolean, passkey: boolean): void => {
     holdable = [];
     const f = registerForm(password);
+    shown = f;
     const nodes: Node[] = [];
     if (approval) {
       nodes.push(line("cp-help", w["registration.approval"]));
@@ -398,6 +401,14 @@ export function mountRegister<C extends RegisterClient>(
           },
           waiting: () => {
             void kept().then(waiting, waiting);
+          },
+          // The attempt is spent: registration starts again from the form.
+          ended: (r) => {
+            void load().then((drew) => {
+              if (drew && shown?.form.isConnected === true) {
+                refused(r, shown);
+              }
+            });
           },
           // After `lend`, whose loan it ends.
           loan: part.life(),
