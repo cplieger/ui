@@ -31,13 +31,13 @@ export default [
 | `known-class` | a class outside the stylesheet in a `class` or `className` attribute or prop, a `className` write, `classList.add`, `remove`, `toggle` or `replace`, and `setAttribute("class", …)`; a `language-<tag>` class passes on a `<code>` element, as `checkDOM` passes it |
 | `known-icon` | a glyph outside ui's icons in a `data-cp-icon` attribute or prop, or written to `dataset.cpIcon` |
 | `no-inline-style` | a `style` attribute or prop; a write to `.style` or one of its members, through a destructuring assignment too; `style.setProperty` and `style.removeProperty`; `Object.assign(x.style, …)`; an `attributeStyleMap` write |
-| `no-own-sheet` | a `<style>` element at any site; `new CSSStyleSheet`; `insertRule` and `replaceSync`; a write to `adoptedStyleSheets`, by index or `push` too; a stylesheet imported, re-exported or `import()`ed, other than `@cplieger/ui/css/…` and the entries named in the rule's `styles` option |
+| `no-own-sheet` | a `<style>` element at any site; `new CSSStyleSheet`; `insertRule` and `replaceSync`; a write to `adoptedStyleSheets`, by index or `push` too; a stylesheet imported, re-exported or `import()`ed, by a string, a template, a `+` chain of them or either arm of a conditional, its query and hash aside, other than `@cplieger/ui/css/…` and the entries named in the rule's `styles` option |
 | `no-custom-element` | a `customElements.define` call, through a `const` alias too, and a hyphenated HTML tag outside ui's elements at any site |
 
 An attribute's name matches in any case, as HTML lower-cases it. A rule checks the values it can read without running the code: a string or template literal, a conditional's or logical operator's arms, `undefined` and `null`, and a name bound to a `const` of the same module that holds one of these. A template's `${…}` standing as a whole class is read the same way; a token that mixes text and `${…}`, such as `cp-${kind}`, or any other value, such as a spread, a parameter or a call, is left alone. Render such a screen and leave it to `checkDOM`, which reads every class and style the page ends with.
 
 `style.setProperty` and `style.removeProperty` of a custom property ui documents for an app to set pass, such as the `--cp-track-at` a [track](../design-components.md) reads, but never `--cp-icon-image`, a glyph's image coming from its `data-cp-icon`. Reading `.style` passes.
 
-An app that imports its own stylesheet from a module, to hold its seeds and logo, names it: `"@cplieger/ui/no-own-sheet": ["error", { styles: ["./app.css"] }]`, the specifier as the import spells it.
+An app that imports its own stylesheet from a module, to hold its seeds and logo, names it: `"@cplieger/ui/no-own-sheet": ["error", { styles: ["./app.css"] }]`, the specifier as the import names it, escapes decoded and each computed part written `${…}` around its source, as in `"./themes/${name}.css"`.
 
 The lists come from the stylesheet, sources and icons of each release, as [the testing lists](../testing/testing.md#the-lists) do.

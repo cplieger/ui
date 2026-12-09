@@ -284,6 +284,20 @@ tester.run("no-own-sheet", rule("no-own-sheet"), {
       code: "await import(`./themes/${name}.css`);",
       options: [{ styles: ["./themes/${name}.css"] }],
     },
+    'await import("./themes/" + name + ".js");',
+    'await import(dark ? "./dark.js" : "./light.js");',
+    'await import("./x.js?file=theme.css");',
+    'await import("./x.js#a.css");',
+    "await import(`./previews/${name}.js?file=theme.css`);",
+    "await import(`./previews/${name}.js#a.css`);",
+    "await import(`./theme.css${variant}.ts`);",
+    "await import(`./theme.c${part}ss`);",
+    { code: 'import "./\\u0061pp.css";', options: [{ styles: ["./app.css"] }] },
+    { code: "await import(`./\\u0061pp.css`);", options: [{ styles: ["./app.css"] }] },
+    {
+      code: 'await import("./themes/" + name + ".css");',
+      options: [{ styles: ["./themes/${name}.css"] }],
+    },
   ],
   invalid: [
     { code: 'import "./panel.css";', options: [{ styles: ["./app.css"] }], errors: one("import") },
@@ -329,6 +343,31 @@ tester.run("no-own-sheet", rule("no-own-sheet"), {
     {
       code: "await import(`./themes/${name}.css#${frag}`);",
       errors: [{ messageId: "import", data: { source: "./themes/${…}.css#${…}" } }],
+    },
+    { code: 'await import("./x.css#h");', errors: one("import") },
+    { code: "await import(`./theme${x}\\x2ecss`);", errors: one("import") },
+    {
+      code: 'await import("./themes/" + name + ".css");',
+      errors: [{ messageId: "import", data: { source: "./themes/${…}.css" } }],
+    },
+    {
+      code: 'await import("./t/" + name + ".css?v=" + v);',
+      errors: [{ messageId: "import", data: { source: "./t/${…}.css?v=${…}" } }],
+    },
+    {
+      code: 'await import(base + "/x.css");',
+      errors: [{ messageId: "import", data: { source: "${…}/x.css" } }],
+    },
+    {
+      code: 'await import(dark ? "./dark.css" : "./light.css");',
+      errors: [
+        { messageId: "import", data: { source: "./dark.css" } },
+        { messageId: "import", data: { source: "./light.css" } },
+      ],
+    },
+    {
+      code: 'await import(dark ? "./dark.js" : `./${name}.css`);',
+      errors: [{ messageId: "import", data: { source: "./${…}.css" } }],
     },
     { code: 'export { default } from "./panel.css";', errors: one("import") },
   ],
