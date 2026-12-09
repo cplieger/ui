@@ -865,7 +865,8 @@
   flex-wrap: wrap;
 }
 
-.cp-list-row:has(> .cp-button) > .cp-cell-stack {
+.cp-list-row > .cp-cell-stack:has(~ .cp-button),
+.cp-list-row > .cp-button ~ .cp-cell-stack {
   flex: 1 1 4rem;
 }
 
@@ -1041,7 +1042,8 @@
 
 /* A day's heading inside a timeline: the line joins one day's marks. */
 .cp-list[data-variant="timeline"] > li:has(> .cp-list-heading)::before,
-.cp-list[data-variant="timeline"]:has(.cp-list-heading) > li:has(+ li > .cp-list-heading)::before {
+/* The doubled class holds each stop at its (0,4,x). */
+.cp-list.cp-list[data-variant="timeline"] > li:has(+ li > .cp-list-heading)::before {
   content: none;
 }
 
@@ -1417,7 +1419,7 @@ div.cp-list-foot {
 
 /* The joining line stops at the marker, which stands between two runs. */
 .cp-list[data-variant="timeline"] > li.cp-since::before,
-.cp-list[data-variant="timeline"]:has(> .cp-since) > li:has(+ .cp-since)::before {
+.cp-list.cp-list[data-variant="timeline"] > li:has(+ .cp-since)::before {
   content: none;
 }
 

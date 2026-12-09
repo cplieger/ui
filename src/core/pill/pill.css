@@ -47,15 +47,17 @@
   left: 0;
 }
 
-.cp-segmented:has(> .cp-pill) > label,
-.cp-tabs:has(> .cp-pill) > .cp-tab,
-.cp-tabs:has(> .cp-pill) > a {
+/* The pill is the group's first child, whether enhancePill added it or the
+ * page was served with it. */
+.cp-segmented > .cp-pill ~ label,
+.cp-tabs > .cp-pill ~ .cp-tab,
+.cp-tabs > .cp-pill ~ a {
   z-index: 1;
 }
 
-.cp-segmented:has(> .cp-pill) > label:has(:checked),
-.cp-tabs:has(> .cp-pill) > .cp-tab[aria-selected="true"],
-.cp-tabs:has(> .cp-pill) > a[aria-current="page"] {
+.cp-segmented > .cp-pill ~ label:has(:checked),
+.cp-tabs > .cp-pill ~ .cp-tab[aria-selected="true"],
+.cp-tabs > .cp-pill ~ a[aria-current="page"] {
   background: transparent;
   box-shadow: none;
 }

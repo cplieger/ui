@@ -91,7 +91,8 @@
   padding-block: var(--cp-space-3);
 }
 
-.cp-notice:has(> ul) > strong {
+.cp-notice > strong:has(~ ul),
+.cp-notice > ul ~ strong {
   display: flex;
   align-items: center;
   gap: var(--cp-space-2);
@@ -107,7 +108,8 @@
   line-height: var(--cp-leading-body);
 }
 
-.cp-notice:has(> ul) > small {
+.cp-notice > ul ~ small,
+.cp-notice > small:has(~ ul) {
   color: var(--cp-tone-11);
   font-size: var(--cp-text-xs);
 }

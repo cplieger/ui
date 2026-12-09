@@ -3250,7 +3250,8 @@
     display: grid;
   }
 
-  .cp-settings-nav:has(> .cp-field) > .cp-list {
+  .cp-settings-nav > .cp-list:has(~ .cp-field),
+  .cp-settings-nav > .cp-field ~ .cp-list {
     display: none;
   }
 
@@ -3742,7 +3743,7 @@ a.cp-wordmark {
     clip-path: inset(0.25rem 0.375rem round var(--cp-radius-surface));
   }
 
-  .cp-nav:has(> .cp-pill) > .cp-nav-item[aria-current]::before {
+  .cp-nav > .cp-pill ~ .cp-nav-item[aria-current]::before {
     content: none;
   }
 
@@ -4527,7 +4528,8 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   display: block;
 }
 
-.cp-choices:has(> legend + .cp-button) > legend {
+/* :is(legend) holds the rule at (0,2,2). */
+.cp-choices > legend:is(legend):has(+ .cp-button) {
   display: flex;
   float: inline-start;
   align-items: center;
@@ -5046,7 +5048,8 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
 
 /* Hidden, not only clear, so an empty field has no clear button to tab to
  * or to hear. */
-.cp-search:has(> .cp-input:placeholder-shown) > .cp-button {
+.cp-search > .cp-input:placeholder-shown ~ .cp-button,
+.cp-search > .cp-button:has(~ .cp-input:placeholder-shown) {
   visibility: hidden;
   opacity: 0;
   scale: 0.6;
@@ -5232,7 +5235,10 @@ textarea.cp-input {
   translate: 50% 0;
 }
 
-.cp-range-row:is([data-cp-held], :has(> .cp-range:focus-visible)) > .cp-range-tip {
+/* The doubled attribute holds the held branch at the keyboard branches' (0,4,0). */
+.cp-range-row[data-cp-held][data-cp-held] > .cp-range-tip,
+.cp-range-row > .cp-range:focus-visible ~ .cp-range-tip,
+.cp-range-row > .cp-range-tip:has(~ .cp-range:focus-visible) {
   opacity: 1;
 }
 
@@ -6047,10 +6053,13 @@ th[aria-sort="descending"] > .cp-sort::after {
     --cp-press-scale: 1;
   }
 
-  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class -- as above */
+  /* stylelint-disable-next-line selector-max-attribute, selector-max-pseudo-class, selector-max-combinators, selector-max-compound-selectors -- as above, the icon found among the words' siblings */
   :where(.cp-table [data-col="actions"])
-    .cp-button[aria-label]:has(> .cp-icon:where(:not([data-part], [hidden])))
-    > .cp-roll {
+    .cp-button[aria-label]
+    > .cp-roll:is(
+      .cp-icon:where(:not([data-part], [hidden])) ~ *,
+      :has(~ .cp-icon:where(:not([data-part], [hidden])))
+    ) {
     display: none;
   }
 }
@@ -6081,7 +6090,10 @@ th[aria-sort="descending"] > .cp-sort::after {
   margin-block-end: var(--cp-space-1);
 }
 
-.cp-outcome:not(:has(> button:not([inert]))) > .cp-state {
+/* A shown button is found among the sentence's siblings, as a :has() on the
+ * outcome would make every write in it restyle each row's outcome. */
+/* stylelint-disable-next-line selector-max-pseudo-class -- an inert button is one not on show */
+.cp-outcome > .cp-state:not(button:not([inert]) ~ *, :has(~ button:not([inert]))) {
   grid-area: 2 / 1;
   margin-block-end: 0;
 }
@@ -6492,13 +6504,25 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* In a code block a changed line with no marks is one token, so its fill
  * spans the block's widest line (the code is as wide as that line); marks
  * split a line into several tokens, which keep the text's width. Not
- * block: the newline after the token would open a blank row. */
-/* stylelint-disable-next-line selector-max-attribute -- the block, the marks and both line kinds are each an attribute */
-.cp-code[data-variant="block"]
-  code:not(:has([data-mark]))
+ * block: the newline after the token would open a blank row. The code
+ * sets the lines' look, so a :has() on it restyles one element. */
+.cp-code[data-variant="block"] code {
+  --cp-diff-display: inline-block;
+  --cp-diff-min: 100%;
+}
+
+.cp-code[data-variant="block"] code:has([data-mark]) {
+  --cp-diff-display: inline;
+  --cp-diff-min: auto;
+}
+
+/* The doubled attribute holds the rule at (0,3,1). */
+/* stylelint-disable-next-line selector-max-attribute -- the block and both line kinds are each an attribute */
+.cp-code[data-variant="block"][data-variant]
+  code
   > :where([data-token="inserted"], [data-token="deleted"]) {
-  display: inline-block;
-  min-inline-size: 100%;
+  display: var(--cp-diff-display);
+  min-inline-size: var(--cp-diff-min);
 }
 
 @media (forced-colors: active) {
@@ -7660,154 +7684,183 @@ th[aria-sort="descending"] > .cp-sort::after {
   /* In a line holding a pair, the first four links and glyphs are named by
    * their place among their kind, so each glyph's box stops at the nearest
    * link on either side, another pair's too, and each link finds the glyph
-   * beside it rather than another one of the same name. */
-  &:where(:has(> a + .cp-info, > .cp-info + a)) {
-    & > a:nth-child(1 of a) {
-      anchor-name: --cp-link-1;
-    }
-
-    & > a:nth-child(2 of a) {
-      anchor-name: --cp-link-2;
-    }
-
-    & > a:nth-child(3 of a) {
-      anchor-name: --cp-link-3;
-    }
-
-    & > a:nth-child(4 of a) {
-      anchor-name: --cp-link-4;
-    }
-
-    & > .cp-info:nth-child(1 of .cp-info) {
-      anchor-name: --cp-info-1;
-    }
-
-    & > a:has(+ .cp-info:nth-child(1 of .cp-info)),
-    & > .cp-info:nth-child(1 of .cp-info) + a {
-      --cp-beside: --cp-info-1;
-    }
-
-    & > .cp-info:nth-child(2 of .cp-info) {
-      anchor-name: --cp-info-2;
-    }
-
-    & > a:has(+ .cp-info:nth-child(2 of .cp-info)),
-    & > .cp-info:nth-child(2 of .cp-info) + a {
-      --cp-beside: --cp-info-2;
-    }
-
-    & > .cp-info:nth-child(3 of .cp-info) {
-      anchor-name: --cp-info-3;
-    }
-
-    & > a:has(+ .cp-info:nth-child(3 of .cp-info)),
-    & > .cp-info:nth-child(3 of .cp-info) + a {
-      --cp-beside: --cp-info-3;
-    }
-
-    & > .cp-info:nth-child(4 of .cp-info) {
-      anchor-name: --cp-info-4;
-    }
-
-    & > a:has(+ .cp-info:nth-child(4 of .cp-info)),
-    & > .cp-info:nth-child(4 of .cp-info) + a {
-      --cp-beside: --cp-info-4;
-    }
-
-    & > .cp-info:is(a ~ *, :has(~ a)) {
-      --cp-press-x: var(--cp-press-beside);
-
-      &::after {
-        z-index: 3;
+   * beside it rather than another one of the same name. The pair is found
+   * among each child's siblings, as a :has() on the line would make every
+   * write in it restyle the page's lines; nested under the child of a line,
+   * that :has() is tested on a line's children only, not every link. */
+  & > * {
+    /* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a child of a line holding a link beside a glyph */
+    &:where(
+      a:has(+ .cp-info),
+      .cp-info:has(+ a),
+      a + .cp-info,
+      .cp-info + a,
+      :is(a + .cp-info, .cp-info + a) ~ *,
+      :has(~ a + .cp-info, ~ .cp-info + a)
+    ) {
+      a&:nth-child(1 of a) {
+        anchor-name: --cp-link-1;
       }
-    }
 
-    /* The rule of the nearer link comes later at the same weight. */
-    & > .cp-info:not(a ~ *) {
-      --cp-beside: --cp-link-1;
-    }
+      a&:nth-child(2 of a) {
+        anchor-name: --cp-link-2;
+      }
 
-    & > a:nth-child(1 of a) ~ .cp-info {
-      --cp-beside: --cp-link-1;
-    }
+      a&:nth-child(3 of a) {
+        anchor-name: --cp-link-3;
+      }
 
-    & > a:nth-child(2 of a) ~ .cp-info {
-      --cp-beside: --cp-link-2;
-    }
+      a&:nth-child(4 of a) {
+        anchor-name: --cp-link-4;
+      }
 
-    & > a:nth-child(3 of a) ~ .cp-info {
-      --cp-beside: --cp-link-3;
-    }
+      .cp-info&:nth-child(1 of .cp-info) {
+        anchor-name: --cp-info-1;
+      }
 
-    & > a:nth-child(4 of a) ~ .cp-info {
-      --cp-beside: --cp-link-4;
-    }
+      a&:has(+ .cp-info:nth-child(1 of .cp-info)),
+      .cp-info:nth-child(1 of .cp-info) + a& {
+        --cp-beside: --cp-info-1;
+      }
 
-    & > .cp-info:has(~ a:nth-child(4 of a))::after {
-      --cp-beside: --cp-link-4;
-    }
+      .cp-info&:nth-child(2 of .cp-info) {
+        anchor-name: --cp-info-2;
+      }
 
-    & > .cp-info:has(~ a:nth-child(3 of a))::after {
-      --cp-beside: --cp-link-3;
-    }
+      a&:has(+ .cp-info:nth-child(2 of .cp-info)),
+      .cp-info:nth-child(2 of .cp-info) + a& {
+        --cp-beside: --cp-info-2;
+      }
 
-    & > .cp-info:has(~ a:nth-child(2 of a))::after {
-      --cp-beside: --cp-link-2;
-    }
+      .cp-info&:nth-child(3 of .cp-info) {
+        anchor-name: --cp-info-3;
+      }
 
-    & > .cp-info:has(~ a:nth-child(1 of a))::after {
-      --cp-beside: --cp-link-1;
+      a&:has(+ .cp-info:nth-child(3 of .cp-info)),
+      .cp-info:nth-child(3 of .cp-info) + a& {
+        --cp-beside: --cp-info-3;
+      }
+
+      .cp-info&:nth-child(4 of .cp-info) {
+        anchor-name: --cp-info-4;
+      }
+
+      a&:has(+ .cp-info:nth-child(4 of .cp-info)),
+      .cp-info:nth-child(4 of .cp-info) + a& {
+        --cp-beside: --cp-info-4;
+      }
+
+      .cp-info&:is(a ~ *, :has(~ a)) {
+        --cp-press-x: var(--cp-press-beside);
+
+        &::after {
+          z-index: 3;
+        }
+      }
+
+      /* The rule of the nearer link comes later at the same weight. */
+      .cp-info&:not(a ~ *) {
+        --cp-beside: --cp-link-1;
+      }
+
+      a:nth-child(1 of a) ~ .cp-info& {
+        --cp-beside: --cp-link-1;
+      }
+
+      a:nth-child(2 of a) ~ .cp-info& {
+        --cp-beside: --cp-link-2;
+      }
+
+      a:nth-child(3 of a) ~ .cp-info& {
+        --cp-beside: --cp-link-3;
+      }
+
+      a:nth-child(4 of a) ~ .cp-info& {
+        --cp-beside: --cp-link-4;
+      }
+
+      .cp-info&:has(~ a:nth-child(4 of a))::after {
+        --cp-beside: --cp-link-4;
+      }
+
+      .cp-info&:has(~ a:nth-child(3 of a))::after {
+        --cp-beside: --cp-link-3;
+      }
+
+      .cp-info&:has(~ a:nth-child(2 of a))::after {
+        --cp-beside: --cp-link-2;
+      }
+
+      .cp-info&:has(~ a:nth-child(1 of a))::after {
+        --cp-beside: --cp-link-1;
+      }
     }
   }
 }
 
 /* A cell's line holding the two is their boxes' containing block, so each
- * can read where the other is. */
-/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a stack line holding a link beside a glyph, outside a list row and a cut line, which place their boxes */
+ * can read where the other is. Its children find the pair among their
+ * siblings, as above. */
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a stack line outside a list row and a cut line, which place their boxes */
 .cp-cell-stack
-  > :where(:has(> a:not([data-cp-stretch]) + .cp-info, > .cp-info + a:not([data-cp-stretch]))):not(
+  > :not(
     .cp-truncate,
     .cp-title-cell > * > *,
     :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]) > * > *
   ) {
-  position: relative;
-
-  & > a,
-  & > .cp-info {
-    position: static;
-
-    &::after,
-    &:where(.cp-info + a:not([data-cut]))::before {
-      position-anchor: auto;
-      inset-inline: var(--cp-press-x);
-      inline-size: auto;
-      block-size: var(--cp-hit-min);
-      translate: none;
-    }
-  }
-
-  /* A link beside another has no box, so it stays positioned: a static
-   * one loses its last pixel or so to the text after it in Chromium's and
-   * WebKit's hit test. */
-  & > a:not(:only-of-type) {
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a link beside a glyph is no row's one action */
+  &:where(:has(> a:not([data-cp-stretch]) + .cp-info, > .cp-info + a:not([data-cp-stretch]))) {
     position: relative;
   }
 
-  & > a::after,
-  & > a:where(.cp-info + a:not([data-cut]))::before {
-    inset-block: calc(anchor(end) - 0.5lh - var(--cp-hit-min) / 2) auto;
-  }
+  & > * {
+    /* stylelint-disable-next-line selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a child of such a line */
+    &:where(
+      a:not([data-cp-stretch]):has(+ .cp-info),
+      .cp-info:has(+ a:not([data-cp-stretch])),
+      a:not([data-cp-stretch]) + .cp-info,
+      .cp-info + a:not([data-cp-stretch]),
+      :is(a:not([data-cp-stretch]) + .cp-info, .cp-info + a:not([data-cp-stretch])) ~ *,
+      :has(~ a:not([data-cp-stretch]) + .cp-info, ~ .cp-info + a:not([data-cp-stretch]))
+    ) {
+      a&,
+      .cp-info& {
+        position: static;
 
-  & > .cp-info {
-    &::before {
-      position: static;
-      display: block;
-      inline-size: 100%;
-      block-size: 100%;
-    }
+        &::after,
+        &:where(.cp-info + a:not([data-cut]))::before {
+          position-anchor: auto;
+          inset-inline: var(--cp-press-x);
+          inline-size: auto;
+          block-size: var(--cp-hit-min);
+          translate: none;
+        }
+      }
 
-    &::after {
-      inset-block: calc(anchor(center) - var(--cp-hit-min) / 2) auto;
+      /* A link beside another has no box, so it stays positioned: a static
+       * one loses its last pixel or so to the text after it in Chromium's and
+       * WebKit's hit test. */
+      a&:not(:only-of-type) {
+        position: relative;
+      }
+
+      a&::after,
+      a&:where(.cp-info + a:not([data-cut]))::before {
+        inset-block: calc(anchor(end) - 0.5lh - var(--cp-hit-min) / 2) auto;
+      }
+
+      .cp-info& {
+        &::before {
+          position: static;
+          display: block;
+          inline-size: 100%;
+          block-size: 100%;
+        }
+
+        &::after {
+          inset-block: calc(anchor(center) - var(--cp-hit-min) / 2) auto;
+        }
+      }
     }
   }
 }
@@ -7817,14 +7870,14 @@ th[aria-sort="descending"] > .cp-sort::after {
  * would reach past it above and below, where it does not clip. It is their
  * containing block, each box its line's height and its control's width, at
  * least the tier's minimum where the line has room, and the line's clip
- * cuts it at the ellipsis. A line holding a row's one action stays
- * unpositioned, as the action's box covers the row; a glyph's target there
- * is the glyph's own height. */
-:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):has([data-cp-stretch]) .cp-info::after {
+ * cuts it at the ellipsis. A line holding a row's one action, which
+ * list-row.ts marks data-cp-stretch-line, stays unpositioned, as the
+ * action's box covers the row; a glyph's target there is its own height. */
+:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *)[data-cp-stretch-line] .cp-info::after {
   inset-block: 0;
 }
 
-:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):not(:has([data-cp-stretch])) {
+:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):not([data-cp-stretch-line]) {
   --cp-press-edge: 0px;
 
   position: relative;
@@ -8973,7 +9026,8 @@ th[aria-sort="descending"] > .cp-sort::after {
   flex-wrap: wrap;
 }
 
-.cp-list-row:has(> .cp-button) > .cp-cell-stack {
+.cp-list-row > .cp-cell-stack:has(~ .cp-button),
+.cp-list-row > .cp-button ~ .cp-cell-stack {
   flex: 1 1 4rem;
 }
 
@@ -9149,7 +9203,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* A day's heading inside a timeline: the line joins one day's marks. */
 .cp-list[data-variant="timeline"] > li:has(> .cp-list-heading)::before,
-.cp-list[data-variant="timeline"]:has(.cp-list-heading) > li:has(+ li > .cp-list-heading)::before {
+/* The doubled class holds each stop at its (0,4,x). */
+.cp-list.cp-list[data-variant="timeline"] > li:has(+ li > .cp-list-heading)::before {
   content: none;
 }
 
@@ -9525,7 +9580,7 @@ div.cp-list-foot {
 
 /* The joining line stops at the marker, which stands between two runs. */
 .cp-list[data-variant="timeline"] > li.cp-since::before,
-.cp-list[data-variant="timeline"]:has(> .cp-since) > li:has(+ .cp-since)::before {
+.cp-list.cp-list[data-variant="timeline"] > li:has(+ .cp-since)::before {
   content: none;
 }
 
@@ -10309,7 +10364,8 @@ div.cp-list-foot {
   padding-block: var(--cp-space-3);
 }
 
-.cp-notice:has(> ul) > strong {
+.cp-notice > strong:has(~ ul),
+.cp-notice > ul ~ strong {
   display: flex;
   align-items: center;
   gap: var(--cp-space-2);
@@ -10325,7 +10381,8 @@ div.cp-list-foot {
   line-height: var(--cp-leading-body);
 }
 
-.cp-notice:has(> ul) > small {
+.cp-notice > ul ~ small,
+.cp-notice > small:has(~ ul) {
   color: var(--cp-tone-11);
   font-size: var(--cp-text-xs);
 }
@@ -10730,7 +10787,7 @@ div.cp-list-foot {
 
 /* The open entry: its row in a table, or its own element in a list, carries
  * aria-current="true". */
-.cp-list-detail tr:has([aria-current="true"]) > td,
+.cp-list-detail tr:has([aria-current="true"]) > :is(td, th),
 .cp-list-detail [aria-current="true"]:not(td *) {
   background: var(--cp-selected);
 }
@@ -13763,7 +13820,8 @@ button.cp-figure[aria-expanded="true"]::after {
   --cp-icon-size: 0.875rem;
 }
 
-.cp-listbox [role="option"]:has(> .cp-cover) small {
+.cp-listbox [role="option"] > .cp-cover ~ small,
+.cp-listbox [role="option"] > small:has(~ .cp-cover) {
   margin-inline-start: 0;
 }
 
@@ -14451,7 +14509,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
     border-radius 0s var(--cp-dur-medium);
 }
 
-.cp-split:has(> [data-cp-state]) > .cp-button:first-child {
+.cp-split > .cp-button[data-cp-state]:first-child,
+.cp-split > .cp-button:first-child:has(~ [data-cp-state]) {
   margin-inline-end: calc(-1 * var(--cp-caret-w));
   padding-inline-end: calc(var(--cp-control-pad-x) + var(--cp-caret-w));
   border-start-end-radius: var(--cp-radius-control);
@@ -14465,7 +14524,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
     border-radius 0s;
 }
 
-.cp-split:has(> [data-cp-state]) > .cp-button:last-child {
+.cp-split > [data-cp-state] ~ .cp-button:last-child,
+.cp-split > .cp-button[data-cp-state]:last-child {
   visibility: hidden;
   border-inline-start-color: transparent;
   transition:
@@ -14479,7 +14539,8 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
   transition: opacity 120ms var(--cp-ease-out) 120ms;
 }
 
-.cp-split:has(> [data-cp-state]) > :last-child > .cp-icon {
+.cp-split > [data-cp-state] ~ :last-child > .cp-icon,
+.cp-split > [data-cp-state]:last-child > .cp-icon {
   opacity: 0;
   transition: opacity 90ms var(--cp-ease-out);
 }
@@ -15105,15 +15166,17 @@ button.cp-toggle.cp-button[aria-pressed="true"]:enabled {
   left: 0;
 }
 
-.cp-segmented:has(> .cp-pill) > label,
-.cp-tabs:has(> .cp-pill) > .cp-tab,
-.cp-tabs:has(> .cp-pill) > a {
+/* The pill is the group's first child, whether enhancePill added it or the
+ * page was served with it. */
+.cp-segmented > .cp-pill ~ label,
+.cp-tabs > .cp-pill ~ .cp-tab,
+.cp-tabs > .cp-pill ~ a {
   z-index: 1;
 }
 
-.cp-segmented:has(> .cp-pill) > label:has(:checked),
-.cp-tabs:has(> .cp-pill) > .cp-tab[aria-selected="true"],
-.cp-tabs:has(> .cp-pill) > a[aria-current="page"] {
+.cp-segmented > .cp-pill ~ label:has(:checked),
+.cp-tabs > .cp-pill ~ .cp-tab[aria-selected="true"],
+.cp-tabs > .cp-pill ~ a[aria-current="page"] {
   background: transparent;
   box-shadow: none;
 }

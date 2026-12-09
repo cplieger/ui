@@ -574,3 +574,44 @@ describe("enhanceOutcome", () => {
     expect([...cell.children]).toEqual([button]);
   });
 });
+
+describe("the failure's sentence", () => {
+  const B = '<button class="cp-button" type="button">Download</button>';
+  const INERT = '<button class="cp-button" type="button" inert>Download</button>';
+  const S = '<span class="cp-state">The provider timed out.</span>';
+  const sentence = (inner: string) => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<table class="cp-table"><tbody><tr><td data-col="actions"><span class="cp-outcome">${inner}</span></td></tr></tbody></table>`,
+    );
+    return document.querySelector(".cp-state") as HTMLElement;
+  };
+  const place = (el: HTMLElement) => [
+    getComputedStyle(el).gridRowStart,
+    getComputedStyle(el).marginBlockEnd,
+  ];
+
+  it.each([
+    ["after a shown button", B + S, "1"],
+    ["before a shown button", S + B, "1"],
+    ["between an inert button and a shown one", INERT + S + B, "1"],
+    ["after an inert button", INERT + S, "2"],
+    ["before an inert button", S + INERT, "2"],
+    ["with no button", S, "2"],
+  ] as const)("takes the button's row only when no button is on show: %s", (_name, inner, line) => {
+    const state = sentence(inner);
+    expect(getComputedStyle(state).gridRowStart).toBe(line);
+    expect(getComputedStyle(state).marginBlockEnd === "0px").toBe(line === "2");
+  });
+
+  it("moves to the button's place when the last shown button turns inert, and back", () => {
+    const state = sentence(S + B + INERT);
+    const above = place(state);
+    const shown = document.querySelector(".cp-outcome > button:not([inert])") as HTMLElement;
+    shown.inert = true;
+    expect(place(state)).toEqual(["2", "0px"]);
+    shown.inert = false;
+    expect(place(state)).toEqual(above);
+    expect(above[0]).toBe("1");
+  });
+});

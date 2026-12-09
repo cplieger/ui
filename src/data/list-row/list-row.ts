@@ -22,6 +22,10 @@ const ACTIONS =
 const ROW = "data-cp-row-action";
 const TIP_TOGGLE = "[data-cp-tip-toggle]";
 const STRETCH = "data-cp-stretch";
+/** text.css's cut line, for a row inside one; list-row.node.test.ts holds
+ *  the two selectors equal. */
+const CUT = ".cp-truncate, .cp-title-cell > .cp-cell-stack > *";
+const CUT_HOLDS = "data-cp-stretch-line";
 
 /** The one link or button `row` holds, or null when it holds none, more
  *  than one action, or one that is neither. A popover in the row, such as
@@ -53,6 +57,33 @@ function mark(row: Element): void {
   }
   row.toggleAttribute(ROW, only !== null);
   only?.setAttribute(STRETCH, "");
+  // Each element round the stretched action is marked, in place of a :has()
+  // on a cut line, which would restyle every line on any write. Below the
+  // row every one is, so a class write that makes one a cut line needs no
+  // re-read; from the row up only cut lines are, as few elements are.
+  for (const line of [...row.querySelectorAll(`[${CUT_HOLDS}]`), ...above(row, `[${CUT_HOLDS}]`)]) {
+    line.toggleAttribute(CUT_HOLDS, line.querySelector(`[${STRETCH}]`) !== null);
+  }
+  if (only === null) {
+    return;
+  }
+  for (let up = only.parentElement; up !== null && up !== row; up = up.parentElement) {
+    up.setAttribute(CUT_HOLDS, "");
+  }
+  for (const line of above(row, CUT)) {
+    line.setAttribute(CUT_HOLDS, "");
+  }
+}
+
+/** `row` and the elements round it that match `selector`, nearest first. */
+function* above(row: Element, selector: string): Generator<Element> {
+  for (
+    let up: Element | null | undefined = row.closest(selector);
+    up != null;
+    up = up.parentElement?.closest(selector)
+  ) {
+    yield up;
+  }
 }
 
 /** Whether `node` lies under one of `nodes`, itself not counted. */
@@ -125,11 +156,11 @@ const page = shared((signal) => {
 
 /**
  * Makes each list row, table body row and feed entry holding exactly one
- * link or button that action whole: the row takes `data-cp-row-action` and
- * the action `data-cp-stretch`, stretched over the row, so a press anywhere
- * follows it and the row takes the row hover and the action's focus ring. A
- * row of two actions or none takes neither. Rows added or changed later are
- * read again; the marks stay until every caller's signal has aborted.
+ * link or button that action whole, with the row hover and its focus ring:
+ * the row takes `data-cp-row-action`, the action `data-cp-stretch`, over the
+ * row, and each element round it `data-cp-stretch-line`, read on a cut line.
+ * A row of two actions or none takes neither. The marks are kept up to date
+ * until every caller's signal has aborted, and stay as they are after it.
  */
 export function installRowActions(options: RowActionsOptions = {}): void {
   page.install(options);

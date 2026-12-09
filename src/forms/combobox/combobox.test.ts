@@ -403,3 +403,31 @@ describe("options led by a cover", () => {
     expect(getComputedStyle(box).borderTopLeftRadius).not.toBe("0px");
   });
 });
+
+describe("an entry option", () => {
+  useSystemSheet();
+
+  const option = (inner: string): HTMLElement => {
+    const list = document.createElement("ul");
+    list.className = "cp-listbox";
+    list.setAttribute("role", "listbox");
+    // Static test markup, never caller text.
+    list.setHTMLUnsafe(`<li role="option">${inner}</li>`);
+    document.body.append(list);
+    return list;
+  };
+
+  it("sets its line under its title, against the cover", () => {
+    const el = option('<span class="cp-cover"></span><strong>Frieren</strong><small>2023</small>');
+    const left = (s: string): number =>
+      (el.querySelector(s) as HTMLElement).getBoundingClientRect().left;
+    expect(left("small")).toBe(left("strong"));
+  });
+
+  it("starts its line at its column's edge with the cover after it too", () => {
+    const el = option('<small>2023</small><strong>Frieren</strong><span class="cp-cover"></span>');
+    expect(getComputedStyle(el.querySelector("small") as HTMLElement).marginInlineStart).toBe(
+      "0px",
+    );
+  });
+});

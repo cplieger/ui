@@ -252,3 +252,136 @@ describe.each([
     });
   });
 });
+
+describe("a cell's line holding a link beside an info glyph", () => {
+  const G = (n: number) =>
+    `<button type="button" class="cp-info" id="g${String(n)}" data-cp-tip="Kept" data-cp-tip-toggle><span class="cp-visually-hidden">About</span></button>`;
+  const A = (n: number, attrs = "") =>
+    `<a href="#m" id="a${String(n)}"${attrs}>Link ${String(n)}</a>`;
+  const APART = "<code>x</code>";
+  /** Each link and glyph of the line: whether it names an anchor, the part it
+   *  and its ::after are placed beside, whether its press box takes the
+   *  split, its ::after's layer and translation, its position and its
+   *  glyph's ::before box. */
+  const parts = (line: string) => {
+    const host = build(
+      `<div class="cp-cell-stack"><span>Frieren</span><small>${line}</small></div>`,
+    );
+    const small = q(host, "small");
+    const all = [...small.querySelectorAll<HTMLElement>(":scope > :is(a, .cp-info)")];
+    const v = (s: CSSStyleDeclaration, p: string) => s.getPropertyValue(p).trim() || "-";
+    const beside = (s: CSSStyleDeclaration) =>
+      all.find((el) => v(getComputedStyle(el), "anchor-name") === v(s, "--cp-beside"))?.id ?? "-";
+    return [
+      `line ${getComputedStyle(small).position}`,
+      ...all.map((el) => {
+        const cs = getComputedStyle(el);
+        const after = getComputedStyle(el, "::after");
+        return [
+          el.id,
+          v(cs, "anchor-name") === "none" ? "unnamed" : "named",
+          `beside ${beside(cs)}`,
+          `after ${beside(after)}`,
+          v(cs, "--cp-press-x") === v(cs, "--cp-press-beside") ? "split" : "solo",
+          `z${after.zIndex}`,
+          after.translate === "none" ? "still" : "moved",
+          cs.position,
+          el.matches(".cp-info") ? getComputedStyle(el, "::before").display : "-",
+        ].join(" ");
+      }),
+    ];
+  };
+
+  it.each([
+    [
+      "a link then a glyph",
+      A(1) + G(1),
+      [
+        "line relative",
+        "a1 named beside g1 after g1 split zauto still static -",
+        "g1 named beside a1 after a1 split z3 still static block",
+      ],
+    ],
+    [
+      "a glyph then a link",
+      G(1) + A(1),
+      [
+        "line relative",
+        "g1 named beside a1 after a1 split z3 still static block",
+        "a1 named beside g1 after g1 split zauto still static -",
+      ],
+    ],
+    [
+      "a pair, then a link apart",
+      A(1) + G(1) + APART + A(2),
+      [
+        "line relative",
+        "a1 named beside g1 after g1 split zauto still relative -",
+        "g1 named beside a1 after a2 split z3 still static block",
+        "a2 named beside - after - solo zauto still relative -",
+      ],
+    ],
+    [
+      "a link apart, then a pair",
+      A(1) + APART + A(2) + G(1),
+      [
+        "line relative",
+        "a1 named beside - after - solo zauto still relative -",
+        "a2 named beside g1 after g1 split zauto still relative -",
+        "g1 named beside a2 after a2 split z3 still static block",
+      ],
+    ],
+    [
+      "a link apart from a glyph",
+      A(1) + APART + G(1),
+      [
+        "line static",
+        "a1 unnamed beside - after - solo zauto moved relative -",
+        "g1 unnamed beside - after - solo zauto still relative block",
+      ],
+    ],
+    [
+      "a row's one action beside a glyph",
+      A(1, " data-cp-stretch") + G(1),
+      [
+        "line static",
+        "a1 named beside g1 after g1 split zauto still relative -",
+        "g1 named beside a1 after a1 split z3 still relative block",
+      ],
+    ],
+    [
+      "four pairs",
+      [1, 2, 3, 4].map((n) => A(n) + G(n)).join(APART),
+      [
+        "line relative",
+        "a1 named beside g1 after g1 split zauto still relative -",
+        "g1 named beside a1 after a2 split z3 still static block",
+        "a2 named beside g2 after g2 split zauto still relative -",
+        "g2 named beside a2 after a3 split z3 still static block",
+        "a3 named beside g3 after g3 split zauto still relative -",
+        "g3 named beside a3 after a4 split z3 still static block",
+        "a4 named beside g4 after g4 split zauto still relative -",
+        "g4 named beside a4 after a4 split z3 still static block",
+      ],
+    ],
+  ] as const)("names and places each part in %s", (_name, line, want) => {
+    expect(parts(line)).toEqual(want);
+  });
+
+  it("follows a glyph moved beside a link and away again", () => {
+    const host = build(
+      `<div class="cp-cell-stack"><span>Frieren</span><small>${A(1)}${APART}${A(2)}${APART}${G(1)}</small></div>`,
+    );
+    const glyph = q(host, ".cp-info");
+    const one = q(host, "#a1");
+    const at = () => [
+      getComputedStyle(one).getPropertyValue("anchor-name"),
+      getComputedStyle(glyph).position,
+    ];
+    const apart = at();
+    one.after(glyph);
+    expect(at()).not.toEqual(apart);
+    q(host, "small").append(glyph);
+    expect(at()).toEqual(apart);
+  });
+});

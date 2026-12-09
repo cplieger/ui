@@ -250,154 +250,183 @@
   /* In a line holding a pair, the first four links and glyphs are named by
    * their place among their kind, so each glyph's box stops at the nearest
    * link on either side, another pair's too, and each link finds the glyph
-   * beside it rather than another one of the same name. */
-  &:where(:has(> a + .cp-info, > .cp-info + a)) {
-    & > a:nth-child(1 of a) {
-      anchor-name: --cp-link-1;
-    }
-
-    & > a:nth-child(2 of a) {
-      anchor-name: --cp-link-2;
-    }
-
-    & > a:nth-child(3 of a) {
-      anchor-name: --cp-link-3;
-    }
-
-    & > a:nth-child(4 of a) {
-      anchor-name: --cp-link-4;
-    }
-
-    & > .cp-info:nth-child(1 of .cp-info) {
-      anchor-name: --cp-info-1;
-    }
-
-    & > a:has(+ .cp-info:nth-child(1 of .cp-info)),
-    & > .cp-info:nth-child(1 of .cp-info) + a {
-      --cp-beside: --cp-info-1;
-    }
-
-    & > .cp-info:nth-child(2 of .cp-info) {
-      anchor-name: --cp-info-2;
-    }
-
-    & > a:has(+ .cp-info:nth-child(2 of .cp-info)),
-    & > .cp-info:nth-child(2 of .cp-info) + a {
-      --cp-beside: --cp-info-2;
-    }
-
-    & > .cp-info:nth-child(3 of .cp-info) {
-      anchor-name: --cp-info-3;
-    }
-
-    & > a:has(+ .cp-info:nth-child(3 of .cp-info)),
-    & > .cp-info:nth-child(3 of .cp-info) + a {
-      --cp-beside: --cp-info-3;
-    }
-
-    & > .cp-info:nth-child(4 of .cp-info) {
-      anchor-name: --cp-info-4;
-    }
-
-    & > a:has(+ .cp-info:nth-child(4 of .cp-info)),
-    & > .cp-info:nth-child(4 of .cp-info) + a {
-      --cp-beside: --cp-info-4;
-    }
-
-    & > .cp-info:is(a ~ *, :has(~ a)) {
-      --cp-press-x: var(--cp-press-beside);
-
-      &::after {
-        z-index: 3;
+   * beside it rather than another one of the same name. The pair is found
+   * among each child's siblings, as a :has() on the line would make every
+   * write in it restyle the page's lines; nested under the child of a line,
+   * that :has() is tested on a line's children only, not every link. */
+  & > * {
+    /* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a child of a line holding a link beside a glyph */
+    &:where(
+      a:has(+ .cp-info),
+      .cp-info:has(+ a),
+      a + .cp-info,
+      .cp-info + a,
+      :is(a + .cp-info, .cp-info + a) ~ *,
+      :has(~ a + .cp-info, ~ .cp-info + a)
+    ) {
+      a&:nth-child(1 of a) {
+        anchor-name: --cp-link-1;
       }
-    }
 
-    /* The rule of the nearer link comes later at the same weight. */
-    & > .cp-info:not(a ~ *) {
-      --cp-beside: --cp-link-1;
-    }
+      a&:nth-child(2 of a) {
+        anchor-name: --cp-link-2;
+      }
 
-    & > a:nth-child(1 of a) ~ .cp-info {
-      --cp-beside: --cp-link-1;
-    }
+      a&:nth-child(3 of a) {
+        anchor-name: --cp-link-3;
+      }
 
-    & > a:nth-child(2 of a) ~ .cp-info {
-      --cp-beside: --cp-link-2;
-    }
+      a&:nth-child(4 of a) {
+        anchor-name: --cp-link-4;
+      }
 
-    & > a:nth-child(3 of a) ~ .cp-info {
-      --cp-beside: --cp-link-3;
-    }
+      .cp-info&:nth-child(1 of .cp-info) {
+        anchor-name: --cp-info-1;
+      }
 
-    & > a:nth-child(4 of a) ~ .cp-info {
-      --cp-beside: --cp-link-4;
-    }
+      a&:has(+ .cp-info:nth-child(1 of .cp-info)),
+      .cp-info:nth-child(1 of .cp-info) + a& {
+        --cp-beside: --cp-info-1;
+      }
 
-    & > .cp-info:has(~ a:nth-child(4 of a))::after {
-      --cp-beside: --cp-link-4;
-    }
+      .cp-info&:nth-child(2 of .cp-info) {
+        anchor-name: --cp-info-2;
+      }
 
-    & > .cp-info:has(~ a:nth-child(3 of a))::after {
-      --cp-beside: --cp-link-3;
-    }
+      a&:has(+ .cp-info:nth-child(2 of .cp-info)),
+      .cp-info:nth-child(2 of .cp-info) + a& {
+        --cp-beside: --cp-info-2;
+      }
 
-    & > .cp-info:has(~ a:nth-child(2 of a))::after {
-      --cp-beside: --cp-link-2;
-    }
+      .cp-info&:nth-child(3 of .cp-info) {
+        anchor-name: --cp-info-3;
+      }
 
-    & > .cp-info:has(~ a:nth-child(1 of a))::after {
-      --cp-beside: --cp-link-1;
+      a&:has(+ .cp-info:nth-child(3 of .cp-info)),
+      .cp-info:nth-child(3 of .cp-info) + a& {
+        --cp-beside: --cp-info-3;
+      }
+
+      .cp-info&:nth-child(4 of .cp-info) {
+        anchor-name: --cp-info-4;
+      }
+
+      a&:has(+ .cp-info:nth-child(4 of .cp-info)),
+      .cp-info:nth-child(4 of .cp-info) + a& {
+        --cp-beside: --cp-info-4;
+      }
+
+      .cp-info&:is(a ~ *, :has(~ a)) {
+        --cp-press-x: var(--cp-press-beside);
+
+        &::after {
+          z-index: 3;
+        }
+      }
+
+      /* The rule of the nearer link comes later at the same weight. */
+      .cp-info&:not(a ~ *) {
+        --cp-beside: --cp-link-1;
+      }
+
+      a:nth-child(1 of a) ~ .cp-info& {
+        --cp-beside: --cp-link-1;
+      }
+
+      a:nth-child(2 of a) ~ .cp-info& {
+        --cp-beside: --cp-link-2;
+      }
+
+      a:nth-child(3 of a) ~ .cp-info& {
+        --cp-beside: --cp-link-3;
+      }
+
+      a:nth-child(4 of a) ~ .cp-info& {
+        --cp-beside: --cp-link-4;
+      }
+
+      .cp-info&:has(~ a:nth-child(4 of a))::after {
+        --cp-beside: --cp-link-4;
+      }
+
+      .cp-info&:has(~ a:nth-child(3 of a))::after {
+        --cp-beside: --cp-link-3;
+      }
+
+      .cp-info&:has(~ a:nth-child(2 of a))::after {
+        --cp-beside: --cp-link-2;
+      }
+
+      .cp-info&:has(~ a:nth-child(1 of a))::after {
+        --cp-beside: --cp-link-1;
+      }
     }
   }
 }
 
 /* A cell's line holding the two is their boxes' containing block, so each
- * can read where the other is. */
-/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a stack line holding a link beside a glyph, outside a list row and a cut line, which place their boxes */
+ * can read where the other is. Its children find the pair among their
+ * siblings, as above. */
+/* stylelint-disable-next-line selector-max-pseudo-class, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a stack line outside a list row and a cut line, which place their boxes */
 .cp-cell-stack
-  > :where(:has(> a:not([data-cp-stretch]) + .cp-info, > .cp-info + a:not([data-cp-stretch]))):not(
+  > :not(
     .cp-truncate,
     .cp-title-cell > * > *,
     :where(.cp-list:not([data-layout="grid"]) > li) > .cp-list-row:not([data-skeleton]) > * > *
   ) {
-  position: relative;
-
-  & > a,
-  & > .cp-info {
-    position: static;
-
-    &::after,
-    &:where(.cp-info + a:not([data-cut]))::before {
-      position-anchor: auto;
-      inset-inline: var(--cp-press-x);
-      inline-size: auto;
-      block-size: var(--cp-hit-min);
-      translate: none;
-    }
-  }
-
-  /* A link beside another has no box, so it stays positioned: a static
-   * one loses its last pixel or so to the text after it in Chromium's and
-   * WebKit's hit test. */
-  & > a:not(:only-of-type) {
+  /* stylelint-disable-next-line selector-max-pseudo-class -- a link beside a glyph is no row's one action */
+  &:where(:has(> a:not([data-cp-stretch]) + .cp-info, > .cp-info + a:not([data-cp-stretch]))) {
     position: relative;
   }
 
-  & > a::after,
-  & > a:where(.cp-info + a:not([data-cut]))::before {
-    inset-block: calc(anchor(end) - 0.5lh - var(--cp-hit-min) / 2) auto;
-  }
+  & > * {
+    /* stylelint-disable-next-line selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a child of such a line */
+    &:where(
+      a:not([data-cp-stretch]):has(+ .cp-info),
+      .cp-info:has(+ a:not([data-cp-stretch])),
+      a:not([data-cp-stretch]) + .cp-info,
+      .cp-info + a:not([data-cp-stretch]),
+      :is(a:not([data-cp-stretch]) + .cp-info, .cp-info + a:not([data-cp-stretch])) ~ *,
+      :has(~ a:not([data-cp-stretch]) + .cp-info, ~ .cp-info + a:not([data-cp-stretch]))
+    ) {
+      a&,
+      .cp-info& {
+        position: static;
 
-  & > .cp-info {
-    &::before {
-      position: static;
-      display: block;
-      inline-size: 100%;
-      block-size: 100%;
-    }
+        &::after,
+        &:where(.cp-info + a:not([data-cut]))::before {
+          position-anchor: auto;
+          inset-inline: var(--cp-press-x);
+          inline-size: auto;
+          block-size: var(--cp-hit-min);
+          translate: none;
+        }
+      }
 
-    &::after {
-      inset-block: calc(anchor(center) - var(--cp-hit-min) / 2) auto;
+      /* A link beside another has no box, so it stays positioned: a static
+       * one loses its last pixel or so to the text after it in Chromium's and
+       * WebKit's hit test. */
+      a&:not(:only-of-type) {
+        position: relative;
+      }
+
+      a&::after,
+      a&:where(.cp-info + a:not([data-cut]))::before {
+        inset-block: calc(anchor(end) - 0.5lh - var(--cp-hit-min) / 2) auto;
+      }
+
+      .cp-info& {
+        &::before {
+          position: static;
+          display: block;
+          inline-size: 100%;
+          block-size: 100%;
+        }
+
+        &::after {
+          inset-block: calc(anchor(center) - var(--cp-hit-min) / 2) auto;
+        }
+      }
     }
   }
 }
@@ -407,14 +436,14 @@
  * would reach past it above and below, where it does not clip. It is their
  * containing block, each box its line's height and its control's width, at
  * least the tier's minimum where the line has room, and the line's clip
- * cuts it at the ellipsis. A line holding a row's one action stays
- * unpositioned, as the action's box covers the row; a glyph's target there
- * is the glyph's own height. */
-:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):has([data-cp-stretch]) .cp-info::after {
+ * cuts it at the ellipsis. A line holding a row's one action, which
+ * list-row.ts marks data-cp-stretch-line, stays unpositioned, as the
+ * action's box covers the row; a glyph's target there is its own height. */
+:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *)[data-cp-stretch-line] .cp-info::after {
   inset-block: 0;
 }
 
-:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):not(:has([data-cp-stretch])) {
+:is(.cp-truncate, .cp-title-cell > .cp-cell-stack > *):not([data-cp-stretch-line]) {
   --cp-press-edge: 0px;
 
   position: relative;

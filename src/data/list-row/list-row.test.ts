@@ -11,6 +11,7 @@ import {
 import { userEvent } from "vitest/browser";
 
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { installRowActions, markKept, skeletonListRow } from "./list-row.js";
 
 let sheet: HTMLLinkElement;
@@ -616,6 +617,43 @@ describe("a timeline's event", () => {
   });
 });
 
+describe("a timeline's joining line", () => {
+  it("stops before a new-since marker and before a day's heading, and nowhere else", () => {
+    const ol = document.createElement("ol");
+    ol.className = "cp-list";
+    ol.dataset["variant"] = "timeline";
+    const event = '<li><div class="cp-list-row">Added</div></li>';
+    ol.innerHTML =
+      event +
+      event +
+      '<li class="cp-since">Since your last visit</li>' +
+      event +
+      event +
+      '<li><h3 class="cp-list-heading">Today</h3></li>' +
+      event +
+      event;
+    document.body.append(ol);
+    const lines = [...ol.children].map((li) => getComputedStyle(li, "::before").content !== "none");
+    expect(lines).toEqual([true, false, false, true, false, false, true, false]);
+  });
+
+  it("stops over a later rule a class short of its own", () => {
+    const style = document.createElement("style");
+    style.textContent = '.app .cp-list[data-variant="timeline"] > li::before { content: "x"; }';
+    const app = document.createElement("div");
+    app.className = "app";
+    // Static test markup, never caller text.
+    app.setHTMLUnsafe(
+      '<ol class="cp-list" data-variant="timeline"><li><div class="cp-list-row">Added</div></li><li class="cp-since">Since</li><li><div class="cp-list-row">Added</div></li><li><h3 class="cp-list-heading">Today</h3></li></ol>',
+    );
+    document.body.append(style, app);
+    const lines = [...app.querySelectorAll("li")].map(
+      (li) => getComputedStyle(li, "::before").content,
+    );
+    expect([lines[0], lines[2]]).toEqual(["none", "none"]);
+  });
+});
+
 describe("installRowActions", () => {
   const life = new AbortController();
   const still = document.createElement("style");
@@ -1104,5 +1142,196 @@ describe("installRowActions", () => {
     const rest = fill(two.cells[0] as Element);
     await userEvent.hover(two.cells[0] as Element, { position: { x: 1, y: 1 } });
     expect(fill(two.cells[0] as Element)).toBe(rest);
+  });
+
+  describe("a cut line holding the row's one action", () => {
+    const GLYPH = (id: string) =>
+      `<button type="button" class="cp-info" id="${id}" data-cp-tip="Kept" data-cp-tip-toggle><span class="cp-visually-hidden">About</span></button>`;
+    const CUT = (id: string, inner: string) =>
+      `<small class="cp-truncate" id="${id}">From ${inner} today</small>`;
+    const ACTION = '<a href="#m" id="act">Sonarr</a>';
+    /** A list row whose stack holds `lines` under its title. */
+    const listOf = (lines: string) => row(`<span>Frieren</span>${lines}`);
+    /** A table row whose title cell holds the title link over `line`. */
+    function titled(line: string): HTMLElement {
+      const host = document.createElement("div");
+      host.style.inlineSize = "40rem";
+      host.innerHTML = `<table class="cp-table"><tbody><tr><td><div class="cp-title-cell"><div class="cp-cell-stack"><a href="#t" id="title">Frieren</a>${line}</div></div></td><td>1</td></tr></tbody></table>`;
+      document.body.append(host);
+      return host.querySelector("tr") as HTMLElement;
+    }
+    /** How `line` places its links' and glyphs' boxes. */
+    const placed = (r: Element, line: string) => {
+      const el = q(r, line);
+      const after = (part: Element) => getComputedStyle(part, "::after");
+      return [
+        `${line} ${getComputedStyle(el).position} edge ${getComputedStyle(el).getPropertyValue("--cp-press-edge").trim() || "-"}`,
+        ...[...el.querySelectorAll(":scope > a:not([data-cp-stretch]), .cp-info")].map((part) =>
+          [
+            part.id,
+            getComputedStyle(part).position,
+            part.matches(".cp-info") ? getComputedStyle(part, "::before").display : "-",
+            after(part).insetBlockStart === "0px" ? "top 0" : "top off",
+            after(part).translate === "none" ? "still" : "moved",
+          ].join(" "),
+        ),
+      ];
+    };
+
+    it("places a glyph's box in a list row's cut line holding the action, then in one that does not", async () => {
+      const r = listOf(CUT("cut", ACTION + GLYPH("g")));
+      await settle();
+      const holding = placed(r, "#cut");
+      r.append(Object.assign(document.createElement("button"), { textContent: "Grab" }));
+      await settle();
+      const apart = placed(r, "#cut");
+      (r.lastElementChild as HTMLElement).remove();
+      await settle();
+      const held = ["#cut static edge -", "g relative block top 0 still"];
+      expect({ holding, apart, back: placed(r, "#cut") }).toEqual({
+        holding: held,
+        apart: ["#cut relative edge 0px", "act static - top 0 still", "g static block top 0 still"],
+        back: held,
+      });
+    });
+
+    it("places the boxes of a title cell's line beside a title link that is the action", async () => {
+      const r = titled(`<small id="line">By Sonarr${GLYPH("g")}</small>`);
+      await settle();
+      expect(r.querySelector("[data-cp-stretch]")?.id).toBe("title");
+      expect([placed(r, "#title"), placed(r, "#line")]).toEqual([
+        ["#title static edge 0px"],
+        ["#line relative edge 0px", "g static block top 0 still"],
+      ]);
+    });
+
+    it("moves its boxes with the action from one cut line to another", async () => {
+      const r = listOf(CUT("one", ACTION + GLYPH("g1")) + CUT("two", GLYPH("g2")));
+      await settle();
+      const before = [placed(r, "#one"), placed(r, "#two")];
+      q(r, "#two").prepend(q(r, "#act"));
+      await settle();
+      const held = (line: string, glyph: string) => [
+        `${line} static edge -`,
+        `${glyph} relative block top 0 still`,
+      ];
+      const apart = (line: string, glyph: string) => [
+        `${line} relative edge 0px`,
+        `${glyph} static block top 0 still`,
+      ];
+      expect({ before, after: [placed(r, "#one"), placed(r, "#two")] }).toEqual({
+        before: [held("#one", "g1"), apart("#two", "g2")],
+        after: [apart("#one", "g1"), held("#two", "g2")],
+      });
+    });
+
+    it("marks the cut line round the action, never a line that is the action, and moves and clears the mark", async () => {
+      const r = listOf(CUT("one", ACTION + GLYPH("g1")) + CUT("two", GLYPH("g2")));
+      const t = titled(CUT("cut", GLYPH("g")));
+      await settle();
+      const marked = () =>
+        [r, t].flatMap((el) =>
+          [...el.querySelectorAll("[id][data-cp-stretch-line]")].map((m) => m.id),
+        );
+      expect(marked()).toEqual(["one"]);
+      expect(t.querySelector("#title")?.hasAttribute("data-cp-stretch")).toBe(true);
+      q(r, "#two").prepend(q(r, "#act"));
+      await settle();
+      expect(marked()).toEqual(["two"]);
+      r.append(Object.assign(document.createElement("button"), { textContent: "Grab" }));
+      await settle();
+      expect(marked()).toEqual([]);
+      (r.lastElementChild as HTMLElement).remove();
+      await settle();
+      expect(marked()).toEqual(["two"]);
+    });
+
+    it("places a line made a cut line after the row was read as one holding the action", async () => {
+      const r = listOf(`<small id="cut">From ${ACTION}${GLYPH("g")} today</small>`);
+      const t = titled(
+        `<small id="line">By ${ACTION.replace("act", "act2")}${GLYPH("g2")}</small>`,
+      );
+      q(t, "#title").removeAttribute("href");
+      const wrap = q(t, ".cp-title-cell");
+      wrap.className = "";
+      await settle();
+      q(r, "#cut").classList.add("cp-truncate");
+      wrap.className = "cp-title-cell";
+      await settle();
+      expect([placed(r, "#cut"), placed(t, "#line")]).toEqual([
+        ["#cut static edge -", "g relative block top 0 still"],
+        ["#line static edge -", "g2 relative block top 0 still"],
+      ]);
+    });
+
+    it("places a cut line round a row that holds the action as holding it", async () => {
+      const r = listOf(
+        CUT("cut", `<div class="cp-list-row"><span class="cp-cell-stack">${ACTION}</span></div>`),
+      );
+      await settle();
+      expect(placed(r, "#cut")[0]).toBe("#cut static edge -");
+    });
+
+    it("places every cut line round the action, one inside another, as holding it", async () => {
+      const r = titled(`<span id="line">Frieren ${CUT("cut", ACTION + GLYPH("g"))}</span>`);
+      q(r, "#title").removeAttribute("href");
+      await settle();
+      expect([placed(r, "#line")[0], placed(r, "#cut")]).toEqual([
+        "#line static edge -",
+        ["#cut static edge -", "g relative block top 0 still"],
+      ]);
+    });
+  });
+});
+
+describe("a list row's parts", () => {
+  useSystemSheet({ still: true });
+
+  const row = (inner: string, attrs = ""): HTMLElement =>
+    build(`<ul class="cp-list"><li><div class="cp-list-row"${attrs}>${inner}</div></li></ul>`);
+  const STACK = '<span class="cp-cell-stack">Upload</span>';
+  const ACTION = '<button class="cp-button" type="button">Retry</button>';
+
+  it.each([
+    ["before", STACK + ACTION],
+    ["after", ACTION + STACK],
+  ])("lets its words %s its own action shrink to 4rem, and not without one", (_, inner) => {
+    const stack = getComputedStyle(q(row(inner), ".cp-cell-stack"));
+    expect([stack.flexGrow, stack.flexBasis]).toEqual(["1", "64px"]);
+    expect(getComputedStyle(q(row(STACK), ".cp-cell-stack")).flexBasis).not.toBe("64px");
+  });
+
+  it("follows its action as it moves either side of its words and is removed", () => {
+    const el = q(row(STACK + ACTION), ".cp-list-row");
+    const basis = (): string => getComputedStyle(q(el, ".cp-cell-stack")).flexBasis;
+    el.prepend(q(el, ".cp-button"));
+    expect(basis()).toBe("64px");
+    el.append(q(el, ".cp-button"));
+    expect(basis()).toBe("64px");
+    q(el, ".cp-button").remove();
+    expect(basis()).not.toBe("64px");
+  });
+
+  const ONE =
+    '<span class="cp-cell-stack">Frieren</span><button class="cp-button" type="button" aria-label="Open" data-cp-stretch><span class="cp-icon"></span></button>';
+
+  it("lifts a one-action row's plain button under the mouse, pressed too, and not at rest", async () => {
+    const el = row(ONE, " data-cp-row-action");
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(resolved("var(--cp-fill)"));
+    await userEvent.hover(q(el, ".cp-button"));
+    const raised = resolved("var(--cp-surface-raised)");
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(raised);
+    q(el, ".cp-button").toggleAttribute("data-cp-pressed", true);
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(raised);
+  });
+
+  it("lifts it over a later rule a class short of its own", async () => {
+    const el = build(
+      `<style>.app .cp-list li .cp-button:not([data-variant]) { background: red; }</style><div class="app"><ul class="cp-list"><li><div class="cp-list-row" data-cp-row-action>${ONE}</div></li></ul></div>`,
+    );
+    await userEvent.hover(q(el, ".cp-button"));
+    expect(getComputedStyle(q(el, ".cp-button")).backgroundColor).toBe(
+      resolved("var(--cp-surface-raised)"),
+    );
   });
 });

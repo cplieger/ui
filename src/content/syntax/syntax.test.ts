@@ -242,6 +242,38 @@ describe("the syntax roles", () => {
     expect(getComputedStyle(pieces[0]!).display).toBe("inline");
   });
 
+  it("fills a changed line again once the block is drawn without its marks", () => {
+    root.setAttribute("data-theme", "light");
+    const block = host("cp-code");
+    block.dataset["variant"] = "block";
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    pre.append(code);
+    block.append(pre);
+    const changed = () => code.querySelector<HTMLElement>("[data-token='deleted']")!;
+    highlightInto(code, "-old word\n", "diff", { marks: [{ start: 1, end: 4 }] });
+    expect(getComputedStyle(changed()).display).toBe("inline");
+    highlightInto(code, "-old word\n", "diff");
+    expect(getComputedStyle(changed()).display).toBe("inline-block");
+  });
+
+  it("draws a served diff's marks as the highlighter does, and follows a mark added or removed", () => {
+    root.setAttribute("data-theme", "light");
+    const block = host("cp-code");
+    block.dataset["variant"] = "block";
+    // Static test markup, never caller text: a server's rendering of one marked and one plain line.
+    block.setHTMLUnsafe(
+      '<pre><code><span data-token="deleted">-</span><span data-token="deleted" data-mark="">old</span><span data-token="deleted"> word</span>\n<span data-token="inserted">+new word</span>\n</code></pre>',
+    );
+    const lines = [...block.querySelectorAll<HTMLElement>("[data-token]")];
+    const shown = (): string[] => lines.map((l) => getComputedStyle(l).display);
+    expect(shown()).toEqual(["inline", "inline", "inline", "inline"]);
+    lines[1]!.removeAttribute("data-mark");
+    expect(shown()).toEqual(["inline-block", "inline-block", "inline-block", "inline-block"]);
+    lines[3]!.setAttribute("data-mark", "");
+    expect(shown()).toEqual(["inline", "inline", "inline", "inline"]);
+  });
+
   it("keeps its forced-colour rule in every engine", () => {
     const forced = [...sheet.sheet!.cssRules].filter(
       (r): r is CSSMediaRule =>

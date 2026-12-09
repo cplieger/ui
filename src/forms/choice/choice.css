@@ -22,7 +22,8 @@
   display: block;
 }
 
-.cp-choices:has(> legend + .cp-button) > legend {
+/* :is(legend) holds the rule at (0,2,2). */
+.cp-choices > legend:is(legend):has(+ .cp-button) {
   display: flex;
   float: inline-start;
   align-items: center;

@@ -124,7 +124,10 @@
   translate: 50% 0;
 }
 
-.cp-range-row:is([data-cp-held], :has(> .cp-range:focus-visible)) > .cp-range-tip {
+/* The doubled attribute holds the held branch at the keyboard branches' (0,4,0). */
+.cp-range-row[data-cp-held][data-cp-held] > .cp-range-tip,
+.cp-range-row > .cp-range:focus-visible ~ .cp-range-tip,
+.cp-range-row > .cp-range-tip:has(~ .cp-range:focus-visible) {
   opacity: 1;
 }
 
