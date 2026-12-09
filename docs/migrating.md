@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The pill keys on its place, not on a mark
+
+### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`
+
+- **Before and now.** The choices of a `.cp-segmented`, a `.cp-tabs` and a phone `.cp-nav` were drawn over the pill by `:has(> .cp-pill)` on the group, such as `.cp-tabs:has(> .cp-pill) > a`, wherever the pill sat among the group's children. The stylesheet now reads the pill's place instead, as `.cp-tabs > .cp-pill ~ a`, so a pill the page is served with is the group's first child. No `data-cp-pill` or other mark on the group stands in for the `:has()`: the stylesheet needs none, and an app writes none. `enhancePill` adds its pill first, takes over a pill the page was served with rather than adding a second, and moves a served pill to the front.
+- **Why.** In Chromium a `:has()` left of a combinator makes the group re-test every choice on any change in the page that its argument could see, so on a long chat page one text write cost 48.1 ms, against 25.2 ms without the pill's rule. The pill's own place costs nothing to read. Every rewritten rule keeps its rendered result and its cascade weight, and works in every browser ui supports, down to Chrome or Edge 147, Firefox 154 and Safari 26.4.
+- **Search for.** `cp-pill` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript, where the page serves the pill: make it the group's first child. Search CSS for `:has(> .cp-pill)` and `data-cp-pill` in an app's own rules, and key them on `.cp-pill ~` as the stylesheet does.
+- **Left alone.** A pill `enhancePill` adds needs nothing. A pill served after the group's choices draws over them, and the selected choice keeps its own fill, until `enhancePill` moves it to the front.
+- **Apps affected.** None known. No app in the fleet serves a `.cp-pill` or writes a rule on one.
+- **Check.** Open a page with tabs and pick another tab. The pill slides under the tab's words, and the words stay readable over it.
+- **Page templates.** None changed.
+
 ## The theme is stored under ui's own key
 
 ### `createTheme`, `applyTheme` and `themeInitSnippet` take no key
