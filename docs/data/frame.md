@@ -71,9 +71,10 @@ const open = readCount(row.open); // {"value":412,"state":"partial","as_of":"202
 value.hidden = open.value === null;
 number.textContent = open.value === null ? "" : String(open.value);
 const line = open.state === "complete" ? "" : describeRead(open, { locale: "en-GB", timeZone: "UTC" });
-if (line !== kept.textContent) {
+if (kept.dataset.filled === "" && line !== kept.textContent) {
   announce(line === "" ? "Read complete" : line, "polite", { from: kept });
 }
+kept.dataset.filled = ""; // the first fill is the page's load, not a change
 kept.hidden = line === "";
 kept.textContent = line; // "Partial read, last complete read at 18 Nov, 14:05"
 ```
@@ -81,5 +82,5 @@ kept.textContent = line; // "Partial read, last complete read at 18 Nov, 14:05"
 - `readCount(v)` and `readRead(v)` return a checked copy of a `Count` or a `Read`, and throw a `TypeError` or a `RangeError` naming the field that breaks chartdata's rule, such as `readCount: count.value must be null before the first whole read, when as_of is`. A frame's `read` is checked the same way when the chart or `applyEvent` reads the frame, and a frame's `read` never names `complete`, since a whole read adds none.
 - `describeRead(read, { locale, timeZone })` writes a read's English line: its state, "Partial read", "Read failed", "Not read yet", "Not supported by this source", "Left out of the read" or "Read complete", then "last complete read at" and the time, its date and time with the year outside this year, in `timeZone`, the page's by default: "Partial read, last complete read at 18 Nov, 14:05", or "Read complete at 18 Nov, 14:05". An unread read with a last complete one opens "Not read this time". Before the first complete read the state stands alone. Pass the time zone the page's other times use, such as its charts' `timeZone`. The reason is a code, so its words are the app's to add, such as "Partial read, last complete read at 18 Nov, 14:05: Sonarr rate limited".
 - A count whose read was not whole shows its last whole value, never 0 or a dash, with its line in a `small.cp-kept` under the value in its `.cp-figure` (`docs/design-components.md`), whose clock the stylesheet draws. Before the first whole read there is no value, so the figure holds its label and the line, with its value part hidden. A 0 is a value, shown as any other.
-- Each refresh sets both parts again, as the example does: the line goes when the read turns complete, and the value part comes back with the first whole read. A change of the line is said once through `announce`, politely, "Read complete" when it goes, since a reader on the tile hears no change to it otherwise.
+- Each refresh sets both parts again, as the example does: the line goes when the read turns complete, and the value part comes back with the first whole read. After the first fill, a change of the line is said once through `announce`, politely, "Read complete" when it goes, since a reader on the tile hears no change to it otherwise. The first fill says nothing, as on the chart, so a dashboard of partial tiles stays quiet at load.
 - The chart writes a frame's read under its summary itself, as [chart](chart.md) describes.

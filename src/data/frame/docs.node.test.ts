@@ -70,7 +70,7 @@ describe("frame.md's count tile example", () => {
   const tile = () => ({
     value: { hidden: false },
     number: { textContent: "" },
-    kept: { hidden: true, textContent: "" },
+    kept: { hidden: true, textContent: "", dataset: {} as Record<string, string> },
   });
   const said: string[] = [];
   const refresh = (parts: ReturnType<typeof tile>, open: unknown) =>
@@ -82,22 +82,24 @@ describe("frame.md's count tile example", () => {
       announce: (text: string) => said.push(text),
     });
 
-  it("clears the partial line once the read is complete, and says each change once", async () => {
+  it("clears the partial line once the read is complete, and says each change after the first fill once", async () => {
     said.length = 0;
     const parts = tile();
     const asOf = "2026-11-18T14:05:00Z";
     await refresh(parts, { value: 412, state: "partial", as_of: asOf });
-    expect(parts.kept).toEqual({
+    expect(parts.kept).toMatchObject({
       hidden: false,
       textContent: "Partial read, last complete read at 18\u00A0Nov,\u00A014:05",
     });
     await refresh(parts, { value: 412, state: "partial", as_of: asOf });
+    expect(said).toEqual([]);
     await refresh(parts, { value: 420, state: "complete", as_of: "2026-11-18T14:10:00Z" });
-    expect(parts.kept).toEqual({ hidden: true, textContent: "" });
+    expect(parts.kept).toMatchObject({ hidden: true, textContent: "" });
     expect(parts.number.textContent).toBe("420");
+    await refresh(parts, { value: 420, state: "partial", as_of: "2026-11-18T14:10:00Z" });
     expect(said).toEqual([
-      "Partial read, last complete read at 18\u00A0Nov,\u00A014:05",
       "Read complete",
+      "Partial read, last complete read at 18\u00A0Nov,\u00A014:10",
     ]);
   });
 

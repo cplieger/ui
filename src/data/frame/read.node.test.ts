@@ -955,11 +955,14 @@ describe("readCount and readRead", () => {
     });
   });
 
-  // RFC 3339 section 5.6, as time.Time's JSON writes an instant: a year of
-  // four digits, the date and time each in range, an offset under 24 hours.
+  // RFC 3339 section 5.6, as time.Time's JSON reads an instant: a year of
+  // four digits, the date and time each in range, any number of fraction
+  // digits, an offset under 24 hours.
   it.each([
     "0000-01-01T00:00:00Z",
     "9999-12-31T23:59:59.999999999Z",
+    "9999-12-31T23:59:59.9999999999Z",
+    "2026-11-18T14:05:00.1234567891Z",
     "2024-02-29T12:00:00+23:59",
     "2026-11-18T14:05:00-05:30",
     "0001-01-01T00:00:00.000000001Z",
@@ -982,9 +985,9 @@ describe("readCount and readRead", () => {
     ["2026-11-18 14:05:00Z", TypeError],
     ["2026-11-18T14:05:00", TypeError],
     ["2026-11-18T14:05Z", TypeError],
-    ["2026-11-18T14:05:00.1234567891Z", RangeError],
     ["0001-01-01T00:00:00Z", RangeError],
     ["0001-01-01T00:00:00.000Z", RangeError],
+    ["0001-01-01T00:00:00.0000000001Z", RangeError],
     ["0001-01-01T01:00:00+01:00", RangeError],
     [1_763_474_700_000, TypeError],
   ] as const)("refuses the as_of %s", (asOf, type) => {

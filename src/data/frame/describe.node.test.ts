@@ -35,6 +35,9 @@ describe("instantMs", () => {
   it("cuts a fraction past the millisecond, never rounding into the next second", () => {
     expect(instantMs("2026-11-18T14:05:00.123456789Z")).toBe(Date.UTC(2026, 10, 18, 14, 5, 0, 123));
     expect(instantMs("2026-11-18T14:05:00.999999999Z")).toBe(Date.UTC(2026, 10, 18, 14, 5, 0, 999));
+    expect(instantMs("9999-12-31T23:59:59.9999999999Z")).toBe(
+      Date.UTC(9999, 11, 31, 23, 59, 59, 999),
+    );
     expect(instantMs("2026-11-18T14:05:00.5Z")).toBe(Date.UTC(2026, 10, 18, 14, 5, 0, 500));
   });
 

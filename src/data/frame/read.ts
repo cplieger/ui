@@ -958,7 +958,6 @@ function instant(c: Checks, v: unknown, field: string): string | null {
   const n = (i: number): number => Number(m[i] ?? 0);
   if (!(
     year.length === 4 &&
-    (m[7] ?? "").length <= 10 &&
     n(2) >= 1 &&
     n(2) <= 12 &&
     n(3) >= 1 &&
@@ -970,11 +969,12 @@ function instant(c: Checks, v: unknown, field: string): string | null {
     n(10) <= 59
   )) {
     c.fail(
-      `${field} must be an instant RFC 3339 can write: a date and time in a year from 0 to 9999, at most nine fraction digits, a zone offset under 24 hours`,
+      `${field} must be an instant RFC 3339 can write: a date and time in a year from 0 to 9999, a zone offset under 24 hours`,
       RangeError,
     );
   }
-  if (instantMs(s) === ZERO_TIME && !/[1-9]/u.test(m[7] ?? "")) {
+  // time.Time keeps nine fraction digits and drops the rest.
+  if (instantMs(s) === ZERO_TIME && !/[1-9]/u.test((m[7] ?? "").slice(1, 10))) {
     c.fail(
       `${field} must not be the zero time, which chartdata reads as none: send null`,
       RangeError,
