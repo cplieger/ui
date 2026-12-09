@@ -53,6 +53,7 @@ function linkScreen(
   const went: string[] = [];
   const { panel } = mount(fake, {
     search: RETURN,
+    linkReturn: "/security",
     onSignedIn: ({ next }) => {
       went.push(next);
     },
@@ -161,17 +162,13 @@ describe("mountSignIn: link this identity", () => {
     expect(went).toEqual([]);
   });
 
-  it.each([
-    ["?oidc=not_linked&next=/library", "/library"],
-    ["?oidc=not_linked&next=%2Flibrary%3Ftab%3D2", "/library"],
-    ["?oidc=not_linked", "/"],
-  ])("returns the link flow from %s to %s by default", async (search, redirect) => {
-    const { panel, fake } = linkScreen(new Fake(), { search });
+  it("offers no link while the host names no page for it to return to", async () => {
+    const fake = new Fake();
+    const { panel } = mount(fake, { search: RETURN });
     await drawn(panel);
-    await signIn(panel);
-    await vi.waitFor(() => {
-      expect(fake.named("oidcStartLink").map((c) => c.args)).toEqual([[{ redirect }]]);
-    });
+    expect(headings(panel)).not.toContain("Link this identity");
+    expect(noticeOf(panel)?.textContent).toContain("is not linked to an account here");
+    expect(fake.named("oidcPending")).toHaveLength(0);
   });
 
   it("refuses a link return off this origin before drawing", () => {

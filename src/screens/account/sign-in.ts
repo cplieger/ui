@@ -93,7 +93,8 @@ export interface SignedInEvent {
   /** Where to go: the `next` path, else "/". */
   readonly next: string;
   /** One of the person's passkeys may have been copied: the page they land
-   *  on says so, linked to the passkeys. */
+   *  on says so, linked to the passkeys. A sign-in that goes on to the
+   *  provider to link an identity drops it; the next sign-in says it again. */
   readonly cloneWarning: boolean;
 }
 
@@ -122,12 +123,13 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
   readonly heading?: boolean;
   /** The state the host already read. Default: `client.state()`. */
   readonly state?: StateResponse;
-  /** Runs once the person is signed in. Default: navigate to `next`. */
+  /** Runs once the person is signed in, unless the sign-in goes on to the
+   *  provider to link an identity. Default: navigate to `next`. */
   readonly onSignedIn?: (event: SignedInEvent) => void;
   /** Where linking a pending identity returns after its provider sign-in:
    *  the page that mounts Account and security, which says how the link
    *  ended. A path on this origin as `returnPath` takes it, else a
-   *  `RangeError`. Default: the path of `next`. */
+   *  `RangeError`. Without it the screen offers no link. */
   readonly linkReturn?: string;
   /** The registration screen's path, linked while `state()` reads a
    *  registration mode other than `"off"`. Default "/register". */
@@ -196,8 +198,7 @@ export function mountSignIn<C extends SignInClient>(
   const query = new URLSearchParams(search);
   const next = nextPath(options.next ?? query.get("next"));
   const arrived = options.arrived ?? arrivalOf(query.get("arrived"));
-  const linkReturn =
-    options.linkReturn === undefined ? pathOf(next) : returnPath(options.linkReturn);
+  const linkReturn = options.linkReturn === undefined ? undefined : returnPath(options.linkReturn);
   const life = { signal };
   installAnnouncer(life);
   installTooltips(life);
@@ -257,14 +258,16 @@ export function mountSignIn<C extends SignInClient>(
   let typed = options.username;
   let ssoLinkNode: HTMLAnchorElement | undefined;
   /** The return left an identity to link, or came back from confirming
-   *  one, and the host mounts the link; the pending read decides. */
+   *  one, and the host mounts the link and names its return; the pending
+   *  read decides. */
   let linking =
     (back.kind === "not_linked" ||
       back.kind === "confirmed" ||
       (back.kind === "error" && back.code === "auth_invalid_credentials")) &&
     has("pending-link") &&
     client.oidcPending !== undefined &&
-    client.oidcStartLink !== undefined;
+    client.oidcStartLink !== undefined &&
+    linkReturn !== undefined;
   /** The link reads the browser's session and offers its account. */
   let direct = client.me !== undefined && client.oidcLinkPending !== undefined;
 
@@ -710,7 +713,10 @@ export function mountSignIn<C extends SignInClient>(
   const startLink = async (result: SignedIn): Promise<void> => {
     linking = false;
     const answer = await attempt("auth.oidc_link", async () => {
-      const started = await client.oidcStartLink?.({ redirect: linkReturn });
+      const started =
+        linkReturn === undefined
+          ? undefined
+          : await client.oidcStartLink?.({ redirect: linkReturn });
       return started ?? { ok: false as const, status: 0, error: "no call" };
     });
     if (signal.aborted) {
@@ -1140,13 +1146,4 @@ const ARRIVALS: readonly SignInArrival[] = [
 
 function arrivalOf(value: string | null): SignInArrival | undefined {
   return ARRIVALS.find((a) => a === value);
-}
-
-/** `next`'s path alone, as a link return takes it, else "/". */
-function pathOf(next: string): string {
-  try {
-    return returnPath(URL.parse(next, location.origin)?.pathname ?? "/");
-  } catch {
-    return "/";
-  }
 }

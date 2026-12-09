@@ -221,6 +221,7 @@ const screens: readonly Screen[] = [
         client: fake.client,
         access: fake.access(),
         search: "?oidc=not_linked",
+        linkReturn: "/security",
         navigate: handOn,
         onSignedIn: handOn,
         signal,

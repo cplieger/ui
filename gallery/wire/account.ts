@@ -707,6 +707,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-account-demo]"
   const { client, access } = fake(script);
   mountSignIn(panel, {
     search: "",
+    linkReturn: "/security",
     onSignedIn: ({ next }) => {
       toast({ title: `Signed in: the app would open ${next}` });
     },

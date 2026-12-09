@@ -245,7 +245,7 @@ export function mountRegister<C extends RegisterClient>(
       }
       passwordLength = passwordLengthOf(s);
       webauthn = can;
-      const password = s.password_login && has("password") && (s.sso ?? "alongside") !== "only";
+      const password = s.password_login && has("password");
       const passkey = s.passkeys && has("passkeys") && can && passkeysWork("create");
       if (!password && !passkey) {
         settled("circle-alert", w["registration.noWay"]);

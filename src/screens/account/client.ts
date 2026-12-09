@@ -149,7 +149,7 @@ export interface SignInClient extends PendingClient {
     readonly password: string;
   }): Promise<Result<PasswordAnswer>>;
   /** The identity a single sign-on return left unlinked. With
-   *  `oidcStartLink`, the screen offers to link it. */
+   *  `oidcStartLink`, the screen can offer to link it. */
   oidcPending?(): Promise<Result<PendingLinkView>>;
   /** The provider's address to sign the pending identity in again, when
    *  its proof is no longer fresh. */
