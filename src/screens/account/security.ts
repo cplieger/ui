@@ -622,7 +622,7 @@ export function mountSecurity<C extends SecurityClient>(
           case "auth_recent_auth_required":
             return { tone: "warning", text: w["oidc.linkRecent"](provider) };
           default:
-            return failedReturn(back.code, w);
+            return failedReturn(back.code, w, provider);
         }
       default:
         return undefined;

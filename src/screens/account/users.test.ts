@@ -607,8 +607,7 @@ describe("mountUsers", () => {
     expect(fake.named("adminDeleteUser")).toHaveLength(0);
   });
 
-  // A single sign-on step-up that fails at its callback comes back here with
-  // auth_error: a repeated or mixed callback, or a stale key set.
+  // access sends a step-up's failure back to the page it began on.
   it.each([
     ["auth_oidc_failed", "Single sign-on did not finish. Try again, or sign in another way."],
     [
@@ -618,6 +617,10 @@ describe("mountUsers", () => {
     [
       "auth_session_required",
       "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+    ],
+    [
+      "auth_invalid_credentials",
+      "Authelia signed in a different account from the one linked to yours. Sign out of Authelia, then try again.",
     ],
   ])("words a step-up return of %s and reopens nothing", async (code, said) => {
     const before = location.href;

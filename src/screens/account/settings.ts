@@ -148,10 +148,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const content = el("div", "cp-stack");
   content.dataset["part"] = "sso-mode";
   root.append(h, notices.root, content);
-  if (back.kind === "error") {
-    const said = failedReturn(back.code, w);
-    notices.show(said.tone, said.text);
-  } else if (back.kind === "stepped_up") {
+  /** A failed return's notice, shown on the first draw: it names the state's provider. */
+  let unsaid = back.kind === "error";
+  if (back.kind === "stepped_up") {
     notices.show("success", w["stepUp.returned"]);
   }
   /** True, having ended the screen, when `r` is access's refusal over plain HTTP. */
@@ -251,6 +250,11 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       current = state.sso ?? "alongside";
       draw(me);
+      if (unsaid && back.kind === "error") {
+        unsaid = false;
+        const said = failedReturn(back.code, w, provider);
+        notices.show(said.tone, said.text);
+      }
     },
   });
 

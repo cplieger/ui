@@ -1380,8 +1380,7 @@ describe("mountSecurity: locks and single sign-on", () => {
     });
   });
 
-  // access answers a repeated or mixed callback with auth_oidc_failed and a
-  // stale key set with auth_oidc_unavailable, on the link's or step-up's page.
+  // access sends a link's or step-up's failure back to the page it began on.
   it.each([
     ["auth_oidc_failed", "Single sign-on did not finish. Try again, or sign in another way."],
     [
@@ -1391,6 +1390,10 @@ describe("mountSecurity: locks and single sign-on", () => {
     [
       "auth_session_required",
       "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+    ],
+    [
+      "auth_invalid_credentials",
+      "Authelia signed in a different account from the one linked to yours. Sign out of Authelia, then try again.",
     ],
   ])("words a link or step-up return of %s", async (code, said) => {
     const { region } = mount(new Fake(), { search: `?auth_error=${code}` });

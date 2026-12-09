@@ -128,6 +128,16 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Check.** Open Account and security with `?auth_error=auth_session_required`. The notice names the other sign-in, and the address loses the parameter.
 - **Page templates.** None changed.
 
+### A single sign-on step-up that signed in another provider account says so
+
+- **Before and now.** A single sign-on step-up whose provider signed in an account other than the one linked to the person came back with `?auth_error=auth_invalid_credentials` and read as "Single sign-on did not finish. Try again, or sign in another way.", so trying again repeated the refusal. Account and security, Users and Access settings now say "<provider> signed in a different account from the one linked to yours. Sign out of <provider>, then try again." Users and Access settings show a failed return's notice once their first read names the provider. `AccountWords` gains `oidc.otherAccount`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a step-up commits only for the identity linked to the user, and answers any other identity with `auth_invalid_credentials` on the page the step-up began on.
+- **Search for.** An app's own `AccountWords`, which needs the new key. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A partial `words` override keeps the default words for the new key.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Users with `?auth_error=auth_invalid_credentials`. The notice names the provider and asks to sign out of it, and the address loses the parameter.
+- **Page templates.** None changed.
+
 ### Passkey refusals and a proof the page did not know of are worded
 
 - **Before and now.** A passkey add, setup or proof that the server refused with `auth_ceremony_invalid`, `auth_unknown_credential`, `auth_assertion_failed` or `auth_registration_failed` read as the generic server error. It now reads as the matching passkey outcome: "The passkey request ran out of time. Try again.", "That passkey is not registered here. …" or "That passkey could not be checked. Try again." A passkey add or removal answered `auth_bad_request` `second_factor_proof_required` read as the generic error too. Account and security now reads the account again and says the next press asks for the second factor.

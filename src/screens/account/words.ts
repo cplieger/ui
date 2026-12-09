@@ -355,6 +355,8 @@ export interface AccountWords {
   readonly "oidc.linkRecent": (provider: string) => string;
   /** A link or step-up whose callback came back under another session, or none. */
   readonly "oidc.sessionRequired": string;
+  /** A step-up whose provider signed in an account other than the one linked here. */
+  readonly "oidc.otherAccount": (provider: string) => string;
   readonly auth_identity_taken: string;
   readonly auth_already_linked: string;
 
@@ -1303,6 +1305,8 @@ export const defaultAccountWords: AccountWords = {
     `Linking ${provider} needs a recent sign-in. Choose Link ${provider} again to confirm it is you.`,
   "oidc.sessionRequired":
     "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+  "oidc.otherAccount": (provider) =>
+    `${provider} signed in a different account from the one linked to yours. Sign out of ${provider}, then try again.`,
   auth_identity_taken: "That identity is linked to another account.",
   auth_already_linked: "Your account already has a single sign-on identity. Unlink it first.",
 

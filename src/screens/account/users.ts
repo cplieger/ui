@@ -248,10 +248,9 @@ export function mountUsers<C extends UsersClient>(
   const content = el("div", "cp-stack");
   content.dataset["part"] = "users";
   root.append(h, notices.root, bar, content);
-  if (back.kind === "error") {
-    const said = failedReturn(back.code, w);
-    notices.show(said.tone, said.text);
-  } else if (back.kind === "stepped_up" && again === undefined) {
+  /** A failed return's notice, shown on the first draw: it names the state's provider. */
+  let unsaid = back.kind === "error";
+  if (back.kind === "stepped_up" && again === undefined) {
     notices.show("success", w["stepUp.returned"]);
   }
   if (again !== undefined) {
@@ -490,6 +489,11 @@ export function mountUsers<C extends UsersClient>(
       shownKey = got.key;
       drawPeople(got.viewer);
       drawEveryKey();
+      if (unsaid && back.kind === "error") {
+        unsaid = false;
+        const said = failedReturn(back.code, w, provider);
+        notices.show(said.tone, said.text);
+      }
     },
   });
 

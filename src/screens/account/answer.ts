@@ -212,8 +212,10 @@ export function genericAfter(said: Said | undefined, r: Refusal, w: AccountWords
 
 /** The words of a single sign-on step-up or link that came back with
  *  `auth_error=code`, for the codes every such return can carry. */
-export function failedReturn(code: string | undefined, w: AccountWords): Said {
+export function failedReturn(code: string | undefined, w: AccountWords, provider: string): Said {
   switch (code) {
+    case "auth_invalid_credentials":
+      return { tone: "danger", text: w["oidc.otherAccount"](provider) };
     case "auth_forbidden":
       return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
     case "auth_oidc_unavailable":
