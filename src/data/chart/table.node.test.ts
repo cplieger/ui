@@ -47,8 +47,7 @@ const marked = <F extends ChartFrame>(
   ...(notes.length === 0 ? {} : { notes: notes.map(([at, key]): FrameNote => ({ key, at })) }),
 });
 // A part of a tree frame, no data for null.
-const part = (key: string, value: number | null): FrameTreePart =>
-  value === null ? { key } : { key, value };
+const part = (key: string, value: number | null): FrameTreePart => ({ key, value });
 // A categories frame of `names` and its named series.
 const rows = (names: readonly string[], ...series: (readonly [string, Values])[]) =>
   categories(names, [], { series: named(...series) });
@@ -61,6 +60,26 @@ const text = (parts: TableModel["rows"][number]["head"]) =>
 const iso = (t: number) => `<${new Date(t).toISOString()}>${time(t)}`;
 const cells = (t: TableModel) =>
   t.rows.map((r) => [text(r.head), ...r.cells.map((c) => text(c.parts))]);
+
+describe("the table of a live line", () => {
+  it("marks the last sample's row so far", () => {
+    const t = tableModel(
+      model({
+        data: seriesFrame([START, START + MIN], [], {
+          series: named(["Load", [4, 9]]),
+          open: true,
+        }),
+        mark: { mark: "line" },
+        x: { type: "time" },
+      }),
+      words,
+    );
+    expect(cells(t)).toEqual([
+      [iso(START), "4"],
+      [`${iso(START + MIN)}, so far`, "9"],
+    ]);
+  });
+});
 
 describe("the table of bars across days", () => {
   // Hourly buckets from 10:00 PM in Paris over three days, so the dates show.

@@ -453,7 +453,7 @@ describe("step area geometry", () => {
   });
 
   it("ends a run at a reset, between the last bucket before it and the first at or after it", () => {
-    const m = area([0, 1, 2, 3], [[1, 1, 1, 1]], { resets: [-5, 1.5, 9] });
+    const m = area([0, 1, 2, 3], [[1, 1, 1, 1]], { resets: [-5, 2, 9] });
     const [a] = rectPaths(rectOf(m), projection(m, 400, 100, 1)).map(outlines);
     expect(a?.map((o) => [o[0]?.[0], Math.max(...o.map((p) => p[0]))])).toEqual([
       [0, 200],
@@ -690,7 +690,7 @@ describe("line geometry", () => {
   it("breaks at a reset, before the first sample at or after it, and nowhere else", () => {
     const at = (resets: number[], curve: "linear" | "step" = "linear") => {
       const m = model({
-        data: seriesFrame([0, 1, 2, 3], [[1, 2, 3, 4]], { resets }),
+        data: seriesFrame([0, 10, 20, 30], [[1, 2, 3, 4]], { resets }),
         mark: { mark: "line", curve },
       });
       return points(linePath(lineOf(m), 0, projection(m, 300, 100, 4)));
@@ -699,12 +699,12 @@ describe("line geometry", () => {
       [0, 75, 100, 50],
       [200, 25, 300, 0],
     ];
-    expect(at([2])).toEqual(broken);
-    expect(at([1.5])).toEqual(broken);
+    expect(at([20])).toEqual(broken);
+    expect(at([15])).toEqual(broken);
     // A reset at or before the first sample, or after the last, breaks nothing.
-    expect(at([-1, 0, 7])).toEqual([[0, 75, 100, 50, 200, 25, 300, 0]]);
+    expect(at([-10, 0, 70])).toEqual([[0, 75, 100, 50, 200, 25, 300, 0]]);
     // A step line holds no value across a reset.
-    expect(at([2], "step")).toEqual([
+    expect(at([20], "step")).toEqual([
       [0, 75, 100, 75, 100, 50],
       [200, 25, 300, 25, 300, 0],
     ]);
@@ -899,9 +899,9 @@ describe("area geometry", () => {
 describe("dot geometry", () => {
   it("draws tied and same-pixel dots once and leaves out dots outside the domain", () => {
     const m = model({
-      data: events({ a: [10, 10, 10.2, 20, 500] }),
+      data: events({ a: [100, 100, 102, 200, 5000] }),
       mark: { mark: "dot" },
-      x: { domain: [0, 400] },
+      x: { domain: [0, 4000] },
     });
     const dots = m.marks[0];
     if (dots?.kind !== "dot") {

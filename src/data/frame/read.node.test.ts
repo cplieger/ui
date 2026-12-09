@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { FrameType } from "./frame.js";
 import { MAX_CALENDAR_DAYS, MAX_ROWS, MAX_VALUES } from "./limits.js";
-import { door, readFrame } from "./read.js";
+import { door, readCount, readFrame, readRead } from "./read.js";
 
 const FIXTURES = join(import.meta.dirname, "contract", "fixtures");
 
@@ -37,6 +37,8 @@ async function fixtures(prefix: string): Promise<(readonly [string, unknown])[]>
 }
 
 const FRAMES = await fixtures("frame-");
+const COUNTS = await fixtures("count-");
+const READS = await fixtures("read-");
 const REFUSALS = await fixtures("refusal-");
 const fixture = (name: string): Record<string, unknown> =>
   structuredClone(FRAMES.find(([f]) => f === `frame-${name}.json`)?.[1]) as Record<string, unknown>;
@@ -44,7 +46,8 @@ const fixture = (name: string): Record<string, unknown> =>
 const escape = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 // The field an error names is its subject, before anything that would extend it.
-const naming = (field: string): RegExp => new RegExp(`^test: ${escape(field)}(?![\\w.[])`, "u");
+const naming = (field: string, prefix = "test"): RegExp =>
+  new RegExp(`^${prefix}: ${escape(field)}(?![\\w.[])`, "u");
 
 function refusal(f: () => unknown): Error {
   try {
@@ -95,33 +98,63 @@ describe("readFrame", () => {
   });
 
   // chartdata's refusal fixtures name chartdata's own fields; this is what
-  // the page names for each, with the error it throws.
-  const NAMED: Readonly<Record<string, readonly [string, ErrorConstructor]>> = {
-    "refusal-bin.json": ["data.x2[1]", RangeError],
-    "refusal-duplicate.json": ["data.names[1]", RangeError],
-    "refusal-empty.json": ["data.names[0]", RangeError],
-    "refusal-finite.json": ["data.series[0].values[0]", RangeError],
-    "refusal-length.json": ["data.series[0].values", TypeError],
-    "refusal-limit.json": ["data.names", RangeError],
-    "refusal-magnitude.json": ["data.series[0].values[0]", RangeError],
-    "refusal-negative.json": ["data.parts[0].value", RangeError],
-    "refusal-order.json": ["data.x[1]", RangeError],
-    "refusal-shape.json": ["data.series[0]", TypeError],
+  // the page names for each, under the envelope the fixture carries it in,
+  // with the error it throws.
+  const NAMED: Readonly<
+    Record<string, readonly ["frame" | "count" | "read", string, ErrorConstructor]>
+  > = {
+    "refusal-bin.json": ["frame", "data.x2[1]", RangeError],
+    "refusal-duplicate.json": ["frame", "data.names[1]", RangeError],
+    "refusal-empty.json": ["frame", "data.names[0]", RangeError],
+    "refusal-finite.json": ["frame", "data.series[0].values[0]", RangeError],
+    "refusal-length.json": ["frame", "data.series[0].values", TypeError],
+    "refusal-limit.json": ["frame", "data.names", RangeError],
+    "refusal-magnitude.json": ["frame", "data.series[0].values[0]", RangeError],
+    "refusal-negative.json": ["frame", "data.parts[0].value", RangeError],
+    "refusal-order.json": ["frame", "data.x[1]", RangeError],
+    "refusal-read-as-of-year.json": ["frame", "data.read.as_of", RangeError],
+    "refusal-read-complete-without-as-of.json": ["read", "read.as_of", RangeError],
+    "refusal-read-complete.json": ["frame", "data.read.state", TypeError],
+    "refusal-read-count-as-of-without-value.json": ["count", "count.value", RangeError],
+    "refusal-read-count-as-of-year.json": ["count", "count.as_of", RangeError],
+    "refusal-read-count-complete-without-as-of.json": ["count", "count.as_of", RangeError],
+    "refusal-read-count-reason.json": ["count", "count.reason", TypeError],
+    "refusal-read-count-value-without-as-of.json": ["count", "count.value", RangeError],
+    "refusal-read-reason-length.json": ["frame", "data.read.reason", RangeError],
+    "refusal-read-reason.json": ["frame", "data.read.reason", RangeError],
+    "refusal-read-state.json": ["frame", "data.read.state", TypeError],
+    "refusal-shape.json": ["frame", "data.series[0]", TypeError],
   };
+
+  const READERS = {
+    frame: ["test", (v: unknown) => read(v)],
+    count: ["readCount", readCount],
+    read: ["readRead", readRead],
+  } as const;
 
   it("names a field for every refusal fixture", () => {
     expect(REFUSALS.map(([f]) => f)).toEqual(Object.keys(NAMED).sort());
   });
 
   it.each(REFUSALS)("refuses %s by the field at fault", (name, given) => {
-    const { frame } = given as { readonly frame: unknown };
-    const [field, type] = NAMED[name] ?? ["", Error];
-    const e = refusal(() => read(frame));
+    const [envelope, field, type] = NAMED[name] ?? ["frame", "", Error];
+    const [prefix, reader] = READERS[envelope];
+    const e = refusal(() => reader((given as Record<string, unknown>)[envelope]));
     expect(e).toBeInstanceOf(type);
-    expect(e.message).toMatch(naming(field));
+    expect(e.message).toMatch(naming(field, prefix));
   });
 
-  it("copies only the fields frame.ts names", () => {
+  it.each(FRAMES)("copies a read that was not whole on %s", (_, frame) => {
+    const given = {
+      ...(frame as object),
+      read: { state: "blind", as_of: null, reason: "root_unavailable" },
+    };
+    const copy = read(given) as typeof given;
+    expect(copy).toStrictEqual(given);
+    expect(copy.read).not.toBe(given.read);
+  });
+
+  it("copies only the fields the contract names", () => {
     const frame = {
       ...fixture("categories"),
       marks: [],
@@ -139,11 +172,17 @@ describe("readFrame", () => {
     expect(read(frame)).toStrictEqual(frame);
   });
 
-  it("reads a tree part and a flow link with no value as no data", () => {
+  it("refuses a tree part and a flow link with no value, since the contract always sends one", () => {
     const tree = { type: "tree", name: "t", unit: "count", parts: [{ key: "a" }] };
-    expect(read(tree)).toStrictEqual(tree);
     const flow = { type: "flow", name: "f", unit: "count", links: [{ from: "a", to: "b" }] };
-    expect(read(flow)).toStrictEqual(flow);
+    for (const [frame, field] of [
+      [tree, "data.parts[0].value"],
+      [flow, "data.links[0].value"],
+    ] as const) {
+      const e = refusal(() => read(frame));
+      expect(e).toBeInstanceOf(TypeError);
+      expect(e.message).toMatch(naming(field));
+    }
   });
 
   it("reads a tree with neither parts nor groups as an empty whole", () => {
@@ -197,10 +236,17 @@ describe("readFrame", () => {
     }
   });
 
-  // Each rule frame.ts and chartdata's constructors state, broken once.
+  // Each rule the contract and chartdata's constructors state, broken once.
   const RULES: readonly (readonly [string, string, Change, string, ErrorConstructor])[] = [
     ["an unknown type", "series", set(["type"], "pie"), "data.type", TypeError],
     ["a name that is no string", "series", set(["name"], 1), "data.name", TypeError],
+    [
+      "an empty name, which no declaration has",
+      "series",
+      set(["name"], ""),
+      "data.name",
+      RangeError,
+    ],
     ["a unit that is no string", "series", drop("unit"), "data.unit", TypeError],
     ["a missing x", "series", drop("x"), "data.x", TypeError],
     ["an x that is no number", "series", set(["x", 1], "1"), "data.x[1]", TypeError],
@@ -247,6 +293,15 @@ describe("readFrame", () => {
       RangeError,
     ],
     ["resets that repeat", "series", set(["resets"], [1, 1]), "data.resets[1]", RangeError],
+    [
+      "a reset of a fraction of a ms",
+      "series",
+      set(["resets"], [1.5]),
+      "data.resets[0]",
+      RangeError,
+    ],
+    ["a reset past 2^53 − 1", "bins", set(["resets"], [2 ** 53]), "data.resets[0]", RangeError],
+    ["a reset that is no number", "series", set(["resets"], ["1"]), "data.resets[0]", TypeError],
     ["an open that is no boolean", "series", set(["open"], 1), "data.open", TypeError],
     [
       "a ref value that is infinite",
@@ -403,6 +458,19 @@ describe("readFrame", () => {
       RangeError,
     ],
     ["a zone that is no string", "calendar", set(["zone"], 0), "data.zone", TypeError],
+    ["a zone that is an offset", "calendar", set(["zone"], "+02:00"), "data.zone", RangeError],
+    ["a zone that is a minus offset", "calendar", set(["zone"], "-05:00"), "data.zone", RangeError],
+    ["the host's zone, Local", "calendar", set(["zone"], "Local"), "data.zone", RangeError],
+    ["a posix/ zone", "calendar", set(["zone"], "posix/UTC"), "data.zone", RangeError],
+    ["a right/ zone", "calendar", set(["zone"], "right/UTC"), "data.zone", RangeError],
+    ["an empty zone", "calendar", set(["zone"], ""), "data.zone", RangeError],
+    [
+      "a start of a fraction of a ms",
+      "calendar",
+      set(["start"], 1772323200000.5),
+      "data.start",
+      RangeError,
+    ],
     [
       "a start that is no midnight",
       "calendar",
@@ -557,6 +625,13 @@ describe("readFrame", () => {
       RangeError,
     ],
     [
+      "an event instant of a fraction of a ms",
+      "events",
+      set(["rows", 0, "at", 0], 1772323200000.25),
+      "data.rows[0].at[0]",
+      RangeError,
+    ],
+    [
       "a row key given twice",
       "events",
       set(["rows", 1, "key"], "web"),
@@ -581,6 +656,7 @@ describe("readFrame", () => {
       RangeError,
     ],
     ["fewer instants than keys", "states", set(["at"], [1, 2]), "data.at", TypeError],
+    ["an observation past 2^53 − 1", "states", set(["at", 2], 2 ** 53), "data.at[2]", RangeError],
     ["a state key that is no string", "states", set(["keys", 0], 1), "data.keys[0]", TypeError],
     [
       "a meter from its max down to its min",
@@ -625,6 +701,39 @@ describe("readFrame", () => {
     const e = refusal(() => read(frame));
     expect(e).toBeInstanceOf(type);
     expect(e.message).toMatch(naming(field));
+  });
+
+  it("reads an empty state key as the gap chartdata writes for it", () => {
+    const frame = fixture("states");
+    (frame["keys"] as unknown[])[0] = "";
+    expect((read(frame) as { keys: unknown[] }).keys).toEqual([null, null, "down"]);
+  });
+
+  it("reads an IANA alias and a fixed Etc zone as zones", () => {
+    for (const zone of ["Etc/GMT-2", "US/Pacific", "Asia/Calcutta"]) {
+      const frame = { ...fixture("calendar"), zone, start: 0 };
+      frame.start = Date.parse(
+        zone === "Etc/GMT-2"
+          ? "2026-03-01T00:00:00+02:00"
+          : zone === "US/Pacific"
+            ? "2026-03-01T00:00:00-08:00"
+            : "2026-03-01T00:00:00+05:30",
+      );
+      expect(read(frame)).toStrictEqual(frame);
+    }
+  });
+
+  it("charges no resets and no stages to the values, as chartdata does not", () => {
+    const resets = Array.from({ length: MAX_VALUES + 1 }, (_, i) => i);
+    expect(
+      (read({ ...fixture("series"), resets: [...resets] }) as { resets: number[] }).resets,
+    ).toHaveLength(MAX_VALUES + 1);
+    const stages = Array.from({ length: MAX_VALUES + 1 }, (_, i) => `s${String(i)}`);
+    const flow: Record<string, unknown> = { ...fixture("flow-stages"), stages };
+    for (const link of flow["links"] as { stage?: string }[]) {
+      link.stage = "s0";
+    }
+    expect((read(flow) as { stages: string[] }).stages).toHaveLength(MAX_VALUES + 1);
   });
 
   it("reads a calendar from a zone's own midnight", () => {
@@ -821,5 +930,136 @@ describe("readFrame at the values ceiling", () => {
     const e = refusal(() => read(frame(past)));
     expect(e.message).toMatch(naming("data.series"));
     expect(reads()).toBe(0);
+  });
+});
+
+describe("readCount and readRead", () => {
+  it.each(COUNTS)("reads %s to an equal copy", (_, count) => {
+    const copy = readCount(count);
+    expect(copy).toStrictEqual(count);
+    expect(copy).not.toBe(count);
+  });
+
+  it.each(READS)("reads %s to an equal copy", (_, given) => {
+    const copy = readRead(given);
+    expect(copy).toStrictEqual(given);
+    expect(copy).not.toBe(given);
+  });
+
+  it("copies only the fields the contract names", () => {
+    const given = { state: "partial", as_of: null, reason: "rate_limited", value: 1, at: 2 };
+    expect(readRead(given)).toStrictEqual({
+      state: "partial",
+      as_of: null,
+      reason: "rate_limited",
+    });
+  });
+
+  // RFC 3339 section 5.6, as time.Time's JSON reads an instant: a year of
+  // four digits, the date and time each in range, any number of fraction
+  // digits, an offset under 24 hours.
+  it.each([
+    "0000-01-01T00:00:00Z",
+    "9999-12-31T23:59:59.999999999Z",
+    "9999-12-31T23:59:59.9999999999Z",
+    "2026-11-18T14:05:00.1234567891Z",
+    "2024-02-29T12:00:00+23:59",
+    "2026-11-18T14:05:00-05:30",
+    "0001-01-01T00:00:00.000000001Z",
+    "0001-01-01T00:00:00+01:00",
+  ])("reads the instant %s as written", (asOf) => {
+    expect(readRead({ state: "complete", as_of: asOf })).toStrictEqual({
+      state: "complete",
+      as_of: asOf,
+    });
+  });
+
+  it.each([
+    ["2025-02-29T00:00:00Z", RangeError],
+    ["2026-04-31T00:00:00Z", RangeError],
+    ["2026-13-01T00:00:00Z", RangeError],
+    ["2026-11-18T24:00:00Z", RangeError],
+    ["2026-11-18T14:60:00Z", RangeError],
+    ["2026-11-18T14:05:60Z", RangeError],
+    ["2026-11-18T14:05:00+24:00", RangeError],
+    ["2026-11-18 14:05:00Z", TypeError],
+    ["2026-11-18T14:05:00", TypeError],
+    ["2026-11-18T14:05Z", TypeError],
+    ["0001-01-01T00:00:00Z", RangeError],
+    ["0001-01-01T00:00:00.000Z", RangeError],
+    ["0001-01-01T00:00:00.0000000001Z", RangeError],
+    ["0001-01-01T01:00:00+01:00", RangeError],
+    [1_763_474_700_000, TypeError],
+  ] as const)("refuses the as_of %s", (asOf, type) => {
+    const e = refusal(() => readRead({ state: "partial", as_of: asOf }));
+    expect(e).toBeInstanceOf(type);
+    expect(e.message).toMatch(naming("read.as_of", "readRead"));
+  });
+
+  it.each([
+    ["no state", { as_of: null }, "read.state", TypeError],
+    ["a state outside the six", { state: "stale", as_of: null }, "read.state", TypeError],
+    ["no as_of", { state: "unread" }, "read.as_of", TypeError],
+    [
+      "a reason that is no string",
+      { state: "partial", as_of: null, reason: 1 },
+      "read.reason",
+      TypeError,
+    ],
+    [
+      "a complete read with a reason",
+      { state: "complete", as_of: "2026-11-18T14:05:00Z", reason: "slow" },
+      "read.reason",
+      TypeError,
+    ],
+    [
+      "a reason of 65 bytes",
+      { state: "partial", as_of: null, reason: "a".repeat(65) },
+      "read.reason",
+      RangeError,
+    ],
+    [
+      "a reason with a byte outside a-z, 0-9 and _",
+      { state: "partial", as_of: null, reason: "rate-limited" },
+      "read.reason",
+      RangeError,
+    ],
+  ] as const)("refuses a read with %s", (_, given, field, type) => {
+    const e = refusal(() => readRead(given));
+    expect(e).toBeInstanceOf(type);
+    expect(e.message).toMatch(naming(field, "readRead"));
+  });
+
+  it("reads a reason of 64 bytes, the most", () => {
+    const given = { state: "partial", as_of: null, reason: "a".repeat(64) };
+    expect(readRead(given)).toStrictEqual(given);
+  });
+
+  it.each([
+    ["no value", { state: "unread", as_of: null }, TypeError],
+    [
+      "a value that is no number",
+      { value: "5", state: "partial", as_of: "2026-11-18T14:05:00Z" },
+      TypeError,
+    ],
+    [
+      "a value past the largest magnitude",
+      { value: 1e301, state: "partial", as_of: "2026-11-18T14:05:00Z" },
+      RangeError,
+    ],
+    [
+      "a value that is not finite",
+      { value: Number.NaN, state: "partial", as_of: "2026-11-18T14:05:00Z" },
+      RangeError,
+    ],
+  ] as const)("refuses a count with %s", (_, given, type) => {
+    const e = refusal(() => readCount(given));
+    expect(e).toBeInstanceOf(type);
+    expect(e.message).toMatch(naming("count.value", "readCount"));
+  });
+
+  it("refuses a count or a read that is no object", () => {
+    expect(refusal(() => readCount([])).message).toMatch(naming("count", "readCount"));
+    expect(refusal(() => readRead(null)).message).toMatch(naming("read", "readRead"));
   });
 });

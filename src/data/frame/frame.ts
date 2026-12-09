@@ -1,7 +1,7 @@
 /**
- * The chart data frames `github.com/cplieger/go/chartdata` sends, as the
- * types its contract generates, at the version `contract/chartdata.json` pins,
- * and `applyEvent`, which applies its events to a drawn frame.
+ * The types chartdata's contract generates, at the version
+ * `contract/chartdata.json` pins, `applyEvent` for its events, and
+ * `readCount`, `readRead` and `describeRead` for a read beside a figure.
  * @module
  */
 import type {
@@ -17,14 +17,11 @@ import type {
   StatesFrame,
   TreeFrame,
   ValueFrame,
-} from "./contract/frame.js";
+} from "./contract/types.gen.js";
 
-export type * from "./contract/frame.js";
+export type * from "./contract/types.gen.js";
 
-/**
- * Any of the twelve frames. Every frame's `type` is typed as the whole
- * `FrameType`, so only a run-time check of `type` tells them apart.
- */
+/** Any of the twelve frames, told apart by `type`. */
 export type Frame =
   | BinsFrame
   | BoxesFrame
@@ -40,3 +37,5 @@ export type Frame =
   | ValueFrame;
 
 export { applyEvent } from "./apply.js";
+export { describeRead } from "./describe.js";
+export { readCount, readRead } from "./read.js";

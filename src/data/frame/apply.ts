@@ -3,14 +3,7 @@
  * frame, read by the rules a frame is read by.
  * @module
  */
-import type {
-  BinsFrame,
-  Frame,
-  FrameEventKind,
-  FrameType,
-  SeriesFrame,
-  StatesFrame,
-} from "./frame.js";
+import type { BinsFrame, Frame, FrameEventKind, FrameType, SeriesFrame } from "./frame.js";
 import { MAX_MAGNITUDE, MAX_VALUES } from "./limits.js";
 import { checks, door, MAGNITUDE, readFrame, TYPES, words } from "./read.js";
 
@@ -195,7 +188,7 @@ function edges(c: Checks, o: Record<string, unknown>, f: BinsFrame, last: number
 }
 
 function replace(c: Checks, f: SeriesFrame | BinsFrame, o: Record<string, unknown>): Frame {
-  const bins = f.type === "bins" ? (f as BinsFrame) : undefined;
+  const bins = f.type === "bins" ? f : undefined;
   const last = (bins?.x1 ?? (f as SeriesFrame).x).length - 1;
   const moved = bins === undefined ? {} : edges(c, o, bins, last);
   const values = valuesOf(c, o, f.series.length);
@@ -217,28 +210,23 @@ function replace(c: Checks, f: SeriesFrame | BinsFrame, o: Record<string, unknow
 
 function reset(d: Door, f: Frame, at: number): Frame {
   if (f.type === "states") {
-    const states = f as StatesFrame;
-    if (states.at.includes(at)) {
-      return { ...states };
+    // chartdata's events guide: a state history shows a gap at a reset.
+    const k = f.at.indexOf(at);
+    if (k >= 0) {
+      return { ...f, keys: f.keys.map((key, j) => (j === k ? null : key)) };
     }
-    const i = firstAt(states.at, (v) => v > at);
-    charge(d, states.keys.length + 1, 1, f);
+    const i = firstAt(f.at, (v) => v > at);
+    charge(d, f.keys.length + 1, 1, f);
     return {
-      ...states,
-      keys: [...states.keys.slice(0, i), null, ...states.keys.slice(i)],
-      at: [...states.at.slice(0, i), at, ...states.at.slice(i)],
+      ...f,
+      keys: [...f.keys.slice(0, i), null, ...f.keys.slice(i)],
+      at: [...f.at.slice(0, i), at, ...f.at.slice(i)],
     };
   }
   const line = f as SeriesFrame | BinsFrame;
   const resets = line.resets ?? [];
   if (resets.includes(at)) {
     return { ...line };
-  }
-  if (resets.length >= MAX_VALUES) {
-    d.fail(
-      `event.at must not take the frame's resets past ${String(MAX_VALUES)} entries, the most values a frame holds`,
-      RangeError,
-    );
   }
   const i = firstAt(resets, (r) => r > at);
   return { ...line, resets: [...resets.slice(0, i), at, ...resets.slice(i)] };
@@ -250,18 +238,17 @@ function set(c: Checks, drawn: Frame, sent: Frame): Frame {
   if (sent.type !== "series" && sent.type !== "bins") {
     return sent;
   }
-  const s = sent as SeriesFrame | BinsFrame;
-  if (s.domain === undefined) {
+  if (sent.domain === undefined) {
     return sent;
   }
-  const [low, high] = endsOf(s.domain);
+  const [low, high] = endsOf(sent.domain);
   const kept = (drawn as SeriesFrame | BinsFrame).domain;
   const domain: [number, number] =
-    kept === undefined ? [low, high] : slid(c, `event.${s.type}.domain`, spanOf(kept), high);
+    kept === undefined ? [low, high] : slid(c, `event.${sent.type}.domain`, spanOf(kept), high);
   const [start] = domain;
-  return s.type === "series"
-    ? seriesFrom({ ...(s as SeriesFrame), domain }, start)
-    : binsFrom({ ...(s as BinsFrame), domain }, start);
+  return sent.type === "series"
+    ? seriesFrom({ ...sent, domain }, start)
+    : binsFrom({ ...sent, domain }, start);
 }
 
 /**
@@ -272,8 +259,11 @@ function set(c: Checks, drawn: Frame, sent: Frame): Frame {
  * `applyEvent:` then the first field under `event` that breaks a rule;
  * fields the contract does not name are ignored.
  */
-export const applyEvent = <F extends Frame>(frame: F, event: unknown): F =>
-  applied(frame, event) as F;
+export const applyEvent = <F extends Frame>(
+  frame: F,
+  event: unknown,
+): Extract<Frame, { type: F["type"] }> =>
+  applied(frame, event) as Extract<Frame, { type: F["type"] }>;
 
 function applied(frame: Frame, event: unknown): Frame {
   const d = door("applyEvent", MAX_VALUES);
@@ -298,12 +288,12 @@ function applied(frame: Frame, event: unknown): Frame {
   switch (k) {
     case "append":
       return type === "series"
-        ? appendColumn(c, d, frame as SeriesFrame, o)
+        ? appendColumn(c, d, frame, o)
         : appendBin(c, d, frame as BinsFrame, o);
     case "replace":
       return replace(c, frame as SeriesFrame | BinsFrame, o);
     case "reset":
-      return reset(d, frame, c.finite(o["at"], "event.at"));
+      return reset(d, frame, c.millis(o["at"], "event.at"));
     case "set":
       return set(c, frame, readFrame(o[type], `event.${type}`, d, [type]));
   }

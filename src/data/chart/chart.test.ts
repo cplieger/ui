@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { spoken } from "../../feedback/test-helpers/spoken.js";
 import { forgetMeasures } from "../scale/measure.js";
 
 import { renderChart, type Chart, type ChartOptions, type ChartSpec } from "./chart.js";
@@ -1664,5 +1665,218 @@ describe("instants at the calendar unit every x value falls on", () => {
     const data = { ...(monthly.data as ChartFrame), notes: [note] };
     start({ ...monthly, data }, b, { locale: "en", timeZone: TZ });
     expect(summary(b)).toMatch(/^Jan 1, 2020, 12:00\sAM to Dec 1, 2024, 12:00\sAM\. /u);
+  });
+});
+
+describe("a frame read not whole", () => {
+  const asOf = "2001-02-03T04:05:06Z";
+  const when = new Intl.DateTimeFormat("en", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  })
+    .format(Date.parse(asOf))
+    .replaceAll(" ", "\u00A0");
+  const withRead = (spec: ChartSpec, read: object): ChartSpec =>
+    ({ ...spec, data: { ...(spec.data as ChartFrame), read } }) as ChartSpec;
+  const cut = (spec: ChartSpec, state = "partial", reason?: string): ChartSpec =>
+    withRead(spec, { state, as_of: asOf, ...(reason === undefined ? {} : { reason }) });
+  const lines = (b: Built) =>
+    [...b.figure.querySelectorAll('figcaption > [data-part="read"] > small.cp-kept')].map(
+      (l) => l.textContent,
+    );
+
+  it("writes a kept line under the summary, which the figure's description takes after it", async () => {
+    const b = build({ id: "posts-chart" });
+    const chart = start(cut(full), b);
+    const read = b.figure.querySelector('figcaption > [data-part="summary"] + [data-part="read"]');
+    expect(read?.id).toBe("posts-chart-read");
+    expect(lines(b)).toEqual([`Partial read, last complete read at ${when}`]);
+    expect(b.figure.getAttribute("aria-describedby")).toBe("posts-chart-summary posts-chart-read");
+    await expect
+      .element(b.figure)
+      .toHaveAccessibleDescription(`${chart.summary} Partial read, last complete read at ${when}`);
+    const style = getComputedStyle(read?.firstElementChild as Element);
+    expect(style.fontWeight).toBe(getComputedStyle(read as Element).fontWeight);
+    expect(getComputedStyle(read?.firstElementChild as Element, "::before").maskImage).toMatch(
+      /clock\.svg|M12%206v6l4%202/u,
+    );
+  });
+
+  it("keeps the caption's rows apart, the line in its own row under the summary", () => {
+    const b = build();
+    start(cut(full), b);
+    const summary = b.figure.querySelector('figcaption > [data-part="summary"]') as Element;
+    const read = b.figure.querySelector('figcaption > [data-part="read"]') as Element;
+    const legend = get(b.figure, "legend") as Element;
+    expect(read.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      summary.getBoundingClientRect().bottom,
+    );
+    expect(legend.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      read.getBoundingClientRect().bottom,
+    );
+  });
+
+  it("follows update, an empty chart and loading, and drops the line once the read is whole", () => {
+    vi.useFakeTimers();
+    const b = build({ id: "posts-chart" });
+    const chart = start(cut(full), b);
+    chart.update(cut(nothing, "blind"));
+    expect(lines(b)).toEqual([`Read failed, last complete read at ${when}`]);
+    chart.update(full);
+    expect(lines(b)).toEqual([]);
+    expect(b.figure.querySelector('[data-part="read"]')).toBeNull();
+    expect(b.figure.getAttribute("aria-describedby")).toBe("posts-chart-summary");
+    chart.update(cut(full));
+    chart.loading();
+    expect(b.figure.querySelector('[data-part="read"]')).toBeNull();
+    chart.error(notice());
+    expect(b.figure.querySelector('[data-part="read"]')).toBeNull();
+  });
+
+  it("keeps the line through a failed refresh and a teardown, and a new render drops it", () => {
+    const b = build();
+    const chart = start(cut(full), b);
+    chart.error(notice());
+    expect(lines(b)).toHaveLength(1);
+    b.life.abort();
+    expect(lines(b)).toHaveLength(1);
+    renderChart(b.figure, full, { toggle: b.toggle });
+    expect(b.figure.querySelector('[data-part="read"]')).toBeNull();
+  });
+
+  it("writes a line before the first complete read with the state alone", () => {
+    const b = build();
+    start(withRead(full, { state: "unread", as_of: null }), b);
+    expect(lines(b)).toEqual(["Not read yet"]);
+  });
+
+  it("writes the read's time in the chart's time zone, the one its axis uses", () => {
+    const b = build();
+    start(cut(full), b, { locale: "en-GB", timeZone: "Asia/Tokyo" });
+    expect(lines(b)).toEqual([
+      "Partial read, last complete read at 3\u00A0Feb\u00A02001,\u00A013:05",
+    ]);
+  });
+
+  it("shows only the read on an empty frame it failed to read, never the empty words", async () => {
+    const b = build({ id: "posts-chart" });
+    const chart = start(cut(nothing, "blind"), b);
+    const line = `Read failed, last complete read at ${when}`;
+    expect(get(b.figure, "empty")).toBeNull();
+    expect(b.figure.textContent).not.toContain("No posts in this range.");
+    expect(lines(b)).toEqual([line]);
+    expect(chart.summary).toBe(line);
+    await expect.element(b.figure).toHaveAccessibleDescription(line);
+    chart.error(notice());
+    expect(get(b.figure, "empty")).toBeNull();
+    chart.update(nothing);
+    expect(get(b.figure, "empty")?.textContent).toBe("No posts in this range.");
+    expect(chart.summary).toBe("No posts in this range.");
+  });
+
+  it("says each change of the read once, politely, its recovery included", async () => {
+    const pair = new AbortController();
+    lives.push(pair);
+    installAnnouncer({ signal: pair.signal });
+    const region = document.querySelector('[aria-live="polite"]') as Element;
+    const texts: string[] = [];
+    const heard = new MutationObserver(() => {
+      if (texts.at(-1) !== region.textContent) {
+        texts.push(region.textContent);
+      }
+    });
+    heard.observe(region, { childList: true, characterData: true, subtree: true });
+    const b = build();
+    const chart = start(full, b);
+    chart.update(cut(full));
+    await spoken(`Partial read, last complete read at ${when}`);
+    chart.update(cut(full));
+    chart.update(full);
+    await spoken("Read complete");
+    heard.disconnect();
+    expect(texts.filter((t) => t !== "")).toEqual([
+      `Partial read, last complete read at ${when}`,
+      "Read complete",
+    ]);
+  });
+
+  it.each(["light", "dark"] as const)(
+    "wraps a long panel name and date inside a phone-width chart, in the %s theme",
+    async (theme) => {
+      document.documentElement.setAttribute("data-theme", theme);
+      try {
+        const months = per(3, (i) => Date.UTC(2024, i, 1));
+        const name = "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch";
+        const b = build({ width: 320 });
+        start(
+          {
+            mark: { mark: "line" },
+            facets: {
+              panels: [
+                {
+                  key: name,
+                  data: {
+                    ...seriesFrame(months, [], { series: named([name, [1, 2, 3]]) }),
+                    read: { state: "partial", as_of: asOf },
+                  } as ChartFrame,
+                },
+              ],
+            },
+          },
+          b,
+          { locale: "en-GB" },
+        );
+        await resize(b, 320);
+        const caption = (b.figure.querySelector("figcaption") as Element).getBoundingClientRect();
+        const line = b.figure.querySelector('[data-part="read"] > .cp-kept') as Element;
+        const text = document.createRange();
+        text.selectNodeContents(line);
+        expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(caption.right + 0.5);
+        expect(b.figure.scrollWidth).toBeLessThanOrEqual(b.figure.clientWidth);
+      } finally {
+        document.documentElement.removeAttribute("data-theme");
+      }
+    },
+  );
+
+  it("gives words.read the state, the time, the app's reason and the panel", () => {
+    const b = build();
+    const read = vi.fn((state: string, at: string, reason: string, panel: string) =>
+      [state, at, reason, panel].join("|"),
+    );
+    start(cut(full, "partial", "rate_limited"), b, { words: { read } });
+    expect(lines(b)).toEqual([`partial|${when}|rate_limited|`]);
+  });
+
+  it("writes a line per panel whose frame was read not whole, after its name", () => {
+    const months = per(3, (i) => Date.UTC(2024, i, 1));
+    const panel = (name: string, read?: object) => ({
+      key: name,
+      data: {
+        ...seriesFrame(months, [], { series: named([name, [1, 2, 3]]) }),
+        ...(read === undefined ? {} : { read }),
+      } as ChartFrame,
+    });
+    const b = build();
+    start(
+      {
+        mark: { mark: "line" },
+        facets: {
+          panels: [
+            panel("North", { state: "partial", as_of: asOf }),
+            panel("South"),
+            panel("East", { state: "excluded", as_of: null }),
+          ],
+        },
+      },
+      b,
+    );
+    expect(lines(b)).toEqual([
+      `North: Partial read, last complete read at ${when}`,
+      "East: Left out of the read",
+    ]);
   });
 });

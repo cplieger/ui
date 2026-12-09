@@ -7,7 +7,9 @@
 
 import { whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
+import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
+import { asOfWords } from "../frame/describe.js";
 import { afterFontsSettle } from "../scale/measure.js";
 
 import { colourKey, drawPlot, frameLegend, readMetrics, sizeKey } from "./draw.js";
@@ -57,6 +59,11 @@ export interface Chart {
   showTable(on: boolean): void;
 }
 
+interface ReadLine {
+  readonly panel: string;
+  readonly text: string;
+}
+
 type State = "loading" | "settling" | "empty" | "ready" | "failed" | "refreshFailed" | "tornDown";
 
 /** What a call made while loading leaves for the render the timing commits. */
@@ -94,6 +101,9 @@ function caption(figure: HTMLElement): { title: HTMLElement; summary: HTMLElemen
     content.selectNodeContents(cap);
     title.append(content.extractContents());
     cap.append(title);
+  }
+  for (const line of cap.querySelectorAll(':scope > [data-part="read"]')) {
+    line.remove();
   }
   let summary = cap.querySelector<HTMLElement>(':scope > [data-part="summary"]');
   if (summary === null) {
@@ -267,6 +277,71 @@ export function renderChart(
     summaryEl.hidden = !visible;
   };
 
+  // The figure's description is the summary, then these lines.
+  const reads = part("div", "read");
+  reads.id = `${base}-read`;
+  // The lines painted last, by panel; undefined until a paint after loading.
+  let heard: ReadonlyMap<string, string> | undefined;
+  const setReads = (lines: readonly ReadLine[]): void => {
+    const all = document.createDocumentFragment();
+    for (const { text } of lines) {
+      const line = document.createElement("small");
+      line.className = "cp-kept";
+      line.textContent = text;
+      all.append(line);
+    }
+    reads.replaceChildren(all);
+    const any = lines.length > 0;
+    if (!any) {
+      reads.remove();
+    } else if (reads.parentElement === null) {
+      summaryEl.after(reads);
+    }
+    figure.setAttribute("aria-describedby", any ? `${summaryEl.id} ${reads.id}` : summaryEl.id);
+  };
+  // A read's change since the last paint is said once, a recovery included,
+  // since a reader on the plot hears no change to the figure's description.
+  const speak = (lines: readonly ReadLine[]): void => {
+    const now = new Map(lines.map((l) => [l.panel, l.text]));
+    const said = (panel: string, text: string): void => {
+      announce(text, "polite", { from: `${base}\u0000${panel}` });
+    };
+    if (heard !== undefined) {
+      for (const [panel, text] of now) {
+        if (heard.get(panel) !== text) {
+          said(panel, text);
+        }
+      }
+      for (const panel of heard.keys()) {
+        if (!now.has(panel)) {
+          said(panel, words.read("complete", "", "", panel));
+        }
+      }
+    }
+    heard = now;
+  };
+  const linesOf = (model: Model): ReadLine[] =>
+    model.spec.reads.map(({ panel, read }) => ({
+      panel,
+      text: words.read(
+        read.state,
+        asOfWords(read.as_of, locale, timeZone),
+        read.reason ?? "",
+        panel,
+      ),
+    }));
+  // An empty frame whose read was not whole says only how the read went: no
+  // data from a failed read is no claim that the range holds none.
+  const emptyText = (model: Model, lines: readonly ReadLine[]): string =>
+    lines.length > 0 ? "" : (model.spec.empty ?? words.empty);
+  const summaryText = (model: Model): string => {
+    if (!model.empty) {
+      return summaryOf(model, words);
+    }
+    const lines = linesOf(model);
+    return lines.length > 0 ? lines.map((l) => l.text).join("\n") : emptyText(model, lines);
+  };
+
   // The plot's border box fills the figure's content box, which the
   // stylesheet's container queries read.
   const chartWidth = (): number => plot.getBoundingClientRect().width;
@@ -386,14 +461,18 @@ export function renderChart(
     notice = undefined;
     shown = model.empty ? "empty" : "ready";
     state = shown;
+    const lines = linesOf(model);
+    setReads(lines);
+    speak(lines);
     if (model.empty) {
       resetExplorers();
       drawn = undefined;
       listed = false;
-      const text = model.spec.empty ?? words.empty;
+      const text = emptyText(model, lines);
       empty.textContent = text;
       setSummary(text, false);
-      arrange([empty]);
+      summary = summaryText(model);
+      arrange([text === "" ? undefined : empty]);
     } else {
       drawn = model;
       setSummary(summaryOf(model, words), true);
@@ -441,13 +520,15 @@ export function renderChart(
       arrange([legend, plot, listed ? list : undefined, panel, el]);
     } else if (state === "empty" || (state === "refreshFailed" && shown === "empty")) {
       state = "refreshFailed";
-      arrange([empty, el]);
+      arrange([empty.textContent === "" ? undefined : empty, el]);
     } else {
       state = "failed";
       resetExplorers();
       drawn = undefined;
       listed = false;
       setSummary("", false);
+      setReads([]);
+      heard = undefined;
       arrange([el]);
     }
     setToggle();
@@ -482,6 +563,8 @@ export function renderChart(
     tableStale = true;
     figure.setAttribute("aria-busy", "true");
     setSummary("", false);
+    setReads([]);
+    heard = undefined;
     if (lastHeight !== undefined) {
       box.style.blockSize = `${String(lastHeight)}px`;
     }
@@ -502,12 +585,7 @@ export function renderChart(
   // or drawn at once when that render already ran with nothing stored.
   const store = (item: Item): void => {
     stored = item;
-    summary =
-      "notice" in item
-        ? ""
-        : item.model.empty
-          ? (item.model.spec.empty ?? words.empty)
-          : summaryOf(item.model, words);
+    summary = "notice" in item ? "" : summaryText(item.model);
   };
 
   const waiting = (): boolean => pending;

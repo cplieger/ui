@@ -127,6 +127,8 @@ interface Samples {
   readonly x: readonly number[];
   readonly step: boolean;
   readonly series: readonly SeriesModel[];
+  /** The last sample is still filling. */
+  readonly open: boolean;
   /** The samples a reset broke the data before, ascending: a path ends at
    *  the sample before each and starts again at it. */
   readonly breaks: readonly number[];
@@ -1040,6 +1042,7 @@ function build(
           kind: "line",
           x: m.x,
           step: m.curve === "step",
+          open: m.open === true,
           series: series(m.series, y.type === "log"),
           breaks: breaksOf(m.x, m.breaks),
           from: lowerBound(m.x, x.lo),
@@ -1050,6 +1053,7 @@ function build(
           kind: "area",
           x: m.x,
           step: m.curve === "step",
+          open: m.open === true,
           arrange: m.arrange ?? "stack",
           ...areaSeries(m.series, m.x.length),
           breaks: breaksOf(m.x, m.breaks),

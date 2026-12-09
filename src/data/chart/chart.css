@@ -98,6 +98,18 @@
   text-wrap: wrap;
 }
 
+/* The frames' reads that were not whole, a line each under the summary. */
+.cp-chart > figcaption:has(> [data-part="read"]) {
+  grid-row: 1 / span 3;
+}
+
+.cp-chart > figcaption > [data-part="read"] {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--cp-space-1);
+  font-weight: var(--cp-weight-body);
+}
+
 .cp-chart > .cp-toolbar {
   grid-row: 1;
   grid-column: 2;

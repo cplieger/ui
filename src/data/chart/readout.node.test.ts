@@ -97,6 +97,24 @@ const postsByKind = posts();
 
 const chips = (r: Reading | undefined) => r?.entries.map((e) => [e.slot, e.name, e.value]);
 
+describe("the readings of a live line", () => {
+  const live = model({
+    data: seriesFrame([START, START + MIN, START + 2 * MIN], [], {
+      series: named(["Load", [4, 6, 9]]),
+      open: true,
+    }),
+    mark: { mark: "line" },
+    x: { type: "time" },
+  });
+  const m = live.marks[0] as LineModel;
+
+  it("reads the last sample so far, and the ones before it as they are", () => {
+    expect(overall(live, words)?.at).toBe(`${time(START + 2 * MIN)}, so far`);
+    expect(sampleReading(live, m, 2, words).at).toBe(`${time(START + 2 * MIN)}, so far`);
+    expect(sampleReading(live, m, 1, words).at).toBe(time(START + MIN));
+  });
+});
+
 describe("the legend row of stacked columns", () => {
   const m = model(postsByKind);
   const rect = m.marks[0] as RectModel;
@@ -1328,8 +1346,7 @@ describe("the legend row of a pie", () => {
 describe("the legend row of a treemap", () => {
   // GDP in 2023, bn USD: 62,580 in all, Asia 41%, the Americas 47% and Europe 12%.
   // A part of `key`, no data for null.
-  const part = (key: string, value: number | null): FrameTreePart =>
-    value === null ? { key } : { key, value };
+  const part = (key: string, value: number | null): FrameTreePart => ({ key, value });
   const gdp = (india: number | null = 3550): ChartSpec => ({
     data: treeFrame({
       groups: [

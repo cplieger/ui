@@ -2400,7 +2400,7 @@ describe("an instant's words on a time x", () => {
         x: { type: "time" },
       }),
     ).toThrow(`renderChart: data.notes[0].at ${limit}`);
-    expect(() => build({ data: calendar(1e16, [1]), mark: { mark: "cell" } })).toThrow(
+    expect(() => build({ data: calendar(9e15, [1]), mark: { mark: "cell" } })).toThrow(
       `renderChart: data.start ${limit}`,
     );
     expect(() =>
@@ -2687,8 +2687,13 @@ describe("the tree mark", () => {
     expect(m?.kind === "tree" && [m.groups[0]?.name, m.parts[0]?.name]).toEqual(["East", "China"]);
   });
 
-  it("takes a part with no value as no data", () => {
-    const m = build(countries({}, [{ key: "Spain" }, { key: "Italy", value: 2.3e12 }])).marks[0];
+  it("takes a part whose value is null as no data", () => {
+    const m = build(
+      countries({}, [
+        { key: "Spain", value: null },
+        { key: "Italy", value: 2.3e12 },
+      ]),
+    ).marks[0];
     expect(m?.kind === "tree" && m.parts[0]).toEqual({
       name: "Spain",
       slot: 1,

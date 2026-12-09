@@ -52,8 +52,7 @@ const marked = <F extends ChartFrame>(
   ...(notes.length === 0 ? {} : { notes: notes.map(([at, key]): FrameNote => ({ key, at })) }),
 });
 // A part of a tree frame, no data for null.
-const part = (key: string, value: number | null): FrameTreePart =>
-  value === null ? { key } : { key, value };
+const part = (key: string, value: number | null): FrameTreePart => ({ key, value });
 
 // 24 quarter hours: bucket 13 is the busiest closed one, bucket 23 the open one.
 const kinds = named(
@@ -336,6 +335,26 @@ describe("the summary of a step line", () => {
     );
     expect(shortDescription(uneven, words)).toBe(`Line chart, ${span(START, END)}`);
   });
+});
+
+describe("the summary of a live line", () => {
+  // A series frame's open: true marks its last sample as still filling.
+  const live = (mark: "line" | "area") =>
+    model({
+      data: seriesFrame([START, START + MIN, START + 2 * MIN], [], {
+        series: named(["Load", [4, 6, 9]]),
+        open: true,
+      }),
+      mark: { mark },
+      x: { type: "time", domain: [START, START + 2 * MIN] },
+    });
+
+  it.each(["line", "area"] as const)(
+    "writes a %s's last value so far and leaves it out of the low and high",
+    (mark) => {
+      expect(generatedSummary(live(mark), words)).toContain("Load: last 9, so far, low 4, high 6.");
+    },
+  );
 });
 
 describe("the summary of a stacked area", () => {

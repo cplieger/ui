@@ -1,10 +1,13 @@
 /**
  * read.ts — the one door frame data passes before an element reads it: each
- * frame checked by the rules chartdata's constructors hold it to, and copied.
+ * frame, count and read checked by the rules chartdata's constructors hold
+ * it to, and copied.
  * @module
  */
 import { localDay, midnight, withinTime } from "../scale/time.js";
+import { ENUM_VALUES } from "./contract/types.gen.js";
 import type {
+  Count,
   EventsFrame,
   Frame,
   FrameBoxes,
@@ -17,6 +20,8 @@ import type {
   FrameTreeGroup,
   FrameTreePart,
   FrameType,
+  Read,
+  ReadState,
 } from "./frame.js";
 import { MAX_CALENDAR_DAYS, MAX_MAGNITUDE, MAX_ROWS, MAX_SUB_ROWS, MAX_VALUES } from "./limits.js";
 
@@ -172,6 +177,19 @@ export function checks(d: Door) {
     }
     return v;
   };
+  // chartdata's UnixMilli, whose Range is the integers a number holds exactly.
+  const millis = (v: unknown, field: Field): number => {
+    if (typeof v !== "number") {
+      return fail(`${nameOf(field)} must be a number`);
+    }
+    if (!Number.isFinite(v)) {
+      fail(`${nameOf(field)} must be finite`, RangeError);
+    }
+    if (!Number.isSafeInteger(v)) {
+      fail(`${nameOf(field)} must be whole milliseconds within ±(2^53−1)`, RangeError);
+    }
+    return v;
+  };
   const numbers =
     (field: Field) =>
     (v: unknown, i: number): number =>
@@ -190,9 +208,12 @@ export function checks(d: Door) {
         ? finite(v, place(field, i))
         : fail(`${place(field, i)()} must be a number or null`);
     };
-  const ordered = (field: Field, ties: boolean) => {
+  const ordered = (
+    field: Field,
+    ties: boolean,
+    number: (v: unknown, i: number) => number = numbers(field),
+  ) => {
     let before = Number.NEGATIVE_INFINITY;
-    const number = numbers(field);
     return (v: unknown, i: number): number => {
       const n = number(v, i);
       if (ties ? n < before : n <= before) {
@@ -246,8 +267,7 @@ export function checks(d: Door) {
         };
       },
     }) as FrameNote[];
-  // A part of a whole, a tree part's or a flow link's: 0 or more, or no
-  // data, which chartdata sends as `null` though frame.ts types it `value?: number`.
+  // A tree part's or a flow link's value: 0 or more, or null for no data.
   const part = (v: unknown, field: Field): number | null => {
     if (v === null || (typeof v === "number" && Number.isNaN(v))) {
       return v;
@@ -293,6 +313,7 @@ export function checks(d: Door) {
     optional,
     boolean,
     finite,
+    millis,
     numbers,
     gaps,
     ordered,
@@ -306,6 +327,14 @@ export function checks(d: Door) {
 }
 
 type Checks = ReturnType<typeof checks>;
+
+/** The longest array JavaScript holds (ECMA-262 ArrayCreate), for a list
+ *  chartdata bounds by no limit. */
+const ANY = 2 ** 32 - 1;
+
+/** Instants in UnixMilli at `field`, in order; `ties` lets one repeat. */
+const instants = (c: Checks, field: string, ties: boolean) =>
+  c.ordered(field, ties, (v, i) => c.millis(v, place(field, i)));
 
 // The span an axis covers: two finite numbers, a low below a high.
 function domain(c: Checks, v: unknown, field: string): number[] {
@@ -323,7 +352,11 @@ function domain(c: Checks, v: unknown, field: string): number[] {
 function along(c: Checks, o: Record<string, unknown>, f: string) {
   const domainOf = c.optional(o["domain"], (v) => domain(c, v, `${f}.domain`));
   const resets = c.optional(o["resets"], (v) =>
-    c.list(v, `${f}.resets`, { each: c.ordered(`${f}.resets`, false) }),
+    c.list(v, `${f}.resets`, {
+      most: ANY,
+      why: "the longest array",
+      each: instants(c, `${f}.resets`, false),
+    }),
   );
   const open = c.optional(o["open"], (v) => c.boolean(v, `${f}.open`));
   return {
@@ -563,8 +596,21 @@ function gridFrame(c: Checks, o: Record<string, unknown>, f: string) {
   return { x: x.axis, y: y.axis, values };
 }
 
+// An offset, which a browser takes as a zone, is no IANA name; the rest are
+// names time.LoadLocation loads that chartdata's NewCalendarFrame refuses.
+const isZoneName = (zone: string): boolean =>
+  !(
+    /^[+-]/u.test(zone) ||
+    ["", "Local", "localtime", "posixrules", "Factory"].includes(zone) ||
+    zone.startsWith("posix/") ||
+    zone.startsWith("right/")
+  );
+
 function calendarFrame(c: Checks, o: Record<string, unknown>, f: string) {
   const zone = c.string(o["zone"], `${f}.zone`);
+  if (!isZoneName(zone)) {
+    c.fail(`${f}.zone must be an IANA zone name, not ${JSON.stringify(zone)}`, RangeError);
+  }
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: zone });
   } catch {
@@ -573,7 +619,7 @@ function calendarFrame(c: Checks, o: Record<string, unknown>, f: string) {
       RangeError,
     );
   }
-  const start = c.finite(o["start"], `${f}.start`);
+  const start = c.millis(o["start"], `${f}.start`);
   try {
     withinTime(start, `${f}.start`);
   } catch (e) {
@@ -601,10 +647,7 @@ function parts(c: Checks, v: unknown, field: string): FrameTreePart[] {
     each: (e, i) => {
       const one = c.record(e, place(field, i));
       const id = key(one["key"], place(field, i, ".key"));
-      const value = one["value"];
-      return value === undefined
-        ? { key: id }
-        : { key: id, value: c.part(value, place(field, i, ".value")) };
+      return { key: id, value: c.part(one["value"], place(field, i, ".value")) };
     },
   }) as FrameTreePart[];
 }
@@ -638,7 +681,9 @@ function treeFrame(c: Checks, o: Record<string, unknown>, f: string) {
 }
 
 function flowFrame(c: Checks, o: Record<string, unknown>, f: string) {
-  const stages = c.optional(o["stages"], (v) => c.nameList(v, `${f}.stages`));
+  const stages = c.optional(o["stages"], (v) =>
+    c.nameList(v, `${f}.stages`, { most: ANY, why: "the longest array" }),
+  );
   if (stages !== undefined && stages.length < 2) {
     c.fail(`${f}.stages must hold two or more, joined stage to stage`, RangeError);
   }
@@ -654,17 +699,14 @@ function flowFrame(c: Checks, o: Record<string, unknown>, f: string) {
     charge: ALL,
     each: (e, i) => {
       const one = c.record(e, place(field, i));
-      const link: Omit<FrameFlowLink, "value"> & { value?: number | null } = {
+      const link: FrameFlowLink = {
         from: end(one["from"], place(field, i, ".from")),
         to: end(one["to"], place(field, i, ".to")),
+        value: c.part(one["value"], place(field, i, ".value")),
       };
       const stage = one["stage"];
       if (stage !== undefined) {
         link.stage = c.string(stage, place(field, i, ".stage"));
-      }
-      const value = one["value"];
-      if (value !== undefined) {
-        link.value = c.part(value, place(field, i, ".value"));
       }
       return link;
     },
@@ -821,7 +863,7 @@ function eventsFrame(c: Checks, o: Record<string, unknown>, f: string) {
         key: key(row["key"], `${at}.key`),
         at: c.list(row["at"], `${at}.at`, {
           charge: ONE_AT_LEAST,
-          each: c.ordered(`${at}.at`, true),
+          each: instants(c, `${at}.at`, true),
         }),
       };
     },
@@ -832,14 +874,17 @@ function eventsFrame(c: Checks, o: Record<string, unknown>, f: string) {
 function statesFrame(c: Checks, o: Record<string, unknown>, f: string) {
   const keys = c.list(o["keys"], `${f}.keys`, {
     charge: ALL,
+    // chartdata's NewStatesFrame writes an empty key as the gap it means.
     each: (v, i) =>
-      v === null || typeof v === "string"
-        ? v
-        : c.fail(`${indexed(`${f}.keys`, i)} must be a string or null`),
+      v === null || v === ""
+        ? null
+        : typeof v === "string"
+          ? v
+          : c.fail(`${indexed(`${f}.keys`, i)} must be a string or null`),
   }) as (string | null)[];
   const at = c.list(o["at"], `${f}.at`, {
     per: [keys.length, "one per key"],
-    each: c.ordered(`${f}.at`, false),
+    each: instants(c, `${f}.at`, false),
   }) as number[];
   return { keys, at };
 }
@@ -882,6 +927,152 @@ function valueFrame(c: Checks, o: Record<string, unknown>, f: string) {
   return { meters };
 }
 
+// chartdata's MaxReasonBytes.
+const MAX_REASON = 64;
+
+const CODE = /^[a-z0-9_]*$/u;
+
+// Any length of year matches, so a year past 9999 is refused as out of range.
+const INSTANT = /^(\d+)-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?(?:Z|([+-])(\d\d):(\d\d))$/u;
+
+// Go's zero time.Time, 0001-01-01T00:00:00Z, in Unix ms.
+const ZERO_TIME = -62_135_596_800_000;
+
+const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+const daysIn = (year: number, month: number): number =>
+  (DAYS[month - 1] ?? 0) +
+  (month === 2 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 1 : 0);
+
+// An instant as time.Time's JSON writes it, or null before the first whole read.
+function instant(c: Checks, v: unknown, field: string): string | null {
+  if (v === null) {
+    return null;
+  }
+  const s = typeof v === "string" ? v : "";
+  const m = INSTANT.exec(s);
+  if (m === null) {
+    return c.fail(`${field} must be an RFC 3339 instant or null`);
+  }
+  const year = m[1] ?? "";
+  const n = (i: number): number => Number(m[i] ?? 0);
+  if (!(
+    year.length === 4 &&
+    n(2) >= 1 &&
+    n(2) <= 12 &&
+    n(3) >= 1 &&
+    n(3) <= daysIn(Number(year), n(2)) &&
+    n(4) <= 23 &&
+    n(5) <= 59 &&
+    n(6) <= 59 &&
+    n(9) <= 23 &&
+    n(10) <= 59
+  )) {
+    c.fail(
+      `${field} must be an instant RFC 3339 can write: a date and time in a year from 0 to 9999, a zone offset under 24 hours`,
+      RangeError,
+    );
+  }
+  // time.Time keeps nine fraction digits and drops the rest.
+  if (instantMs(s) === ZERO_TIME && !/[1-9]/u.test((m[7] ?? "").slice(1, 10))) {
+    c.fail(
+      `${field} must not be the zero time, which chartdata reads as none: send null`,
+      RangeError,
+    );
+  }
+  return s;
+}
+
+/** The Unix ms of `s`, an `as_of` readFrame, readRead or readCount passed,
+ *  its fraction cut to the millisecond. */
+export function instantMs(s: string): number {
+  const m = INSTANT.exec(s) ?? [];
+  const n = (i: number): number => Number(m[i] ?? 0);
+  // Days since 1970-01-01 of the proleptic Gregorian date, after
+  // https://howardhinnant.github.io/date_algorithms.html#days_from_civil.
+  const year = n(1) - (n(2) <= 2 ? 1 : 0);
+  const era = Math.floor(year / 400);
+  const yoe = year - era * 400;
+  const doy = Math.floor((153 * ((n(2) + 9) % 12) + 2) / 5) + n(3) - 1;
+  const days = era * 146_097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  const seconds = (days - 719_468) * 86_400 + n(4) * 3_600 + n(5) * 60 + n(6);
+  const offset = (m[8] === "-" ? -1 : 1) * (n(9) * 3_600 + n(10) * 60);
+  return (seconds - offset) * 1_000 + Number((m[7] ?? ".").slice(1, 4).padEnd(3, "0"));
+}
+
+// Rule read's checks on a frame's read, a Read and a Count alike.
+function readOf(
+  c: Checks,
+  o: Record<string, unknown>,
+  f: string,
+  states: readonly ReadState[],
+): Read {
+  const state = o["state"];
+  if (!(typeof state === "string" && (states as readonly string[]).includes(state))) {
+    return c.fail(
+      `${f}.state must be ${words(states)}${typeof state === "string" ? `, not ${JSON.stringify(state)}` : ""}`,
+    );
+  }
+  const reason = c.optional(o["reason"], (v) => c.string(v, `${f}.reason`));
+  if (reason !== undefined && reason !== "") {
+    if (state === "complete") {
+      c.fail(`${f}.reason has no place on a complete read`);
+    }
+    if (!CODE.test(reason)) {
+      c.fail(`${f}.reason must be a code of a-z, 0-9 and _`, RangeError);
+    }
+    if (reason.length > MAX_REASON) {
+      c.fail(`${f}.reason must hold at most ${String(MAX_REASON)} bytes`, RangeError);
+    }
+  }
+  return {
+    state: state as ReadState,
+    as_of: instant(c, o["as_of"], `${f}.as_of`),
+    ...(reason === undefined ? {} : { reason }),
+  };
+}
+
+// A frame's read is absent when the read was whole, so it never names complete.
+const NOT_WHOLE = ENUM_VALUES.ReadState.filter((s) => s !== "complete");
+
+/** A copy of chartdata's `Read` `v`, checked by rule read; throws a
+ *  `TypeError` or `RangeError` `readRead: read.<field> …` naming the first
+ *  field that breaks it. */
+export function readRead(v: unknown): Read {
+  const c = checks(door("readRead", 0));
+  const read = readOf(c, c.record(v, "read"), "read", ENUM_VALUES.ReadState);
+  if (read.state === "complete" && read.as_of === null) {
+    c.fail("read.as_of must be set on a complete read", RangeError);
+  }
+  return read;
+}
+
+/** A copy of chartdata's `Count` `v`, checked by rule read; throws a
+ *  `TypeError` or `RangeError` `readCount: count.<field> …` naming the first
+ *  field that breaks it. */
+export function readCount(v: unknown): Count {
+  const c = checks(door("readCount", 0));
+  const o = c.record(v, "count");
+  const read = readOf(c, o, "count", ENUM_VALUES.ReadState);
+  if (read.state === "complete" && read.as_of === null) {
+    c.fail("count.as_of must be set on a complete count", RangeError);
+  }
+  const given = o["value"];
+  const value =
+    given === null
+      ? null
+      : typeof given === "number"
+        ? c.finite(given, "count.value")
+        : c.fail("count.value must be a number or null");
+  if (value === null && read.as_of !== null) {
+    c.fail("count.value must hold the last whole read's value when as_of is set", RangeError);
+  }
+  if (value !== null && read.as_of === null) {
+    c.fail("count.value must be null before the first whole read, when as_of is", RangeError);
+  }
+  return { value, ...read };
+}
+
 const DATA: Readonly<
   Record<FrameType, (c: Checks, o: Record<string, unknown>, f: string) => object>
 > = {
@@ -902,8 +1093,8 @@ const DATA: Readonly<
 // The frames whose values carry no one unit.
 const NO_UNIT = new Set<FrameType>(["points", "events", "states"]);
 
-/** A copy of frame `v`, of one of `types`, holding only the fields frame.ts
- *  names, each checked as chartdata's constructors check it and every list
+/** A copy of frame `v`, of one of `types`, holding only the fields the
+ *  contract names, each checked as chartdata's constructors check it and every list
  *  charged to `d` before it is read; throws a `TypeError` or `RangeError`
  *  naming the first field under `field` that breaks a rule. */
 export function readFrame(v: unknown, field: string, d: Door, types: readonly FrameType[]): Frame {
@@ -916,10 +1107,16 @@ export function readFrame(v: unknown, field: string, d: Door, types: readonly Fr
     );
   }
   const name = c.string(o["name"], `${field}.name`);
+  if (name === "") {
+    c.fail(`${field}.name must not be empty, the name of the declaration it draws`, RangeError);
+  }
   const unit = NO_UNIT.has(type) ? {} : { unit: c.string(o["unit"], `${field}.unit`) };
   const data = DATA[type](c, o, field);
   const refs = c.optional(o["refs"], (r) => c.refs(r, `${field}.refs`));
   const notes = c.optional(o["notes"], (n) => c.notes(n, `${field}.notes`));
+  const read = c.optional(o["read"], (r) =>
+    readOf(c, c.record(r, `${field}.read`), `${field}.read`, NOT_WHOLE),
+  );
   return {
     type,
     name,
@@ -927,5 +1124,6 @@ export function readFrame(v: unknown, field: string, d: Door, types: readonly Fr
     ...data,
     ...(refs === undefined ? {} : { refs }),
     ...(notes === undefined ? {} : { notes }),
+    ...(read === undefined ? {} : { read }),
   } as Frame;
 }

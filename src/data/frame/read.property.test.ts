@@ -128,6 +128,9 @@ const unread = <T extends object>(list: T): T =>
     },
   });
 
+// Lists chartdata charges to no limit, so only the longest array bounds them.
+const UNBOUNDED = new Set<unknown>(["resets", "stages"]);
+
 // Every stand-in for a list: no array, an array-like of each length no
 // array has, a typed array, and an array one entry past the most a frame holds.
 const NOT_LISTS: readonly unknown[] = [
@@ -158,7 +161,8 @@ describe("readFrame", () => {
     "refuses each list of fixture %i given anything but an array within the ceiling, by its name, before reading it",
     (_, frame) => {
       for (const path of lists(frame)) {
-        for (const stand of NOT_LISTS) {
+        const stands = UNBOUNDED.has(path.at(-1)) ? NOT_LISTS.slice(0, -1) : NOT_LISTS;
+        for (const stand of stands) {
           let thrown: unknown;
           try {
             read(mutate(frame, [[path, stand]]));

@@ -156,7 +156,8 @@ function rectSummary(model: Model, m: RectModel, words: Words): string[] {
 }
 
 // One series' last, low and high over the domain through `lineSeries`;
-// `at(i)` is its value at sample `i`, null at a gap, written by `write`.
+// `at(i)` is its value at sample `i`, null at a gap, written by `write`. An
+// open last sample is still filling, so its value is no low or high.
 function seriesSentence(
   m: SampleModel,
   name: string,
@@ -168,17 +169,19 @@ function seriesSentence(
   // A loop, since spreading a long series into Math.min overflows the stack.
   let low = Number.POSITIVE_INFINITY;
   let high = Number.NEGATIVE_INFINITY;
+  const open = m.open ? m.x.length - 1 : -1;
   for (let i = m.from; i < m.to; i++) {
-    const v = at(i);
+    const v = i === open ? null : at(i);
     if (v !== null) {
       low = Math.min(low, v);
       high = Math.max(high, v);
     }
   }
   const text = (v: number | null) => (v === null ? words.noData : write(v));
+  const latest = text(last === -1 ? null : at(last));
   return words.lineSeries(
     name,
-    text(last === -1 ? null : at(last)),
+    last !== -1 && last === open ? words.soFar(latest) : latest,
     text(low <= high ? low : null),
     text(low <= high ? high : null),
   );

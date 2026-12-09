@@ -4,6 +4,8 @@
  */
 
 import type { Unit } from "../../core/format/format.js";
+import { readLine } from "../frame/describe.js";
+import type { ReadState } from "../frame/frame.js";
 
 type Kind =
   | "stackedColumn"
@@ -99,7 +101,8 @@ export interface ChartWords {
   /** A timeline row with no dot in the domain; unit is the dot mark's plural
    *  noun, or "" without one. Default "{name}: no {unit}", or "{name}: none". */
   readonly silentRow?: (name: string, unit: string) => string;
-  /** An open rect's last bucket, or a calendar's open last day and its
+  /** An open rect's last bucket, a line's or area's open last sample and
+   *  its last value in the summary, or a calendar's open last day and its
    *  value in the table. Default "{range}, so far". */
   readonly soFar?: (range: string) => string;
   /** The empty state, when the spec gives no `empty`. Default "Nothing to show in this range." */
@@ -276,6 +279,11 @@ export interface ChartWords {
   /** After the fifth silent name, or a tree of one level's fifth part in
    *  the summary. Default "and {n} more". */
   readonly more?: (n: string) => string;
+  /** A frame's read that was not whole, under the summary, and "complete"
+   *  when it turns whole again, as announced; asOf is "" before the first
+   *  complete read, reason and panel "" when absent. Default "{panel}: "
+   *  and `describeRead`'s line, with no reason. */
+  readonly read?: (state: ReadState, asOf: string, reason: string, panel: string) => string;
 }
 
 export type Words = Required<Omit<ChartWords, "kind" | "boxLabels">> & {
@@ -416,6 +424,8 @@ const DEFAULTS: Words = {
   most: (name, n) => `Most: ${name}, ${n}.`,
   silent: (names) => `None: ${names}.`,
   more: (n) => `and ${n} more`,
+  read: (state, asOf, _reason, panel) =>
+    panel === "" ? readLine(state, asOf) : `${panel}: ${readLine(state, asOf)}`,
 };
 
 /** `words` over the defaults, member by member, and `kind` and `boxLabels` key by key. */

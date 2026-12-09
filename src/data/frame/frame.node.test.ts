@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 const CONTRACT = join(import.meta.dirname, "contract");
 const LIMITS = join(import.meta.dirname, "limits.ts");
 const PIN = "chartdata.json";
-const MODULE = "github.com/cplieger/go/chartdata";
+const MODULE = "github.com/cplieger/go/chartdata/v2";
 const REPO = "cplieger/go";
 const UPSTREAM = "chartdata/contract/";
 const SHA = /^[0-9a-f]{40}$/;
@@ -265,15 +265,15 @@ describe("the vendored chartdata contract", () => {
       await cp(CONTRACT, contract, { recursive: true });
       await cp(LIMITS, limits);
       expect(await drift(contract, limits)).toEqual([]);
-      await writeFile(join(contract, "frame.ts"), "export {};\n");
+      await writeFile(join(contract, "types.gen.ts"), "export {};\n");
       await rm(join(contract, "fixtures", "frame-bins.json"));
       await writeFile(join(contract, "fixtures", "extra.json"), "{}\n");
       await writeFile(limits, "export const MAX_VALUES = 1;\n");
       expect((await drift(contract, limits)).sort()).toEqual([
         "fixtures/extra.json: not in the pin",
         "fixtures/frame-bins.json: missing",
-        `frame.ts: differs from chartdata ${(await readPin(CONTRACT)).version}`,
         "limits.ts: differs from what frames:sync writes from the contract",
+        `types.gen.ts: differs from chartdata ${(await readPin(CONTRACT)).version}`,
       ]);
       await writeFile(join(contract, PIN), JSON.stringify({ module: MODULE, version: "dev" }));
       expect(await drift(contract, limits)).toEqual([`${PIN}: ${PIN} files is not an object`]);

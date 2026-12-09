@@ -716,6 +716,9 @@ const lists = (spec: unknown): Path[] =>
   paths(spec).filter((path) => Array.isArray(at(spec, path)));
 const MOST_ENTRIES = (path: Path): number => (path.at(-1) === "edges" ? 1_000_001 : 1_000_000);
 
+// Lists chartdata charges to no limit, so only the longest array bounds them.
+const UNBOUNDED = new Set<unknown>(["resets", "stages"]);
+
 // Every stand-in for a list: no array, an array-like of each length that is
 // no array's, a typed array, and an array one entry past the most a spec holds.
 const NOT_LISTS = (path: Path): readonly unknown[] => [
@@ -727,7 +730,7 @@ const NOT_LISTS = (path: Path): readonly unknown[] => [
   ...[-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 1e7, 2 ** 32 - 1, 2 ** 32, 4e9].map((length) =>
     unread({ length }),
   ),
-  unread(new Array<number>(MOST_ENTRIES(path) + 1)),
+  ...(UNBOUNDED.has(path.at(-1)) ? [] : [unread(new Array<number>(MOST_ENTRIES(path) + 1))]),
 ];
 
 // Copies of the list at `path` that lie about their entries once read: one
