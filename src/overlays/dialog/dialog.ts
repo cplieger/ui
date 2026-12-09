@@ -27,6 +27,12 @@ const OWN_CLOSE = "data-cp-own-close";
 /** Turns the stylesheet's transitions off while a dialog drawn in place
  *  closes: they are its exit from the top layer, which it never entered. */
 const SHUT = "data-cp-shut";
+/** On a dialog @cplieger/reactive/router binds: while it runs with a
+ *  confirmLeave, marking <html data-router-links>, its cancel listener takes
+ *  the cancel `finish` sends and asks before closing. */
+const ROUTED = "data-router-dialog";
+const routed = (dialog: HTMLDialogElement): boolean =>
+  dialog.hasAttribute(ROUTED) && document.documentElement.hasAttribute("data-router-links");
 const KEPT = "Your changes are still here. Save them, or cancel to drop them.";
 
 const nativeClosedBy = (): boolean => "closedBy" in HTMLDialogElement.prototype;
@@ -127,8 +133,8 @@ function finish(dialog: HTMLDialogElement, how: Source, value: string | undefine
 
 /** Whether a hold, typed changes or a guard took the close: a hold refuses
  *  it unless the person chose it, typed changes refuse a press outside a
- *  `data-keep-typed` dialog, and a guard asks first, except for a submit,
- *  then lets `finish` close it on a yes. */
+ *  `data-keep-typed` dialog, and a guard asks first, except for a submit or
+ *  on a routed dialog, then lets `finish` close it on a yes. */
 function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefined): boolean {
   if (isHeld(dialog) && how !== "close" && how !== "submit") {
     refuseHeld(dialog);
@@ -138,7 +144,7 @@ function stopped(dialog: HTMLDialogElement, how: Source, value: string | undefin
     refuse(dialog, KEPT);
     return true;
   }
-  const askers = how === "submit" ? [] : askersOf(dialog);
+  const askers = how === "submit" || routed(dialog) ? [] : askersOf(dialog);
   if (!askers.some((a) => a.waiting())) {
     return false;
   }
@@ -344,7 +350,10 @@ function listen(signal: AbortSignal): void {
       if (d === null || d !== from || !outside(d, e)) {
         return;
       }
-      if (d.hasAttribute(KEEP) || (d.getAttribute("closedby") === "any" && !nativeClosedBy())) {
+      if (
+        d.hasAttribute(KEEP) ||
+        (d.getAttribute("closedby")?.toLowerCase() === "any" && !nativeClosedBy())
+      ) {
         runClose(d, "outside");
       }
     },
@@ -382,11 +391,13 @@ function listen(signal: AbortSignal): void {
     },
     on,
   );
-  // Escape on a held or guarded dialog is stopped before the engine turns it
-  // into a close request, in the bubble phase, so a field inside that took
-  // the key, such as a combobox closing its list, keeps it; a cancel cannot
-  // stop a second Escape with no activation between
-  // (https://html.spec.whatwg.org/multipage/interaction.html#close-requests).
+  // Escape on a held or guarded dialog, or a routed one holding changes, is
+  // stopped before the engine turns it into a close request, in the bubble
+  // phase, so a field inside that took the key, such as a combobox closing
+  // its list, keeps it; a cancel cannot stop a second Escape with no
+  // activation between
+  // (https://html.spec.whatwg.org/multipage/interaction.html#close-requests),
+  // so a routed one's router gets `finish`'s cancel instead.
   document.addEventListener(
     "keydown",
     (e) => {
@@ -397,6 +408,16 @@ function listen(signal: AbortSignal): void {
       }
       if (stopped(d, "escape", undefined)) {
         e.preventDefault();
+        return;
+      }
+      if (
+        routed(d) &&
+        holdsChanges(d) &&
+        d.matches(":modal") &&
+        d.getAttribute("closedby")?.toLowerCase() !== "none"
+      ) {
+        e.preventDefault();
+        finish(d, "escape", undefined);
         return;
       }
       const mark = { dialog: d };
@@ -413,7 +434,8 @@ function listen(signal: AbortSignal): void {
     "cancel",
     (e) => {
       const d = dialogOf(e);
-      if (d === null || sent.has(e)) {
+      // A page's listener that refused the cancel first keeps the dialog open.
+      if (d === null || sent.has(e) || e.defaultPrevented) {
         return;
       }
       let how: Source = "engine";
@@ -425,7 +447,6 @@ function listen(signal: AbortSignal): void {
         // Answered here, so its click asks nothing again.
         pressed = null;
       }
-      // An uncancelable cancel closes the dialog whatever a listener does.
       if (e.cancelable && runClose(d, how)) {
         e.preventDefault();
         e.stopImmediatePropagation();
