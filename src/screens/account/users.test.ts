@@ -593,7 +593,7 @@ describe("mountUsers", () => {
 
   it("reopens a held delete's question on Continue after a step-up's return, and deletes nothing by itself", async () => {
     const fake = people(ME, ALICE_USER);
-    fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}` };
+    fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}`, user: 1 };
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await rowOf(region, "alice");
     await vi.waitFor(() => {
@@ -646,9 +646,25 @@ describe("mountUsers", () => {
     });
   });
 
+  it("offers no held delete another account began", async () => {
+    const fake = people(ME, ALICE_USER);
+    fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}`, user: 2 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(region.textContent).not.toContain("Continue:");
+  });
+
   it("leaves a continuation another screen held for that screen", async () => {
     const fake = people(ME, ALICE_USER);
-    fake.continued = { screen: "security", action: `user-delete-${String(ALICE_USER.id)}` };
+    fake.continued = {
+      screen: "security",
+      action: `user-delete-${String(ALICE_USER.id)}`,
+      user: 1,
+    };
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await rowOf(region, "alice");
     await new Promise((done) => setTimeout(done, 50));

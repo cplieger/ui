@@ -801,6 +801,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
       screen: "security",
       action: "key-revoke-14",
+      user: 1,
     });
     expect(fake.named("oidcStartStepUp")[0]?.args).toEqual([
       { redirect: `/settings/account?continue=${"n".repeat(22)}` },
@@ -809,7 +810,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
 
   it("offers the held revoke's question on the return, opens it only on Continue, and revokes nothing by itself", async () => {
     const fake = new Fake().answer("keys", ok([CI, CHILD, BACKUP]));
-    fake.continued = { screen: "security", action: "key-revoke-14" };
+    fake.continued = { screen: "security", action: "key-revoke-14", user: 1 };
     const search = `?oidc=stepped_up&continue=${"n".repeat(22)}`;
     const { region } = mount(fake, { parts: [...KEY_PARTS], search });
     await vi.waitFor(() => {

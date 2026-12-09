@@ -233,7 +233,7 @@ export function mountSecurity<C extends SecurityClient>(
   top.append(session, notices.root);
   region.replaceChildren(top);
   if (again !== undefined) {
-    reopen(region, again, notices, w, life);
+    reopen(region, again, notices, w, life, () => client.me());
   }
   const plain = (): void => {
     plainEnd.end();
@@ -289,7 +289,7 @@ export function mountSecurity<C extends SecurityClient>(
         access,
         reason,
         run,
-        resume: { screen: "security", action },
+        resume: { screen: "security", action, user: account.drawn()?.me.user.id },
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
         signal,
@@ -595,7 +595,7 @@ export function mountSecurity<C extends SecurityClient>(
     if (keys !== undefined && !keys.ok) {
       account.failed(keys);
     }
-    const said = returned();
+    const said = returned(me);
     if (said !== undefined) {
       const into = methods.body.querySelector<HTMLElement>("[data-part='notice']");
       if (into === null) {
@@ -607,12 +607,14 @@ export function mountSecurity<C extends SecurityClient>(
   };
 
   /** The notice a single sign-on link or step-up brings back. */
-  const returned = (): Said | undefined => {
+  const returned = (me: AccountView): Said | undefined => {
     switch (back.kind) {
       case "linked":
         return { tone: "success", text: w["oidc.linked"](provider) };
       case "stepped_up":
-        return again === undefined ? { tone: "success", text: w["stepUp.returned"] } : undefined;
+        return again?.user === me.user.id
+          ? undefined
+          : { tone: "success", text: w["stepUp.returned"] };
       case "error":
         switch (back.code) {
           case "auth_identity_taken":

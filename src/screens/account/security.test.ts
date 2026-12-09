@@ -1352,12 +1352,13 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
       screen: "security",
       action: "passkey-add",
+      user: 1,
     });
   });
 
   it("only focuses a held action that writes at once on Continue, and sends nothing", async () => {
     const fake = new Fake();
-    fake.continued = { screen: "security", action: "passkey-add" };
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await ready(region);
     await vi.waitFor(() => {
@@ -1374,6 +1375,35 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
+  it("offers no held action another account began", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "passkey-add", user: 2 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(region.textContent).not.toContain("Continue:");
+  });
+
+  it("opens nothing on Continue once another account signed in", async () => {
+    const held = meWith({
+      second_factor_held: true,
+      totp: { enrolled: true, usable: true, removable: true },
+    });
+    const fake = new Fake().always("me", ok(held));
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await ready(region);
+    const go = await vi.waitFor(() => button(region, "Continue: Add a passkey"));
+    fake.always("me", ok({ ...held, user: { id: 2, username: "sam", role: "admin" } }));
+    await userEvent.click(go);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(region.textContent).not.toContain("Continue:");
+  });
+
   it("reopens a held Add a passkey's proof form on Continue, empty, and registers nothing by itself", async () => {
     const fake = new Fake().always(
       "me",
@@ -1384,7 +1414,7 @@ describe("mountSecurity: locks and single sign-on", () => {
         }),
       ),
     );
-    fake.continued = { screen: "security", action: "passkey-add" };
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await ready(region);
     await new Promise((done) => setTimeout(done, 50));
@@ -1407,7 +1437,7 @@ describe("mountSecurity: locks and single sign-on", () => {
 
   it("reads no continuation from a page that is no step-up's return", async () => {
     const fake = new Fake();
-    fake.continued = { screen: "security", action: "oidc-unlink" };
+    fake.continued = { screen: "security", action: "oidc-unlink", user: 1 };
     const { region } = mount(fake, { search: `?continue=${"n".repeat(22)}` });
     await ready(region);
     await new Promise((done) => setTimeout(done, 50));
@@ -1417,7 +1447,7 @@ describe("mountSecurity: locks and single sign-on", () => {
 
   it("offers no held action on a return that also failed", async () => {
     const fake = new Fake();
-    fake.continued = { screen: "security", action: "passkey-add" };
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
     const { region } = mount(fake, {
       search: `?oidc=stepped_up&auth_error=auth_oidc_failed&continue=${"n".repeat(22)}`,
     });

@@ -262,7 +262,7 @@ describe("mountSecurity: sessions", () => {
 
   it("reopens the held sign-out question on Continue after a step-up's return, and signs out nothing by itself", async () => {
     const fake = new Fake().answer("sessions", ok([LAN, PHONE_SESSION, HERE]), ok([HERE]));
-    fake.continued = { screen: "security", action: "sessions-others" };
+    fake.continued = { screen: "security", action: "sessions-others", user: 1 };
     const { region } = mount(fake, {
       parts: ["sessions"],
       search: `?oidc=stepped_up&continue=${"n".repeat(22)}`,
@@ -305,6 +305,7 @@ describe("mountSecurity: sessions", () => {
     expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
       screen: "security",
       action: `session-rename-${id}`,
+      user: 1,
     });
   });
 
@@ -332,12 +333,13 @@ describe("mountSecurity: sessions", () => {
     expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
       screen: "security",
       action: "sessions-others",
+      user: 1,
     });
   });
 
   it("reopens a held rename empty on Continue, and saves nothing by itself", async () => {
     const fake = three();
-    fake.continued = { screen: "security", action: "session-rename-s2" };
+    fake.continued = { screen: "security", action: "session-rename-s2", user: 1 };
     const { region } = mount(fake, {
       parts: ["sessions", "session-rename"],
       search: `?oidc=stepped_up&continue=${"n".repeat(22)}`,

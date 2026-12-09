@@ -5,19 +5,27 @@
  * @module
  */
 
-import type { Continuation } from "./client.js";
+import type { Continuation, Result } from "./client.js";
 import { plainButton } from "./dom.js";
-import { cleanAddress, type Slot } from "./screen.js";
+import { cleanAddress, read, type Slot } from "./screen.js";
 import type { AccountWords } from "./words.js";
 
 /** The screens that open a held action again. */
 type ResumeScreen = "security" | "users";
 
-/** What a screen's step-up holds for its return. */
+/** What a screen's step-up holds for its return: `user` is the id of
+ *  the account that began it. */
 interface Resume {
   readonly screen: ResumeScreen;
   readonly action: string;
+  readonly user: number;
 }
+
+/** A held action and the account it belongs to. */
+type Held = Omit<Resume, "screen">;
+
+/** A fresh read of the signed-in account. */
+type Viewer = () => Promise<Result<{ readonly user: { readonly id: number } }>>;
 
 /** How long a return may wait for its screen to mount. */
 const WAIT_MS = 10_000;
@@ -55,23 +63,26 @@ export function returnPath(redirect: string | undefined): string {
 let held: (Resume & { readonly at: number }) | undefined;
 
 /** The action a step-up's return in `search` holds for `screen`. */
-export function resumed(c: Continuation, search: string, screen: ResumeScreen): string | undefined {
+export function resumed(c: Continuation, search: string, screen: ResumeScreen): Held | undefined {
   const q = new URLSearchParams(search);
   if (!q.has("auth_error") && q.getAll("oidc").join() === "stepped_up") {
     const v: unknown = c.take(search);
     cleanAddress();
     const r = typeof v === "object" && v !== null ? (v as Partial<Resume>) : {};
     held =
-      (r.screen === "security" || r.screen === "users") && typeof r.action === "string"
-        ? { screen: r.screen, action: r.action, at: Date.now() }
+      (r.screen === "security" || r.screen === "users") &&
+      typeof r.action === "string" &&
+      typeof r.user === "number" &&
+      Number.isSafeInteger(r.user)
+        ? { screen: r.screen, action: r.action, user: r.user, at: Date.now() }
         : undefined;
   }
   if (held?.screen !== screen || Date.now() - held.at > WAIT_MS) {
     return undefined;
   }
-  const { action } = held;
+  const { action, user } = held;
   held = undefined;
-  return action;
+  return { action, user };
 }
 
 const TYPED =
@@ -105,20 +116,25 @@ const nameOf = (c: HTMLElement): string =>
     .replace(/…$/u, "");
 
 /**
- * Once the control `action` names in `region` is drawn, however long the
- * first draw takes, until `life.signal` ends the screen, says in `notices`
- * that the identity is confirmed and offers Continue. Only that press
- * opens it again: one marked `data-cp-asks` is pressed, and the text fields
- * of what it opened are emptied; any other only takes focus. Nothing opens
- * or writes by itself.
+ * Once `held.action`'s control in `region` is drawn, until `life.signal`
+ * ends the screen, offers Continue in `notices`. `me` must answer
+ * `held.user` before the offer and again on the press, else it drops.
+ * The press clicks a `data-cp-asks` control and empties the text fields
+ * it opened, or focuses any other. Nothing opens or writes by itself.
  */
 export function reopen(
   region: HTMLElement,
-  action: string,
+  held: Held,
   notices: Slot,
   w: AccountWords,
   life: { readonly signal?: AbortSignal },
+  me: Viewer,
 ): void {
+  const { action } = held;
+  const same = async (): Promise<boolean> => {
+    const got = await read(me);
+    return got.ok && got.data.user.id === held.user && life.signal?.aborted !== true;
+  };
   const query = (): HTMLElement | null =>
     region.querySelector<HTMLElement>(`[data-cp-action="${CSS.escape(action)}"]`);
   const open = (control: HTMLElement): void => {
@@ -143,27 +159,34 @@ export function reopen(
     go.addEventListener(
       "click",
       () => {
-        const now = query();
-        if (now !== null) {
-          open(now);
-        }
         notices.drop(box);
+        void same().then((yes) => {
+          const now = yes ? query() : null;
+          if (now !== null) {
+            open(now);
+          }
+        });
       },
       { once: true, ...life },
     );
     return true;
   };
-  if (find()) {
-    return;
-  }
-  const watch = new MutationObserver(() => {
-    if (find()) {
-      stop();
+  void same().then((yes) => {
+    if (life.signal?.aborted === true) {
+      return;
     }
+    if (!yes || find()) {
+      return;
+    }
+    const watch = new MutationObserver(() => {
+      if (find()) {
+        stop();
+      }
+    });
+    const stop = (): void => {
+      watch.disconnect();
+    };
+    life.signal?.addEventListener("abort", stop, { once: true });
+    watch.observe(region, { childList: true, subtree: true });
   });
-  const stop = (): void => {
-    watch.disconnect();
-  };
-  life.signal?.addEventListener("abort", stop, { once: true });
-  watch.observe(region, { childList: true, subtree: true });
 }

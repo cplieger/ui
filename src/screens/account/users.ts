@@ -248,13 +248,14 @@ export function mountUsers<C extends UsersClient>(
   const content = el("div", "cp-stack");
   content.dataset["part"] = "users";
   root.append(h, notices.root, bar, content);
-  /** A failed return's notice, shown on the first draw: it names the state's provider. */
-  let unsaid = back.kind === "error";
+  /** A return's notice the first draw shows: a failure names the state's
+   *  provider, and a held action counts once the viewer is read. */
+  let unsaid = back.kind === "error" || again !== undefined;
   if (back.kind === "stepped_up" && again === undefined) {
     notices.show("success", w["stepUp.returned"]);
   }
   if (again !== undefined) {
-    reopen(region, again, notices, w, life);
+    reopen(region, again, notices, w, life, () => client.me());
   }
   const plain = (): void => {
     plainEnd.end();
@@ -321,7 +322,7 @@ export function mountUsers<C extends UsersClient>(
         access,
         reason,
         run,
-        resume: { screen: "users", action },
+        resume: { screen: "users", action, user: people.drawn()?.viewer.user.id },
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
         signal,
@@ -489,10 +490,17 @@ export function mountUsers<C extends UsersClient>(
       shownKey = got.key;
       drawPeople(got.viewer);
       drawEveryKey();
-      if (unsaid && back.kind === "error") {
+      if (unsaid) {
         unsaid = false;
-        const said = failedReturn(back.code, w, provider);
-        notices.show(said.tone, said.text);
+        const said =
+          back.kind === "error"
+            ? failedReturn(back.code, w, provider)
+            : again?.user === got.viewer.user.id
+              ? undefined
+              : ({ tone: "success", text: w["stepUp.returned"] } as const);
+        if (said !== undefined) {
+          notices.show(said.tone, said.text);
+        }
       }
     },
   });

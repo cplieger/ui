@@ -4,6 +4,9 @@ import { reopen } from "./resume.js";
 import { slot } from "./screen.js";
 import { defaultAccountWords } from "./words.js";
 
+const HELD = { action: "key-revoke-12", user: 1 };
+const viewer = () => Promise.resolve({ ok: true, data: { user: { id: 1 } } } as const);
+
 let life = new AbortController();
 afterEach(() => {
   vi.useRealTimers();
@@ -38,7 +41,7 @@ describe("reopen", () => {
     vi.useFakeTimers();
     const { region, notices } = screen();
     const presses = { n: 0 };
-    reopen(region, "key-revoke-12", slot(notices), defaultAccountWords, life);
+    reopen(region, HELD, slot(notices), defaultAccountWords, life, viewer);
     vi.advanceTimersByTime(60_000);
     region.append(control("key-revoke-12", presses));
     await vi.waitFor(() => {
@@ -47,14 +50,16 @@ describe("reopen", () => {
     expect(notices.textContent).toContain("Identity confirmed.");
     expect(presses.n).toBe(0);
     offer(notices)?.click();
-    expect(presses.n).toBe(1);
+    await vi.waitFor(() => {
+      expect(presses.n).toBe(1);
+    });
     expect(notices.textContent).toBe("");
   });
 
   it("offers nothing once the screen ended", async () => {
     const { region, notices } = screen();
     const presses = { n: 0 };
-    reopen(region, "key-revoke-12", slot(notices), defaultAccountWords, life);
+    reopen(region, HELD, slot(notices), defaultAccountWords, life, viewer);
     life.abort();
     region.append(control("key-revoke-12", presses));
     await new Promise((done) => setTimeout(done, 20));
