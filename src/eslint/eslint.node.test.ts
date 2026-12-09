@@ -280,6 +280,10 @@ tester.run("no-own-sheet", rule("no-own-sheet"), {
     "await import(`./themes/${name}.json`);",
     "await import(`@cplieger/ui/css/${name}.css`);",
     { code: "await import(`./app.css`);", options: [{ styles: ["./app.css"] }] },
+    {
+      code: "await import(`./themes/${name}.css`);",
+      options: [{ styles: ["./themes/${name}.css"] }],
+    },
   ],
   invalid: [
     { code: 'import "./panel.css";', options: [{ styles: ["./app.css"] }], errors: one("import") },
@@ -317,6 +321,14 @@ tester.run("no-own-sheet", rule("no-own-sheet"), {
     {
       code: "await import(`./themes/${name}.css#dark`);",
       errors: [{ messageId: "import", data: { source: "./themes/${…}.css#dark" } }],
+    },
+    {
+      code: "await import(`./themes/${name}.css?v=${ver}`);",
+      errors: [{ messageId: "import", data: { source: "./themes/${…}.css?v=${…}" } }],
+    },
+    {
+      code: "await import(`./themes/${name}.css#${frag}`);",
+      errors: [{ messageId: "import", data: { source: "./themes/${…}.css#${…}" } }],
     },
     { code: 'export { default } from "./panel.css";', errors: one("import") },
   ],

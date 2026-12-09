@@ -805,7 +805,7 @@ const kind = (/** @type {object} */ node, /** @type {string} */ key) =>
 /** A module specifier naming a stylesheet, its query (`?url`) aside. */
 const SHEET_FILE = /\.(?:css|scss|sass|less|styl|pcss)(?:[?#].*)?$/i;
 
-/** An import's source as Parts: a template's strings and substitutions, or its one string. */
+/** An import's source as Parts: a template's strings and substitutions, its one string, or none for any other expression. */
 function sourceParts(/** @type {Node} */ node) {
   if (node.type === "TemplateLiteral") {
     return templateParts(node);
@@ -842,16 +842,19 @@ const noOwnSheet = {
   },
   create(context) {
     const entries = sheetEntries(context.options);
-    const imports = (/** @type {Node} */ node, /** @type {Parts} */ parts) => {
+    const imports = (/** @type {Node} */ node, /** @type {Node} */ specifier) => {
+      const parts = sourceParts(specifier);
       const head = parts[0];
-      const tail = parts.at(-1);
       const source = parts.map((p) => (typeof p === "string" ? p : "${…}")).join("");
+      const spelled =
+        specifier.type === "TemplateLiteral"
+          ? context.sourceCode.getText(specifier).slice(1, -1)
+          : source;
       if (
         typeof head === "string" &&
-        typeof tail === "string" &&
-        SHEET_FILE.test(tail) &&
+        SHEET_FILE.test(source) &&
         !head.startsWith("@cplieger/ui/") &&
-        !entries.has(source)
+        !entries.has(spelled)
       ) {
         context.report({ node, messageId: "import", data: { source } });
       }
@@ -900,7 +903,7 @@ const noOwnSheet = {
         },
         ImportDeclaration(node) {
           if (kind(node, "importKind") !== "type") {
-            imports(node, sourceParts(/** @type {Node} */ (node.source)));
+            imports(node, /** @type {Node} */ (node.source));
           }
         },
         ExportNamedDeclaration(node) {
@@ -909,16 +912,16 @@ const noOwnSheet = {
             node.source !== undefined &&
             kind(node, "exportKind") !== "type"
           ) {
-            imports(node, sourceParts(/** @type {Node} */ (node.source)));
+            imports(node, /** @type {Node} */ (node.source));
           }
         },
         ExportAllDeclaration(node) {
           if (kind(node, "exportKind") !== "type") {
-            imports(node, sourceParts(/** @type {Node} */ (node.source)));
+            imports(node, /** @type {Node} */ (node.source));
           }
         },
         ImportExpression(node) {
-          imports(node, sourceParts(/** @type {Node} */ (node.source)));
+          imports(node, /** @type {Node} */ (node.source));
         },
       },
     );
