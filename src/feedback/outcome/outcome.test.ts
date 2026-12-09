@@ -1228,6 +1228,23 @@ describe("an act still on its way", () => {
     expect(said("assertive")).toBe("");
   });
 
+  it("drops a refusal that comes after the cell moved to another act, saying nothing and leaving focus", async () => {
+    const { cell, button, after } = row();
+    const { calls, outcome } = wired(button);
+    button.click();
+    after.focus();
+    await until(() => button.getAttribute("aria-busy") === "true");
+    const since = new Date(SINCE.getTime() - 60_000);
+    outcome.wait({ ...SENT, since });
+    const other = `Download sent at ${near(since)} by you. Waiting for the provider to show it · next check ${near(NEXT)}`;
+    await heard(other);
+    calls[0]?.reject(unresolved({ since: SINCE.toISOString() }));
+    await delivered();
+    expect(lineIn(cell).textContent).toBe(other);
+    expect([said("polite"), said("assertive")]).toEqual(["", ""]);
+    expect(document.activeElement).toBe(after);
+  });
+
   it("keeps the result the record showed before a press's refusal came", async () => {
     const { cell, button } = row();
     const { calls, outcome } = wired(button);

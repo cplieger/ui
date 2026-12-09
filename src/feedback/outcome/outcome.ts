@@ -116,8 +116,8 @@ export interface OutcomeOptions {
 }
 
 /** The cell, moved by the app from its own record of the act. Each move ends
- *  a press under way, whose answer is then dropped, except a refusal while
- *  an act on its way is still on show. After `signal` ends, nothing. */
+ *  a press under way, whose answer is then dropped, except a refusal for
+ *  the act on its way on show. After `signal` ends, nothing. */
 export interface Outcome {
   /** Shows the waiting line, or the line past the bound. A not-sent line
    *  on show stays, with these facts, for the same act. Throws Intl's
@@ -503,11 +503,16 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
         let sent: Promise<OutcomeResult> | undefined;
         let result: OutcomeResult | undefined;
         // A refusal that comes after the cell moved still says this press
-        // was not sent, while the act it waits on is on show.
+        // was not sent, while the act it names is on show: `detail.since`
+        // and the record's `since` are the same server instant.
         const late = (): void => {
           sent?.then(undefined, (reason: unknown) => {
             const refused = unresolvedOf(reason);
-            if (refused !== undefined && held !== undefined && !life.signal.aborted) {
+            const ours =
+              refused?.since === undefined ||
+              known === undefined ||
+              refused.since.getTime() === known.since.getTime();
+            if (refused !== undefined && ours && held !== undefined && !life.signal.aborted) {
               pressed = true;
               quiet();
               refuse(refused);
