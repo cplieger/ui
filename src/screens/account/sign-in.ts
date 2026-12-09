@@ -25,6 +25,7 @@ import {
   type Said,
 } from "./answer.js";
 import type {
+  MeView,
   OIDCReturn,
   PasskeyMiss,
   PasswordAnswer,
@@ -51,7 +52,14 @@ import {
   passwordField,
   uid,
 } from "./dom.js";
-import { adminLinkForm, confirmFirst, createSection, lapsed, type LinkContext } from "./link.js";
+import {
+  adminLinkForm,
+  confirmFirst,
+  createSection,
+  directLink,
+  lapsed,
+  type LinkContext,
+} from "./link.js";
 import { continueSignIn, stepOf } from "./pending.js";
 import { returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
@@ -136,6 +144,9 @@ interface Loaded {
   readonly support: { readonly webauthn: boolean; readonly conditional: boolean };
   /** The pending link's read, while the screen links an identity. */
   readonly pending: Result<PendingLinkView> | undefined;
+  /** The account this browser is signed in to, which the identity can
+   *  link to directly. */
+  readonly account: MeView | undefined;
 }
 
 interface Methods {
@@ -254,6 +265,8 @@ export function mountSignIn<C extends SignInClient>(
     has("pending-link") &&
     client.oidcPending !== undefined &&
     client.oidcStartLink !== undefined;
+  /** The link reads the browser's session and offers its account. */
+  let direct = client.me !== undefined && client.oidcLinkPending !== undefined;
 
   const finish = (result: SignedIn): void => {
     taken.abort();
@@ -299,17 +312,29 @@ export function mountSignIn<C extends SignInClient>(
       if (isTaken()) {
         return undefined;
       }
-      const [state, support, pending] = await Promise.all([
+      const linkable = linking && secureTransport();
+      const [state, support, pending, account] = await Promise.all([
         options.state === undefined || opened
           ? readState(client)
           : Promise.resolve(stateOf(options.state)),
         access.passkeySupport(),
-        linking && secureTransport() ? read(readPending) : Promise.resolve(undefined),
+        linkable ? read(readPending) : Promise.resolve(undefined),
+        linkable && direct ? read(readAccount) : Promise.resolve(undefined),
       ]);
       if (isTaken()) {
         return undefined;
       }
-      return state.ok ? { ok: true, data: { state: state.data, support, pending } } : state;
+      return state.ok
+        ? {
+            ok: true,
+            data: {
+              state: state.data,
+              support,
+              pending,
+              account: account?.ok ? account.data : undefined,
+            },
+          }
+        : state;
     },
     // `said` stays for the draw Retry brings.
     refused: (r, again) => {
@@ -319,10 +344,10 @@ export function mountSignIn<C extends SignInClient>(
       }
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
-    draw: ({ state, support, pending }) => {
+    draw: ({ state, support, pending, account }) => {
       const after = said;
       said = undefined;
-      drawState(state, support, pending, after);
+      drawState(state, support, pending, account, after);
     },
   });
   /** Reads `state()` and draws the screen from it, saying `next` over it. */
@@ -336,6 +361,7 @@ export function mountSignIn<C extends SignInClient>(
     s: StateResponse,
     support: Loaded["support"],
     pending: Result<PendingLinkView> | undefined,
+    account: MeView | undefined,
     after: Said | undefined,
   ): void => {
     notices.clear();
@@ -372,7 +398,7 @@ export function mountSignIn<C extends SignInClient>(
     }
     const temporary = temporaryOf(s);
     if (pending?.ok === true && linking) {
-      drawLink(s, pending.data, usable, support.conditional, temporary, hidden);
+      drawLink(s, pending.data, account, usable, support.conditional, temporary, hidden);
       if (said !== undefined) {
         notices.show(said.tone, said.text);
       }
@@ -576,12 +602,17 @@ export function mountSignIn<C extends SignInClient>(
   const readPending = async (): Promise<Result<PendingLinkView>> =>
     (await client.oidcPending?.()) ?? { ok: false, status: 0, error: "no call" };
 
-  /** "Link this identity": the existing account to sign in to, or under
-   *  `sso: "only"` an admin's temporary password, then "Create a new
-   *  account" when the answer offers it. */
+  const readAccount = async (): Promise<Result<MeView>> =>
+    (await client.me?.()) ?? { ok: false, status: 0, error: "no call" };
+
+  /** "Link this identity": the account this browser is signed in to, else
+   *  the existing account to sign in to, or under `sso: "only"` an admin's
+   *  temporary password, then "Create a new account" when the answer
+   *  offers it. */
   const drawLink = (
     s: StateResponse,
     pending: PendingLinkView,
+    account: MeView | undefined,
     passkeys: boolean,
     conditional: boolean,
     temporary: Temporary,
@@ -592,18 +623,25 @@ export function mountSignIn<C extends SignInClient>(
     const existingTitle = heading(2, w["link.existing"]);
     existing.setAttribute("aria-labelledby", existingTitle.id);
     const methods = el("div", "cp-stack");
+    const fresh = pending.fresh || client.oidcStartConfirm === undefined;
     let local: boolean;
-    if (mode === "only") {
+    let help = mode === "only" ? w["link.adminLine"] : w["link.existingLine"](provider);
+    if (account !== undefined) {
+      holdable = [];
+      conditionalOn = false;
+      ssoLinkNode = undefined;
+      local = true;
+      help = w["link.signedIn"](account.user.username);
+      methods.append(
+        fresh ? directLink(linkContext(), account.user.username) : confirmFirst(linkContext()),
+      );
+    } else if (mode === "only") {
       holdable = [];
       conditionalOn = false;
       ssoLinkNode = undefined;
       local = sendable(client, "admin-link");
       if (local) {
-        methods.append(
-          pending.fresh || client.oidcStartConfirm === undefined
-            ? adminLinkForm(linkContext())
-            : confirmFirst(linkContext()),
-        );
+        methods.append(fresh ? adminLinkForm(linkContext()) : confirmFirst(linkContext()));
       }
     } else {
       local = draw(
@@ -623,11 +661,7 @@ export function mountSignIn<C extends SignInClient>(
       line("", w["link.as"](provider, pending.username_hint ?? pending.email)),
     ];
     if (local) {
-      existing.append(
-        existingTitle,
-        line("cp-help", mode === "only" ? w["link.adminLine"] : w["link.existingLine"](provider)),
-        methods,
-      );
+      existing.append(existingTitle, line("cp-help", help), methods);
       nodes.push(existing);
     }
     if (pending.can_create && client.oidcCreatePending !== undefined) {
@@ -655,6 +689,10 @@ export function mountSignIn<C extends SignInClient>(
       void load(said);
     },
     redraw: (said) => {
+      void load(said);
+    },
+    signedOut: (said) => {
+      direct = false;
       void load(said);
     },
     refused,

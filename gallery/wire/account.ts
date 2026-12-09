@@ -164,7 +164,25 @@ interface Script {
   readonly confirm?: () => Result<{ readonly url: string }>;
   readonly create?: (username: string) => Result<SignedIn>;
   readonly admin?: (temporary: string) => Result<SignedIn>;
+  /** The account this browser is signed in to. Default: signed out. */
+  readonly me?: () => Result<MeView>;
+  /** The link to the signed-in account. Default: linked. */
+  readonly linkSignedIn?: () => Result<MeView>;
 }
+
+/** The account a signed-in browser holds on the link screen. */
+const SAM: MeView = {
+  user: { username: "sam" },
+  methods: {
+    password: true,
+    passkey_count: 0,
+    oidc_linked: false,
+    oidc_available: true,
+    passkeys_available: true,
+    password_login: true,
+    locks: [],
+  },
+};
 
 const ALICE: PendingLinkView = {
   issuer: "https://id.example",
@@ -297,6 +315,14 @@ function fake(script: Script): {
     async oidcLinkByAdmin(r) {
       await wait(700);
       return (script.admin ?? (() => ({ ok: true, data: SIGNED_IN })))(r.temporary_password);
+    },
+    async me() {
+      await wait(200);
+      return (script.me ?? (() => refusal(401, "auth_session_expired")))();
+    },
+    async oidcLinkPending() {
+      await wait(700);
+      return (script.linkSignedIn ?? (() => ({ ok: true, data: SAM })))();
     },
   };
   const access: SignInAccess<SignInClient> = {
@@ -611,6 +637,10 @@ const CARDS: Readonly<Record<string, Card>> = {
   "link-confirmed": {
     search: "?oidc=confirmed",
     script: { state: () => ({ ok: true, data: { ...PART4, sso: "only" } }) },
+  },
+  "link-signed-in": {
+    search: "?oidc=not_linked",
+    script: { me: () => ({ ok: true, data: SAM }) },
   },
   "link-expired": {
     search: "?oidc=not_linked",

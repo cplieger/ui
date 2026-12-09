@@ -388,11 +388,14 @@ export class Fake {
     ["oidcStartConfirm", ok({ url: "https://id.example/authorize?state=confirm" })],
     ["oidcCreatePending", ok(signedIn)],
     ["oidcLinkByAdmin", ok(signedIn)],
+    ["oidcLinkPending", ok(meWith())],
     ["inviteAcceptPassword", ok(signedIn)],
     ["inviteAcceptOIDC", ok({ url: "https://id.example/authorize?state=invite" })],
     ["registerPassword", ok({ signed_in: signedIn })],
     ["signUpWithPasskey", { kind: "answered", result: { signed_in: signedIn } }],
   ]);
+  /** The calls whose default a test set with `always`. */
+  readonly #chosen = new Set<string>();
   /** Calls the client leaves out, as an app that does not wire them. */
   readonly #without = new Set<string>();
   readonly #gates = new Map<string, Promise<void>>();
@@ -407,7 +410,16 @@ export class Fake {
   /** Makes `answer` the default of `name`, for every call no queued
    *  answer takes. */
   always(name: string, answer: Answer): this {
+    this.#chosen.add(name);
     this.#defaults.set(name, answer);
+    return this;
+  }
+
+  /** Makes `answer` the default of `name` unless a test chose one. */
+  fallback(name: string, answer: Answer): this {
+    if (!this.#chosen.has(name)) {
+      this.#defaults.set(name, answer);
+    }
     return this;
   }
 
@@ -597,6 +609,7 @@ export class Fake {
       oidcStartConfirm: () => call<Result<{ readonly url: string }>>("oidcStartConfirm", []),
       oidcCreatePending: (r) => call<Result<SignedIn>>("oidcCreatePending", [r]),
       oidcLinkByAdmin: (r) => call<Result<SignedIn>>("oidcLinkByAdmin", [r]),
+      oidcLinkPending: () => call<Result<AccountView>>("oidcLinkPending", []),
       inviteAcceptPassword: (r) => call<Result<PasswordAnswer>>("inviteAcceptPassword", [r]),
       inviteAcceptOIDC: (r) => call<Result<{ readonly url: string }>>("inviteAcceptOIDC", [r]),
       registerPassword: (r) =>

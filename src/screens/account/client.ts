@@ -156,6 +156,11 @@ export interface SignInClient extends PendingClient {
   oidcStartConfirm?(): Promise<Result<{ readonly url: string }>>;
   /** The provider's address to link an identity to the signed-in account. */
   oidcStartLink?(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
+  /** The account this browser is signed in to: with `oidcLinkPending`,
+   *  the pending identity is offered to it. */
+  me?(): Promise<Result<MeView>>;
+  /** Links the pending identity to the signed-in account. */
+  oidcLinkPending?(): Promise<Result<MeView>>;
   /** A new account for the pending identity. */
   oidcCreatePending?(r: { readonly username: string }): Promise<Result<SignedIn>>;
   /** Under `sso: "only"`: links the pending identity to an account with

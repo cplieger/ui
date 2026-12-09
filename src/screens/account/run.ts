@@ -20,6 +20,7 @@ export const accountActions = [
   "auth.enrol_totp",
   "auth.enrol_passkey",
   "auth.pending_create",
+  "auth.pending_link",
   "auth.pending_link_admin",
   "auth.pending_confirm",
   "auth.invite_accept",

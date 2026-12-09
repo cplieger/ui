@@ -207,7 +207,7 @@ const screens: readonly Screen[] = [
     held: ["oidcLinkByAdmin", "oidcCreatePending"],
     state: { ...STATE, totp: true, sso: "only" },
     fake: () =>
-      new Fake().always(
+      new Fake().always("me", refuse(401, "auth_session_expired")).always(
         "oidcPending",
         ok<PendingLinkView>({
           issuer: "https://id.example",

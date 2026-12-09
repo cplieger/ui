@@ -1,15 +1,15 @@
 /**
  * link.ts — the forms of "Link this identity", the sign-in screen's view
  * after a single sign-on return that no account uses (the pending link):
- * an admin's temporary password under `sso: "only"`, and
- * "Create a new account" when the answer offers it.
+ * the account this browser is signed in to, an admin's temporary password
+ * under `sso: "only"`, and "Create a new account" when the answer offers it.
  * @module
  */
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
 import { codeOf, generic, reasonOf, usernameWords, type Said } from "./answer.js";
-import type { PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
+import type { MeView, PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
 import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
 import type { AccountAction } from "./run.js";
 import { cycle, readState, type Slot } from "./screen.js";
@@ -31,6 +31,8 @@ export interface LinkContext {
   readonly reload: (said: Said) => void;
   /** Draws the link again from a fresh state, saying why. */
   readonly redraw: (said: Said) => void;
+  /** Draws the link again as for a signed-out browser, saying why. */
+  readonly signedOut: (said: Said) => void;
   /** Shows a refusal no form words itself. */
   readonly refused: (r: Refusal) => void;
   /** A hold, or a sign-in already taken: either stops a send. */
@@ -123,8 +125,8 @@ async function confirmPending(x: LinkContext, confirm?: Confirm): Promise<void> 
   }
 }
 
-/** The admin link's place while the identity's proof is not fresh: a link
- *  would answer `confirm_required`, so the provider confirms it first. */
+/** A link's place while the identity's proof is not fresh: a link would
+ *  answer `confirm_required`, so the provider confirms it first. */
 export function confirmFirst(x: LinkContext): HTMLElement {
   const { words: w, signal } = x;
   const life = signal === undefined ? {} : { signal };
@@ -144,6 +146,64 @@ export function confirmFirst(x: LinkContext): HTMLElement {
   );
   root.append(line("cp-help", w["link.confirmLine"](x.provider)), go);
   return root;
+}
+
+/** "Link to <username>": links the identity to the account this browser
+ *  is signed in to, then goes on as that account. */
+export function directLink(x: LinkContext, username: string): HTMLElement {
+  const { words: w, signal } = x;
+  const life = signal === undefined ? {} : { signal };
+  const go = actionButton(w["link.direct"](username), { primary: true });
+  x.holdable.push(go);
+  const confirm = enhanceConfirm(go, { busy: w["link.busy"], done: w["link.done"], ...life });
+  const send = async (): Promise<void> => {
+    const got = await cycle(
+      confirm,
+      () =>
+        x.attempt(
+          "auth.pending_link",
+          (): Promise<Result<MeView>> =>
+            x.client.oidcLinkPending?.() ?? Promise.reject(new Error("no call")),
+        ),
+      (answer) => answer?.ok === true,
+      x.take,
+    );
+    if (got === undefined || x.signal?.aborted === true) {
+      return;
+    }
+    const answer = got.answer;
+    if (answer?.ok === true) {
+      x.done({ user: answer.data.user });
+    } else if (ended(x)) {
+      return;
+    } else if (answer === null) {
+      x.notices.show("danger", w["generic.server"]);
+    } else if (codeOf(answer) === "auth_not_found") {
+      x.reload(lapsed(answer, w, x.provider));
+    } else if (codeOf(answer) === "auth_recent_auth_required") {
+      // A step-up would rotate the session, which ends the pending identity.
+      x.signedOut({ tone: "warning", text: w["link.notRecent"](username) });
+    } else if (codeOf(answer) === "auth_session_expired") {
+      x.signedOut({ tone: "neutral", text: w["arrived.session-ended"] });
+    } else if (confirmRequired(answer)) {
+      await confirmPending(x);
+    } else if (notAdmitted(answer)) {
+      x.reload(denied(w));
+    } else {
+      refusedLink(x, answer);
+    }
+  };
+  go.addEventListener(
+    "click",
+    () => {
+      if (!x.held()) {
+        x.notices.clear();
+        void send();
+      }
+    },
+    life,
+  );
+  return go;
 }
 
 const empty = (input: HTMLInputElement): boolean => input.value.trim() === "";

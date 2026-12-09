@@ -4,7 +4,7 @@ import { userEvent } from "vitest/browser";
 import type { PendingLinkView, StateResponse } from "./client.js";
 import { _resetForTest } from "./passkey-page.js";
 import { whileBusy } from "./test-helpers/busy.js";
-import { Fake, ok, refuse, signedIn } from "./test-helpers/fake.js";
+import { Fake, meWith, ok, refuse, signedIn } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { firstNotice } from "./test-helpers/notices.js";
 import {
@@ -777,5 +777,158 @@ describe("mountSignIn: confirm the identity before linking it", () => {
     expect(noticeOf(panel)?.textContent).toBe(
       "Single sign-on did not finish. Try again, or sign in another way.",
     );
+  });
+});
+
+describe("mountSignIn: link to the account this browser is signed in to", () => {
+  const ALICE = ok(meWith({}, { user: { id: 2, username: "alice", role: "user" } }));
+  const STALE = ok<PendingLinkView>({
+    issuer: "https://id.example",
+    username_hint: "mika@example.com",
+    can_create: false,
+    fresh: false,
+  });
+  const CONFIRM_URL = "https://id.example/authorize?state=confirm";
+  const signedInAs = (): Fake => new Fake().always("me", ALICE);
+  const screen = (
+    fake: Fake,
+  ): { panel: HTMLElement; fake: Fake; went: string[]; navigated: string[]; ran: string[] } => {
+    const navigated: string[] = [];
+    const ran: string[] = [];
+    const { panel, went } = linkScreen(fake, {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+      run: (name, work) => {
+        ran.push(name);
+        return work();
+      },
+    });
+    return { panel, fake, went, navigated, ran };
+  };
+
+  it("offers the signed-in account in place of a sign-in, and goes on once linked", async () => {
+    const { panel, fake, went, ran } = screen(signedInAs());
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Link this identity", "Link to an existing account"]);
+    expect(panel.textContent).toContain("You are signed in here as alice.");
+    expect(input(panel, "password")).toBeNull();
+    expect(button(panel, "Sign in with a passkey")).toBeUndefined();
+    await userEvent.click(button(panel, "Link to alice"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    expect(sent(fake)).toEqual(["oidcLinkPending"]);
+    expect(ran).toEqual(["auth.pending_link"]);
+    expect(fake.named("me")).toHaveLength(1);
+  });
+
+  it("offers the signed-in account in place of the admin link under single sign-on only", async () => {
+    const { panel, went } = screen(signedInAs().always("state", ok(ONLY)));
+    await drawn(panel);
+    expect(input(panel, "temporary_password")).toBeNull();
+    await userEvent.click(button(panel, "Link to alice"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+  });
+
+  it("confirms the identity first while its proof is not fresh", async () => {
+    const fake = signedInAs()
+      .answer("oidcPending", STALE)
+      .answer("oidcStartConfirm", ok({ url: CONFIRM_URL }));
+    const { panel, navigated } = screen(fake);
+    await drawn(panel);
+    expect(panel.textContent).toContain("You are signed in here as alice.");
+    expect(button(panel, "Link to alice")).toBeUndefined();
+    await userEvent.click(button(panel, "Confirm with Authelia"));
+    await vi.waitFor(() => {
+      expect(navigated).toEqual([CONFIRM_URL]);
+    });
+    expect(sent(fake)).toEqual(["oidcStartConfirm"]);
+  });
+
+  it("confirms when the link answers confirm_required", async () => {
+    const fake = signedInAs()
+      .answer("oidcLinkPending", refuse(401, "auth_oidc_failed", "confirm_required"))
+      .answer("oidcStartConfirm", ok({ url: CONFIRM_URL }));
+    const { panel, navigated, went } = screen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Link to alice"));
+    await vi.waitFor(() => {
+      expect(navigated).toEqual([CONFIRM_URL]);
+    });
+    expect(sent(fake)).toEqual(["oidcLinkPending", "oidcStartConfirm"]);
+    expect(went).toEqual([]);
+  });
+
+  it.each([
+    [refuse(403, "auth_forbidden", "not_admitted"), NOT_ADMITTED],
+    [refuse(404, "auth_not_found"), EXPIRED],
+  ])("ends the attempt when the link answers %j", async (answer, words) => {
+    const fake = signedInAs().answer("oidcLinkPending", answer);
+    const { panel, went } = screen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Link to alice"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(words);
+    });
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+    expect(sent(fake)).toEqual(["oidcLinkPending"]);
+    expect(went).toEqual([]);
+  });
+
+  it.each([
+    ["auth_identity_taken", "That identity is linked to another account."],
+    ["auth_already_linked", "Your account already has a single sign-on identity. Unlink it first."],
+  ])("words the link's %s and keeps the offer", async (code, words) => {
+    const fake = signedInAs().answer("oidcLinkPending", refuse(409, code));
+    const { panel, went } = screen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Link to alice"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(words);
+    });
+    expect(button(panel, "Link to alice")).toBeDefined();
+    expect(went).toEqual([]);
+  });
+
+  it.each([
+    [
+      refuse(403, "auth_recent_auth_required"),
+      "Your sign-in as alice is too old to link this identity directly.",
+    ],
+    [
+      refuse(401, "auth_session_expired", "session_gone"),
+      "Your session ended. Sign in to continue.",
+    ],
+  ])("offers the sign-in that links when the link answers %j", async (answer, words) => {
+    const fake = signedInAs().answer("oidcLinkPending", answer);
+    const { panel, navigated } = screen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Link to alice"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(words);
+    });
+    await drawn(panel);
+    expect(panel.textContent).toContain(
+      "Sign in to that account here, then sign in with Authelia once more to link it.",
+    );
+    expect(button(panel, "Link to alice")).toBeUndefined();
+    expect(fake.named("me")).toHaveLength(1);
+    expect(fake.named("oidcPending")).toHaveLength(2);
+    await signIn(panel, "alice");
+    await vi.waitFor(() => {
+      expect(navigated).toEqual(["https://id.example/authorize?state=link"]);
+    });
+  });
+
+  it("offers the sign-in as before while the client cannot link directly", async () => {
+    const { panel, fake } = screen(signedInAs().without("oidcLinkPending"));
+    await drawn(panel);
+    expect(input(panel, "password")).not.toBeNull();
+    expect(button(panel, "Link to alice")).toBeUndefined();
+    expect(fake.named("me")).toHaveLength(0);
   });
 });

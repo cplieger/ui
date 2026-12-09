@@ -761,7 +761,12 @@ export interface AccountWords {
   readonly "link.expired": (provider: string) => string;
   /** Signed in, but the link flow's start was refused. */
   readonly "link.continue": string;
-  /** The admin link's place while the identity's proof is not fresh. */
+  /** The browser is signed in to `username`, which the identity can link to. */
+  readonly "link.signedIn": (username: string) => string;
+  readonly "link.direct": (username: string) => string;
+  /** The signed-in link refused a sign-in older than the recent window. */
+  readonly "link.notRecent": (username: string) => string;
+  /** A link's place while the identity's proof is not fresh. */
   readonly "link.confirmLine": (provider: string) => string;
   readonly "link.confirm": (provider: string) => string;
   readonly "link.confirmBusy": string;
@@ -1735,6 +1740,10 @@ export const defaultAccountWords: AccountWords = {
   "link.expired": (provider) =>
     `Your sign-in with ${provider} ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.`,
   "link.continue": "Continue",
+  "link.signedIn": (username) => `You are signed in here as ${username}.`,
+  "link.direct": (username) => `Link to ${username}`,
+  "link.notRecent": (username) =>
+    `Your sign-in as ${username} is too old to link this identity directly.`,
   "link.confirmLine": (provider) =>
     `Linking needs a new sign-in with ${provider} first, to confirm this identity is yours.`,
   "link.confirm": (provider) => `Confirm with ${provider}`,
