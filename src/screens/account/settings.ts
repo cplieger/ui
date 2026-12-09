@@ -23,7 +23,7 @@ import type {
 } from "./client.js";
 import { accountForm, actionButton, el, heading, line, uid } from "./dom.js";
 import { screenPart } from "./part.js";
-import { returnPath } from "./resume.js";
+import { resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cleanAddress,
@@ -131,10 +131,12 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       location.assign(url);
     });
   const redirect = returnPath(options.redirect);
-  const back = access.readOIDCReturn(location.search);
+  const search = location.search;
+  const back = access.readOIDCReturn(search);
   if (back.kind !== "none") {
     cleanAddress();
   }
+  resumed(access.continuation, search, "settings");
   const leave = leaver(options, navigate);
   installAnnouncer(life);
   installDialogs(life);

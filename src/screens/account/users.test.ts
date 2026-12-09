@@ -23,6 +23,7 @@ import {
   useScreen,
 } from "./test-helpers/security.js";
 import type { AccountAction } from "./run.js";
+import { mountAccessSettings } from "./settings.js";
 import { mountUsers, type UsersOptions, type UsersScreen } from "./users.js";
 import type { FakeClient } from "./test-helpers/fake.js";
 
@@ -670,6 +671,46 @@ describe("mountUsers", () => {
     await new Promise((done) => setTimeout(done, 50));
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
+
+  it.each(["before", "after"])(
+    "reopens a held delete when Access settings mounts %s Users on the page",
+    async (order) => {
+      const fake = people(ME, ALICE_USER);
+      fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}`, user: 1 };
+      const before = location.href;
+      // A nonce of its own, as each return has: the return an earlier
+      // test held for Account and security is still held for its nonce.
+      history.replaceState(null, "", `?oidc=stepped_up&continue=${order[0]!.repeat(22)}`);
+      const settings = (): void => {
+        const box = document.createElement("div");
+        document.body.append(box);
+        mountAccessSettings(box, {
+          client: fake.client,
+          access: fake.access(),
+          app: "Release tracker",
+          navigate: () => undefined,
+          signal: life.signal,
+        });
+      };
+      try {
+        if (order === "before") {
+          settings();
+        }
+        const { region } = mount(fake);
+        if (order === "after") {
+          settings();
+        }
+        await rowOf(region, "alice");
+        await vi.waitFor(() => {
+          expect(region.textContent).toContain("Continue: Delete");
+        });
+        expect(location.search).toBe("");
+        expect(fake.named("continuation.take")).toHaveLength(1);
+      } finally {
+        history.replaceState(null, "", before);
+      }
+    },
+  );
 
   it("re-reads the list after a change, so the row facts are the server's", async () => {
     const fake = people(ME, ALICE_USER);

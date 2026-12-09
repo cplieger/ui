@@ -13,6 +13,9 @@ import type { AccountWords } from "./words.js";
 /** The screens that open a held action again. */
 type ResumeScreen = "security" | "users";
 
+/** The screens a step-up returns to: Access settings holds no action. */
+type ReturnScreen = ResumeScreen | "settings";
+
 /** What a screen's step-up holds for its return: `user` is the id of
  *  the account that began it. */
 interface Resume {
@@ -58,14 +61,19 @@ export function returnPath(redirect: string | undefined): string {
   return path;
 }
 
-// Taken once per return: screens sharing a page each read it, and one may
-// mount after another has cleaned the address.
-let held: (Resume & { readonly at: number }) | undefined;
+// A return's held action, decoded once: access spends the continuation on
+// its first read, and screens sharing a page each read the return, after
+// another has cleaned the address or with the same `search`.
+let held: (Resume & { readonly at: number; readonly from: string }) | undefined;
 
-/** The action a step-up's return in `search` holds for `screen`. */
-export function resumed(c: Continuation, search: string, screen: ResumeScreen): Held | undefined {
+/**
+ * The action a step-up's return in `search` holds for `screen`. Every
+ * screen a step-up returns to calls it, so whichever mounts first takes
+ * the return and a screen mounting later still finds its action.
+ */
+export function resumed(c: Continuation, search: string, screen: ReturnScreen): Held | undefined {
   const q = new URLSearchParams(search);
-  if (!q.has("auth_error") && q.getAll("oidc").join() === "stepped_up") {
+  if (held?.from !== search && !q.has("auth_error") && q.getAll("oidc").join() === "stepped_up") {
     const v: unknown = c.take(search);
     cleanAddress();
     const r = typeof v === "object" && v !== null ? (v as Partial<Resume>) : {};
@@ -74,7 +82,7 @@ export function resumed(c: Continuation, search: string, screen: ResumeScreen): 
       typeof r.action === "string" &&
       typeof r.user === "number" &&
       Number.isSafeInteger(r.user)
-        ? { screen: r.screen, action: r.action, user: r.user, at: Date.now() }
+        ? { screen: r.screen, action: r.action, user: r.user, at: Date.now(), from: search }
         : undefined;
   }
   if (held?.screen !== screen || Date.now() - held.at > WAIT_MS) {

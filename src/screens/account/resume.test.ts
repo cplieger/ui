@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { reopen } from "./resume.js";
+import type { Continuation } from "./client.js";
+import { reopen, resumed } from "./resume.js";
 import { slot } from "./screen.js";
 import { defaultAccountWords } from "./words.js";
 
@@ -65,5 +66,32 @@ describe("reopen", () => {
     await new Promise((done) => setTimeout(done, 20));
     expect(offer(notices)).toBeNull();
     expect(presses.n).toBe(0);
+  });
+});
+
+/** A continuation holding `value`, spent on its first read, as access's. */
+function holding(value: unknown): Continuation & { readonly reads: { n: number } } {
+  const reads = { n: 0 };
+  let left: unknown = value;
+  return {
+    reads,
+    put: () => "n".repeat(22),
+    take: () => {
+      reads.n += 1;
+      const v = left;
+      left = undefined;
+      return v;
+    },
+  };
+}
+
+describe("resumed", () => {
+  it("routes one return to its screen whichever screens read it first", () => {
+    const c = holding({ screen: "security", ...HELD });
+    const search = `?oidc=stepped_up&continue=${"m".repeat(22)}`;
+    expect(resumed(c, search, "users")).toBeUndefined();
+    expect(resumed(c, search, "settings")).toBeUndefined();
+    expect(resumed(c, search, "security")).toEqual(HELD);
+    expect(c.reads.n).toBe(1);
   });
 });

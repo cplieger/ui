@@ -260,7 +260,7 @@ export class Fake {
   readonly oidcPrefix = "/api/auth/oidc";
   /** What `takeFragmentToken` answers. */
   fragment: string | undefined;
-  /** What `continuation.take` answers. */
+  /** What the next `continuation.take` answers, spent on that read. */
   continued: unknown;
   /** Makes `continuation.put` throw, as a tab whose storage is blocked. */
   noStorage = false;
@@ -664,7 +664,9 @@ export class Fake {
         },
         take: (search) => {
           this.calls.push({ name: "continuation.take", args: [search] });
-          return this.continued;
+          const held: unknown = this.continued;
+          this.continued = undefined;
+          return held;
         },
       },
       withStepUp: (c, action, o) => this.#withStepUp(c, action, o),
