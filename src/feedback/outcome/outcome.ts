@@ -35,8 +35,6 @@ export interface OutcomeWait {
    *  and the act is offered again, since the first press may still take
    *  effect. */
   readonly overdue?: boolean;
-  /** False holds the act back past the bound. Default true. */
-  readonly again?: boolean;
 }
 
 /** A press refused with `action_unresolved`: the act's first press has
@@ -46,8 +44,9 @@ export interface OutcomeUnresolved {
   readonly reason: unknown;
   /** When the first press was sent: the refusal's `detail.since`. */
   readonly since?: Date;
-  /** Now plus the refusal's `retryAfterMs`. */
-  readonly nextCheck?: Date;
+  /** When the block ends and a press is sent again: now plus the
+   *  refusal's `retryAfterMs`. */
+  readonly boundEnds?: Date;
 }
 
 export interface OutcomeWords {
@@ -70,10 +69,12 @@ export interface OutcomeWords {
    *  shown yet, and it may still take effect." */
   readonly overdue?: (facts: OutcomeWait) => string;
   /** The line for a refused press. Default "Not sent again: the first
-   *  press, at 2:02 PM, is still on its way · next check 2:04 PM". */
+   *  press, at 2:02 PM, is still on its way · can be sent again after
+   *  2:32 PM", naming the act and what the app waits for once a `wait`
+   *  gave them. */
   readonly notSent?: (refused: OutcomeUnresolved) => string;
-  /** The act offered again past the bound, such as "Re-run again". Without
-   *  it the line past the bound shows alone. */
+  /** The act offered again past the bound, such as "Re-run again". Default
+   *  the button itself. */
   readonly again?: string;
 }
 
@@ -92,8 +93,11 @@ export interface OutcomeOptions {
  *  drops the answer of a press under way. After `signal` ends, nothing. */
 export interface Outcome {
   /** Shows the waiting line, or the line past the bound. Throws Intl's
-   *  RangeError for an invalid date its default words write. */
+   *  RangeError for an invalid date its default words write, and then
+   *  changes nothing. */
   wait(facts: OutcomeWait): void;
+  /** Puts the act back at rest, its button on show, and says nothing. */
+  rest(): void;
   succeed(result: OutcomeResult): void;
   /** Shows the failure, or the refused press's line for an
    *  `action_unresolved` reason. */
@@ -111,8 +115,16 @@ const waitingWords = (f: OutcomeWait): string =>
   `${f.act} sent at ${near(f.since)} by ${f.by}. Waiting for ${f.waitingFor}${nextOf(f.nextCheck)}`;
 const overdueWords = (f: OutcomeWait): string =>
   `${f.act} sent at ${near(f.since)} by ${f.by}. Not shown yet, and it may still take effect.`;
-const notSentWords = ({ since, nextCheck }: OutcomeUnresolved): string =>
-  `Not sent again: the first press${since === undefined ? "" : `, at ${near(since)},`} is still on its way${nextOf(nextCheck)}`;
+const notSentWords = (
+  { since, boundEnds }: OutcomeUnresolved,
+  known: OutcomeWait | undefined,
+): string => {
+  const sendable = boundEnds === undefined ? "" : ` · can be sent again after ${near(boundEnds)}`;
+  if (known === undefined) {
+    return `Not sent again: the first press${since === undefined ? "" : `, at ${near(since)},`} is still on its way${sendable}`;
+  }
+  return `Not sent again: the ${known.act}${since === undefined ? "" : ` from ${near(since)}`} is still on its way. Waiting for ${known.waitingFor}${sendable}`;
+};
 
 // RFC 3339 as the server writes it, cut to the milliseconds a Date holds:
 // Date.parse of more fraction digits is implementation-defined.
@@ -139,8 +151,8 @@ function unresolvedOf(reason: unknown): OutcomeUnresolved | undefined {
       ? dateAt(Date.parse(raw.replace(INSTANT, "$1$2$3")))
       : undefined;
   const ms = "retryAfterMs" in reason ? reason.retryAfterMs : undefined;
-  const nextCheck = typeof ms === "number" && ms >= 0 ? dateAt(Date.now() + ms) : undefined;
-  return { reason, ...(since && { since }), ...(nextCheck && { nextCheck }) };
+  const boundEnds = typeof ms === "number" && ms >= 0 ? dateAt(Date.now() + ms) : undefined;
+  return { reason, ...(since && { since }), ...(boundEnds && { boundEnds }) };
 }
 
 let lines = 0;
@@ -188,13 +200,13 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   };
   const again =
     words.again === undefined
-      ? undefined
+      ? button
       : control(
           words.again,
           button.querySelector(":scope > .cp-icon:not([data-part])")?.cloneNode(true) ?? null,
         );
   const retry = control(words.retry ?? "Retry", glyph("refresh-cw"));
-  const controls = again === undefined ? [button, retry] : [button, again, retry];
+  const controls = again === button ? [button, retry] : [button, again, retry];
 
   const state = document.createElement("span");
   state.className = "cp-state";
@@ -205,11 +217,16 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   let moved = 0;
   // Set by each way in before it writes: a press's answer, or the app.
   let pressed = false;
+  // The line on show, so each kind is said once though two share a tone.
+  let held: "waiting" | "overdue" | "notSent" | undefined;
+  // The last facts `wait` gave, which name the act in the not-sent line.
+  let known: OutcomeWait | undefined;
 
   // Focus follows only when it was in the cell, or had dropped to the page
   // under a press; a reader who moved on keeps their place, and a line the
   // app draws on load takes no focus. Answers whether focus landed: a hidden
-  // row refuses it.
+  // row refuses it. What leaves the cell is removed after it, since removing
+  // a focused node drops focus to the page.
   const settle = (to: HTMLElement): boolean => {
     const follow =
       outcome.contains(document.activeElement) ||
@@ -225,13 +242,14 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
   };
 
   const succeed = (result: OutcomeResult): void => {
-    link?.remove();
+    const left = link;
     link = document.createElement("a");
     link.href = result.href;
     link.append(glyph(toneGlyph("success")), result.words);
-    state.remove();
     outcome.append(link);
     settle(link);
+    left?.remove();
+    state.remove();
     announce(
       safely(
         () => words.said?.(result) ?? result.words,
@@ -242,7 +260,8 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
 
   // The line above `offer`, or alone in the button's place. With no control
   // left on show it holds focus in the cell, and moving focus to it says
-  // it, so `said` is not announced as well.
+  // it, so `said` is not announced as well; new words on a line that
+  // already had focus are not said by focus.
   const show = (
     tone: string,
     text: string,
@@ -250,38 +269,48 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     said: string | undefined,
     politeness: Politeness = "polite",
   ): void => {
-    link?.remove();
-    link = undefined;
+    held = undefined;
     state.dataset["cpState"] = tone;
     state.textContent = text;
-    outcome.prepend(state);
+    // Re-seating a focused line would blur it.
+    if (state.parentElement !== outcome) {
+      outcome.prepend(state);
+    }
     if (offer === undefined) {
       state.tabIndex = -1;
     } else {
       state.removeAttribute("tabindex");
     }
+    const there = document.activeElement === state;
     const focused = settle(offer ?? state);
+    link?.remove();
+    link = undefined;
     offer?.setAttribute("aria-describedby", state.id);
-    if (said !== undefined && !(focused && offer === undefined)) {
+    if (said !== undefined && !(focused && offer === undefined && !there)) {
       announce(said, politeness);
     }
   };
 
-  // A line is said once, when its state appears; later words in the same
-  // state, such as the next check moving, are written silently.
-  const hold = (tone: "busy" | "idle", text: string, offer?: HTMLButtonElement): void => {
-    const shown = state.parentElement === outcome && state.dataset["cpState"] === tone;
-    show(tone, text, offer, shown ? undefined : text);
+  // A line is said once, when its kind appears; later words of the same
+  // kind, such as the next check moving, are written silently.
+  const hold = (
+    kind: "waiting" | "overdue" | "notSent",
+    text: string,
+    offer?: HTMLButtonElement,
+  ): void => {
+    const shown = held === kind && state.parentElement === outcome;
+    show(kind === "overdue" ? "idle" : "busy", text, offer, shown ? undefined : text);
+    held = kind;
   };
 
   const fail = (reason: unknown): void => {
     const refused = unresolvedOf(reason);
     if (refused !== undefined) {
       hold(
-        "busy",
+        "notSent",
         safely(
-          () => words.notSent?.(refused) ?? notSentWords(refused),
-          () => notSentWords(refused),
+          () => words.notSent?.(refused) ?? notSentWords(refused, known),
+          () => notSentWords(refused, known),
         ),
       );
       return;
@@ -347,25 +376,45 @@ export function enhanceOutcome(button: HTMLButtonElement, options: OutcomeOption
     );
   }
 
-  // Each call drops a press under way, and writes nothing once ended.
-  const moves =
-    <A>(f: (a: A) => void) =>
-    (a: A): void => {
-      if (!life.signal.aborted) {
-        moved++;
-        pressed = false;
-        f(a);
-      }
-    };
+  const move = (to: () => void): void => {
+    if (!life.signal.aborted) {
+      moved++;
+      pressed = false;
+      to();
+    }
+  };
   return {
-    wait: moves((facts: OutcomeWait) => {
+    wait: (facts) => {
+      if (life.signal.aborted) {
+        return;
+      }
       const overdue = facts.overdue === true;
       const fallback = (): string => (overdue ? overdueWords(facts) : waitingWords(facts));
       const own = overdue ? words.overdue : words.waiting;
       const text = own === undefined ? fallback() : safely(() => own(facts), fallback);
-      hold(overdue ? "idle" : "busy", text, overdue && facts.again !== false ? again : undefined);
-    }),
-    succeed: moves(succeed),
-    fail: moves(fail),
+      move(() => {
+        known = facts;
+        hold(overdue ? "overdue" : "waiting", text, overdue ? again : undefined);
+      });
+    },
+    rest: () => {
+      move(() => {
+        known = undefined;
+        settle(button);
+        link?.remove();
+        link = undefined;
+        state.remove();
+      });
+    },
+    succeed: (result) => {
+      move(() => {
+        succeed(result);
+      });
+    },
+    fail: (reason) => {
+      move(() => {
+        fail(reason);
+      });
+    },
   };
 }

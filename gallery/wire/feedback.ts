@@ -363,17 +363,18 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-o
   });
 }
 
-/** httpwire's refusal of a press while the act's first press is unseen. */
+/** httpwire's refusal of a press while the act's first press is unseen,
+ *  sent two minutes ago under a 30-minute bound. */
 class Unresolved extends Error {
   readonly code = "action_unresolved";
   readonly detail = { since: new Date(Date.now() - 120_000).toISOString() };
-  readonly retryAfterMs = 120_000;
+  readonly retryAfterMs = 28 * 60_000;
 }
 
-// Each Re-run's answer is lost, and the app's feed then delivers its record
-// of the act: data-outcome-wait="lost" waits until GitHub shows the run, "bound"
-// passes the bound and offers the act again, and "refused" is refused,
-// another tab's press still on its way.
+// Each Re-run's answer is lost, and `run` moves the cell into the waiting
+// line before it rejects, as outcome.md's app does: data-outcome-wait="lost"
+// waits until GitHub shows the run, "bound" passes the bound and offers the
+// act again, and "refused" is refused, another tab's press still on its way.
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-outcome-wait]")) {
   const kind = button.dataset["outcomeWait"];
   let sent = false;
@@ -405,7 +406,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-o
         },
         kind === "bound" ? 4000 : 8000,
       );
-      // The server's own answer, which the feed's record overtook.
+      // The lost answer, which the cell drops now that `wait` moved it.
       throw new Error("GitHub did not answer.");
     },
     words: { busy: "Re-running…", again: "Re-run again" },
