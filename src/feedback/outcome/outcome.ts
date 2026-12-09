@@ -70,8 +70,8 @@ export interface OutcomeWords {
   readonly overdue?: (facts: OutcomeWait) => string;
   /** The line for a refused press. Default "Not sent again: the first
    *  press, at 2:02 PM, is still on its way · can be sent again after
-   *  2:32 PM", naming the act and what the app waits for once a `wait`
-   *  gave them. */
+   *  2:32 PM", or "Not sent again: Re-run from 2:02 PM is still on its way.
+   *  Waiting for GitHub to show it" once a `wait` gave the facts. */
   readonly notSent?: (refused: OutcomeUnresolved) => string;
   /** The act offered again past the bound, such as "Re-run again". Default
    *  the button itself. */
@@ -123,7 +123,8 @@ const notSentWords = (
   if (known === undefined) {
     return `Not sent again: the first press${since === undefined ? "" : `, at ${near(since)},`} is still on its way${sendable}`;
   }
-  return `Not sent again: the ${known.act}${since === undefined ? "" : ` from ${near(since)}`} is still on its way. Waiting for ${known.waitingFor}${sendable}`;
+  const first = since ?? dateAt(known.since.getTime());
+  return `Not sent again: ${known.act}${first === undefined ? "" : ` from ${near(first)}`} is still on its way. Waiting for ${known.waitingFor}${sendable}`;
 };
 
 // RFC 3339 as the server writes it, cut to the milliseconds a Date holds:

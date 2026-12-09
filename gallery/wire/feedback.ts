@@ -371,10 +371,11 @@ class Unresolved extends Error {
   readonly retryAfterMs = 28 * 60_000;
 }
 
-// Each Re-run's answer is lost, and `run` moves the cell into the waiting
-// line before it rejects, as outcome.md's app does: data-outcome-wait="lost"
-// waits until GitHub shows the run, "bound" passes the bound and offers the
-// act again, and "refused" is refused, another tab's press still on its way.
+// data-outcome-wait="lost" and "bound" lose the first press's answer, and
+// `run` moves the cell into the waiting line before it rejects, as
+// outcome.md's app does; "lost" then sees the run, and "bound" passes the
+// bound and offers the act again. "refused" is refused on every press,
+// another tab's press still on its way.
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-outcome-wait]")) {
   const kind = button.dataset["outcomeWait"];
   let sent = false;

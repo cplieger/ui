@@ -836,7 +836,7 @@ describe("an act still on its way", () => {
     expect([said("polite"), said("assertive")]).toEqual(["", ""]);
   });
 
-  it("shows a lost answer as the waiting line when run moves the cell before it rejects, and an untracked one as the failure", async () => {
+  it("shows a lost answer as the waiting line when run moves the cell before it rejects, back at rest when no record follows, and an untracked one as the failure", async () => {
     const lost = { code: "outcome_unknown" };
     const { cell, button } = row();
     const tracked: Outcome = enhanceOutcome(button, {
@@ -854,6 +854,8 @@ describe("an act still on its way", () => {
     expect([lineIn(cell).dataset["cpState"], lineIn(cell).textContent]).toEqual(["busy", WAITING]);
     expect(cell.querySelector('[data-cp-state="failed"]')).toBeNull();
     expect(said("assertive")).toBe("");
+    tracked.rest();
+    expect([lineIn(cell), button.inert]).toEqual([null, false]);
     const { cell: plain, button: second } = row();
     const calls = wire(second);
     second.click();
@@ -945,7 +947,7 @@ describe("an act still on its way", () => {
     }
   });
 
-  it("names the act and what the app waits for in the not-sent line once a wait gave them", async () => {
+  it("names the act, what the app waits for and the wait's time when the refusal has none, in the not-sent line once a wait gave them", async () => {
     const { cell, button } = row();
     const { calls, outcome } = wired(button, { words: AGAIN });
     outcome.wait({ ...SENT, overdue: true });
@@ -953,7 +955,21 @@ describe("an act still on its way", () => {
     calls[0]?.reject(unresolved({ since: "2026-12-08T13:02:00Z" }));
     await until(() => lineIn(cell).textContent.startsWith("Not sent"));
     expect(lineIn(cell).textContent).toBe(
-      `Not sent again: the Download from ${near(new Date(Date.UTC(2026, 11, 8, 13, 2)))} is still on its way. Waiting for the provider to show it`,
+      `Not sent again: Download from ${near(new Date(Date.UTC(2026, 11, 8, 13, 2)))} is still on its way. Waiting for the provider to show it`,
+    );
+    outcome.fail(unresolved({}));
+    expect(lineIn(cell).textContent).toBe(
+      `Not sent again: Download from ${near(SINCE)} is still on its way. Waiting for the provider to show it`,
+    );
+  });
+
+  it("leaves out of the not-sent line a wait's time that does not read as a time", () => {
+    const { cell, button } = row();
+    const { outcome } = wired(button, { words: { busy: "Downloading…", waiting: () => "Sent." } });
+    outcome.wait({ ...SENT, since: new Date(Number.NaN) });
+    outcome.fail(unresolved({}));
+    expect(lineIn(cell).textContent).toBe(
+      "Not sent again: Download is still on its way. Waiting for the provider to show it",
     );
   });
 

@@ -57,12 +57,14 @@ Settled, the cell reads as below. The controls that are not on show stay in plac
 Some acts go to another system, such as a re-run sent to GitHub, and the answer can be lost on the way back. The app then keeps a record of the act and refuses the same act on the same object until that system shows it or the app's bound passes. The cell shows that record as a waiting line, in the act's own place, in every tab and after a reload, before anyone presses. The app draws it from its own record, through the read and the change feed it already has, with the handle `enhanceOutcome` answers:
 
 ```ts
+let waiting = false;
 const outcome = enhanceOutcome(button, {
   run: (signal) =>
     api.rerun(run.id, { signal }).then(
       (seen) => ({ href: seen.url, words: `Re-run · run ${seen.number}` }),
       (reason: unknown) => {
         if (api.mayHaveRun(reason)) {
+          waiting = true;
           outcome.wait({ act: "Re-run", by: "you", since: new Date(), waitingFor: "GitHub to show it", nextCheck: poll.next });
         }
         throw reason;
@@ -72,17 +74,21 @@ const outcome = enhanceOutcome(button, {
   signal: view.signal,
 });
 
-// From the app's record of the act, on load and on each change.
-if (act.state === "sent") {
+// From the app's record of the run, on load and on each change of it.
+const act = record.act;
+if (act?.state === "sent") {
   outcome.wait({ act: "Re-run", by: act.byYou ? "you" : act.by, since: act.since, waitingFor: "GitHub to show it", nextCheck: poll.next, overdue: act.overdue });
-} else if (act.state === "seen") {
+} else if (act?.state === "seen") {
   outcome.succeed({ href: act.url, words: `Re-run · run ${act.number}` });
-} else if (act.state === "failed") {
+} else if (act?.state === "failed") {
   outcome.fail(new Error(act.reason));
+} else if (waiting) {
+  outcome.rest();
 }
+waiting = act?.state === "sent";
 ```
 
-**A lost answer in the tab that pressed.** The press's own answer can be lost too: no answer came, or the server answered `outcome_unknown`. The act may be on its way, so `run` moves the cell into the waiting line before it rejects, as above, and the cell drops the press's own answer once the app has moved it, so it shows no failure. The app decides which answers mean the act may have run, from its client. `enhanceOutcome` does not read `outcome_unknown` itself, so an act the app keeps no record of, such as a Download, still shows its failure above Retry.
+**A lost answer in the tab that pressed.** The press's own answer can be lost too: no answer came, or the server answered `outcome_unknown`. The act may be on its way, so `run` moves the cell into the waiting line before it rejects, as above, and the cell drops the press's own answer once the app has moved it, so it shows no failure. The app decides which answers mean the act may have run, from its client. `enhanceOutcome` does not read `outcome_unknown` itself, so an act the app keeps no record of, such as a Download, still shows its failure above Retry. A press that never reached the server, such as one made while the host restarts or the laptop is offline, leaves no record of the act. The app's next read of the run then holds none, and the record's last arm puts the button back on show with `rest`. That arm runs only while the cell waits, since `rest` also drops the answer of a press under way.
 
 **Waiting.** The line is a `.cp-state` in the busy tone, with its spinner, in the button's place. Every control is held, `inert` and hidden, never shown disabled. It says what was pressed, by whom and when, what the app waits to see, and when it checks next:
 
@@ -97,7 +103,7 @@ if (act.state === "sent") {
 </td>
 ```
 
-**A press that was not sent again.** When a press is refused because the act's first press is still on its way, the server's 409 `action_unresolved` problem with `detail.since` and a `Retry-After`, the cell shows the same waiting line in its not-sent words, such as "Not sent again: the first press, at 2:02 PM, is still on its way · can be sent again after 2:32 PM", where the second time is the end of the app's bound, from `Retry-After`. Once a `wait` has named the act and what the app waits for, the line names them too: "Not sent again: the Re-run from 2:02 PM is still on its way. Waiting for GitHub to show it". It is said politely, with no danger tone and no failure. `enhanceOutcome` reads it from what `run` rejects with, or what the app passes to `fail`: any object whose `code` is `"action_unresolved"`, such as a failed `@cplieger/reactive/fetch` client result, so an app writes no case of its own. A press in another tab is refused this way when the feed has not reached it yet.
+**A press that was not sent again.** When a press is refused because the act's first press is still on its way, the server's 409 `action_unresolved` problem with `detail.since` and a `Retry-After`, the cell shows the same waiting line in its not-sent words, such as "Not sent again: the first press, at 2:02 PM, is still on its way · can be sent again after 2:32 PM", where the second time is the end of the app's bound, from `Retry-After`. Once a `wait` has named the act and what the app waits for, the line names them too, with the first press's time from the refusal or else from that `wait`: "Not sent again: Re-run from 2:02 PM is still on its way. Waiting for GitHub to show it". It is said politely, with no danger tone and no failure. `enhanceOutcome` reads it from what `run` rejects with, or what the app passes to `fail`: any object whose `code` is `"action_unresolved"`, such as a failed `@cplieger/reactive/fetch` client result, so an app writes no case of its own. A press in another tab is refused this way when the feed has not reached it yet.
 
 **After the bound.** Once the app's bound passes with nothing seen, the app sets `overdue`. The line turns neutral, in the idle tone with no glyph, and says the first press may still take effect. The act is offered again above it, worded as the act itself, and described by the line: the control `words.again` names, such as "Re-run again", or without it the act's own button, such as "Re-run". A press is sent once more as a new act:
 
@@ -158,7 +164,7 @@ In a batch bar, it holds a bulk action, and the facts name the act on the select
     - `retry` is Retry's words, by default "Retry".
     - `waiting(facts)` is the waiting line, by default "{act} sent at {since} by {by}. Waiting for {waitingFor} · next check {nextCheck}", without the next check when `nextCheck` is absent.
     - `overdue(facts)` is the line after the bound, by default "{act} sent at {since} by {by}. Not shown yet, and it may still take effect."
-    - `notSent(refused)` is the line for a refused press, by default "Not sent again: the first press, at {since}, is still on its way · can be sent again after {boundEnds}", without either time it lacks. Once a `wait` gave the facts, it reads "Not sent again: the {act} from {since} is still on its way. Waiting for {waitingFor} · can be sent again after {boundEnds}".
+    - `notSent(refused)` is the line for a refused press, by default "Not sent again: the first press, at {since}, is still on its way · can be sent again after {boundEnds}", without either time it lacks. Once a `wait` gave the facts, it reads "Not sent again: {act} from {since} is still on its way. Waiting for {waitingFor} · can be sent again after {boundEnds}".
     - `again` is the act offered after the bound, such as "Re-run again", by default the button itself. The control is laid out from the start, with the button's icon, only when it is set.
   - `retryable(reason)` says whether Retry may follow what `run` rejected with, by default true. A failure it answers `false` for is final, such as a job that failed and spent the handle it ran on: running it again could not succeed, so the person starts over elsewhere, such as by searching again. A `retryable` that throws is reported to the page, and Retry is offered.
   - `signal` ends the wiring and any action under way, which then writes nothing.
