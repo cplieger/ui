@@ -32,8 +32,10 @@
   translate: 0 0;
 }
 
-/* A closing tip fades out over a press meant for what lies under it. */
-.cp-tooltip:not(:popover-open) {
+/* A closing tip fades out over a press meant for what lies under it, and a
+ * chart's segment tip over the segments above the one it reads. */
+.cp-tooltip:not(:popover-open),
+.cp-tooltip[data-passive] {
   pointer-events: none;
 }
 

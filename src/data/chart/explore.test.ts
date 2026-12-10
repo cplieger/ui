@@ -428,6 +428,121 @@ describe("the pointer", () => {
   });
 });
 
+describe("a segment's tip", () => {
+  const segmented: ChartSpec = { ...bars, mark: { mark: "rect", select: "segment" } };
+  const tip = () => document.querySelector<HTMLElement>("#cp-tooltip");
+  const tipText = () =>
+    tip()?.matches(":popover-open") === true ? (tip()?.textContent ?? "") : "";
+  // Series `slot`'s path box in plot px, every bucket's segment of it.
+  const pathBox = (b: Built, slot: number, part = "rect") => {
+    const svg = b.plot.querySelector("svg") as SVGSVGElement;
+    const area = svg.querySelector('[data-part="area"]') as SVGSVGElement;
+    const at = svg.getBoundingClientRect();
+    const path = area.querySelector(`[data-part="${part}"] > [data-series="${String(slot)}"]`);
+    const r = (path as SVGPathElement).getBoundingClientRect();
+    const o = {
+      x: at.left + Number(area.getAttribute("x")) + AREA_ROOM,
+      y: at.top + Number(area.getAttribute("y")) + AREA_ROOM,
+    };
+    return { left: r.left - o.x, right: r.right - o.x, top: r.top - o.y, bottom: r.bottom - o.y };
+  };
+  // The first bucket's Announce segment is its bottom, Path's its top,
+  // and Path's top is the tallest of its path.
+  const bottom = (b: Built) => ({ x: pathBox(b, 1).left + 4, y: pathBox(b, 1).bottom - 2 });
+  const top = (b: Built) => ({ x: pathBox(b, 2).left + 4, y: pathBox(b, 2).top + 2 });
+
+  it("a mouse on a segment selects it alone, its reading in a tip over it, silently", async () => {
+    const b = build(segmented);
+    point(b, "pointermove", bottom(b).x, bottom(b).y);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Announce 12.`);
+    expect(legendText(b)).toBe(`${span(0, 15)} · Announce · 12 · Path · 9 · 21`);
+    const anchor = b.plot.querySelector('[data-part="anchor"]') as HTMLElement;
+    const area = b.plot.querySelector('[data-part="area"]') as SVGSVGElement;
+    // Announce's first segment is the tallest of its path.
+    const seg = (
+      b.plot.querySelector('[data-part="rect"] > [data-series="1"]') as SVGPathElement
+    ).getBoundingClientRect();
+    const a = anchor.getBoundingClientRect();
+    expect(Math.abs(a.left - seg.left)).toBeLessThan(1);
+    expect(Math.abs(a.bottom - seg.bottom)).toBeLessThan(1);
+    expect(Math.abs(a.top - seg.top)).toBeLessThan(1);
+    expect(kept(b)).not.toBe(null);
+    expect(area.contains(anchor)).toBe(false);
+    expect(getComputedStyle(tip() as HTMLElement).pointerEvents).toBe("none");
+    point(b, "pointermove", top(b).x, top(b).y);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Path 9.`);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(polite()).toBe("");
+    point(b, "pointerleave", top(b).x, top(b).y);
+    await expect.poll(tipText).toBe("");
+    expect(ring(b)).toBe(null);
+  });
+
+  it("above a column's segments selects the whole bucket, with no tip", async () => {
+    const b = build(segmented);
+    point(b, "pointermove", bottom(b).x, 1);
+    expect(legendText(b)).toBe(`${span(0, 15)} · Announce · 12 · Path · 9 · 21`);
+    expect(ring(b)).not.toBe(null);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(tipText()).toBe("");
+  });
+
+  it("Up and Down show the segment they choose in the tip as they say it", async () => {
+    const b = build(segmented);
+    b.plot.focus();
+    key(b.plot, "Home");
+    expect(tipText()).toBe("");
+    key(b.plot, "ArrowUp");
+    await spoken(`${span(0, 15)}: Announce 12.`);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Announce 12.`);
+    key(b.plot, "ArrowUp");
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Path 9.`);
+    key(b.plot, "Escape");
+    await expect.poll(tipText).toBe("");
+  });
+
+  it("a tap on a segment shows its tip, and a second tap on it hides both", async () => {
+    const b = build(segmented);
+    const { x, y } = bottom(b);
+    point(b, "pointerdown", x, y, "touch");
+    point(b, "pointerup", x, y, "touch");
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Announce 12.`);
+    point(b, "pointerdown", top(b).x, top(b).y, "touch");
+    point(b, "pointerup", top(b).x, top(b).y, "touch");
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Path 9.`);
+    point(b, "pointerdown", top(b).x, top(b).y, "touch");
+    point(b, "pointerup", top(b).x, top(b).y, "touch");
+    await expect.poll(tipText).toBe("");
+    expect(ring(b)).toBe(null);
+  });
+
+  it("a stacked bar's segment under a mouse shows its own tip", async () => {
+    const firms: ChartSpec = {
+      x: {},
+      y: { unit: { one: "company", other: "companies" } },
+      data: categories(["Acme", "Brill"], [], {
+        series: named(["Domestic", [40, 3]], ["International", [2, 22]]),
+      }),
+      mark: { mark: "bar", select: "segment" },
+    };
+    const b = build(firms);
+    const intl = pathBox(b, 2, "bar");
+    point(b, "pointermove", intl.left + 4, intl.bottom - 2);
+    await expect.poll(tipText).toBe("Brill: International 22.");
+    point(b, "pointermove", 2, intl.bottom - 2);
+    await expect.poll(tipText).toBe("Brill: Domestic 3.");
+  });
+
+  it("is never shown on a chart that selects whole buckets", async () => {
+    const b = build(bars);
+    point(b, "pointermove", bottom(b).x, bottom(b).y);
+    expect(legendText(b)).toBe(`${span(0, 15)} · Announce · 12 · Path · 9 · 21`);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(tipText()).toBe("");
+    expect(b.plot.querySelector('[data-part="anchor"]')).toBe(null);
+  });
+});
+
 describe("touch", () => {
   it("a tap selects on lift and keeps it through the leave sent after, until a tap outside", () => {
     const b = build(bars);

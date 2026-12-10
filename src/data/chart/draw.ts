@@ -32,6 +32,7 @@ import {
   pointAt,
   piePaths,
   slicePath,
+  stackSegments,
   pointPaths,
   rangePath,
   rectPaths,
@@ -543,21 +544,13 @@ function selectionRegion(model: Model, lay: Layout, sel: Selection, nav: Navigat
         })
         .join("");
     }
-    const { left, right } = bucketEdges(m, sel.i, f);
-    let base = 0;
-    let out = "";
-    m.series.forEach((s, k) => {
-      const v = drawnValue(m, s, sel.i);
-      const lo = base;
-      base += Math.max(v, 0);
-      if (sel.part === k && v > 0) {
-        out = box({ left, right, top: f.yAt(base), bottom: f.yAt(lo) });
-      }
-    });
-    if (sel.part === undefined && base > 0) {
-      out = box({ left, right, top: f.yAt(base), bottom: f.yAt(0) });
+    if (sel.part !== undefined) {
+      const g = stackSegments(m, sel.i, f)[sel.part];
+      return g === undefined ? "" : box(g);
     }
-    return out;
+    const { left, right } = bucketEdges(m, sel.i, f);
+    const total = m.series.reduce((sum, s) => sum + Math.max(drawnValue(m, s, sel.i), 0), 0);
+    return total > 0 ? box({ left, right, top: f.yAt(total), bottom: f.yAt(0) }) : "";
   }
   if (sel.kind === "bar" && m?.kind === "bar") {
     const cy = lay.rows[sel.row]?.y ?? 0;

@@ -760,6 +760,36 @@ describe("spec errors", () => {
   });
 });
 
+describe("a mark's select", () => {
+  it("is whole by default, and segment on a stack, a share and a diverging row", () => {
+    expect(build(rect([[1], [2]])).marks[0]).toMatchObject({ segments: false });
+    expect(build(rect([[1], [2]], {}, { select: "segment" })).marks[0]).toMatchObject({
+      segments: true,
+    });
+    expect(
+      build(rect([[1], [2]], {}, { select: "segment", arrange: "share" })).marks[0],
+    ).toMatchObject({ segments: true });
+    expect(build(bars([1], {}, { select: "segment" })).marks[0]).toMatchObject({
+      segments: true,
+    });
+    expect(build(bars([1], {}, { select: "whole" })).marks[0]).toMatchObject({ segments: false });
+  });
+
+  it("refuses another word, and segment where the bars stand apart", () => {
+    expect(() => build(rect([[1]], {}, { select: "part" }))).toThrow(
+      'renderChart: mark.select must be "whole" or "segment"',
+    );
+    expect(() => build(rect([[1], [2]], {}, { select: "segment", arrange: "group" }))).toThrow(
+      'renderChart: mark.select "segment" takes no arrange "group", whose bars stand apart rather than stacked',
+    );
+    for (const arrange of ["group", "split"]) {
+      expect(() => build(bars([1], {}, { select: "segment", arrange }))).toThrow(
+        `renderChart: mark.select "segment" takes no arrange "${arrange}"`,
+      );
+    }
+  });
+});
+
 describe("the chart's kind", () => {
   const two = (mark: object, data: Partial<BinsFrame> = {}) => rect([[1], [2]], data, mark);
   const logBins = { x1: [1], x2: [2] };
@@ -1040,6 +1070,7 @@ describe("the bar mark", () => {
       left: 0,
       centre: false,
       labels: true,
+      segments: false,
       series: [{ name: "a", slot: 1, below: 1, x: [3, null, null, 1] }],
     });
     expect(m.kind).toBe("bar");

@@ -98,6 +98,9 @@ export interface RectModel {
    *  each series' share of its bucket's total; `series` keeps the values. */
   readonly arrange: "stack" | "group" | "share";
   readonly shape: "bars" | "area";
+  /** A pointer selects the segment under it, and a chosen segment's
+   *  reading shows in a tip. */
+  readonly segments: boolean;
   readonly series: readonly SeriesModel[];
   /** The buckets a reset broke the data before, ascending: an area's run
    *  ends at each. */
@@ -245,6 +248,8 @@ export interface BarModel {
   /** Each row's value written at its bar's end, in place of an x axis;
    *  never under "share" or "diverge". */
   readonly labels: boolean;
+  /** As a rect's `segments`. */
+  readonly segments: boolean;
   readonly series: readonly BarSeriesModel[];
 }
 
@@ -1033,6 +1038,7 @@ function build(
               ? m.arrange
               : "stack",
           shape: m.shape ?? "bars",
+          segments: m.select === "segment",
           ...rectSeries(m.series, m.x1.length),
           breaks: breaksOf(m.x1, m.breaks),
           shown: shownBuckets(m, index, x),
@@ -1085,6 +1091,7 @@ function build(
           left: m.arrange === "diverge" ? (m.left ?? 0) : 0,
           centre: m.arrange === "diverge" && m.centre === true,
           labels: m.arrange !== "share" && m.arrange !== "diverge" && m.labels !== false,
+          segments: m.select === "segment",
           series: barSeries(m.series),
         };
       case "point":

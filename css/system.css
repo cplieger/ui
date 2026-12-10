@@ -7018,6 +7018,17 @@ th[aria-sort="descending"] > .cp-sort::after {
   font-size: 0.92em;
 }
 
+/* The box a segment's tip is placed on, over the segment chosen. */
+.cp-chart > [data-part="plot"],
+.cp-chart [data-part="frame"] {
+  position: relative;
+}
+
+.cp-chart [data-part="anchor"] {
+  position: absolute;
+  pointer-events: none;
+}
+
 /* A donut's total in its hole; the script measures it by this face. */
 .cp-chart [data-part="plot"] [data-hole] {
   font-size: var(--cp-text-md);
@@ -14172,8 +14183,10 @@ button.cp-figure[aria-expanded="true"]::after {
   translate: 0 0;
 }
 
-/* A closing tip fades out over a press meant for what lies under it. */
-.cp-tooltip:not(:popover-open) {
+/* A closing tip fades out over a press meant for what lies under it, and a
+ * chart's segment tip over the segments above the one it reads. */
+.cp-tooltip:not(:popover-open),
+.cp-tooltip[data-passive] {
   pointer-events: none;
 }
 

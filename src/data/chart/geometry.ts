@@ -180,29 +180,33 @@ export function rectPaths(m: RectModel, f: Projection): string[] {
       });
       continue;
     }
-    const { left, right } = bucketEdges(m, i, f);
-    if (right <= left) {
-      continue;
-    }
-    let base = 0;
-    let below = false;
-    m.series.forEach((s, k) => {
-      const v = drawnValue(m, s, i);
-      if (v <= 0) {
-        return;
-      }
-      const bottom = clamp(f.yAt(base), 0, f.height);
-      base += v;
-      const top = clamp(f.yAt(base), 0, f.height);
-      const tall = bottom - top;
-      const end = below && tall >= GAP_MIN ? bottom - GAP : bottom;
-      below = true;
-      if (end > top) {
-        box(k, left, right, top, end);
+    stackSegments(m, i, f).forEach((g, k) => {
+      if (g !== undefined) {
+        box(k, g.left, g.right, g.top, g.bottom);
       }
     });
   }
   return paths;
+}
+
+/** Bucket `i`'s segments of a stacked or shared `m`, one per series in
+ *  series order from the baseline, absent where it draws nothing. */
+export function stackSegments(m: RectModel, i: number, f: Projection): (Segment | undefined)[] {
+  const { left, right } = bucketEdges(m, i, f);
+  let base = 0;
+  let below = false;
+  return m.series.map((s) => {
+    const v = drawnValue(m, s, i);
+    if (v <= 0 || right <= left) {
+      return undefined;
+    }
+    const bottom = clamp(f.yAt(base), 0, f.height);
+    base += v;
+    const top = clamp(f.yAt(base), 0, f.height);
+    const end = below && bottom - top >= GAP_MIN ? bottom - GAP : bottom;
+    below = true;
+    return end > top ? { left, right, top, bottom: end } : undefined;
+  });
 }
 
 /** One bucket of a run: the px of its x1 and x2 sides and its segment's top and bottom. */

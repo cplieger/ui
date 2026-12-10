@@ -7,9 +7,10 @@ import { expect, it } from "vitest";
 // No standard sizes a chart module, so the budget makes growth a decision:
 // measured at 68,573 bytes with the rect, line, area, dot, bar, point,
 // slope, scatter (bubbles included), cell (grid, bins and calendar), box,
-// pie, tree, rule and text marks and small multiples, plus 10 %. A change
-// that passes it raises the budget in the same pull request, with its reason.
-const BUDGET = 75_430;
+// pie, tree, rule and text marks and small multiples, plus 10 %, then 3,771
+// for @cplieger/ui/tooltip, which shows a segment's tip. A change that passes
+// it raises the budget in the same pull request, with its reason.
+const BUDGET = 79_201;
 
 // The bundling's time is no part of what this measures, and on a busy runner
 // beside three browsers it has run past vitest's 5 s default.

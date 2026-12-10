@@ -36,6 +36,7 @@ export interface RectInput extends Breaks {
   readonly open?: boolean;
   readonly arrange?: "stack" | "group" | "share";
   readonly shape?: "bars" | "area";
+  readonly select?: "whole" | "segment";
   /** Under "share", the format of the frame's values, which the share axis
    *  does not write: the amounts and refs beside it take it. */
   readonly format?: Format;
@@ -76,6 +77,7 @@ export interface BarInput {
   readonly left?: number;
   readonly centre?: boolean;
   readonly labels?: boolean;
+  readonly select?: "whole" | "segment";
   /** Under "share", the format of the frame's values, which the share axis
    *  does not write: the amounts and refs beside it take it. */
   readonly format?: Format;

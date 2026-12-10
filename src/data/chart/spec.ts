@@ -81,6 +81,10 @@ interface RectMark {
    *  series' run of touching buckets above 0 as one flat-topped shape. "area"
    *  takes no "group". */
   readonly shape?: "bars" | "area";
+  /** What a pointer selects: the whole bucket (the default), or the
+   *  segment under it, whose reading then shows in a tip over it, as it
+   *  does for the segment Up and Down choose. "segment" takes no "group". */
+  readonly select?: "whole" | "segment";
   readonly keys?: readonly Key[];
 }
 
@@ -136,6 +140,11 @@ interface BarMark {
   /** Each bar's value at its end (default true), in place of an x axis;
    *  "share" and "diverge" take none and keep their x axis. */
   readonly labels?: boolean;
+  /** What a pointer selects: the whole row (the default), or the segment
+   *  under it, whose reading then shows in a tip over it, as it does for
+   *  the segment Left and Right choose. "segment" takes "stack", "share"
+   *  or "diverge". */
+  readonly select?: "whole" | "segment";
   readonly keys?: readonly (Key & {
     /** The slot of the bars below 0, on a chart of this one series. */
     readonly below?: Slot;

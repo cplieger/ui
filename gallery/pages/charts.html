@@ -19,6 +19,14 @@
         <footer>Four thread kinds stacked in 15-minute buckets, the last one still filling: its readings say “so far”, and the summary's busiest bucket leaves it out. Point at a column, tap it, or Tab to the plot and use the arrows; the legend row above carries the values and never changes size, and Up and Down read one kind. A minute passes adds posts to the newest bucket, keeping the selection and an open table in place.</footer>
       </div>
       <div class="card g-wide" data-new>
+        <h2>Stacked columns, a tip per segment</h2>
+        <figure class="cp-chart" data-chart="posts-segments">
+          <figcaption>Posts by thread kind</figcaption>
+          <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
+        </figure>
+        <footer>The same posts with <code>select: "segment"</code>: pointing at one kind's segment selects it alone and shows its reading in a tip over it, while the legend row keeps the whole bucket. Above a column the pointer selects the bucket, with no tip. Up and Down show each kind's tip as they choose it, and a second tap on a segment hides it.</footer>
+      </div>
+      <div class="card g-wide" data-new>
         <h2>Stacked columns over 72 hours</h2>
         <figure class="cp-chart" data-chart="posts-72">
           <figcaption>Posts by thread kind</figcaption>
@@ -146,6 +154,14 @@
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
         <footer>Eight agents' posts over 24 hours, each split into the four thread kinds, the first on the baseline. Each bar carries its total; a row's reading names each kind and the total, and Left and Right step through the kinds.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Stacked bars, a tip per segment</h2>
+        <figure class="cp-chart" data-chart="agent-segments">
+          <figcaption>Posts by agent and thread kind</figcaption>
+          <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
+        </figure>
+        <footer>The same bars with <code>select: "segment"</code>: the kind under the pointer is selected alone, its reading in a tip over it. Left and Right show each kind's tip as they choose it.</footer>
       </div>
       <div class="card" data-new>
         <h2>Grouped bars</h2>

@@ -9,12 +9,15 @@ import { writer } from "../scale/format.js";
 import { lowerBound, upperBound } from "../scale/reduce.js";
 
 import {
+  barSegments,
   dotGroups,
   dotRadius,
   scatterAt,
   snap,
+  stackSegments,
   type DotGroup,
   type Projection,
+  type Segment,
 } from "./geometry.js";
 import { boxGrid, pointGrid, type Grid } from "./grid.js";
 import type { Layout } from "./layout.js";
@@ -119,6 +122,9 @@ const REACH = 40;
 const RIM_REACH = 8;
 /** How far from a tree's tile or head band a pointer in a gap still selects it, in px. */
 const TILE_REACH = 4;
+/** How far from a segment a pointer still selects it, in px: the gap stacked
+ *  segments leave between them. */
+const SEGMENT_REACH = 1;
 /** One x tick's room when the axis draws fewer than two ticks, in px. */
 const TICK_FALLBACK = 80;
 /** Page Up and Page Down move a band chart's selection this many rows, and
@@ -616,6 +622,30 @@ function spanOf(edges: readonly number[], v: number): number {
   return lo;
 }
 
+/** The index of the segment in `segs` within SEGMENT_REACH of `(px, py)`,
+ *  the nearest when two are; undefined off them all. */
+function segmentAt(
+  segs: readonly (Segment | undefined)[],
+  px: number,
+  py: number,
+): number | undefined {
+  let best: number | undefined;
+  let gap = SEGMENT_REACH;
+  segs.forEach((g, k) => {
+    if (g === undefined) {
+      return;
+    }
+    const dx = Math.max(g.left - px, px - g.right, 0);
+    const dy = Math.max(g.top - py, py - g.bottom, 0);
+    const d = Math.hypot(dx, dy);
+    if (d <= gap) {
+      best = k;
+      gap = d;
+    }
+  });
+  return best;
+}
+
 /** A selection's position along x on the plot, in px. */
 function selectionPx(model: Model, sel: Selection, f: Projection): number | undefined {
   const m = model.primary;
@@ -646,6 +676,10 @@ export interface Navigator {
   /** The selection's px along x: a bucket's middle, a post, a slope
    *  column or a timeline dot; absent for any other kind. */
   at(sel: Selection): number | undefined;
+  /** The plot px box of the segment `sel` chooses on a mark that selects
+   *  segments (its `segments`), which a tip shows the reading of; absent
+   *  for a whole bucket or row and on any other mark. */
+  segment(sel: Selection): Segment | undefined;
   /** A touch drag moves the selection; on a bar, point, box or scatter
    *  chart only a tap does, since a vertical drag is the page's scroll,
    *  and on a pie or a tree, which have no axis to drag along. */
@@ -806,7 +840,11 @@ export function navigator(model: Model, lay: Layout): Navigator {
               gap = d;
             }
           }
-          return best === undefined ? undefined : { kind: "rect", i: best, part: undefined };
+          if (best === undefined) {
+            return undefined;
+          }
+          const part = m.segments ? segmentAt(stackSegments(m, best, f), px, py) : undefined;
+          return { kind: "rect", i: best, part };
         }
         case "line":
         case "area": {
@@ -843,8 +881,12 @@ export function navigator(model: Model, lay: Layout): Navigator {
           if (n === 0) {
             return undefined;
           }
-          const r = Math.floor((py / f.height) * n);
-          return { kind: m.kind, row: Math.min(Math.max(r, 0), n - 1), part: undefined };
+          const r = Math.min(Math.max(Math.floor((py / f.height) * n), 0), n - 1);
+          const part =
+            m.kind === "bar" && m.segments
+              ? segmentAt(barSegments(m, r, f, lay.rows[r]?.y ?? 0, lay.bar), px, py)
+              : undefined;
+          return { kind: m.kind, row: r, part };
         }
         case "slope": {
           const i = Math.abs(px - f.xAt(0)) < Math.abs(px - f.xAt(1)) ? 0 : 1;
@@ -905,6 +947,15 @@ export function navigator(model: Model, lay: Layout): Navigator {
       }
     },
     at: (sel) => selectionPx(model, sel, f),
+    segment(sel) {
+      if (sel.kind === "rect" && m?.kind === "rect" && m.segments && sel.part !== undefined) {
+        return stackSegments(m, sel.i, f)[sel.part];
+      }
+      if (sel.kind === "bar" && m?.kind === "bar" && m.segments && sel.part !== undefined) {
+        return barSegments(m, sel.row, f, lay.rows[sel.row]?.y ?? 0, lay.bar)[sel.part];
+      }
+      return undefined;
+    },
     drags:
       m?.kind !== "bar" &&
       m?.kind !== "point" &&
@@ -1106,6 +1157,18 @@ export function spoken(
   const row = sel.kind === "row" && m?.kind === "dot" ? m.rows[sel.row] : undefined;
   const silent = row !== undefined && row.to <= row.from;
   return `${said}${silent ? "." : ""} ${notes}`;
+}
+
+/** What a tip over `sel`'s chosen segment reads, the words announce says
+ *  for it; empty unless the mark selects segments and `sel` chooses one. */
+export function tipWords(model: Model, sel: Selection, words: Words, panel?: string): string {
+  const m = model.primary;
+  const tipped =
+    (sel.kind === "rect" || sel.kind === "bar") &&
+    sel.part !== undefined &&
+    (m?.kind === "rect" || m?.kind === "bar") &&
+    m.segments;
+  return tipped ? readingWords(model, sel, words, true, panel) : "";
 }
 
 // The stop `sel` stands on: a pointer on a step curve's held sample stands on

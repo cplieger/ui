@@ -295,9 +295,9 @@ describe("the marks", () => {
     const near = (v: number) => expect.closeTo(v, 1);
     const [left = 0, , right = 0] = announce?.[0] ?? [];
     expect(kept(undefined)).toEqual([[near(left), near(top), near(right), near(base)]]);
-    expect(kept(1)).toEqual([
-      [near(left), near(base - (5 / 6) * h), near(right), near(base - h / 2)],
-    ]);
+    // A share keeps the segment as drawn, short of the gap below it.
+    expect(kept(1)).toEqual([(path?.[0] ?? []).map(near)]);
+    expect(path?.[0]?.[3]).toBeCloseTo(base - h / 2 - 1, 1);
   });
 
   it("draws a step area as one shape per run, and keeps a bucket to its flush edges", () => {
