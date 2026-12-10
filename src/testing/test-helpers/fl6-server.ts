@@ -9,13 +9,15 @@ import type { Plugin } from "vite";
 // names a frame type its record loses. The items read needs the fl6 cookie;
 // each fl6store cookie has its own store, as engines share one server.
 
-// `sse` is the package's source as the dev server serves it.
+// `sse` is the package's source and `stale` fl6-stale.ts, as the dev server
+// serves them.
 const workerJs = (sse: string): string => `import "${sse}/feed/worker.ts";
 `;
 
 const staleWorkerJs = (
   sse: string,
-): string => `import { staleCursors } from "/src/testing/test-helpers/fl6-stale.ts";
+  stale: string,
+): string => `import { staleCursors } from "${stale}";
 import "${sse}/feed/worker.ts";
 staleCursors(globalThis, () => true);
 `;
@@ -41,9 +43,10 @@ const restartWorkerJs = (sse: string): string => `import "/fl6/restart.js";
 import "${sse}/feed/worker.ts";
 `;
 
-const PAGE = `<!doctype html>
+// `script` is fl6-page.ts as the dev server serves it.
+const pageHtml = (script: string): string => `<!doctype html>
 <html><head><meta charset="utf-8"><title>fl6</title></head>
-<body><ul data-collection="items"></ul><script type="module" src="/src/testing/test-helpers/fl6-page.ts"></script></body></html>`;
+<body><ul data-collection="items"></ul><script type="module" src="${script}"></script></body></html>`;
 
 /** The body of /fl6/pixel.bin: bytes that are no UTF-8. */
 export const PIXEL: readonly number[] = [0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80];
@@ -104,6 +107,8 @@ const cookie = (req: IncomingMessage, name: string): string | undefined =>
 export function fl6Server(): Plugin {
   const stores = new Map<string, Store>();
   let sse = "";
+  let page = "";
+  let stale = "";
   let store: Store = fresh();
   function fresh(): Store {
     return {
@@ -150,13 +155,13 @@ export function fl6Server(): Plugin {
   const routes = new Map<string, Route>(
     Object.entries({
       "GET /page.html": (_req, res) => {
-        res.writeHead(200, { "content-type": "text/html" }).end(PAGE);
+        res.writeHead(200, { "content-type": "text/html" }).end(pageHtml(page));
       },
       "GET /worker.js": (_req, res) => {
         res.writeHead(200, { "content-type": "text/javascript" }).end(workerJs(sse));
       },
       "GET /stale-worker.js": (_req, res) => {
-        res.writeHead(200, { "content-type": "text/javascript" }).end(staleWorkerJs(sse));
+        res.writeHead(200, { "content-type": "text/javascript" }).end(staleWorkerJs(sse, stale));
       },
       "GET /restart.js": (_req, res) => {
         res.writeHead(200, { "content-type": "text/javascript" }).end(RESTART_JS);
@@ -172,7 +177,10 @@ export function fl6Server(): Plugin {
       },
       "GET /late": (_req, res) => {
         // Answers after openTabs's 5 s bound for a page.
-        setTimeout(() => res.writeHead(200, { "content-type": "text/html" }).end(PAGE), 6000);
+        setTimeout(
+          () => res.writeHead(200, { "content-type": "text/html" }).end(pageHtml(page)),
+          6000,
+        );
       },
       "GET /pixel.bin": (_req, res) => {
         res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(PIXEL));
@@ -314,6 +322,9 @@ export function fl6Server(): Plugin {
     // worker does: a dependency found once a tab is open would reload it.
     config: () => ({ optimizeDeps: { exclude: ["@cplieger/sse"] } }),
     configureServer(server) {
+      const served = (url: URL): string => url.pathname.slice(server.config.root.length);
+      page = served(new URL("./fl6-page.ts", import.meta.url));
+      stale = served(new URL("./fl6-stale.ts", import.meta.url));
       sse = new URL(".", import.meta.resolve("@cplieger/sse/feed")).pathname
         .slice(server.config.root.length)
         .replace(/\/feed\/$/, "");
