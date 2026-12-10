@@ -44,6 +44,12 @@
   background: var(--cp-tone-9);
 }
 
+/* The UA's [hidden] rule misses an <svg>, and the legend's flex outranks it;
+ * this rule matches the legend's specificity, so it stays after it. */
+.cp-state-history > [hidden] {
+  display: none;
+}
+
 @media (forced-colors: active) {
   .cp-state-history > svg,
   .cp-state-history > [data-part="legend"] > [data-tone]::before {

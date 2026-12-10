@@ -645,6 +645,18 @@ describe("css/system.css share bar", () => {
     expect(getComputedStyle(th as Element).backgroundColor).toBe(getComputedStyle(fill).color);
   });
 
+  it("hides the bar and the legend in Table view outside a .cp root", () => {
+    const el = build(
+      '<div class="cp-share"><div hidden><table class="cp-table"><tbody></tbody></table></div>' +
+        '<div class="cp-share-bar"></div><ul class="cp-share-legend"><li>best</li></ul></div>',
+    );
+    const share = el.querySelector(".cp-share") as Element;
+    for (const c of share.children) {
+      c.toggleAttribute("hidden");
+    }
+    expect([...share.children].map((c) => c.checkVisibility())).toEqual([true, false, false]);
+  });
+
   it("shows a segment's tip under a mouse", async () => {
     const el = shareBar(row("1", "best", 3) + row("2", "alt", 1));
     await userEvent.hover(el.querySelector(".cp-share-bar > span") as HTMLElement);
@@ -7429,6 +7441,12 @@ describe("css/system.css data tables", () => {
     ]);
     expect(panel.getBoundingClientRect().top).toBe(history.getBoundingClientRect().top);
     expect(panel.getBoundingClientRect().height).toBe(history.getBoundingClientRect().height);
+  });
+
+  it("hides a state history's strip and legend in Table view outside a .cp root", () => {
+    const el = build(stateHistory(true));
+    const history = el.querySelector(".cp-state-history") as Element;
+    expect([...history.children].map((c) => c.checkVisibility())).toEqual([false, false, true]);
   });
 
   const track = (attrs = "") =>

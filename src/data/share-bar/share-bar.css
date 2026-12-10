@@ -6,6 +6,11 @@
   gap: var(--cp-space-3);
 }
 
+/* The bar's and the legend's flex would beat [hidden]. */
+.cp-share > [hidden] {
+  display: none;
+}
+
 .cp-share-bar {
   display: flex;
   gap: 2px;
