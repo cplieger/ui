@@ -1478,7 +1478,7 @@ const IPHONE =
 
 /** A month of a small app's log, oldest first: sign-ins, a key rotated, a
  *  lock from unknown devices and its re-enable, a recovery, the app's own
- *  kind, and an admin's work on alice. */
+ *  kind, a single sign-on mode change, and an admin's work on alice. */
 function logOf(): LogEntryView[] {
   const plan: (Omit<LogEntryView, "seq" | "at" | "occurred_at"> & { readonly hours: number })[] = [
     { hours: 700, class: "change", kind: "user_created", user_id: 1, role: "admin", actor: {} },
@@ -1572,6 +1572,15 @@ function logOf(): LogEntryView[] {
       class: "change",
       kind: "release_tracker.public_url_changed",
       detail: "https://tracker.example",
+      ip: "192.0.2.10",
+      actor: { user_id: 1, user_agent: FIREFOX },
+    },
+    {
+      hours: 80,
+      class: "change",
+      kind: "sso_mode_changed",
+      sso_mode: "for_linked",
+      previous_sso_mode: "alongside",
       ip: "192.0.2.10",
       actor: { user_id: 1, user_agent: FIREFOX },
     },

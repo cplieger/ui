@@ -553,6 +553,9 @@ export interface LogEntryView {
   readonly session_ids?: readonly string[];
   readonly key_id?: number;
   readonly passkey_id?: number;
+  /** An sso_mode_changed entry's new and old mode. */
+  readonly sso_mode?: SSOMode;
+  readonly previous_sso_mode?: SSOMode;
   readonly method?: string;
   readonly role?: string;
   /** A lock's context: true for attempts from a device known to the

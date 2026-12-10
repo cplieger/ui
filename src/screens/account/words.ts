@@ -826,6 +826,15 @@ const LOCK_WAYS: Readonly<Record<LockWay, string>> = {
 const ROLE: Readonly<Record<string, string>> = { admin: "an admin", user: "a user" };
 const roleOf = (role: string): string => (Object.hasOwn(ROLE, role) ? (ROLE[role] ?? role) : role);
 
+const modeOf = (mode: string): string =>
+  mode === "alongside"
+    ? "Alongside"
+    : mode === "for_linked"
+      ? "For linked accounts"
+      : mode === "only"
+        ? "Single sign-on only"
+        : mode;
+
 /** The method a lock or its re-enable names, as its own subject. */
 function lockOf(method: string): string {
   switch (method) {
@@ -948,7 +957,12 @@ function logKind(e: LogEntryView, how: (method: string) => string): string | und
     case "role_sync_skipped":
       return `Role from ${sso} not applied`;
     case "sso_mode_changed":
-      return "Single sign-on mode changed";
+      if (e.sso_mode === undefined) {
+        return "Single sign-on mode changed";
+      }
+      return e.previous_sso_mode === undefined
+        ? `Single sign-on mode changed to ${modeOf(e.sso_mode)}`
+        : `Single sign-on mode changed from ${modeOf(e.previous_sso_mode)} to ${modeOf(e.sso_mode)}`;
     default:
       return undefined;
   }
@@ -1562,14 +1576,7 @@ export const defaultAccountWords: AccountWords = {
   "settings.title": "Single sign-on",
   "settings.help": "Owners keep their own password and passkeys under every choice.",
   "settings.mode": (provider) => `How people sign in with ${provider}`,
-  "settings.modeOf": (mode) =>
-    mode === "alongside"
-      ? "Alongside"
-      : mode === "for_linked"
-        ? "For linked accounts"
-        : mode === "only"
-          ? "Single sign-on only"
-          : mode,
+  "settings.modeOf": modeOf,
   "settings.modeLine": (mode, provider) =>
     mode === "alongside"
       ? `A person linked to ${provider} signs in with it, or with their own password or passkey.`

@@ -286,6 +286,23 @@ describe("mountSecurityLog: the table", () => {
     expect(r[0]?.cells[1]?.querySelector(".cp-mono")?.textContent).toBe("tracker.other");
   });
 
+  it("names a single sign-on mode change's new and old mode when it carries them", async () => {
+    const changed = { kind: "sso_mode_changed" } as const;
+    const log = [
+      entry(1, { ...changed, sso_mode: "for_linked", previous_sso_mode: "alongside" }),
+      entry(2, { ...changed, sso_mode: "only" }),
+      entry(3, changed),
+    ];
+    const fake = new Fake().always("adminSecurityLog", server(log));
+    const { region } = mount(fake);
+    const r = await rows(region);
+    expect(r.map((x) => x.cells[1]?.textContent)).toEqual([
+      "Single sign-on mode changed",
+      "Single sign-on mode changed to Single sign-on only",
+      "Single sign-on mode changed from Alongside to For linked accounts",
+    ]);
+  });
+
   it("words a session_revoked by its detail: a fresh sign-in, else a plain sign-out", async () => {
     const revoked = { class: "session", kind: "session_revoked", session_ids: ["s1"] } as const;
     const log = [
