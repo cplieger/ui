@@ -11,16 +11,17 @@ import {
   type Tab,
 } from "../testing.js";
 import { PIXEL } from "../test-helpers/fl6-server.js";
+import { RECORDS, type TabFrame } from "./record.js";
 
 const PAGE = "/fl6/page.html";
+const PAGE_SCRIPT = "/src/testing/test-helpers/fl6-page.ts";
 const CONTROL = "/fl6/control/";
+const ITEMS = { method: "GET", path: "/fl6/api/items" };
+
+/** The fl6 page's fault switches. */
+type Fl6Window = Window & { deaf?: string; behind?: boolean };
 
 let tabs: OpenTabs | null = null;
-
-// A tab's frames() comes from its feed's onDelivered, which @cplieger/sse
-// 2.3.0-dev.21 lacks, so these fail until the release that adds it; then
-// test.fails reports them, and they become plain tests.
-const delivered = test.fails;
 
 const control = async (path: string): Promise<void> => {
   await fetch(`/fl6/control/${path}`, { method: "POST" });
@@ -51,6 +52,16 @@ const rows = (tab: Tab): string[] =>
   [...tab.document.querySelectorAll("[data-key]")].map(
     (row) => `${row.getAttribute("data-key") ?? ""}=${row.textContent}`,
   );
+
+/** Each frame the tab's feed delivered: its type, and a change's cursor offset and revision. */
+const delivered = (tab: Tab): string[] =>
+  tab
+    .frames()
+    .map((each) =>
+      each.type === "changed"
+        ? `changed ${each.id?.split(":")[1] ?? "none"} rev ${String((JSON.parse(each.data) as { rev: number }).rev)}`
+        : each.type,
+    );
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -119,7 +130,7 @@ describe("openTabs", () => {
     expect(streams(b)).toHaveLength(1);
   });
 
-  delivered("misses frames on a tab and on a fresh one opened after a close", async () => {
+  test("misses frames on a tab and on a fresh one opened after a close", async () => {
     tabs = await openTabs(2, PAGE, { control: CONTROL });
     await settle(tabs);
     const [a, b] = tabs;
@@ -140,15 +151,43 @@ describe("openTabs", () => {
     expect(streams(fresh)).toHaveLength(1);
   });
 
+  test("clears the rows when the source leaves the view, aborting the pending read, then reads again", async () => {
+    tabs = await openTabs(1, PAGE, { control: CONTROL });
+    await settle(tabs);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    let cleared: string[] | undefined;
+    let replaced: string[] | undefined;
+    const pending = heldRead(a, ITEMS, async () => {
+      // A reset store has a new epoch, which the replacement stream's listening frame names.
+      const replacement = heldRead(a, ITEMS, () => {
+        cleared = rows(a);
+      });
+      await control("reset");
+      await replacement;
+      await expect.poll(() => rows(a)).toEqual(["a=Alpha", "b=Bravo"]);
+      replaced = rows(a);
+    });
+    await control("commit?key=c&value=Charlie");
+    // The aborted read's held answer reaches no page, which each engine reports its own way.
+    await pending.catch(() => undefined);
+    await settle(tabs);
+    expect(cleared).toEqual([]);
+    expect(replaced).toEqual(["a=Alpha", "b=Bravo"]);
+    expect(rows(a)).toEqual(["a=Alpha", "b=Bravo"]);
+  });
+
   test("records each tab's requests with what was sent and answered, in order", async () => {
     tabs = await openTabs(2, `${PAGE}?from=test`);
     await settle(tabs);
     for (const tab of tabs) {
       // The shared stream may open between a later tab's page and its script.
       const [page] = tab.requests();
-      const script = tab.requests().find((each) => each.path === "/fl6/page.js");
+      const script = tab.requests().find((each) => each.path === PAGE_SCRIPT);
       expect(page).toMatchObject({ method: "GET", path: PAGE, query: "?from=test", status: 200 });
-      expect(script).toMatchObject({ method: "GET", path: "/fl6/page.js", status: 200 });
+      expect(script).toMatchObject({ method: "GET", path: PAGE_SCRIPT, status: 200 });
       const read = tab.requests().find((each) => each.path === "/fl6/api/items");
       expect(read).toMatchObject({ method: "GET", query: "", status: 200, inFlight: false });
       expect(read?.responseHeaders["content-type"]).toBe("application/json");
@@ -347,7 +386,7 @@ describe("openTabs", () => {
 });
 
 describe("frames", () => {
-  delivered.each([true, false])(
+  test.each([true, false])(
     "records the frames each tab's feed delivered, in order (sharedWorker %s)",
     async (sharedWorker) => {
       const from = Date.now();
@@ -369,7 +408,7 @@ describe("frames", () => {
     },
   );
 
-  delivered("keeps a closed tab's frames and records none for it after", async () => {
+  test("keeps a closed tab's frames and records none for it after", async () => {
     tabs = await openTabs(2, PAGE);
     await settle(tabs);
     const [a, b] = tabs;
@@ -381,21 +420,26 @@ describe("frames", () => {
     await b.close();
     await control("commit?key=d&value=Delta");
     await settle([a]);
-    expect(a.frames().map((each) => each.type)).toEqual(["listening", "changed", "changed"]);
-    expect(b.frames().map((each) => each.type)).toEqual(["listening", "changed"]);
+    expect(delivered(a)).toEqual(["listening", "changed 1 rev 2", "changed 2 rev 3"]);
+    expect(delivered(b)).toEqual(["listening", "changed 1 rev 2"]);
   });
 });
 
 describe("settle", () => {
-  delivered("waits for quietMs after the last frame a tab's feed delivered", async () => {
-    tabs = await openTabs(1, `${PAGE}?noread`);
-    await expect.poll(async () => (await connections()).length).toBe(1);
+  test("waits for quietMs after the last frame a tab's feed delivered", async () => {
+    tabs = await openTabs(1, PAGE);
     await settle(tabs);
-    await control("tick?every=100&count=30");
-    await expect(settle(tabs, { quietMs: 500, timeoutMs: 2000 })).rejects.toThrow(
-      "settle: still busy",
-    );
-    expect(tabs[0]?.frames().length).toBeGreaterThan(3);
+    const [a] = tabs;
+    if (a === undefined) {
+      throw new Error("no tab");
+    }
+    // A frame recorded as delivered 3 s from now, so no delivery timing decides
+    // the wait; Firefox runs the opener's timers about once a second.
+    const at = performance.timeOrigin + performance.now() + 3000;
+    const frame: TabFrame = { type: "changed", data: "{}", id: null, at };
+    (a.window as unknown as Record<string, TabFrame[]>)[RECORDS]?.push(frame);
+    await settle(tabs, { quietMs: 300 });
+    expect(performance.timeOrigin + performance.now()).toBeGreaterThanOrEqual(at + 299);
   });
 
   test("waits until no request is in flight and no frame came for quietMs", async () => {
@@ -427,17 +471,25 @@ describe("settle", () => {
     expect(b.requests().filter((each) => each.path === "/fl6/api/ping").length).toBeGreaterThan(1);
   });
 
-  delivered("fails naming each tab's in-flight requests and its last frames", async () => {
+  test("fails naming each tab's in-flight requests and its last frames", async () => {
     tabs = await openTabs(2, PAGE);
     await settle(tabs);
     await control("commit?key=c&value=Charlie");
     await settle(tabs);
-    void tabs[1]?.window.fetch("/fl6/api/hang?n=2").catch(() => undefined);
-    const failure = settle(tabs, { timeoutMs: 600 });
-    await expect(failure).rejects.toThrow(/tab 1: in flight GET \/fl6\/api\/hang\?n=2;/);
-    await expect(failure).rejects.toThrow(
-      /tab 0: in flight none; last frames listening #, changed #[0-9a-f]{16}:1$/m,
-    );
+    const b = tabs[1];
+    if (b === undefined) {
+      throw new Error("no tab");
+    }
+    const all = tabs;
+    const held = heldRead(b, { method: "GET", path: "/fl6/api/hang" }, async () => {
+      const failure = settle(all, { timeoutMs: 600 });
+      await expect(failure).rejects.toThrow(/tab 1: in flight GET \/fl6\/api\/hang\?n=2;/);
+      await expect(failure).rejects.toThrow(
+        /tab 0: in flight none; last frames listening #, changed #[0-9a-f]{16}:1$/m,
+      );
+    });
+    void b.window.fetch("/fl6/api/hang?n=2").catch(() => undefined);
+    await held;
   });
 });
 
@@ -539,7 +591,7 @@ describe("heldRead", () => {
 });
 
 describe("missFrame", () => {
-  delivered.each([true, false])(
+  test.each([true, false])(
     "has the server end the streams before the missed frames, and each reconnects with its cursor (sharedWorker %s)",
     async (sharedWorker) => {
       tabs = await openTabs(2, PAGE, { sharedWorker, control: CONTROL });
@@ -563,11 +615,18 @@ describe("missFrame", () => {
       }
       for (const tab of tabs) {
         expect(rows(tab)).toEqual(["b=Bravo", "c=Charlie", "d=Delta"]);
+        expect(delivered(tab)).toEqual([
+          "listening",
+          "changed 1 rev 2",
+          "listening",
+          "changed 2 rev 3",
+          "changed 3 rev 4",
+        ]);
       }
     },
   );
 
-  delivered.each([true, false])(
+  test.each([true, false])(
     "fails when a feed resumes from another cursor than the last it delivered (sharedWorker %s)",
     async (sharedWorker) => {
       tabs = await openTabs(2, `${PAGE}?stale`, { sharedWorker, control: CONTROL });
@@ -586,7 +645,29 @@ describe("missFrame", () => {
     20000,
   );
 
-  delivered.each([true, false])(
+  test("fails when two tabs' streams resume from each other's cursors", async () => {
+    tabs = await openTabs(2, PAGE, { sharedWorker: false, control: CONTROL });
+    await expect.poll(async () => (await connections()).length).toBe(2);
+    const [a, b] = tabs;
+    if (a === undefined || b === undefined) {
+      throw new Error("no tab");
+    }
+    await control("commit?key=c&value=Charlie");
+    await settle(tabs);
+    (b.window as Fl6Window).deaf = "changed";
+    await control("commit?key=d&value=Delta");
+    await settle(tabs);
+    (a.window as Fl6Window).behind = true;
+    await expect(
+      missFrame(tabs, async () => {
+        await control("commit?key=e&value=Echo");
+      }),
+    ).rejects.toThrow(
+      /missFrame: within 10 s the replacements carried Last-Event-ID \["[0-9a-f]{16}:1","[0-9a-f]{16}:2"\], the tabs' feeds last delivered \["[0-9a-f]{16}:2","[0-9a-f]{16}:1"\]/,
+    );
+  }, 20000);
+
+  test.each([true, false])(
     "fails when the listening frame on the replacement reaches only some tabs (sharedWorker %s)",
     async (sharedWorker) => {
       tabs = await openTabs(2, PAGE, { sharedWorker, control: CONTROL });
@@ -597,7 +678,7 @@ describe("missFrame", () => {
       if (b === undefined) {
         throw new Error("no tab");
       }
-      (b.window as Window & { deaf?: boolean }).deaf = true;
+      (b.window as Fl6Window).deaf = "listening";
       await expect(
         missFrame(tabs, async () => {
           await control("commit?key=d&value=Delta");
@@ -625,7 +706,7 @@ describe("missFrame", () => {
     expect(ran).toBe(false);
   });
 
-  delivered("fails when every stream ended during the hold, naming none dropped", async () => {
+  test("fails when every stream ended during the hold, naming none dropped", async () => {
     tabs = await openTabs(1, `${PAGE}?restart`, { control: CONTROL });
     await expect.poll(async () => (await connections()).length).toBe(1);
     await settle(tabs);
@@ -654,7 +735,7 @@ describe("missFrame", () => {
     expect(await connections()).toEqual(before);
   });
 
-  delivered("ends the streams when during throws", async () => {
+  test("ends the streams when during throws", async () => {
     tabs = await openTabs(1, PAGE, { control: CONTROL });
     await settle(tabs);
     await expect(
@@ -665,7 +746,7 @@ describe("missFrame", () => {
     expect((await connections())[0]?.closed).not.toBeNull();
   });
 
-  delivered("fails when no frame was missed", async () => {
+  test("fails when no frame was missed", async () => {
     tabs = await openTabs(2, PAGE, { control: CONTROL });
     await settle(tabs);
     await expect(missFrame(tabs, () => undefined)).rejects.toThrow(
