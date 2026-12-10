@@ -526,6 +526,20 @@ describe("a segment's tip", () => {
     await expect.poll(tipText).toBe("");
   });
 
+  it("a tip Escape hid stays hidden while the mouse stays on its segment", async () => {
+    const b = build(segmented);
+    const { x, y } = bottom(b);
+    point(b, "pointermove", x, y);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Announce 12.`);
+    key(document.body, "Escape");
+    await expect.poll(tipText).toBe("");
+    point(b, "pointermove", x + 1, y);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(tipText()).toBe("");
+    point(b, "pointermove", top(b).x, top(b).y);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Path 9.`);
+  });
+
   it("a tap on a segment shows its tip, and a second tap on it hides both", async () => {
     const b = build(segmented);
     const { x, y } = bottom(b);
