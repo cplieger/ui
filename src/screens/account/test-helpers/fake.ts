@@ -269,7 +269,6 @@ export class Fake {
     ["state", ok(everyMethod)],
     ["loginPassword", ok(signedIn)],
     ["setupPassword", ok(signedIn)],
-    ["setupWithPasskey", { kind: "signed-in", result: signedIn }],
     ["registerPasskey", { kind: "registered" }],
     ["signInWithPasskey", { kind: "signed-in", result: signedIn }],
     ["passkeySupport", { webauthn: true, conditional: false }],
@@ -637,7 +636,6 @@ export class Fake {
       storePasswordCredential: async (username, password) => {
         await call("storePasswordCredential", [username, password]);
       },
-      setupWithPasskey: (c, r) => call<PasskeySignInOutcome>("setupWithPasskey", [c, r]),
       registerPasskey: (c, proof?: SecondFactorProof) =>
         call<RegisterOutcome>("registerPasskey", proof === undefined ? [c] : [c, proof]),
       sendSignals: async (c) => {

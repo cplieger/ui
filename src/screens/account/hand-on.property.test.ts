@@ -66,11 +66,6 @@ const ANSWERS: Readonly<Record<string, readonly Answer[]>> = {
     NOT(WAIT),
   ],
   setupPassword: [IN(ok(signedIn)), NOT(ENROL), NOT(WAIT), NOT(refuse(409, "auth_setup_complete"))],
-  setupWithPasskey: [
-    IN(PASSKEY_IN),
-    NOT({ kind: "failed", error: refuse(409, "auth_setup_complete") }),
-    NOT({ kind: "verification-failed" }),
-  ],
   offerPasskey: [NOT(true), NOT(false)],
   registerPasskey: [NOT({ kind: "registered" }), NOT({ kind: "duplicate" })],
   pendingTOTPFinish: [
@@ -239,7 +234,6 @@ const screens: readonly Screen[] = [
     ],
     held: [
       "setupPassword",
-      "setupWithPasskey",
       "offerPasskey",
       "registerPasskey",
       "pendingTOTPFinish",

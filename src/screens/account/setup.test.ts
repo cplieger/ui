@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { Refusal, StateResponse } from "./client.js";
-import { _resetForTest, noteRefusal } from "./passkey-page.js";
+import { _resetForTest } from "./passkey-page.js";
 import type { AccountAction } from "./run.js";
 import { mountSetup, type SetupOptions } from "./setup.js";
-import { whileBusy } from "./test-helpers/busy.js";
 import { keepCode } from "./test-helpers/code.js";
 import {
   Fake,
@@ -52,9 +51,6 @@ afterEach(() => {
 
 const REFUSED =
   "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate.";
-
-const UNTRUSTED =
-  "Passkeys work only when the app is opened at its HTTPS hostname, so this page does not offer them.";
 
 const SETUP: StateResponse = {
   setup_required: true,
@@ -133,7 +129,7 @@ describe("mountSetup: the form", () => {
     }
   });
 
-  it("holds the heading, the token, username and password with their help, then the passkey under a rule", async () => {
+  it("holds the heading, the token, username and password with their help, and Create account", async () => {
     const { region } = mount(undefined, withToken);
     await drawn(region);
     const title = region.querySelector("h1");
@@ -151,8 +147,6 @@ describe("mountSetup: the form", () => {
       "Password",
       "15 to 128 characters. A few unrelated words make a strong one.",
       "Create account",
-      "",
-      "Create with a passkey",
     ]);
     expect(input(region, "token").getAttribute("aria-describedby")).toBe(
       region.querySelector(".cp-help")?.id,
@@ -162,7 +156,6 @@ describe("mountSetup: the form", () => {
     expect(input(region, "password").hasAttribute("minlength")).toBe(false);
     expect(input(region, "password").hasAttribute("maxlength")).toBe(false);
     expect(button(region, "Create account").dataset["variant"]).toBe("primary");
-    expect(button(region, "Create with a passkey").dataset["variant"]).toBeUndefined();
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
   });
 
@@ -223,17 +216,17 @@ describe("mountSetup: the form", () => {
     expect(region.hasAttribute("aria-labelledby")).toBe(false);
   });
 
-  it("leaves the passkey out without its part or where the browser runs no ceremony", async () => {
-    const a = mount(undefined, { parts: ["password"] });
-    await drawn(a.region);
-    expect(button(a.region, "passkey")).toBeUndefined();
-    expect(a.region.querySelector("hr")).toBeNull();
-    const fake = new Fake()
-      .answer("state", ok(SETUP))
-      .answer("passkeySupport", { webauthn: false, conditional: false });
-    const b = mount(fake);
-    await drawn(b.region);
-    expect(button(b.region, "passkey")).toBeUndefined();
+  it("creates the account by password alone, and offers the passkey only after it", async () => {
+    const { region, fake } = mount(undefined, { offerPasskey: () => true });
+    await drawn(region);
+    expect(button(region, "passkey")).toBeUndefined();
+    expect(region.querySelector("hr")).toBeNull();
+    await create(region);
+    await vi.waitFor(() => {
+      expect(button(region, "Add a passkey")).toBeDefined();
+    });
+    expect(fake.named("setupPassword")).toHaveLength(1);
+    expect(fake.named("registerPasskey")).toHaveLength(0);
   });
 
   it("sends the person to sign-in once setup is done", async () => {
@@ -529,14 +522,11 @@ describe("mountSetup: creating the account", () => {
     await create(region);
     expect(await first).toBe("Too many attempts. Try again in 0:42.");
     expect(button(region, "Create account").getAttribute("aria-disabled")).toBe("true");
-    expect(button(region, "Create with a passkey").getAttribute("aria-disabled")).toBe("true");
     // A held button stays pressable, so the press goes past the browser's
     // own disabled checks to the screen's.
     (region.querySelector("form") as HTMLFormElement).requestSubmit();
-    button(region, "Create with a passkey").click();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(fake.named("setupPassword")).toHaveLength(1);
-    expect(fake.named("setupWithPasskey")).toHaveLength(0);
   });
 
   it("draws the HTTPS state when the transport changed under the form", async () => {
@@ -587,78 +577,6 @@ describe("mountSetup: creating the account", () => {
     expect(region.querySelector(".cp-empty")?.textContent).toContain("This app needs HTTPS.");
     expect(region.querySelector("form")).toBeNull();
   });
-});
-
-describe("mountSetup: with a passkey", () => {
-  it("creates the account with a passkey and the username alone", async () => {
-    const { region, fake, went } = mount(undefined, {
-      token: { command: COMMAND, value: "tok-1" },
-    });
-    await drawn(region);
-    await userEvent.fill(input(region, "username"), "mika");
-    await userEvent.click(button(region, "Create with a passkey"));
-    await vi.waitFor(() => {
-      expect(went).toEqual(["/"]);
-    });
-    expect(fake.named("setupWithPasskey")[0]?.args[1]).toEqual({
-      token: "tok-1",
-      username: "mika",
-    });
-    expect(fake.named("setupPassword")).toHaveLength(0);
-  });
-
-  it("asks for the username first, and not for a password", async () => {
-    const { region, fake } = mount();
-    await drawn(region);
-    await userEvent.click(button(region, "Create with a passkey"));
-    expect(errorOf(region, "username")).toBe("Enter a username.");
-    expect(input(region, "password").hasAttribute("aria-invalid")).toBe(false);
-    expect(fake.named("setupWithPasskey")).toHaveLength(0);
-  });
-
-  const outcomes: readonly [string, unknown, string | null][] = [
-    ["a closed prompt", { kind: "cancelled" }, null],
-    [
-      "a prompt that ran out of time",
-      { kind: "timeout" },
-      "The passkey request ran out of time. Try again.",
-    ],
-    [
-      "a page the browser refuses a passkey on",
-      { kind: "failed", error: "SecurityError" },
-      REFUSED,
-    ],
-    [
-      "a token the server refused",
-      { kind: "failed", error: refuse(401, "auth_token_invalid") },
-      "That setup token does not work. Make a new one with the command above.",
-    ],
-    [
-      "a finish that needs the setup token",
-      { kind: "failed", error: refuse(401, "auth_setup_token_required") },
-      "Enter the setup token.",
-    ],
-  ];
-  for (const [what, outcome, words] of outcomes) {
-    it(`shows ${what}`, async () => {
-      const fake = new Fake().answer("state", ok(SETUP)).answer("setupWithPasskey", outcome);
-      const { region } = mount(fake);
-      await drawn(region);
-      await userEvent.fill(input(region, "username"), "mika");
-      await userEvent.click(button(region, "Create with a passkey"));
-      await vi.waitFor(() => {
-        expect(fake.named("setupWithPasskey")).toHaveLength(1);
-      });
-      if (words === null) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        expect(noticeOf(region)).toBeNull();
-      } else {
-        await vi.waitFor(() => {
-          expect(noticeOf(region)?.textContent).toBe(words);
-        });
-      }
-    });
-  }
 });
 
 describe("mountSetup: the passkey offer", () => {
@@ -1234,99 +1152,6 @@ describe("mountSetup: once one way made the account", () => {
     };
   };
 
-  it("draws no passkey offer the host's gate answers after a passkey made the account", async () => {
-    const gate = Promise.withResolvers<boolean>();
-    const fake = new Fake().answer("state", ok(SETUP));
-    const releasePassword = fake.hold("setupPassword");
-    const { done, options } = counted();
-    const { region } = mount(fake, { ...options, offerPasskey: () => gate.promise });
-    await drawn(region);
-    await create(region);
-    button(region, "Create with a passkey").click();
-    await vi.waitFor(() => {
-      expect(done).toEqual([1, 0]);
-    });
-    releasePassword();
-    await later();
-    gate.resolve(true);
-    await later();
-    expect(button(region, "Add a passkey")).toBeUndefined();
-    expect(fake.named("registerPasskey")).toHaveLength(0);
-    expect(done).toEqual([1, 0]);
-  });
-
-  it("offers no passkey once a passkey made the account while the gate was asked", async () => {
-    const gate = Promise.withResolvers<boolean>();
-    const fake = new Fake().answer("state", ok(SETUP));
-    const releasePasskey = fake.hold("setupWithPasskey");
-    const { done, options } = counted();
-    const { region } = mount(fake, { ...options, offerPasskey: () => gate.promise });
-    await drawn(region);
-    await fillIn(region);
-    await userEvent.click(button(region, "Create with a passkey"));
-    await userEvent.click(button(region, "Create account"));
-    await vi.waitFor(() => {
-      expect(fake.named("setupPassword")).toHaveLength(1);
-    });
-    await later();
-    releasePasskey();
-    await vi.waitFor(() => {
-      expect(done).toEqual([1, 0]);
-    });
-    gate.resolve(true);
-    await later();
-    expect(button(region, "Add a passkey")).toBeUndefined();
-    expect(done).toEqual([1, 0]);
-  });
-
-  it("says nothing of a passkey setup found complete after the password made the account", async () => {
-    const gate = Promise.withResolvers<boolean>();
-    const fake = new Fake()
-      .answer("state", ok(SETUP))
-      .answer("setupWithPasskey", { kind: "failed", error: refuse(409, "auth_setup_complete") });
-    const releasePasskey = fake.hold("setupWithPasskey");
-    const { done, options } = counted();
-    const { region } = mount(fake, { ...options, offerPasskey: () => gate.promise });
-    await drawn(region);
-    await fillIn(region);
-    await userEvent.click(button(region, "Create with a passkey"));
-    await userEvent.click(button(region, "Create account"));
-    await vi.waitFor(() => {
-      expect(fake.named("setupPassword")).toHaveLength(1);
-    });
-    await later();
-    releasePasskey();
-    await later();
-    gate.resolve(true);
-    await vi.waitFor(() => {
-      expect(button(region, "Add a passkey")).toBeDefined();
-    });
-    expect(noticeOf(region)?.textContent).toBe("Your account is ready.");
-    expect(done).toEqual([0, 0]);
-  });
-
-  it("sends no password while the passkey's busy state holds", async () => {
-    const fake = new Fake().answer("state", ok(SETUP));
-    const release = fake.hold("setupWithPasskey");
-    const { done, options } = counted();
-    const { region } = mount(fake, options);
-    await drawn(region);
-    await fillIn(region);
-    const passkey = button(region, "Create with a passkey");
-    const during = whileBusy(
-      passkey,
-      release,
-      () => [...done],
-      () => region.querySelector("form")?.requestSubmit(),
-    );
-    await userEvent.click(passkey);
-    expect(await during).toEqual({ state: "busy", seen: [0, 0] });
-    await vi.waitFor(() => {
-      expect(done).toEqual([1, 0]);
-    });
-    expect(fake.named("setupPassword")).toHaveLength(0);
-  });
-
   it("adds no passkey once Skip handed on", async () => {
     const { done, options } = counted();
     const { region, fake } = mount(undefined, { ...options, offerPasskey: () => true });
@@ -1342,67 +1167,6 @@ describe("mountSetup: once one way made the account", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fake.named("registerPasskey")).toHaveLength(0);
     expect(done).toEqual([1, 0]);
-  });
-
-  it("draws no refusal of the password once a passkey made the account", async () => {
-    const answer = Promise.withResolvers<unknown>();
-    const fake = new Fake()
-      .answer("state", ok(SETUP))
-      .answer("setupPassword", () => answer.promise);
-    const { done, options } = counted();
-    const { region } = mount(fake, options);
-    await drawn(region);
-    await create(region);
-    await userEvent.click(button(region, "Create with a passkey"));
-    await vi.waitFor(() => {
-      expect(done).toEqual([1, 0]);
-    });
-    answer.resolve(refuse(400, "auth_username_invalid"));
-    await later();
-    expect(noticeOf(region)).toBeNull();
-    expect(input(region, "username").hasAttribute("aria-invalid")).toBe(false);
-  });
-
-  it("draws no miss of the passkey once the password made the account", async () => {
-    const fake = new Fake()
-      .answer("state", ok(SETUP))
-      .answer("setupWithPasskey", { kind: "verification-failed" });
-    const releasePasskey = fake.hold("setupWithPasskey");
-    const { done, options } = counted();
-    const { region } = mount(fake, options);
-    await drawn(region);
-    await fillIn(region);
-    await userEvent.click(button(region, "Create with a passkey"));
-    await userEvent.click(button(region, "Create account"));
-    await vi.waitFor(() => {
-      expect(done).toEqual([1, 0]);
-    });
-    releasePasskey();
-    await later();
-    expect(noticeOf(region)).toBeNull();
-  });
-
-  it("ends the rate-limit wait without saying setup is open again", async () => {
-    const fake = new Fake()
-      .answer("state", ok(SETUP))
-      .answer(
-        "setupPassword",
-        refuse(429, "auth_rate_limited", undefined, { "Retry-After": "30" }),
-      );
-    const releasePasskey = fake.hold("setupWithPasskey");
-    const { done, options } = counted();
-    const { region } = mount(fake, options);
-    await drawn(region);
-    const first = firstNotice(region);
-    await fillIn(region);
-    await userEvent.click(button(region, "Create with a passkey"));
-    await userEvent.click(button(region, "Create account"));
-    expect(await first).toBe("Too many attempts. Try again in 0:30.");
-    releasePasskey();
-    await vi.waitFor(() => {
-      expect(done).toEqual([1, 0]);
-    });
-    expect(noticeOf(region)).toBeNull();
   });
 
   it("sends nothing from the form drawn again while the browser keeps the password", async () => {
@@ -1437,43 +1201,22 @@ describe("mountSetup: once one way made the account", () => {
 });
 
 describe("mountSetup: the mounted parts", () => {
-  it("draws no password form without the password part", async () => {
-    const { region, fake } = mount(undefined, { parts: ["setup-passkey"] });
-    await drawn(region);
-    expect(input(region, "username")).not.toBeNull();
-    expect(input(region, "password")).toBeNull();
-    expect(button(region, "Create account")).toBeUndefined();
-    await userEvent.fill(input(region, "username"), "mika");
-    await userEvent.click(button(region, "Create with a passkey"));
-    await vi.waitFor(() => {
-      expect(fake.named("setupWithPasskey")).toHaveLength(1);
-    });
-    expect(fake.named("setupPassword")).toHaveLength(0);
-  });
-
-  it("draws no form and says so when no mounted part can create the account", async () => {
-    const none = mount(undefined, { parts: ["profile"] });
-    await drawn(none.region);
-    expect(none.region.querySelector("form")).toBeNull();
-    expect(noticeOf(none.region)?.textContent).toBe(
-      "This page cannot create the first account. Ask the app's admin.",
-    );
-    const noCeremony = mount(
-      new Fake()
-        .answer("state", ok(SETUP))
-        .answer("passkeySupport", { webauthn: false, conditional: false }),
-      { parts: ["setup-passkey"] },
-    );
-    await drawn(noCeremony.region);
-    expect(noCeremony.region.querySelector("form")).toBeNull();
-    expect(noticeOf(noCeremony.region)?.textContent).toBe(
-      "This page cannot create the first account. Ask the app's admin.",
-    );
+  it("draws no form and says so without the password part, whatever passkeys allow", async () => {
+    for (const parts of [["profile"], ["passkeys"]] as const) {
+      const { region } = mount(undefined, { parts });
+      await drawn(region);
+      expect(region.querySelector("form")).toBeNull();
+      expect(button(region, "passkey")).toBeUndefined();
+      expect(noticeOf(region)?.textContent).toBe(
+        "This page cannot create the first account. Ask the app's admin.",
+      );
+      region.remove();
+    }
   });
 
   it("offers no passkey after a password setup without the passkeys part", async () => {
     const { region, went } = mount(undefined, {
-      parts: ["password", "setup-passkey"],
+      parts: ["password"],
       offerPasskey: () => true,
     });
     await drawn(region);
@@ -1503,28 +1246,6 @@ describe("mountSetup: a page that cannot run a passkey", () => {
     expect(offer).not.toHaveBeenCalled();
   });
 
-  it("drops the passkey for the page's life once the browser refuses it for the page", async () => {
-    const fake = new Fake()
-      .answer("state", ok(SETUP))
-      .answer("setupWithPasskey", { kind: "failed", error: "SecurityError" });
-    const { region } = mount(fake);
-    await drawn(region);
-    await userEvent.fill(input(region, "username"), "mika");
-    await userEvent.click(button(region, "Create with a passkey"));
-    await vi.waitFor(() => {
-      expect(noticeOf(region)?.textContent).toBe(REFUSED);
-    });
-    expect(button(region, "passkey")).toBeUndefined();
-    expect(button(region, "Create account")).toBeDefined();
-    life.abort();
-    life = new AbortController();
-    region.remove();
-    const again = mount();
-    await drawn(again.region);
-    expect(button(again.region, "passkey")).toBeUndefined();
-    expect(noticeOf(again.region)).toBeNull();
-  });
-
   it("drops Add a passkey from the offer once the browser refuses it, keeping Skip", async () => {
     const fake = new Fake()
       .answer("state", ok(SETUP))
@@ -1543,41 +1264,16 @@ describe("mountSetup: a page that cannot run a passkey", () => {
     expect(went).toEqual(["/"]);
   });
 
-  it("leaves a passkey-only setup empty once the browser refuses its passkey, saying why", async () => {
-    const fake = new Fake()
-      .answer("state", ok(SETUP))
-      .answer("setupWithPasskey", { kind: "failed", error: "SecurityError" });
-    const { region } = mount(fake, { parts: ["setup-passkey"] });
-    await drawn(region);
-    await userEvent.fill(input(region, "username"), "mika");
-    await userEvent.click(button(region, "Create with a passkey"));
-    await vi.waitFor(() => {
-      expect(region.querySelector("form")).toBeNull();
-    });
-    expect(noticeOf(region)?.textContent).toBe(REFUSED);
-  });
-
-  it("says why a passkey-only setup offers nothing on a page refused before", async () => {
-    noteRefusal({ kind: "failed", error: "SecurityError" });
-    const { region } = mount(undefined, { parts: ["setup-passkey"] });
-    await drawn(region);
-    expect(region.querySelector("form")).toBeNull();
-    expect(noticeOf(region)?.textContent).toBe(UNTRUSTED);
-  });
-
-  it("offers no passkey setup on plain HTTP localhost, whatever the state says", async () => {
+  it("offers no passkey after setup on plain HTTP localhost, whatever the state says", async () => {
     _resetForTest("http://localhost:8080/");
-    const fake = new Fake().answer("state", ok(SETUP));
-    const { region } = mount(fake);
+    const offer = vi.fn(() => true);
+    const { region, went } = mount(undefined, { offerPasskey: offer });
     await drawn(region);
-    expect(button(region, "passkey")).toBeUndefined();
-    expect(button(region, "Create account")).toBeDefined();
-    expect(fake.named("setupWithPasskey")).toHaveLength(0);
-  });
-
-  it("keeps the passkey on a page that can run one", async () => {
-    const { region } = mount();
-    await drawn(region);
-    expect(button(region, "Create with a passkey")).toBeDefined();
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    expect(button(region, "Add a passkey")).toBeUndefined();
+    expect(offer).not.toHaveBeenCalled();
   });
 });

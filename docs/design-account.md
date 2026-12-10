@@ -47,7 +47,7 @@ After a password sign-in, call `storePasswordCredential` so the browser offers t
 | passkey `timeout`, `ceremony-expired` | a warning notice | "The passkey request ran out of time. Try again." |
 | passkey `unknown-credential` | a warning notice | "That passkey is not registered here. Try another one, or sign in another way." |
 | passkey `verification-failed` | a danger notice | "That passkey could not be checked. Try again." |
-| `auth_ceremony_invalid`, `auth_unknown_credential`, `auth_assertion_failed` or `auth_registration_failed` on a passkey add, a passkey setup or registration, or a proof | the words of `ceremony-expired`, `unknown-credential` and, for the last two, `verification-failed` | |
+| `auth_ceremony_invalid`, `auth_unknown_credential`, `auth_assertion_failed` or `auth_registration_failed` on a passkey add or registration, or a proof | the words of `ceremony-expired`, `unknown-credential` and, for the last two, `verification-failed` | |
 | passkey `failed` `SecurityError` | a danger notice, and the page offers no passkey from then on | "The browser refused passkeys on this page, so it no longer offers them. Open the app at its HTTPS hostname, or if this is it, ask its admin to check its public URL and certificate." |
 | `auth_origin_refused` | a danger notice | "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL." |
 
@@ -129,7 +129,7 @@ While `GET /api/auth/state` says `setup_required`, every address opens the setup
 1. Setup token, where the app asks for one, with help "Run this on the app's host to print it:" and the whole host command the app passes, such as `docker exec <container> <app> setup-token`, the same at every address. A setup link fills it.
 2. Username, with help "Letters, digits, dots, dashes and underscores. No spaces."
 3. Password, with `autocomplete="new-password"` and help naming the app's bounds, `state()`'s `password_length`: "15 to 128 characters. A few unrelated words make a strong one." The page sets no `minlength` or `maxlength`, since those count code units rather than characters. It counts characters of the composed (NFC) form, as access does: a password outside the bounds is marked when the person leaves the field and refused before sending. The server's refusal shows on the field.
-4. The primary "Create account". Where the app offers a passkey instead, "Create with a passkey" sits under an `<hr>`.
+4. The primary "Create account".
 
 After a password setup the app may offer a passkey: "Add a passkey to sign in without typing your password. You can also add one later.", with "Add a passkey" and "Skip". Then the app opens on its own [first run](design-patterns.md#first-run) states. Where the app requires a second factor, the answer is a pending sign-in whose next step is enrolment: the account exists, and the token is spent, only once the person sets one up. The screen continues into the sign-in's own setup step, and its recovery code, in the same panel.
 

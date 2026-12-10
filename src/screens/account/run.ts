@@ -9,7 +9,6 @@
 /** The name of every write, one per call. */
 export const accountActions = [
   "auth.setup",
-  "auth.setup_passkey",
   "auth.sign_in",
   "auth.sign_in_passkey",
   "auth.sign_in_code",

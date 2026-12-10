@@ -775,10 +775,6 @@ function setupFake(script: SetupScript): {
     ...ENROL,
   };
   const access: SetupAccess<SetupClient> = {
-    async setupWithPasskey() {
-      await wait(900);
-      return { kind: "signed-in", result: SIGNED_IN };
-    },
     async registerPasskey() {
       await wait(900);
       return script.register ?? { kind: "registered" };

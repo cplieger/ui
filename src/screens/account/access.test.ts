@@ -60,7 +60,6 @@ it("finds every function the screens call in the access module", () => {
     "oidcSignInURL",
     "registerPasskey",
     "sendSignals",
-    "setupWithPasskey",
     "signInWithPasskey",
     "signUpWithPasskey",
     "storePasswordCredential",

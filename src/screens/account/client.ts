@@ -397,10 +397,6 @@ export interface StepUpReturnAccess<C> extends StepUpAccess<C> {
 
 /** The `@cplieger/access` functions the setup screen calls. */
 export interface SetupAccess<C> extends PendingAccess<C> {
-  setupWithPasskey(
-    c: C,
-    r: { readonly token?: string; readonly username: string },
-  ): Promise<PasskeySignInOutcome>;
   registerPasskey(c: C): Promise<RegisterOutcome>;
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
   takeFragmentToken(name: string): string | undefined;
