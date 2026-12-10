@@ -354,7 +354,6 @@ export function mountSecurity<C extends SecurityClient>(
               : w.auth_last_method,
         };
       case "auth_not_found":
-      case "auth_method_not_locked":
         void refresh();
         return undefined;
       case "auth_rate_limited": {

@@ -419,7 +419,6 @@ export interface SecurityClient extends StepUpClient, SessionsClient, KeysClient
   passkeys(): Promise<Result<readonly PasskeyView[]>>;
   renamePasskey(id: number, r: { readonly name: string }): Promise<Result<void>>;
   removePasskey(id: number, proof?: SecondFactorProof): Promise<Result<void>>;
-  reenableMethod(method: string): Promise<Result<void>>;
   oidcStartLink(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
   oidcUnlink(): Promise<Result<void>>;
   beginTOTP?(): Promise<Result<TotpBegin>>;

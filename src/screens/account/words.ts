@@ -8,6 +8,10 @@
 
 import type { LogEntryView } from "./client.js";
 
+/** How a locked method comes back: a new password, its row's Replace, a
+ *  recovery code at the next sign-in, or a reset on the server. */
+export type LockWay = "new-password" | "replace" | "recovery-code" | "server";
+
 export interface AccountWords {
   /** A request that got no answer. */
   readonly "generic.network": string;
@@ -100,7 +104,7 @@ export interface AccountWords {
   readonly "pending.passwordOff": string;
   readonly "pending.waiting": string;
   readonly "pending.newPasswordEmpty": string;
-  /** `passkey`: the person can sign in with a passkey to unlock it. */
+  /** `passkey`: the person can sign in with a passkey instead. */
   readonly "pending.recoveryLocked": (passkey: boolean) => string;
   readonly "auth_password_rejected.is_temporary_password": string;
 
@@ -167,7 +171,7 @@ export interface AccountWords {
 
   readonly "auth_code_invalid.code_invalid": string;
   readonly "auth_code_invalid.code_reused": string;
-  /** `passkey`: the person can sign in with a passkey to unlock it. */
+  /** `passkey`: the person can sign in with a passkey instead. */
   readonly "auth_code_invalid.method_locked": (passkey: boolean) => string;
   readonly auth_totp_disabled: string;
   readonly auth_second_factor_unavailable: string;
@@ -206,14 +210,9 @@ export interface AccountWords {
   readonly "methods.set": string;
   readonly "methods.notSet": string;
   readonly "methods.locked": string;
-  /** A lock's line; `method` is the method's row name. */
-  readonly "methods.lockedLine": (method: string) => string;
-  readonly "methods.reenable": string;
-  readonly "methods.unlock": string;
-  readonly "methods.reenableBusy": string;
-  /** The locked method can be turned back on only from a session signed in
-   *  another way. */
-  readonly "methods.reenableElsewhere": string;
+  /** A lock's line; `method` is the method's row name, and `way` how it
+   *  comes back, absent where the person cannot act on it. */
+  readonly "methods.lockedLine": (method: string, way?: LockWay) => string;
   /** The identity provider manages the person's sign-in. */
   readonly "methods.ssoOnly": (provider: string) => string;
 
@@ -822,6 +821,12 @@ export interface AccountWords {
 
 const outOfTime = "The passkey request ran out of time. Try again.";
 
+const LOCK_WAYS: Readonly<Record<LockWay, string>> = {
+  "new-password": "Set a new password to turn it back on.",
+  replace: "Replace it to turn it back on.",
+  "recovery-code": "Next time you sign in, use your recovery code to set up a new one.",
+  server: "Ask the owner to reset it on the server.",
+};
 const ROLE: Readonly<Record<string, string>> = { admin: "an admin", user: "a user" };
 const roleOf = (role: string): string => (Object.hasOwn(ROLE, role) ? (ROLE[role] ?? role) : role);
 
@@ -1043,7 +1048,7 @@ export const defaultAccountWords: AccountWords = {
   "pending.newPasswordEmpty": "Enter a password.",
   "pending.recoveryLocked": (passkey) =>
     passkey
-      ? "Too many wrong recovery codes. Sign in with a passkey to unlock it, or ask an admin to reset your second factor."
+      ? "Too many wrong recovery codes. Sign in with a passkey, or ask an admin to reset your second factor."
       : "Too many wrong recovery codes. Ask an admin to reset your second factor.",
   "auth_password_rejected.is_temporary_password":
     "This is the temporary password you were given. Choose your own.",
@@ -1106,7 +1111,7 @@ export const defaultAccountWords: AccountWords = {
     "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password.",
   "auth_code_invalid.method_locked": (passkey) =>
     passkey
-      ? "Too many wrong codes. Sign in with a passkey to unlock it, or ask an admin to reset your authenticator app."
+      ? "Too many wrong codes. Sign in with a passkey, or ask an admin to reset your authenticator app."
       : "Too many wrong codes. Ask an admin to reset your authenticator app.",
   auth_totp_disabled: "Authenticator apps were just turned off in this app.",
   auth_second_factor_unavailable:
@@ -1156,11 +1161,8 @@ export const defaultAccountWords: AccountWords = {
   "methods.set": "Set",
   "methods.notSet": "Not set",
   "methods.locked": "Turned off",
-  "methods.lockedLine": (method) => `${method} was turned off after many failed attempts.`,
-  "methods.reenable": "Turn it back on",
-  "methods.unlock": "Unlock",
-  "methods.reenableBusy": "Turning on…",
-  "methods.reenableElsewhere": "Sign in with another method first, then turn this one back on.",
+  "methods.lockedLine": (method, way) =>
+    `${method} was turned off after many failed attempts.${way === undefined ? "" : ` ${LOCK_WAYS[way]}`}`,
   "methods.ssoOnly": (provider) => `${provider} manages how you sign in.`,
 
   "password.title": "Password",

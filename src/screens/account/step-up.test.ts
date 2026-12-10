@@ -146,7 +146,7 @@ describe("stepUp: no step-up needed", () => {
   });
 
   it("passes a refusal that carries a reason through, since a step-up cannot cure it", async () => {
-    const other = refuse(403, "auth_recent_auth_required", "reenable_needs_other_method");
+    const other = refuse(403, "auth_recent_auth_required", "another_reason");
     const { answer } = start(new Fake(), [other]);
     expect(await answer).toEqual({ kind: "done", result: other });
     expect(document.querySelector("dialog")).toBeNull();
@@ -436,7 +436,7 @@ describe("stepUp: a code from an authenticator app", () => {
     await userEvent.click(button(d, "Confirm"));
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe(
-        "Too many wrong codes. Sign in with a passkey to unlock it, or ask an admin to reset your authenticator app.",
+        "Too many wrong codes. Sign in with a passkey, or ask an admin to reset your authenticator app.",
       );
     });
     expect(shown(field(d, "code"))).toBe(false);

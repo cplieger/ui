@@ -34,7 +34,6 @@ export const accountActions = [
   "auth.passkey_add",
   "auth.passkey_rename",
   "auth.passkey_remove",
-  "auth.method_reenable",
   "auth.totp_set_up",
   "auth.totp_remove",
   "auth.recovery_code_replace",

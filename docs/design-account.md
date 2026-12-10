@@ -84,7 +84,7 @@ A password sign-in that needs more answers with a pending sign-in: a ticket, the
 | --- | --- |
 | `auth_code_invalid` `code_invalid` | on the field, "That code is not right." |
 | `auth_code_invalid` `code_reused` | on the field, "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password." |
-| `auth_code_invalid` `method_locked` | "Too many wrong codes. Sign in with a passkey to unlock it, or ask an admin to reset your authenticator app.", the passkey part only when one is allowed, and the way is dropped |
+| `auth_code_invalid` `method_locked` | "Too many wrong codes. Sign in with a passkey, or ask an admin to reset your authenticator app.", the passkey part only when one is allowed, and the way is dropped |
 | `auth_rate_limited` | the countdown, with the submit held |
 | `auth_totp_disabled` | the code field goes, the ticket stays |
 | `auth_second_factor_unavailable` | "Codes from an authenticator app cannot be checked right now. Try again later, or confirm it is you another way." |
@@ -178,8 +178,6 @@ A person who holds a second factor steps up with it, not a password. If a stale 
 
 Single sign-on leaves the page, so `withStepUp` cannot run the action again. The step-up navigates only to the URL access's start route answers, and returns to a fixed path on this origin with no query or fragment. The action whose write asked for the step-up, named by the write itself and kept across a Retry, with the id of the account that began it, is held in `@cplieger/access`'s `continuation`, a `sessionStorage` entry under a nonce that is spent on read, and only `?continue=<nonce>` rides the return. The address never carries an action name or anything the person typed. On the return with `stepped_up`, the screen says "Identity confirmed." in a success notice, with a button naming the held action, such as "Continue: Revoke". The button shows only when the screen's own first read of the account, made on the return, answers the account that began the step-up, and a press reads `me()` again first: another account, a failed read or a control no longer drawn drops the held action, and the notice stands alone. Only that button reopens the action's question or form, its text fields empty, a rename in place included, and the notice goes. "Add a passkey" reopens its proof form when the person holds a second factor. An action that writes at once, such as "Add a passkey" without one, only takes focus. A return that holds no action, Access settings' included, shows the notice alone. Every screen a step-up returns to takes the return the same way, spending the continuation once, so on a page that shows several of them the held action reaches its own screen whichever mounts first, and only that screen says "Identity confirmed.". Nothing opens or runs by itself after a redirect. A tab that cannot keep the action, such as one whose storage is blocked, stays in the dialog with "This browser tab cannot keep the action while you sign in elsewhere. Allow this site's storage, or confirm another way." and does not leave. The return waits for its section to draw, however slow the first read, until the screen ends.
 
-An `auth_recent_auth_required` with reason `reenable_needs_other_method` opens no dialog. The method's row says "Sign in with another method first, then turn this one back on."
-
 **A second-factor proof.** Adding or removing a passkey while a second factor is held, replacing the recovery code and removing the authenticator app ask for that factor itself: a dialog "Confirm with your second factor" with a code field, or a passkey. A passkey add or removal that the server answers `second_factor_proof_required`, because a second factor was set up elsewhere since the page drew, reads the account again and says what the next press asks, such as "Adding a passkey needs a code from your authenticator app or one of your passkeys."
 
 ## Account and security
@@ -199,7 +197,7 @@ The page says who is signed in and when, "Signed in as mika with a passkey at 09
 - Authenticator app, where the app wires it: "Set up an authenticator app" for a person with a password, a dialog with the QR code of the app's link, its key in groups of four with Copy, and the first code ("Turn on"). Once set: "Set up 3 Nov", "Replace authenticator app", which asks for a code from the new app and then the old one, and "Remove authenticator app…". "Off in this app" while the app has turned them off.
 - Recovery code: "Set" or "Not set", and "Replace…".
 - Single sign-on: "Linked to Authelia" with "Unlink…", or "Link Authelia" when `can_link_oidc` is true.
-- A locked method gets the line "Password was turned off after many failed attempts." with "Turn it back on".
+- A locked password, authenticator app or recovery code gets the line "Password was turned off after many failed attempts." and the way it comes back, since only binding it again ends its lock, in both trust contexts. The row keeps its own binding: "Set a new password to turn it back on." beside "Change password…", or "Replace it to turn it back on." beside "Replace authenticator app" or the recovery code's "Replace…". A password or an authenticator app locked in both contexts is refused in every browser, so its row offers nothing that asks for it. The password's line says "Ask the owner to reset it on the server.", and the authenticator app's "Next time you sign in, use your recovery code to set up a new one." while a recovery code is held and unlocked, else the owner's reset. A row with no binding to offer says the owner's reset too, and a person whose sign-in single sign-on manages reads the first sentence alone. Passkeys and single sign-on never lock.
 
 Where the app manages sign-in through single sign-on for this person (`MeResponse.sso_only`), the rows keep their state with no actions and the line "Authelia manages how you sign in."
 
@@ -211,7 +209,6 @@ Where the app manages sign-in through single sign-on for this person (`MeRespons
 | register `not-discoverable` | "That authenticator cannot keep a passkey for this app. Try another one." |
 | `auth_identity_taken` | "That identity is linked to another account." |
 | `auth_forbidden` `totp_needs_password` | "Set a password first: an authenticator app protects password sign-in." |
-| `auth_method_not_locked` | no words, and the section refreshes |
 | `auth_not_found` | no words, and the list refreshes without the item |
 | `auth_unavailable`, on this page and the admin's | "The app cannot do this right now. Try again in a few seconds." |
 

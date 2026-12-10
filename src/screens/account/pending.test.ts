@@ -175,7 +175,7 @@ describe("mountSignIn: the second factor", () => {
     });
     expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
     expect(noticeOf(panel)?.textContent).toBe(
-      "Too many wrong codes. Sign in with a passkey to unlock it, or ask an admin to reset your authenticator app.",
+      "Too many wrong codes. Sign in with a passkey, or ask an admin to reset your authenticator app.",
     );
     expect(document.activeElement).toBe(button(panel, "Use a passkey"));
     expect(button(panel, "Use a passkey").dataset["variant"]).toBe("primary");
@@ -627,6 +627,26 @@ describe("mountSignIn: the recovery code", () => {
       "Too many wrong recovery codes. Ask an admin to reset your second factor.",
     );
     expect(input(panel, "code")).not.toBeNull();
+  });
+
+  it("names the passkey as the way in beside a locked recovery code", async () => {
+    const fake = new Fake().answer(
+      "loginRecoveryCode",
+      refuse(401, "auth_code_invalid", "method_locked"),
+    );
+    const { panel } = await stepped(
+      fake,
+      pending({ methods: ["totp", "recovery_code", "passkey"] }),
+    );
+    await userEvent.click(button(panel, "Use your recovery code"));
+    await userEvent.fill(input(panel, "recovery_code"), "ABCD-2345-EFGH-6789");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(input(panel, "recovery_code")).toBeNull();
+    });
+    expect(noticeOf(panel)?.textContent).toBe(
+      "Too many wrong recovery codes. Sign in with a passkey, or ask an admin to reset your second factor.",
+    );
   });
 });
 

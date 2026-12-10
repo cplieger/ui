@@ -1405,6 +1405,8 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
   proof: () => account({ second_factor_held: true }),
   plain: () => account({}, {}, { secure: false }),
   locked: () => account({ locks: [{ method: "password", untrusted: true, trusted: false }] }),
+  "locked-everywhere": () =>
+    account({ locks: [{ method: "password", untrusted: true, trusted: true }] }),
   "stepped-up": () => account({}, {}, { resume: { screen: "security", action: "key-revoke-14" } }),
   sso: () =>
     account(
@@ -1752,6 +1754,11 @@ function securityFake(a: Account): {
   const methods = (m: Partial<MethodsView>): void => {
     a.me = { ...a.me, methods: { ...a.me.methods, ...m } };
   };
+  // Binding a method again, or removing it, ends its lock in both trust
+  // contexts.
+  const endLock = (method: string): void => {
+    methods({ locks: a.me.methods.locks.filter((l) => l.method !== method) });
+  };
   const client: SecurityDemo = {
     state: () =>
       after({
@@ -1790,6 +1797,7 @@ function securityFake(a: Account): {
         return refusal(400, "auth_password_rejected", "too_short");
       }
       const issues = a.me.methods.passkey_count > 0 && a.me.methods.recovery_code !== true;
+      endLock("password");
       methods({ password: true, recovery_code: a.me.methods.recovery_code === true || issues });
       return { ok: true, data: issues ? { recovery_code: "H4NW6PTB7KQ2M9XR" } : {} };
     },
@@ -1826,11 +1834,6 @@ function securityFake(a: Account): {
       methods({ passkey_count: a.passkeys.length });
       return done;
     },
-    async reenableMethod(method) {
-      await wait(500);
-      methods({ locks: a.me.methods.locks.filter((l) => l.method !== method) });
-      return done;
-    },
     async oidcStartLink() {
       await wait(400);
       return { ok: true, data: { url: "#account-security" } };
@@ -1859,6 +1862,10 @@ function securityFake(a: Account): {
           : no;
       }
       const first = a.me.methods.recovery_code !== true;
+      endLock("totp");
+      if (first) {
+        endLock("recovery_code");
+      }
       methods({
         totp: { enrolled: true, since: new Date().toISOString(), usable: true, removable: true },
         recovery_code: true,
@@ -1871,12 +1878,19 @@ function securityFake(a: Account): {
       if (no !== undefined) {
         return no;
       }
+      endLock("totp");
+      endLock("recovery_code");
       methods({ totp: { enrolled: false, usable: false, removable: false }, recovery_code: false });
       return done;
     },
     async regenerateRecoveryCode(proof) {
       await wait(600);
-      return proofRefused(proof) ?? { ok: true, data: { recovery_code: "R3VD8KQ2PX7MTN4B" } };
+      const no = proofRefused(proof);
+      if (no !== undefined) {
+        return no;
+      }
+      endLock("recovery_code");
+      return { ok: true, data: { recovery_code: "R3VD8KQ2PX7MTN4B" } };
     },
     sessions: () => after({ ok: true, data: a.sessions }, 300),
     async renameSession(id, r) {

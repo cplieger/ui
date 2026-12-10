@@ -294,7 +294,6 @@ export class Fake {
     ["passkeys", ok([PHONE])],
     ["renamePasskey", ok(undefined)],
     ["removePasskey", ok(undefined)],
-    ["reenableMethod", ok(undefined)],
     ["oidcStartLink", ok({ url: "https://id.example/authorize?state=link" })],
     ["oidcUnlink", ok(undefined)],
     [
@@ -561,7 +560,6 @@ export class Fake {
       renamePasskey: (id, r) => call<Result<void>>("renamePasskey", [id, r]),
       removePasskey: (id, proof?: SecondFactorProof) =>
         call<Result<void>>("removePasskey", proof === undefined ? [id] : [id, proof]),
-      reenableMethod: (method) => call<Result<void>>("reenableMethod", [method]),
       oidcStartLink: (r) => call<Result<{ readonly url: string }>>("oidcStartLink", [r]),
       oidcUnlink: () => call<Result<void>>("oidcUnlink", []),
       beginTOTP: () => call<Result<TotpBegin>>("beginTOTP", []),
