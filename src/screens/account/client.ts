@@ -171,6 +171,10 @@ export interface SignInClient extends PendingClient {
   /** The provider's address to sign the pending identity in again, when
    *  its proof is no longer fresh. */
   oidcStartConfirm?(r: { readonly attempt: string }): Promise<Result<{ readonly url: string }>>;
+  /** The provider's address to recover an account by single sign-on: its
+   *  return leaves the identity pending, fresh, for `oidcLinkByAdmin`, and
+   *  creates and signs in no account. */
+  oidcStartRecover?(): Promise<Result<{ readonly url: string }>>;
   /** The provider's address to link an identity to the signed-in account. */
   oidcStartLink?(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
   /** The account this browser is signed in to: with `oidcLinkPending`,

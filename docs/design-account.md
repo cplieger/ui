@@ -61,7 +61,7 @@ The app's single sign-on mode changes the panel:
 
 - Alongside, the default, keeps the panel as above.
 - For linked accounts adds the line "Accounts linked to Authelia sign in with it." under the provider's button, and a linked person's password attempt answers `auth_sso_only`.
-- Single sign-on only shows one primary "Sign in with Authelia", then an inline disclosure "Owner sign-in" holding "For the app's owners." and the password form and passkey, since an owner keeps their own sign-in under every mode.
+- Single sign-on only shows one primary "Sign in with Authelia", then an inline disclosure "Owner sign-in" holding "For the app's owners." and the password form and passkey, since an owner keeps their own sign-in under every mode. In an app that mounts the pending link with its admin link, the recovery follows the recovery hint: "With a temporary password from the app's owner, link your Authelia sign-in to your account." and "Recover with Authelia" (`oidcStartRecover`), which goes to the answer's address. Authelia signs the person in again and returns with `not_linked`, creating and signing in no account; the identity's proof is fresh and no new account is offered, so the link asks at once for the account's username and the owner's temporary password. A recovery whose identity already signs in to an account returns `auth_identity_taken`: "This Authelia account already signs in to an account here. Sign in with Authelia instead." A refused start says why in a notice: `auth_oidc_unavailable` as on a return, a rate limit as on the password form.
 
 **Linking a new identity**, in an app that mounts the pending link; the sign-in that links also needs its return page (`linkReturn`). A return with `not_linked` shows "Link this identity" and "You signed in with Authelia as mika.", then:
 
@@ -162,7 +162,7 @@ Every new-password field shows `auth_password_rejected` on itself, by reason:
 
 ## Getting back in
 
-There are no recovery links. A person who lost every way in asks the app's owner for a temporary password, which they type in the sign-in form and then replace with their own password or passkey. A person who lost their second factor signs in with their recovery code, then sets up a new one.
+There are no recovery links. A person who lost every way in asks the app's owner for a temporary password, which they type in the sign-in form and then replace with their own password or passkey. Under single sign-on only, where the person has no sign-in form, the temporary password links their provider sign-in instead, through the recovery under the sign-in panel's hint ([Sign-in](#sign-in)). A person who lost their second factor signs in with their recovery code, then sets up a new one.
 
 The recovery code is one code of 16 characters, shown once when the first second factor is bound, and again whenever it is replaced or used. "Replace…" in Account and security makes a new one after a code from the authenticator app or a passkey.
 

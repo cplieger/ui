@@ -308,6 +308,10 @@ function fake(script: Script): {
       await wait(400);
       return (script.confirm ?? (() => ({ ok: true, data: { url: "#link" } })))();
     },
+    async oidcStartRecover() {
+      await wait(400);
+      return { ok: true, data: { url: "#link" } };
+    },
     async oidcCreatePending(r) {
       await wait(700);
       return (script.create ?? (() => ({ ok: true, data: SIGNED_IN })))(r.username);
@@ -635,6 +639,10 @@ const CARDS: Readonly<Record<string, Card>> = {
         }
       },
     },
+  },
+  "link-recovered": {
+    search: "?oidc=not_linked",
+    script: { state: () => ({ ok: true, data: { ...PART4, sso: "only" } }) },
   },
   "link-confirm": {
     search: "?oidc=not_linked",

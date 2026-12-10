@@ -22,6 +22,7 @@ export const accountActions = [
   "auth.pending_link",
   "auth.pending_link_admin",
   "auth.pending_confirm",
+  "auth.oidc_recover",
   "auth.invite_accept",
   "auth.invite_accept_oidc",
   "auth.register",

@@ -87,7 +87,7 @@
       <div class="card" data-new>
         <h2>Single sign-on only</h2>
         <section class="cp-panel" data-account-demo="sso-only"></section>
-        <footer>The provider leads, and Owner sign-in opens the password and passkey form in place, for the app's owners.</footer>
+        <footer>The provider leads, and Owner sign-in opens the password and passkey form in place, for the app's owners. Under the recovery hint, Recover with Authelia starts a recovery, whose return the Link section shows.</footer>
       </div>
     </div>
   </section>
@@ -158,6 +158,11 @@
         <h2>Single sign-on only</h2>
         <section class="cp-panel" data-account-demo="link-admin"></section>
         <footer>The account's username and the temporary password the app's owner issued. The temporary password "wrong" is refused, and "confirm" asks Authelia to confirm the identity first.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Back from a recovery</h2>
+        <section class="cp-panel" data-account-demo="link-recovered"></section>
+        <footer>Recover with Authelia on the sign-in page came back here. Authelia signed the person in again, so the temporary password form comes straight away, and no new account is offered.</footer>
       </div>
       <div class="card" data-new>
         <h2>Confirm the identity first</h2>

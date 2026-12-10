@@ -1021,6 +1021,11 @@ describe("mountSignIn: single sign-on return", () => {
       "This invite no longer works. Ask whoever sent it for a new one.",
     ],
     [
+      "?auth_error=auth_identity_taken",
+      "warning",
+      "This Authelia account already signs in to an account here. Sign in with Authelia instead.",
+    ],
+    [
       "?auth_error=something_new",
       "danger",
       "Single sign-on did not finish. Try again, or sign in another way.",
@@ -1542,6 +1547,205 @@ describe("mountSignIn: the single sign-on mode", () => {
     await vi.waitFor(() => {
       expect(fake.named("loginPassword")).toHaveLength(1);
     });
+  });
+});
+
+describe("mountSignIn: recovery by single sign-on", () => {
+  const ONLY: StateResponse = {
+    setup_required: false,
+    password_login: true,
+    passkeys: true,
+    oidc_provider: "Authelia",
+    sso: "only",
+    secure: true,
+  };
+  const { oidc_provider: _provider, ...NO_PROVIDER } = ONLY;
+  const RECOVER_URL = "https://id.example/authorize?state=recover";
+  const LINE =
+    "With a temporary password from the app's owner, link your Authelia sign-in to your account.";
+  const only = (): Fake =>
+    new Fake().always("state", ok(ONLY)).answer("oidcStartRecover", ok({ url: RECOVER_URL }));
+  const foot = (panel: HTMLElement): HTMLElement | null =>
+    panel.querySelector<HTMLElement>("[data-part='recover']");
+
+  it("offers Recover in the foot under single sign-on only, and goes to the answer's address", async () => {
+    const defined: string[] = [];
+    const define: DefineAction = (definition) => {
+      defined.push(definition.name);
+      return {
+        dispatch: (work) => ({
+          outcome: definition.run(work).then((value) => ({ status: "success" as const, value })),
+        }),
+      };
+    };
+    const navigated: string[] = [];
+    const { panel, fake } = mount(only(), {
+      run: accountRunner(define),
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    const recover = foot(panel);
+    expect(recover?.previousElementSibling?.getAttribute("data-part")).toBe("hint");
+    expect(recover?.querySelector(".cp-help")?.textContent).toBe(LINE);
+    const press = button(panel, "Recover with Authelia");
+    expect(press.tagName).toBe("BUTTON");
+    expect(press.hasAttribute("data-variant")).toBe(false);
+    expect(recover?.contains(press)).toBe(true);
+    await userEvent.click(press);
+    await vi.waitFor(() => {
+      expect(navigated).toEqual([RECOVER_URL]);
+    });
+    expect(fake.named("oidcStartRecover").map((c) => c.args)).toEqual([[]]);
+    expect(defined).toEqual(["auth.oidc_recover"]);
+    expect(button(panel, "Sign in with Authelia").getAttribute("href")).not.toBe(RECOVER_URL);
+  });
+
+  it.each([
+    ["alongside", (f: Fake) => f.always("state", ok({ ...ONLY, sso: "alongside" })), {}],
+    ["for linked accounts", (f: Fake) => f.always("state", ok({ ...ONLY, sso: "for_linked" })), {}],
+    ["no provider", (f: Fake) => f.always("state", ok(NO_PROVIDER)), {}],
+    ["no recovery call", (f: Fake) => f.without("oidcStartRecover"), {}],
+    ["no admin link", (f: Fake) => f.without("oidcLinkByAdmin"), {}],
+    ["no pending read", (f: Fake) => f.without("oidcPending"), {}],
+    ["no link start", (f: Fake) => f.without("oidcStartLink"), {}],
+    [
+      "no pending-link part",
+      (f: Fake) => f,
+      { parts: ["password", "passkeys", "single-sign-on"] as const },
+    ],
+    ["no single-sign-on part", (f: Fake) => f, { parts: ["password", "pending-link"] as const }],
+  ] as const)("offers no recovery with %s", async (_what, setUp, options) => {
+    const { panel } = mount(setUp(only()), options);
+    await drawn(panel);
+    expect(foot(panel)).toBeNull();
+    expect(button(panel, "Recover with")).toBeUndefined();
+  });
+
+  it.each([
+    [
+      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
+      "danger",
+      "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
+    ],
+    [
+      refuse(503, "auth_oidc_unavailable"),
+      "danger",
+      "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+    [
+      refuse(503, "auth_unavailable"),
+      "danger",
+      "Sign-in is unavailable right now. Try again in a few seconds.",
+    ],
+  ] as const)("says why the start was refused: %o", async (refusal, tone, words) => {
+    const navigated: string[] = [];
+    const fake = new Fake().always("state", ok(ONLY)).answer("oidcStartRecover", refusal);
+    const { panel } = mount(fake, {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Recover with Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(words);
+    });
+    expect(noticeOf(panel)?.dataset["tone"]).toBe(tone);
+    expect(navigated).toEqual([]);
+  });
+
+  it("holds Recover with the other buttons through a rate limit", async () => {
+    const fake = new Fake()
+      .always("state", ok(ONLY))
+      .answer(
+        "oidcStartRecover",
+        refuse(429, "auth_rate_limited", undefined, { "Retry-After": "62" }),
+      );
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Recover with Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 1:02.");
+    });
+    const press = button(panel, "Recover with Authelia");
+    expect(press.getAttribute("aria-disabled")).toBe("true");
+    expect(submit(panel).getAttribute("aria-disabled")).toBe("true");
+    await userEvent.click(press, { force: true });
+    expect(fake.named("oidcStartRecover")).toHaveLength(1);
+  });
+
+  it("draws only This app needs HTTPS when the start answers auth_https_required", async () => {
+    const fake = new Fake()
+      .always("state", ok(ONLY))
+      .answer("oidcStartRecover", refuse(403, "auth_https_required"));
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Recover with Authelia"));
+    await vi.waitFor(() => {
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(panel.querySelector("form")).toBeNull();
+  });
+
+  it("goes nowhere once another way signed the person in first", async () => {
+    const started = Promise.withResolvers<ReturnType<typeof ok>>();
+    const navigated: string[] = [];
+    const went: string[] = [];
+    const fake = new Fake()
+      .always("state", ok(ONLY))
+      .answer("oidcStartRecover", () => started.promise);
+    const { panel } = mount(fake, {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+      onSignedIn: ({ next }) => {
+        went.push(next);
+      },
+    });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Recover with Authelia"));
+    await userEvent.click(panel.querySelector("summary") as HTMLElement);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    started.resolve(ok({ url: RECOVER_URL }));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(navigated).toEqual([]);
+    expect(noticeOf(panel)).toBeNull();
+  });
+
+  it("draws the owner's link at once on the recovery's return, with no confirm and no new account", async () => {
+    const { panel, fake } = mount(
+      only().answer(
+        "oidcPending",
+        ok({
+          attempt: "attempt-r",
+          issuer: "https://id.example",
+          username_hint: "mika@example.com",
+          can_create: false,
+          fresh: true,
+        }),
+      ),
+      { search: "?oidc=not_linked", linkReturn: "/security" },
+    );
+    await drawn(panel);
+    expect(panel.querySelector("h1")?.textContent).toBe("Link this identity");
+    expect(input(panel, "temporary_password")).not.toBeNull();
+    expect(button(panel, "Confirm with Authelia")).toBeUndefined();
+    expect(button(panel, "Create account")).toBeUndefined();
+    expect(foot(panel)).toBeNull();
+    await userEvent.fill(input(panel, "username"), "mika");
+    await userEvent.fill(input(panel, "temporary_password"), "ABCD-2345-EFGH-6789"); // gitleaks:allow
+    await userEvent.click(button(panel, "Link account"));
+    await vi.waitFor(() => {
+      expect(fake.named("oidcLinkByAdmin")[0]?.args).toEqual([
+        { attempt: "attempt-r", username: "mika", temporary_password: "ABCD-2345-EFGH-6789" }, // gitleaks:allow
+      ]);
+    });
+    expect(fake.named("oidcStartConfirm")).toHaveLength(0);
   });
 });
 

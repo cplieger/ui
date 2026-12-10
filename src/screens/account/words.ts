@@ -48,6 +48,11 @@ export interface AccountWords {
   readonly "signIn.passkeyBusy": string;
   readonly "signIn.provider": (provider: string) => string;
   readonly "signIn.recoveryHint": string;
+  /** Under `sso: "only"`, the start of a recovery by single sign-on: its
+   *  return links the identity with the owner's temporary password. */
+  readonly "signIn.recover": (provider: string) => string;
+  readonly "signIn.recoverBusy": string;
+  readonly "signIn.recoverLine": (provider: string) => string;
   /** The link to the registration screen, while registration is on. */
   readonly "signIn.register": string;
   readonly "signIn.off": string;
@@ -380,6 +385,9 @@ export interface AccountWords {
   /** A single sign-on return, `auth_second_factor_required`: the app
    *  requires a second factor and the provider reported none. */
   readonly "oidc.noSecondFactor": (provider: string) => string;
+  /** A recovery's return, `auth_identity_taken`: the identity already
+   *  signs in to an account. */
+  readonly "oidc.identityTaken": (provider: string) => string;
   readonly auth_identity_taken: string;
   readonly auth_already_linked: string;
 
@@ -1018,6 +1026,10 @@ export const defaultAccountWords: AccountWords = {
   "signIn.passkeyBusy": "Waiting for your passkey…",
   "signIn.provider": (provider) => `Continue with ${provider}`,
   "signIn.recoveryHint": "Lost access? Ask the app's owner for a temporary password.",
+  "signIn.recover": (provider) => `Recover with ${provider}`,
+  "signIn.recoverBusy": "Opening…",
+  "signIn.recoverLine": (provider) =>
+    `With a temporary password from the app's owner, link your ${provider} sign-in to your account.`,
   "signIn.register": "Create an account",
   "signIn.off": "Sign-in is turned off. Ask the app's admin.",
   "signIn.passwordOff": "Password sign-in is turned off. Sign in another way.",
@@ -1352,6 +1364,8 @@ export const defaultAccountWords: AccountWords = {
     `${provider} signed in a different account from the one linked to yours. Sign out of ${provider}, then try again.`,
   "oidc.noSecondFactor": (provider) =>
     `${provider} did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at ${provider}.`,
+  "oidc.identityTaken": (provider) =>
+    `This ${provider} account already signs in to an account here. Sign in with ${provider} instead.`,
   auth_identity_taken: "That identity is linked to another account.",
   auth_already_linked: "Your account already has a single sign-on identity. Unlink it first.",
 
