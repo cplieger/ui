@@ -27,6 +27,7 @@ import {
   type Said,
 } from "./answer.js";
 import type {
+  EnrolmentOutcome,
   PendingPasskeyOutcome,
   RegisterAccess,
   RegisterClient,
@@ -35,7 +36,6 @@ import type {
   SignInOutcome,
   SignedIn,
   StateResponse,
-  WaitingApproval,
 } from "./client.js";
 import {
   accountForm,
@@ -95,7 +95,7 @@ interface RegisterForm {
   readonly confirm: Confirm | undefined;
 }
 
-type Answer = SignInOutcome | WaitingApproval;
+type Answer = SignInOutcome | EnrolmentOutcome;
 
 /** Fills `panel`, the gate page's `.cp-panel`, with the registration
  *  screen. */
@@ -364,9 +364,17 @@ export function mountRegister<C extends RegisterClient>(
     reportErrors(f.form, errors, { summary: f.summary, heading: w["form.summary"] });
   };
 
-  /** Takes an answer that made the account, or the step it needs first. */
+  /** An answer that made the account. `took` shows its recovery code even
+   *  after the screen ended, since the person has no other copy. */
+  const made = (
+    a: Answer,
+  ): a is Extract<Answer, { readonly signed_in: SignedIn } | { readonly waiting_approval: true }> =>
+    "signed_in" in a || "waiting_approval" in a;
+
+  /** Takes an answer that made the account; any other goes on to the
+   *  pending steps. */
   const took = async (a: Answer, username: string, kept: () => Promise<void>): Promise<void> => {
-    if ("pending" in a) {
+    if (!made(a)) {
       continueSignIn(
         {
           client,
@@ -437,10 +445,6 @@ export function mountRegister<C extends RegisterClient>(
     }
   };
 
-  /** An answer that made the account. `took` shows its recovery code even
-   *  after the screen ended, since the person has no other copy. */
-  const made = (a: Answer): boolean => !("pending" in a);
-
   const byPassword = async (f: RegisterForm): Promise<void> => {
     if (f.password === undefined || f.confirm === undefined || !filled(f, true)) {
       return;
@@ -457,12 +461,12 @@ export function mountRegister<C extends RegisterClient>(
           "auth.register",
           send(gate, "register", client, request),
         );
-        if (answer?.ok === true && !("pending" in answer.data)) {
+        if (answer?.ok === true && made(answer.data)) {
           taken.abort();
         }
         return answer;
       },
-      (answer) => answer?.ok === true && !("pending" in answer.data),
+      (answer) => answer?.ok === true && made(answer.data),
     );
     if (
       got === undefined ||
@@ -583,7 +587,7 @@ export function mountRegister<C extends RegisterClient>(
             attempt("auth.register_passkey", () =>
               access.signUpWithPasskey(client, request).then(noteRefusal),
             ),
-          (outcome) => outcome?.kind === "answered" && !("pending" in outcome.result),
+          (outcome) => outcome?.kind === "answered" && made(outcome.result),
           () => {
             taken.abort();
           },

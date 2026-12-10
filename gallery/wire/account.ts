@@ -35,6 +35,7 @@ import {
   type RegisterClient,
   type RegisterOptions,
   type RegistrationMode,
+  type RegistrationOutcome,
   type PendingLinkView,
   type MeView,
   type MethodsView,
@@ -69,7 +70,6 @@ import {
   type TokenView,
   type UserView,
   type UsersClient,
-  type WaitingApproval,
 } from "@cplieger/ui/account";
 import { clearError, showError } from "@cplieger/ui/form";
 import { qrCode } from "@cplieger/ui/qr";
@@ -194,7 +194,7 @@ const step = (
   next: Pending["next"],
   methods: Pending["methods"],
   recovered = false,
-): Result<SignInOutcome> => ({
+): Result<{ readonly pending: Pending }> => ({
   ok: true,
   data: { pending: { ticket: "t1", next, methods, ...(recovered ? { recovered } : {}) } },
 });
@@ -291,7 +291,7 @@ function fake(script: Script): {
     },
     async loginSetPassword() {
       await wait(600);
-      return { ok: true, data: { signed_in: SIGNED_IN } };
+      return { ok: true, data: { credential_set: {} } };
     },
     ...ENROL,
     async oidcPending() {
@@ -353,7 +353,10 @@ function fake(script: Script): {
     },
     oidcSignInURL: () => "#sign-in",
     loginSecondPasskey: ceremony,
-    loginSetPasskey: ceremony,
+    async loginSetPasskey() {
+      await wait(900);
+      return { kind: "answered", result: { credential_set: {} } };
+    },
     pendingPasskey: ceremony,
   };
   return { client, access };
@@ -954,10 +957,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-invite-demo]")
  *  accounts; under approval every other account waits. */
 function registerByWords(
   mode: RegistrationMode,
-): (r: {
-  readonly username: string;
-  readonly password: string;
-}) => Result<SignInOutcome | WaitingApproval> {
+): (r: { readonly username: string; readonly password: string }) => Result<RegistrationOutcome> {
   return (r) => {
     if (r.username === "taken") {
       return refusal(409, "auth_username_taken");

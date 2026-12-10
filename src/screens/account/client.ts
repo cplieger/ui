@@ -78,8 +78,20 @@ export interface Pending {
   readonly recovered?: boolean;
 }
 
-/** A sign-in step's answer: signed in, or a further step. */
-export type SignInOutcome = { readonly signed_in: SignedIn } | { readonly pending: Pending };
+/** A temporary password's replacement, written with no session: the
+ *  person signs in with the new credential. */
+export interface CredentialSet {
+  /** Set once, when the enrolment that finished it bound a factor that
+   *  issued one. */
+  readonly recovery_code?: string;
+}
+
+/** A sign-in step's answer: signed in, a further step, or a temporary
+ *  password replaced. */
+export type SignInOutcome =
+  | { readonly signed_in: SignedIn }
+  | { readonly pending: Pending }
+  | { readonly credential_set: CredentialSet };
 
 /** A finish that created an account waiting for an administrator, with no
  *  session. */
@@ -88,10 +100,18 @@ export interface WaitingApproval {
   readonly recovery_code?: string;
 }
 
+/** A pending enrolment finish's answer. */
+export type EnrolmentOutcome =
+  { readonly signed_in: SignedIn } | { readonly credential_set: CredentialSet } | WaitingApproval;
+
+/** A password registration's answer: it replaces no temporary password. */
+export type RegistrationOutcome =
+  { readonly signed_in: SignedIn } | { readonly pending: Pending } | WaitingApproval;
+
 /** What a passkey step of a pending sign-in ends with: the server's
  *  answer, or why the browser gave none. */
 export type PendingPasskeyOutcome =
-  | { readonly kind: "answered"; readonly result: SignInOutcome | WaitingApproval }
+  | { readonly kind: "answered"; readonly result: SignInOutcome | EnrolmentOutcome }
   | PasskeyMiss
   | RegisterMiss;
 
@@ -135,10 +155,7 @@ export interface PendingClient {
   pendingTOTPBegin?(r: {
     readonly ticket: string;
   }): Promise<Result<{ readonly uri: string; readonly text: string }>>;
-  pendingTOTPFinish?(
-    ticket: string,
-    code: string,
-  ): Promise<Result<{ readonly signed_in: SignedIn } | WaitingApproval>>;
+  pendingTOTPFinish?(ticket: string, code: string): Promise<Result<EnrolmentOutcome>>;
 }
 
 /** The client calls the sign-in screen makes. */
@@ -221,7 +238,7 @@ export interface RegisterClient extends PendingClient {
   registerPassword(r: {
     readonly username: string;
     readonly password: string;
-  }): Promise<Result<SignInOutcome | WaitingApproval>>;
+  }): Promise<Result<RegistrationOutcome>>;
 }
 
 /** The `@cplieger/access` functions the registration screen calls. */

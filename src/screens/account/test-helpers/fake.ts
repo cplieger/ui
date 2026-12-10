@@ -11,6 +11,7 @@ import { _resetForTest } from "../passkey-page.js";
 import type {
   AccessSettingsClient,
   AccountView,
+  EnrolmentOutcome,
   InviteAccess,
   InviteClient,
   KeyCreated,
@@ -28,6 +29,7 @@ import type {
   RegisterAccess,
   RegisterClient,
   RegisterOutcome,
+  RegistrationOutcome,
   Result,
   SecondFactorProof,
   SecurityAccess,
@@ -52,7 +54,6 @@ import type {
   TotpBegin,
   UserView,
   UsersClient,
-  WaitingApproval,
 } from "../client.js";
 
 // The account tests run on an HTTP page; the screens see an HTTPS one.
@@ -326,7 +327,7 @@ export class Fake {
     ["adminSecurityLog", ok({ entries: [], classes: [] })],
     ["loginCode", ok({ signed_in: signedIn })],
     ["loginRecoveryCode", ok({ signed_in: signedIn })],
-    ["loginSetPassword", ok({ signed_in: signedIn })],
+    ["loginSetPassword", ok({ credential_set: {} })],
     [
       "pendingTOTPBegin",
       ok({
@@ -336,7 +337,7 @@ export class Fake {
     ],
     ["pendingTOTPFinish", ok({ signed_in: signedIn })],
     ["loginSecondPasskey", { kind: "answered", result: { signed_in: signedIn } }],
-    ["loginSetPasskey", { kind: "answered", result: { signed_in: signedIn } }],
+    ["loginSetPasskey", { kind: "answered", result: { credential_set: {} } }],
     ["pendingPasskey", { kind: "answered", result: { signed_in: signedIn } }],
     ["adminUsers", ok([])],
     ["adminUpdateUser", (id: number) => ok({ ...ALICE_USER, id })],
@@ -538,7 +539,7 @@ export class Fake {
       pendingTOTPBegin: (r) =>
         call<Result<{ readonly uri: string; readonly text: string }>>("pendingTOTPBegin", [r]),
       pendingTOTPFinish: (ticket, code) =>
-        call<Result<{ readonly signed_in: SignedIn }>>("pendingTOTPFinish", [ticket, code]),
+        call<Result<EnrolmentOutcome>>("pendingTOTPFinish", [ticket, code]),
       setupPassword: (r) => call<Result<PasswordAnswer>>("setupPassword", [r]),
       me: () => call<Result<AccountView>>("me", []),
       updateProfile: (r) => call<Result<AccountView>>("updateProfile", [r]),
@@ -592,8 +593,7 @@ export class Fake {
       oidcLinkPending: () => call<Result<AccountView>>("oidcLinkPending", []),
       inviteAcceptPassword: (r) => call<Result<PasswordAnswer>>("inviteAcceptPassword", [r]),
       inviteAcceptOIDC: (r) => call<Result<{ readonly url: string }>>("inviteAcceptOIDC", [r]),
-      registerPassword: (r) =>
-        call<Result<SignInOutcome | WaitingApproval>>("registerPassword", [r]),
+      registerPassword: (r) => call<Result<RegistrationOutcome>>("registerPassword", [r]),
     };
     for (const n of this.#without) {
       Reflect.deleteProperty(client, n);

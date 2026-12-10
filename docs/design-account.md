@@ -77,7 +77,7 @@ On the link's return, and on a create, a link, an admin link or the confirm's st
 A password sign-in that needs more answers with a pending sign-in: a ticket, the next step and the methods it allows. The panel swaps its form for the step under the same `<h1>`, and keeps the ticket in memory only. Each answer's newer ticket replaces it, and a lapsed one, after 10 minutes, says "This sign-in timed out. Start again." and goes back to the form with the username kept.
 
 - A second factor asks one way at a time, the code first, then a passkey, then the recovery code, each other way a quiet button such as "Use a passkey" or "Use your recovery code". The code is one field of 6 digits, with `inputmode="numeric"` and `autocomplete="one-time-code"`: "Enter the 6-digit code from your authenticator app." The recovery code field takes the 16 characters in any case, with or without dashes, and groups them in fours as typed.
-- After a temporary password, "Choose your password" says "Your temporary password worked. Choose your own to finish signing in." and asks for a new password with "Save and sign in", or offers "Register a passkey instead".
+- After a temporary password, "Choose your password" says "Your temporary password worked. Choose your own, then sign in with it." and asks for a new password with "Save password", or offers "Register a passkey instead". The replacement signs nobody in: the server answers `credential_set` with no session, and the sign-in form comes back with the username kept and "Your new password is set. Sign in with it.", or "Your passkey is registered. Sign in with it." Where the app requires a second factor, the new password leads to setting one up first, and that step's finish answers `credential_set` the same way.
 - "Set up a second factor" comes when the app requires one and the account has none ("You used your recovery code. Set up a new authenticator" after a recovery code). It offers the QR code and key of an authenticator app with its first code, or "Register a passkey", only for the second factors the app wires.
 
 | Answer | Words |
@@ -91,7 +91,7 @@ A password sign-in that needs more answers with a pending sign-in: a ticket, the
 | `auth_password_rejected` `is_temporary_password` | "This is the temporary password you were given. Choose your own." |
 | `auth_forbidden` `no_usable_method` | "This app allows no second factor this account can set up. Ask an administrator." |
 
-When the step that binds the first second factor answers with a recovery code, the code shows once before the app opens ([Secrets shown once](#secrets-shown-once)).
+When the step that binds the first second factor answers with a recovery code, the code shows once before the app opens, or before the sign-in form comes back after a temporary password ([Secrets shown once](#secrets-shown-once)).
 
 **A temporary password.** An admin's temporary password is typed in the sign-in form. "Use a temporary password" under the password field relabels it "Temporary password", with the help "An admin gave it to you. You choose your own password next.", and the browser is never offered to save it. With password sign-in off, the field is labelled "Temporary password" alone.
 

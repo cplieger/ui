@@ -352,7 +352,7 @@ export function mountInvite<C extends InviteClient>(
         }
         return answer;
       },
-      (answer) => answer?.ok === true && !("pending" in answer.data),
+      (answer) => answer?.ok === true && "signed_in" in stepOf(answer.data),
     );
     if (got === undefined || signal.aborted) {
       return;

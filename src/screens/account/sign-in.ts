@@ -910,7 +910,7 @@ export function mountSignIn<C extends SignInClient>(
             answer = await login();
           }
         }
-        if (answer?.ok === true && !("pending" in answer.data)) {
+        if (answer?.ok === true && "signed_in" in stepOf(answer.data)) {
           taken.abort();
           if (!temporary) {
             await access.storePasswordCredential(credentials.username, credentials.password);
@@ -918,13 +918,13 @@ export function mountSignIn<C extends SignInClient>(
         }
         return answer;
       },
-      (answer) => answer?.ok === true && !("pending" in answer.data),
+      (answer) => answer?.ok === true && "signed_in" in stepOf(answer.data),
     );
     if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
-    const signedInNow = answer?.ok === true && !("pending" in answer.data);
+    const signedInNow = answer?.ok === true && "signed_in" in stepOf(answer.data);
     // Once another way signed in, a pending answer made only a ticket.
     if (!signedInNow && taken.signal.aborted) {
       return;

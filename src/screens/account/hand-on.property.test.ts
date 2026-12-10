@@ -40,6 +40,7 @@ type Answer = readonly [unknown, boolean, boolean];
 const IN = (v: unknown, code = false): Answer => [v, code, true];
 const NOT = (v: unknown): Answer => [v, false, false];
 const WAITING = { waiting_approval: true, recovery_code: CODE };
+const SET_CODE = { credential_set: { recovery_code: CODE } };
 
 /** The answers each held call can be given. */
 const ANSWERS: Readonly<Record<string, readonly Answer[]>> = {
@@ -52,8 +53,8 @@ const ANSWERS: Readonly<Record<string, readonly Answer[]>> = {
     NOT(refuse(503, "auth_busy")),
   ],
   loginSetPassword: [
-    IN(ok({ signed_in: signedIn })),
-    IN(SIGNED_IN_CODE, true),
+    NOT(ok({ credential_set: {} })),
+    NOT(ENROL),
     NOT(refuse(400, "auth_bad_request", "password_too_short")),
     NOT(WAIT),
   ],
@@ -73,11 +74,13 @@ const ANSWERS: Readonly<Record<string, readonly Answer[]>> = {
     NOT(refuse(401, "auth_code_invalid", "code_invalid")),
     NOT(WAIT),
     [ok(WAITING), true, false],
+    [ok(SET_CODE), true, false],
   ],
   pendingPasskey: [
     IN(STEP_IN, true),
     NOT({ kind: "cancelled" }),
     [{ kind: "answered", result: WAITING }, true, false],
+    [{ kind: "answered", result: SET_CODE }, true, false],
   ],
   inviteAcceptPassword: [
     IN(ok(signedIn)),

@@ -22,6 +22,7 @@ import {
   type Said,
 } from "./answer.js";
 import type {
+  EnrolmentOutcome,
   PasswordAnswer,
   PasswordLength,
   Pending,
@@ -34,7 +35,6 @@ import type {
   SignInOutcome,
   SignedIn,
   TotpBegin,
-  WaitingApproval,
 } from "./client.js";
 import { codeField, groupedField, recoveryCode, sixDigits } from "./code.js";
 import {
@@ -99,7 +99,14 @@ interface PendingContext<C extends PendingClient> {
   readonly signal?: AbortSignal;
 }
 
-type Answer = SignInOutcome | WaitingApproval;
+type Answer = SignInOutcome | EnrolmentOutcome;
+
+/** An answer that ends the step's cycle: a session, or an account left
+ *  waiting. A replaced temporary password ends on the sign-in form. */
+const ends = (a: Answer): boolean => "signed_in" in a || "waiting_approval" in a;
+
+/** Which credential replaced a temporary password. */
+type SetBy = "password" | "passkey";
 
 /** The part whose routes a pending method sends to. */
 const partOf = (m: PendingMethod): AccountPart =>
@@ -116,14 +123,14 @@ interface Sent {
 
 /** A password answer as a step's: a bare session is signed in. */
 export function stepOf(d: PasswordAnswer): SignInOutcome {
-  return "pending" in d || "signed_in" in d ? d : { signed_in: d };
+  return "pending" in d || "signed_in" in d || "credential_set" in d ? d : { signed_in: d };
 }
 
 /** Takes the answer of a sign-in's first step; a `pending` one draws its
  *  step in `x.body`. */
 export function continueSignIn<C extends PendingClient>(
   x: PendingContext<C>,
-  answer: SignInOutcome,
+  answer: Answer,
 ): void {
   const { client, access, words: w, notices } = x;
   // A restart hands `x.body` back to the screen, so it ends the attempt:
@@ -184,15 +191,29 @@ export function continueSignIn<C extends PendingClient>(
       ? undefined
       : "waiting_approval" in a
         ? a.recovery_code
-        : a.signed_in.recovery_code;
+        : "credential_set" in a
+          ? a.credential_set.recovery_code
+          : a.signed_in.recovery_code;
 
   /** Takes a step's answer. A sign-in is taken however the attempt
-   *  ended, since the server already made its session. Once the attempt
-   *  ended, a next step or a wait for approval is dropped. The recovery
-   *  code an answer carries is shown either way, as that answer is the
-   *  code's one showing. */
-  const took = async (a: Answer): Promise<void> => {
+   *  ended, since the server already made its session, and a replaced
+   *  temporary password still draws the form saying so unless the screen
+   *  handed on or ended, since the temporary one no longer works. Once
+   *  the attempt ended, a next step or a wait for approval is dropped. The
+   *  recovery code an answer carries is shown either way, as that answer
+   *  is the code's one showing. `set` names the credential a
+   *  `credential_set` answer wrote. */
+  const took = async (a: Answer, set: SetBy = "password"): Promise<void> => {
     const code = recoveryOf(a);
+    if ("credential_set" in a) {
+      if (code !== undefined) {
+        await showRecoveryCode(code, w);
+      }
+      if (!handedOn.aborted && x.signal?.aborted !== true) {
+        restart({ tone: "success", text: w["pending.credentialSet"](set) });
+      }
+      return;
+    }
     if ("signed_in" in a) {
       take();
       if (code !== undefined) {
@@ -383,7 +404,7 @@ export function continueSignIn<C extends PendingClient>(
     const got = await cycle(
       confirm,
       () => attempt(name, call),
-      (a) => a?.ok === true && !("pending" in a.data),
+      (a) => a?.ok === true && ends(a.data),
       (a) => {
         if (a?.ok === true && "signed_in" in a.data) {
           take();
@@ -395,7 +416,7 @@ export function continueSignIn<C extends PendingClient>(
     }
     const a = got.answer;
     if (a?.ok === true) {
-      if ("signed_in" in a.data) {
+      if ("signed_in" in a.data || "credential_set" in a.data) {
         await kept?.();
       }
       await took(a.data);
@@ -417,6 +438,7 @@ export function continueSignIn<C extends PendingClient>(
     primary: boolean,
     name: AccountAction,
     ceremony: () => Promise<PendingPasskeyOutcome>,
+    set?: SetBy,
   ): HTMLButtonElement => {
     const button = actionButton(text, { icon: "key-round", primary });
     const confirm = enhanceConfirm(button, {
@@ -437,7 +459,7 @@ export function continueSignIn<C extends PendingClient>(
         void cycle(
           confirm,
           () => attempt(name, () => ceremony().then(noteRefusal)),
-          (o) => o?.kind === "answered" && !("pending" in o.result),
+          (o) => o?.kind === "answered" && ends(o.result),
           (o) => {
             if (o?.kind === "answered" && "signed_in" in o.result) {
               take();
@@ -450,14 +472,14 @@ export function continueSignIn<C extends PendingClient>(
           const o = got.answer;
           if (ended()) {
             if (o?.kind === "answered") {
-              await took(o.result);
+              await took(o.result, set);
             }
             return;
           }
           if (o === null) {
             notices.show("danger", w["generic.server"]);
           } else if (o.kind === "answered") {
-            await took(o.result);
+            await took(o.result, set);
           } else {
             const said = passkeyMiss(o, w);
             if (said !== undefined && "ok" in said) {
@@ -695,6 +717,7 @@ export function continueSignIn<C extends PendingClient>(
         alone,
         "auth.sign_in_set_passkey",
         () => setPasskey(client, p.ticket),
+        "passkey",
       );
       nodes.push(button);
       focus ??= button;

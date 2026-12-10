@@ -47,7 +47,7 @@ import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
 import { noteRefusal, passkeysWork } from "./passkey-page.js";
-import { continueSignIn } from "./pending.js";
+import { continueSignIn, stepOf } from "./pending.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
@@ -412,19 +412,19 @@ export function mountSetup<C extends SetupClient>(
           "auth.setup",
           send(gate, "setup", client, request),
         );
-        if (answer?.ok === true && !("pending" in answer.data)) {
+        if (answer?.ok === true && "signed_in" in stepOf(answer.data)) {
           taken.abort();
           await kept().catch(() => undefined);
         }
         return answer;
       },
-      (answer) => answer?.ok === true && !("pending" in answer.data),
+      (answer) => answer?.ok === true && "signed_in" in stepOf(answer.data),
     );
     if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
-    if (answer?.ok === true && !("pending" in answer.data)) {
+    if (answer?.ok === true && "signed_in" in stepOf(answer.data)) {
       // No offer once another way handed on while the password was kept.
       // A host gate that throws is no offer: the account exists either way.
       const offer =
@@ -454,7 +454,7 @@ export function mountSetup<C extends SetupClient>(
       notices.show("danger", w["generic.server"], resubmit(f));
     } else if (!answer.ok) {
       setupRefused(answer, f);
-    } else if ("pending" in answer.data) {
+    } else {
       // Under a second-factor rule the account exists only once the
       // enrolment finishes, so the password is kept with the browser then.
       continueSignIn(
@@ -495,7 +495,7 @@ export function mountSetup<C extends SetupClient>(
           handed: taken.signal,
           ...life,
         },
-        answer.data,
+        stepOf(answer.data),
       );
     }
   };

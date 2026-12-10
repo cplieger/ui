@@ -9,8 +9,10 @@
 export type {
   AccessSettingsClient,
   AccountView,
+  CredentialSet,
   InviteAccess,
   InviteClient,
+  EnrolmentOutcome,
   KeyCreated,
   KeyView,
   KeysClient,
@@ -41,6 +43,7 @@ export type {
   RegisterMiss,
   RegisterOutcome,
   RegistrationMode,
+  RegistrationOutcome,
   Result,
   SSOMode,
   SecondFactorProof,

@@ -103,6 +103,9 @@ export interface AccountWords {
   readonly "pending.unavailable": string;
   readonly "pending.passwordOff": string;
   readonly "pending.waiting": string;
+  /** A temporary password replaced, back on the sign-in form; `method`
+   *  names the credential that replaced it. */
+  readonly "pending.credentialSet": (method: "password" | "passkey") => string;
   readonly "pending.newPasswordEmpty": string;
   /** `passkey`: the person can sign in with a passkey instead. */
   readonly "pending.recoveryLocked": (passkey: boolean) => string;
@@ -1010,9 +1013,9 @@ export const defaultAccountWords: AccountWords = {
   "pending.recoveryHelp": "The 16 characters you saved. Dashes and spaces are optional.",
   "pending.recoveryFormat": "Enter the 16 characters of your recovery code.",
   "pending.choose": "Choose your password",
-  "pending.chooseLine": "Your temporary password worked. Choose your own to finish signing in.",
+  "pending.chooseLine": "Your temporary password worked. Choose your own, then sign in with it.",
   "pending.newPassword": "New password",
-  "pending.save": "Save and sign in",
+  "pending.save": "Save password",
   "pending.saveBusy": "Saving…",
   "pending.registerInstead": "Register a passkey instead",
   "pending.registerPasskey": "Register a passkey",
@@ -1026,6 +1029,10 @@ export const defaultAccountWords: AccountWords = {
   "pending.passwordOff": "Password sign-in is off in this app. Register a passkey instead.",
   "pending.waiting":
     "Your account is waiting for an administrator's approval. You can sign in once it is approved.",
+  "pending.credentialSet": (method) =>
+    method === "passkey"
+      ? "Your passkey is registered. Sign in with it."
+      : "Your new password is set. Sign in with it.",
   "pending.newPasswordEmpty": "Enter a password.",
   "pending.recoveryLocked": (passkey) =>
     passkey

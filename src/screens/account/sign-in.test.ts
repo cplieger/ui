@@ -1401,17 +1401,15 @@ describe("mountSignIn: from first setup", () => {
     await userEvent.fill(input(first.panel, "new_password"), "copper lantern harbour");
     await userEvent.click(submit(first.panel));
     await vi.waitFor(() => {
-      expect(went).toEqual(["/", "/"]);
+      expect(noticeOf(first.panel)?.textContent).toBe("Your new password is set. Sign in with it.");
     });
+    expect(input(first.panel, "username").value).toBe("mika");
+    expect(went).toEqual(["/"]);
     expect(fake.named("loginSetPassword")[0]?.args).toEqual(["t1", "copper lantern harbour"]);
-    endScreen();
-    first.panel.remove();
 
-    const again = mount(fake, { app: "Release tracker", navigate });
-    await drawn(again.panel);
-    await signIn(again.panel, "mika", "copper lantern harbour");
+    await signIn(first.panel, "mika", "copper lantern harbour");
     await vi.waitFor(() => {
-      expect(went).toEqual(["/", "/", "/"]);
+      expect(went).toEqual(["/", "/"]);
     });
     expect(fake.named("loginPassword").map((c) => c.args[0])).toEqual([
       { username: "mika", password: "ABCD-2345-EFGH-6789" }, // gitleaks:allow
