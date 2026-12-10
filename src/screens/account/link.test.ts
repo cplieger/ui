@@ -464,7 +464,7 @@ describe("mountSignIn: create a new account for the identity", () => {
   });
 });
 
-describe("mountSignIn: link with an admin's temporary password", () => {
+describe("mountSignIn: link with the owner's temporary password", () => {
   const onlyFake = (): Fake => new Fake().always("state", ok(ONLY));
 
   it("asks for the account's username and temporary password under single sign-on only", async () => {

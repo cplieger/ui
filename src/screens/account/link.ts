@@ -1,7 +1,7 @@
 /**
  * link.ts — the forms of "Link this identity", the sign-in screen's view
  * after a single sign-on return that no account uses (the pending link):
- * the account this browser is signed in to, an admin's temporary password
+ * the account this browser is signed in to, the owner's temporary password
  * under `sso: "only"`, and "Create a new account" when the answer offers it.
  * @module
  */

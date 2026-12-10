@@ -162,7 +162,7 @@ Every new-password field shows `auth_password_rejected` on itself, by reason:
 
 ## Getting back in
 
-There are no recovery links. A person who lost every way in asks an admin for a temporary password, which they type in the sign-in form and then replace with their own password or passkey. A person who lost their second factor signs in with their recovery code, then sets up a new one.
+There are no recovery links. A person who lost every way in asks the app's owner for a temporary password, which they type in the sign-in form and then replace with their own password or passkey. A person who lost their second factor signs in with their recovery code, then sets up a new one.
 
 The recovery code is one code of 16 characters, shown once when the first second factor is bound, and again whenever it is replaced or used. "Replace…" in Account and security makes a new one after a code from the authenticator app or a passkey.
 
