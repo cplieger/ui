@@ -40,8 +40,6 @@ const HARNESS = new Set([
   "g-resizable",
   "g-mini-header",
   "g-statusline",
-  "g-phone",
-  "g-frame",
   "g-note",
   "g-sr",
   "g-h1",

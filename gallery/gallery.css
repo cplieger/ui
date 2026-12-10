@@ -443,29 +443,6 @@ html:has(.g-header) {
   outline-offset: calc(-1 * var(--cp-focus-w));
 }
 
-/* ===== Shared app pieces ===== */
-
-/* A phone's screen: the frame holds a page of its own, under 40rem wide, so
- * the library's narrow-width rules apply inside it. */
-.g-phone {
-  display: block;
-  inline-size: 20rem;
-  max-inline-size: 100%;
-  block-size: 30rem;
-  border: 6px solid var(--cp-neutral-12);
-  border-radius: 1.75rem;
-  background: var(--cp-surface-page);
-}
-
-/* A page of its own at the card's width, such as one that runs no script. */
-.g-frame {
-  display: block;
-  inline-size: 100%;
-  block-size: 26rem;
-  border: var(--cp-line-w) solid var(--cp-line);
-  border-radius: var(--cp-radius-surface);
-}
-
 /* ===== Layouts and the rest of the scope ===== */
 
 /* Avatars and covers take their harmony colour from an attribute. */

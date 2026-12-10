@@ -1,0 +1,22 @@
+/* A demo page's strip back to the gallery card that opened it, which
+ * build.ts puts first in the page. The page under it keeps its own height
+ * less the strip's, so an app frame or a gate page still fills the window
+ * without a scroll. Drawn with no script, as a scriptless demo needs. */
+
+:root {
+  --g-back-h: 2.25rem;
+}
+
+.g-back {
+  display: flex;
+  align-items: center;
+  block-size: var(--g-back-h);
+  padding-inline: var(--cp-page-gutter);
+  border-block-end: var(--cp-line-w) solid var(--cp-line);
+  background: var(--cp-surface-raised);
+  font-size: var(--cp-text-sm);
+}
+
+.g-back ~ :is(.cp-app, .cp-gate) {
+  min-block-size: calc(100dvh - var(--g-back-h));
+}

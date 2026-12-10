@@ -45,32 +45,59 @@ const PAGES: readonly (readonly [
 
 export const pageNames: readonly string[] = PAGES.map(([page]) => page);
 
-/** The pages in `frames/`, each shown in an `<iframe>` on a card: a piece
- *  that exists only under a media query's width, which the gallery's own
- *  window is wider than, one that must paint with no script, which the
- *  gallery's pages run, or a gate page, which fills its window's height.
- *  Each is built as `frame-<name>.html`. */
-const FRAMES: readonly (readonly [frame: string, title: string, script: boolean])[] = [
-  ["bottom-nav", "Bottom navigation", true],
-  ["icons", "Icons with no script", false],
-  ["settings", "Settings at a phone's width", true],
-  ["mark", "A logo in the mark", true],
+/** The demo pages in `frames/`, each opened by a link on its card, the
+ *  gallery page and card id it links back to: a piece that exists only
+ *  under a media query's width, which a gallery page's window is wider
+ *  than, one that must paint with no script, which the gallery's pages run,
+ *  or a gate page, which fills its window's height. A phone-width demo asks
+ *  a preview tab for a phone's width. Each is built as `frame-<name>.html`. */
+const FRAMES: readonly (readonly [
+  frame: string,
+  title: string,
+  script: boolean,
+  back: string,
+  phone: boolean,
+])[] = [
+  ["bottom-nav", "Bottom navigation", true, "navigation.html#bottom-nav", true],
+  ["icons", "Icons with no script", false, "index.html#icons-no-script", false],
+  ["settings", "Settings at a phone's width", true, "forms.html#settings-phone", true],
+  ["mark", "A logo in the mark", true, "layouts.html#logo-mark", false],
 ];
 
 export const frameNames: readonly string[] = FRAMES.map(([frame]) => `frame-${frame}`);
 
-/** The page templates, copied to `templates/` as they ship. All but the
- *  scriptless ones gain the frame script, so their look follows the card's. */
-const TEMPLATES: readonly (readonly [template: string, script: boolean])[] = [
-  ["app", true],
-  ["list-detail", true],
-  ["settings", true],
-  ["not-found", true],
-  ["gate", true],
-  ["gate-steps", true],
-  ["gate-message", false],
-  ["accounts-unavailable", false],
+/** The page templates, copied to `templates/` as they ship, each with the
+ *  layouts page's card it links back to. All but the scriptless ones gain
+ *  the frame script, so they take the look their card's link carries. */
+const TEMPLATES: readonly (readonly [template: string, script: boolean, card: string])[] = [
+  ["app", true, "app-frame"],
+  ["list-detail", true, "list-detail"],
+  ["settings", true, "settings-frame"],
+  ["not-found", true, "not-found"],
+  ["gate", true, "gate"],
+  ["gate-steps", true, "gate"],
+  ["gate-message", false, "gate-message"],
+  ["accounts-unavailable", false, "accounts-unavailable"],
 ];
+
+/** The strip a demo page opens with: one link back to the card that opened
+ *  it, `href` relative to the demo page. It comes after a skip link, which
+ *  stays the page's first Tab stop. */
+export function backStrip(href: string): string {
+  return `<nav class="g-back" aria-label="Gallery"><a href="${href}">Back to the gallery</a></nav>`;
+}
+
+/** `page` with `strip` placed first in its body, or after its skip link. */
+export function withBackStrip(page: string, strip: string): string {
+  const skip = /<body>\s*(?:<!--[^]*?-->\s*)*<a\s+class="cp-skip"[^>]*>[^<]*<\/a\s*>/.exec(page);
+  if (skip !== null) {
+    return page.replace(skip[0], `${skip[0]}\n    ${strip}`);
+  }
+  if (!page.includes("<body>")) {
+    throw new TypeError("a demo page needs a <body>");
+  }
+  return page.replace("<body>", `<body>\n    ${strip}`);
+}
 
 export const templateNames: readonly string[] = TEMPLATES.map(([t]) => `templates/${t}`);
 
@@ -199,22 +226,27 @@ ${main.body}
 `;
 }
 
-/** A frame's page: the library alone, no gallery header or controls. */
-function bare(title: string, body: string, script: boolean): string {
-  return `<!DOCTYPE html>
+/** A demo page: the library alone, no gallery header or controls, under
+ *  the strip back to its card. */
+function bare(title: string, body: string, script: boolean, back: string, phone: boolean): string {
+  return withBackStrip(
+    `<!DOCTYPE html>
 <html lang="en" class="cp" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}: cplieger gallery</title>
+${phone ? '<meta name="marotte-preview" content="phone">\n' : ""}<title>${title}: cplieger gallery</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/system.css" crossorigin>
+<link rel="stylesheet" href="demo.css" crossorigin>
 </head>
 <body>
 ${body}
 ${script ? '<script type="module" src="frame.js"></script>\n' : ""}</body>
 </html>
-`;
+`,
+    backStrip(back),
+  );
 }
 
 /** Builds the gallery into `out`, emptied first. */
@@ -230,23 +262,29 @@ export async function buildGallery(out = join(HERE, "dist")): Promise<void> {
     await writeFile(join(out, `${page}.html`), frame(title, page, body, classes));
   }
   const drawn = await drawnIcons();
-  for (const [name, title, script] of FRAMES) {
+  for (const [name, title, script, back, phone] of FRAMES) {
     const body = (await readFile(join(HERE, "frames", `${name}.html`), "utf8"))
       .trimEnd()
       .replaceAll("<div data-drawn-icons></div>", drawn);
-    await writeFile(join(out, `frame-${name}.html`), bare(title, body, script));
+    await writeFile(join(out, `frame-${name}.html`), bare(title, body, script, back, phone));
   }
   await mkdir(join(out, "templates"));
-  for (const [name, script] of TEMPLATES) {
+  for (const [name, script, card] of TEMPLATES) {
     // A template links no icon, the app's to choose; with none a browser
     // asks the server for /favicon.ico, which the gallery has not. Its
     // stylesheet is linked crossorigin, as the gallery's are (motion.ts).
-    const page = (await readFile(join(ROOT, "templates", `${name}.html`), "utf8"))
-      .replace("  </head>", '    <link rel="icon" href="data:,">\n  </head>')
-      .replaceAll(
-        '<link rel="stylesheet" href="../css/system.css">',
-        '<link rel="stylesheet" href="../css/system.css" crossorigin>',
-      );
+    const page = withBackStrip(
+      (await readFile(join(ROOT, "templates", `${name}.html`), "utf8"))
+        .replace(
+          "  </head>",
+          '    <link rel="icon" href="data:,">\n    <link rel="stylesheet" href="../demo.css" crossorigin>\n  </head>',
+        )
+        .replaceAll(
+          '<link rel="stylesheet" href="../css/system.css">',
+          '<link rel="stylesheet" href="../css/system.css" crossorigin>',
+        ),
+      backStrip(`../layouts.html#${card}`),
+    );
     const tag = '    <script type="module" src="../frame.js"></script>\n  </body>';
     await writeFile(
       join(out, "templates", `${name}.html`),
@@ -270,6 +308,7 @@ export async function buildGallery(out = join(HERE, "dist")): Promise<void> {
     logLevel: "warning",
   });
   await cp(join(HERE, "gallery.css"), join(out, "gallery.css"));
+  await cp(join(HERE, "demo.css"), join(out, "demo.css"));
   await cp(join(HERE, "media"), join(out, "media"), { recursive: true });
   await cp(join(ROOT, "css", "system.css"), join(out, "css", "system.css"));
   await cp(join(ROOT, "fonts"), join(out, "fonts"), { recursive: true });
