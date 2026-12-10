@@ -89,14 +89,28 @@ export function backStrip(href: string): string {
 
 /** `page` with `strip` placed first in its body, or after its skip link. */
 export function withBackStrip(page: string, strip: string): string {
-  const skip = /<body>\s*(?:<!--[^]*?-->\s*)*<a\s+class="cp-skip"[^>]*>[^<]*<\/a\s*>/.exec(page);
-  if (skip !== null) {
-    return page.replace(skip[0], `${skip[0]}\n    ${strip}`);
-  }
-  if (!page.includes("<body>")) {
+  const body = page.indexOf("<body>");
+  if (body === -1) {
     throw new TypeError("a demo page needs a <body>");
   }
-  return page.replace("<body>", `<body>\n    ${strip}`);
+  // Step over the whitespace and comments before the body's first element
+  // by index, not one regular expression, whose nested repeats backtrack.
+  const space = /\s*/y;
+  let at = body + "<body>".length;
+  for (;;) {
+    space.lastIndex = at;
+    space.test(page);
+    at = space.lastIndex;
+    const end = page.startsWith("<!--", at) ? page.indexOf("-->", at + 4) : -1;
+    if (end === -1) {
+      break;
+    }
+    at = end + 3;
+  }
+  const skip = /<a\s+class="cp-skip"[^>]*>[^<]*<\/a\s*>/y;
+  skip.lastIndex = at;
+  const after = skip.test(page) ? skip.lastIndex : body + "<body>".length;
+  return `${page.slice(0, after)}\n    ${strip}${page.slice(after)}`;
 }
 
 export const templateNames: readonly string[] = TEMPLATES.map(([t]) => `templates/${t}`);
