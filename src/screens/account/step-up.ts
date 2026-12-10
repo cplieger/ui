@@ -241,6 +241,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
   let needsFull = false;
   /** Only this page kept a passkey out of the offer. */
   let hidden = false;
+  /** The last methods read hold a password lock: access answers a locked
+   *  password, right or not, as plain `auth_invalid_credentials`. */
+  let passwordLocked = false;
   const over = new AbortController();
   let ended: StepUpAnswer<T> | undefined;
   let refusal: Result<T> | undefined;
@@ -309,6 +312,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
       return [];
     }
     webauthn = support;
+    passwordLocked = m.locks.some((l) => l.method === "password" && (l.untrusted || l.trusted));
     const offer: Method[] = [];
     if (m.password && m.password_login && m.password_step_up !== false && has("password")) {
       offer.push("password");
@@ -422,7 +426,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     }
     switch (codeOf(error)) {
       case "auth_invalid_credentials":
-        d.fieldError("password", w["stepUp.wrong"]);
+        d.fieldError("password", w[passwordLocked ? "stepUp.wrongOrLocked" : "stepUp.wrong"]);
         return undefined;
       case "auth_bad_request":
         if (aboutRequest(error)) {

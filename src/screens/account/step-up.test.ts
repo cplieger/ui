@@ -257,6 +257,23 @@ describe("stepUp: the password", () => {
     expect(sent()).toBe(2);
   });
 
+  it("words a refused password as wrong or locked while the password is locked", async () => {
+    const lock = [{ method: "password", untrusted: true, trusted: false }] as const;
+    const fake = new Fake()
+      .answer("me", ok(meWith({ locks: lock })))
+      .answer("stepUpPassword", refuse(401, "auth_invalid_credentials"));
+    start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "password"))).toBe(
+        "The password is wrong, or it was turned off in this browser after many failed attempts.",
+      );
+    });
+    expect(d.open).toBe(true);
+  });
+
   it("words a body access could not read in a notice, sent as the field held it", async () => {
     const fake = new Fake().answer(
       "stepUpPassword",

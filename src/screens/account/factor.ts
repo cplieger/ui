@@ -107,7 +107,10 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
           case "code_reused":
             return mark(target, w["auth_code_invalid.code_reused"]);
           case "method_locked":
-            d.notices.show("danger", w["auth_code_invalid.method_locked"](false));
+            d.notices.show(
+              "danger",
+              spec.replace ? w["totp.replaceLocked"] : w["auth_code_invalid.method_locked"](false),
+            );
             return true;
           default:
             return mark(fresh.input, w["auth_code_invalid.code_invalid"]);

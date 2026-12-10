@@ -103,6 +103,9 @@ export function drawMethods<C extends SecurityClient>(
   // every browser, so nothing that asks for it can run.
   const everywhere = (method: string): boolean =>
     m.locks.some((l) => l.method === method && l.untrusted && l.trusted);
+  // access answers a locked password, right or not, as plain auth_invalid_credentials.
+  const wrongPassword = (): string =>
+    w[lockOf("password") ? "password.wrongOrLocked" : "password.wrong"];
   const locked = (name: string, way: LockWay | undefined): Node =>
     cellStack(
       stateMark("warning", "lock", w["methods.locked"]),
@@ -158,7 +161,10 @@ export function drawMethods<C extends SecurityClient>(
     rows.push({
       name,
       state: lockOf("password")
-        ? locked(name, actions.length > 0 ? "new-password" : "server")
+        ? locked(
+            name,
+            actions.length === 0 ? "server" : m.password ? "change-elsewhere" : "new-password",
+          )
         : m.password
           ? set()
           : notSet(),
@@ -248,7 +254,7 @@ export function drawMethods<C extends SecurityClient>(
       state = locked(
         name,
         replaceable
-          ? "replace"
+          ? "replace-elsewhere"
           : everywhere("totp") && m.recovery_code === true && !lockOf("recovery_code")
             ? "recovery-code"
             : "server",
@@ -601,7 +607,7 @@ export function drawMethods<C extends SecurityClient>(
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
                 if (current !== undefined) {
-                  showError(current.input, w["password.wrong"]);
+                  showError(current.input, wrongPassword());
                   current.input.focus();
                   current.input.select();
                   return true;
@@ -694,7 +700,7 @@ export function drawMethods<C extends SecurityClient>(
             }
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
-                showError(current.input, w["password.wrong"]);
+                showError(current.input, wrongPassword());
                 current.input.focus();
                 current.input.select();
                 return true;

@@ -1392,7 +1392,7 @@ describe("mountSecurity: locks and single sign-on", () => {
   const stateOf = (region: HTMLElement, row: string): string | undefined =>
     rowOf(region, row).cells[1]?.textContent;
 
-  it("offers a method locked in one trust context its own binding as the way back", async () => {
+  it("offers a method locked in one trust context its own binding, said to work where it still does", async () => {
     const fake = new Fake().answer("state", TOTP_ON).answer(
       "me",
       ok(
@@ -1408,11 +1408,11 @@ describe("mountSecurity: locks and single sign-on", () => {
     const { region } = mount(fake);
     await ready(region);
     expect(stateOf(region, "Password")).toBe(
-      "Turned offPassword was turned off after many failed attempts. Set a new password to turn it back on.",
+      "Turned offPassword was turned off after many failed attempts. Change it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
     );
     expect(actions(rowOf(region, "Password"))).toEqual(["Change password…", "Remove password…"]);
     expect(stateOf(region, "Authenticator app")).toBe(
-      "Turned offAuthenticator app was turned off after many failed attempts. Replace it to turn it back on.",
+      "Turned offAuthenticator app was turned off after many failed attempts. Replace it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
     );
     expect(actions(rowOf(region, "Authenticator app"))).toEqual([
       "Replace authenticator app",
@@ -1441,6 +1441,64 @@ describe("mountSecurity: locks and single sign-on", () => {
       expect(stateOf(region, "Password")).toBe("Set");
     });
     expect(ran).toContain("auth.password_set");
+  });
+
+  const LOCKED_HERE =
+    "The current password is wrong, or it was turned off in this browser after many failed attempts.";
+
+  it("words a refused current password as wrong or locked while the password is locked", async () => {
+    const lock = [{ method: "password", untrusted: false, trusted: true }] as const;
+    const fake = new Fake()
+      .answer("me", ok(lockedMe(lock)))
+      .answer("setPassword", refuse(401, "auth_invalid_credentials"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "right words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "current_password"))).toBe(LOCKED_HERE);
+    });
+    expect(d.open).toBe(true);
+  });
+
+  it("words a refused password removal as wrong or locked while the password is locked", async () => {
+    const lock = [{ method: "password", untrusted: true, trusted: false }] as const;
+    const fake = new Fake()
+      .answer("me", ok(lockedMe(lock)))
+      .answer("removePassword", refuse(401, "auth_invalid_credentials"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Remove password…");
+    const d = await dialogOf("Remove your password?");
+    await userEvent.fill(field(d, "current_password"), "right words here");
+    await userEvent.click(button(d, "Remove password"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "current_password"))).toBe(LOCKED_HERE);
+    });
+  });
+
+  it("says a replacement refused for the current app's lock works in another browser", async () => {
+    const lock = [{ method: "totp", untrusted: true, trusted: false }] as const;
+    const fake = new Fake()
+      .answer("state", TOTP_ON)
+      .answer("me", ok(lockedMe(lock)))
+      .answer("finishTOTP", refuse(401, "auth_code_invalid", "method_locked"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Replace authenticator app");
+    const d = await dialogOf("Replace authenticator app");
+    await userEvent.fill(field(d, "code"), "111111");
+    await userEvent.fill(field(d, "current_code"), "222222");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "Too many wrong codes in this browser. Replace your authenticator app in a browser where it still works, or ask the app's owner to reset it.",
+      );
+    });
+    expect(field(d, "current_code").hasAttribute("aria-invalid")).toBe(false);
   });
 
   it("offers nothing that asks for a proof locked in both contexts, and says the way back", async () => {

@@ -8,9 +8,16 @@
 
 import type { LogEntryView } from "./client.js";
 
-/** How a locked method comes back: a new password, its row's Replace, a
+/** How a locked method comes back: a first password, its row's Replace,
+ *  a change or Replace from a browser where the method still works, a
  *  recovery code at the next sign-in, or a reset on the server. */
-export type LockWay = "new-password" | "replace" | "recovery-code" | "server";
+export type LockWay =
+  | "new-password"
+  | "replace"
+  | "change-elsewhere"
+  | "replace-elsewhere"
+  | "recovery-code"
+  | "server";
 
 export interface AccountWords {
   /** A request that got no answer. */
@@ -168,6 +175,9 @@ export interface AccountWords {
   readonly "stepUp.codeFormat": string;
   /** A wrong password: the person is signed in, so it names the password. */
   readonly "stepUp.wrong": string;
+  /** A refused password while it is locked in a trust context: the answer
+   *  cannot say whether it was wrong or refused for the lock. */
+  readonly "stepUp.wrongOrLocked": string;
   /** Password step-up was turned off after the methods were read. */
   readonly "stepUp.passwordOff": string;
   /** `auth_second_factor_required` `second_factor_held`: a password
@@ -256,6 +266,8 @@ export interface AccountWords {
   readonly "password.currentEmpty": string;
   readonly "password.newEmpty": string;
   readonly "password.wrong": string;
+  /** `password.wrong` while the password is locked in a trust context. */
+  readonly "password.wrongOrLocked": string;
   readonly "password.changed": string;
   readonly "password.removeQuestion": string;
   readonly "password.removeSentence": string;
@@ -326,6 +338,8 @@ export interface AccountWords {
   readonly "totp.loading": string;
   readonly "totp.added": string;
   readonly "totp.replaced": string;
+  /** A replacement refused because the current app is locked here. */
+  readonly "totp.replaceLocked": string;
   readonly "totp.removeQuestion": string;
   readonly "totp.removeSentence": string;
   readonly "totp.removeAnswer": string;
@@ -853,6 +867,10 @@ const outOfTime = "The passkey request ran out of time. Try again.";
 const LOCK_WAYS: Readonly<Record<LockWay, string>> = {
   "new-password": "Set a new password to turn it back on.",
   replace: "Replace it to turn it back on.",
+  "change-elsewhere":
+    "Change it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
+  "replace-elsewhere":
+    "Replace it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
   "recovery-code": "Next time you sign in, use your recovery code to set up a new one.",
   server: "Ask the owner to reset it on the server.",
 };
@@ -1139,6 +1157,8 @@ export const defaultAccountWords: AccountWords = {
   "stepUp.passwordEmpty": "Enter your password.",
   "stepUp.codeFormat": "Enter the 6 digits from your authenticator app.",
   "stepUp.wrong": "The password is wrong.",
+  "stepUp.wrongOrLocked":
+    "The password is wrong, or it was turned off in this browser after many failed attempts.",
   "stepUp.passwordOff": "Password sign-in is turned off. Confirm it is you another way.",
   "stepUp.secondFactorHeld": "Step up with your code or passkey.",
   "stepUp.fullSignIn":
@@ -1230,6 +1250,8 @@ export const defaultAccountWords: AccountWords = {
   "password.currentEmpty": "Enter your current password.",
   "password.newEmpty": "Enter a new password.",
   "password.wrong": "The current password is wrong.",
+  "password.wrongOrLocked":
+    "The current password is wrong, or it was turned off in this browser after many failed attempts.",
   "password.changed": "Password saved.",
   "password.removeQuestion": "Remove your password?",
   "password.removeSentence":
@@ -1302,6 +1324,8 @@ export const defaultAccountWords: AccountWords = {
   "totp.loading": "Making a key…",
   "totp.added": "Authenticator app set up. Sign-in now asks for its code.",
   "totp.replaced": "Authenticator app replaced. The old one no longer works.",
+  "totp.replaceLocked":
+    "Too many wrong codes in this browser. Replace your authenticator app in a browser where it still works, or ask the app's owner to reset it.",
   "totp.removeQuestion": "Remove your authenticator app?",
   "totp.removeSentence": "Signing in will no longer ask for its code.",
   "totp.removeAnswer": "Remove app",
