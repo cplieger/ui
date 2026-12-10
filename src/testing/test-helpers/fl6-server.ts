@@ -2,29 +2,22 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Plugin } from "vite";
 
-// A live app in miniature under /fl6/: a page that lists the store's items,
-// reads them again each time its @cplieger/sse/feed asks its sink to, and
-// records the feed's deliveries with recordFeed. Its query breaks it on
-// purpose: stale sends an older cursor, restart's feed worker ends on a
-// "fl6-restart" broadcast, norecord records nothing, noread never reads;
-// window.deaf loses the listening deliveries. The items read needs the fl6
-// cookie; each fl6store cookie has its own store, as engines share one server.
+// A live app in miniature under /fl6/, its page's script fl6-page.ts. Its
+// query breaks it on purpose: stale sends an older cursor, restart's feed
+// worker ends on a "fl6-restart" broadcast, norecord records nothing;
+// window.behind sends a tab's own stream an older cursor, and window.deaf
+// names a frame type its record loses. The items read needs the fl6 cookie;
+// each fl6store cookie has its own store, as engines share one server.
 
-// Steps each Last-Event-ID the realm's fetch sends one offset back.
-const STALE_JS = `const real = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const headers = new Headers(init?.headers);
-  const id = headers.get("last-event-id");
-  if (id !== null) {
-    const at = id.lastIndexOf(":");
-    headers.set("last-event-id", id.slice(0, at + 1) + String(Number(id.slice(at + 1)) - 1));
-  }
-  return real(input, { ...init, headers });
-};
+// `sse` is the package's source as the dev server serves it.
+const workerJs = (sse: string): string => `import "${sse}/feed/worker.ts";
 `;
 
-const staleWorkerJs = (sse: string): string => `import "/fl6/stale.js";
+const staleWorkerJs = (
+  sse: string,
+): string => `import { staleCursors } from "/src/testing/test-helpers/fl6-stale.ts";
 import "${sse}/feed/worker.ts";
+staleCursors(globalThis, () => true);
 `;
 
 // Aborts its fetches before closing: Firefox keeps a closed worker's fetch
@@ -50,58 +43,7 @@ import "${sse}/feed/worker.ts";
 
 const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><title>fl6</title></head>
-<body><ul data-collection="items"></ul><script type="module" src="/fl6/page.js"></script></body></html>`;
-
-// `sse` is the package's source as the dev server serves it.
-const pageJs = (sse: string): string => `import { recordFeed } from "/src/testing/fl6/record.ts";
-import { createFeed, FEED_VERSION } from "${sse}/feed/index.ts";
-const params = new URLSearchParams(location.search);
-if (params.has("stale")) await import("/fl6/stale.js");
-const list = document.querySelector("[data-collection=items]");
-// The feed's sink: a refused read shows no rows, and an aborted one commits none.
-const items = {
-  async read(seed, signal) {
-    const answer = await fetch("/fl6/api/items", { cache: "no-store", signal });
-    seed(answer.headers);
-    const rows = answer.ok ? (await answer.json()).rows : [];
-    if (signal.aborted) return;
-    list.replaceChildren(...rows.map(({ key, value }) => {
-      const row = document.createElement("li");
-      row.dataset.key = key;
-      row.textContent = value;
-      return row;
-    }));
-  },
-  clear() {
-    list.replaceChildren();
-  },
-};
-const feed = createFeed({
-  feedVersion: FEED_VERSION,
-  kinds: { items: "items" },
-  logged: [],
-  catchUp: () => Promise.resolve({ ok: false, failure: "refused" }),
-  stream: {
-    path: "/fl6/events",
-    worker: params.has("stale")
-      ? "/fl6/stale-worker.js"
-      : params.has("restart")
-        ? "/fl6/restart-worker.js"
-        : "${sse}/feed/worker.ts",
-    type: "module",
-  },
-});
-window.streamMode = feed.attachment?.mode() === "worker" ? "shared" : "tab";
-if (!params.has("noread")) feed.watch("items", items);
-if (!params.has("norecord")) {
-  recordFeed({
-    onDelivered: (listener) =>
-      feed.onDelivered((frame) => {
-        if (!(window.deaf === true && frame.type === "listening")) listener(frame);
-      }),
-  });
-}
-`;
+<body><ul data-collection="items"></ul><script type="module" src="/src/testing/test-helpers/fl6-page.ts"></script></body></html>`;
 
 /** The body of /fl6/pixel.bin: bytes that are no UTF-8. */
 export const PIXEL: readonly number[] = [0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80];
@@ -144,6 +86,8 @@ interface Store {
 }
 
 const KEEPALIVE_MS = 15_000;
+/** The server's wire version, which each connection's listening frame carries. */
+const WIRE = "00000000000000f6";
 
 const hex = (bytes: number): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) =>
@@ -196,6 +140,7 @@ export function fl6Server(): Plugin {
   const listening = (): string =>
     JSON.stringify({
       feed: 1,
+      wire: WIRE,
       sources: [{ source: "items", epoch: store.epoch, floors: { items: 1 } }],
     });
   const json = (res: ServerResponse, body: unknown): void => {
@@ -207,11 +152,8 @@ export function fl6Server(): Plugin {
       "GET /page.html": (_req, res) => {
         res.writeHead(200, { "content-type": "text/html" }).end(PAGE);
       },
-      "GET /page.js": (_req, res) => {
-        res.writeHead(200, { "content-type": "text/javascript" }).end(pageJs(sse));
-      },
-      "GET /stale.js": (_req, res) => {
-        res.writeHead(200, { "content-type": "text/javascript" }).end(STALE_JS);
+      "GET /worker.js": (_req, res) => {
+        res.writeHead(200, { "content-type": "text/javascript" }).end(workerJs(sse));
       },
       "GET /stale-worker.js": (_req, res) => {
         res.writeHead(200, { "content-type": "text/javascript" }).end(staleWorkerJs(sse));
@@ -356,23 +298,6 @@ export function fl6Server(): Plugin {
         changed(store);
         res.writeHead(204).end();
       },
-      "POST /control/tick": (_req, res, q) => {
-        // Commits on the server, since a background test page's timers run
-        // late (Firefox holds them to one a second).
-        const own = store;
-        let left = Number(q.get("count"));
-        const tick = setInterval(
-          () => {
-            own.items.set("tick", String(left));
-            changed(own);
-            if (--left <= 0) {
-              clearInterval(tick);
-            }
-          },
-          Number(q.get("every")),
-        );
-        res.writeHead(204).end();
-      },
       "POST /control/reset": (req, res) => {
         for (const wired of store.wired) {
           wired.res.end();
@@ -385,6 +310,9 @@ export function fl6Server(): Plugin {
   );
   return {
     name: "fl6-server",
+    // The page imports @cplieger/sse/feed from the package's source, as its
+    // worker does: a dependency found once a tab is open would reload it.
+    config: () => ({ optimizeDeps: { exclude: ["@cplieger/sse"] } }),
     configureServer(server) {
       sse = new URL(".", import.meta.resolve("@cplieger/sse/feed")).pathname
         .slice(server.config.root.length)

@@ -687,13 +687,13 @@ async function control(base: URL, path: string, method: "GET" | "POST"): Promise
 }
 
 /** Holds the test server's stream writes, runs `during`, then has the server
- *  end every stream response, so each feed sees the server close its stream
- *  and reconnects on its own. Within 10 s each dropped connection's
- *  replacement must carry, as Last-Event-ID, the last cursor an open tab's
- *  feed delivered, and a listening frame must reach each of `tabs`; then it
- *  waits for the tabs to settle. Rejects before holding when a tab recorded
- *  no frame or the server has no open stream, and after when the server
- *  dropped no stream or withheld no event. */
+ *  end every stream response, so each feed reconnects on its own. Within 10 s
+ *  each open tab's next stream, a shared one counted once, must carry as
+ *  Last-Event-ID the last cursor that tab's feed delivered, and a listening
+ *  frame must reach each of `tabs`; then it waits for the tabs to settle.
+ *  Rejects before holding when a tab recorded no frame or the server has no
+ *  open stream, and after when the server dropped no stream or withheld no
+ *  event. */
 export async function missFrame(
   tabs: readonly Tab[],
   during: () => void | Promise<void>,
@@ -720,16 +720,22 @@ export async function missFrame(
   }
   await control(base, "hold", "POST");
   let seen: readonly number[];
-  let cursors: ReadonlySet<string | null>;
+  let open: readonly { index: number; streams: number; cursor: string | null }[];
   let drop: { withheld: number; dropped: readonly string[] };
   try {
     await during();
   } finally {
     seen = tabs.map((tab) => tab.frames().length);
-    cursors = new Set(
-      s.windows.flatMap((win, index) =>
-        win === null ? [] : [framesOf(s, index).findLast((each) => each.id !== null)?.id ?? null],
-      ),
+    open = s.windows.flatMap((win, index) =>
+      win === null
+        ? []
+        : [
+            {
+              index,
+              streams: streamsOf(s, index).length,
+              cursor: framesOf(s, index).findLast((each) => each.id !== null)?.id ?? null,
+            },
+          ],
     );
     drop = (await (await control(base, "drop", "POST")).json()) as typeof drop;
   }
@@ -739,17 +745,22 @@ export async function missFrame(
   if (drop.withheld === 0) {
     throw new Error("missFrame: no frame was missed");
   }
-  const delivered = [...cursors].filter((each) => each !== null);
-  const known = new Set(drop.dropped);
   const start = performance.now();
   for (;;) {
-    const all = await log(base);
-    const at = Math.max(...all.flatMap((each, i) => (known.has(each.id) ? [i] : [])));
-    const carried = all.slice(at + 1, at + 1 + known.size).map((each) => each.lastEventId);
+    // A tab's first stream since the drop; a shared one is the same record on each of its tabs.
+    const replacements = open.map((each) => streamsOf(s, each.index)[each.streams]);
+    const carried = replacements.map((each) => each?.requestHeaders["last-event-id"] ?? null);
+    // A tab with no cursor yet, one that joined a shared stream after its last
+    // change, decides its stream's only when no other tab on it has one.
     const resumed =
-      carried.length === known.size &&
-      carried.every((each) => cursors.has(each)) &&
-      delivered.every((each) => carried.includes(each));
+      replacements.every((each) => each !== undefined) &&
+      new Set(replacements).size === drop.dropped.length &&
+      open.every((each, i) =>
+        each.cursor === null
+          ? carried[i] === null ||
+            open.some((other, j) => other.cursor !== null && replacements[j] === replacements[i])
+          : carried[i] === each.cursor,
+      );
     const deaf = tabs.filter(
       (tab, i) =>
         !tab
@@ -764,13 +775,17 @@ export async function missFrame(
       throw new Error(
         resumed
           ? `missFrame: no listening frame reached ${deaf.map((tab) => `tab ${String(tab.index)}`).join(", ")} within 10 s`
-          : `missFrame: within 10 s the replacements carried Last-Event-ID ${JSON.stringify(carried)}, the tabs' feeds last delivered ${JSON.stringify(delivered)}; connections ${JSON.stringify(all)}`,
+          : `missFrame: within 10 s the replacements carried Last-Event-ID ${JSON.stringify(carried)}, the tabs' feeds last delivered ${JSON.stringify(open.map((each) => each.cursor))}; connections ${JSON.stringify(await log(base))}`,
       );
     }
     check(s);
     await sleep(50);
   }
   await settle(tabs);
+}
+
+function streamsOf(s: Session, index: number): readonly TabRequest[] {
+  return (s.tabRecords[index] ?? []).filter((each) => each.stream);
 }
 
 async function log(base: URL): Promise<readonly Connection[]> {
