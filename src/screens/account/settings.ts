@@ -72,11 +72,14 @@ const MODES: readonly SSOMode[] = ["alongside", "for_linked", "only"];
 const NOT_RUN: Refusal = { ok: false, status: 0, error: "not run" };
 
 /** The words of a state the owner fixes elsewhere, which both the
- *  readiness read and the change answer; undefined for any other. */
+ *  readiness read and the change answer; undefined for any other. `owner`:
+ *  the viewer is an owner, whose own break-glass sign-in the server
+ *  checks; for another admin, it checks whether any owner holds one. */
 function blocker(
   code: string | undefined,
   reason: string | undefined,
   w: AccountWords,
+  owner: boolean,
 ): string | undefined {
   if (code === "auth_oidc_unavailable") {
     return w["settings.needsOidc"];
@@ -85,8 +88,8 @@ function blocker(
     return undefined;
   }
   switch (reason) {
-    case "owner_needs_local_method":
-      return w["settings.needsOwnMethod"];
+    case "owner_needs_break_glass":
+      return owner ? w["settings.needsBreakGlass"] : w["auth_forbidden.owner_needs_break_glass"];
     case "registration_enabled":
       return w["auth_forbidden.registration_enabled"];
     case "not_owner":
@@ -166,6 +169,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   };
 
   let current: SSOMode = "alongside";
+  let owner = false;
 
   const guarded = <T>(
     work: () => Promise<Result<T>>,
@@ -196,7 +200,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     if (r === NOT_RUN) {
       return { tone: "danger", text: w["generic.server"] };
     }
-    const said = blocker(codeOf(r), reasonOf(r), w);
+    const said = blocker(codeOf(r), reasonOf(r), w, owner);
     return said === undefined ? genericSignedIn(r, w) : { tone: "danger", text: said };
   };
 
@@ -251,6 +255,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         region.replaceChildren(root);
       }
       current = state.sso ?? "alongside";
+      owner = me.owner === true;
       draw(me);
       if (unsaid && back.kind === "error") {
         unsaid = false;
@@ -361,7 +366,10 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       const refusal = r.data.refusal;
       if (refusal !== undefined) {
-        readiness.show("danger", blocker(refusal.code, refusal.reason, w) ?? w["generic.server"]);
+        readiness.show(
+          "danger",
+          blocker(refusal.code, refusal.reason, w, owner) ?? w["generic.server"],
+        );
         return;
       }
       const said = outcome(mode, r.data);

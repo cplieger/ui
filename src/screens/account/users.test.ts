@@ -249,6 +249,58 @@ describe("mountUsers", () => {
     },
   );
 
+  const YOU_BREAK_GLASS =
+    "Add a password and, where the app requires a second factor, an authenticator app, so you can sign in while the proxy is down. Until then, a temporary password issued on the server's admin socket gets you in.";
+  const NO_BREAK_GLASS =
+    "No sign-in while the proxy is down: needs a temporary password from the server";
+  const OTHER_OWNER: UserView = {
+    ...ALICE_USER,
+    id: 5,
+    username: "kai",
+    role: "admin",
+    owner: true,
+  };
+
+  it("tells a listed owner viewing the list how to get the break-glass sign-in, and marks each listed owner's row", async () => {
+    const fake = people(ME, OTHER_OWNER, ALICE_USER);
+    const { region } = mount(fake, { breakGlass: [1, 5] });
+    const mika = await rowOf(region, "mika");
+    const said = region.querySelector<HTMLElement>(".cp-notice");
+    expect(said?.textContent).toBe(YOU_BREAK_GLASS);
+    expect(said?.dataset["tone"]).toBe("warning");
+    expect(said?.compareDocumentPosition(region.querySelector("table")!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(mika.cells[2]?.textContent).toContain(NO_BREAK_GLASS);
+    expect((await rowOf(region, "kai")).cells[2]?.textContent).toContain(NO_BREAK_GLASS);
+    expect((await rowOf(region, "alice")).cells[2]?.textContent).not.toContain(NO_BREAK_GLASS);
+  });
+
+  it("marks only the listed owner's row for a viewer the break-glass answer leaves out", async () => {
+    const fake = people(ME, OTHER_OWNER);
+    const { region } = mount(fake, { breakGlass: [5] });
+    expect((await rowOf(region, "mika")).cells[2]?.textContent).not.toContain(NO_BREAK_GLASS);
+    expect((await rowOf(region, "kai")).cells[2]?.textContent).toContain(NO_BREAK_GLASS);
+    expect(region.textContent).not.toContain(YOU_BREAK_GLASS);
+  });
+
+  it("marks no row that is not an owner's, though the answer lists it", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake, { breakGlass: [2] });
+    expect((await rowOf(region, "alice")).cells[2]?.textContent).not.toContain(NO_BREAK_GLASS);
+  });
+
+  it.each([
+    ["without the option", {}],
+    ["with an empty answer", { breakGlass: [] }],
+  ])("says nothing of the break-glass sign-in %s", async (_, options) => {
+    const fake = people(ME, OTHER_OWNER);
+    const { region } = mount(fake, options);
+    await rowOf(region, "kai");
+    expect(region.textContent).not.toContain("proxy is down");
+    expect(region.querySelector(".cp-notice")).toBeNull();
+  });
+
   it("says nothing of the server's resets in an app with one account", async () => {
     const fake = people(ME).always("me", ok(meWith({}, { owner: true, single_user: true })));
     const { region } = mount(fake);
@@ -286,7 +338,10 @@ describe("mountUsers", () => {
   });
 
   it.each([
-    ["owner_needs_local_method", "An owner needs a password or a passkey."],
+    [
+      "owner_needs_break_glass",
+      "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.",
+    ],
     ["last_owner", "This is the last owner. Make someone else an owner first."],
   ])("words the owner refusal %s", async (reason, said) => {
     const fake = people(ME).answer("adminSetOwner", refuse(403, "auth_forbidden", reason));

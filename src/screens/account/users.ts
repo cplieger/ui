@@ -41,6 +41,7 @@ import {
   el,
   field,
   heading,
+  notice,
   plainButton,
   stateMark,
   table,
@@ -102,6 +103,9 @@ export interface UsersOptions<C extends UsersClient> extends ScreenOptions, Sign
    * parameter; the screen then follows `popstate` itself.
    */
   readonly onQuery?: (params: URLSearchParams, replace: boolean) => void;
+  /** The owners lacking the break-glass sign-in, as the app's
+   *  `Service.BreakGlass` answered. Absent or empty, nothing is said. */
+  readonly breakGlass?: readonly number[];
 }
 
 export interface UsersScreen {
@@ -136,7 +140,7 @@ const WHEN: Intl.DateTimeFormatOptions = {
 const OWN_REASONS = new Set([
   "owner_target",
   "owner_role",
-  "owner_needs_local_method",
+  "owner_needs_break_glass",
   "last_owner",
 ]);
 
@@ -209,6 +213,7 @@ export function mountUsers<C extends UsersClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
+  const breakGlass = new Set(options.breakGlass);
   let provider = w.provider;
   /** The last `state()` answer, which every password route reads as it
    *  sends. Nothing sends before the first read draws. */
@@ -554,6 +559,9 @@ export function mountUsers<C extends UsersClient>(
       shownKey === undefined ? w["users.title"] : w["users.reachedTitle"](keyLabel(shownKey));
     drawBar(me);
     const parts: Node[] = [];
+    if (me.owner === true && breakGlass.has(me.user.id)) {
+      parts.push(notice("warning", w["users.breakGlassYou"]));
+    }
     if (shownKey !== undefined) {
       const all = el("a", undefined, w["users.showAll"]);
       all.href = addressOf(undefined);
@@ -762,6 +770,7 @@ export function mountUsers<C extends UsersClient>(
         ? []
         : [w["users.temporaryUntil"](clockAt(m.temporary_password.expires_at))]),
       ...(m?.local_methods_dormant === true ? [w["users.dormant"]] : []),
+      ...(u.owner === true && breakGlass.has(u.id) ? [w["users.noBreakGlass"]] : []),
     ];
     const signIn = cell(facts.length === 0 ? ways : cellStack(ways, ...facts));
     signIn.dataset["priority"] = "low";

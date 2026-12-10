@@ -700,8 +700,8 @@ export function drawMethods<C extends SecurityClient>(
               case "auth_last_method":
                 d.notices.show(
                   "danger",
-                  reasonOf(r) === "last_second_factor"
-                    ? w["auth_last_method.last_second_factor"]
+                  reasonOf(r) === "owner_needs_break_glass"
+                    ? w["auth_last_method.owner_needs_break_glass"]("password")
                     : w.auth_last_method,
                 );
                 return true;
@@ -963,7 +963,11 @@ export function drawMethods<C extends SecurityClient>(
           "totp-remove",
         ),
       );
-      if (ctx.settle(a, notices, factorWords)) {
+      const own = (r: Refusal): Said | undefined =>
+        codeOf(r) === "auth_last_method" && reasonOf(r) === "owner_needs_break_glass"
+          ? { tone: "danger", text: w["auth_last_method.owner_needs_break_glass"]("totp") }
+          : factorWords(r);
+      if (ctx.settle(a, notices, own)) {
         done(w["totp.removed"]);
       } else {
         opener.focus();

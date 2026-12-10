@@ -613,6 +613,24 @@ describe("mountSecurity: the password", () => {
     expect(fake.named("removePassword")[0]?.args).toEqual([{ current_password: "old words here" }]);
   });
 
+  it("says an owner's password stays for the break-glass sign-in when its removal is refused", async () => {
+    const fake = new Fake().answer(
+      "removePassword",
+      refuse(409, "auth_last_method", "owner_needs_break_glass"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Remove password…");
+    const d = await dialogOf("Remove your password?");
+    await userEvent.fill(field(d, "current_password"), "old words here");
+    await userEvent.click(button(d, "Remove password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "As an owner, you sign in with your password while the app's proxy is down, so it stays.",
+      );
+    });
+  });
+
   it("asks to confirm it is you when the server wants a recent sign-in, naming the action", async () => {
     const fake = new Fake().answer("removePassword", refuse(403, "auth_recent_auth_required"));
     const { region } = mount(fake);
@@ -1223,6 +1241,32 @@ describe("mountSecurity: the authenticator app", () => {
       expect(noticeOf(region)).toBe("Authenticator app removed.");
     });
     expect(fake.named("removeTOTP")[0]?.args).toEqual([{ code: "246810" }]);
+  });
+
+  it.each([
+    [
+      "owner_needs_break_glass",
+      "As an owner, you sign in with your password and authenticator app while the app's proxy is down. Get a new recovery code before you remove it.",
+    ],
+    [
+      "last_second_factor",
+      "This app requires a second factor. Set up another one before you remove this.",
+    ],
+  ])("words the authenticator app's removal refused with %s", async (reason, said) => {
+    const fake = offered({ totp: { enrolled: true, usable: true, removable: true } }).answer(
+      "removeTOTP",
+      refuse(409, "auth_last_method", reason),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Remove authenticator app…");
+    await answerQuestion("Remove your authenticator app?", "Remove app");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.fill(field(d, "code"), "246810");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(said);
+    });
   });
 
   it("replaces the recovery code with a passkey as the proof, then shows the new one", async () => {

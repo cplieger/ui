@@ -2268,13 +2268,19 @@ function tokensOf(): TokenView[] {
 }
 
 /** The users list's answers, which each write changes; `viewer` is the
- *  signed-in admin, an owner unless `owner` is false. */
+ *  signed-in admin, an owner unless `owner` is false. `passkeysOnly`: mika
+ *  holds passkeys alone, so no break-glass sign-in. */
 function usersFake(o: {
   readonly owner: boolean;
   readonly plain?: boolean;
   readonly sso?: SSOMode;
+  readonly passkeysOnly?: boolean;
 }): { readonly client: UsersClient; readonly access: StepUpReturnAccess<UsersClient> } {
-  let people = peopleOf();
+  let people = peopleOf().map((u) =>
+    o.passkeysOnly === true && u.id === 1
+      ? { ...u, methods: { password: false, passkey_count: 2 } }
+      : u,
+  );
   let keys = everyKeyOf();
   let tokens = tokensOf();
   let next = 7;
@@ -2458,6 +2464,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-users-demo]")
     owner: name !== "admin",
     plain: name === "plain",
     ...(name === "sso-only" ? { sso: "only" as const } : {}),
+    passkeysOnly: name === "break-glass",
   });
   mountUsers(region, {
     client,
@@ -2467,6 +2474,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-users-demo]")
     // The gallery's address stays the page's: a filter shows in place.
     search: name === "reached" ? "?key=12" : "",
     onQuery: () => undefined,
+    ...(name === "break-glass" ? { breakGlass: [1] } : {}),
     onSignedOut: () => {
       toast({ title: "Signed out: the app would open its sign-in page" });
     },

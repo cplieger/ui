@@ -230,8 +230,8 @@ describe("mountAccessSettings", () => {
     ["auth_oidc_unavailable", undefined, "Set up single sign-on first."],
     [
       "auth_forbidden",
-      "owner_needs_local_method",
-      "Add a password or a passkey to your own account first.",
+      "owner_needs_break_glass",
+      "Add a password to your own account first, with an authenticator app or a recovery code when the app requires a second factor.",
     ],
     [
       "auth_forbidden",
@@ -254,6 +254,24 @@ describe("mountAccessSettings", () => {
       expect(readinessOf(region)).toBe(said);
     });
     expect(region.querySelector("[data-part='readiness'] li")).toBeNull();
+    expect(applyOf(region).hidden).toBe(true);
+  });
+
+  it("tells an admin who is not an owner that an owner needs the break-glass sign-in", async () => {
+    const fake = owned()
+      .always("me", ok(meWith({}, { owner: false, single_user: false })))
+      .answer(
+        "adminSSOReadiness",
+        ok({ ...NONE, refusal: { code: "auth_forbidden", reason: "owner_needs_break_glass" } }),
+      );
+    const { region } = mount(fake);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    await vi.waitFor(() => {
+      expect(readinessOf(region)).toBe(
+        "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.",
+      );
+    });
     expect(applyOf(region).hidden).toBe(true);
   });
 

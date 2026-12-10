@@ -242,6 +242,8 @@ export interface AccountWords {
   readonly "password.recentRemove": string;
   readonly auth_last_method: string;
   readonly "auth_last_method.last_second_factor": string;
+  /** An owner's removal of the method its break-glass sign-in needs. */
+  readonly "auth_last_method.owner_needs_break_glass": (method: "password" | "totp") => string;
 
   readonly "passkeys.title": string;
   readonly "passkeys.count": (n: number) => string;
@@ -555,6 +557,10 @@ export interface AccountWords {
   readonly "users.onServer": (owner: boolean) => string;
   /** `auth_last_method` on an unlink. */
   readonly "users.lastMethod": string;
+  /** Above the users table, to a viewer the app's break-glass answer lists. */
+  readonly "users.breakGlassYou": string;
+  /** On the row of an owner the app's break-glass answer lists. */
+  readonly "users.noBreakGlass": string;
   readonly "users.invite": string;
   readonly "users.inviteTitle": string;
   readonly "users.inviteSentence": string;
@@ -585,7 +591,7 @@ export interface AccountWords {
   readonly "invites.empty": string;
   readonly "auth_forbidden.owner_target": string;
   readonly "auth_forbidden.owner_role": string;
-  readonly "auth_forbidden.owner_needs_local_method": string;
+  readonly "auth_forbidden.owner_needs_break_glass": string;
   readonly "auth_forbidden.last_owner": string;
 
   readonly "settings.title": string;
@@ -608,9 +614,9 @@ export interface AccountWords {
   readonly "settings.applied": (label: string) => string;
   /** A refusal of the readiness read: single sign-on is not set up. */
   readonly "settings.needsOidc": string;
-  /** A refusal of the readiness read: the owner holds no password or
-   *  passkey of their own. */
-  readonly "settings.needsOwnMethod": string;
+  /** A refusal of the change, or of an owner's readiness read: this owner
+   *  lacks the break-glass sign-in. */
+  readonly "settings.needsBreakGlass": string;
   readonly "auth_forbidden.registration_enabled": string;
   readonly "auth_forbidden.not_owner": string;
   /** The words of the app's own second-factor settings, which its own
@@ -1169,6 +1175,10 @@ export const defaultAccountWords: AccountWords = {
   auth_last_method: "Add a passkey or link single sign-on before you remove this.",
   "auth_last_method.last_second_factor":
     "This app requires a second factor. Set up another one before you remove this.",
+  "auth_last_method.owner_needs_break_glass": (method) =>
+    method === "password"
+      ? "As an owner, you sign in with your password while the app's proxy is down, so it stays."
+      : "As an owner, you sign in with your password and authenticator app while the app's proxy is down. Get a new recovery code before you remove it.",
 
   "passkeys.title": "Passkeys",
   "passkeys.count": (n) => (n === 1 ? "1 passkey" : `${String(n)} passkeys`),
@@ -1496,6 +1506,10 @@ export const defaultAccountWords: AccountWords = {
       : "To issue a temporary password, reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
   "users.lastMethod":
     "This account would have no way to sign in. The owner replaces its link on the server.",
+  "users.breakGlassYou":
+    "Add a password and, where the app requires a second factor, an authenticator app, so you can sign in while the proxy is down. Until then, a temporary password issued on the server's admin socket gets you in.",
+  "users.noBreakGlass":
+    "No sign-in while the proxy is down: needs a temporary password from the server",
   "users.invite": "Invite…",
   "users.inviteTitle": "Invite someone",
   "users.inviteSentence":
@@ -1527,7 +1541,8 @@ export const defaultAccountWords: AccountWords = {
   "invites.empty": "No invite is waiting.",
   "auth_forbidden.owner_target": "Only an owner can change an owner.",
   "auth_forbidden.owner_role": "An owner is always an admin. Remove them as an owner first.",
-  "auth_forbidden.owner_needs_local_method": "An owner needs a password or a passkey.",
+  "auth_forbidden.owner_needs_break_glass":
+    "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.",
   "auth_forbidden.last_owner": "This is the last owner. Make someone else an owner first.",
   "settings.title": "Single sign-on",
   "settings.help": "Owners keep their own password and passkeys under every choice.",
@@ -1573,7 +1588,8 @@ export const defaultAccountWords: AccountWords = {
   "settings.applyDone": "Applied",
   "settings.applied": (label) => `${label} is on.`,
   "settings.needsOidc": "Set up single sign-on first.",
-  "settings.needsOwnMethod": "Add a password or a passkey to your own account first.",
+  "settings.needsBreakGlass":
+    "Add a password to your own account first, with an authenticator app or a recovery code when the app requires a second factor.",
   "auth_forbidden.registration_enabled":
     "Turn off sign-ups first. Under single sign-on only, people join through the identity provider.",
   "auth_forbidden.not_owner": "Only an owner can change this.",

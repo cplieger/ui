@@ -205,6 +205,8 @@ Where the app manages sign-in through single sign-on for this person (`MeRespons
 | --- | --- |
 | `auth_last_method` | "Add a passkey or link single sign-on before you remove this." |
 | `auth_last_method` `last_second_factor` | "This app requires a second factor. Set up another one before you remove this." |
+| `auth_last_method` `owner_needs_break_glass`, removing the password | "As an owner, you sign in with your password while the app's proxy is down, so it stays." |
+| `auth_last_method` `owner_needs_break_glass`, removing the authenticator app | "As an owner, you sign in with your password and authenticator app while the app's proxy is down. Get a new recovery code before you remove it." |
 | `auth_duplicate_credential`, register `duplicate` | "That passkey is already on your account." |
 | register `not-discoverable` | "That authenticator cannot keep a passkey for this app. Try another one." |
 | `auth_identity_taken` | "That identity is linked to another account." |
@@ -245,6 +247,7 @@ A multi-user app's admin pages use the [table patterns](design-patterns.md#table
 - "Add user…" asks for a username, with the help "Required.", and a role. It says "The account has no way to sign in until the owner issues it a temporary password on the server.", and, where the app takes invites, "To let the person choose their own password, invite them instead." "Invite…" asks for the account's name, with the help "Required.", a role and a lifetime, 7 days by default, and shows the link once. A name an account holds says "That username is taken. Choose another." on the field, and an invalid one its rule's words, with the dialog kept open and no link made. The waiting invites table lists the kind, the account each invite creates, the role, the dates and who made each one, never the link, and a key's live invites under its row name the account too.
 - "Unlink single sign-on…" says what the person can do next: sign in with their own password or passkey, with their temporary password, or only through an admin's link with it. Where the link is their only way in, it says "It works only while alice keeps another way to sign in. The owner replaces a link on the server.", and the server's `auth_last_method` says "This account would have no way to sign in. The owner replaces its link on the server."
 - Every API key uses the API keys table with a "Belongs to" column and Revoke only. A key's row links the people it reached, and a person's row shows the keys that last acted on them as breadcrumbs, each a link to the users list filtered by that key: "Users reached through ci", with "Show all users".
+- The break-glass sign-in, at the app's own address while its proxy is down, takes a password and, where the app requires a second factor, an authenticator app or a recovery code; a passkey never works there. Where the app passes the owners lacking it, from access's `Service.BreakGlass`, each one's row reads "No sign-in while the proxy is down: needs a temporary password from the server", and a listed owner viewing the list reads, above it, "Add a password and, where the app requires a second factor, an authenticator app, so you can sign in while the proxy is down. Until then, a temporary password issued on the server's admin socket gets you in."
 - In an app with one account, nothing here that needs a second person shows.
 
 Refusals say whose action it is, and what to do instead:
@@ -253,12 +256,12 @@ Refusals say whose action it is, and what to do instead:
 | --- | --- |
 | `auth_forbidden` `owner_target` | "Only an owner can change an owner." |
 | `auth_forbidden` `owner_role` | "An owner is always an admin. Remove them as an owner first." |
-| `auth_forbidden` `owner_needs_local_method` | "An owner needs a password or a passkey." |
+| `auth_forbidden` `owner_needs_break_glass` | "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor." |
 | `auth_forbidden` `last_owner` | "This is the last owner. Make someone else an owner first." |
 | `auth_last_method`, on an unlink | "This account would have no way to sign in. The owner replaces its link on the server." |
 | `auth_forbidden`, any other | "This is not allowed." |
 
-**Access settings**, for admins: how people sign in with the provider, one of "Alongside", "For linked accounts" and "Single sign-on only", each with its line, and "Owners keep their own password and passkeys under every choice." Choosing one checks first and says who it changes ("2 accounts are not linked yet and could not sign in") or "Nobody's sign-in changes.". Only an owner gets "Apply", after a recent sign-in. Any other admin sees the same check with "Only an owner can change this." "Authenticator app" and "Require a second factor" are switches on the app's own settings page, saved by its own form.
+**Access settings**, for admins: how people sign in with the provider, one of "Alongside", "For linked accounts" and "Single sign-on only", each with its line, and "Owners keep their own password and passkeys under every choice." Choosing one checks first and says who it changes ("2 accounts are not linked yet and could not sign in") or "Nobody's sign-in changes.". Single sign-on only needs an owner with the break-glass sign-in: an owner without one reads "Add a password to your own account first, with an authenticator app or a recovery code when the app requires a second factor.", and another admin, while no owner has one, reads the `owner_needs_break_glass` words above. Only an owner gets "Apply", after a recent sign-in. Any other admin sees the same check with "Only an owner can change this." "Authenticator app" and "Require a second factor" are switches on the app's own settings page, saved by its own form.
 
 ## Security log
 
