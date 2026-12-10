@@ -47,7 +47,7 @@ const ALLOWED = new Map([
   [".cp-choice:has(> :disabled) small", CHOICE],
   [".cp-choice:has(> :disabled) > .cp-choice-field > label", CHOICE],
   [
-    ':where(.cp-list[data-density="compact"] > li) > .cp-list-row:not([data-skeleton]) > .cp-cell-stack > :where( :is(.cp-cell-stack > *):not( :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])), :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden])) ) ):where(:has(.cp-info:not(.cp-truncate *))):where( :has(+ * .cp-info, + small:not(.cp-truncate) > a), :is(:has(.cp-info), small:has(> a)) + * )',
+    ':where(.cp-list:is([data-density="compact"], [data-density="control"]) > li) > .cp-list-row:not([data-skeleton]) > .cp-cell-stack > :where( :is(.cp-cell-stack > *):not( :nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])), :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden])) ) ):where(:has(.cp-info:not(.cp-truncate *))):where( :has(+ * .cp-info, + small:not(.cp-truncate) > a), :is(:has(.cp-info), small:has(> a)) + * )',
     COMPACT,
   ],
 ]);

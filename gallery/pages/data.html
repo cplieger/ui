@@ -91,7 +91,7 @@
       <div class="card g-wide" data-new>
         <h2>One list, set by its attributes</h2>
         <div class="cp-cluster" id="ls-settings">
-          <div class="cp-field"><span class="cp-label" id="ls-density-l">Height</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-density-l"><label><input type="radio" name="ls-density" value="compact">Compact</label><label><input type="radio" name="ls-density" value="" checked>Regular</label><label><input type="radio" name="ls-density" value="tall">Tall</label></div></div>
+          <div class="cp-field"><span class="cp-label" id="ls-density-l">Height</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-density-l"><label><input type="radio" name="ls-density" value="control">Control</label><label><input type="radio" name="ls-density" value="compact">Compact</label><label><input type="radio" name="ls-density" value="" checked>Regular</label><label><input type="radio" name="ls-density" value="tall">Tall</label></div></div>
           <div class="cp-field"><span class="cp-label" id="ls-lead-l">Image</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-lead-l"><label><input type="radio" name="ls-lead" value="">None</label><label><input type="radio" name="ls-lead" value="icon" checked>Icon</label><label><input type="radio" name="ls-lead" value="cover">Cover</label></div></div>
           <div class="cp-field"><span class="cp-label" id="ls-lines-l">Lines</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-lines-l"><label><input type="radio" name="ls-lines" value="one">One</label><label><input type="radio" name="ls-lines" value="two" checked>Two</label></div></div>
           <div class="cp-field"><span class="cp-label" id="ls-rows-l">Rows</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-rows-l"><label><input type="radio" name="ls-rows" value="links" checked>Links</label><label><input type="radio" name="ls-rows" value="toggles">Toggles</label><label><input type="radio" name="ls-rows" value="action">Action</label><label><input type="radio" name="ls-rows" value="menu">Menu</label></div></div>
@@ -100,7 +100,29 @@
         </div>
         <h3 class="cp-list-heading g-gap-top">Library</h3>
         <ul class="cp-list" role="list" id="ls-sample" aria-label="Library"></ul>
-        <footer>Every list is this one element, and its attributes set what all its rows look like: the height (compact as a rail's filters, regular, or tall for posters, each sizing the row's image), surface (a box with no fill of its own, plain, or each row a card one fill step up), dividers and lines. A row is one link or one toggle, or it holds a title link and one worded action or a ⋯ menu at its end. A link row that is open, a toggle that is on and a chosen option share one selected look, the wash in the accent's darkest ink, and a quiet count turns solid with it. Click a link to open it, or a toggle to turn it on or off.</footer>
+        <footer>Every list is this one element, and its attributes set what all its rows look like: the height (control as a rail's filters, compact with a line alone as tall as two, regular, or tall for posters, each sizing the row's image), surface (a box with no fill of its own, plain, or each row a card one fill step up), dividers and lines. A row is one link or one toggle, or it holds a title link and one worded action or a ⋯ menu at its end. A link row that is open, a toggle that is on and a chosen option share one selected look, the wash in the accent's darkest ink, and a quiet count turns solid with it. Click a link to open it, or a toggle to turn it on or off.</footer>
+      </div>
+      <div class="card g-wide" data-new>
+        <h2>Compact and control rows</h2>
+        <div class="cp-grid" data-variant="fit">
+          <div>
+            <h3 class="cp-list-heading" id="dens-compact">Compact</h3>
+            <ul class="cp-list" role="list" data-density="compact" aria-labelledby="dens-compact">
+              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-truncate">Frieren.S01E04.en.ass</span></span><span data-part="end">48 KB</span></div></li>
+              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-truncate">Frieren.S01E04.fr.srt</span><small>31 KB · uploaded</small></span></div></li>
+              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-truncate">Frieren.S01E05.en.ass</span></span><span data-part="end">52 KB</span></div></li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="cp-list-heading" id="dens-control">Control</h3>
+            <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="control" aria-labelledby="dens-control">
+              <li><a class="cp-list-row" href="#lists" aria-current="page"><span class="cp-cell-stack">All</span><span data-part="end"><span class="cp-badge" data-variant="quiet">14<span class="cp-visually-hidden"> conversations</span></span></span></a></li>
+              <li><a class="cp-list-row" href="#lists"><span class="cp-cell-stack">Threads</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9<span class="cp-visually-hidden"> conversations</span></span></span></a></li>
+              <li><a class="cp-list-row" href="#lists"><span class="cp-cell-stack">Direct</span><span data-part="end"><span class="cp-badge" data-variant="quiet">5<span class="cp-visually-hidden"> conversations</span></span></span></a></li>
+            </ul>
+          </div>
+        </div>
+        <footer>Compact rows hold a list's items close: a row of one line keeps the height of a row of two, its line centred, so the rows of a list stay one height. Control rows are a small control tall, as a rail's filters, a settings page's categories and the header status's rows are, and a finger's 44px under one; both keep the 8px inset and the smaller leads.</footer>
       </div>
       <div class="card" data-new>
         <h2>People</h2>

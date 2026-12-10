@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Compact rows keep two lines' height, and control rows have a density of their own
+
+### A one-line `data-density="compact"` row is as tall as a two-line one, and `data-density="control"` is new
+
+- **Before and now.** A compact row of one line was a small control tall, 26px under a mouse and 44px under a finger, and 50px with two lines. Now a compact row is 50px with one line too, its line centred, so a compact list of files or a log keeps one row height. The small control's height moves to `data-density="control"`, which keeps compact's 8px inset, leads and end, and is 50px with two lines: a rail's filters, a settings page's categories and the header status's rows use it, and the header status writes it on its own lists.
+- **Why.** A compact row of one line read as too tight beside rows of two, and a rail's filters and a panel's rows are controls, a small control tall.
+- **Search for.** `data-density="compact"` on a plain `.cp-list` in a rail, a `.cp-settings-nav` or a panel, in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), and `"data-density": "compact"` or `dataset.density` in TypeScript and JavaScript that builds one: write `control`. In app CSS, `[data-density="compact"]` meant for those lists.
+- **Left alone.** A rail or a settings page left on `compact` grows each one-line row from 26px to 50px. Nothing breaks.
+- **Apps affected.** grelot: its settings categories (`settings/screen.ts`) and its message filters (`messages/filters.ts`).
+- **Check.** Open a page with a rail of filters: each filter is 26px tall under a mouse. A compact list of files shows a one-line row as tall as a two-line one.
+- **Page templates.** `templates/app.html` (the rail's filters) and `templates/settings.html` (the categories) write `data-density="control"`.
+
 ## A list is an outlined box, and cards are a surface of their own
 
 ### `.cp-list` paints no fill, and `data-surface="card"` draws each row as a card

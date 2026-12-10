@@ -3217,7 +3217,7 @@
   }
 }
 
-/* A settings page: its categories, a plain compact list of links, beside
+/* A settings page: its categories, a plain control list of links, beside
  * the open one's form. Under 48rem they become the select ./settings makes
  * as the nav's .cp-field, or, with no script, a scrolling row of links. */
 .cp-settings {
@@ -8312,7 +8312,8 @@ th[aria-sort="descending"] > .cp-sort::after {
   padding-inline: var(--cp-space-4);
 }
 
-.cp-list-heading:has(+ .cp-list[data-surface="plain"][data-density="compact"]) {
+.cp-list-heading:has(+ .cp-list[data-surface="plain"][data-density="compact"]),
+.cp-list-heading:has(+ .cp-list[data-surface="plain"][data-density="control"]) {
   padding-inline: var(--cp-space-2);
 }
 
@@ -8334,7 +8335,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   padding-block-start: var(--cp-space-3);
 }
 
-.cp-list[data-density="compact"] > li > .cp-list-heading {
+.cp-list:is([data-density="compact"], [data-density="control"]) > li > .cp-list-heading {
   padding-inline: var(--cp-space-2);
 }
 
@@ -8401,14 +8402,19 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* Density sets every row's height and its lead's size. Compact rows are a
- * small control tall, as a rail's filters and a popup's options are, which
- * the pointer tier lifts to a finger's 44px; tall rows hold a poster. The
- * list's part is in :where(), so a row's own layout still wins. */
-:where(.cp-list[data-density="compact"] > li) > .cp-list-row {
+/* Density sets every row's height and its lead's size. Compact rows are
+ * the row height, a line alone as tall as two (below); control rows are a
+ * small control tall, as a rail's filters and a popup's options are, both
+ * lifted to a finger's 44px; tall rows hold a poster. The list's part is
+ * in :where(), so a row's own layout still wins. */
+:where(.cp-list:is([data-density="compact"], [data-density="control"]) > li) > .cp-list-row {
   gap: var(--cp-space-2);
-  min-block-size: var(--cp-control-h-sm);
+  min-block-size: var(--cp-row-h);
   padding: 0 var(--cp-space-2);
+}
+
+:where(.cp-list[data-density="control"] > li) > .cp-list-row {
+  min-block-size: var(--cp-control-h-sm);
 }
 
 :where(.cp-list[data-density="tall"] > li) > .cp-list-row {
@@ -8425,16 +8431,23 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-icon-size: 0.875rem;
 }
 
-:where(.cp-list[data-density="compact"] > li) > .cp-list-row > .cp-avatar {
+:where(.cp-list:is([data-density="compact"], [data-density="control"]) > li)
+  > .cp-list-row
+  > .cp-avatar {
   inline-size: 1.5rem;
   block-size: 1.5rem;
 }
 
-:where(.cp-list[data-density="compact"] > li) > .cp-list-row > .cp-cover {
+:where(.cp-list:is([data-density="compact"], [data-density="control"]) > li)
+  > .cp-list-row
+  > .cp-cover {
   inline-size: 1rem;
 }
 
-:where(.cp-list[data-density="compact"] > li) > .cp-list-row > .cp-cover > .cp-icon {
+:where(.cp-list:is([data-density="compact"], [data-density="control"]) > li)
+  > .cp-list-row
+  > .cp-cover
+  > .cp-icon {
   --cp-icon-size: 0.625rem;
 }
 
@@ -8570,8 +8583,16 @@ th[aria-sort="descending"] > .cp-sort::after {
  * press areas 24px, WCAG 2.5.8's minimum, between the gap's middle and the
  * row's edge (below), loaded or loading: 25px each side, as the second
  * line's glyph target starts a pixel past that middle. */
-:where(.cp-list[data-density="compact"] > li) > .cp-list-row > .cp-cell-stack {
+:where(.cp-list:is([data-density="compact"], [data-density="control"]) > li)
+  > .cp-list-row
+  > .cp-cell-stack {
   --cp-two-lines: max(2lh + 0.125rem, 50px);
+}
+
+/* A compact row of one line keeps the height of two, its line centred. */
+:where(.cp-list[data-density="compact"] > li) > .cp-list-row > .cp-cell-stack {
+  align-content: center;
+  min-block-size: var(--cp-two-lines);
 }
 
 /* Two lines, in a list row or a table's title cell, loaded or loading, sit
@@ -8915,11 +8936,11 @@ th[aria-sort="descending"] > .cp-sort::after {
   anchor-scope: --cp-line-1, --cp-line-2, --cp-line-3, --cp-line-9;
 }
 
-/* A compact row has no padding, so a glyph's line next to another line
- * holding a control is spaced as a muted line holding a link is (text.css),
- * to WCAG 2.5.8's 24px, and each takes 24px of the split. */
+/* A compact or a control row has no padding, so a glyph's line next to
+ * another line holding a control is spaced as a muted line holding a link
+ * is (text.css), to WCAG 2.5.8's 24px, and each takes 24px of the split. */
 /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-universal -- a glyph's line beside a control's line in a compact list row's stack outside the two trimmed lines */
-:where(.cp-list[data-density="compact"] > li)
+:where(.cp-list:is([data-density="compact"], [data-density="control"]) > li)
   > .cp-list-row:not([data-skeleton])
   > .cp-cell-stack
   > :where(
@@ -9172,8 +9193,9 @@ th[aria-sort="descending"] > .cp-sort::after {
   font-variant-numeric: tabular-nums;
 }
 
-/* A compact row is one line tall, so its end runs along that line. */
-:where(.cp-list[data-density="compact"] > li) > .cp-list-row > [data-part="end"] {
+/* A compact or a control row's end runs along its line. */
+:where(.cp-list[data-density="compact"] > li) > .cp-list-row > [data-part="end"],
+:where(.cp-list[data-density="control"] > li) > .cp-list-row > [data-part="end"] {
   display: flex;
   align-items: center;
   gap: var(--cp-space-2);
@@ -9632,7 +9654,9 @@ div.cp-list-foot {
   color: var(--cp-ink);
 }
 
-:where(.cp-list[data-density="compact"]) > .cp-list-foot > .cp-button {
+:where(.cp-list:is([data-density="compact"], [data-density="control"]))
+  > .cp-list-foot
+  > .cp-button {
   min-block-size: var(--cp-control-h-sm);
   padding-inline: var(--cp-space-2);
 }
@@ -9683,7 +9707,7 @@ div.cp-list-foot {
   padding-inline: var(--cp-space-4);
 }
 
-.cp-list[data-density="compact"] > .cp-since {
+.cp-list:is([data-density="compact"], [data-density="control"]) > .cp-since {
   padding-inline: var(--cp-space-2);
 }
 
@@ -13846,15 +13870,15 @@ button.cp-figure[aria-expanded="true"]::after {
 }
 
 /* Rows carry their own inset, so a section of rows drops its own. Its rows
- * are a popup's compact rows, held at the panel's inset; one with a line
- * under its title, which compact density gives no inset, takes a row's. */
+ * are a popup's control rows, held at the panel's inset; one with a line
+ * under its title, which control density gives no inset, takes a row's. */
 .cp-status-panel > section:has(> .cp-list) {
   gap: 0;
   padding-inline: 0;
   padding-block: var(--cp-space-3) var(--cp-space-1);
 }
 
-.cp-status-panel > section > .cp-list-heading:has(+ .cp-list[data-density="compact"]),
+.cp-status-panel > section > .cp-list-heading:has(+ .cp-list[data-density="control"]),
 .cp-status-panel > section > .cp-list > li > .cp-list-row {
   padding-inline: var(--cp-space-4);
 }

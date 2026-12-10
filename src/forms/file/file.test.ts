@@ -469,7 +469,7 @@ describe("a file field's list, drawn by the stylesheet", () => {
     choose(input, [file("Frieren.S01E05.en.ass"), file("b.srt")]);
     expect(getComputedStyle(list).display).toBe("grid");
     const row = list.querySelector(".cp-list-row") as HTMLElement;
-    expect(row.getBoundingClientRect().height).toBe(26);
+    expect(row.getBoundingClientRect().height).toBe(50);
     const glyph = getComputedStyle(row.querySelector(".cp-icon") as Element);
     expect(decodeURIComponent(glyph.maskImage)).toContain("M16 13H8");
     const name = (row.querySelector(".cp-cell-stack") as Element).getBoundingClientRect();

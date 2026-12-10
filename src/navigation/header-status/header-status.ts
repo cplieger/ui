@@ -607,7 +607,7 @@ export function createHeaderStatus(
           class: "cp-list",
           role: "list",
           "data-surface": "plain",
-          "data-density": "compact",
+          "data-density": "control",
           "aria-labelledby": `${id}-${name}`,
         }),
       );

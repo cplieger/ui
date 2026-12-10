@@ -3037,7 +3037,7 @@ describe("css/system.css", () => {
   it("lays settings categories beside the form a control tall, and in a row above it on a narrow screen", async () => {
     theme("light");
     const markup =
-      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">' +
+      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
       '<li><a class="cp-list-row" href="#c" aria-current="page"><span class="cp-cell-stack">Connections</span></a></li>' +
       '<li><a class="cp-list-row" href="#l"><span class="cp-cell-stack">Languages</span></a></li>' +
       '<li><a class="cp-list-row" href="#s"><span class="cp-cell-stack">System</span></a></li></ul></nav>' +
@@ -3094,7 +3094,7 @@ describe("css/system.css", () => {
     const dot = (added: string) =>
       `<span data-part="end"><span class="cp-dot" data-tone="accent" aria-hidden="true"${added}></span><span class="cp-visually-hidden">, unsaved changes</span></span>`;
     const markup =
-      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">' +
+      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
       `<li><a class="cp-list-row" href="#c" aria-current="location"><span class="cp-cell-stack">Connections</span>${dot("")}</a></li>` +
       `<li><a class="cp-list-row" href="#l"><span class="cp-cell-stack">Languages</span>${dot(" data-cp-added")}</a></li></ul>` +
       '<div class="cp-field"><label class="cp-label" for="cat">Category</label><div class="cp-select"><select class="cp-input" id="cat"><option>Connections, unsaved changes</option><option>Languages, unsaved changes</option></select></div></div></nav>' +
@@ -3133,7 +3133,7 @@ describe("css/system.css", () => {
     theme("light");
     await page.viewport(400, 800);
     const el = build(
-      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">' +
+      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
         '<li><a class="cp-list-row" href="#c" aria-current="location"><span class="cp-cell-stack">Connections</span></a></li></ul>' +
         '<div class="cp-field"><label class="cp-label" for="cat">Category</label><div class="cp-select"><select class="cp-input" id="cat"><option>Connections</option></select></div></div></nav>' +
         '<div><div class="cp-setting"><div><label class="cp-label" for="n">Notifications</label></div><input class="cp-switch" id="n" type="checkbox" role="switch"></div></div></div>',
@@ -3486,7 +3486,7 @@ describe("css/system.css", () => {
       `<span class="cp-cell-stack">${word}</span><span data-part="end"><span class="cp-badge" data-variant="quiet">${n}</span></span></button></li>`;
     const el = build(
       '<div style="inline-size:14rem"><h3 class="cp-list-heading">Verdict</h3>' +
-        '<ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">' +
+        '<ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
         `${filter(true, "On the best", "268")}${filter(false, "Missing", "9")}</ul></div>`,
     );
     const [on, off] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
@@ -6596,7 +6596,7 @@ describe("css/system.css lists, feeds and counts", () => {
     const el = build(
       '<ul class="cp-list" data-density="compact"><li><a class="cp-list-row" href="#l"><span class="cp-cell-stack">Frieren</span><span data-part="end"><time>4 min ago</time><span class="cp-cluster"><span class="cp-badge" data-variant="quiet">3</span></span></span></a></li></ul>',
     );
-    expect(row(el).getBoundingClientRect().height).toBe(26);
+    expect(row(el).getBoundingClientRect().height).toBe(50);
     const [time, count] = ["time", ".cp-badge"].map((s) =>
       (el.querySelector(s) as Element).getBoundingClientRect(),
     ) as [DOMRect, DOMRect];
@@ -6616,9 +6616,11 @@ describe("css/system.css lists, feeds and counts", () => {
     const avatar = '<span class="cp-avatar">CP</span>';
     const cover = '<span class="cp-cover"><span class="cp-icon"></span></span>';
     expect(lead('data-density="compact"', avatar)).toEqual([24, 24]);
+    expect(lead('data-density="control"', avatar)).toEqual([24, 24]);
     expect(lead("", avatar)).toEqual([32, 32]);
     expect(lead('data-density="tall"', avatar)).toEqual([40, 40]);
     expect(lead('data-density="compact"', cover)).toEqual([16, 24]);
+    expect(lead('data-density="control"', cover)).toEqual([16, 24]);
     expect(lead("", cover)).toEqual([24, 36]);
     expect(lead('data-density="tall"', cover)).toEqual([32, 48]);
   });
@@ -6786,7 +6788,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("heads a group in ink at 13px and the heading weight, lined up with a plain list's rows", () => {
     theme("light");
     const el = build(
-      `<h3 class="cp-list-heading">Verdict</h3><ul class="cp-list" data-surface="plain" data-density="compact">${item('<span class="cp-swatch"></span>', 'type="button" aria-pressed="false"', "button")}</ul><h3 class="cp-list-heading">Today</h3><ul class="cp-list" data-surface="plain">${item('<span class="cp-icon"></span>')}</ul><h3 class="cp-list-heading">Library</h3><ul class="cp-list">${item()}</ul>`,
+      `<h3 class="cp-list-heading">Verdict</h3><ul class="cp-list" data-surface="plain" data-density="control">${item('<span class="cp-swatch"></span>', 'type="button" aria-pressed="false"', "button")}</ul><h3 class="cp-list-heading">Today</h3><ul class="cp-list" data-surface="plain">${item('<span class="cp-icon"></span>')}</ul><h3 class="cp-list-heading">Library</h3><ul class="cp-list">${item()}</ul>`,
     );
     const heads = [...el.querySelectorAll<HTMLElement>(".cp-list-heading")];
     const lists = [...el.querySelectorAll<HTMLElement>(".cp-list")];

@@ -843,19 +843,36 @@ it(`holds a one-line row at 52px under a ${TIER} pointer, above the 44px a finge
 const titleOnly =
   '<li><div class="cp-list-row"><span class="cp-cell-stack">Japanese</span></div></li>';
 
-it(`holds a compact row ${coarse ? "44px" : "a small control"} tall under a ${TIER} pointer, and a tall row at 72px`, () => {
-  const compact = coarse ? 44 : 26;
+it(`holds a one-line compact row at the compact two-line height, its line centred, a control row ${coarse ? "44px" : "a small control"} tall and a tall row at 72px under a ${TIER} pointer`, () => {
+  const control = coarse ? 44 : 26;
+  const oneLine =
+    '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>Japanese</span></span></div></li>';
+  const twoLines =
+    '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>Japanese</span><small>Original audio</small></span></div></li>';
   const el = build(
-    `<ul class="cp-list" data-density="compact">${titleOnly}</ul><ul class="cp-list" data-density="tall">${titleOnly}</ul>`,
+    `<ul class="cp-list" data-density="compact">${oneLine}${twoLines}</ul>` +
+      `<ul class="cp-list" data-density="control">${titleOnly}</ul>` +
+      `<ul class="cp-list" data-density="tall">${titleOnly}</ul>`,
   );
-  const [small, tall] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+  const [one, two, small, tall] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+    HTMLElement,
+    HTMLElement,
     HTMLElement,
     HTMLElement,
   ];
-  expect(small.getBoundingClientRect().height).toBe(compact);
-  expect(tall.getBoundingClientRect().height).toBe(72);
-  const text = (small.firstElementChild as Element).getBoundingClientRect();
-  expect(text.left - small.getBoundingClientRect().left).toBe(8);
+  expect(one.getBoundingClientRect().height, TIER).toBe(two.getBoundingClientRect().height);
+  expect(small.getBoundingClientRect().height, TIER).toBe(control);
+  expect(tall.getBoundingClientRect().height, TIER).toBe(72);
+  for (const row of [one, small]) {
+    const text = (row.firstElementChild as Element).getBoundingClientRect();
+    expect(text.left - row.getBoundingClientRect().left, TIER).toBe(8);
+  }
+  const line = lineMetrics(one.querySelector(".cp-cell-stack > span") as Element);
+  const box = one.getBoundingClientRect();
+  expect(
+    Math.abs(line.baseline - line.cap - box.top - (box.bottom - line.baseline)),
+    TIER,
+  ).toBeLessThanOrEqual(1);
 });
 
 it(`sets a two-line row's lines a space apart and as much room above them as below, at every height, under a ${TIER} pointer`, () => {
@@ -877,7 +894,7 @@ it(`sets a two-line row's lines a space apart and as much room above them as bel
   const space = (
     build('<div style="block-size: var(--cp-space-1)"></div>').firstElementChild as Element
   ).getBoundingClientRect().height;
-  for (const density of ["compact", "", "tall"]) {
+  for (const density of ["compact", "control", "", "tall"]) {
     const el = build(`<ul class="cp-list" data-density="${density}">${rows}</ul>`);
     const all = [...el.querySelectorAll<HTMLElement>(".cp-list-row")];
     // A mono title, a meta line or a badge: every two-line row one height.
@@ -900,7 +917,8 @@ it(`sets a two-line row's lines a space apart and as much room above them as bel
         `${at} above ${String(above)} below ${String(below)}`,
       ).toBeLessThanOrEqual(0.5);
       // Two of the row's lines 2px apart, whatever each line's font, and
-      // in a compact list 50px, so each line's press areas keep 24px.
+      // in a compact or a control list 50px, so each line's press areas
+      // keep 24px.
       const cs = getComputedStyle(r);
       const end = (r.querySelector('[data-part="end"]') as Element).getBoundingClientRect().height;
       const lh = parseFloat(
@@ -910,7 +928,7 @@ it(`sets a two-line row's lines a space apart and as much room above them as bel
         parseFloat(cs.minBlockSize),
         parseFloat(cs.paddingTop) +
           parseFloat(cs.paddingBottom) +
-          Math.max(2 * lh + 2, density === "compact" ? 50 : 0, end),
+          Math.max(2 * lh + 2, density === "compact" || density === "control" ? 50 : 0, end),
       );
       expect(box.height, `${at} height`).toBeCloseTo(budget, 1);
     }
@@ -918,7 +936,7 @@ it(`sets a two-line row's lines a space apart and as much room above them as bel
 });
 
 it(`leaves a row whose second line is hidden at one line's height under a ${TIER} pointer, its title untrimmed`, () => {
-  for (const density of ["compact", "", "tall"]) {
+  for (const density of ["compact", "control", "", "tall"]) {
     const row = (lines: string) =>
       `<li><a class="cp-list-row" href="#l"><span class="cp-icon"></span><span class="cp-cell-stack"><span class="cp-truncate">Frieren</span>${lines}</span><span data-part="end"><time>4 min ago</time></span></a></li>`;
     const el = build(
@@ -1203,9 +1221,9 @@ const groups =
 const ends = [
   { form: "a list's foot", markup: job(), line: "start" },
   {
-    form: "a compact plain list's foot link",
+    form: "a control plain list's foot link",
     markup:
-      '<ul class="cp-list" data-surface="plain" data-density="compact"><li><div class="cp-list-row">Sync</div></li><li class="cp-list-foot"><a class="cp-button" data-size="sm" href="#all">Show all 12 running</a></li></ul>',
+      '<ul class="cp-list" data-surface="plain" data-density="control"><li><div class="cp-list-row">Sync</div></li><li class="cp-list-foot"><a class="cp-button" data-size="sm" href="#all">Show all 12 running</a></li></ul>',
     line: "start",
   },
   {
@@ -1237,8 +1255,8 @@ for (const { form, markup, line } of ends) {
       const box = button.getBoundingClientRect();
       const span = (part.parentElement === el ? el : part).getBoundingClientRect();
       expect([box.left, box.right], "spans the list").toEqual([span.left, span.right]);
-      const compact = part.closest('[data-density="compact"]');
-      const tall = compact === null ? (coarse ? 44 : 32) : row(el).offsetHeight;
+      const control = part.closest('[data-density="control"]');
+      const tall = control === null ? (coarse ? 44 : 32) : row(el).offsetHeight;
       expect(box.height, "one row tall").toBe(tall);
       const words = document.createRange();
       words.selectNodeContents(button);
