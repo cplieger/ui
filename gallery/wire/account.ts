@@ -184,6 +184,7 @@ const SAM: MeView = {
 };
 
 const ALICE: PendingLinkView = {
+  attempt: "a1",
   issuer: "https://id.example",
   username_hint: "mika@example.com",
   can_create: false,
@@ -590,25 +591,31 @@ const CARDS: Readonly<Record<string, Card>> = {
       },
     };
   })(),
-  "link-create": {
-    search: "?oidc=not_linked",
-    script: {
-      pending: () => ({
-        ok: true,
-        data: { ...ALICE, can_create: true, suggested_username: "mika" },
-      }),
-      create: (username) => {
-        switch (username) {
-          case "taken":
-            return refusal(409, "auth_username_taken");
-          case "late":
-            return refusal(404, "auth_not_found");
-          default:
-            return { ok: true, data: SIGNED_IN };
-        }
+  "link-create": (() => {
+    let attempt = ALICE.attempt;
+    return {
+      search: "?oidc=not_linked",
+      script: {
+        pending: (): Result<PendingLinkView> => ({
+          ok: true,
+          data: { ...ALICE, attempt, can_create: true, suggested_username: "mika" },
+        }),
+        create: (username: string): Result<SignedIn> => {
+          switch (username) {
+            case "taken":
+              return refusal(409, "auth_username_taken");
+            case "late":
+              return refusal(404, "auth_not_found");
+            case "newer":
+              attempt = `${attempt}+`;
+              return refusal(404, "auth_not_found");
+            default:
+              return { ok: true, data: SIGNED_IN };
+          }
+        },
       },
-    },
-  },
+    };
+  })(),
   "link-admin": {
     search: "?oidc=not_linked",
     script: {

@@ -170,19 +170,23 @@ export interface SignInClient extends PendingClient {
   oidcPending?(): Promise<Result<PendingLinkView>>;
   /** The provider's address to sign the pending identity in again, when
    *  its proof is no longer fresh. */
-  oidcStartConfirm?(): Promise<Result<{ readonly url: string }>>;
+  oidcStartConfirm?(r: { readonly attempt: string }): Promise<Result<{ readonly url: string }>>;
   /** The provider's address to link an identity to the signed-in account. */
   oidcStartLink?(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
   /** The account this browser is signed in to: with `oidcLinkPending`,
    *  the pending identity is offered to it. */
   me?(): Promise<Result<MeView>>;
   /** Links the pending identity to the signed-in account. */
-  oidcLinkPending?(): Promise<Result<MeView>>;
+  oidcLinkPending?(r: { readonly attempt: string }): Promise<Result<MeView>>;
   /** A new account for the pending identity. */
-  oidcCreatePending?(r: { readonly username: string }): Promise<Result<SignedIn>>;
+  oidcCreatePending?(r: {
+    readonly attempt: string;
+    readonly username: string;
+  }): Promise<Result<SignedIn>>;
   /** Under `sso: "only"`: links the pending identity to an account with
    *  a temporary password the owner issued on the server. */
   oidcLinkByAdmin?(r: {
+    readonly attempt: string;
     readonly username: string;
     readonly temporary_password: string;
   }): Promise<Result<SignedIn>>;
@@ -190,6 +194,9 @@ export interface SignInClient extends PendingClient {
 
 /** `oidcPending()`'s answer: the identity, as the provider named it. */
 export interface PendingLinkView {
+  /** Names this identity: every write on it sends it back, and answers
+   *  `auth_not_found` once a newer provider sign-in replaced it. */
+  readonly attempt: string;
   readonly issuer: string;
   readonly username_hint?: string;
   readonly email?: string;

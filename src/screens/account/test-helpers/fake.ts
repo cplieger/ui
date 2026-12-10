@@ -366,6 +366,7 @@ export class Fake {
     [
       "oidcPending",
       ok<PendingLinkView>({
+        attempt: "attempt-1",
         issuer: "https://id.example",
         username_hint: "mika@example.com",
         can_create: false,
@@ -588,10 +589,10 @@ export class Fake {
       adminSSOReadiness: (mode: SSOMode) => call<Result<Readiness>>("adminSSOReadiness", [mode]),
       adminApplySSO: (mode: SSOMode) => call<Result<void>>("adminApplySSO", [mode]),
       oidcPending: () => call<Result<PendingLinkView>>("oidcPending", []),
-      oidcStartConfirm: () => call<Result<{ readonly url: string }>>("oidcStartConfirm", []),
+      oidcStartConfirm: (r) => call<Result<{ readonly url: string }>>("oidcStartConfirm", [r]),
       oidcCreatePending: (r) => call<Result<SignedIn>>("oidcCreatePending", [r]),
       oidcLinkByAdmin: (r) => call<Result<SignedIn>>("oidcLinkByAdmin", [r]),
-      oidcLinkPending: () => call<Result<AccountView>>("oidcLinkPending", []),
+      oidcLinkPending: (r) => call<Result<AccountView>>("oidcLinkPending", [r]),
       inviteAcceptPassword: (r) => call<Result<PasswordAnswer>>("inviteAcceptPassword", [r]),
       inviteAcceptOIDC: (r) => call<Result<{ readonly url: string }>>("inviteAcceptOIDC", [r]),
       registerPassword: (r) => call<Result<RegistrationOutcome>>("registerPassword", [r]),

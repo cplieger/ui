@@ -644,7 +644,9 @@ export function mountSignIn<C extends SignInClient>(
       local = true;
       help = w["link.signedIn"](account.user.username);
       methods.append(
-        fresh ? directLink(linkContext(), account.user.username) : confirmFirst(linkContext()),
+        fresh
+          ? directLink(linkContext(pending.attempt), account.user.username)
+          : confirmFirst(linkContext(pending.attempt)),
       );
     } else if (mode === "only") {
       holdable = [];
@@ -652,7 +654,11 @@ export function mountSignIn<C extends SignInClient>(
       ssoLinkNode = undefined;
       local = sendable(client, "admin-link");
       if (local) {
-        methods.append(fresh ? adminLinkForm(linkContext()) : confirmFirst(linkContext()));
+        methods.append(
+          fresh
+            ? adminLinkForm(linkContext(pending.attempt))
+            : confirmFirst(linkContext(pending.attempt)),
+        );
       }
     } else if (linkReturn === undefined) {
       // A sign-in here links through the link flow, which needs the page
@@ -683,7 +689,7 @@ export function mountSignIn<C extends SignInClient>(
       nodes.push(existing);
     }
     if (pending.can_create && client.oidcCreatePending !== undefined) {
-      nodes.push(createSection(linkContext(), pending));
+      nodes.push(createSection(linkContext(pending.attempt), pending));
     }
     if (nodes.length === 1) {
       nodes.push(line("", w[hidden ? "passkey.untrusted" : "signIn.off"]));
@@ -691,10 +697,11 @@ export function mountSignIn<C extends SignInClient>(
     body.replaceChildren(...nodes);
   };
 
-  const linkContext = (): LinkContext => ({
+  const linkContext = (shown: string): LinkContext => ({
     client,
     words: w,
     provider,
+    shown,
     notices,
     attempt,
     holdable,

@@ -62,11 +62,12 @@ const ROUTES = {
   "admin-link": (
     c: {
       oidcLinkByAdmin?(r: {
+        readonly attempt: string;
         readonly username: string;
         readonly temporary_password: string;
       }): Promise<Result<SignedIn>>;
     },
-    q: { readonly username: string; readonly temporary_password: string },
+    q: { readonly attempt: string; readonly username: string; readonly temporary_password: string },
   ) => call(c.oidcLinkByAdmin?.bind(c), q),
   "invite-accept": (
     c: Pick<InviteClient, "inviteAcceptPassword">,

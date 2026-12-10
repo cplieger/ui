@@ -208,6 +208,7 @@ const screens: readonly Screen[] = [
       new Fake().always("me", refuse(401, "auth_session_expired")).always(
         "oidcPending",
         ok<PendingLinkView>({
+          attempt: "attempt-1",
           issuer: "https://id.example",
           can_create: true,
           suggested_username: "mika",

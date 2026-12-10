@@ -52,7 +52,7 @@ const cases: readonly (readonly [Route, unknown])[] = [
   ["remove-password", { current_password: "x" }],
   ["set-credential", { ticket: "t", password: "p" }],
   ["recovery-code", { ticket: "t", code: "ABCD-EFGH-IJKL-MNOP" }],
-  ["admin-link", { username: "mika", temporary_password: TEMPORARY }],
+  ["admin-link", { attempt: "a1", username: "mika", temporary_password: TEMPORARY }],
   ["invite-accept", { token: "t", username: "mika", password: "p" }],
   ["invite-oidc", { token: "t" }],
   ["register", ordinary],

@@ -776,6 +776,9 @@ export interface AccountWords {
   /** This single sign-on attempt ended (`auth_not_found`): its 10 minutes
    *  passed, or a sign-in or sign-out in this browser replaced it. */
   readonly "link.expired": (provider: string) => string;
+  /** A write named the identity a newer provider sign-in in this browser
+   *  replaced; the page now shows the newer one. */
+  readonly "link.replaced": string;
   /** Signed in, but the link flow's start was refused. */
   readonly "link.continue": string;
   /** The browser is signed in to `username`, which the identity can link to. */
@@ -795,8 +798,8 @@ export interface AccountWords {
   /** Back from a confirm whose provider sign-in was another identity. */
   readonly "link.otherAccount": (provider: string) => string;
   readonly auth_username_taken: string;
-  /** An invite that can no longer create its account: a pending create
-   *  through one used or revoked meanwhile, or a single sign-on return. */
+  /** A single sign-on return refused the invite: used, revoked, or its
+   *  name taken meanwhile. */
   readonly "auth_token_invalid.invite": string;
   readonly "auth_forbidden.provisioning_disabled": string;
   /** The admission rule refuses the identity, linked to an account or not. */
@@ -1766,6 +1769,7 @@ export const defaultAccountWords: AccountWords = {
   "link.createLine": (provider) => `A new account here, signing in with ${provider}.`,
   "link.expired": (provider) =>
     `Your sign-in with ${provider} ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.`,
+  "link.replaced": "This sign-in was replaced by a newer one.",
   "link.continue": "Continue",
   "link.signedIn": (username) => `You are signed in here as ${username}.`,
   "link.direct": (username) => `Link to ${username}`,
