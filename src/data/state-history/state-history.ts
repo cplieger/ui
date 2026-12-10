@@ -2,12 +2,13 @@
  * state-history.ts — `createStateHistory()` builds a `.cp-state-history`: a
  * strip of one cell per observation, oldest first, each in its state's
  * tone, with no axis. The strip's name sums the states up in words, a legend
- * pairs each tone with its word, and the same observations open as a table,
- * so colour is never the only channel.
+ * pairs each tone with its word, and a Table view toggle shows the same
+ * observations as a table, so colour is never the only channel.
  * @module
  */
 
-import { enhanceDisclosure } from "../../navigation/disclosure/disclosure.js";
+import { whenAborted } from "../../core/lifetime/lifetime.js";
+import { syncTable, tableView, type TableModel } from "../table/view.js";
 
 /** The tones a state can take, as `data-tone` names them. */
 export type StateHistoryTone = "accent" | "danger" | "neutral" | "success" | "warning";
@@ -30,8 +31,6 @@ export interface StateHistoryPoint<K extends string = string> {
 export interface StateHistoryWords {
   /** One state's share of the summary. Default "22 answered". */
   readonly tally?: (count: number, word: string) => string;
-  /** The summary that opens the table. Default "Show as a table". */
-  readonly show?: string;
   /** The table's two column headers. Default "Check" and "State". */
   readonly point?: string;
   readonly state?: string;
@@ -48,7 +47,10 @@ export interface StateHistoryOptions<K extends string> {
    *  first, ascending. */
   readonly states: Readonly<Record<K, StateHistoryState>>;
   readonly words?: StateHistoryWords;
-  /** Stops the table's glide and removes its listener. */
+  /** A button in the page, written `hidden`, that switches to the table and
+   *  back by its `aria-pressed`; pressed at the start shows the table. */
+  readonly toggle?: HTMLButtonElement;
+  /** Removes the toggle's listener, hides it and shows the strip. */
   readonly signal?: AbortSignal;
 }
 
@@ -70,14 +72,14 @@ function make<T extends keyof HTMLElementTagNameMap>(
 /**
  * Builds the strip, its legend and its table from `points`, oldest first.
  * The legend and the summary name only the states that occur. The table
- * lists the newest first and glides open as a disclosure does.
+ * lists the newest first.
  * @throws {RangeError} when a point names a state `states` lacks.
  */
 export function createStateHistory<K extends string>(
   points: readonly StateHistoryPoint<NoInfer<K>>[],
   options: StateHistoryOptions<K>,
 ): HTMLElement {
-  const { name, states, words = {}, signal } = options;
+  const { name, states, words = {}, toggle, signal } = options;
   const tally = words.tally ?? ((n: number, w: string) => `${String(n)} ${w.toLowerCase()}`);
   const label =
     words.label ??
@@ -120,38 +122,38 @@ export function createStateHistory<K extends string>(
     legend.append(key);
   }
 
-  const rows = points.map((p, i) =>
-    make(
-      "tr",
-      undefined,
-      make("td", p.label ?? label(i + 1, i === points.length - 1)),
-      make("td", states[p.state].word),
-    ),
-  );
-  const table = make(
-    "table",
-    undefined,
-    make(
-      "thead",
-      undefined,
-      make("tr", undefined, make("th", words.point ?? "Check"), make("th", words.state ?? "State")),
-    ),
-    make("tbody", undefined, ...rows.reverse()),
-  );
-  table.className = "cp-table";
-  table.setAttribute("aria-label", name);
-  const panel = make("div", undefined, table);
+  const t: TableModel = {
+    corner: words.point ?? "Check",
+    columns: [{ text: words.state ?? "State", num: false }],
+    rows: points
+      .map((p, i) => ({
+        key: String(i),
+        head: [p.label ?? label(i + 1, i === points.length - 1)],
+        cells: [{ parts: [states[p.state].word], num: false }],
+      }))
+      .reverse(),
+    after: "",
+  };
+  const panel = make("div");
   panel.className = "cp-panel";
   panel.dataset["flush"] = "";
-  const details = make(
-    "details",
-    undefined,
-    make("summary", words.show ?? "Show as a table"),
-    panel,
-  );
-  enhanceDisclosure(details, signal === undefined ? {} : { signal });
+  panel.dataset["part"] = "table";
+  syncTable(panel, t, { label: name }, true);
 
-  const el = make("div", undefined, strip, legend, details);
+  const show = (on: boolean): void => {
+    strip.toggleAttribute("hidden", on);
+    legend.hidden = on;
+    panel.hidden = !on;
+  };
+  const view = tableView(toggle, show, signal);
+  show(view.on);
+  view.offer(true);
+  whenAborted(signal, () => {
+    view.offer(false);
+    show(false);
+  });
+
+  const el = make("div", undefined, strip, legend, panel);
   el.className = "cp-state-history";
   return el;
 }

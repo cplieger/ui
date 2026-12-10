@@ -6702,8 +6702,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
  * the legend (data-part="legend") of each state's word after its swatch,
- * then a <details> in the inline disclosure look holding the same
- * observations as a table. */
+ * and the same observations as a table in a flush .cp-panel
+ * (data-part="table"), which the Table view toggle shows in their place. */
 .cp-state-history {
   display: grid;
   gap: var(--cp-space-2);
@@ -6743,10 +6743,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   block-size: 0.5rem;
   border-radius: 50%;
   background: var(--cp-tone-9);
-}
-
-.cp-state-history > details > .cp-panel {
-  margin-block-start: var(--cp-space-3);
 }
 
 @media (forced-colors: active) {

@@ -8,6 +8,7 @@
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { tableView } from "../table/view.js";
 
 export interface ShareBarOptions {
   /** A button in the page, written `hidden`, that switches to the table and
@@ -350,15 +351,16 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
     }
   };
 
-  const show = (tableView: boolean): void => {
-    view.hidden = !tableView;
-    bar.hidden = tableView;
-    legend.hidden = tableView;
-    toggle?.setAttribute("aria-pressed", String(tableView));
+  const show = (on: boolean): void => {
+    view.hidden = !on;
+    bar.hidden = on;
+    legend.hidden = on;
   };
+  const switcher = tableView(toggle, show, signal);
 
   draw();
-  show(toggle?.getAttribute("aria-pressed") === "true");
+  show(switcher.on);
+  switcher.offer(true);
   // Unfiltered, since a chip copies every attribute of its row's link; draw
   // writes only outside the table, so it never wakes itself.
   const watch = new MutationObserver(draw);
@@ -368,23 +370,11 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
     characterData: true,
     attributes: true,
   });
-  if (toggle !== undefined) {
-    toggle.hidden = false;
-    toggle.addEventListener(
-      "click",
-      () => {
-        show(toggle.getAttribute("aria-pressed") !== "true");
-      },
-      until(signal),
-    );
-  }
   whenAborted(signal, () => {
     watch.disconnect();
     bar.remove();
     legend.remove();
     view.hidden = false;
-    if (toggle !== undefined) {
-      toggle.hidden = true;
-    }
+    switcher.offer(false);
   });
 }

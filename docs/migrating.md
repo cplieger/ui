@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A state history's table opens from a Table view chip
+
+### `createStateHistory` takes `toggle`, and `words.show` is gone
+
+- **Before and now.** A state history built a "Show as a table" `<details>` under its strip, its summary's words in `words.show`, which glided open as a disclosure does. It now takes `toggle`, the page's Table view button, which shows the table in the strip's and the legend's place and back, as a share bar's does. `StateHistoryWords` loses `show`. The table's row heads are `<th scope="row">`, written as a chart's table view is.
+- **Why.** A chart, a share bar and a state history switch to their table one way, with one chip.
+- **Search for.** `createStateHistory` in TypeScript and JavaScript: pass `toggle`, a `.cp-filter-chip` button written `hidden` with `aria-pressed="false"` beside the strip's heading, and drop `words.show`. In CSS and `querySelector` strings, `.cp-state-history` with `details` or `summary`. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them, since the script builds the strip.
+- **Left alone.** A call with no `toggle` builds a strip whose table stays hidden: the strip's name and the legend still say the states, and nothing opens the table. A typed `words.show` fails to compile.
+- **Apps affected.** None known. No app builds a state history.
+- **Check.** The Table view chip beside the strip shows the table, the newest check first, and pressed again shows the strip.
+- **Page templates.** None changed.
+
 ## A chart's `rect` mark draws columns only
 
 ### A `rect` mark takes no `shape`

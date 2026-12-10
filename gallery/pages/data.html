@@ -254,8 +254,12 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>State history</h2>
-        <div data-state-history="sssssssswssssssssdsssnsss" data-name="Sonarr, the last 25 checks"></div>
-        <footer>One cell per check, coloured by its state and summed up in words as the picture's name; the same checks open as a table. The legend pairs each colour with its word, so colour is never the only channel.</footer>
+        <div class="cp-heading-row">
+          <h3>Sonarr</h3>
+          <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" data-state-toggle="sonarr-checks" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
+        </div>
+        <div data-state-history="sssssssswssssssssdsssnsss" data-name="Sonarr, the last 25 checks" data-toggle="sonarr-checks"></div>
+        <footer>One cell per check, coloured by its state and summed up in words as the picture's name. The legend pairs each colour with its word, so colour is never the only channel. Table view shows the same checks as a table in the strip's place, the newest first, as a chart's and a share bar's do.</footer>
       </div>
     </div>
   </section>

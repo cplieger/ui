@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
 
 import { createStateHistory } from "./state-history.js";
 
@@ -22,6 +21,23 @@ const checks = (...keys: (keyof typeof STATES)[]) => keys.map((state) => ({ stat
 
 const texts = (root: Element, selector: string) =>
   [...root.querySelectorAll(selector)].map((n) => n.textContent);
+
+const chip = (pressed = false) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "cp-filter-chip";
+  button.setAttribute("aria-pressed", String(pressed));
+  button.hidden = true;
+  button.textContent = "Table view";
+  document.body.append(button);
+  return button;
+};
+
+const parts = (el: Element) => ({
+  strip: el.querySelector("svg")?.hasAttribute("hidden"),
+  legend: el.querySelector<HTMLElement>('[data-part="legend"]')?.hidden,
+  table: el.querySelector<HTMLElement>('[data-part="table"]')?.hidden,
+});
 
 describe("createStateHistory", () => {
   it("draws one cell per observation, oldest first, in its state's tone", () => {
@@ -75,23 +91,86 @@ describe("createStateHistory", () => {
     ]);
   });
 
-  it("opens the same observations as a table, the newest first", () => {
+  it("writes the same observations as a table, the newest first, each row headed by its check", () => {
     const el = createStateHistory([{ state: "ok", label: "14:00" }, ...checks("down", "ok")], {
       name: "Sonarr",
       states: STATES,
     });
-    const table = el.querySelector("details > .cp-panel[data-flush] > table.cp-table") as Element;
+    const table = el.querySelector(
+      '.cp-panel[data-flush][data-part="table"] > table.cp-table',
+    ) as HTMLTableElement;
     expect(table.getAttribute("aria-label")).toBe("Sonarr");
-    expect(texts(table, "th")).toEqual(["Check", "State"]);
-    expect(texts(table, "tbody td")).toEqual([
-      "Check 3, the latest",
-      "Answered",
-      "Check 2",
-      "Failed",
-      "14:00",
-      "Answered",
+    expect(
+      [...(table.tHead?.rows[0]?.cells ?? [])].map((c) => [c.textContent, c.getAttribute("scope")]),
+    ).toEqual([
+      ["Check", "col"],
+      ["State", "col"],
     ]);
-    expect(el.querySelector("summary")?.textContent).toBe("Show as a table");
+    expect(
+      [...(table.tBodies[0]?.rows ?? [])].map((r) => [
+        r.cells[0]?.localName,
+        r.cells[0]?.getAttribute("scope"),
+        r.cells[0]?.textContent,
+        r.cells[1]?.localName,
+        r.cells[1]?.textContent,
+      ]),
+    ).toEqual([
+      ["th", "row", "Check 3, the latest", "td", "Answered"],
+      ["th", "row", "Check 2", "td", "Failed"],
+      ["th", "row", "14:00", "td", "Answered"],
+    ]);
+    expect(el.querySelector("details, summary")).toBeNull();
+  });
+
+  it("shows the table in the strip's place through its Table view chip, by its aria-pressed", () => {
+    const toggle = chip();
+    const el = createStateHistory(checks("ok", "down"), {
+      name: "Sonarr",
+      states: STATES,
+      toggle,
+      signal: life.signal,
+    });
+    document.body.append(el);
+    expect(toggle.hidden).toBe(false);
+    expect(parts(el)).toEqual({ strip: false, legend: false, table: true });
+    toggle.click();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(parts(el)).toEqual({ strip: true, legend: true, table: false });
+    expect(el.querySelector("table")?.checkVisibility()).toBe(true);
+    toggle.click();
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(parts(el)).toEqual({ strip: false, legend: false, table: true });
+  });
+
+  it("starts on the table when its chip starts pressed", () => {
+    const el = createStateHistory(checks("ok"), {
+      name: "Sonarr",
+      states: STATES,
+      toggle: chip(true),
+    });
+    expect(parts(el)).toEqual({ strip: true, legend: true, table: false });
+  });
+
+  it("keeps the table hidden with no chip", () => {
+    const el = createStateHistory(checks("ok"), { name: "Sonarr", states: STATES });
+    expect(parts(el)).toEqual({ strip: false, legend: false, table: true });
+  });
+
+  it("hides its chip, shows the strip and stops following the chip when its signal aborts", () => {
+    const toggle = chip(true);
+    const el = createStateHistory(checks("ok"), {
+      name: "Sonarr",
+      states: STATES,
+      toggle,
+      signal: life.signal,
+    });
+    life.abort();
+    expect(toggle.hidden).toBe(true);
+    expect(parts(el)).toEqual({ strip: false, legend: false, table: true });
+    toggle.hidden = false;
+    toggle.click();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(parts(el)).toEqual({ strip: false, legend: false, table: true });
   });
 
   it("writes its words in another language", () => {
@@ -100,16 +179,14 @@ describe("createStateHistory", () => {
       states: { ok: { tone: "success", word: "Répond" } },
       words: {
         tally: (n, w) => `${w} : ${String(n)}`,
-        show: "Voir le tableau",
         point: "Contrôle",
         state: "État",
         label: (n, latest) => (latest ? `Dernier (${String(n)})` : `N° ${String(n)}`),
       },
     });
     expect(el.querySelector("svg")?.getAttribute("aria-label")).toBe("Sonarr: Répond : 2");
-    expect(el.querySelector("summary")?.textContent).toBe("Voir le tableau");
-    expect(texts(el, "th")).toEqual(["Contrôle", "État"]);
-    expect(texts(el, "tbody td:first-child")).toEqual(["Dernier (2)", "N° 1"]);
+    expect(texts(el, "thead th")).toEqual(["Contrôle", "État"]);
+    expect(texts(el, "tbody th")).toEqual(["Dernier (2)", "N° 1"]);
   });
 
   it("names an empty strip by its name alone", () => {
@@ -125,35 +202,5 @@ describe("createStateHistory", () => {
     expect(() =>
       createStateHistory([{ state: "constructor" }], { name: "Sonarr", states }),
     ).toThrow(RangeError);
-  });
-
-  it("glides the table open on a press of its summary, and stops when its signal aborts", async () => {
-    const el = createStateHistory(checks("ok"), {
-      name: "Sonarr",
-      states: STATES,
-      signal: life.signal,
-    });
-    document.body.append(el);
-    const details = el.querySelector("details") as HTMLDetailsElement;
-    // Read and held as the press lands: the glide can end before a loaded
-    // driver's click returns.
-    let gliding = 0;
-    document.addEventListener(
-      "click",
-      () => {
-        const runs = details.getAnimations();
-        gliding = runs.length;
-        for (const run of runs) {
-          run.pause();
-        }
-      },
-      { once: true },
-    );
-    await userEvent.click(el.querySelector("summary") as HTMLElement);
-    expect(details.open).toBe(true);
-    expect(gliding).toBe(1);
-    life.abort();
-    await new Promise((tick) => setTimeout(tick));
-    expect(details.getAnimations()).toHaveLength(0);
   });
 });
