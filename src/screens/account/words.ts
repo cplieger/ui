@@ -472,6 +472,8 @@ export interface AccountWords {
   readonly "keys.invitesOf": (label: string, count: number) => string;
   readonly "keys.inviteLine": (i: {
     readonly purpose: string;
+    /** An invite's account. */
+    readonly username: string | undefined;
     readonly role: string | undefined;
     readonly made: string;
     readonly until: string;
@@ -563,7 +565,7 @@ export interface AccountWords {
   readonly "users.inviteLine": (until: string) => string;
   /** `users.inviteLine` when the answer's time does not read. */
   readonly "users.inviteLineUntimed": string;
-  readonly "users.invited": string;
+  readonly "users.invited": (username: string) => string;
   readonly "users.through": string;
   readonly "users.keyPath": (name: string) => string;
   readonly "users.keyName": (id: number) => string;
@@ -572,6 +574,8 @@ export interface AccountWords {
   readonly "users.reachedNone": string;
   readonly "invites.title": string;
   readonly "invites.kind": string;
+  /** The column naming the account an invite creates. */
+  readonly "invites.account": string;
   readonly "invites.made": string;
   readonly "invites.until": string;
   readonly "invites.by": string;
@@ -748,7 +752,8 @@ export interface AccountWords {
   /** Back from a confirm whose provider sign-in was another identity. */
   readonly "link.otherAccount": (provider: string) => string;
   readonly auth_username_taken: string;
-  /** A pending create through an invite used or revoked meanwhile. */
+  /** An invite that can no longer create its account: a pending create
+   *  through one used or revoked meanwhile, or a single sign-on return. */
   readonly "auth_token_invalid.invite": string;
   readonly "auth_forbidden.provisioning_disabled": string;
   /** The admission rule refuses the identity, linked to an account or not. */
@@ -1388,8 +1393,10 @@ export const defaultAccountWords: AccountWords = {
   "keys.reachedBy": (label) => `Show the people ${label} reached`,
   "keys.invitesOf": (label, count) =>
     `${count === 1 ? "1 live invite" : `${String(count)} live invites`} from ${label} and the keys it minted`,
-  "keys.inviteLine": ({ purpose, role, made, until }) =>
+  "keys.inviteLine": ({ purpose, username, role, made, until }) =>
     `${purpose === "setup" ? "Setup link" : purpose === "invite" ? "Invite" : purpose}${
+      username === undefined ? "" : ` for ${username}`
+    }${
       role === undefined
         ? ""
         : ` as ${role === "admin" ? "Admin" : role === "user" ? "User" : role}`
@@ -1492,7 +1499,7 @@ export const defaultAccountWords: AccountWords = {
   "users.invite": "Invite…",
   "users.inviteTitle": "Invite someone",
   "users.inviteSentence":
-    "The link lets one person make their own account with this role. Send it only to them.",
+    "The link lets one person make the account with this name and role. Send it only to them.",
   "users.inviteSubmit": "Make the link",
   "users.inviteBusy": "Making…",
   "users.inviteShown": "Invite link",
@@ -1500,7 +1507,7 @@ export const defaultAccountWords: AccountWords = {
   "users.inviteLine": (until) =>
     `Send this link to the person you invite. It works once, until ${until}.`,
   "users.inviteLineUntimed": "Send this link to the person you invite. It works once.",
-  "users.invited": "The invite link is made.",
+  "users.invited": (username) => `The invite link for ${username} is made.`,
   "users.through": "Through key",
   "users.keyPath": (name) => `Keys that last acted on ${name}`,
   "users.keyName": (id) => `key ${String(id)}`,
@@ -1509,6 +1516,7 @@ export const defaultAccountWords: AccountWords = {
   "users.reachedNone": "No one was reached through this key.",
   "invites.title": "Waiting invites",
   "invites.kind": "Kind",
+  "invites.account": "Account",
   "invites.made": "Made",
   "invites.until": "Works until",
   "invites.by": "Made by",

@@ -187,9 +187,10 @@ export interface PendingLinkView {
 /** The client calls the invite screen makes. */
 export interface InviteClient extends PendingClient {
   state(): Promise<Result<StateResponse>>;
+  /** Creates the account the invite names; its name comes back in the
+   *  answer. */
   inviteAcceptPassword(r: {
     readonly token: string;
-    readonly username: string;
     readonly password: string;
   }): Promise<Result<PasswordAnswer>>;
   /** The provider's address to accept by single sign-on. */
@@ -609,6 +610,8 @@ export interface TokenView {
   /** `"invite"` or `"setup"`, or an app's own. */
   readonly purpose: string;
   readonly role?: string;
+  /** An invite's: the account it creates. */
+  readonly username?: string;
   readonly created_at: string;
   readonly expires_at: string;
   readonly issued_by_key?: number;
@@ -633,7 +636,10 @@ export interface UsersClient extends StepUpClient {
     readonly username: string;
     readonly role: string;
   }): Promise<Result<UserView>>;
+  /** Names the account the invite creates; a name an account holds is
+   *  `auth_username_taken`. */
   adminInvite(r: {
+    readonly username: string;
     readonly role: string;
     readonly hours?: number;
   }): Promise<Result<TokenResponse>>;

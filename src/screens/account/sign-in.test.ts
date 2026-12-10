@@ -1011,6 +1011,11 @@ describe("mountSignIn: single sign-on return", () => {
       "This app does not admit this account. Ask an administrator.",
     ],
     [
+      "?auth_error=auth_token_invalid",
+      "danger",
+      "This invite no longer works. Ask whoever sent it for a new one.",
+    ],
+    [
       "?auth_error=something_new",
       "danger",
       "Single sign-on did not finish. Try again, or sign in another way.",

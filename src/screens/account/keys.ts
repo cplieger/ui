@@ -523,6 +523,7 @@ export function drawKeys(
           undefined,
           w["keys.inviteLine"]({
             purpose: i.purpose,
+            username: i.username,
             role: i.role,
             made: clockAt(i.created_at),
             until: clockAt(i.expires_at),

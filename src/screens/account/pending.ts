@@ -63,8 +63,10 @@ interface PendingContext<C extends PendingClient> {
   readonly notices: Slot;
   /** The browser can run a passkey ceremony. */
   readonly webauthn: boolean;
-  /** The username signing in, kept with a password the person chooses. */
-  readonly username: string;
+  /** The username signing in, kept with a password the person chooses.
+   *  Absent where the screen does not know it, an invite's: the browser
+   *  then keeps no password a step chooses. */
+  readonly username?: string;
   /** The bounds of a password the person chooses. */
   readonly passwordLength: PasswordLength;
   /** Draws "This app needs HTTPS" in place of the step: access refused a
@@ -642,6 +644,7 @@ export function continueSignIn<C extends PendingClient>(
 
   const setCredential = (p: Pending, methods: readonly PendingMethod[]): void => {
     const setPasskey = access.loginSetPasskey;
+    const name = x.username;
     const title = heading(2, w["pending.choose"]);
     const nodes: Node[] = [title, el("p", undefined, w["pending.chooseLine"])];
     let focus: HTMLElement | undefined;
@@ -675,7 +678,7 @@ export function continueSignIn<C extends PendingClient>(
             "auth.sign_in_set_password",
             dispatch(gate, "set-credential", client, { ticket: p.ticket, password }),
             { method: "password", input: f.input, hold: [submit] },
-            () => access.storePasswordCredential(x.username, password),
+            name === undefined ? undefined : () => access.storePasswordCredential(name, password),
           );
         },
       );

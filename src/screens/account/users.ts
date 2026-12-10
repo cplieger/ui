@@ -641,6 +641,7 @@ export function mountUsers<C extends UsersClient>(
         invitesPart.heading,
         [
           { text: w["invites.kind"] },
+          { text: w["invites.account"] },
           { text: w["users.role"], priority: "mid" },
           { text: w["invites.made"], priority: "low" },
           { text: w["invites.until"] },
@@ -661,6 +662,7 @@ export function mountUsers<C extends UsersClient>(
         who.dataset["priority"] = "low";
         tr.append(
           rowHead(w["invites.purpose"](i.purpose)),
+          cell(i.username ?? ""),
           role,
           made,
           cell(time(i.expires_at, WHEN)),
@@ -1140,7 +1142,8 @@ export function mountUsers<C extends UsersClient>(
     });
   }
 
-  /** Invite…: a role and how long, then the link shown once. */
+  /** Invite…: the account's name, a role and how long, then the link
+   *  shown once. */
   function inviteSomeone(opener: HTMLElement): void {
     notices.clear();
     const d = formDialog({
@@ -1153,18 +1156,33 @@ export function mountUsers<C extends UsersClient>(
       opener,
       ...life,
     });
+    const name = field({
+      label: w["users.username"],
+      name: "username",
+      autocomplete: "off",
+      required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
+    });
     const [roleField, role] = roleSelect("user");
     const [lastsField, lasts] = hoursSelect("hours", INVITE_LIFETIMES, INVITE_LIFETIME);
-    d.stack.append(roleField, lastsField);
-    role.focus();
+    d.stack.append(name.root, roleField, lastsField);
+    name.input.addEventListener("input", () => {
+      clearError(name.input);
+    });
+    name.input.focus();
 
     d.form.addEventListener("submit", () => {
       if (d.busy()) {
         return;
       }
+      const username = name.input.value.trim();
+      if (username === "") {
+        showError(name.input, w["setup.usernameEmpty"]);
+        name.input.focus();
+        return;
+      }
       d.notices.clear();
       const link = inviteLink(invitePath);
-      const request = { role: role.value, hours: Number(lasts.value) };
+      const request = { username, role: role.value, hours: Number(lasts.value) };
       void d
         .run(
           () => write("auth.admin_invite", () => client.adminInvite(request), "user-invite"),
@@ -1174,8 +1192,19 @@ export function mountUsers<C extends UsersClient>(
           if (got === undefined || got.answer.kind === "cancelled") {
             return;
           }
-          await d.close();
           const a = got.answer;
+          if (a.kind === "done" && !a.result.ok) {
+            const code = codeOf(a.result);
+            if (code === "auth_username_taken" || code === "auth_username_invalid") {
+              showError(
+                name.input,
+                code === "auth_username_taken" ? w.auth_username_taken : usernameWords(a.result, w),
+              );
+              name.input.focus();
+              return;
+            }
+          }
+          await d.close();
           if (a.kind !== "done" || !a.result.ok) {
             settle(a);
             return;
@@ -1192,7 +1221,7 @@ export function mountUsers<C extends UsersClient>(
             },
             w,
           );
-          notices.show("success", w["users.invited"]);
+          notices.show("success", w["users.invited"](username));
           await refresh("user-invite");
         });
     });

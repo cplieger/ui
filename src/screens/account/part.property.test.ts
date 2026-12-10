@@ -119,18 +119,19 @@ const numbered = (text: string, re: RegExp): string => re.exec(text)?.[1] ?? "";
 const send = (region: HTMLElement): void => {
   const user = region.querySelector<HTMLInputElement>("input[name='username']");
   const password = region.querySelector<HTMLInputElement>("input[name='password']");
-  if (user === null || password === null) {
+  if (password === null) {
     region.querySelector<HTMLElement>("[data-cp-action='retry']")?.click();
     return;
   }
-  if (!user.readOnly) {
+  // An invite's form has no name field: the invite names the account.
+  if (user !== null && !user.readOnly) {
     user.value = "mika";
   }
   password.value = "lantern harbour quietly";
-  user.form?.requestSubmit();
+  password.form?.requestSubmit();
 };
 const formShown = (region: HTMLElement): string =>
-  region.querySelector("input[name='username']") ? "form" : "";
+  region.querySelector("input[name='password']") ? "form" : "";
 const codeField = (region: HTMLElement): HTMLInputElement | null =>
   region.querySelector<HTMLInputElement>("input[name='code']");
 /** The enrolment a first password's `entry` answers under a second-factor

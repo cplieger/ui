@@ -83,7 +83,7 @@ const ANSWERS: Readonly<Record<string, readonly Answer[]>> = {
     IN(ok(signedIn)),
     NOT(ENROL),
     NOT(WAIT),
-    NOT(refuse(409, "auth_username_taken")),
+    NOT(refuse(401, "auth_token_invalid")),
   ],
   inviteAcceptOIDC: [
     NOT(ok({ url: "https://id.example/authorize" })),

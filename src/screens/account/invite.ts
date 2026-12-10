@@ -21,7 +21,6 @@ import {
   passwordWords,
   reasonOf,
   retryAfter,
-  usernameWords,
   type Said,
 } from "./answer.js";
 import type {
@@ -34,16 +33,7 @@ import type {
   StateResponse,
 } from "./client.js";
 import { glyph } from "../../foundations/icons/glyph.js";
-import {
-  accountForm,
-  actionButton,
-  el,
-  field,
-  heading,
-  line,
-  notice,
-  passwordField,
-} from "./dom.js";
+import { accountForm, actionButton, el, heading, line, notice, passwordField } from "./dom.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
 import { continueSignIn, stepOf } from "./pending.js";
@@ -87,7 +77,6 @@ export interface InviteOptions<C extends InviteClient> extends ScreenOptions {
 interface InviteForm {
   readonly form: HTMLFormElement;
   readonly summary: HTMLElement;
-  readonly username: HTMLInputElement;
   readonly password: HTMLInputElement;
   readonly confirm: Confirm;
 }
@@ -258,8 +247,6 @@ export function mountInvite<C extends InviteClient>(
     return part.load();
   };
 
-  /** The form `draw` drew last. */
-  let shown: InviteForm | undefined;
   const draw = (password: boolean, sso: boolean): void => {
     holdable = [];
     providerButton = undefined;
@@ -269,8 +256,7 @@ export function mountInvite<C extends InviteClient>(
     }
     nodes.push(line("cp-help", w["invite.forward"]));
     if (password) {
-      shown = inviteForm();
-      nodes.push(shown.form);
+      nodes.push(inviteForm().form);
     }
     if (sso) {
       if (password) {
@@ -288,12 +274,6 @@ export function mountInvite<C extends InviteClient>(
     const form = accountForm("cp-stack");
     const summary = notice("danger", "");
     summary.hidden = true;
-    const username = field({
-      label: w["setup.username"],
-      name: "username",
-      autocomplete: "username",
-      help: w["setup.usernameHelp"],
-    });
     const password = passwordField(
       {
         label: w["setup.password"],
@@ -306,26 +286,23 @@ export function mountInvite<C extends InviteClient>(
     enhanceReveal(password.reveal, password.input, life);
     checkLength(password.input, passwordLength, w, life);
     const submit = actionButton(w["setup.submit"], { primary: true, type: "submit" });
-    form.append(summary, username.root, password.root, submit);
+    form.append(summary, password.root, submit);
     holdable.push(submit);
     const parts: InviteForm = {
       form,
       summary,
-      username: username.input,
       password: password.input,
       confirm: enhanceConfirm(submit, { busy: w["setup.busy"], done: w["setup.done"], ...life }),
     };
-    for (const input of [parts.username, parts.password]) {
-      input.addEventListener(
-        "input",
-        () => {
-          if (input.value.trim() !== "") {
-            clearError(input);
-          }
-        },
-        life,
-      );
-    }
+    parts.password.addEventListener(
+      "input",
+      () => {
+        if (parts.password.value.trim() !== "") {
+          clearError(parts.password);
+        }
+      },
+      life,
+    );
     form.addEventListener(
       "submit",
       () => {
@@ -344,9 +321,6 @@ export function mountInvite<C extends InviteClient>(
 
   const accept = async (f: InviteForm): Promise<void> => {
     const empty: FieldError[] = [];
-    if (f.username.value.trim() === "") {
-      empty.push({ field: f.username, message: w["setup.usernameEmpty"] });
-    }
     const misfit =
       f.password.value === ""
         ? w["setup.passwordEmpty"]
@@ -359,9 +333,10 @@ export function mountInvite<C extends InviteClient>(
       return;
     }
     notices.clear();
-    const request = { token, username: f.username.value, password: f.password.value };
-    const kept = (): Promise<void> =>
-      access.storePasswordCredential(request.username, request.password);
+    const request = { token, password: f.password.value };
+    // The account takes the invite's name, which only the answer carries.
+    const kept = (s: SignedIn): Promise<void> =>
+      access.storePasswordCredential(s.user.username, request.password);
     const gate = watched({ signal: until });
     const got = await cycle(
       f.confirm,
@@ -370,9 +345,10 @@ export function mountInvite<C extends InviteClient>(
           "auth.invite_accept",
           send(gate, "invite-accept", client, request),
         );
-        if (answer?.ok === true && !("pending" in answer.data)) {
+        const now = answer?.ok === true ? stepOf(answer.data) : undefined;
+        if (now !== undefined && "signed_in" in now) {
           taken.abort();
-          await kept();
+          await kept(now.signed_in);
         }
         return answer;
       },
@@ -408,7 +384,6 @@ export function mountInvite<C extends InviteClient>(
           body: part.lend(),
           notices,
           webauthn,
-          username: request.username,
           passwordLength,
           https,
           has,
@@ -417,7 +392,7 @@ export function mountInvite<C extends InviteClient>(
             if (handed) {
               return;
             }
-            void kept().then(
+            void kept(result).then(
               () => {
                 signedIn(result);
               },
@@ -431,14 +406,6 @@ export function mountInvite<C extends InviteClient>(
           },
           restart: (said) => {
             void load(said);
-          },
-          // The attempt is spent: the invite starts again from the form.
-          ended: (r) => {
-            void load().then((drew) => {
-              if (drew && shown?.form.isConnected === true) {
-                refused(r, shown);
-              }
-            });
           },
           // After `lend`, whose loan it ends.
           loan: part.life(),
@@ -454,15 +421,6 @@ export function mountInvite<C extends InviteClient>(
   const refused = (r: Refusal, f?: InviteForm): void => {
     const code = codeOf(r);
     switch (code) {
-      case "auth_username_taken":
-      case "auth_username_invalid":
-        if (f !== undefined) {
-          const message =
-            code === "auth_username_taken" ? w.auth_username_taken : usernameWords(r, w);
-          report(f, [{ field: f.username, message }]);
-          return;
-        }
-        break;
       case "auth_password_rejected":
         if (f !== undefined) {
           report(f, [{ field: f.password, message: passwordWords(r, w, passwordLength) }]);

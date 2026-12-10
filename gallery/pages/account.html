@@ -225,7 +225,7 @@
   </section>
   <section class="g-section" id="invite">
     <h2>Invite</h2>
-    <p><code>mountInvite(panel, options)</code> opens an invite link: a username and a password, or the provider under a rule. The token comes from the link's <code>#token=</code> and leaves the address bar at once.</p>
+    <p><code>mountInvite(panel, options)</code> opens an invite link: a password for the account the invite names, or the provider under a rule. The token comes from the link's <code>#token=</code> and leaves the address bar at once.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>The invite page</h2>
@@ -233,7 +233,7 @@
           <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
           <section class="cp-panel" data-invite-demo="page"></section>
         </div>
-        <footer>Type the username "taken" for a name in use, the password "common" for a refused password, or "used" for an invite already used.</footer>
+        <footer>The account takes the name the invite was made for. Type the password "common" for a refused password, or "used" for an invite already used or whose name an account took since.</footer>
       </div>
       <div class="card" data-new>
         <h2>The role from the provider</h2>
@@ -444,7 +444,7 @@
       <div class="card g-wide" data-new>
         <h2>An owner's view</h2>
         <div data-users-demo="owner"></div>
-        <footer>Signed in as mika, an owner. Add user makes an account with no way in and says the owner issues its temporary password on the server; Invite shows the link once. Under the table, one line says that a temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Through key shows the path of keys that last acted on a person, root first; each key opens the people it reached. Under it, the waiting invites, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it reached, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it reached.</footer>
+        <footer>Signed in as mika, an owner. Add user makes an account with no way in and says the owner issues its temporary password on the server; Invite asks for the account's name, refuses one an account holds ("sam") or cannot store ("invalid") on its field, and shows the link once. Under the table, one line says that a temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Through key shows the path of keys that last acted on a person, root first; each key opens the people it reached. Under it, the waiting invites with the account each one makes, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it reached, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it reached.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Users reached through a key</h2>

@@ -106,7 +106,6 @@ const errorOf = (panel: HTMLElement, name: string): string => {
 const emptyOf = (panel: HTMLElement): string => panel.querySelector(".cp-empty")?.textContent ?? "";
 
 async function accept(panel: HTMLElement, password = "lantern harbour quietly"): Promise<void> {
-  await userEvent.fill(input(panel, "username"), "noor");
   await userEvent.fill(input(panel, "password"), password);
   await userEvent.click(button(panel, "Create account"));
 }
@@ -259,7 +258,7 @@ describe("mountInvite: the token", () => {
     });
   });
 
-  it("reads the link's token and sends it with the account", async () => {
+  it("reads the link's token, sends it with the password alone, and keeps the password under the answer's name", async () => {
     const fake = new Fake();
     fake.fragment = "inv-from-link";
     const { panel, joined } = mount(fake, {}, null);
@@ -270,10 +269,10 @@ describe("mountInvite: the token", () => {
     });
     expect(fake.named("takeFragmentToken")[0]?.args).toEqual(["token"]);
     expect(fake.named("inviteAcceptPassword")[0]?.args).toEqual([
-      { token: "inv-from-link", username: "noor", password: "lantern harbour quietly" },
+      { token: "inv-from-link", password: "lantern harbour quietly" },
     ]);
     expect(fake.named("storePasswordCredential")[0]?.args).toEqual([
-      "noor",
+      "mika",
       "lantern harbour quietly",
     ]);
   });
@@ -314,36 +313,31 @@ describe("mountInvite: the token", () => {
 });
 
 describe("mountInvite: the answers", () => {
-  it("marks empty fields and sends nothing", async () => {
+  it("asks for no username, since the invite names the account", async () => {
+    const { panel } = mount();
+    await drawn(panel);
+    expect(input(panel, "username")).toBeNull();
+    expect(panel.querySelectorAll("form input:not([type='hidden'])")).toHaveLength(1);
+  });
+
+  it("marks an empty password and sends nothing", async () => {
     const { panel, fake } = mount();
     await drawn(panel);
     await userEvent.click(button(panel, "Create account"));
-    expect(errorOf(panel, "username")).toBe("Enter a username.");
     expect(errorOf(panel, "password")).toBe("Enter a password.");
     expect(fake.named("inviteAcceptPassword")).toHaveLength(0);
   });
 
-  it.each([
-    ["auth_username_taken", undefined, "username", "That username is taken. Choose another."],
-    [
-      "auth_username_invalid",
-      "disallowed_character",
-      "username",
-      "This username contains a character that cannot be used.",
-    ],
-    [
-      "auth_password_rejected",
-      "common",
-      "password",
-      "That password is too common. Choose another.",
-    ],
-  ] as const)("shows %s on its field", async (code, reason, name, words) => {
-    const fake = new Fake().answer("inviteAcceptPassword", refuse(400, code, reason));
+  it("shows auth_password_rejected on the password", async () => {
+    const fake = new Fake().answer(
+      "inviteAcceptPassword",
+      refuse(400, "auth_password_rejected", "common"),
+    );
     const { panel } = mount(fake);
     await drawn(panel);
     await accept(panel);
     await vi.waitFor(() => {
-      expect(errorOf(panel, name)).toBe(words);
+      expect(errorOf(panel, "password")).toBe("That password is too common. Choose another.");
     });
   });
 
@@ -585,19 +579,19 @@ describe("mountInvite: a second factor first", () => {
     });
     expect(fake.named("pendingPasskey")[0]?.args[1]).toBe("t1");
     expect(fake.named("storePasswordCredential")[0]?.args).toEqual([
-      "noor",
+      "mika",
       "lantern harbour quietly",
     ]);
   });
 
-  it("goes back to the form and marks the name when another person took it during the enrolment", async () => {
+  it("goes back to the form, marking no field, when the invite's name was taken during the enrolment", async () => {
     const fake = new Fake()
       .answer(
         "inviteAcceptPassword",
         ok({ pending: { ticket: "t1", next: "enrol", methods: ["totp"] } }),
       )
       .answer("pendingTOTPBegin", ok({ uri: "otpauth://totp/x?secret=JBSWY3DP", text: "JBSWY3DP" }))
-      .answer("pendingTOTPFinish", refuse(409, "auth_username_taken"));
+      .answer("pendingTOTPFinish", refuse(401, "auth_token_invalid"));
     const { panel, joined } = mount(fake);
     await drawn(panel);
     await accept(panel);
@@ -607,8 +601,10 @@ describe("mountInvite: a second factor first", () => {
     await userEvent.fill(input(panel, "code"), "123456");
     await userEvent.click(button(panel, "Turn on"));
     await vi.waitFor(() => {
-      expect(errorOf(panel, "username")).toBe("That username is taken. Choose another.");
+      expect(input(panel, "password")).not.toBeNull();
     });
+    expect(noticeOf(panel)?.textContent).toBe("This sign-in timed out. Start again.");
+    expect(panel.querySelector("[aria-invalid='true']")).toBeNull();
     expect(input(panel, "code")).toBeNull();
     expect(fake.named("storePasswordCredential")).toHaveLength(0);
     expect(joined).toEqual([]);
@@ -706,10 +702,10 @@ describe("mountInvite: once one way signed the person in", () => {
     await vi.waitFor(() => {
       expect(went).toEqual(["https://id.example/authorize?state=invite"]);
     });
-    answer.resolve(refuse(409, "auth_username_taken"));
+    answer.resolve(refuse(400, "auth_password_rejected", "common"));
     await later();
     expect(noticeOf(panel)).toBeNull();
-    expect(input(panel, "username").hasAttribute("aria-invalid")).toBe(false);
+    expect(input(panel, "password").hasAttribute("aria-invalid")).toBe(false);
     expect(joined).toEqual([]);
   });
 
@@ -743,7 +739,6 @@ describe("mountInvite: once one way signed the person in", () => {
       release,
       () => [...went],
       () => {
-        input(panel, "username").value = "noor";
         input(panel, "password").value = "lantern harbour quietly";
         input(panel, "password").form?.requestSubmit();
       },

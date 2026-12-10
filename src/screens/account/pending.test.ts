@@ -1269,3 +1269,48 @@ describe("continueSignIn: a page that cannot run a passkey", () => {
     expect(input(panel, "username")).not.toBeNull();
   });
 });
+
+describe("continueSignIn: a screen that does not know the name", () => {
+  it("sets the new password and keeps nothing with the browser", async () => {
+    const fake = new Fake();
+    const body = document.createElement("div");
+    const box = document.createElement("div");
+    document.body.append(body, box);
+    const finished: string[] = [];
+    continueSignIn(
+      {
+        client: fake.client,
+        access: fake.access(),
+        words: wordsOf(),
+        run: (_name, work) => work(),
+        body,
+        notices: slot(box),
+        webauthn: true,
+        passwordLength: { min: 8, max: 64 },
+        https: () => undefined,
+        has: () => true,
+        finish: (s) => {
+          finished.push(s.user.username);
+        },
+        take: () => undefined,
+        restart: () => undefined,
+        handed: new AbortController().signal,
+      },
+      { pending: { ticket: "t1", next: "set_credential", methods: ["password"] } },
+    );
+    const fresh = await vi.waitFor(() => {
+      const i = body.querySelector<HTMLInputElement>("input[name='new_password']");
+      expect(i).not.toBeNull();
+      return i as HTMLInputElement;
+    });
+    await userEvent.fill(fresh, "lantern harbour quietly");
+    fresh.form?.requestSubmit();
+    await vi.waitFor(() => {
+      expect(finished).toEqual(["mika"]);
+    });
+    expect(fake.named("loginSetPassword")[0]?.args).toEqual(["t1", "lantern harbour quietly"]);
+    expect(fake.named("storePasswordCredential")).toHaveLength(0);
+    body.remove();
+    box.remove();
+  });
+});

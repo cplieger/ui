@@ -851,13 +851,7 @@ interface InviteScript {
 }
 
 /** The invite answers, by what the person types. */
-function inviteByWords(r: {
-  readonly username: string;
-  readonly password: string;
-}): Result<PasswordAnswer> {
-  if (r.username === "taken") {
-    return refusal(409, "auth_username_taken");
-  }
+function inviteByWords(r: { readonly password: string }): Result<PasswordAnswer> {
   switch (r.password) {
     case "common":
       return refusal(400, "auth_password_rejected", "common");
@@ -910,7 +904,6 @@ const INVITE_CARDS: Readonly<Record<string, InviteCard>> = {
     token: "inv-1",
     accept: () => step("enrol", ["totp", "passkey"]),
     then: (panel) => {
-      fill(panel, "username", "noor");
       fill(panel, "password", "lantern harbour quietly");
       submitForm(panel);
     },
@@ -920,7 +913,6 @@ const INVITE_CARDS: Readonly<Record<string, InviteCard>> = {
     token: "inv-1",
     accept: () => refusal(403, "auth_forbidden", "single_owner"),
     then: (panel) => {
-      fill(panel, "username", "noor");
       fill(panel, "password", "lantern harbour quietly");
       submitForm(panel);
     },
@@ -2258,12 +2250,14 @@ function tokensOf(): TokenView[] {
   return [
     {
       purpose: "invite",
+      username: "noor",
       role: "user",
       created_at: ago(3 * HOUR),
       expires_at: later(6 * 24 * HOUR),
     },
     {
       purpose: "invite",
+      username: "build-bot",
       role: "user",
       created_at: ago(HOUR),
       expires_at: later(2 * 24 * HOUR),
@@ -2358,11 +2352,19 @@ function usersFake(o: {
     },
     async adminInvite(r) {
       await wait(500);
+      const bad = badUsername(r.username);
+      if (bad !== undefined) {
+        return bad;
+      }
+      if (people.some((u) => u.username === r.username)) {
+        return refusal(409, "auth_username_taken");
+      }
       const expires = later((r.hours ?? 168) * HOUR);
       tokens = [
         ...tokens,
         {
           purpose: "invite",
+          username: r.username,
           role: r.role,
           created_at: new Date().toISOString(),
           expires_at: expires,

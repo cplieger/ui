@@ -662,11 +662,18 @@ describe("mountUsers", () => {
     expect(errorOf(name)).toBe("Enter a username.");
   });
 
-  it("makes an invite link and shows it once, its token in the fragment", async () => {
+  it("makes an invite link for a named account and shows it once, its token in the fragment", async () => {
     const fake = people(ME);
     const { region, ran } = mount(fake, { invitePath: "/join" });
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
     const d = await dialogOf("Invite someone");
+    expect(d.textContent).toContain(
+      "The link lets one person make the account with this name and role. Send it only to them.",
+    );
+    const name = d.querySelector<HTMLInputElement>("input[name='username']")!;
+    expect(document.activeElement).toBe(name);
+    expect(name.getAttribute("aria-required")).toBe("true");
+    await userEvent.fill(name, "  noor ");
     expect(d.querySelector<HTMLSelectElement>("select[name='hours']")?.value).toBe("168");
     await userEvent.selectOptions(d.querySelector("select[name='hours']")!, "24");
     await userEvent.click(button(d, "Make the link"));
@@ -674,16 +681,67 @@ describe("mountUsers", () => {
     expect(shown.querySelector("code")?.textContent).toBe(
       `${location.origin}/join#token=inv-test-token`,
     );
-    expect(fake.named("adminInvite")[0]?.args).toEqual([{ role: "user", hours: 24 }]);
+    expect(fake.named("adminInvite")[0]?.args).toEqual([
+      { username: "noor", role: "user", hours: 24 },
+    ]);
     expect(ran).toEqual(["auth.admin_invite"]);
     expect(fake.named("adminTokens").length).toBeGreaterThan(0);
+    await userEvent.click(button(shown, "Done"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("The invite link for noor is made.");
+    });
   });
+
+  it("refuses an empty account name on the invite before sending", async () => {
+    const fake = people(ME);
+    const { region } = mount(fake);
+    await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
+    const d = await dialogOf("Invite someone");
+    await userEvent.click(button(d, "Make the link"));
+    expect(errorOf(d.querySelector<HTMLInputElement>("input[name='username']")!)).toBe(
+      "Enter a username.",
+    );
+    expect(fake.named("adminInvite")).toHaveLength(0);
+    expect(d.open).toBe(true);
+  });
+
+  it.each([
+    ["auth_username_taken", undefined, "That username is taken. Choose another."],
+    [
+      "auth_username_invalid",
+      "disallowed_character",
+      "This username contains a character that cannot be used.",
+    ],
+  ] as const)(
+    "keeps %s on the invite's name field, with no link made",
+    async (code, reason, said) => {
+      const fake = people(ME).answer("adminInvite", refuse(400, code, reason));
+      const { region } = mount(fake);
+      await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
+      const d = await dialogOf("Invite someone");
+      const name = d.querySelector<HTMLInputElement>("input[name='username']")!;
+      await userEvent.fill(name, "sam");
+      await userEvent.click(button(d, "Make the link"));
+      await vi.waitFor(() => {
+        expect(errorOf(name)).toBe(said);
+      });
+      expect(document.activeElement).toBe(name);
+      expect(d.open).toBe(true);
+      expect(document.querySelector("dialog[open] code")).toBeNull();
+      await userEvent.fill(name, "noor");
+      expect(name.hasAttribute("aria-invalid")).toBe(false);
+      await userEvent.click(button(d, "Make the link"));
+      await dialogOf("Invite link");
+      expect(fake.named("adminInvite")[1]?.args[0]).toMatchObject({ username: "noor" });
+    },
+  );
 
   it("shows an invite link once when the screen ends while issuing it is in flight", async () => {
     const fake = people(ME, ALICE_USER);
     const { region } = mount(fake, { invitePath: "/join" });
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
     const d = await dialogOf("Invite someone");
+    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
     const release = fake.hold("adminInvite");
     await userEvent.click(button(d, "Make the link"));
     await vi.waitFor(() => {
@@ -718,6 +776,13 @@ describe("mountUsers", () => {
     expect(fake.named("adminInvite")).toHaveLength(0);
   });
 
+  /** Names the invite's account in the open dialog and makes its link. */
+  const makeLink = async (): Promise<void> => {
+    const d = await dialogOf("Invite someone");
+    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
+    await userEvent.click(button(d, "Make the link"));
+  };
+
   it("shows an invite link once when its expires_at is no instant", async () => {
     const fake = people(ME).answer(
       "adminInvite",
@@ -725,7 +790,7 @@ describe("mountUsers", () => {
     );
     const { region } = mount(fake);
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-    await userEvent.click(button(await dialogOf("Invite someone"), "Make the link"));
+    await makeLink();
     const shown = await dialogOf("Invite link");
     expect(shown.querySelector("code")?.textContent).toBe(
       `${location.origin}/invite#token=inv-test-token`,
@@ -738,7 +803,7 @@ describe("mountUsers", () => {
     const fake = people(ME).answer("adminInvite", ok({ token: "inv-test-token" }));
     const { region } = mount(fake);
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-    await userEvent.click(button(await dialogOf("Invite someone"), "Make the link"));
+    await makeLink();
     const shown = await dialogOf("Invite link");
     expect(shown.querySelector("code")?.textContent).toBe(
       `${location.origin}/invite#token=inv-test-token`,
@@ -757,7 +822,7 @@ describe("mountUsers", () => {
       words: { "users.inviteLine": (until: string) => `Until ${until.replace(" ", "\u00a0")}.` },
     });
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-    await userEvent.click(button(await dialogOf("Invite someone"), "Make the link"));
+    await makeLink();
     const shown = await dialogOf("Invite link");
     expect(shown.querySelector("code")?.textContent).toBe(
       `${location.origin}/invite#token=inv-test-token`,
@@ -788,12 +853,14 @@ const BOT: UserView = { ...ALICE_USER, id: 5, username: "bot", key_lineage: [12,
 const KAI: UserView = { ...ALICE_USER, id: 6, username: "kai", key_lineage: [9] };
 const FROM_ADMIN: TokenView = {
   purpose: "invite",
+  username: "noor",
   role: "user",
   created_at: "2026-11-14T09:00:00Z",
   expires_at: "2099-01-01T09:00:00Z",
 };
 const FROM_NIGHTLY: TokenView = {
   ...FROM_ADMIN,
+  username: "build-bot",
   role: "admin",
   issued_by_key: 14,
   issuer_lineage: [12, 14],
@@ -1018,7 +1085,7 @@ describe("mountUsers, who a key reached", () => {
     },
   );
 
-  it("lists the waiting invites with who made each, never a secret", async () => {
+  it("lists the waiting invites with the account each makes and who made it, never a secret", async () => {
     const { region } = mount(reached());
     const invites = await section(region, "invites");
     const rows = await vi.waitFor(() => {
@@ -1026,11 +1093,21 @@ describe("mountUsers, who a key reached", () => {
       expect(r).toHaveLength(2);
       return r;
     });
+    expect([...invites.querySelectorAll("thead th")].map((h) => h.textContent)).toEqual([
+      "Kind",
+      "Account",
+      "Role",
+      "Made",
+      "Works until",
+      "Made by",
+    ]);
     expect(rows[0]?.cells[0]?.textContent).toBe("Invite");
-    expect(rows[0]?.cells[1]?.textContent).toBe("User");
-    expect(rows[0]?.cells[4]?.textContent).toBe("A signed-in admin");
-    expect(rows[1]?.cells[1]?.textContent).toBe("Admin");
-    expect(rows[1]?.cells[4]?.textContent).toBe("Key nightly");
+    expect(rows[0]?.cells[1]?.textContent).toBe("noor");
+    expect(rows[0]?.cells[2]?.textContent).toBe("User");
+    expect(rows[0]?.cells[5]?.textContent).toBe("A signed-in admin");
+    expect(rows[1]?.cells[1]?.textContent).toBe("build-bot");
+    expect(rows[1]?.cells[2]?.textContent).toBe("Admin");
+    expect(rows[1]?.cells[5]?.textContent).toBe("Key nightly");
   });
 
   it("lists every account's keys with their owner, origin and the people they reached", async () => {
@@ -1076,7 +1153,7 @@ describe("mountUsers, who a key reached", () => {
       expect(d?.hidden).toBe(false);
       return d!;
     });
-    expect(detail.textContent).toMatch(/^Invite as Admin, made .+, works until .+$/);
+    expect(detail.textContent).toMatch(/^Invite for build-bot as Admin, made .+, works until .+$/);
     // The invites draw no marker, so WebKit reads them as a list only by role.
     expect(detail.querySelector("ul")?.getAttribute("role")).toBe("list");
     expect(keys.querySelectorAll("[data-col='expand'] button")).toHaveLength(2);
@@ -1135,8 +1212,8 @@ describe("mountUsers: times that are no instant", () => {
         expect(r).not.toBeNull();
         return r!;
       });
-      expect(tr.cells[2]?.textContent).toBe("yesterday");
-      expect(tr.cells[3]?.textContent).toBe("2099-01-01T09:00:00");
+      expect(tr.cells[3]?.textContent).toBe("yesterday");
+      expect(tr.cells[4]?.textContent).toBe("2099-01-01T09:00:00");
     }
   });
 });

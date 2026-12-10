@@ -572,6 +572,8 @@ export function mountSignIn<C extends SignInClient>(
             return { tone: "warning", text: w["link.expired"](provider) };
           case "auth_forbidden":
             return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
+          case "auth_token_invalid":
+            return { tone: "danger", text: w["auth_token_invalid.invite"] };
           case "auth_invalid_credentials":
             return linking
               ? { tone: "danger", text: w["link.otherAccount"](provider) }
