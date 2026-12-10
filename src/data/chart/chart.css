@@ -37,6 +37,7 @@
  * page for a chart outside every .cp subtree. */
 :root {
   --cp-chart-surface: var(--cp-surface-page);
+  --cp-chart-rest: 0.35;
 }
 
 .cp-chart {
@@ -148,7 +149,7 @@
   font-weight: var(--cp-weight-body);
 }
 
-/* A chosen series' chip name shows it by weight as well as by its ring,
+/* A chosen series' chip name shows it by weight as well as on the plot,
  * one step past the chip's own medium. A hidden copy at that weight holds
  * the name's width, so choosing a series never wraps the row. */
 .cp-chart > [data-part="legend"] .cp-chip > bdi[data-name] {
@@ -183,8 +184,7 @@
 }
 
 /* A cell chart's colour key: its label, the swatches with each boundary's
- * value centred under it, and a No data swatch. A swatch's ring shows only
- * while its class is selected. */
+ * value centred under it, and a No data swatch. */
 .cp-chart > [data-part="legend"] > [data-part="key"] {
   display: inline-flex;
   align-items: start;
@@ -207,14 +207,6 @@
   inset-block-start: 0;
   translate: -50% 0;
   white-space: nowrap;
-}
-
-.cp-chart [data-part="key"] [data-part="ring"] {
-  visibility: hidden;
-}
-
-.cp-chart [data-part="key"] [data-selected] {
-  visibility: visible;
 }
 
 .cp-chart > :is([data-part="plot"], [data-part="loading"]) {
@@ -541,25 +533,42 @@
   stroke-width: 2px;
 }
 
-/* The selection a pointer, a key or focus makes: a crosshair at its x and a
- * ring round its bar, point, dot or row, drawn by script. */
-.cp-chart svg [data-part="crosshair"] {
-  fill: none;
-  stroke: var(--cp-ink-muted);
-  stroke-width: 1px;
+/* The selection a pointer, a key or focus makes, drawn by script: every
+ * other mark, colour-key swatch and share-bar segment lightens toward the
+ * surface by --cp-chart-rest, and the chosen one keeps its fill. A line's or
+ * an area's points at the chosen x take a dot in their series' fill.
+ * Another panel's echo of the selection lightens less, so the real one
+ * stands out. */
+.cp-chart svg [data-part="rest"] {
+  mask-type: alpha;
 }
 
-.cp-chart svg [data-part="ring"] {
-  fill: none;
-  stroke: var(--cp-ink);
+.cp-chart svg [data-part="rest"] > rect {
+  fill: #fff;
+  fill-opacity: var(--cp-chart-rest);
+}
+
+.cp-chart svg[data-synced] [data-part="rest"] > rect {
+  fill-opacity: calc((1 + var(--cp-chart-rest)) / 2);
+}
+
+.cp-chart svg[data-synced] [data-part="spot"] {
+  opacity: calc((1 + var(--cp-chart-rest)) / 2);
+}
+
+.cp-chart svg [data-part="rest"] > [data-part="kept"] {
+  fill: #fff;
+}
+
+.cp-chart [data-part="key"] [data-dim] {
+  opacity: var(--cp-chart-rest);
+}
+
+.cp-chart svg [data-part="spot"] > path {
+  fill: var(--cp-tone-9);
+  stroke: var(--cp-chart-surface);
   stroke-width: 2px;
-}
-
-/* Another panel's selection at this panel's same position: a fainter ring,
- * and its row's name in ink alone, so the one real selection stands out. */
-.cp-chart svg[data-synced] [data-part="ring"] {
-  stroke: var(--cp-ink-muted);
-  stroke-width: 1px;
+  paint-order: stroke;
 }
 
 .cp-chart svg[data-synced] text[data-selected] {

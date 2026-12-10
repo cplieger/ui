@@ -173,6 +173,68 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   // the tip writes the chip's style (its anchor) and aria-describedby.
   const written = new WeakMap<Element, readonly string[]>();
   let drawn: readonly Share[] = [];
+  let segments: readonly Share[] = [];
+
+  // The part a pointer is over, else the one focus is in, keeps its colour
+  // while the bar's other segments lighten, as a chart's selection does.
+  let pointed: HTMLTableRowElement | undefined;
+  let focused: HTMLTableRowElement | undefined;
+  const rowAt = (target: EventTarget | null): HTMLTableRowElement | undefined => {
+    if (!(target instanceof Element)) {
+      return undefined;
+    }
+    const seg = target.closest(".cp-share-bar > span");
+    if (seg?.parentElement === bar) {
+      return segments[[...bar.children].indexOf(seg)]?.row;
+    }
+    const item = target.closest(".cp-share-legend > li");
+    return item?.parentElement === legend
+      ? drawn[[...legend.children].indexOf(item)]?.row
+      : undefined;
+  };
+  const mark = (): void => {
+    const row = pointed ?? focused;
+    const k = segments.findIndex((s) => s.row === row);
+    bar.toggleAttribute("data-dim", k !== -1);
+    [...bar.children].forEach((seg, i) => {
+      seg.toggleAttribute("data-selected", i === k);
+    });
+  };
+  const on = until(signal);
+  share.addEventListener(
+    "pointerover",
+    (e) => {
+      pointed = rowAt(e.target);
+      mark();
+    },
+    on,
+  );
+  share.addEventListener(
+    "pointerleave",
+    () => {
+      pointed = undefined;
+      mark();
+    },
+    on,
+  );
+  share.addEventListener(
+    "focusin",
+    (e) => {
+      focused = rowAt(e.target);
+      mark();
+    },
+    on,
+  );
+  share.addEventListener(
+    "focusout",
+    (e) => {
+      if (!(e.relatedTarget instanceof Node && share.contains(e.relatedTarget))) {
+        focused = undefined;
+        mark();
+      }
+    },
+    on,
+  );
 
   // Chips are reused by place and one that changes kind is a new element,
   // so focus follows its row: to the row's chip, else the nearest chip that
@@ -280,7 +342,9 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
     const visible = had?.matches(":focus-visible") === true;
     const row = drawn[at]?.row;
     drawn = shares(table);
+    segments = drawn.filter((s) => s.value > 0);
     paint(drawn);
+    mark();
     if (row !== undefined) {
       refocus(row, at, visible);
     }

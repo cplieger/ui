@@ -60,8 +60,9 @@ export interface Reading {
   readonly total: string | undefined;
   /** The entry of the series or slice chosen, whose chip name turns semibold. */
   readonly chosen?: number;
-  /** A cell chart's selected class, whose swatch in the colour key takes
-   *  the ring; -1 for a missing cell, whose No data swatch does. */
+  /** A cell chart's selected class, whose swatch in the colour key keeps
+   *  its colour while the rest lighten; -1 for a missing cell, whose No
+   *  data swatch does. */
   readonly swatch?: number;
 }
 
@@ -546,7 +547,7 @@ export const cellValueText = (model: Model, v: number | null, words: Words): str
   v === null ? words.noData : counted(model.colourText(v), v, model.spec.colour?.unit, model);
 
 /** Cell (`row`, `column`) of `m`: its place and its value, with its class's
- *  swatch to ring. */
+ *  swatch to keep. */
 export function cellReading(
   model: Model,
   m: CellModel,
@@ -575,7 +576,7 @@ function dayText(model: Model, m: CalendarModel, i: number, words: Words): strin
   return m.open && i === m.values.length - 1 ? words.soFar(date) : date;
 }
 
-/** Day `i` of `m`: its date and its value, with its class's swatch to ring. */
+/** Day `i` of `m`: its date and its value, with its class's swatch to keep. */
 export function dayReading(model: Model, m: CalendarModel, i: number, words: Words): Reading {
   const v = m.values[i] ?? null;
   return {

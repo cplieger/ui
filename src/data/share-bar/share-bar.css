@@ -25,6 +25,12 @@
   background: var(--cp-tone-9);
 }
 
+/* While a part is pointed at or focused, the other segments lighten as a
+ * chart's do. */
+.cp-share-bar[data-dim] > span:not([data-selected]) {
+  opacity: var(--cp-chart-rest);
+}
+
 .cp-share-legend {
   display: flex;
   flex-wrap: wrap;

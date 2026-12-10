@@ -1,6 +1,6 @@
 /**
  * explore.ts — a chart's selection on the page: the keys, focus, the
- * pointer and touch, the crosshair and ring, the legend row's reading of
+ * pointer and touch, the selection's drawing, the legend row's reading of
  * it, and what each key says through announce.
  * @module
  */

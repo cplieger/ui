@@ -643,9 +643,9 @@ export interface Navigator {
   /** What a pointer at plot px `(px, py)` selects; undefined when nothing
    *  is within reach, which clears the selection. */
   pick(px: number, py: number): Selection | undefined;
-  /** The crosshair's px along x, absent for a row, a scatter's dot, whose
-   *  crosshair is two rules to its edge, a slice or a tree's node. */
-  crosshair(sel: Selection): number | undefined;
+  /** The selection's px along x: a bucket's middle, a post, a slope
+   *  column or a timeline dot; absent for any other kind. */
+  at(sel: Selection): number | undefined;
   /** A touch drag moves the selection; on a bar, point, box or scatter
    *  chart only a tap does, since a vertical drag is the page's scroll,
    *  and on a pie or a tree, which have no axis to drag along. */
@@ -904,7 +904,7 @@ export function navigator(model: Model, lay: Layout): Navigator {
         }
       }
     },
-    crosshair: (sel) => selectionPx(model, sel, f),
+    at: (sel) => selectionPx(model, sel, f),
     drags:
       m?.kind !== "bar" &&
       m?.kind !== "point" &&

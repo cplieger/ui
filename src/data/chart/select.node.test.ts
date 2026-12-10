@@ -773,7 +773,7 @@ describe("the pointer on a bar chart", () => {
 
   it("draws no crosshair and selects by tap, not by drag", () => {
     const b = built(ages);
-    expect(b.nav.crosshair(bar(1))).toBe(undefined);
+    expect(b.nav.at(bar(1))).toBe(undefined);
     expect(b.nav.drags).toBe(false);
     expect(built(stacked()).nav.drags).toBe(true);
   });
@@ -880,7 +880,7 @@ describe("point keys, pointer and words", () => {
     expect(b.nav.pick(0, -10)).toEqual(point(0));
     expect(b.nav.pick(0, 24 * 9)).toEqual(point(2));
     expect(built(degrees(), 300).nav.pick(10, 38 * 1.1)).toEqual(point(1));
-    expect(b.nav.crosshair(point(1))).toBe(undefined);
+    expect(b.nav.at(point(1))).toBe(undefined);
     expect(b.nav.drags).toBe(false);
   });
 
@@ -965,8 +965,8 @@ describe("slope keys, pointer and words", () => {
     expect(b.nav.pick(w / 2 + 1, b.lay.projection.height)).toEqual(column(1));
     expect(b.nav.pick(-20, 100)).toEqual(column(0));
     expect(b.nav.pick(w + 20, 100)).toEqual(column(1));
-    expect(b.nav.crosshair(column(0))).toBe(0);
-    expect(b.nav.crosshair(column(1))).toBe(w);
+    expect(b.nav.at(column(0))).toBe(0);
+    expect(b.nav.at(column(1))).toBe(w);
     expect(b.nav.drags).toBe(true);
   });
 
@@ -1128,7 +1128,7 @@ describe("scatter keys, pointer and words", () => {
     expect(b.nav.pick(c.x - 44, c.y)).toEqual(chad);
     expect(b.nav.pick(c.x - 44.5, c.y)).toBe(undefined);
     expect(b.nav.drags).toBe(false);
-    expect(b.nav.crosshair(chad)).toBe(undefined);
+    expect(b.nav.at(chad)).toBe(undefined);
   });
 
   it("points at the dot drawn on top among coincident dots: the later series, then the later dot", () => {
@@ -1301,7 +1301,7 @@ describe("a cell chart's selection", () => {
     const b = built(grid());
     expect(b.nav.drags).toBe(true);
     expect(b.nav.alongRow).toBe(true);
-    expect(b.nav.crosshair(cell(0, 0))).toBeUndefined();
+    expect(b.nav.at(cell(0, 0))).toBeUndefined();
   });
 
   it("keeps a cell across an update by its column's and row's names", () => {
@@ -1556,7 +1556,7 @@ describe("a pie's keys, pointer and readings", () => {
     const b = built(land());
     expect(b.nav.pages).toBe(false);
     expect(b.nav.drags).toBe(false);
-    expect(b.nav.crosshair(slice(0))).toBe(undefined);
+    expect(b.nav.at(slice(0))).toBe(undefined);
   });
 
   it("picks the slice whose angle holds the pointer, within the rim and 8 px past it", () => {
@@ -1711,8 +1711,8 @@ describe("a tree's keys, pointer and readings", () => {
     expect(press(b, part(0), "PageDown")).toEqual([undefined]);
     expect(b.nav.pages).toBe(false);
     expect(b.nav.drags).toBe(false);
-    expect(b.nav.crosshair(part(0))).toBe(undefined);
-    expect(b.nav.crosshair(group(0))).toBe(undefined);
+    expect(b.nav.at(part(0))).toBe(undefined);
+    expect(b.nav.at(group(0))).toBe(undefined);
   });
 
   it("picks the tile under the pointer, or the group whose head band is under it", () => {

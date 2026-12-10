@@ -1257,24 +1257,6 @@ export function slicePath(p: Disc, from: number, to: number): string {
   return to - from >= TURN ? wholePie(p) : sliceOutline(p, from, to, sliceGap(p, to - from));
 }
 
-/** The ring's path round the slice `slicePath` draws, 1 px inside its edges,
- *  so its 2 px stroke stays on the slice; a slice too thin to hold it
- *  takes it on its own edges. */
-export function sliceRing(p: Disc, from: number, to: number): string {
-  const r = p.r - 1;
-  const inner = p.inner > 0 ? p.inner + 1 : 0;
-  const shrunk = { ...p, r, inner };
-  if (to - from >= TURN) {
-    return wholePie(shrunk);
-  }
-  const g = sliceGap(p, to - from) + 1;
-  const span = to - from;
-  // The moved edges must still leave the rim an arc between them.
-  return r > Math.max(inner, g) && (span > Math.PI || r * Math.sin(span / 2) > g)
-    ? sliceOutline(shrunk, from, to, g)
-    : slicePath(p, from, to);
-}
-
 // The slice from `from` to `to` on `p`, its straight edges each moved `g` into it.
 function sliceOutline(p: Disc, from: number, to: number, g: number): string {
   const span = to - from;

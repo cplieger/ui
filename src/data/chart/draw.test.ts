@@ -204,6 +204,16 @@ function token(
   return out;
 }
 
+const REGION = '[data-part="rest"] > [data-part="kept"]';
+const rects = (p: Element | null | undefined) =>
+  [...(p?.getAttribute("d") ?? "").matchAll(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)/g)].map((g) =>
+    g.slice(1).map(Number),
+  );
+const spots = (d: Drawn) =>
+  [...d.svg.querySelectorAll('[data-part="spot"] > path')]
+    .map((p) => p.getAttribute("d") ?? "")
+    .join("");
+
 const series = (d: Drawn, part: string) => [
   ...d.svg.querySelectorAll<SVGPathElement>(`[data-part="${part}"] path`),
 ];
@@ -232,7 +242,7 @@ describe("the marks", () => {
     expect(Number(c?.[2])).toBeCloseTo(Number(a?.[1]) - 1, 6);
   });
 
-  it("sets a group's series side by side from the baseline, and rings each sub-column or the chosen one", () => {
+  it("sets a group's series side by side from the baseline, and keeps each sub-column or the chosen one", () => {
     const d = draw({ ...stacked, mark: posts({ arrange: "group" }) }, 600);
     const boxes = (p: Element | null | undefined) =>
       [...(p?.getAttribute("d") ?? "").matchAll(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)/g)].map((g) =>
@@ -250,22 +260,17 @@ describe("the marks", () => {
     expect(base - (a[1] ?? 0)).toBeCloseTo(4 * (base - (c[1] ?? 0)), 0);
     expect((c[0] ?? 0) - (a[2] ?? 0)).toBeGreaterThan(1);
     const nav = navigator(d.model, d.lay);
-    const rings = (part: number | undefined) => {
+    const kept = (part: number | undefined) => {
       drawSelection(d.svg, d.model, d.lay, { kind: "rect", i: 5, part }, nav);
-      return boxes(d.svg.querySelector('[data-part="ring"]'));
+      return rects(d.svg.querySelector(REGION));
     };
-    // 1 px inside each drawn sub-column, Path's empty slot left out.
+    // Each drawn sub-column, Path's empty slot left out.
     const near = (v: number | undefined) => expect.closeTo(v ?? 0, 1);
-    expect(rings(undefined).map((r) => r[0])).toEqual([
-      near((a[0] ?? 0) + 1),
-      near((c[0] ?? 0) + 1),
-    ]);
-    expect(rings(2)).toEqual([
-      [near((c[0] ?? 0) + 1), near((c[1] ?? 0) + 1), near((c[2] ?? 0) - 1), near(base - 1)],
-    ]);
+    expect(kept(undefined).map((r) => r[0])).toEqual([near(a[0]), near(c[0])]);
+    expect(kept(2)).toEqual([[near(c[0]), near(c[1]), near(c[2]), near(base)]]);
   });
 
-  it("stacks each 100% bucket to the top of the axis, and rings the bucket or a share", () => {
+  it("stacks each 100% bucket to the top of the axis, and keeps the bucket or a share", () => {
     const d = draw({ ...stacked, mark: posts({ arrange: "share" }) }, 600);
     const boxes = (p: Element | null | undefined) =>
       [...(p?.getAttribute("d") ?? "").matchAll(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)/g)].map((g) =>
@@ -283,21 +288,19 @@ describe("the marks", () => {
     expect(announce?.[5]?.[1]).toBeCloseTo(base - (4 / 5) * h, 1);
     expect(direct?.[5]?.[1]).toBeCloseTo(top, 1);
     const nav = navigator(d.model, d.lay);
-    const ring = (part: number | undefined) => {
+    const kept = (part: number | undefined) => {
       drawSelection(d.svg, d.model, d.lay, { kind: "rect", i: 0, part }, nav);
-      return boxes(d.svg.querySelector('[data-part="ring"]'));
+      return rects(d.svg.querySelector(REGION));
     };
     const near = (v: number) => expect.closeTo(v, 1);
     const [left = 0, , right = 0] = announce?.[0] ?? [];
-    expect(ring(undefined)).toEqual([
-      [near(left + 1), near(top + 1), near(right - 1), near(base - 1)],
-    ]);
-    expect(ring(1)).toEqual([
-      [near(left + 1), near(base - (5 / 6) * h + 1), near(right - 1), near(base - h / 2 - 1)],
+    expect(kept(undefined)).toEqual([[near(left), near(top), near(right), near(base)]]);
+    expect(kept(1)).toEqual([
+      [near(left), near(base - (5 / 6) * h), near(right), near(base - h / 2)],
     ]);
   });
 
-  it("draws a step area as one shape per run, and rings a bucket 1 px inside its flush edges", () => {
+  it("draws a step area as one shape per run, and keeps a bucket to its flush edges", () => {
     const d = draw({ ...stacked, mark: posts({ shape: "area" }) }, 600);
     const paths = series(d, "rect");
     expect(paths.map((p) => p.dataset["series"])).toEqual(["1", "2", "4"]);
@@ -312,16 +315,18 @@ describe("the marks", () => {
     const f = d.lay.projection;
     const nav = navigator(d.model, d.lay);
     drawSelection(d.svg, d.model, d.lay, { kind: "rect", i: 5, part: undefined }, nav);
-    const ring = d.svg.querySelector('[data-part="ring"]')?.getAttribute("d") ?? "";
-    const [left, , right, bottom] = [...(ring.match(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)/) ?? [])]
+    const region = d.svg.querySelector(REGION)?.getAttribute("d") ?? "";
+    const [left, , right, bottom] = [
+      ...(region.match(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)/) ?? []),
+    ]
       .slice(1)
       .map(Number);
-    expect(left).toBeCloseTo(snap(f.xAt(5 * 900_000), f.dpr) + 1, 2);
-    expect(right).toBeCloseTo(snap(f.xAt(6 * 900_000), f.dpr) - 1, 2);
-    expect(bottom).toBeCloseTo(f.yAt(0) - 1, 2);
+    expect(left).toBeCloseTo(snap(f.xAt(5 * 900_000), f.dpr), 2);
+    expect(right).toBeCloseTo(snap(f.xAt(6 * 900_000), f.dpr), 2);
+    expect(bottom).toBeCloseTo(f.yAt(0), 2);
   });
 
-  it("fills an area's layers in their slots with no stroke, and rings each layer's top or the chosen one", () => {
+  it("fills an area's layers in their slots with no stroke, and spots each layer's top or the chosen one", () => {
     const x = per(60, (i) => i * 60_000);
     const d = draw({
       x: { type: "time" },
@@ -343,8 +348,10 @@ describe("the marks", () => {
     const nav = navigator(d.model, d.lay);
     const ring = (part: number | undefined, i = 10) => {
       drawSelection(d.svg, d.model, d.lay, { kind: "area", i, part }, nav);
-      const r = d.svg.querySelector('[data-part="ring"]')?.getAttribute("d") ?? "";
-      return [...r.matchAll(/M([\d.]+) ([\d.]+)a/g)].map((g) => [Number(g[1]), Number(g[2])]);
+      return [...spots(d).matchAll(/M([\d.]+) ([\d.]+)a/g)].map((g) => [
+        Number(g[1]),
+        Number(g[2]),
+      ]);
     };
     const cx = f.xAt(10 * 60_000);
     expect(ring(undefined)).toEqual([
@@ -355,7 +362,7 @@ describe("the marks", () => {
     expect(ring(undefined, 30)).toEqual([]);
   });
 
-  it("rings a 100% stacked area's layer tops at their shares, none where the total is 0, and labels each layer from 30rem up", () => {
+  it("spots a 100% stacked area's layer tops at their shares, none where the total is 0, and labels each layer from 30rem up", () => {
     const x = per(60, (i) => i * 60_000);
     const d = draw(
       {
@@ -374,8 +381,7 @@ describe("the marks", () => {
     const nav = navigator(d.model, d.lay);
     const ring = (i: number) => {
       drawSelection(d.svg, d.model, d.lay, { kind: "area", i, part: undefined }, nav);
-      const r = d.svg.querySelector('[data-part="ring"]')?.getAttribute("d") ?? "";
-      return [...r.matchAll(/M([\d.]+) ([\d.]+)a/g)].map((g) => Number(g[2]));
+      return [...spots(d).matchAll(/M([\d.]+) ([\d.]+)a/g)].map((g) => Number(g[2]));
     };
     expect(ring(10)).toEqual([expect.closeTo(f.yAt(0.25), 2), expect.closeTo(f.yAt(1), 2)]);
     expect(ring(20)).toEqual([]);
@@ -1130,10 +1136,8 @@ describe("surfaces", () => {
         navigator(bars.model, bars.lay),
         true,
       );
-      const synced = bars.svg.querySelector('[data-part="ring"]') as Element;
-      expect(getComputedStyle(synced).stroke).toBe(
-        token(synced, "var(--cp-ink-muted)", "color", palette),
-      );
+      const synced = bars.svg.querySelector('[data-part="rest"] > rect') as Element;
+      expect(Number(getComputedStyle(synced).fillOpacity)).toBeGreaterThan(0.35);
       const faceted = draw({
         x: { label: "Month", domain: [0, 2] },
         y: { label: "Rate", domain: [0, 4] },
@@ -1258,19 +1262,16 @@ describe("a bar chart", () => {
     expect(d.svg.querySelector('[data-part="x"]')?.childElementCount).toBeGreaterThan(0);
   });
 
-  it("rings the selected row's bar 1 px outside it and sets its name in ink at medium weight", () => {
+  it("keeps the selected row's bar and sets its name in ink at medium weight", () => {
     const d = draw(ages, 600);
     const nav = navigator(d.model, d.lay);
     drawSelection(d.svg, d.model, d.lay, { kind: "bar", row: 1, part: undefined }, nav);
-    const ring = (d.svg.querySelector('[data-part="ring"]') as SVGPathElement).getBBox();
+    const [[left, top, right, bottom] = []] = rects(d.svg.querySelector(REGION));
     const cy = d.lay.rows[1]?.y ?? 0;
-    const end = d.lay.projection.xAt(54.5);
-    // The outline runs 1 px outside the bar on every side, in plot px.
-    expect(ring.y).toBeCloseTo(cy - d.lay.bar / 2 - 1, 1);
-    expect(ring.height).toBeCloseTo(d.lay.bar + 2, 1);
-    expect(ring.x).toBeCloseTo(d.lay.projection.xAt(0) - 1, 1);
-    expect(ring.x + ring.width).toBeCloseTo(end + 1, 1);
-    expect(d.svg.querySelector('[data-part="crosshair"]')).toBeNull();
+    expect(top).toBeCloseTo(cy - d.lay.bar / 2, 1);
+    expect((bottom ?? 0) - (top ?? 0)).toBeCloseTo(d.lay.bar, 1);
+    expect(left).toBeCloseTo(d.lay.projection.xAt(0), 1);
+    expect(right).toBeCloseTo(d.lay.projection.xAt(54.5), 1);
     const names = [...d.svg.querySelectorAll('[data-part="y"] > text')];
     expect(names.map((n) => n.hasAttribute("data-selected"))).toEqual([false, true, false]);
     const style = getComputedStyle(names[1] as Element);
@@ -1281,7 +1282,7 @@ describe("a bar chart", () => {
     expect(names.some((n) => n.hasAttribute("data-selected"))).toBe(false);
   });
 
-  it("draws grouped bars in their slots one under another and rings the row's box", () => {
+  it("draws grouped bars in their slots one under another and keeps the row's bars or the chosen one", () => {
     const sexes: ChartSpec = {
       x: {},
       data: categories(["Japan", "Italy"], [], {
@@ -1297,16 +1298,18 @@ describe("a bar chart", () => {
     );
     expect(values).toEqual(["51.1", "48.4", "48.6", "45.1"]);
     const nav = navigator(d.model, d.lay);
-    const ringBox = () => (d.svg.querySelector('[data-part="ring"]') as SVGPathElement).getBBox();
+    const kept = () => rects(d.svg.querySelector(REGION));
     const cy = d.lay.rows[0]?.y ?? 0;
-    // Two 12 px bars and the 1 px between them: the whole row's ring frames all 25 px.
+    // Two 12 px bars and the 1 px between them.
     drawSelection(d.svg, d.model, d.lay, { kind: "bar", row: 0, part: undefined }, nav);
-    expect(ringBox().y).toBeCloseTo(cy - 12.5 - 1, 0);
-    expect(ringBox().height).toBeCloseTo(25 + 2, 0);
-    expect(ringBox().x + ringBox().width).toBeCloseTo(d.lay.projection.xAt(51.1) + 1, 1);
+    expect(kept()).toHaveLength(2);
+    expect(kept()[0]?.[1]).toBeCloseTo(cy - 12.5, 0);
+    expect(kept()[1]?.[3]).toBeCloseTo(cy + 12.5, 0);
+    expect(kept()[0]?.[2]).toBeCloseTo(d.lay.projection.xAt(51.1), 1);
     drawSelection(d.svg, d.model, d.lay, { kind: "bar", row: 0, part: 1 }, nav);
-    expect(ringBox().height).toBeCloseTo(12 + 2, 0);
-    expect(ringBox().x + ringBox().width).toBeCloseTo(d.lay.projection.xAt(48.4) + 1, 1);
+    expect(kept()).toHaveLength(1);
+    expect((kept()[0]?.[3] ?? 0) - (kept()[0]?.[1] ?? 0)).toBeCloseTo(12, 0);
+    expect(kept()[0]?.[2]).toBeCloseTo(d.lay.projection.xAt(48.4), 1);
   });
 
   const split: ChartSpec = {
@@ -1317,7 +1320,7 @@ describe("a bar chart", () => {
     mark: { mark: "bar", arrange: "split", keys: [{ key: "Weekly", slot: 3 }] },
   };
 
-  it("draws a split's panels side by side under their heads, a zero line and a ring each", () => {
+  it("draws a split's panels side by side under their heads, a zero line and a kept bar each", () => {
     const d = draw(split, 600);
     const heads = [...d.svg.querySelectorAll('[data-part="head"] text')];
     expect(heads.map((t) => t.textContent)).toEqual(["Daily", "Weekly"]);
@@ -1335,14 +1338,13 @@ describe("a bar chart", () => {
     expect(zero.match(/M/gu)).toHaveLength(2);
     const nav = navigator(d.model, d.lay);
     drawSelection(d.svg, d.model, d.lay, { kind: "bar", row: 0, part: undefined }, nav);
-    const ring = d.svg.querySelector('[data-part="ring"]')?.getAttribute("d") ?? "";
-    // One outline 1 px outside each panel's bar, none spanning the gap between.
-    expect(ring.match(/M/gu)).toHaveLength(2);
-    const box = (d.svg.querySelector('[data-part="ring"]') as SVGPathElement).getBBox();
-    expect(box.x + box.width).toBeCloseTo((panels[1]?.at(8) ?? 0) + 1, 1);
+    // Each panel's bar, none spanning the gap between.
+    const kept = rects(d.svg.querySelector(REGION));
+    expect(kept).toHaveLength(2);
+    expect(kept[1]?.[2]).toBeCloseTo(panels[1]?.at(8) ?? 0, 1);
   });
 
-  it("draws a mirror's sides back to back, a baseline each in the spine and a ring per side", () => {
+  it("draws a mirror's sides back to back, a baseline each in the spine and a kept bar per side", () => {
     const pyramid: ChartSpec = {
       x: {},
       data: categories(["90+", "45-50"], [], {
@@ -1370,8 +1372,7 @@ describe("a bar chart", () => {
     expect(heads.map((t) => t.textContent)).toEqual(["Male", "Female"]);
     const nav = navigator(d.model, d.lay);
     drawSelection(d.svg, d.model, d.lay, { kind: "bar", row: 1, part: undefined }, nav);
-    const ring = d.svg.querySelector('[data-part="ring"]')?.getAttribute("d") ?? "";
-    expect(ring.match(/M/gu)).toHaveLength(2);
+    expect(rects(d.svg.querySelector(REGION))).toHaveLength(2);
   });
 
   it("folds a split on a phone into bars one under another, with no heads", () => {
@@ -1478,27 +1479,25 @@ describe("a box plot", () => {
     expect(log.svg.querySelector('[data-part="zero"]')).toBeNull();
   });
 
-  it("rings the row's boxes, or the chosen series' box, and turns its name ink", () => {
+  it("keeps the row's boxes, or the chosen series' box, with their whiskers, and turns its name ink", () => {
     const d = draw(latency(2), 600);
     const nav = navigator(d.model, d.lay);
     const ring = (part: number | undefined) => {
       drawSelection(d.svg, d.model, d.lay, { kind: "box", row: 1, part }, nav);
-      return d.svg.querySelector('[data-part="ring"]')?.getAttribute("d") ?? "";
+      return d.svg.querySelector(REGION)?.getAttribute("d") ?? "";
     };
-    // A ring 1 px outside each box's edges: one per series, or the chosen one alone.
+    // A band across the plot at each box's height: one per series, or the chosen one alone.
     expect(ring(undefined).match(/M/g)).toHaveLength(2);
     expect(ring(1).match(/M/g)).toHaveLength(1);
     const m = d.model.marks[0];
     const box =
       m?.kind === "box" ? boxSegment(m, 1, 1, d.lay.projection, d.lay.rows[1]?.y ?? 0) : undefined;
     expect(box).toBeDefined();
-    const { left, top, right, bottom } = box ?? { left: 0, top: 0, right: 0, bottom: 0 };
-    expect(ring(1)).toBe(
-      `M${num(left - 1)} ${num(top - 1)}H${num(right + 1)}V${num(bottom + 1)}H${num(left - 1)}Z`,
-    );
+    const { top, bottom } = box ?? { top: 0, bottom: 0 };
+    const width = d.lay.projection.width;
+    expect(ring(1)).toBe(`M0 ${num(top)}H${num(width)}V${num(bottom)}H0Z`);
     const names = [...d.svg.querySelectorAll('[data-part="y"] > text')];
     expect(names.map((n) => n.hasAttribute("data-selected"))).toEqual([false, true, false]);
-    expect(d.svg.querySelector('[data-part="crosshair"]')).toBeNull();
   });
 
   it("draws an x rule down every row", () => {
@@ -1722,27 +1721,24 @@ describe("a point chart", () => {
     ).toHaveLength(ticks.length);
   });
 
-  it("rings each of the selected row's dots 1 px out and sets its name at medium weight", () => {
+  it("keeps each of the selected row's dots and sets its name at medium weight", () => {
     const d = draw(ages(), 600);
     const nav = navigator(d.model, d.lay);
     drawSelection(d.svg, d.model, d.lay, { kind: "point", row: 0, part: undefined }, nav);
-    const ring = d.svg.querySelector('[data-part="ring"]') as SVGPathElement;
-    expect(ring.getAttribute("d")?.match(/M/g)).toHaveLength(2);
-    const box = ring.getBBox();
+    const region = d.svg.querySelector(REGION)?.getAttribute("d") ?? "";
+    const xs = [...region.matchAll(/M([\d.]+) /g)].map((g) => Number(g[1])).sort((x, y) => x - y);
     const [male, female] = [d.lay.projection.xAt(54.5), d.lay.projection.xAt(60.4)];
-    expect(box.x).toBeCloseTo(male - 6, 0);
-    expect(box.x + box.width).toBeCloseTo(female + 6, 0);
-    expect(box.height).toBeCloseTo(12, 1);
-    expect(d.svg.querySelector('[data-part="crosshair"]')).toBeNull();
+    expect(xs).toEqual([expect.closeTo(male - 6, 0), expect.closeTo(female - 6, 0)]);
     const names = [...d.svg.querySelectorAll('[data-part="y"] > text')];
     expect(names.map((n) => n.hasAttribute("data-selected"))).toEqual([true, false, false]);
     expect(getComputedStyle(names[0] as Element).fontWeight).toBe("500");
     drawSelection(d.svg, d.model, d.lay, { kind: "point", row: 0, part: 1 }, nav);
-    const one = (d.svg.querySelector('[data-part="ring"]') as SVGPathElement).getBBox();
-    expect(one.x + one.width / 2).toBeCloseTo(male, 0);
-    expect(one.width).toBeCloseTo(12, 1);
+    const one = d.svg.querySelector(REGION)?.getAttribute("d") ?? "";
+    expect([...one.matchAll(/M([\d.]+) /g)].map((g) => Number(g[1]))).toEqual([
+      expect.closeTo(male - 6, 0),
+    ]);
     drawSelection(d.svg, d.model, d.lay, { kind: "point", row: 1, part: 1 }, nav);
-    expect(d.svg.querySelector('[data-part="ring"]')).toBeNull();
+    expect(d.svg.querySelector(REGION)).toBeNull();
   });
 
   const linked = (link: "range" | "arrow", male: (number | null)[]): ChartSpec => ({
@@ -2011,25 +2007,15 @@ describe("a scatter plot", () => {
       { kind: "scatter", series: 0, i: 0 },
       navigator(d.model, d.lay),
     );
-    const area = d.svg.querySelector('[data-part="area"]');
-    // The selection draws after both series, and draws no dot of its own.
-    expect(area?.lastElementChild?.getAttribute("data-part")).toBe("selection");
-    expect(area?.querySelectorAll('[data-part="selection"] [data-series]')).toHaveLength(0);
+    // The selection draws no dot of its own and no rule: the rest lighten.
+    expect(d.svg.querySelector('[data-part="selection"]')).toBeNull();
     const cx = f.xAt(40);
     const cy = f.yAt(30);
-    const ring = d.svg.querySelector('[data-part="ring"]') as SVGGeometryElement;
-    const box = ring.getBBox();
-    expect([box.x, box.y, box.width, box.height]).toEqual(
-      [cx - 5, cy - 5, 10, 10].map((v) => expect.closeTo(v, 3)),
-    );
-    const hair = d.svg.querySelector('[data-part="crosshair"]') as SVGGeometryElement;
-    const x = snap(cx, f.dpr) + 0.5;
-    const y = snap(cy, f.dpr) + 0.5;
-    expect(hair.getAttribute("d")).toBe(
-      `M${num(x)} ${num(f.height)}V${num(cy + 4)}M0 ${num(y)}H${num(cx - 4)}`,
-    );
+    const kept = d.svg.querySelector(REGION)?.getAttribute("d") ?? "";
+    expect(kept.startsWith(`M${num(cx - 5)} ${num(cy)}a5 5 `)).toBe(true);
     drawSelection(d.svg, d.model, d.lay, undefined, navigator(d.model, d.lay));
-    expect(d.svg.querySelector('[data-part="crosshair"]')).toBeNull();
+    expect(d.svg.querySelector('[data-part="rest"]')).toBeNull();
+    expect(d.svg.querySelector("[mask]")).toBeNull();
   });
 
   it("draws a gridline at every tick of a log axis and no zero line there", () => {
@@ -2088,7 +2074,7 @@ describe("a bubble chart", () => {
     expect(navigator(d.model, d.lay).pick(lx, ly)).toEqual({ kind: "scatter", series: 0, i: 0 });
   });
 
-  it("rings a selected bubble 1 px outside its edge, its rules ending there", () => {
+  it("keeps a selected bubble to 1 px outside its edge", () => {
     const d = draw(world);
     const f = d.lay.projection;
     drawSelection(
@@ -2099,13 +2085,8 @@ describe("a bubble chart", () => {
       navigator(d.model, d.lay),
     );
     const [cx, cy] = [f.xAt(52), f.yAt(50)];
-    const box = (d.svg.querySelector('[data-part="ring"]') as SVGGeometryElement).getBBox();
-    expect([box.x, box.y, box.width, box.height]).toEqual(
-      [cx - 25, cy - 25, 50, 50].map((v) => expect.closeTo(v, 1)),
-    );
-    expect(d.svg.querySelector('[data-part="crosshair"]')?.getAttribute("d")).toBe(
-      `M${num(snap(cx, f.dpr) + 0.5)} ${num(f.height)}V${num(cy + 24)}M0 ${num(snap(cy, f.dpr) + 0.5)}H${num(cx - 24)}`,
-    );
+    const kept = d.svg.querySelector(REGION)?.getAttribute("d") ?? "";
+    expect(kept.startsWith(`M${num(cx - 25)} ${num(cy)}a25 25 `)).toBe(true);
   });
 
   it("keys the sizes with two outlined circles on one baseline at the plot's sizes, hidden from readers", () => {
@@ -2220,7 +2201,7 @@ describe("a heatmap's selection and colour key", () => {
   };
   const box = (el: Element) => el.getBoundingClientRect();
 
-  it("rings the selected cell 1 px outside its edges and turns its row and column names ink", () => {
+  it("keeps the selected cell to its edges and turns its row and column names ink", () => {
     const d = draw(spec);
     drawSelection(
       d.svg,
@@ -2229,12 +2210,11 @@ describe("a heatmap's selection and colour key", () => {
       { kind: "cell", row: 1, column: 2 },
       navigator(d.model, d.lay),
     );
-    const ring = d.svg.querySelector('[data-part="ring"]')?.getAttribute("d") ?? "";
-    const [x0, y0] = ring.slice(1).split(/[ H]/u).map(Number);
+    const kept = d.svg.querySelector(REGION)?.getAttribute("d") ?? "";
+    const [x0, y0] = kept.slice(1).split(/[ H]/u).map(Number);
     const fill =
       d.lay.cells === undefined ? undefined : cellBox(d.lay.cells, 1, 2, d.lay.projection.dpr);
-    expect([x0, y0]).toEqual([(fill?.left ?? 0) - 1, (fill?.top ?? 0) - 1]);
-    expect(d.svg.querySelector('[data-part="crosshair"]')).toBeNull();
+    expect([x0, y0]).toEqual([fill?.left ?? 0, fill?.top ?? 0]);
     const selected = [...d.svg.querySelectorAll("text[data-selected]")].map((t) => t.textContent);
     expect(selected).toEqual(["Tue", "2"]);
     const name = d.svg.querySelector('[data-part="x"] text[data-selected]') as Element;
@@ -2266,24 +2246,22 @@ describe("a heatmap's selection and colour key", () => {
     expect(key?.querySelector('[data-part="none"]')?.textContent).toBe("No data");
   });
 
-  it("rings the swatch of the selected cell's class, and the No data swatch for a missing cell", () => {
+  it("keeps the swatch of the selected cell's class, or the No data swatch for a missing cell, and lightens the rest", () => {
     const { legend, model } = keyed(spec);
     const m = model.marks[0] as CellModel;
-    const ringed = () =>
-      [...legend.querySelectorAll('[data-part="ring"]')].map((r) =>
-        r.hasAttribute("data-selected"),
-      );
+    const swatches = [
+      ...legend.querySelectorAll('[data-part="key"] :is([data-step], [data-part="missing"])'),
+    ];
+    const kept = () => swatches.map((r) => !r.hasAttribute("data-dim"));
+    expect(legend.querySelector('[data-part="ring"]')).toBeNull();
     writeLegend(legend, cellReading(model, m, 1, 2, words));
-    expect(ringed()).toEqual([false, false, false, true, false, false]);
-    const ring = legend.querySelector('[data-part="ring"][data-selected]') as Element;
-    expect(getComputedStyle(ring).visibility).toBe("visible");
-    expect(getComputedStyle(legend.querySelector('[data-part="ring"]') as Element).visibility).toBe(
-      "hidden",
-    );
+    expect(kept()).toEqual([false, false, false, true, false, false]);
+    expect(Number(getComputedStyle(swatches[0] as Element).opacity)).toBe(0.35);
+    expect(Number(getComputedStyle(swatches[3] as Element).opacity)).toBe(1);
     writeLegend(legend, cellReading(model, m, 1, 0, words));
-    expect(ringed()).toEqual([false, false, false, false, false, true]);
+    expect(kept()).toEqual([false, false, false, false, false, true]);
     writeLegend(legend, overall(model, words) as NonNullable<ReturnType<typeof overall>>);
-    expect(ringed().some(Boolean)).toBe(false);
+    expect(kept().every(Boolean)).toBe(true);
   });
 
   it("labels a diverging key's pivot under its middle swatch and thins crowded labels", () => {
