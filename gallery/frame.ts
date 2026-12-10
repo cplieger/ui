@@ -43,8 +43,9 @@ if (/^\d{1,3}$/.test(hue) && Number(hue) < 360) {
   root.style.setProperty("--cp-accent-h", hue);
   root.style.setProperty("--cp-neutral-h", hue);
 }
-if (look.get("motion") === "reduced") {
-  emulateMotion(true);
+const motion = look.get("motion");
+if (motion === "reduced" || motion === "full") {
+  emulateMotion(motion === "reduced");
 }
 
 // The header's menus, and its theme toggle: pressed while the page is dark,

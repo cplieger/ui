@@ -98,8 +98,7 @@ if (controls !== null) {
 }
 
 // A demo page link opens its page in the look the controls set: frame.ts
-// reads it from the query. The reduced motion a page has from the system
-// needs no query, since the demo page reads the system too.
+// reads it from the query.
 const demos = all<HTMLAnchorElement>("a[data-demo]");
 const carry = (): void => {
   for (const link of demos) {
@@ -110,8 +109,9 @@ const carry = (): void => {
     if (hue !== "") {
       to.searchParams.set("hue", hue);
     }
-    if (root.dataset["motion"] === "reduced") {
-      to.searchParams.set("motion", "reduced");
+    const motion = root.dataset["motion"];
+    if (motion !== undefined) {
+      to.searchParams.set("motion", motion);
     }
     link.href = to.href;
   }

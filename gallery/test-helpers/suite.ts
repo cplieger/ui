@@ -5455,13 +5455,10 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
-    it("opens a demo page in the theme, hue and reduced motion the controls set", async () => {
-      const tab = await (browser as Browser).newPage();
-      await tab.goto(`${origin}/navigation.html`);
-      await tab.selectOption('.controls [name="theme"]', "dark");
-      await tab.locator('.controls [name="hue"]').fill("120");
-      await tab.check('.controls [name="motion"]');
-      const look = (): Promise<{
+    it("opens a demo page in the theme, hue and motion the controls set", async () => {
+      const look = (
+        tab: Page,
+      ): Promise<{
         theme: string | undefined;
         hue: string;
         script: boolean;
@@ -5475,15 +5472,30 @@ export function galleryTests(name: string): void {
             .getPropertyValue("--cp-press-scale")
             .trim(),
         }));
-      await tab.getByRole("link", { name: "Open an app at a phone's width" }).click();
-      await tab.waitForURL(/frame-bottom-nav\.html\?/);
-      const carried = await look();
+      const open = async (tab: Page): Promise<void> => {
+        await tab.getByRole("link", { name: "Open an app at a phone's width" }).click();
+        await tab.waitForURL(/frame-bottom-nav\.html\?/);
+      };
+      const tab = await (browser as Browser).newPage();
+      await tab.goto(`${origin}/navigation.html`);
+      await tab.selectOption('.controls [name="theme"]', "dark");
+      await tab.locator('.controls [name="hue"]').fill("120");
+      await tab.check('.controls [name="motion"]');
+      await open(tab);
+      const carried = await look(tab);
       await tab.goto(`${origin}/frame-bottom-nav.html`);
-      const own = await look();
+      const own = await look(tab);
       await tab.close();
-      expect({ carried, own }).toEqual({
+      const reduced = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+      await reduced.goto(`${origin}/navigation.html`);
+      await reduced.uncheck('.controls [name="motion"]');
+      await open(reduced);
+      const full = await look(reduced);
+      await reduced.close();
+      expect({ carried, own, full }).toEqual({
         carried: { theme: "dark", hue: "120", script: true, press: "1" },
         own: { theme: "light", hue: "", script: false, press: "0.97" },
+        full: { theme: "light", hue: "", script: false, press: "0.97" },
       });
     }, 60_000);
 
