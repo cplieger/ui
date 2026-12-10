@@ -1153,6 +1153,26 @@ describe("mountSecurity: the authenticator app", () => {
     ]);
   });
 
+  it("says in the dialog that a key went along with the cookie, marking no code", async () => {
+    const fake = offered({
+      totp: { enrolled: true, since: "2026-11-03T10:00:00Z", usable: true, removable: true },
+    }).answer("finishTOTP", refuse(400, "auth_bad_request", "mixed_credentials"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Replace authenticator app");
+    const d = await dialogOf("Replace authenticator app");
+    await userEvent.fill(field(d, "code"), "111111");
+    await userEvent.fill(field(d, "current_code"), "222222");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
+      );
+    });
+    expect(field(d, "code").hasAttribute("aria-invalid")).toBe(false);
+    expect(field(d, "current_code").hasAttribute("aria-invalid")).toBe(false);
+  });
+
   const unset = { totp: { enrolled: false, usable: false, removable: false } };
   const noPassword = meWith({ ...unset, password: false });
 
@@ -1286,6 +1306,26 @@ describe("mountSecurity: the authenticator app", () => {
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe(said);
     });
+  });
+
+  it("words a removal refused for a key sent with the cookie, not as the code's format", async () => {
+    const fake = offered({ totp: { enrolled: true, usable: true, removable: true } }).answer(
+      "removeTOTP",
+      refuse(400, "auth_bad_request", "mixed_credentials"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Remove authenticator app…");
+    await answerQuestion("Remove your authenticator app?", "Remove app");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.fill(field(d, "code"), "246810");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
+      );
+    });
+    expect(field(d, "code").hasAttribute("aria-invalid")).toBe(false);
   });
 
   it("replaces the recovery code with a passkey as the proof, then shows the new one", async () => {
@@ -1702,7 +1742,7 @@ describe("mountSecurity: locks and single sign-on", () => {
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
     ],
     [
-      "auth_session_required",
+      "person_required",
       "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
     ],
     [

@@ -231,7 +231,6 @@ describe("mountSecurityLog: the table", () => {
     "temporary_password_withdrawn",
     "temporary_password_set",
     "role_synced",
-    "role_sync_skipped",
     "totp_added",
     "totp_replaced",
     "totp_removed",
@@ -663,6 +662,19 @@ describe("mountSecurityLog: its states", () => {
     const second = mount(fake);
     await vi.waitFor(() => {
       expect(noticeText(second.region)).toBe("Only an administrator can read the security log.");
+    });
+  });
+
+  it("words a read refused for a key sent with the cookie, not as a bad page", async () => {
+    const fake = new Fake().answer(
+      "adminSecurityLog",
+      refuse(400, "auth_bad_request", "mixed_credentials"),
+    );
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(noticeText(region)).toBe(
+        "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
+      );
     });
   });
 

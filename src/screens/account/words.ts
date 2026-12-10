@@ -22,6 +22,9 @@ export interface AccountWords {
   /** `auth_bad_request` with reason `malformed_json`: a body access could
    *  not read, such as one holding a lone surrogate. */
   readonly "generic.malformed": string;
+  /** `auth_bad_request` with reason `mixed_credentials`: a request carrying
+   *  an API key beside the session cookie. */
+  readonly "generic.mixedCredentials": string;
   readonly "generic.retry": string;
   /** `auth_unavailable` on a signed-in screen. */
   readonly "generic.unavailable": string;
@@ -97,6 +100,9 @@ export interface AccountWords {
   readonly "pending.registerPasskey": string;
   readonly "pending.enrol": string;
   readonly "pending.recovered": string;
+  /** Under `pending.recovered`: the enrolment's finish ends the account's
+   *  sessions on every other device. */
+  readonly "pending.recoveredLine": string;
   readonly "pending.enrolLine": string;
   readonly "pending.startAgain": string;
   readonly "pending.timedOut": string;
@@ -699,7 +705,7 @@ export interface AccountWords {
   readonly auth_unknown_scope: (scope: string | undefined) => string;
   readonly auth_body_too_large: string;
   readonly auth_forbidden: string;
-  readonly auth_session_required: string;
+  readonly person_required: string;
 
   readonly auth_invalid_credentials: string;
   /** `time` is the wait, such as "0:42". */
@@ -954,8 +960,6 @@ function logKind(e: LogEntryView, how: (method: string) => string): string | und
       return `${sso} sign-in not admitted`;
     case "role_synced":
       return e.role === undefined ? `Role set by ${sso}` : `Role set by ${sso} to ${e.role}`;
-    case "role_sync_skipped":
-      return `Role from ${sso} not applied`;
     case "sso_mode_changed":
       if (e.sso_mode === undefined) {
         return "Single sign-on mode changed";
@@ -975,6 +979,8 @@ export const defaultAccountWords: AccountWords = {
   "generic.server": "The server could not do this. Try again in a moment.",
   "generic.malformed":
     "The app could not read what was sent. Check for unusual characters, then try again.",
+  "generic.mixedCredentials":
+    "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
   "generic.retry": "Retry",
   "generic.unavailable": "The app cannot do this right now. Try again in a few seconds.",
   "form.summary": (count) => `${String(count)} fields need a fix`,
@@ -1037,6 +1043,7 @@ export const defaultAccountWords: AccountWords = {
   "pending.registerPasskey": "Register a passkey",
   "pending.enrol": "Set up a second factor",
   "pending.recovered": "You used your recovery code. Set up a new authenticator",
+  "pending.recoveredLine": "Finishing this signs you out on every other device.",
   "pending.enrolLine": "This app asks for a second factor after your password.",
   "pending.startAgain": "Start again",
   "pending.timedOut": "This sign-in timed out. Start again.",
@@ -1671,7 +1678,7 @@ export const defaultAccountWords: AccountWords = {
     scope === undefined ? "This app has no such scope." : `This app has no scope named ${scope}.`,
   auth_body_too_large: "That was too long to send. Shorten it and try again.",
   auth_forbidden: "This is not allowed.",
-  auth_session_required: "Only a signed-in session can do this, not an API key.",
+  person_required: "Only a person's signed-in session can do this, not an API key.",
 
   auth_invalid_credentials: "The username or password is wrong.",
   auth_rate_limited: (time) => `Too many attempts. Try again in ${time}.`,

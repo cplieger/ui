@@ -278,6 +278,25 @@ describe("stepUp: the password", () => {
     expect(sent()).toBe(1);
   });
 
+  it("says in a notice that a key went along with the cookie, marking no field", async () => {
+    const fake = new Fake().answer(
+      "stepUpPassword",
+      refuse(400, "auth_bad_request", "mixed_credentials"),
+    );
+    const { sent } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
+      );
+    });
+    expect(field(d, "code").hasAttribute("aria-invalid")).toBe(false);
+    expect(field(d, "password").hasAttribute("aria-invalid")).toBe(false);
+    expect(sent()).toBe(1);
+  });
+
   it("asks for the password before sending anything when the field is empty", async () => {
     const { fake } = start();
     const d = await dialogOf();

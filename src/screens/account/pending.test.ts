@@ -590,6 +590,10 @@ describe("mountSignIn: the recovery code", () => {
           "You used your recovery code. Set up a new authenticator",
         );
       });
+      expect([...panel.querySelectorAll("h2 ~ p")].map((p) => p.textContent)).toEqual([
+        "This app asks for a second factor after your password.",
+        "Finishing this signs you out on every other device.",
+      ]);
       await vi.waitFor(() => {
         expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
       });
@@ -846,6 +850,9 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
     await vi.waitFor(() => {
       expect(panel.querySelector("h2")?.textContent).toBe("Set up a second factor");
     });
+    expect([...panel.querySelectorAll("h2 ~ p")].map((p) => p.textContent)).toEqual([
+      "This app asks for a second factor after your password.",
+    ]);
     expect(panel.querySelector("svg.cp-qr")).toBeNull();
     expect(fake.named("storePasswordCredential")).toHaveLength(0);
     const register = button(panel, "Register a passkey");

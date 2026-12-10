@@ -734,6 +734,9 @@ export function continueSignIn<C extends PendingClient>(
     const title = heading(2, p.recovered === true ? w["pending.recovered"] : w["pending.enrol"]);
     title.tabIndex = -1;
     const nodes: Node[] = [title, el("p", undefined, w["pending.enrolLine"])];
+    if (p.recovered === true) {
+      nodes.push(el("p", undefined, w["pending.recoveredLine"]));
+    }
     let slotForKey: HTMLElement | undefined;
     if (methods.includes("totp") && totp) {
       slotForKey = el("div", "cp-stack");

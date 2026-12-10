@@ -7,7 +7,14 @@
 
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { clearError, showError } from "../../forms/form/form.js";
-import { codeOf, genericSignedIn, passkeyMiss, reasonOf, retryAfter } from "./answer.js";
+import {
+  aboutRequest,
+  codeOf,
+  genericSignedIn,
+  passkeyMiss,
+  reasonOf,
+  retryAfter,
+} from "./answer.js";
 import type {
   MethodsView,
   PasskeyMiss,
@@ -135,7 +142,7 @@ export async function withProof<C, T>(
         return true;
       }
       case "auth_bad_request":
-        if (!codeOffered) {
+        if (!codeOffered || aboutRequest(r)) {
           return false;
         }
         showError(code.input, w["stepUp.codeFormat"]);

@@ -195,12 +195,29 @@ export function generic(r: Refusal, w: AccountWords): Said {
     case "auth_assertion_failed":
     case "auth_registration_failed":
       return { tone: "danger", text: w["passkey.verification-failed"] };
+    case "auth_bad_request":
+      switch (reasonOf(r)) {
+        case "malformed_json":
+          return { tone: "danger", text: w["generic.malformed"] };
+        case "mixed_credentials":
+          return { tone: "danger", text: w["generic.mixedCredentials"] };
+        default:
+          return { tone: "danger", text: w["generic.server"] };
+      }
     default:
-      return {
-        tone: "danger",
-        text: w[reasonOf(r) === "malformed_json" ? "generic.malformed" : "generic.server"],
-      };
+      return { tone: "danger", text: w["generic.server"] };
   }
+}
+
+/** Whether `r` is an `auth_bad_request` about the request as a whole,
+ *  never a field it carries: a body access could not read, or an API key
+ *  sent beside the session cookie. `generic` words both. */
+export function aboutRequest(r: Refusal): boolean {
+  const reason = reasonOf(r);
+  return (
+    codeOf(r) === "auth_bad_request" &&
+    (reason === "malformed_json" || reason === "mixed_credentials")
+  );
 }
 
 /** `generic`'s words for a refused re-read, after what the step that asked
@@ -222,7 +239,7 @@ export function failedReturn(code: string | undefined, w: AccountWords, provider
       return { tone: "danger", text: w.auth_oidc_unavailable };
     case "auth_rate_limited":
       return { tone: "warning", text: w["auth_rate_limited.later"] };
-    case "auth_session_required":
+    case "person_required":
       return { tone: "warning", text: w["oidc.sessionRequired"] };
     default:
       return { tone: "danger", text: w.auth_oidc_failed };

@@ -247,8 +247,8 @@ export function drawKeys(
           reasonOf(r) === "key_expired" ? w["keys.expiredRefused"] : w.auth_forbidden,
         );
         return null;
-      case "auth_session_required":
-        notices.show("danger", w.auth_session_required);
+      case "person_required":
+        notices.show("danger", w.person_required);
         return null;
       default:
         return unavailable(r, again);

@@ -12,7 +12,15 @@ import { clearError, showError } from "../../forms/form/form.js";
 import { enhanceReveal } from "../../forms/secret/secret.js";
 import { closeDialog, holdDialog, installDialogs } from "../../overlays/dialog/dialog.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
-import { codeOf, generic, passkeyMiss, reasonOf, retryAfter, type Said } from "./answer.js";
+import {
+  aboutRequest,
+  codeOf,
+  generic,
+  passkeyMiss,
+  reasonOf,
+  retryAfter,
+  type Said,
+} from "./answer.js";
 import type {
   MethodsView,
   PasskeyMiss,
@@ -415,7 +423,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
         d.fieldError("password", w["stepUp.wrong"]);
         return undefined;
       case "auth_bad_request":
-        if (reasonOf(error) === "malformed_json") {
+        if (aboutRequest(error)) {
           refused(d, error);
         } else {
           d.fieldError("code", w["stepUp.codeFormat"]);

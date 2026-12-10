@@ -341,7 +341,7 @@ describe("mountAccessSettings", () => {
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
     ],
     [
-      "auth_session_required",
+      "person_required",
       "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
     ],
     [
