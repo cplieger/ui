@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Rail filters are checkbox rows, and a one-of group is radio rows
+
+### `button.cp-list-row[aria-pressed]` is removed: a filter row is a `label.cp-list-row` led by its input
+
+- **Before and now.** A filter that was on or off was a `button.cp-list-row` with `aria-pressed`, which the app's script flipped on each click. Now it is `label.cp-list-row` led by `input.cp-checkbox`, so a press anywhere on the row checks the native box and Space checks it from the keyboard. A group whose values exclude each other is the same row led by `input.cp-radio`, every radio of the group sharing one `name`, with an "Any" row first, checked by default, where the group can mean no filter. A checked row takes the selected wash, faded in over 240ms, at once under reduced motion. A pressed button row now draws no selected wash.
+- **Why.** One convention for picking rows, the checkbox the table's rows already use (owner: "I prefer checkboxes"), with native semantics and keys and no script to keep the state.
+- **Search for.** `aria-pressed` on a `.cp-list-row` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript or JavaScript that builds a rail's filters or flips `aria-pressed` on a row, CSS that keys on `.cp-list-row[aria-pressed]`, and tests that find them.
+- **Write instead.** `<label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="verdict" value="missing">` then the swatch, the `.cp-cell-stack` and the end's count, `</label>`; for a one-of group `input.cp-radio` with one `name` per group and an "Any" row first; the list `aria-labelledby` its heading's `id`. Read the filter from the inputs' `change` event or the form they submit. A one-of view held in the address stays links with `aria-current="page"`.
+- **Left alone.** A `button.cp-list-row[aria-pressed="true"]` draws as a plain row, with no wash, so a filter that is on no longer looks on.
+- **Apps affected.** Every app whose rail has filters (seadex-scout and forge-scout plan them). No local clone writes a `.cp-list-row` with `aria-pressed` today.
+- **Check.** Open a screen's rail: press anywhere on a filter row and its box checks and its row takes the wash; in a one-of group, the arrows move the choice and Any clears it.
+- **Page templates.** `templates/app.html`'s rail.
+
 ## A timeline is a divider, and a list's groups are items of one list
 
 ### `data-variant="timeline"` becomes `data-divider="timeline"`, and a history is one list with one foot

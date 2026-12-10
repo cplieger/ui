@@ -195,7 +195,7 @@
   container: var(--cp-list-container);
 }
 
-:is(a[href], button).cp-list-row {
+:is(a[href], button, label).cp-list-row {
   cursor: pointer;
 }
 
@@ -1182,11 +1182,12 @@
   outline-offset: -2px;
 }
 
-/* One look for the row that is open, on or chosen: the selected wash in the
- * accent's darkest ink. Its muted lines keep their ink and weight, which
- * still pass AA on the wash, and a quiet count turns solid in the accent. */
+/* One look for the row that is open, checked or chosen: the selected wash
+ * in the accent's darkest ink. Its muted lines keep their ink and weight,
+ * which still pass AA on the wash, and a quiet count turns solid in the
+ * accent. */
 .cp-list-row[aria-current]:not([aria-current="false"]),
-.cp-list-row[aria-pressed="true"],
+label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked),
 .cp-list-row[aria-selected="true"] {
   background: var(--cp-selected);
   color: var(--cp-accent-12);
@@ -1194,30 +1195,38 @@
 }
 
 .cp-list-row[aria-current]:not([aria-current="false"]) :is(small, .cp-meta, time),
-.cp-list-row[aria-pressed="true"] :is(small, .cp-meta, time),
+label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * :is(small, .cp-meta, time),
 .cp-list-row[aria-selected="true"] :is(small, .cp-meta, time) {
   font-weight: var(--cp-weight-body);
 }
 
 .cp-list-row:where([aria-current]:not([aria-current="false"])) > .cp-cell-stack > a,
-.cp-list-row:where([aria-pressed="true"], [aria-selected="true"]) > .cp-cell-stack > a {
+.cp-list-row:where([aria-selected="true"]) > .cp-cell-stack > a {
   color: inherit;
 }
 
 .cp-list-row[aria-current]:not([aria-current="false"]) .cp-badge,
-.cp-list-row[aria-pressed="true"] .cp-badge,
+label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * .cp-badge,
 .cp-list-row[aria-selected="true"] .cp-badge {
   background: var(--cp-accent);
   color: var(--cp-on-accent);
 }
 
-/* A toggle's wash turns the whole row on or off, so it fades slower than a
- * colour change, and its count with it. */
-button.cp-list-row[aria-pressed],
-button.cp-list-row[aria-pressed] .cp-badge {
+/* A checkbox or radio row's wash turns the whole row on or off, so it fades
+ * slower than a colour change, and its count with it; under reduced motion
+ * it lands at once. */
+label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio)),
+label.cp-list-row > :is(.cp-checkbox, .cp-radio) ~ * .cp-badge {
   transition:
     background-color var(--cp-dur-medium) var(--cp-ease-out),
     color var(--cp-dur-medium) var(--cp-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio)),
+  label.cp-list-row > :is(.cp-checkbox, .cp-radio) ~ * .cp-badge {
+    transition: none;
+  }
 }
 
 /* A row that is a control hovers and presses in the quiet button's wash,
@@ -1310,7 +1319,8 @@ button.cp-list-row[aria-pressed] .cp-badge {
      * these tie it on specificity and come later, so the more specific
      * pressed fill still wins over both. */
     .cp-list-row:where([aria-current]):not([aria-current="false"]):hover,
-    .cp-list-row[aria-pressed="true"]:hover,
+    /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state */
+    label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked):hover,
     .cp-list-row[aria-selected="true"]:hover {
       background: var(--cp-selected);
     }
@@ -1620,7 +1630,7 @@ div.cp-list-foot {
   }
 
   .cp-list-row[aria-current]:not([aria-current="false"], :focus-visible),
-  .cp-list-row[aria-pressed="true"]:not(:focus-visible),
+  label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked),
   .cp-list-row[aria-selected="true"]:not(:focus-visible) {
     outline: var(--cp-line-w) solid CanvasText;
     outline-offset: calc(-1 * var(--cp-line-w));

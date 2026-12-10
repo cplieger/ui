@@ -575,41 +575,29 @@
               </header>
               <div class="cp-dialog-body">
                 <div>
-                  <div class="cp-list-heading">Verdict</div>
+                  <div class="cp-list-heading" id="f-verdict">Verdict</div>
                   <ul
                     class="cp-list"
                     data-surface="plain"
                     data-divider="none"
                     data-density="control"
+                    aria-labelledby="f-verdict"
                   >
                     <li>
-                      <button
+                      <label
                         class="cp-list-row"
-                        type="button"
-                        aria-pressed="false"
-                      >
-                        <span class="cp-cell-stack">All entries</span><span data-part="end"><span class="cp-badge" data-variant="quiet">412</span></span>
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        class="cp-list-row"
-                        type="button"
-                        aria-pressed="true"
                         data-tone="worse"
                       >
-                        <span class="cp-swatch"></span><span class="cp-cell-stack">Not the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">33</span></span>
-                      </button>
+                        <input class="cp-checkbox" type="checkbox" name="verdict" value="not-the-best" checked><span class="cp-swatch"></span><span class="cp-cell-stack">Not the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">33</span></span>
+                      </label>
                     </li>
                     <li>
-                      <button
+                      <label
                         class="cp-list-row"
-                        type="button"
-                        aria-pressed="true"
                         data-tone="missing"
                       >
-                        <span class="cp-swatch"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span>
-                      </button>
+                        <input class="cp-checkbox" type="checkbox" name="verdict" value="missing" checked><span class="cp-swatch"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span>
+                      </label>
                     </li>
                   </ul>
                 </div>

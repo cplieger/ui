@@ -433,7 +433,7 @@ function installProbe(): void {
   const CONTROL = `${ACTION}, [data-cp-row-action]`;
   const ROWS = ".cp-list-row, .cp-table tbody tr, .cp-feed-entry";
   const SELECTED =
-    '[aria-current]:not([aria-current="false"]), [aria-pressed="true"], [aria-selected="true"]';
+    '[aria-current]:not([aria-current="false"]), label:has(> :is(.cp-checkbox, .cp-radio):checked), [aria-selected="true"]';
   const PAINT = [
     "background-color",
     "background-image",
@@ -647,7 +647,12 @@ function installProbe(): void {
   );
 
   const classify = (row: Element): { row: Element; kind: Kind; action: HTMLElement | null } => {
-    if (row.matches("a[href], button")) {
+    // A checkbox or radio row is the label of its own input, a press on it
+    // the input's.
+    if (
+      row.matches("a[href], button") ||
+      (row instanceof HTMLLabelElement && row.control !== null && row.contains(row.control))
+    ) {
       return { row, kind: "self", action: row as HTMLElement };
     }
     // A tip toggle keeps its own target and never counts, as list-row.ts rules.
@@ -896,22 +901,27 @@ function installProbe(): void {
         return [];
       }
       (document.activeElement as HTMLElement | null)?.blur();
-      r.action.focus({ focusVisible: true });
+      // A label row's focus and its ring are its input's.
+      const input = r.row instanceof HTMLLabelElement ? r.row.control : null;
+      const focused = input ?? r.action;
+      focused.focus({ focusVisible: true });
       const box = r.row.getBoundingClientRect();
       const ring =
-        r.kind === "one"
-          ? getComputedStyle(r.action, "::after")
-          : getComputedStyle(
-              (r.row.closest('[data-layout="grid"]') === null
-                ? null
-                : r.row.querySelector(":scope > .cp-cover")) ?? r.row,
-            );
+        input !== null
+          ? getComputedStyle(input)
+          : r.kind === "one"
+            ? getComputedStyle(r.action, "::after")
+            : getComputedStyle(
+                (r.row.closest('[data-layout="grid"]') === null
+                  ? null
+                  : r.row.querySelector(":scope > .cp-cover")) ?? r.row,
+              );
       const drawn =
         ring.outlineStyle === "solid" &&
         (r.kind === "self" ||
           (Math.abs(parseFloat(ring.width) - box.width) <= 1 &&
             Math.abs(parseFloat(ring.height) - box.height) <= 1));
-      r.action.blur();
+      focused.blur();
       return drawn ? [] : [`${said} draws no ring round itself on focus`];
     },
     parts(i) {
