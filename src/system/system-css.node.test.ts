@@ -2,6 +2,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 
+import postcss, { type Rule } from "postcss";
 import * as prettier from "prettier";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -1125,6 +1126,23 @@ describe("css/system.css", () => {
       missing,
       "draw the class in its element's CSS, or make the hook a data-cp-* attribute",
     ).toEqual([]);
+  });
+
+  it("swaps a button's drawing marked on in active.css alone", async () => {
+    const owners: string[] = [];
+    for (const f of await manifest()) {
+      if (f === "buttons/button/active.css") {
+        continue;
+      }
+      postcss.parse(await readFile(join(ROOT, "src", f), "utf8")).walkDecls("display", (d) => {
+        if (d.parent?.type === "rule" && (d.parent as Rule).selector.includes('"on"]')) {
+          owners.push(`${f}: ${(d.parent as Rule).selector}`);
+        }
+      });
+    }
+    expect(owners, "a button that turns on shows its drawing by the rule in active.css").toEqual(
+      [],
+    );
   });
 
   it("counts a written or looked-up cp- class, and no id prefix, property or attribute", () => {

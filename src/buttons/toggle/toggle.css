@@ -104,15 +104,6 @@
   --cp-toggle-out: cp-toggle-turn 420ms var(--cp-ease-spring);
 }
 
-.cp-toggle > .cp-icon[data-part="on"],
-.cp-toggle[aria-pressed="true"] > .cp-icon:not([data-part="on"]) {
-  display: none;
-}
-
-.cp-toggle[aria-pressed="true"] > .cp-icon[data-part="on"] {
-  display: inline-block;
-}
-
 /* (0,4,1) lifts the colour over a quiet button's hover ink, a (0,4,0)
  * scoped rule that wins a tie by proximity. */
 button.cp-toggle.cp-button[aria-pressed="true"]:enabled {

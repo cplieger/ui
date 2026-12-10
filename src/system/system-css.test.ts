@@ -4622,6 +4622,19 @@ describe("css/system.css overlays", () => {
     expect(shown()).toEqual([true, false]);
   });
 
+  it("shows any pressed button's drawing marked on in place of the one before it, and no other", () => {
+    theme("light");
+    const el = build(
+      '<button class="cp-button" type="button" aria-pressed="false"><span class="cp-icon"></span><span class="cp-icon" data-part="on"></span>Columns<span class="cp-icon"></span></button>',
+    );
+    const b = el.querySelector("button") as HTMLElement;
+    const shown = () =>
+      [...b.querySelectorAll(".cp-icon")].map((i) => getComputedStyle(i).display !== "none");
+    expect(shown()).toEqual([true, false, true]);
+    b.setAttribute("aria-pressed", "true");
+    expect(shown()).toEqual([false, true, true]);
+  });
+
   it.skipIf(!emulates)(
     "rounds a checked menu item's box without turning it under reduced motion",
     async () => {
