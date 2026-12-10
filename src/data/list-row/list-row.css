@@ -71,8 +71,8 @@
   --cp-list-inset: var(--cp-space-4);
   --cp-list-gap: var(--cp-space-3);
   --cp-list-avatar: 2rem;
-  --cp-list-cover-w: 1.5rem;
-  --cp-list-cover-icon: 0.875rem;
+  --cp-list-cover-w: var(--cp-cover-row-w);
+  --cp-list-cover-icon: 1rem;
   --cp-list-two-lines: calc(2lh + 0.125rem);
   --cp-list-lone-line: auto;
   --cp-list-end: grid;
@@ -97,8 +97,8 @@
   --cp-list-inset: var(--cp-space-2);
   --cp-list-gap: var(--cp-space-2);
   --cp-list-avatar: 1.5rem;
-  --cp-list-cover-w: 1rem;
-  --cp-list-cover-icon: 0.625rem;
+  --cp-list-cover-w: 1.375rem;
+  --cp-list-cover-icon: 0.6875rem;
   --cp-list-two-lines: max(2lh + 0.125rem, 50px);
   --cp-list-end: flex;
   --cp-list-end-gap: var(--cp-space-2);
@@ -119,8 +119,8 @@
   --cp-list-row-min: 4.5rem;
   --cp-list-pad-block: var(--cp-space-3);
   --cp-list-avatar: 2.5rem;
-  --cp-list-cover-w: 2rem;
-  --cp-list-cover-icon: 1rem;
+  --cp-list-cover-w: 2.5rem;
+  --cp-list-cover-icon: 1.25rem;
 }
 
 /* A list that runs to sentences: each row's lead and end at the top, and
@@ -246,6 +246,14 @@
 
 .cp-list-row > .cp-cover > .cp-icon {
   --cp-icon-size: var(--cp-list-cover-icon);
+}
+
+/* A row led by a cover sits 6px above and below it, as a table's title cell
+ * does, so a list's covers and a table's share one size and one inset
+ * (--cp-cover-row-w, --cp-cover-inset); the cover sets the row's height
+ * where its lines leave room. A tile's own padding wins. */
+.cp-list-row:has(> .cp-cover) {
+  padding-block: var(--cp-cover-inset);
 }
 
 .cp-list-row > .cp-avatar,
@@ -1002,25 +1010,52 @@
   font-size: var(--cp-text-xs);
 }
 
-/* A part under the row's text, such as a running job's bar or a status
- * row's remedies, takes a line of its own across the row, and what follows
- * it lines up under it. Its lead, end and action sit at the top at their
- * own height. */
-.cp-list-row:has(> :is(progress, .cp-track, details, [data-part="actions"], [data-part="under"])) {
+/* A part under the row's text, such as a running job's bar, a capacity
+ * meter, a strip of past states or a status row's remedies, takes a line of
+ * its own across the row, and what follows it lines up under it. Its lead,
+ * end and action sit at the top at their own height. Several under parts
+ * stack in source order 8px apart, as a host card's meters, state strip and
+ * details do. */
+.cp-list-row:has(
+  > :is(
+    progress,
+    .cp-meter,
+    .cp-track,
+    .cp-state-history,
+    details,
+    [data-part="actions"],
+    [data-part="under"]
+  )
+) {
   flex-wrap: wrap;
   align-content: start;
   align-items: start;
-  gap: var(--cp-space-1) var(--cp-space-4);
+  gap: var(--cp-space-2) var(--cp-space-4);
   padding-block: var(--cp-space-3);
 }
 
-.cp-list-row > :is(progress, .cp-track, details, [data-part="actions"], [data-part="under"]),
-.cp-list-row > :is(progress, .cp-track, details, [data-part="actions"], [data-part="under"]) ~ * {
+.cp-list-row
+  > :is(
+    progress,
+    .cp-meter,
+    .cp-track,
+    .cp-state-history,
+    details,
+    [data-part="actions"],
+    [data-part="under"]
+  ),
+.cp-list-row
+  > :is(
+    progress,
+    .cp-meter,
+    .cp-track,
+    .cp-state-history,
+    details,
+    [data-part="actions"],
+    [data-part="under"]
+  )
+  ~ * {
   flex-basis: 100%;
-}
-
-.cp-list-row > [data-part="actions"] {
-  margin-block-start: var(--cp-space-1);
 }
 
 /* A row that stands alone, such as a component's status, may be titled by

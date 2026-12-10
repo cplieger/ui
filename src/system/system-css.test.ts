@@ -6432,7 +6432,31 @@ describe("css/system.css lists, feeds and counts", () => {
       const text = (el.querySelector(".cp-cell-stack") as Element).getBoundingClientRect();
       const part = (row(el).lastElementChild as Element).getBoundingClientRect();
       expect([part.left - r.left, r.right - part.right]).toEqual([16, 16]);
-      expect(part.top).toBeCloseTo(text.bottom + 4, 1);
+      expect(part.top).toBeCloseTo(text.bottom + 8, 1);
+    }
+  });
+
+  it("stacks a row's under parts 8px apart in source order, a meter and a state strip included", () => {
+    theme("light");
+    const el = build(
+      '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-cell-stack"><h3>borgcube</h3></span>' +
+        '<div class="cp-meter"><div data-part="bar"><meter max="100" value="60" aria-label="Disk">60%</meter></div></div>' +
+        '<div class="cp-state-history" aria-label="Last 3 days"><svg viewBox="0 0 3 1"><rect data-tone="success" x="0" width="1" height="1"></rect><rect data-tone="success" x="1" width="1" height="1"></rect><rect data-tone="warning" x="2" width="1" height="1"></rect></svg></div>' +
+        "<details><summary>Checks</summary><p>All good.</p></details></div></li></ul>",
+    );
+    el.style.inlineSize = "24rem";
+    const box = (s: string) => (el.querySelector(s) as Element).getBoundingClientRect();
+    const [text, meter, strip, details] = [
+      ".cp-cell-stack",
+      ".cp-meter",
+      ".cp-state-history",
+      "details",
+    ].map(box) as [DOMRect, DOMRect, DOMRect, DOMRect];
+    expect(meter.top - text.bottom).toBeCloseTo(8, 0);
+    expect(strip.top - meter.bottom).toBeCloseTo(8, 0);
+    expect(details.top - strip.bottom).toBeCloseTo(8, 0);
+    for (const part of [meter, strip, details]) {
+      expect(part.left).toBeCloseTo(text.left, 1);
     }
   });
 
@@ -6686,10 +6710,10 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(lead('data-density="control"', avatar)).toEqual([24, 24]);
     expect(lead("", avatar)).toEqual([32, 32]);
     expect(lead('data-density="tall"', avatar)).toEqual([40, 40]);
-    expect(lead('data-density="compact"', cover)).toEqual([16, 24]);
-    expect(lead('data-density="control"', cover)).toEqual([16, 24]);
-    expect(lead("", cover)).toEqual([24, 36]);
-    expect(lead('data-density="tall"', cover)).toEqual([32, 48]);
+    expect(lead('data-density="compact"', cover)).toEqual([22, 33]);
+    expect(lead('data-density="control"', cover)).toEqual([22, 33]);
+    expect(lead("", cover)).toEqual([32, 48]);
+    expect(lead('data-density="tall"', cover)).toEqual([40, 60]);
   });
 
   // A list's attributes reach the rows through properties every list sets,

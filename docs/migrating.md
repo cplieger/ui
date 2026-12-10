@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A list's covers match the table's, one size and one inset
+
+### A cover-led list row uses the shared cover tokens, so its poster is the table's size
+
+- **Before and now.** A `.cp-list-row` led by a `.cp-cover` drew a smaller poster than the same cover in a table's title cell: 1.5rem wide at the regular density, 1rem compact and control, 2rem tall. Now a list's cover reads the shared cover tokens, so it is 2rem wide at the regular density (`--cp-cover-row-w`, the table's size), 1.375rem compact and control, and 2.5rem tall, and the row sits 6px above and below it (`--cp-cover-inset`), as a table's title cell does. A list of posters and a table of them now show one poster size.
+- **Why.** The owner asked for the poster sizes in a list and a table to be one consistent look.
+- **Search for.** App CSS that overrides `--cp-list-cover-w`, `--cp-list-cover-icon` or a `.cp-list-row > .cp-cover`'s size to match the old value. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** A list with cover rows shows larger posters, aligned with a table's. Nothing breaks.
+- **Apps affected.** Every app with a cover-led `.cp-list`, by look only.
+- **Check.** Open a list of posters beside a table of the same entries: the covers are the same size.
+- **Page templates.** None changed.
+
 ## A list's rows run to sentences by an attribute on the list
 
 ### `data-lines="wrap"` moves from the row to its `.cp-list`
