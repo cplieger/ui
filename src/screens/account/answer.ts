@@ -72,6 +72,13 @@ export function usernameWords(r: Refusal, w: AccountWords): string {
   }
 }
 
+/** The words for `auth_oidc_unavailable`, by its reason. */
+export function oidcOffWords(r: Refusal, w: AccountWords): string {
+  return reasonOf(r) === "oidc_multi_factor_unset"
+    ? w["auth_oidc_unavailable.oidc_multi_factor_unset"]
+    : w.auth_oidc_unavailable;
+}
+
 /** How many code points `text` holds, as access counts runes. */
 function runes(text: string): number {
   let n = 0;
@@ -237,6 +244,8 @@ export function failedReturn(code: string | undefined, w: AccountWords, provider
       return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
     case "auth_oidc_unavailable":
       return { tone: "danger", text: w.auth_oidc_unavailable };
+    case "auth_second_factor_required":
+      return { tone: "warning", text: w["oidc.noSecondFactor"](provider) };
     case "auth_rate_limited":
       return { tone: "warning", text: w["auth_rate_limited.later"] };
     case "person_required":

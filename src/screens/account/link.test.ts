@@ -981,3 +981,138 @@ describe("mountSignIn: link to the account this browser is signed in to", () => 
     expect(fake.named("me")).toHaveLength(0);
   });
 });
+
+describe("mountSignIn: an identity whose provider reported no second factor", () => {
+  const CONFIRM_URL = "https://id.example/authorize?state=confirm";
+  const NO_SECOND_FACTOR =
+    "Authelia did not report a second factor for this sign-in, and this app requires one. Confirm with Authelia, and use your second factor there.";
+  const MULTI_FACTOR_UNSET =
+    "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.";
+  const assurance = refuse(403, "auth_second_factor_required", "oidc_assurance");
+  const bodyOf = (panel: HTMLElement): string =>
+    noticeOf(panel)?.querySelector("[data-part='body']")?.textContent ?? "";
+  const cases: readonly (readonly [
+    string,
+    string,
+    () => Fake,
+    (panel: HTMLElement) => Promise<void>,
+  ])[] = [
+    [
+      "Create",
+      "oidcCreatePending",
+      () => new Fake().answer("oidcPending", CAN_CREATE),
+      async (panel) => {
+        await userEvent.click(button(panel, "Create account"));
+      },
+    ],
+    [
+      "the admin link",
+      "oidcLinkByAdmin",
+      () => new Fake().always("state", ok(ONLY)),
+      async (panel) => {
+        await userEvent.fill(input(panel, "username"), "mika");
+        await userEvent.fill(input(panel, "temporary_password"), "ABCD-2345-EFGH-6789");
+        await userEvent.click(button(panel, "Link account"));
+      },
+    ],
+    [
+      "the signed-in link",
+      "oidcLinkPending",
+      () =>
+        new Fake().always(
+          "me",
+          ok(meWith({}, { user: { id: 2, username: "alice", role: "user" } })),
+        ),
+      async (panel) => {
+        await userEvent.click(button(panel, "Link to alice"));
+      },
+    ],
+  ];
+
+  it.each(cases)(
+    "keeps the identity when %s answers oidc_assurance, and confirms with the provider",
+    async (_, call, base, submitOn) => {
+      const navigated: string[] = [];
+      const fake = base()
+        .answer(call, assurance)
+        .answer("oidcStartConfirm", ok({ url: CONFIRM_URL }));
+      const { panel, went } = linkScreen(fake, {
+        navigate: (url) => {
+          navigated.push(url);
+        },
+      });
+      await drawn(panel);
+      const before = headings(panel);
+      await submitOn(panel);
+      await vi.waitFor(() => {
+        expect(bodyOf(panel)).toBe(NO_SECOND_FACTOR);
+      });
+      expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
+      expect(headings(panel)).toEqual(before);
+      expect(sent(fake)).toEqual([call]);
+      const confirm = noticeOf(panel)?.querySelector("button");
+      expect(confirm?.textContent).toBe("Confirm with Authelia");
+      await userEvent.click(confirm!);
+      await vi.waitFor(() => {
+        expect(navigated).toEqual([CONFIRM_URL]);
+      });
+      expect(sent(fake)).toEqual([call, "oidcStartConfirm"]);
+      expect(went).toEqual([]);
+    },
+  );
+
+  it("goes back to the sign-in screen with the words on a host without the confirm", async () => {
+    const fake = new Fake()
+      .without("oidcStartConfirm")
+      .answer("oidcPending", CAN_CREATE)
+      .answer("oidcCreatePending", assurance);
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Create account"));
+    await vi.waitFor(() => {
+      expect(bodyOf(panel)).toBe(
+        "Authelia did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at Authelia.",
+      );
+    });
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+  });
+
+  it("says single sign-on is held off when the pending read answers oidc_multi_factor_unset", async () => {
+    const fake = new Fake().answer(
+      "oidcPending",
+      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
+    );
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+    expect(bodyOf(panel)).toBe(MULTI_FACTOR_UNSET);
+  });
+
+  it("says single sign-on is held off when Create answers oidc_multi_factor_unset", async () => {
+    const fake = new Fake()
+      .answer("oidcPending", CAN_CREATE)
+      .answer("oidcCreatePending", refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"));
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Create account"));
+    await vi.waitFor(() => {
+      expect(bodyOf(panel)).toBe(MULTI_FACTOR_UNSET);
+    });
+  });
+
+  it("signs in but says single sign-on is held off when the link flow's start answers so", async () => {
+    const fake = new Fake().answer(
+      "oidcStartLink",
+      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
+    );
+    const { panel, went } = linkScreen(fake);
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(bodyOf(panel)).toBe(MULTI_FACTOR_UNSET);
+    });
+    expect(button(panel, "Continue")).toBeDefined();
+    expect(went).toEqual([]);
+  });
+});

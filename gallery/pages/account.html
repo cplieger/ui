@@ -490,7 +490,12 @@
       <div class="card" data-new>
         <h2>Something to fix first</h2>
         <div data-access-settings-demo="blocked"></div>
-        <footer>Here single sign-on is not set up, so any stricter mode says "Set up single sign-on first." in place of its changes. The server answers the same way for an owner with no password or passkey of their own, and while sign-ups are on.</footer>
+        <footer>Here single sign-on is not set up, so the section says "Set up single sign-on first." from the start, and every mode says it in place of its changes. A mode the server refuses for an owner without the break-glass sign-in, or while sign-ups are on, says why in the same place.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Single sign-on held off by the second-factor rule</h2>
+        <div data-access-settings-demo="multi-factor"></div>
+        <footer>The app requires a second factor and its settings name no multi-factor claim from the identity provider, so access holds single sign-on off. The section says so from the start, naming the setting, and every mode says it in place of its changes.</footer>
       </div>
       <div class="card" data-new>
         <h2>Over plain HTTP</h2>
@@ -507,7 +512,7 @@
         <form class="cp-form" method="dialog" data-second-factor-demo novalidate>
           <div class="cp-panel">
             <div class="cp-setting"><div><label class="cp-label" for="acc-totp" data-account-word="settings.totp"></label><span class="cp-help" data-account-word="settings.totpLine"></span></div><input class="cp-switch" id="acc-totp" name="totp" type="checkbox" role="switch"></div>
-            <div class="cp-setting"><div><label class="cp-label" for="acc-rsf" data-account-word="settings.requireSecondFactor"></label><span class="cp-help" data-account-word="settings.requireSecondFactorLine"></span><span class="cp-field-error" id="acc-rsf-error" hidden></span></div><input class="cp-switch" id="acc-rsf" name="require_second_factor" type="checkbox" role="switch"></div>
+            <div class="cp-setting"><div><label class="cp-label" for="acc-rsf" data-account-word="settings.requireSecondFactor"></label><span class="cp-help" data-account-word="settings.requireSecondFactorLine"></span><span class="cp-help" data-account-word="settings.requireSecondFactorEnds"></span><span class="cp-field-error" id="acc-rsf-error" hidden></span></div><input class="cp-switch" id="acc-rsf" name="require_second_factor" type="checkbox" role="switch"></div>
           </div>
           <button class="cp-button" type="submit">Save</button>
         </form>

@@ -448,6 +448,21 @@ describe("mountInvite: single sign-on", () => {
     });
   });
 
+  it("says single sign-on is held off when the start answers oidc_multi_factor_unset", async () => {
+    const fake = new Fake().answer(
+      "inviteAcceptOIDC",
+      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
+    );
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Accept with Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
+      );
+    });
+  });
+
   it("finishes with the session the answer made", async () => {
     const { panel, joined } = mount(new Fake().answer("inviteAcceptPassword", ok(signedIn)));
     await drawn(panel);

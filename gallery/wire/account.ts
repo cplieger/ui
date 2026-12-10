@@ -2514,15 +2514,18 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-users-demo]")
 
 /** What each mode would change in the gallery's app, by the mode the
  *  page holds now. */
-function readinessOf(from: SSOMode, to: SSOMode, blocked: boolean): Readiness {
+function readinessOf(from: SSOMode, to: SSOMode, multiFactorUnset: boolean): Readiness {
   const none = {
     locked_out: 0,
     methods_made_dormant: 0,
     methods_restored: 0,
     temporary_passwords_withdrawn: 0,
   };
-  if (blocked && to !== "alongside") {
-    return { ...none, refusal: { code: "auth_oidc_unavailable" } };
+  if (multiFactorUnset) {
+    return {
+      ...none,
+      refusal: { code: "auth_oidc_unavailable", reason: "oidc_multi_factor_unset" },
+    };
   }
   const strict = { alongside: 0, for_linked: 1, only: 2 } as const;
   if (strict[to] < strict[from]) {
@@ -2541,6 +2544,7 @@ function readinessOf(from: SSOMode, to: SSOMode, blocked: boolean): Readiness {
 function settingsFake(o: {
   readonly plain: boolean;
   readonly blocked: boolean;
+  readonly multiFactorUnset: boolean;
   readonly owner: boolean;
 }): {
   readonly client: AccessSettingsClient;
@@ -2550,7 +2554,8 @@ function settingsFake(o: {
   const client: AccessSettingsClient = {
     async state() {
       await wait(150);
-      return { ok: true, data: { ...(o.blocked ? LOCAL : o.plain ? PLAIN : EVERY), sso: mode } };
+      const off = o.blocked || o.multiFactorUnset;
+      return { ok: true, data: { ...(off ? LOCAL : o.plain ? PLAIN : EVERY), sso: mode } };
     },
     async me() {
       await wait(150);
@@ -2581,7 +2586,12 @@ function settingsFake(o: {
     },
     async adminSSOReadiness(to) {
       await wait(500);
-      return { ok: true, data: readinessOf(mode, to, o.blocked) };
+      // access answers a single sign-on it does not wire with an error,
+      // and one its rules hold off with the readiness's own refusal.
+      if (o.blocked) {
+        return refusal(503, "auth_oidc_unavailable");
+      }
+      return { ok: true, data: readinessOf(mode, to, o.multiFactorUnset) };
     },
     async adminApplySSO(to) {
       await wait(700);
@@ -2605,6 +2615,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-access-settin
   const { client, access } = settingsFake({
     plain: name === "plain",
     blocked: name === "blocked",
+    multiFactorUnset: name === "multi-factor",
     owner: name !== "admin",
   });
   mountAccessSettings(region, {

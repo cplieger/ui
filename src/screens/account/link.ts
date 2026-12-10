@@ -8,7 +8,7 @@
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
-import { codeOf, generic, reasonOf, usernameWords, type Said } from "./answer.js";
+import { codeOf, generic, oidcOffWords, reasonOf, usernameWords, type Said } from "./answer.js";
 import type { MeView, PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
 import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
 import type { AccountAction } from "./run.js";
@@ -59,7 +59,7 @@ export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
     case "auth_not_found":
       return { tone: "warning", text: w["link.expired"](provider) };
     case "auth_oidc_unavailable":
-      return { tone: "danger", text: w.auth_oidc_unavailable };
+      return { tone: "danger", text: oidcOffWords(r, w) };
     default:
       return generic(r, w);
   }
@@ -87,6 +87,10 @@ const denied = (w: AccountWords): Said => ({
 /** Shows a refusal of a pending submit or the confirm's start, wording
  *  the identity's conflicts and a provider that is down. */
 function refusedLink(x: LinkContext, r: Refusal): void {
+  if (codeOf(r) === "auth_second_factor_required" && reasonOf(r) === "oidc_assurance") {
+    noSecondFactor(x);
+    return;
+  }
   switch (codeOf(r)) {
     case "auth_identity_taken":
       x.notices.show("danger", x.words.auth_identity_taken);
@@ -95,11 +99,36 @@ function refusedLink(x: LinkContext, r: Refusal): void {
       x.notices.show("danger", x.words.auth_already_linked);
       return;
     case "auth_oidc_unavailable":
-      x.notices.show("danger", x.words.auth_oidc_unavailable);
+      x.notices.show("danger", oidcOffWords(r, x.words));
       return;
     default:
       x.refused(r);
   }
+}
+
+/** A submit refused because the provider reported no second factor for
+ *  the identity: access keeps it pending, so a confirm whose provider
+ *  sign-in reports one lets the next submit through. */
+function noSecondFactor(x: LinkContext): void {
+  const { words: w, signal } = x;
+  if (x.client.oidcStartConfirm === undefined) {
+    x.reload({ tone: "warning", text: w["oidc.noSecondFactor"](x.provider) });
+    return;
+  }
+  const life = signal === undefined ? {} : { signal };
+  const go = actionButton(w["link.confirm"](x.provider));
+  x.holdable.push(go);
+  const confirm = enhanceConfirm(go, { busy: w["link.confirmBusy"], done: false, ...life });
+  go.addEventListener(
+    "click",
+    () => {
+      if (!x.held()) {
+        void confirmPending(x, confirm);
+      }
+    },
+    life,
+  );
+  x.notices.show("warning", w["link.noSecondFactor"](x.provider), go);
 }
 
 /** Sends the person to the provider to sign the pending identity in

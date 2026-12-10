@@ -7,6 +7,7 @@ import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { button, dialogOf, noticeOf, useScreen } from "./test-helpers/security.js";
 import type { AccountAction, Runner } from "./run.js";
 import { mountAccessSettings } from "./settings.js";
+import { defaultAccountWords } from "./words.js";
 
 useScreen();
 
@@ -32,6 +33,22 @@ const owned = (sso: "alongside" | "for_linked" | "only" = "alongside"): Fake =>
       }),
     )
     .always("me", ok(meWith({}, { owner: true, single_user: false })));
+
+/** `owned`, with a state that names no provider, under "for_linked". */
+const unnamed = (): Fake =>
+  owned().always(
+    "state",
+    ok({
+      setup_required: false,
+      password_login: true,
+      passkeys: true,
+      sso: "for_linked",
+      secure: true,
+    }),
+  );
+
+const MULTI_FACTOR_UNSET =
+  "Single sign-on is off: the app requires a second factor, and its settings name no multi-factor claim from the identity provider. Set that claim, or turn off Require a second factor.";
 
 function mount(
   fake: Fake,
@@ -258,6 +275,111 @@ describe("mountAccessSettings", () => {
     });
     expect(region.querySelector("[data-part='readiness'] li")).toBeNull();
     expect(applyOf(region).hidden).toBe(true);
+  });
+
+  it("names the provider's multi-factor claim when the second-factor rule holds single sign-on off", async () => {
+    const fake = owned().answer(
+      "adminSSOReadiness",
+      ok({
+        ...NONE,
+        refusal: { code: "auth_oidc_unavailable", reason: "oidc_multi_factor_unset" },
+      }),
+    );
+    const { region } = mount(fake);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    await vi.waitFor(() => {
+      expect(readinessOf(region)).toBe(MULTI_FACTOR_UNSET);
+    });
+    expect(applyOf(region).hidden).toBe(true);
+  });
+
+  it.each([
+    [
+      "the rules hold it off",
+      ok<Readiness>({
+        ...NONE,
+        refusal: { code: "auth_oidc_unavailable", reason: "oidc_multi_factor_unset" },
+      }),
+      MULTI_FACTOR_UNSET,
+    ],
+    ["it is not set up", refuse(503, "auth_oidc_unavailable"), "Set up single sign-on first."],
+  ] as const)(
+    "says from the start, under the current mode, that single sign-on is off when %s",
+    async (_, answer, said) => {
+      const fake = unnamed().always("adminSSOReadiness", answer);
+      const { region } = mount(fake);
+      await radios(region);
+      await vi.waitFor(() => {
+        expect(readinessOf(region)).toBe(said);
+      });
+      expect(fake.named("adminSSOReadiness").map((c) => c.args)).toEqual([["for_linked"]]);
+      expect(applyOf(region).hidden).toBe(true);
+      await choose(region, "Single sign-on only");
+      await vi.waitFor(() => {
+        expect(fake.named("adminSSOReadiness")).toHaveLength(2);
+      });
+      await vi.waitFor(() => {
+        expect(readinessOf(region)).toBe(said);
+      });
+      await choose(region, "For linked accounts");
+      expect(readinessOf(region)).toBe(said);
+      expect(fake.named("adminSSOReadiness")).toHaveLength(2);
+    },
+  );
+
+  it("says nothing from the start while the state names no provider and the mode's readiness is clear", async () => {
+    const fake = unnamed().always("adminSSOReadiness", ok(NONE));
+    const { region } = mount(fake);
+    await radios(region);
+    await vi.waitFor(() => {
+      expect(fake.named("adminSSOReadiness")).toHaveLength(1);
+    });
+    expect(readinessOf(region)).toBe("");
+  });
+
+  it("keeps the standing condition for the current mode when another is chosen before it lands", async () => {
+    let land: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    const off = ok<Readiness>({
+      ...NONE,
+      refusal: { code: "auth_oidc_unavailable", reason: "oidc_multi_factor_unset" },
+    });
+    const fake = unnamed()
+      .answer(
+        "adminSSOReadiness",
+        held.then(() => off),
+      )
+      .always("adminSSOReadiness", off);
+    const { region } = mount(fake);
+    await radios(region);
+    await choose(region, "Single sign-on only");
+    await vi.waitFor(() => {
+      expect(readinessOf(region)).toBe(MULTI_FACTOR_UNSET);
+    });
+    land?.();
+    await choose(region, "For linked accounts");
+    await vi.waitFor(() => {
+      expect(readinessOf(region)).toBe(MULTI_FACTOR_UNSET);
+    });
+  });
+
+  it("words the app's own second-factor rule: the sessions it ends and its claim's rules error", () => {
+    expect(defaultAccountWords["settings.requireSecondFactorEnds"]).toBe(
+      "Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.",
+    );
+    expect(defaultAccountWords["settings.multiFactorClaim"]).toBe(
+      "With a second factor required, single sign-on needs the identity provider's multi-factor claim. Set that claim first.",
+    );
+  });
+
+  it("reads no readiness as it draws while the state names a provider", async () => {
+    const fake = owned();
+    const { region } = mount(fake);
+    await radios(region);
+    expect(fake.named("adminSSOReadiness")).toHaveLength(0);
   });
 
   it("tells an admin who is not an owner that an owner needs the break-glass sign-in", async () => {

@@ -16,6 +16,7 @@ import {
   aboutRequest,
   codeOf,
   generic,
+  oidcOffWords,
   passkeyMiss,
   reasonOf,
   retryAfter,
@@ -470,7 +471,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
       case "auth_https_required":
         return { kind: "failed", words: w["stepUp.https"], refusal: error };
       case "auth_oidc_unavailable":
-        d.say({ tone: "danger", text: w.auth_oidc_unavailable });
+        d.say({ tone: "danger", text: oidcOffWords(error, w) });
         return undefined;
       case "auth_required":
       case "auth_session_expired":

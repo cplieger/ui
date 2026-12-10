@@ -12,6 +12,7 @@ import { enhanceReveal } from "../../forms/secret/secret.js";
 import {
   checkLength,
   codeOf,
+  oidcOffWords,
   passwordMisfit,
   passkeyMiss,
   passwordWords,
@@ -1032,7 +1033,7 @@ export function drawMethods<C extends SecurityClient>(
       }
       ctx.settle(a, notices, (r) =>
         codeOf(r) === "auth_oidc_unavailable"
-          ? { tone: "danger", text: w.auth_oidc_unavailable }
+          ? { tone: "danger", text: oidcOffWords(r, w) }
           : undefined,
       );
     });

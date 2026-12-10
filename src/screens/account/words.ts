@@ -377,6 +377,9 @@ export interface AccountWords {
   readonly "oidc.sessionRequired": string;
   /** A step-up whose provider signed in an account other than the one linked here. */
   readonly "oidc.otherAccount": (provider: string) => string;
+  /** A single sign-on return, `auth_second_factor_required`: the app
+   *  requires a second factor and the provider reported none. */
+  readonly "oidc.noSecondFactor": (provider: string) => string;
   readonly auth_identity_taken: string;
   readonly auth_already_linked: string;
 
@@ -635,6 +638,8 @@ export interface AccountWords {
   readonly "settings.applied": (label: string) => string;
   /** A refusal of the readiness read: single sign-on is not set up. */
   readonly "settings.needsOidc": string;
+  /** `auth_oidc_unavailable` `oidc_multi_factor_unset`, for an admin. */
+  readonly "settings.multiFactorUnset": string;
   /** A refusal of the change, or of an owner's readiness read: this owner
    *  lacks the break-glass sign-in. */
   readonly "settings.needsBreakGlass": string;
@@ -646,6 +651,12 @@ export interface AccountWords {
   readonly "settings.totpLine": string;
   readonly "settings.requireSecondFactor": string;
   readonly "settings.requireSecondFactorLine": string;
+  /** Beside the rule: turning it on ends the sessions that proved no
+   *  second factor. */
+  readonly "settings.requireSecondFactorEnds": string;
+  /** The app's field error for a `RulesError` on `OIDCMultiFactor`: the
+   *  save would leave single sign-on off. */
+  readonly "settings.multiFactorClaim": string;
   /** The app's field error when the rule would be on with no way to
    *  enrol. */
   readonly "settings.noWayToEnrol": string;
@@ -719,6 +730,9 @@ export interface AccountWords {
   readonly "auth_username_invalid.disallowed_character": string;
   readonly auth_origin_refused: string;
   readonly auth_oidc_unavailable: string;
+  /** Single sign-on is off while the app requires a second factor and
+   *  names no multi-factor claim from the provider. */
+  readonly "auth_oidc_unavailable.oidc_multi_factor_unset": string;
   /** Any single sign-on return that failed: the callback's redirect
    *  carries the code alone, never its reason. */
   readonly auth_oidc_failed: string;
@@ -773,6 +787,8 @@ export interface AccountWords {
   readonly "link.confirmLine": (provider: string) => string;
   readonly "link.confirm": (provider: string) => string;
   readonly "link.confirmBusy": string;
+  /** A pending submit refused with `oidc_assurance`, over Confirm. */
+  readonly "link.noSecondFactor": (provider: string) => string;
   /** Back from the provider with `?oidc=confirmed`: the typed values did
    *  not survive the navigation. */
   readonly "link.confirmedAgain": (provider: string) => string;
@@ -1331,6 +1347,8 @@ export const defaultAccountWords: AccountWords = {
     "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
   "oidc.otherAccount": (provider) =>
     `${provider} signed in a different account from the one linked to yours. Sign out of ${provider}, then try again.`,
+  "oidc.noSecondFactor": (provider) =>
+    `${provider} did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at ${provider}.`,
   auth_identity_taken: "That identity is linked to another account.",
   auth_already_linked: "Your account already has a single sign-on identity. Unlink it first.",
 
@@ -1617,6 +1635,8 @@ export const defaultAccountWords: AccountWords = {
   "settings.applyDone": "Applied",
   "settings.applied": (label) => `${label} is on.`,
   "settings.needsOidc": "Set up single sign-on first.",
+  "settings.multiFactorUnset":
+    "Single sign-on is off: the app requires a second factor, and its settings name no multi-factor claim from the identity provider. Set that claim, or turn off Require a second factor.",
   "settings.needsBreakGlass":
     "Add a password to your own account first, with an authenticator app or a recovery code when the app requires a second factor.",
   "auth_forbidden.registration_enabled":
@@ -1628,6 +1648,10 @@ export const defaultAccountWords: AccountWords = {
   "settings.requireSecondFactor": "Require a second factor",
   "settings.requireSecondFactorLine":
     "Everyone who signs in with a password also needs an authenticator app or a passkey.",
+  "settings.requireSecondFactorEnds":
+    "Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.",
+  "settings.multiFactorClaim":
+    "With a second factor required, single sign-on needs the identity provider's multi-factor claim. Set that claim first.",
   "settings.noWayToEnrol":
     "Turn on authenticator apps or passkeys first, or turn off Require a second factor.",
   "auth_second_factor_required.enable_without_second_factor":
@@ -1693,6 +1717,8 @@ export const defaultAccountWords: AccountWords = {
     "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
   auth_oidc_unavailable:
     "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+  "auth_oidc_unavailable.oidc_multi_factor_unset":
+    "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
   auth_oidc_failed: "Single sign-on did not finish. Try again, or sign in another way.",
   "oidc.not_linked": (provider, place) =>
     `This ${provider} identity is not linked to an account here. Sign in another way, then link it in ${place}.`,
@@ -1749,6 +1775,8 @@ export const defaultAccountWords: AccountWords = {
     `Linking needs a new sign-in with ${provider} first, to confirm this identity is yours.`,
   "link.confirm": (provider) => `Confirm with ${provider}`,
   "link.confirmBusy": "Confirming…",
+  "link.noSecondFactor": (provider) =>
+    `${provider} did not report a second factor for this sign-in, and this app requires one. Confirm with ${provider}, and use your second factor there.`,
   "link.confirmedAgain": (provider) =>
     `${provider} confirmed this identity. Fill in the form again and send it.`,
   "link.otherAccount": (provider) =>

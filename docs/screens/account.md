@@ -113,7 +113,7 @@ Rotate… calls `client.rotateKey(id)`: the key keeps its id, label, scopes and 
 
 `mountUsers` takes `level` (the invites and keys sections take the next), `redirect`, as `mountSecurity` reads it, `invitePath`, the app's invite page, which reads the link's `#token=` (default "/invite"; a path that reads as no URL, or as a page off this page's origin, a scheme other than `http` or `https` or an address with a username or password, throws a `RangeError` at mount and before each invite is issued), `onQuery(params, replace)` for the key filter `?key=<id>`, as the log does, and `breakGlass`, the owner IDs the app's `Service.BreakGlass` answered: each listed owner's row says it has no sign-in while the proxy is down, and a listed owner viewing the list reads how to get one. It draws nothing that needs a second person in an app with one account.
 
-`mountAccessSettings` draws for an admin: the single sign-on mode, checked through `adminSSOReadiness` with no step-up. Only an owner applies it, through `adminApplySSO` behind a recent sign-in. Another admin sees the check with no Apply. "Authenticator app" and "Require a second factor" are the app's own settings, saved by its own form. Their words and the two refusals are in `defaultAccountWords`:
+`mountAccessSettings` draws for an admin: the single sign-on mode, checked through `adminSSOReadiness` with no step-up. While `state()` names no provider, the screen also checks the current mode once it draws: when single sign-on is not set up, or the second-factor rule holds it off until the app names the provider's multi-factor claim, it says so under the mode from the start. Only an owner applies it, through `adminApplySSO` behind a recent sign-in. Another admin sees the check with no Apply. "Authenticator app" and "Require a second factor" are the app's own settings, saved by its own form. Their words and the two refusals are in `defaultAccountWords`:
 
 ```html
 <div class="cp-setting">
@@ -127,13 +127,14 @@ Rotate… calls `client.rotateKey(id)`: the key keeps its id, label, scopes and 
   <div>
     <label class="cp-label" for="require-second-factor">Require a second factor</label>
     <span class="cp-help">Everyone who signs in with a password also needs an authenticator app or a passkey.</span>
+    <span class="cp-help">Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.</span>
     <span class="cp-field-error" id="require-second-factor-error" hidden></span>
   </div>
   <input class="cp-switch" id="require-second-factor" name="require_second_factor" type="checkbox" role="switch">
 </div>
 ```
 
-The app shows `settings.noWayToEnrol` on the field when its save would leave no second factor to set up, and `auth_second_factor_required.enable_without_second_factor` when the server refuses it because the owner holds none.
+The second line, `settings.requireSecondFactorEnds`, says what turning the rule on does to the sessions already signed in. The app shows `settings.noWayToEnrol` on the field when its save would leave no second factor to set up, `auth_second_factor_required.enable_without_second_factor` when the server refuses it because the owner holds none, and `settings.multiFactorClaim` when access's rules check refuses the save with a `RulesError` on `OIDCMultiFactor`, because single sign-on would be off without the provider's multi-factor claim.
 
 ## Words
 

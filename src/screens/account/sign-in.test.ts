@@ -1011,6 +1011,11 @@ describe("mountSignIn: single sign-on return", () => {
       "This app does not admit this account. Ask an administrator.",
     ],
     [
+      "?auth_error=auth_second_factor_required",
+      "warning",
+      "Authelia did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at Authelia.",
+    ],
+    [
       "?auth_error=auth_token_invalid",
       "danger",
       "This invite no longer works. Ask whoever sent it for a new one.",

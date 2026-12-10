@@ -1538,6 +1538,21 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(actions(rowOf(owner.region, "Password"))).toContain("Change password…");
   });
 
+  it("says single sign-on is held off when the link's start answers oidc_multi_factor_unset", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ oidc_linked: false }, { can_link_oidc: true })))
+      .answer("oidcStartLink", refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"));
+    const { region, went } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Single sign-on"), "Link Authelia");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
+      );
+    });
+    expect(went).toEqual([]);
+  });
+
   it("links the provider by opening its address, and says so on the way back", async () => {
     const fake = new Fake().answer(
       "me",
@@ -1744,6 +1759,10 @@ describe("mountSecurity: locks and single sign-on", () => {
     [
       "person_required",
       "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+    ],
+    [
+      "auth_second_factor_required",
+      "Authelia did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at Authelia.",
     ],
     [
       "auth_invalid_credentials",

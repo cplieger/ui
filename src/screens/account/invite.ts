@@ -16,6 +16,7 @@ import {
   codeOf,
   generic,
   genericAfter,
+  oidcOffWords,
   passwordLengthOf,
   passwordMisfit,
   passwordWords,
@@ -453,7 +454,7 @@ export function mountInvite<C extends InviteClient>(
         https();
         return;
       case "auth_oidc_unavailable":
-        notices.show("danger", w.auth_oidc_unavailable);
+        notices.show("danger", oidcOffWords(r, w));
         return;
       case "auth_rate_limited": {
         const seconds = retryAfter(r);

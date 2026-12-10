@@ -568,6 +568,8 @@ export function mountSignIn<C extends SignInClient>(
             return { tone: "danger", text: w.auth_unavailable };
           case "auth_oidc_unavailable":
             return { tone: "danger", text: w.auth_oidc_unavailable };
+          case "auth_second_factor_required":
+            return { tone: "warning", text: w["oidc.noSecondFactor"](provider) };
           case "auth_not_found":
             return { tone: "warning", text: w["link.expired"](provider) };
           case "auth_forbidden":
