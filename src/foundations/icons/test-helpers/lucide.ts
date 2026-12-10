@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createGunzip } from "node:zlib";
 
@@ -8,7 +9,7 @@ import { createGunzip } from "node:zlib";
 export const STROKE = "2.25";
 
 /** What one sync reads, in bytes, and the most shapes one drawing may have. */
-export interface Limits {
+interface Limits {
   readonly tarball: number;
   readonly unpacked: number;
   readonly file: number;
@@ -161,16 +162,30 @@ interface Names {
 /** The regular file at `path`, or null when nothing is there. Throws on a
  *  link or anything else, which a sync could write through. */
 async function regular(path: string): Promise<Buffer | null> {
-  const stat = await lstat(path).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+  const refused = new Error(`${path} is not a regular file, so the sync writes nothing`);
+  // One open that follows no link and never blocks on a pipe, then its own
+  // stat and read, so nothing can swap the file between the check and the read.
+  const file = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  ).catch((error: unknown) => {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") {
       return null;
     }
-    throw error;
+    throw code === "ELOOP" ? refused : error;
   });
-  if (stat !== null && !stat.isFile()) {
-    throw new Error(`${path} is not a regular file, so the sync writes nothing`);
+  if (file === null) {
+    return null;
   }
-  return stat === null ? null : readFile(path);
+  try {
+    if (!(await file.stat()).isFile()) {
+      throw refused;
+    }
+    return await file.readFile();
+  } finally {
+    await file.close();
+  }
 }
 
 /** Replaces `path` by a new file, never writing through a link at `path`. */
