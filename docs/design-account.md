@@ -229,7 +229,7 @@ A person who may not make keys here sees the app's own line and link in place of
 
 ## Secrets shown once
 
-A new API key or secret, a recovery code, a temporary password, an invite link and an authenticator app's key show once, and no list carries them again.
+A new API key or secret, a recovery code, an invite link and an authenticator app's key show once, and no list carries them again.
 
 1. Show it in a dialog, never in a toast, in a `.cp-code` with a Copy button, as [copy](forms/copy.md) describes. The `<code>` takes `tabindex="0"`, so the arrow keys reach the end of a long value.
 2. Above it, a warning notice: "Copy it now. It will not be shown again."
