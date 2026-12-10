@@ -1,6 +1,20 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, normalize } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import { drawnClasses, focusMain, nameMain } from "./build.js";
+import {
+  backStrip,
+  buildGallery,
+  drawnClasses,
+  focusMain,
+  frameNames,
+  nameMain,
+  pageNames,
+  templateNames,
+  withBackStrip,
+} from "./build.js";
 
 describe("drawnClasses", () => {
   it("lists every class a selector names, whatever its prefix", () => {
@@ -68,4 +82,65 @@ describe("focusMain", () => {
       id: "g-main",
     });
   });
+});
+
+describe("withBackStrip", () => {
+  const strip = backStrip("index.html#icons");
+
+  it("puts the strip after the skip link, which stays the first Tab stop", () => {
+    const page =
+      '<body>\n    <!-- region: skip -->\n    <a class="cp-skip" href="#main">Skip</a>\n    <div class="cp-app"></div>';
+    expect(withBackStrip(page, strip)).toBe(
+      `<body>\n    <!-- region: skip -->\n    <a class="cp-skip" href="#main">Skip</a>\n    ${strip}\n    <div class="cp-app"></div>`,
+    );
+  });
+
+  it("puts the strip first in a body with no skip link", () => {
+    expect(withBackStrip("<body>\n<main></main>", strip)).toBe(
+      `<body>\n    ${strip}\n<main></main>`,
+    );
+  });
+
+  it("refuses a page with no body", () => {
+    expect(() => withBackStrip("<main></main>", strip)).toThrow(TypeError);
+  });
+});
+
+describe("buildGallery's demo pages", () => {
+  it("frames no page, links each demo page from a card and each back to that card", async () => {
+    const out = await mkdtemp(join(tmpdir(), "gallery-"));
+    try {
+      await buildGallery(out);
+      const read = (page: string): Promise<string> => readFile(join(out, `${page}.html`), "utf8");
+      const framed: string[] = [];
+      const opened = new Map<string, string>();
+      for (const page of pageNames) {
+        const html = await read(page);
+        if (/<iframe\b/.test(html)) {
+          framed.push(page);
+        }
+        for (const card of html.matchAll(
+          /<div class="card[^"]*" id="([^"]+)"[^]*?(?=<div class="card|<\/section>)/g,
+        )) {
+          for (const [, to = ""] of card[0].matchAll(
+            /<a class="cp-button" href="([^"]+)" data-demo>/g,
+          )) {
+            opened.set(to.replace(/\.html$/, ""), `${page}.html#${card[1] ?? ""}`);
+          }
+        }
+      }
+      const wrong: string[] = [];
+      for (const demo of [...frameNames, ...templateNames]) {
+        const html = await read(demo);
+        const back = /<nav class="g-back" aria-label="Gallery"><a href="([^"]+)">/.exec(html)?.[1];
+        const to = back === undefined ? "" : normalize(join(dirname(demo), back));
+        if (to !== opened.get(demo)) {
+          wrong.push(`${demo}: back to ${to}, opened from ${opened.get(demo) ?? "no card"}`);
+        }
+      }
+      expect({ framed, wrong }).toEqual({ framed: [], wrong: [] });
+    } finally {
+      await rm(out, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

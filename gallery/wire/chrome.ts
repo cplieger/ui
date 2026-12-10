@@ -1,7 +1,8 @@
 /**
  * chrome.ts — the gallery's own page chrome, which is no library element:
- * the page controls, the colour ladders, the phone, tablet and desktop
- * frames, the full-screen preview, and the name of a screen page's main.
+ * the page controls, the look a demo page link carries, the colour
+ * ladders, the phone, tablet and desktop frames, the full-screen preview,
+ * and the name of a screen page's main.
  */
 
 import { enhancePill } from "@cplieger/ui/pill";
@@ -51,7 +52,7 @@ if (controls !== null) {
           n.remove();
         }
       }
-      // The frames take it from here (wire/nav-feedback.ts).
+      // The demo page links carry it (below).
       root.dataset["motion"] = changed.checked ? "reduced" : "full";
     } else if (changed instanceof HTMLInputElement && changed.name === "hue") {
       root.style.setProperty("--cp-accent-h", changed.value);
@@ -94,6 +95,33 @@ if (controls !== null) {
   };
   system.addEventListener("change", follow);
   follow();
+}
+
+// A demo page link opens its page in the look the controls set: frame.ts
+// reads it from the query.
+const demos = all<HTMLAnchorElement>("a[data-demo]");
+const carry = (): void => {
+  for (const link of demos) {
+    const to = new URL(link.href);
+    to.search = "";
+    to.searchParams.set("theme", root.dataset["theme"] ?? "light");
+    const hue = root.style.getPropertyValue("--cp-accent-h").trim();
+    if (hue !== "") {
+      to.searchParams.set("hue", hue);
+    }
+    const motion = root.dataset["motion"];
+    if (motion !== undefined) {
+      to.searchParams.set("motion", motion);
+    }
+    link.href = to.href;
+  }
+};
+if (demos.length > 0) {
+  new MutationObserver(carry).observe(root, {
+    attributes: true,
+    attributeFilter: ["data-theme", "data-motion", "style"],
+  });
+  carry();
 }
 
 // Each family's twelve steps, with the ink a step takes for words, then the

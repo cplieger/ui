@@ -4832,17 +4832,6 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   gap: var(--cp-space-2);
 }
 
-/* Show and hide: the drawing marked data-part="on" shows while the field
- * reads as text. */
-.cp-input-wrap > [aria-pressed] > [data-part="on"],
-.cp-input-wrap > [aria-pressed="true"] > .cp-icon:not([data-part="on"]) {
-  display: none;
-}
-
-.cp-input-wrap > [aria-pressed="true"] > [data-part="on"] {
-  display: inline-block;
-}
-
 /* A value the page shows but another place owns, such as a file on the host
  * or an administrator: its name, its value and a chip naming where it is set.
  * Nothing in it is a control, so the value stays readable and selectable in
@@ -11073,6 +11062,9 @@ div.cp-list-foot {
   gap: var(--cp-space-1);
   inline-size: fit-content;
   max-inline-size: 100%;
+  /* One control height, so a switcher sits level with inputs and buttons
+   * in a row; a choice is that height less the track's padding. */
+  min-block-size: var(--cp-control-h);
   padding: var(--cp-space-1);
   background: var(--cp-fill);
   border-radius: calc(var(--cp-radius-control) + var(--cp-space-1));
@@ -11093,6 +11085,7 @@ div.cp-list-foot {
   align-items: center;
   justify-content: center;
   gap: var(--cp-space-2);
+  min-block-size: calc(var(--cp-control-h) - 2 * var(--cp-space-1));
   padding-inline: var(--cp-space-3);
   border-radius: var(--cp-radius-control);
   color: var(--cp-ink-muted);
@@ -11106,8 +11099,17 @@ div.cp-list-foot {
 
 .cp-tab,
 .cp-tabs > a {
+  position: relative;
   flex: none;
-  min-block-size: var(--cp-control-h-sm);
+}
+
+/* A tab's target reaches over the strip's padding above and below it, so
+ * it is the strip's whole height, a finger's at the coarse tier. */
+.cp-tab::before,
+.cp-tabs > a::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--cp-space-1)) 0;
 }
 
 .cp-tab {
@@ -11155,9 +11157,6 @@ div.cp-list-foot {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  /* One control height overall, so a segmented sits level with inputs and
-   * buttons in a row; the pill track is this height less its padding. */
-  min-block-size: var(--cp-control-h);
   /* A wrapped line's radios reach the track's padding above and below their
    * labels, so two lines sit twice that apart and their targets meet. */
   row-gap: calc(2 * var(--cp-space-1));
@@ -11165,7 +11164,6 @@ div.cp-list-foot {
 
 .cp-segmented > label {
   position: relative;
-  min-block-size: calc(var(--cp-control-h) - 2 * var(--cp-space-1));
   min-inline-size: var(--cp-hit-min);
 }
 
@@ -14251,16 +14249,18 @@ button.cp-figure[aria-expanded="true"]::after {
   }
 }
 
-/* A button's filled drawing, the .cp-icon marked data-part="on" after its
- * own, shows only by its owner's rule: a trigger the page marks data-active,
- * whose filters or labels are on, shows it in the accent, as a pinned pin
- * does; a toggle or a field's Show button shows it by aria-pressed. The hide
- * stays at (0,2,0) so every owner's rule outranks it. */
-:where(.cp-button) > .cp-icon[data-part="on"],
+/* A button's filled drawing, the .cp-icon marked data-part="on" right after
+ * the one at rest, takes that one's place while the button is on: pressed,
+ * as a toggle or a field's Show button, or marked data-active, as a trigger
+ * whose filters or labels are on, which shows it in the accent as a pinned
+ * pin does. Every on drawing swaps by these rules alone. */
+.cp-button > .cp-icon[data-part="on"],
+.cp-button[aria-pressed="true"] > .cp-icon:has(+ [data-part="on"]),
 .cp-button[data-active] > .cp-icon:has(+ [data-part="on"]) {
   display: none;
 }
 
+.cp-button[aria-pressed="true"] > .cp-icon[data-part="on"],
 .cp-button[data-active] > .cp-icon[data-part="on"] {
   display: inline-block;
 }
@@ -14680,15 +14680,6 @@ button.cp-button[data-tone="danger"][data-cp-state="done"]:not(:disabled) {
   --cp-toggle-hint: currentcolor;
   --cp-toggle-in: cp-toggle-turn 420ms var(--cp-ease-spring);
   --cp-toggle-out: cp-toggle-turn 420ms var(--cp-ease-spring);
-}
-
-.cp-toggle > .cp-icon[data-part="on"],
-.cp-toggle[aria-pressed="true"] > .cp-icon:not([data-part="on"]) {
-  display: none;
-}
-
-.cp-toggle[aria-pressed="true"] > .cp-icon[data-part="on"] {
-  display: inline-block;
 }
 
 /* (0,4,1) lifts the colour over a quiet button's hover ink, a (0,4,0)

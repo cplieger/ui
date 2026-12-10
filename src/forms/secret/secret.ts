@@ -277,9 +277,10 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
 }
 
 /**
- * `button`, inside the field's `.cp-input-wrap`, keeps its own name, such as
- * "Show password", and `aria-pressed` says whether the text shows. It holds
- * the drawing at rest and one marked `data-part="on"`, shown while pressed.
+ * `button`, a `.cp-button` inside the field's `.cp-input-wrap`, keeps its own
+ * name, such as "Show password", and `aria-pressed` says whether the text
+ * shows. It holds the drawing at rest followed by the one marked
+ * `data-part="on"`, shown while pressed.
  */
 export function enhanceReveal(
   button: HTMLButtonElement,

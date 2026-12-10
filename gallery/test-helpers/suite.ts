@@ -5109,7 +5109,7 @@ export function galleryTests(name: string): void {
       });
       await link.focus();
       await tab.keyboard.press("Enter");
-      await tab.waitForURL(/frame-icons\.html$/);
+      await tab.waitForURL(/frame-icons\.html\?/);
       // An End pressed before the new page takes keys, or before its layout
       // settles, scrolls nothing or short of the end, so it waits for both.
       await tab.evaluate(async () => {
@@ -5320,31 +5320,65 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    // WCAG 2.4.7: a frame holding nothing to operate would be a Tab stop that shows no focus.
+    // A preview tab refuses a page framed in another, so a demo is a link.
     it.each(pageNames)(
-      "keeps %s's frames with nothing to focus out of the tab order",
+      "frames no page on %s, each demo page a link that opens it",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
         await tab.goto(`${origin}/${page}.html`);
-        const stops: string[] = [];
-        for (const frame of tab.frames().slice(1)) {
-          const focusable = await frame.evaluate(
-            () =>
-              document.querySelector(
-                'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])',
-              ) !== null,
-          );
-          const element = await frame.frameElement();
-          const out = await element.evaluate(
-            (e) =>
-              (e as HTMLElement).tabIndex < 0 || (e as HTMLElement).closest("[inert]") !== null,
-          );
-          if (!focusable && !out) {
-            stops.push((await element.getAttribute("src")) ?? "");
-          }
-        }
+        const frames = tab.frames().length - 1;
+        const demos = await tab.evaluate(() =>
+          [...document.querySelectorAll<HTMLAnchorElement>("a[data-demo]")].map((a) => {
+            const to = new URL(a.href);
+            return to.pathname.replace(/^\//, "");
+          }),
+        );
+        const answers = await Promise.all(
+          demos.map(async (to) => (await tab.request.get(`${origin}/${to}`)).status()),
+        );
         await tab.close();
-        expect(stops).toEqual([]);
+        expect({ frames, missing: demos.filter((_, i) => answers[i] !== 200) }).toEqual({
+          frames: 0,
+          missing: [],
+        });
+      },
+      60_000,
+    );
+
+    it.each([...frameNames, ...templateNames])(
+      "leads %s back to the gallery card that opens it",
+      async (page) => {
+        const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+        await tab.goto(`${origin}/${page}.html`);
+        const back = tab.getByRole("navigation", { name: "Gallery" }).getByRole("link", {
+          name: "Back to the gallery",
+        });
+        // An app frame or a gate page fills the window less the strip, no more.
+        const excess = await tab.evaluate(() => {
+          const shell = document.querySelector(".cp-app, .cp-gate");
+          const strip = document.querySelector(".g-back")?.getBoundingClientRect().bottom ?? 0;
+          return shell === null
+            ? 0
+            : Math.round(strip + Number.parseFloat(getComputedStyle(shell).minBlockSize)) -
+                innerHeight;
+        });
+        const href = await back.getAttribute("href");
+        await back.click();
+        await tab.waitForURL((u) => u.hash !== "");
+        const card = await tab.evaluate(() => {
+          const at = document.getElementById(location.hash.slice(1));
+          return at?.classList.contains("card") === true
+            ? [...at.querySelectorAll<HTMLAnchorElement>("a[data-demo]")].map((a) =>
+                new URL(a.href).pathname.replace(/^\//, "").replace(/\.html$/, ""),
+              )
+            : null;
+        });
+        await tab.close();
+        expect({ href: href !== null, card: card?.includes(page) ?? card, excess }).toEqual({
+          href: true,
+          card: true,
+          excess: 0,
+        });
       },
       60_000,
     );
@@ -5421,24 +5455,48 @@ export function galleryTests(name: string): void {
       });
     }, 60_000);
 
-    it("carries the Reduced motion switch into the page's frames", async () => {
+    it("opens a demo page in the theme, hue and motion the controls set", async () => {
+      const look = (
+        tab: Page,
+      ): Promise<{
+        theme: string | undefined;
+        hue: string;
+        script: boolean;
+        press: string;
+      }> =>
+        tab.evaluate(() => ({
+          theme: document.documentElement.dataset["theme"],
+          hue: document.documentElement.style.getPropertyValue("--cp-accent-h"),
+          script: matchMedia("(prefers-reduced-motion: reduce)").matches,
+          press: getComputedStyle(document.documentElement)
+            .getPropertyValue("--cp-press-scale")
+            .trim(),
+        }));
+      const open = async (tab: Page): Promise<void> => {
+        await tab.getByRole("link", { name: "Open an app at a phone's width" }).click();
+        await tab.waitForURL(/frame-bottom-nav\.html\?/);
+      };
       const tab = await (browser as Browser).newPage();
       await tab.goto(`${origin}/navigation.html`);
+      await tab.selectOption('.controls [name="theme"]', "dark");
+      await tab.locator('.controls [name="hue"]').fill("120");
       await tab.check('.controls [name="motion"]');
-      const frame = tab.frames().find((f) => f.url().endsWith("/frame-bottom-nav.html"));
-      const look = (): Promise<{ script: boolean; press: string } | undefined> =>
-        frame === undefined
-          ? Promise.resolve(undefined)
-          : frame.evaluate(() => ({
-              script: matchMedia("(prefers-reduced-motion: reduce)").matches,
-              press: getComputedStyle(document.documentElement)
-                .getPropertyValue("--cp-press-scale")
-                .trim(),
-            }));
-      await expect.poll(look).toEqual({ script: true, press: "1" });
-      await tab.uncheck('.controls [name="motion"]');
-      await expect.poll(look).toEqual({ script: false, press: "0.97" });
+      await open(tab);
+      const carried = await look(tab);
+      await tab.goto(`${origin}/frame-bottom-nav.html`);
+      const own = await look(tab);
       await tab.close();
+      const reduced = await (browser as Browser).newPage({ reducedMotion: "reduce" });
+      await reduced.goto(`${origin}/navigation.html`);
+      await reduced.uncheck('.controls [name="motion"]');
+      await open(reduced);
+      const full = await look(reduced);
+      await reduced.close();
+      expect({ carried, own, full }).toEqual({
+        carried: { theme: "dark", hue: "120", script: true, press: "1" },
+        own: { theme: "light", hue: "", script: false, press: "0.97" },
+        full: { theme: "light", hue: "", script: false, press: "0.97" },
+      });
     }, 60_000);
 
     it("keeps the library's theme cross-fade under reduced motion, where the theme toggle reveals no circle", async () => {
@@ -5593,23 +5651,19 @@ export function galleryTests(name: string): void {
       expect(wrong).toEqual([]);
     }, 60_000);
 
-    it("names no navigation on the navigation page as its frame names one, each skip link for its place", async () => {
+    it("names each skip link on the navigation page and its bottom bar demo for its place", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`${origin}/navigation.html`);
-      const [page, ...frames] = await outline(tab);
+      const skip = async (page: string): Promise<string[]> => {
+        await tab.goto(`${origin}/${page}.html`);
+        const [doc] = await outline(tab);
+        return doc?.links.filter((l) => l.name.startsWith("skip to")).map((l) => l.name) ?? [];
+      };
+      const skips = [await skip("navigation"), await skip("frame-bottom-nav")];
       await tab.close();
-      const navs = (d: Outline | undefined) =>
-        d?.landmarks.filter((l) => l.startsWith("navigation")) ?? [];
-      const framed = frames.flatMap(navs);
-      const skip = (d: Outline | undefined) =>
-        d?.links.filter((l) => l.name.startsWith("skip to")).map((l) => l.name) ?? [];
-      expect({
-        navs: navs(page).filter((n) => framed.includes(n)),
-        skips: [skip(page), ...frames.map(skip)],
-      }).toEqual({
-        navs: [],
-        skips: [["skip to the page content", "skip to next status"], ["skip to the content"]],
-      });
+      expect(skips).toEqual([
+        ["skip to the page content", "skip to next status"],
+        ["skip to the content"],
+      ]);
     }, 60_000);
 
     it("names the overlays page's Filters button by its words and its count", async () => {
@@ -5964,7 +6018,7 @@ export function galleryTests(name: string): void {
       expect(during).toMatch(/^\d+:\d\d of \d+:\d\d$/);
     }, 60_000);
 
-    it("slides one pill in each of the layouts page's seven width pickers", async () => {
+    it("slides one pill in the layouts page's one width picker", async () => {
       const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       await tab.goto(`${origin}/layouts.html`);
       const pills = await tab.evaluate(() =>
@@ -5973,7 +6027,7 @@ export function galleryTests(name: string): void {
         ),
       );
       await tab.close();
-      expect(pills).toEqual([1, 1, 1, 1, 1, 1, 1]);
+      expect(pills).toEqual([1]);
     }, 60_000);
 
     it("rolls the buttons page's zoom up, down and back to 100% on a press", async () => {

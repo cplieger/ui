@@ -786,6 +786,28 @@ it(`gives every segment of a segmented control the control's whole height as its
   }
 });
 
+it(`sizes a tab strip to a segmented control's height under a ${TIER} pointer, each tab's target the strip's whole height`, () => {
+  const el = build(
+    '<div style="padding: 40px"><div class="cp-segmented" role="radiogroup" aria-label="Theme"><label><input type="radio" name="one" checked>System</label></div></div>' +
+      '<div style="padding: 40px"><div class="cp-tabs" role="tablist" aria-label="Item"><button class="cp-tab" role="tab" type="button" aria-selected="true">Episodes</button><button class="cp-tab" role="tab" type="button" aria-selected="false">History</button></div></div>' +
+      '<div style="padding: 40px"><nav class="cp-tabs" aria-label="Item"><a href="#a" aria-current="page">Episodes</a><a href="#b">Subtitles</a></nav></div>',
+  );
+  const segmented = q(el, ".cp-segmented").getBoundingClientRect().height;
+  const segment = q(el, ".cp-segmented > label").getBoundingClientRect().height;
+  for (const strip of el.querySelectorAll<HTMLElement>(".cp-tabs")) {
+    const box = strip.getBoundingClientRect();
+    expect(box.height).toBe(segmented);
+    for (const tab of strip.querySelectorAll<HTMLElement>(".cp-tab, a")) {
+      const r = tab.getBoundingClientRect();
+      expect(r.height).toBe(segment);
+      const mid = r.left + r.width / 2;
+      expect(document.elementFromPoint(mid, box.top + 0.5)).toBe(tab);
+      expect(document.elementFromPoint(mid, box.bottom - 0.5)).toBe(tab);
+      expect(document.elementFromPoint(mid, box.top - 1)).not.toBe(tab);
+    }
+  }
+});
+
 it(`gives a done step's link a hit area of ${String(TARGET)}px under a ${TIER} pointer that takes in its number`, () => {
   const el = build(
     '<div style="padding: 40px; inline-size: 40rem"><ol class="cp-steps"><li data-state="done"><a href="#a">Account</a></li><li data-state="current" aria-current="step">Sonarr</li></ol></div>',

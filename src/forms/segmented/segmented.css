@@ -5,9 +5,6 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  /* One control height overall, so a segmented sits level with inputs and
-   * buttons in a row; the pill track is this height less its padding. */
-  min-block-size: var(--cp-control-h);
   /* A wrapped line's radios reach the track's padding above and below their
    * labels, so two lines sit twice that apart and their targets meet. */
   row-gap: calc(2 * var(--cp-space-1));
@@ -15,7 +12,6 @@
 
 .cp-segmented > label {
   position: relative;
-  min-block-size: calc(var(--cp-control-h) - 2 * var(--cp-space-1));
   min-inline-size: var(--cp-hit-min);
 }
 

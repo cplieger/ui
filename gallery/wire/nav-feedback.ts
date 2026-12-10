@@ -302,29 +302,3 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-chip-ne
     announce(next.word);
   });
 }
-
-// frame.ts owns why the look arrives by message.
-const root = document.documentElement;
-for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe[data-frame]")) {
-  const send = (): void => {
-    frame.contentWindow?.postMessage(
-      {
-        theme: root.dataset["theme"],
-        accent: root.style.getPropertyValue("--cp-accent-h"),
-        neutral: root.style.getPropertyValue("--cp-neutral-h"),
-        motion: root.dataset["motion"],
-      },
-      "*",
-    );
-  };
-  addEventListener("message", (e) => {
-    if (e.source === frame.contentWindow && e.data === "frame:ready") {
-      send();
-    }
-  });
-  new MutationObserver(send).observe(root, {
-    attributes: true,
-    attributeFilter: ["data-theme", "data-motion", "style"],
-  });
-  send();
-}

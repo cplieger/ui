@@ -222,6 +222,7 @@ describe("the :has() lint", () => {
     expect(files.toSorted()).toEqual([
       "css/system.css",
       "docs/system/specimen.css",
+      "gallery/demo.css",
       "gallery/gallery.css",
     ]);
     const sheets = await Promise.all(

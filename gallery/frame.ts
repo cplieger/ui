@@ -1,9 +1,9 @@
 /**
- * frame.ts — the script of a gallery frame, a page shown in an `<iframe>` on
- * a card so the library's narrow-width rules apply inside it. It runs the
- * library as an app does and takes the gallery's theme, hue and motion from
- * the card's page by message, since a sandboxed frame sits at an opaque
- * origin and the card's page cannot reach its document.
+ * frame.ts — the script of a gallery demo page, a page of its own that a
+ * card's link opens, so the library's narrow-width and full-height rules
+ * answer its window. It runs the library as an app does and takes the
+ * gallery's theme, hue and motion from the query the card's link carries
+ * (wire/chrome.ts writes it).
  */
 
 import { installAnchors } from "@cplieger/ui/anchor";
@@ -32,36 +32,24 @@ for (const span of document.querySelectorAll<HTMLElement>("[data-cp-icon]")) {
   span.style.setProperty("--cp-icon-image", image);
 }
 
-const HUE = /^\d{1,3}$/;
-const setHue = (name: string, value: unknown): void => {
-  if (typeof value === "string" && HUE.test(value)) {
-    root.style.setProperty(name, value);
-  } else {
-    root.style.removeProperty(name);
-  }
-};
-addEventListener("message", (e: MessageEvent<unknown>) => {
-  const look = e.data;
-  if (e.source !== parent || typeof look !== "object" || look === null) {
-    return;
-  }
-  const { theme, accent, neutral, motion } = look as Record<string, unknown>;
-  if (theme === "light" || theme === "dark") {
-    root.dataset["theme"] = theme;
-  }
-  if (motion === "reduced" || motion === "full") {
-    emulateMotion(motion === "reduced");
-  }
-  setHue("--cp-accent-h", accent);
-  setHue("--cp-neutral-h", neutral);
-});
-// The card's page answers with its look; one sent before this ran was lost.
-if (parent !== window) {
-  parent.postMessage("frame:ready", "*");
+// A value outside each one's set is dropped, so the page keeps its own.
+const look = new URLSearchParams(location.search);
+const theme = look.get("theme");
+if (theme === "light" || theme === "dark") {
+  root.dataset["theme"] = theme;
+}
+const hue = look.get("hue") ?? "";
+if (/^\d{1,3}$/.test(hue) && Number(hue) < 360) {
+  root.style.setProperty("--cp-accent-h", hue);
+  root.style.setProperty("--cp-neutral-h", hue);
+}
+const motion = look.get("motion");
+if (motion === "reduced" || motion === "full") {
+  emulateMotion(motion === "reduced");
 }
 
-// The header's menus, and its theme toggle: pressed while the frame is dark,
-// whether a press or the card's page set it.
+// The header's menus, and its theme toggle: pressed while the page is dark,
+// whether a press or the card's link set it.
 for (const menu of document.querySelectorAll<HTMLElement>(".cp-header .cp-menu[popover]")) {
   enhanceMenu(menu);
 }
