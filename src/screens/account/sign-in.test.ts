@@ -115,7 +115,7 @@ describe("mountSignIn: the panel", () => {
       "hr",
       "button:Sign in with a passkey",
       "a:Continue with Authelia",
-      "p:Lost access? Ask an admin for a temporary password.",
+      "p:Lost access? Ask the app's owner for a temporary password.",
     ]);
     const link = button(panel, "Continue with") as HTMLAnchorElement;
     expect(new URL(link.href).pathname).toBe("/api/auth/oidc/start/signin");
@@ -1290,7 +1290,7 @@ describe("mountSignIn: a temporary password", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(pass.getAttribute("autocomplete")).toBe("one-time-code");
     expect(document.getElementById(pass.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "An admin gave it to you. You choose your own password next.",
+      "The app's owner gave it to you. You choose your own password next.",
     );
     expect(document.activeElement).toBe(pass);
     await userEvent.click(toggle);
@@ -1450,7 +1450,7 @@ describe("mountSignIn: answers at the first step", () => {
   it.each([
     [
       refuse(403, "auth_second_factor_required", "enrol_needs_known_device"),
-      "Set up a second factor from a device you have signed in on before, or ask an admin for a temporary password.",
+      "Set up a second factor from a device you have signed in on before, or ask the app's owner for a temporary password.",
     ],
     [
       refuse(403, "auth_forbidden", "no_usable_method"),

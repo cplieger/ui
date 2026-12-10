@@ -461,7 +461,7 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     const { panel, fake, went } = linkScreen(onlyFake());
     await drawn(panel);
     expect(panel.textContent).toContain(
-      "Enter the account's username and the temporary password an admin gave you.",
+      "Enter the account's username and the temporary password the app's owner gave you.",
     );
     expect(input(panel, "password")).toBeNull();
     const secret = input(panel, "temporary_password");

@@ -107,8 +107,8 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
   /** The app's name, for "Open Release tracker over HTTPS". */
   readonly app?: string;
   /** The line in the panel's foot that says how to get back in. False
-   *  leaves it out. Default "Lost access? Ask an admin for a temporary
-   *  password." */
+   *  leaves it out. Default "Lost access? Ask the app's owner for a
+   *  temporary password." */
   readonly recoveryHint?: string | Node | false;
   /** Where the person links a single sign-on identity, named in the words
    *  for one that no account uses. Default "Security". */

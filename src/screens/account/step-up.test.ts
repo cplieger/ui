@@ -436,7 +436,7 @@ describe("stepUp: a code from an authenticator app", () => {
     await userEvent.click(button(d, "Confirm"));
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe(
-        "Too many wrong codes. Sign in with a passkey, or ask an admin to reset your authenticator app.",
+        "Too many wrong codes. Sign in with a passkey, or ask the app's owner to reset your authenticator app.",
       );
     });
     expect(shown(field(d, "code"))).toBe(false);

@@ -901,8 +901,8 @@ export function mountUsers<C extends UsersClient>(
 
   /** What an unlinked person can do next, as the server's last-method
    *  guard counts it: an owner is exempt from the single sign-on mode, a
-   *  non-owner under "only" keeps only a live temporary password, through
-   *  an admin's link, and "none" is an unlink the server refuses. */
+   *  non-owner under "only" keeps only a live temporary password, used to
+   *  link single sign-on, and "none" is an unlink the server refuses. */
   function nextOf(u: UserView): "own" | "temporary" | "admin-link" | "none" {
     const m = u.methods;
     const temporary = m?.temporary_password !== undefined;

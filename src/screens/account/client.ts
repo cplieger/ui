@@ -181,7 +181,7 @@ export interface SignInClient extends PendingClient {
   /** A new account for the pending identity. */
   oidcCreatePending?(r: { readonly username: string }): Promise<Result<SignedIn>>;
   /** Under `sso: "only"`: links the pending identity to an account with
-   *  a temporary password from an admin. */
+   *  a temporary password the owner issued on the server. */
   oidcLinkByAdmin?(r: {
     readonly username: string;
     readonly temporary_password: string;

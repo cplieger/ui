@@ -368,7 +368,7 @@ describe("mountUsers", () => {
   it.each([
     ["alongside", SAM, "then signs in with their temporary password."],
     ["alongside", OWN_WAY, "own password or passkey"],
-    ["only", SAM, "only through an admin's link with their temporary password"],
+    ["only", SAM, "only by linking single sign-on with their temporary password"],
     [
       "alongside",
       NO_WAY,
@@ -1226,7 +1226,9 @@ describe("mountUsers, who a key reached", () => {
     await press(ci, "Revoke ci…");
     const d = await dialogOf("Revoke ci and the key it minted?");
     expect(d.textContent).toContain("Their unused invite stops working too.");
-    expect(d.textContent).toContain("People they added or changed stay");
+    expect(d.textContent).toContain(
+      "People they added or changed stay, with any password a key set: disable them in the users list, or have the owner issue a temporary password on the server.",
+    );
     const link = [...d.querySelectorAll("a")].find(
       (a) => a.textContent === "Show the people ci reached",
     );

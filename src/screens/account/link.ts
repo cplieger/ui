@@ -240,7 +240,7 @@ function form(): Form {
 }
 
 /** Under `sso: "only"`: the account's username and a temporary password
- *  from an admin, which link the identity and sign in. */
+ *  the owner issued on the server, which link the identity and sign in. */
 export function adminLinkForm(x: LinkContext): HTMLFormElement {
   const { client, words: w, signal } = x;
   const life = signal === undefined ? {} : { signal };

@@ -97,6 +97,9 @@ describe("mountAccessSettings", () => {
       "Single sign-on only",
     ]);
     expect(labels[1]?.querySelector("small")?.textContent).toContain("signs in only with it");
+    expect(labels[2]?.querySelector("small")?.textContent).toBe(
+      "Everyone signs in with Authelia. A person not linked yet links once, with a temporary password from the owner.",
+    );
     expect(region.querySelector("legend")?.textContent).toBe("How people sign in with Authelia");
     expect(applyOf(region).hidden).toBe(true);
     expect(region.querySelectorAll("[style]")).toHaveLength(0);

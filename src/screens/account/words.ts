@@ -532,8 +532,8 @@ export interface AccountWords {
   readonly "users.unlink": string;
   readonly "users.unlinkTitle": (name: string, provider: string) => string;
   /** What the person can do once unlinked: sign in with their own
-   *  password or passkey, with their temporary password, only through an
-   *  admin's link with it, or nothing, which the server refuses. */
+   *  password or passkey, with their temporary password, only by linking
+   *  single sign-on with it, or nothing, which the server refuses. */
   readonly "users.unlinkNext": (
     name: string,
     next: "own" | "temporary" | "admin-link" | "none",
@@ -976,7 +976,7 @@ export const defaultAccountWords: AccountWords = {
   "signIn.passkey": "Sign in with a passkey",
   "signIn.passkeyBusy": "Waiting for your passkey…",
   "signIn.provider": (provider) => `Continue with ${provider}`,
-  "signIn.recoveryHint": "Lost access? Ask an admin for a temporary password.",
+  "signIn.recoveryHint": "Lost access? Ask the app's owner for a temporary password.",
   "signIn.register": "Create an account",
   "signIn.off": "Sign-in is turned off. Ask the app's admin.",
   "signIn.passwordOff": "Password sign-in is turned off. Sign in another way.",
@@ -987,11 +987,11 @@ export const defaultAccountWords: AccountWords = {
   "signIn.temporary": "Use a temporary password",
   "signIn.ownPassword": "Use your own password",
   "signIn.temporaryLabel": "Temporary password",
-  "signIn.temporaryHelp": "An admin gave it to you. You choose your own password next.",
+  "signIn.temporaryHelp": "The app's owner gave it to you. You choose your own password next.",
   "signIn.temporaryHere":
     "A temporary password works only when the app is opened at its HTTPS hostname.",
   "auth_second_factor_required.enrol_needs_known_device":
-    "Set up a second factor from a device you have signed in on before, or ask an admin for a temporary password.",
+    "Set up a second factor from a device you have signed in on before, or ask the app's owner for a temporary password.",
   "signIn.noUsableMethod": "This account cannot finish signing in to this app. Ask an admin.",
   auth_sso_only: "Use your organisation's sign-in.",
   "sso.only": (provider) => `Sign in with ${provider}`,
@@ -1036,8 +1036,8 @@ export const defaultAccountWords: AccountWords = {
   "pending.newPasswordEmpty": "Enter a password.",
   "pending.recoveryLocked": (passkey) =>
     passkey
-      ? "Too many wrong recovery codes. Sign in with a passkey, or ask an admin to reset your second factor."
-      : "Too many wrong recovery codes. Ask an admin to reset your second factor.",
+      ? "Too many wrong recovery codes. Sign in with a passkey, or ask the app's owner to reset your second factor."
+      : "Too many wrong recovery codes. Ask the app's owner to reset your second factor.",
   "auth_password_rejected.is_temporary_password":
     "This is the temporary password you were given. Choose your own.",
 
@@ -1099,8 +1099,8 @@ export const defaultAccountWords: AccountWords = {
     "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password.",
   "auth_code_invalid.method_locked": (passkey) =>
     passkey
-      ? "Too many wrong codes. Sign in with a passkey, or ask an admin to reset your authenticator app."
-      : "Too many wrong codes. Ask an admin to reset your authenticator app.",
+      ? "Too many wrong codes. Sign in with a passkey, or ask the app's owner to reset your authenticator app."
+      : "Too many wrong codes. Ask the app's owner to reset your authenticator app.",
   auth_totp_disabled: "Authenticator apps were just turned off in this app.",
   auth_second_factor_unavailable:
     "Codes from an authenticator app cannot be checked right now. Try again later, or confirm it is you another way.",
@@ -1427,7 +1427,7 @@ export const defaultAccountWords: AccountWords = {
         : [
             `${many ? "Their" : "Its"} ${invites === 1 ? "unused invite stops" : `${String(invites)} unused invites stop`} working too.`,
           ]),
-      `People ${many ? "they" : "it"} added or changed stay, with any password a key set: disable them or issue a temporary password in the users list.`,
+      `People ${many ? "they" : "it"} added or changed stay, with any password a key set: disable them in the users list, or have the owner issue a temporary password on the server.`,
     ].join(" ");
   },
   "users.title": "Users",
@@ -1490,7 +1490,7 @@ export const defaultAccountWords: AccountWords = {
       : next === "temporary"
         ? `It signs them out everywhere. ${name} then signs in with their temporary password.`
         : next === "admin-link"
-          ? `It signs them out everywhere. ${name} then signs in only through an admin's link with their temporary password.`
+          ? `It signs them out everywhere. ${name} then signs in only by linking single sign-on with their temporary password.`
           : `It works only while ${name} keeps another way to sign in. The owner replaces a link on the server.`,
   "users.unlinkAnswer": "Unlink",
   "users.unlinked": (name, provider) => `${name} is unlinked from ${provider}.`,
@@ -1568,7 +1568,7 @@ export const defaultAccountWords: AccountWords = {
       : mode === "for_linked"
         ? `A person linked to ${provider} signs in only with it. Their own password and passkeys rest, and come back under Alongside.`
         : mode === "only"
-          ? `Everyone signs in with ${provider}. A person not linked yet links once, with a temporary password from an admin.`
+          ? `Everyone signs in with ${provider}. A person not linked yet links once, with a temporary password from the owner.`
           : "",
   "settings.recent": "Changing how people sign in needs a recent sign-in.",
   "settings.checking": "Checking who this changes…",
@@ -1702,7 +1702,8 @@ export const defaultAccountWords: AccountWords = {
   "link.existing": "Link to an existing account",
   "link.existingLine": (provider) =>
     `Sign in to that account here, then sign in with ${provider} once more to link it.`,
-  "link.adminLine": "Enter the account's username and the temporary password an admin gave you.",
+  "link.adminLine":
+    "Enter the account's username and the temporary password the app's owner gave you.",
   "link.username": "Username",
   "link.temporary": "Temporary password",
   "link.submit": "Link account",

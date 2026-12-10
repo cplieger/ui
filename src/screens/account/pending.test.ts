@@ -175,7 +175,7 @@ describe("mountSignIn: the second factor", () => {
     });
     expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
     expect(noticeOf(panel)?.textContent).toBe(
-      "Too many wrong codes. Sign in with a passkey, or ask an admin to reset your authenticator app.",
+      "Too many wrong codes. Sign in with a passkey, or ask the app's owner to reset your authenticator app.",
     );
     expect(document.activeElement).toBe(button(panel, "Use a passkey"));
     expect(button(panel, "Use a passkey").dataset["variant"]).toBe("primary");
@@ -190,7 +190,7 @@ describe("mountSignIn: the second factor", () => {
       expect(input(panel, "username").value).toBe("mika");
     });
     expect(noticeOf(panel)?.textContent).toBe(
-      "Too many wrong codes. Ask an admin to reset your authenticator app.",
+      "Too many wrong codes. Ask the app's owner to reset your authenticator app.",
     );
   });
 
@@ -624,7 +624,7 @@ describe("mountSignIn: the recovery code", () => {
       expect(input(panel, "recovery_code")).toBeNull();
     });
     expect(noticeOf(panel)?.textContent).toBe(
-      "Too many wrong recovery codes. Ask an admin to reset your second factor.",
+      "Too many wrong recovery codes. Ask the app's owner to reset your second factor.",
     );
     expect(input(panel, "code")).not.toBeNull();
   });
@@ -645,7 +645,7 @@ describe("mountSignIn: the recovery code", () => {
       expect(input(panel, "recovery_code")).toBeNull();
     });
     expect(noticeOf(panel)?.textContent).toBe(
-      "Too many wrong recovery codes. Sign in with a passkey, or ask an admin to reset your second factor.",
+      "Too many wrong recovery codes. Sign in with a passkey, or ask the app's owner to reset your second factor.",
     );
   });
 });
