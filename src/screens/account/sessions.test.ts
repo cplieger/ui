@@ -120,6 +120,37 @@ describe("mountSecurity: sessions", () => {
     expect(rows[1]?.cells[2]?.querySelector("time")).toBeNull();
   });
 
+  it("shows when a session last confirmed it is you, under its sign-in, only when that is later", async () => {
+    const { auth_time: _, ...sso } = {
+      ...PHONE_SESSION,
+      method: "oidc",
+      step_up_time: "2026-11-14T08:30:00Z",
+    };
+    const fake = new Fake().answer(
+      "sessions",
+      ok([
+        { ...HERE, step_up_time: "2026-11-14T09:20:00Z" },
+        sso,
+        { ...LAN, step_up_time: "2026-11-14T09:00:00Z" },
+        { ...LAN, id: "s4", step_up_time: "2026-11-14T08:00:00Z" },
+      ]),
+    );
+    const { region } = mount(fake, { parts: ["sessions"] });
+    const rows = await sessionRows(region);
+    /** Each line under a row's sign-in time, as its lead words and its instant. */
+    const lines = (row: HTMLTableRowElement | undefined) =>
+      [...(row?.cells[2]?.querySelectorAll("small") ?? [])].map((line) => ({
+        confirmed: line.textContent.startsWith("Last confirmed "),
+        at: line.querySelector("time")?.dateTime,
+      }));
+    expect(rows[0]?.cells[2]?.querySelector("time")?.dateTime).toBe("2026-11-14T09:00:00.000Z");
+    expect(lines(rows[0])).toEqual([{ confirmed: true, at: "2026-11-14T09:20:00.000Z" }]);
+    expect(rows[1]?.cells[2]?.textContent).toMatch(/^UnknownLast confirmed /);
+    expect(lines(rows[1])).toEqual([{ confirmed: true, at: "2026-11-14T08:30:00.000Z" }]);
+    expect(lines(rows[2])).toEqual([]);
+    expect(lines(rows[3])).toEqual([]);
+  });
+
   it("offers no Rename without its route", async () => {
     const { region } = mount(three(), { parts: ["sessions"] });
     const rows = await sessionRows(region);

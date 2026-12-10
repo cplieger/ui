@@ -106,8 +106,13 @@ export function drawSessions<C extends SecurityClient>(
         },
       });
       const controls = rowActions(ctx, name, actions);
+      const at =
+        s.auth_time === undefined ? w["sessions.signedInUnknown"] : ago(s.auth_time, ctx.life);
+      const confirmed = confirmedAfter(s);
       const signedIn = cell(
-        s.auth_time === undefined ? w["sessions.signedInUnknown"] : ago(s.auth_time, ctx.life),
+        confirmed === undefined
+          ? at
+          : cellStack(at, line(w["sessions.confirmed"], ago(confirmed, ctx.life))),
       );
       signedIn.dataset["priority"] = "low";
       const last = ago(s.last_activity, ctx.life);
@@ -284,6 +289,24 @@ function ago(iso: string, life: Ctx<SecurityClient>["life"]): Node {
     enhanceRelativeTime(t, life);
   }
   return t;
+}
+
+/** `s.step_up_time` when it is an instant later than the sign-in, or the
+ *  sign-in time is none. */
+export function confirmedAfter(s: {
+  readonly auth_time?: string;
+  readonly step_up_time?: string;
+}): string | undefined {
+  const up = readInstant(s.step_up_time);
+  const at = readInstant(s.auth_time);
+  return up !== undefined && (at === undefined || up > at) ? s.step_up_time : undefined;
+}
+
+/** `label` and `when` as one line. */
+function line(label: string, when: Node): HTMLSpanElement {
+  const span = el("span", undefined, `${label} `);
+  span.append(when);
+  return span;
 }
 
 /** When `s` was last active; before every instant when that is no wire

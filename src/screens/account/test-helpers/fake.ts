@@ -455,7 +455,8 @@ export class Fake {
       return { kind: "done", result: first };
     }
     const retry = async (): Promise<StepUpResult<T>> => ({ kind: "done", result: await action() });
-    if (reasonOf(first) !== undefined) {
+    const reason = reasonOf(first);
+    if (reason !== undefined && reason !== "full_sign_in") {
       return { kind: "done", result: first };
     }
     const me = await c.me();
@@ -463,14 +464,14 @@ export class Fake {
       return { kind: "step-up-failed", error: me };
     }
     const { methods } = me.data;
-    const offered: StepUpChoice[] = ["passkey", "oidc"];
+    const offered: Exclude<StepUpChoice, "cancel">[] = ["passkey", "oidc"];
     if (methods.password_step_up !== false) {
       offered.unshift("password");
     }
-    if (methods.totp?.usable === true) {
+    if (methods.totp?.usable === true && reason === undefined) {
       offered.push("totp");
     }
-    const choice = await o.prompt(methods);
+    const choice = await o.prompt(methods, offered);
     if (choice !== "cancel" && !offered.includes(choice)) {
       return { kind: "cancelled" };
     }

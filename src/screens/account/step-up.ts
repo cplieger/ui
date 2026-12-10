@@ -140,7 +140,8 @@ interface Dialog {
   next(): Promise<StepUpChoice>;
   /** Ends the pressed control's busy state. */
   idle(): void;
-  offer(methods: Offer): void;
+  /** `full`: the code is held but cannot confirm this write. */
+  offer(methods: Offer, full: boolean): void;
   readonly password: () => string;
   readonly code: () => string;
   fieldError(which: "password" | "code", text: string): void;
@@ -151,7 +152,7 @@ interface Dialog {
 
 /**
  * Runs `action`; when the server asks for a recent sign-in, confirms it is you with the methods
- * the account holds and the host mounts, then runs `action` once more. `action` gets a signal that
+ * the account holds, the host mounts and `withStepUp` accepts, then runs `action` once more. `action` gets a signal that
  * aborts once the host's signal aborts or the dialog closes; a write it hands its runner after that
  * abort is the host's. An ok answer `action` returns still comes back after a dialog close. On a
  * page `secureTransport` refuses, nothing runs and it fails with `auth_https_required`.
@@ -225,6 +226,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
   /** The last press, whichever prompt took it. */
   let last: StepUpChoice | undefined;
   let offered: Offer = [];
+  /** The account's code could confirm here, but the write asks for a full
+   *  sign-in, which `withStepUp` never offers a code for. */
+  let needsFull = false;
   /** Only this page kept a passkey out of the offer. */
   let hidden = false;
   const over = new AbortController();
@@ -285,7 +289,8 @@ export async function stepUpOn<T, C extends StepUpClient>(
     return answer;
   };
 
-  const offerOf = async (m: MethodsView): Promise<Offer> => {
+  /** What `m` and this page offer, within `accepted` when a prompt names it. */
+  const offerOf = async (m: MethodsView, accepted?: Offer): Promise<Offer> => {
     if (blocked()) {
       return [];
     }
@@ -298,7 +303,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
     if (m.password && m.password_login && m.password_step_up !== false && has("password")) {
       offer.push("password");
     }
-    if (m.totp?.usable === true && has("second-factor")) {
+    const held = m.totp?.usable === true && has("second-factor");
+    needsFull = held && refusal?.ok === false && reasonOf(refusal) === "full_sign_in";
+    if (held && !needsFull) {
       offer.push("totp");
     }
     const passkey = m.passkey_count > 0 && m.passkeys_available && webauthn && has("passkeys");
@@ -309,7 +316,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     if (m.oidc_linked && m.oidc_available && has("single-sign-on")) {
       offer.push("oidc");
     }
-    offered = offer.filter((o) => !dropped.has(o));
+    offered = offer.filter((o) => (accepted?.includes(o) ?? true) && !dropped.has(o));
     return offered;
   };
 
@@ -330,11 +337,12 @@ export async function stepUpOn<T, C extends StepUpClient>(
     if (blocked()) {
       return { kind: "cancelled" };
     }
-    d.offer(offer);
+    d.offer(offer, needsFull);
     return offered.length === 0 ? { kind: "failed", words: none() } : undefined;
   };
 
-  const none = (): string => w[hidden ? "passkey.untrusted" : "stepUp.none"];
+  const none = (): string =>
+    w[hidden ? "passkey.untrusted" : needsFull ? "stepUp.fullSignInNone" : "stepUp.none"];
 
   const press = async (d: Dialog): Promise<StepUpChoice> => {
     const got = await d.next();
@@ -346,11 +354,11 @@ export async function stepUpOn<T, C extends StepUpClient>(
   const drop = (d: Dialog, m: Method): void => {
     dropped.add(m);
     offered = offered.filter((o) => o !== m);
-    d.offer(offered);
+    d.offer(offered, needsFull);
   };
 
-  const prompt = async (methods: MethodsView): Promise<StepUpChoice> => {
-    const offer = await offerOf(methods);
+  const prompt = async (methods: MethodsView, accepted: Offer): Promise<StepUpChoice> => {
+    const offer = await offerOf(methods, accepted);
     if (blocked()) {
       return "cancel";
     }
@@ -359,7 +367,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
         ended = { kind: "failed", words: none() };
         return "cancel";
       }
-      const opened = stepUpDialog(offer);
+      const opened = stepUpDialog(offer, needsFull);
       ui = opened;
       whenRefused(() => {
         if (ui === opened) {
@@ -368,7 +376,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
       }, over.signal);
       return press(ui);
     }
-    ui.offer(offer);
+    ui.offer(offer, needsFull);
     const pressed = chosen;
     chosen = undefined;
     if (pressed !== undefined && (pressed === "cancel" || offer.includes(pressed))) {
@@ -507,6 +515,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     readonly dialog: HTMLDialogElement;
     readonly form: HTMLFormElement;
     readonly stack: HTMLElement;
+    readonly sentence: HTMLElement;
     readonly notices: Slot;
     readonly footer: HTMLElement;
     readonly cancel: HTMLButtonElement;
@@ -539,7 +548,7 @@ export async function stepUpOn<T, C extends StepUpClient>(
     footer.append(cancel);
     form.append(head, body, footer);
     dialog.append(form);
-    return { dialog, form, stack, notices, footer, cancel, own, until };
+    return { dialog, form, stack, sentence, notices, footer, cancel, own, until };
   }
 
   /** The shared behaviour of both dialogs: presses, busy, close. */
@@ -668,8 +677,19 @@ export async function stepUpOn<T, C extends StepUpClient>(
     };
   }
 
-  function stepUpDialog(first: Offer): Dialog {
+  function stepUpDialog(first: Offer, firstFull: boolean): Dialog {
     const f = frame(w["stepUp.title"]);
+    const fullLine = el("p", undefined, w["stepUp.fullSignIn"]);
+    fullLine.id = `${f.sentence.id}-full`;
+    f.sentence.after(fullLine);
+    const describe = (full: boolean): void => {
+      fullLine.hidden = !full;
+      f.dialog.setAttribute(
+        "aria-describedby",
+        full ? `${f.sentence.id} ${fullLine.id}` : f.sentence.id,
+      );
+    };
+    describe(firstFull);
     const password = passwordField(
       { label: w["stepUp.password"], name: "password", autocomplete: "current-password" },
       w["password.show"],
@@ -817,10 +837,11 @@ export async function stepUpOn<T, C extends StepUpClient>(
 
     return {
       ...c,
-      offer(next: Offer): void {
+      offer(next: Offer, full: boolean): void {
         const before = mode;
         const lost = methods.contains(document.activeElement);
         offer = next;
+        describe(full);
         draw(false);
         if (mode !== before || (lost && !methods.contains(document.activeElement))) {
           draw(true);

@@ -41,6 +41,25 @@ describe("mountSecurity: the screen", () => {
     );
   });
 
+  it("says when the session last confirmed it is you, only when that is after the sign-in", async () => {
+    const later = { ...meWith().session, step_up_time: "2026-11-14T09:40:00Z" };
+    const { region } = mount(new Fake().answer("me", ok(meWith({}, { session: later }))));
+    await ready(region);
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(
+      `${SIGNED_IN} Last confirmed at ${clockAt("2026-11-14T09:40:00Z")}.`,
+    );
+  });
+
+  it.each([
+    ["at", "2026-11-14T09:00:00Z"],
+    ["before", "2026-11-14T08:00:00Z"],
+  ])("says nothing more when the last step-up is %s the sign-in", async (_, at) => {
+    const session = { ...meWith().session, step_up_time: at };
+    const { region } = mount(new Fake().answer("me", ok(meWith({}, { session }))));
+    await ready(region);
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(SIGNED_IN);
+  });
+
   it("says who is signed in and heads its sections at the level the host gives", async () => {
     const { region } = mount(new Fake(), { level: 3 });
     await ready(region);

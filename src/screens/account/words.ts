@@ -162,6 +162,12 @@ export interface AccountWords {
   /** `auth_second_factor_required` `second_factor_held`: a password
    *  step-up offered from a `me()` read before a second factor was held. */
   readonly "stepUp.secondFactorHeld": string;
+  /** `auth_recent_auth_required` `full_sign_in` while the account's code
+   *  could confirm otherwise: the dialog offers no code. */
+  readonly "stepUp.fullSignIn": string;
+  /** `stepUp.fullSignIn`'s case when nothing else on the account can
+   *  confirm it is you here. */
+  readonly "stepUp.fullSignInNone": string;
   /** The account holds no method this page can confirm with. */
   readonly "stepUp.none": string;
   readonly "stepUp.https": string;
@@ -188,6 +194,9 @@ export interface AccountWords {
   /** `when` is the sign-in time, such as "18:40" or "14 Nov, 18:40";
    *  undefined when the identity provider stated none. */
   readonly "security.signedIn": (who: string, how: string, when: string | undefined) => string;
+  /** After "Signed in as…" when the session's last step-up is later than
+   *  its sign-in; `when` is worded as there. */
+  readonly "security.confirmed": (when: string) => string;
   /** How this session signed in, from `session.method`. */
   readonly "security.method": (method: string, provider: string) => string;
   readonly "security.cancel": string;
@@ -377,6 +386,9 @@ export interface AccountWords {
   /** Under "Signed in" for a session whose identity provider stated no
    *  sign-in time. */
   readonly "sessions.signedInUnknown": string;
+  /** Before the time of a session's last step-up, under its sign-in time
+   *  when later. */
+  readonly "sessions.confirmed": string;
   readonly "sessions.lastActive": string;
   readonly "sessions.address": string;
   readonly "sessions.this": string;
@@ -1087,6 +1099,10 @@ export const defaultAccountWords: AccountWords = {
   "stepUp.wrong": "The password is wrong.",
   "stepUp.passwordOff": "Password sign-in is turned off. Confirm it is you another way.",
   "stepUp.secondFactorHeld": "Step up with your code or passkey.",
+  "stepUp.fullSignIn":
+    "A code from your authenticator app is not enough for this. Confirm it is you another way.",
+  "stepUp.fullSignInNone":
+    "A code from your authenticator app is not enough for this. Sign out, then sign in again to do it.",
   "stepUp.none":
     "Nothing on this account can confirm it is you here. Sign out, then sign in again.",
   "stepUp.https": "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
@@ -1115,6 +1131,7 @@ export const defaultAccountWords: AccountWords = {
     when === undefined
       ? `Signed in as ${who} with ${how}. Sign-in time unknown.`
       : `Signed in as ${who} with ${how} at ${when}.`,
+  "security.confirmed": (when) => `Last confirmed at ${when}.`,
   "security.method": (method, provider) => {
     switch (method) {
       case "password":
@@ -1316,6 +1333,7 @@ export const defaultAccountWords: AccountWords = {
   "sessions.method": "Signed in with",
   "sessions.signedIn": "Signed in",
   "sessions.signedInUnknown": "Unknown",
+  "sessions.confirmed": "Last confirmed",
   "sessions.lastActive": "Last active",
   "sessions.address": "Address",
   "sessions.this": "This device",

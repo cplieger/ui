@@ -307,8 +307,11 @@ export interface MeView {
 /** `MeResponse.session`: the session this page runs on. */
 export interface SessionNow {
   readonly method: string;
-  /** Absent when the identity provider stated no sign-in time. */
+  /** The last full sign-in; absent when the identity provider stated no
+   *  sign-in time. */
   readonly auth_time?: string;
+  /** The last step-up, an authenticator app's code included. */
+  readonly step_up_time?: string;
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
 }
@@ -358,9 +361,14 @@ export interface TotpBegin {
 export type StepUpChoice = "password" | "passkey" | "oidc" | "totp" | "cancel";
 
 /** What `withStepUp` takes, as `@cplieger/access` defines it. The prompt is
- *  a method, so a release whose union lacks `"totp"` still assigns. */
+ *  a method, so a release whose union lacks `"totp"` still assigns.
+ *  `offered` is what `withStepUp` accepts: it leaves the code out for a
+ *  refusal asking for a full sign-in. */
 export interface StepUpCallbacks {
-  prompt(methods: MethodsView): Promise<StepUpChoice>;
+  prompt(
+    methods: MethodsView,
+    offered: readonly Exclude<StepUpChoice, "cancel">[],
+  ): Promise<StepUpChoice>;
   readonly password: () => Promise<string | null>;
   /** A code from the authenticator app. */
   readonly code: () => Promise<string | null>;
@@ -460,8 +468,11 @@ export interface SessionView {
   readonly method: string;
   readonly created_at: string;
   readonly last_activity: string;
-  /** Absent when the identity provider stated no sign-in time. */
+  /** The last full sign-in; absent when the identity provider stated no
+   *  sign-in time. */
   readonly auth_time?: string;
+  /** The last step-up, an authenticator app's code included. */
+  readonly step_up_time?: string;
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
   readonly current: boolean;

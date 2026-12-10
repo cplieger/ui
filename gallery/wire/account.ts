@@ -64,6 +64,7 @@ import {
   type StateResponse,
   type StepUpAccess,
   type StepUpCallbacks,
+  type StepUpChoice,
   type StepUpClient,
   type StepUpResult,
   type StepUpReturnAccess,
@@ -1080,6 +1081,11 @@ const STEP_UP: Readonly<Record<string, StepUpScript & { readonly reason: string 
     first: refusal(403, "auth_recent_auth_required"),
     reason: "Removing your password needs a recent sign-in.",
   },
+  full: {
+    methods: { ...HOLDS, totp: { enrolled: true, usable: true, removable: true } },
+    first: refusal(403, "auth_recent_auth_required", "full_sign_in"),
+    reason: "Creating a key needs a recent sign-in.",
+  },
 };
 
 /** A step-up's answers by what the person types, and `withStepUp` as
@@ -1134,8 +1140,13 @@ function stepUpFake(script: StepUpScript): {
       o: StepUpCallbacks,
     ): Promise<StepUpResult<T>> {
       const first = await action();
-      // As access does, only a refusal asking for a recent sign-in steps up.
+      // As access does, only a refusal asking for a recent sign-in, with no
+      // reason or full_sign_in, steps up, and full_sign_in takes no code.
       if (first.ok || first.code !== "auth_recent_auth_required") {
+        return { kind: "done", result: first };
+      }
+      const reason = (first.body as { readonly reason?: unknown } | undefined)?.reason;
+      if (reason !== undefined && reason !== "full_sign_in") {
         return { kind: "done", result: first };
       }
       const retry = async (): Promise<StepUpResult<T>> => ({
@@ -1146,7 +1157,18 @@ function stepUpFake(script: StepUpScript): {
       if (!me.ok) {
         return { kind: "step-up-failed", error: me };
       }
-      const choice = await o.prompt(me.data.methods);
+      const { methods } = me.data;
+      const offered: Exclude<StepUpChoice, "cancel">[] = ["passkey", "oidc"];
+      if (methods.password_step_up !== false) {
+        offered.unshift("password");
+      }
+      if (methods.totp?.usable === true && reason === undefined) {
+        offered.push("totp");
+      }
+      const choice = await o.prompt(methods, offered);
+      if (choice !== "cancel" && !offered.includes(choice)) {
+        return { kind: "cancelled" };
+      }
       switch (choice) {
         case "cancel":
           return { kind: "cancelled" };

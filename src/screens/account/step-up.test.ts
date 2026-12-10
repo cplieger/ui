@@ -467,6 +467,109 @@ describe("stepUp: a code from an authenticator app", () => {
   });
 });
 
+describe("stepUp: a write that needs a full sign-in", () => {
+  const full = refuse(403, "auth_recent_auth_required", "full_sign_in");
+  const withApp = meWith({
+    password_step_up: false,
+    second_factor_held: true,
+    totp: { enrolled: true, usable: true, removable: true },
+  });
+  const LINE =
+    "A code from your authenticator app is not enough for this. Confirm it is you another way.";
+  const lineOf = (d: HTMLElement): HTMLElement | undefined =>
+    [...d.querySelectorAll<HTMLElement>("p")].find((p) => p.textContent === LINE);
+  const described = (d: HTMLElement): string[] =>
+    (d.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "");
+
+  it("offers no code, says why, and confirms another way before running the action once more", async () => {
+    const fake = new Fake().always("me", ok(withApp));
+    const { sent, answer } = start(fake, [full]);
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel"]);
+    expect(shown(field(d, "code"))).toBe(false);
+    expect(lineOf(d)?.hidden).toBe(false);
+    expect(described(d)).toEqual([REASON, LINE]);
+    await userEvent.click(button(d, "Use a passkey"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpCode")).toHaveLength(0);
+    expect(sent()).toBe(2);
+  });
+
+  it("keeps the code out after a way fails and the dialog asks again", async () => {
+    const fake = new Fake()
+      .always("me", ok(withApp))
+      .answer("passkeyAssertion", { kind: "timeout" });
+    const { sent, answer } = start(fake, [full]);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).not.toBe("");
+    });
+    expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel"]);
+    expect(lineOf(d)?.hidden).toBe(false);
+    await userEvent.click(button(d, "Use a passkey"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(sent()).toBe(2);
+  });
+
+  it("keeps the code out when fresh methods hold one after a second factor held", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith()))
+      .always("me", ok(withApp))
+      .answer("stepUpPassword", refuse(403, "auth_second_factor_required", "second_factor_held"));
+    start(fake, [full]);
+    const d = await dialogOf();
+    expect(lineOf(d)?.hidden).toBe(true);
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("me")).toHaveLength(2);
+      expect(buttons(d)).toEqual(["Use a passkey", "Cancel"]);
+    });
+    expect(shown(field(d, "code"))).toBe(false);
+    expect(lineOf(d)?.hidden).toBe(false);
+  });
+
+  it("offers the password beside the passkey for an account without a code, with no line", async () => {
+    const { sent, answer } = start(new Fake(), [full]);
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel", "Confirm"]);
+    expect(lineOf(d)?.hidden).toBe(true);
+    expect(described(d)).toEqual([REASON]);
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(sent()).toBe(2);
+  });
+
+  it("draws no line while the code is offered for a plain refusal", async () => {
+    start(new Fake().always("me", ok(withApp)));
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel", "Confirm"]);
+    expect(shown(field(d, "code"))).toBe(true);
+    expect(lineOf(d)?.hidden).toBe(true);
+  });
+
+  it("answers failed, opening nothing, when the code is the account's only way here", async () => {
+    const fake = new Fake().always(
+      "me",
+      ok({
+        ...withApp,
+        methods: { ...withApp.methods, passkey_count: 0, oidc_linked: false },
+      }),
+    );
+    const { answer } = start(fake, [full]);
+    expect(await answer).toEqual({
+      kind: "failed",
+      words:
+        "A code from your authenticator app is not enough for this. Sign out, then sign in again to do it.",
+    });
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+});
+
 describe("stepUp: a way the server turns away after the methods were read", () => {
   const held = meWith({
     password_step_up: false,
