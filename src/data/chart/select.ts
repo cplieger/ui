@@ -116,7 +116,7 @@ const KEYS = new Set<string>([
 
 export const isKey = (key: string): key is Key => KEYS.has(key);
 
-/** How far a pointer reaches for a dot in its row, or for a scatter dot's edge, in px. */
+/** How far a pointer reaches for a scatter dot's edge, in px. */
 const REACH = 40;
 /** How far past a pie's rim a pointer still selects a slice, in px. */
 const RIM_REACH = 8;
@@ -940,7 +940,12 @@ export function navigator(model: Model, lay: Layout): Navigator {
             .filter((j) => j >= 0 && j < ats.length)
             .sort((a, b) => Math.abs((ats[a] ?? 0) - px) - Math.abs((ats[b] ?? 0) - px))[0];
           const hit = near === undefined ? undefined : g[near];
-          return hit !== undefined && Math.abs(hit.at - px) <= REACH
+          // A dot is reached only in its hit square, so the row's line
+          // between dots stays reachable.
+          const half = lay.hit / 2;
+          return hit !== undefined &&
+            Math.abs(hit.at - px) <= half &&
+            Math.abs((lay.rows[r]?.y ?? 0) - py) <= half
             ? { kind: "dot", row: r, from: hit.from, to: hit.to }
             : { kind: "row", row: r };
         }

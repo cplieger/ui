@@ -36,6 +36,7 @@ const metrics = (more: Partial<Metrics> = {}): Metrics => ({
   labelGroup: 0,
   height: 240,
   dpr: 1,
+  hit: 24,
   ...more,
 });
 const words = chartWords();

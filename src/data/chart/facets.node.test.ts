@@ -33,6 +33,7 @@ const metrics: Metrics = {
   labelGroup: 0,
   height: 240,
   dpr: 1,
+  hit: 24,
 };
 const words = chartWords();
 const model = (spec: ChartSpec): Model => chartModel(spec, "en", "UTC");

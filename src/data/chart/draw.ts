@@ -83,8 +83,9 @@ const px = (style: CSSStyleDeclaration, name: string, fallback: number): number 
 /**
  * What a layout reads from the page for `plot` (the chart's
  * `[data-part="plot"]`), in `locale`: its fonts, its line, row and plot
- * heights, the group gutters, the root's rem and the device pixel ratio. A
- * layout read, so it runs on a render or a resize, never inside a draw.
+ * heights, the group gutters, the pointer's hit size, the root's rem and
+ * the device pixel ratio. A layout read, so it runs on a render or a
+ * resize, never inside a draw.
  */
 export function readMetrics(plot: HTMLElement, locale: string | undefined): Metrics {
   // The face probes stay in the plot, out of its layout, so a repeat read
@@ -109,6 +110,7 @@ export function readMetrics(plot: HTMLElement, locale: string | undefined): Metr
     axisGroup: px(style, "--cp-chart-axis-gutter", 0),
     labelGroup: px(style, "--cp-chart-label-gutter", 0),
     height: px(style, "--cp-chart-height", 240),
+    hit: px(style, "--cp-hit-min", 24),
     rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
   };
   const measure = fontMeasure(plot, locale);

@@ -4,6 +4,7 @@ import type { FrameNote, FrameTreePart } from "../frame/frame.js";
 import { writer } from "../scale/format.js";
 import { measurer } from "../scale/measure.js";
 
+import { snap } from "./geometry.js";
 import { layout, type Layout, type Metrics } from "./layout.js";
 import { chartModel, type Model } from "./model.js";
 import { navigator, rekey, spoken, initial, type Key, type Selection } from "./select.js";
@@ -35,6 +36,7 @@ const metrics: Metrics = {
   labelGroup: 0,
   height: 240,
   dpr: 1,
+  hit: 24,
 };
 const words = chartWords();
 const MIN = 60_000;
@@ -51,9 +53,9 @@ interface Built {
   readonly nav: ReturnType<typeof navigator>;
 }
 
-function built(spec: ChartSpec, width = 600): Built {
+function built(spec: ChartSpec, width = 600, read: Metrics = metrics): Built {
   const model = chartModel(spec, "en", "UTC");
-  const lay = layout(model, words, metrics, width, { axis: 0, label: 0 });
+  const lay = layout(model, words, read, width, { axis: 0, label: 0 });
   return { model, lay, nav: navigator(model, lay) };
 }
 
@@ -480,22 +482,43 @@ describe("the pointer", () => {
     });
   });
 
-  it("picks the row under it, then the nearest dot within 40 px, else the row itself", () => {
-    const b = built(
+  const reach = (hit: number) =>
+    built(
       timeline([
         { key: "lead-ui", at: [START + 10 * MIN] },
         { key: "docs-bot", at: [] },
       ]),
+      600,
+      { ...metrics, hit },
     );
-    const f = b.lay.projection;
-    const dot = f.xAt(START + 10 * MIN);
-    expect(b.nav.pick(dot + 39, 12)).toEqual({ kind: "dot", row: 0, from: 0, to: 1 });
-    expect(b.nav.pick(dot + 41, 12)).toEqual({ kind: "row", row: 0 });
-    expect(b.nav.pick(dot, 30)).toEqual({ kind: "row", row: 1 });
-    expect(b.nav.pick(dot, 400)).toEqual({ kind: "row", row: 1 });
+
+  // The dot's drawn middle: its x on the device pixel, its row's line.
+  const middle = (b: Built) => ({
+    x: snap(b.lay.projection.xAt(START + 10 * MIN), b.lay.projection.dpr),
+    y: b.lay.rows[0]?.y ?? 0,
   });
 
-  it("picks the dot under it on a reversed x, and the row more than 40 px from every dot", () => {
+  it("picks the row under it, then the dot whose hit square holds it, else the row itself", () => {
+    const b = reach(24);
+    const { x, y } = middle(b);
+    const on = { kind: "dot", row: 0, from: 0, to: 1 };
+    expect(b.nav.pick(x + 12, y)).toEqual(on);
+    expect(b.nav.pick(x - 12, y - 12)).toEqual(on);
+    expect(b.nav.pick(x + 13, y)).toEqual({ kind: "row", row: 0 });
+    expect(b.nav.pick(x - 13, y)).toEqual({ kind: "row", row: 0 });
+    expect(b.nav.pick(x, y - 13)).toEqual({ kind: "row", row: 0 });
+    expect(b.nav.pick(x, 30)).toEqual({ kind: "row", row: 1 });
+    expect(b.nav.pick(x, 400)).toEqual({ kind: "row", row: 1 });
+  });
+
+  it("reaches a dot 22 px each way under a finger's 44 px hit size, and no farther", () => {
+    const b = reach(44);
+    const { x, y } = middle(b);
+    expect(b.nav.pick(x + 22, y)).toEqual({ kind: "dot", row: 0, from: 0, to: 1 });
+    expect(b.nav.pick(x + 23, y)).toEqual({ kind: "row", row: 0 });
+  });
+
+  it("picks the dot under it on a reversed x, and the row past every dot's hit square", () => {
     const b = built(
       timeline([{ key: "lead-ui", at: [10, 30, 50].map((m) => START + m * MIN) }], true),
     );
@@ -505,7 +528,7 @@ describe("the pointer", () => {
     expect(b.nav.pick(at(10), 12)).toEqual({ kind: "dot", row: 0, from: 0, to: 1 });
     expect(b.nav.pick(at(30) + 5, 12)).toEqual({ kind: "dot", row: 0, from: 1, to: 2 });
     expect(b.nav.pick(at(50), 12)).toEqual({ kind: "dot", row: 0, from: 2, to: 3 });
-    expect(b.nav.pick(at(10) + 41, 12)).toEqual({ kind: "row", row: 0 });
+    expect(b.nav.pick(at(10) + 13, 12)).toEqual({ kind: "row", row: 0 });
   });
 
   it("reads posts that share a pixel as their count and span", () => {

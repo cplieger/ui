@@ -84,6 +84,8 @@ export interface Metrics {
   readonly hole: Measure;
   readonly holeLine: number;
   readonly dpr: number;
+  /** The pointer tier's hit size, from `--cp-hit-min`, in px. */
+  readonly hit: number;
 }
 
 /** The gutters a handle has drawn with since its last measure; they only grow. */
@@ -187,6 +189,9 @@ export interface Layout {
   /** Every note is drawn as its numbered marker, its words listed below
    *  the plot: under 30rem, or when two notes overlap or one cannot fit. */
   readonly numbered: boolean;
+  /** The side of the square around a timeline dot that reaches it, the
+   *  metrics' `hit`. */
+  readonly hit: number;
   /** A panel beside the grid's y gutter: the SVG starts at the plot's
    *  edge, and holds no y labels. */
   readonly clip?: boolean;
@@ -653,6 +658,7 @@ function slopeLayout(
     leaders,
     notes,
     numbered: numberedNotes(notes, narrow),
+    hit: metrics.hit,
   };
 }
 
@@ -768,6 +774,7 @@ function calendarLayout(
     leaders: [],
     notes,
     numbered: numberedNotes(notes, chart < NARROW_REM * metrics.rem),
+    hit: metrics.hit,
   };
 }
 
@@ -893,6 +900,7 @@ function pieLayout(
     leaders,
     notes: [],
     numbered: false,
+    hit: metrics.hit,
   };
 }
 
@@ -1063,6 +1071,7 @@ function treeLayout(
     leaders: [],
     notes: [],
     numbered: false,
+    hit: metrics.hit,
   };
 }
 
@@ -1520,5 +1529,6 @@ export function layout(
     leaders: [],
     notes,
     numbered: numberedNotes(notes, narrow),
+    hit: metrics.hit,
   };
 }

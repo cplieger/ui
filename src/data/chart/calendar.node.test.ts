@@ -37,6 +37,7 @@ const metrics: Metrics = {
   labelGroup: 0,
   height: 240,
   dpr: 1,
+  hit: 24,
 };
 const words = chartWords();
 // 1 January 2026, a Thursday.

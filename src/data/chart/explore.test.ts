@@ -416,7 +416,7 @@ describe("the pointer", () => {
     expect(legendText(b)).toBe(`${span(0, 60)} · Announce · 22 · Path · 15 · 37`);
   });
 
-  it("on a silent row, or 40 px from any dot, selects the row", () => {
+  it("on a silent row, or past every dot's hit square, selects the row", () => {
     const b = build(agents);
     const w = plotWidth(b);
     point(b, "pointermove", w * 0.5, 24 * 1.5);
@@ -425,6 +425,31 @@ describe("the pointer", () => {
     // lead-ui's dots sit at 10, 20 and 40 minutes; 55 minutes is far from them.
     point(b, "pointermove", w * (55 / 60), 12);
     expect(legendText(b)).toBe(`lead-ui · 3${nb}posts, ${span(10, 40)}`);
+  });
+});
+
+describe("a timeline dot's hit size", () => {
+  afterEach(() => {
+    delete root.dataset["pointer"];
+  });
+
+  // lead-ui's first dot at 10 minutes, on its row's middle line.
+  const near = (pointer: string, off: number): string => {
+    root.dataset["pointer"] = pointer;
+    const b = build(agents);
+    point(b, "pointermove", plotWidth(b) * (10 / 60) + off, 12);
+    return legendText(b);
+  };
+
+  it("is --cp-hit-min, read at draw: 24 px under a mouse, past which the row's line is reached", () => {
+    expect(near("fine", 11)).toBe(`lead-ui · ${time(10)}`);
+    expect(near("fine", -11)).toBe(`lead-ui · ${time(10)}`);
+    expect(near("fine", 13)).toBe(`lead-ui · 3${nb}posts, ${span(10, 40)}`);
+  });
+
+  it("is 44 px under a finger", () => {
+    expect(near("coarse", 21)).toBe(`lead-ui · ${time(10)}`);
+    expect(near("coarse", 23)).toBe(`lead-ui · 3${nb}posts, ${span(10, 40)}`);
   });
 });
 
