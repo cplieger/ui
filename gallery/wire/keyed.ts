@@ -194,7 +194,7 @@ function eventItem(e: Event, opened: Set<string>): HTMLLIElement {
   }
   if (e.phases !== undefined) {
     const summary = document.createElement("summary");
-    summary.append(icon("chevron-right"), "Phases");
+    summary.textContent = "Phases";
     const phases = document.createElement("p");
     phases.textContent = e.phases;
     const details = document.createElement("details");

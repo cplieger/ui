@@ -126,7 +126,7 @@ for (const button of all<HTMLButtonElement>("button[data-load]")) {
   });
 }
 
-for (const details of all<HTMLDetailsElement>('.cp-list[data-variant="timeline"] details')) {
+for (const details of all<HTMLDetailsElement>('.cp-list[data-divider="timeline"] details')) {
   enhanceDisclosure(details);
 }
 

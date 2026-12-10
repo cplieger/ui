@@ -206,7 +206,7 @@ A sheet is a `.cp-dialog` marked `data-variant="sheet"`, with the same header, b
 | A short confirmation of the person's own action, such as "Source added", whose result stays visible on the screen or in the history | a toast | 7 seconds, paused while hovered or focused |
 | A confirmation whose result is not visible anywhere else | a toast | until dismissed |
 | A failure of the person's own action | a toast, with Retry when it can be retried | until dismissed |
-| The outcome of background work, such as a finished check | the app's activity history (a `.cp-list[data-variant="timeline"]` per day), and a toast only when the person started it | in the history |
+| The outcome of background work, such as a finished check | the app's activity history (one `.cp-list[data-divider="timeline"]`, a heading item per day), and a toast only when the person started it | in the history |
 
 - Show each toast with `toast()` from `@cplieger/ui/toast`. A passing toast stays 7 seconds, and a danger toast or a toast with an action, such as Undo, stays until dismissed on its own.
 - Toasts are said through the announcer, confirmations politely and danger toasts assertively, so use a danger toast (`kind: "danger"`) only for a failure of what the person just did. A failure of background work, such as a refresh, is a notice, announced politely.

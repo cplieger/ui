@@ -1,6 +1,0 @@
-/* A timeline event with more to say holds a native <details> in the inline
- * disclosure look (disclosure.css), its words muted under the summary. */
-.cp-list[data-variant="timeline"] details > :not(summary) {
-  margin: var(--cp-space-1) 0 0;
-  color: var(--cp-ink-muted);
-}

@@ -50,7 +50,6 @@ content/code-block/code-block.css
 content/syntax/syntax.css
 data/active-filters/active-filters.css
 data/facts/facts.css
-data/history/history.css
 data/state-history/state-history.css
 data/chart/chart.css
 navigation/pages/pages.css

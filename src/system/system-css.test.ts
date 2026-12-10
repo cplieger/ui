@@ -2814,7 +2814,7 @@ describe("css/system.css", () => {
     theme("light");
     const el = build(
       '<details class="cp-context-panel" open><summary>Reservations</summary><section></section></details>' +
-        '<ol class="cp-list" data-variant="timeline" data-surface="plain" data-lines="wrap"><li><div class="cp-list-row"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>',
+        '<ol class="cp-list" data-divider="timeline" data-surface="plain" data-lines="wrap"><li><div class="cp-list-row"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>',
     );
     const [panel, history] = [...el.querySelectorAll("summary")] as [HTMLElement, HTMLElement];
     expect([getComputedStyle(history).color, chevronOf(history).rotate]).toEqual([
@@ -6368,7 +6368,7 @@ describe("css/system.css lists, feeds and counts", () => {
     const event = (tone: string) =>
       `<li><div class="cp-list-row"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span><div><p>Added</p></div></div></li>`;
     const el = build(
-      `<ol class="cp-list" data-variant="timeline" data-surface="plain" data-lines="wrap">${event("neutral")}<li class="cp-since">Since your last visit, Sat 21:40</li>${event("success")}${event("success")}</ol>`,
+      `<ol class="cp-list" data-divider="timeline" data-surface="plain" data-lines="wrap">${event("neutral")}<li class="cp-since">Since your last visit, Sat 21:40</li>${event("success")}${event("success")}</ol>`,
     );
     const [before, since, after] = [...el.querySelectorAll("li")] as [
       HTMLLIElement,
@@ -7573,13 +7573,18 @@ describe("css/system.css data tables", () => {
     `<li><div class="cp-list-row"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span>` +
     `<div><p><strong>Added</strong> from Sonarr</p>${more}</div><span data-part="end"><time>today</time></span></div></li>`;
   const timeline = (events: string, attrs = 'data-surface="plain"') =>
-    `<ol class="cp-list" data-variant="timeline" data-lines="wrap" ${attrs}>${events}</ol>`;
+    `<ol class="cp-list" data-divider="timeline" data-lines="wrap" ${attrs}>${events}</ol>`;
 
-  it("heads each day of a timeline with the group heading, lined up with its marks", () => {
+  const day = (name: string) => `<li><h3 class="cp-list-heading">${name}</h3></li>`;
+  const foot =
+    '<li class="cp-list-foot"><button class="cp-button" type="button">Load older</button></li>';
+
+  it("heads each day of a timeline with a group heading item, lined up with its marks", () => {
     theme("light");
     const el = build(
-      `<div><h3 class="cp-list-heading">Today</h3>${timeline(historyEvent("neutral"))}` +
-        `<h3 class="cp-list-heading">Last week</h3>${timeline(historyEvent("neutral"))}</div>`,
+      timeline(
+        day("Today") + historyEvent("neutral") + day("Last week") + historyEvent("neutral") + foot,
+      ),
     );
     const [first, second] = [...el.querySelectorAll<HTMLElement>("h3")] as [
       HTMLElement,
@@ -7595,6 +7600,46 @@ describe("css/system.css data tables", () => {
     expect(getComputedStyle(second).marginTop).toBe("16px");
     const mark = el.querySelector('[data-part="mark"]') as Element;
     expect(mark.getBoundingClientRect().left).toBe(first.getBoundingClientRect().left);
+  });
+
+  it("stops a timeline's line at each day's heading and at its foot, the foot on its own line", () => {
+    theme("light");
+    const el = build(
+      timeline(
+        day("Today") +
+          historyEvent("success") +
+          historyEvent("success") +
+          day("Last week") +
+          historyEvent("success") +
+          foot,
+      ),
+    );
+    const items = [...(el.querySelector("ol") as Element).children];
+    const lines = items.map((li) => getComputedStyle(li, "::before").content !== "none");
+    expect(lines).toEqual([false, true, false, false, false, false]);
+    const footStyle = getComputedStyle(items.at(-1) as Element);
+    expect([footStyle.borderTopStyle, footStyle.borderTopWidth]).toEqual(["solid", "1px"]);
+    expect(footStyle.borderTopColor).toBe(resolve("var(--cp-line)"));
+  });
+
+  it("opens an event's details at the summary's words, muted, 8px under the summary", () => {
+    theme("light");
+    const el = build(
+      timeline(
+        historyEvent(
+          "success",
+          "<details open><summary>What changed</summary><p>Replaced the web release.</p></details>",
+        ),
+      ),
+    );
+    const summary = el.querySelector("summary") as Element;
+    const words = document.createRange();
+    words.selectNodeContents(summary);
+    const opened = el.querySelector("details > p") as Element;
+    const box = opened.getBoundingClientRect();
+    expect(box.left).toBeCloseTo([...words.getClientRects()].at(-1)?.left ?? 0, 0);
+    expect(box.top - summary.getBoundingClientRect().bottom).toBeCloseTo(8, 0);
+    expect(getComputedStyle(opened).color).toBe(resolve("var(--cp-ink-muted)"));
   });
 
   it("marks each event with a round in its tone, joined to the next by a line", () => {

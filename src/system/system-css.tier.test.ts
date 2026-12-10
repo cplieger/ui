@@ -383,7 +383,7 @@ it(`gives each of three stacked inline summaries its own ${String(TARGET)}px pre
 // event's link above a timeline row's summary follows the link.
 it(`keeps a timeline row's link and its summary each their own press area under a ${TIER} pointer`, () => {
   const el = build(
-    '<ol class="cp-list" data-variant="timeline" data-surface="plain" data-lines="wrap">' +
+    '<ol class="cp-list" data-divider="timeline" data-surface="plain" data-lines="wrap">' +
       '<li><div class="cp-list-row"><span data-part="mark"></span><div><p>Full check done in 6 m 12 s by <a href="#check">Full check</a></p><details><summary>Phases</summary><p>Scan 2 m</p></details></div></div></li>' +
       '<li><div class="cp-list-row"><span data-part="mark"></span><div><p>Grabbed the BD release</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li>' +
       "</ol>",
@@ -1216,8 +1216,6 @@ const job = () =>
   `<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-cell-stack"><strong>Finding subtitles</strong><a href="#j">Frieren, Season 1</a></span><button class="cp-button" data-size="sm" type="button">Stop</button><progress max="40" value="12" aria-label="Finding subtitles"></progress><small>12 of 40 · Searching providers</small></div></li><li class="cp-list-foot"><button class="cp-button" data-size="sm" type="button">Show all 5 running</button></li></ul>`;
 // Every list foot and a feed's head, as the docs write them: the button
 // and the box its row spans, and the edge its divider is on.
-const groups =
-  '<div><h3 class="cp-list-heading">Today</h3><ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row">Added</div></li></ol></div>';
 const ends = [
   { form: "a list's foot", markup: job(), line: "start" },
   {
@@ -1227,8 +1225,9 @@ const ends = [
     line: "start",
   },
   {
-    form: "a foot after a list's groups",
-    markup: `${groups}<div class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Load older</button></div>`,
+    form: "a timeline's foot after its groups",
+    markup:
+      '<ol class="cp-list" data-divider="timeline" data-surface="plain"><li><h3 class="cp-list-heading">Today</h3></li><li><div class="cp-list-row">Added</div></li><li class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Load older</button></li></ol>',
     line: "start",
   },
   {

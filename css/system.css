@@ -6715,13 +6715,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* A timeline event with more to say holds a native <details> in the inline
- * disclosure look (disclosure.css), its words muted under the summary. */
-.cp-list[data-variant="timeline"] details > :not(summary) {
-  margin: var(--cp-space-1) 0 0;
-  color: var(--cp-ink-muted);
-}
-
 /* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
  * the legend (data-part="legend") of each state's word after its swatch,
@@ -9313,8 +9306,9 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A sentence row's words take the room its lead and end leave. Its own
- * parts only: the scope stops at a list nested in the row. */
-@scope (.cp-list[data-lines="wrap"] > li > .cp-list-row) to (.cp-list) {
+ * parts only: the scope stops at a list nested in the row, and at a
+ * details, whose opened words keep the disclosure's spacing. */
+@scope (.cp-list[data-lines="wrap"] > li > .cp-list-row) to (.cp-list, details) {
   :scope > :has(> p) {
     flex: 1;
     min-inline-size: 0;
@@ -9337,27 +9331,28 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* A timeline: each row's mark joined to the next row's by a line, and no
  * line between the rows. Its rows keep one inset whatever the density, so
  * the line meets the marks' centres; with no box, the marks sit at its
- * edge and the rows take no fill under a mouse. */
-.cp-list[data-variant="timeline"] {
-  --cp-timeline-inset: var(--cp-space-4);
+ * edge and the rows take no fill under a mouse. After the wrap rule, whose
+ * block padding it narrows. */
+.cp-list[data-divider="timeline"] {
+  --cp-list-pad-block: var(--cp-space-2);
+  --cp-list-inset: var(--cp-space-4);
+  --cp-list-align: start;
 }
 
-.cp-list[data-variant="timeline"][data-surface="plain"] {
-  --cp-timeline-inset: 0px;
+.cp-list[data-divider="timeline"][data-surface="plain"] {
+  --cp-list-inset: 0px;
+}
+
+.cp-list[data-divider="timeline"][data-surface="plain"] > li:not(.cp-list-foot) {
   --cp-list-hover: transparent;
 }
 
-.cp-list[data-variant="timeline"] > li {
+.cp-list[data-divider="timeline"] > li {
   position: relative;
 }
 
-.cp-list[data-variant="timeline"] > li + li {
+.cp-list[data-divider="timeline"] > li + li:not(.cp-list-foot) {
   border-block-start: 0;
-}
-
-.cp-list[data-variant="timeline"] > li > .cp-list-row {
-  align-items: start;
-  padding: var(--cp-space-2) var(--cp-timeline-inset);
 }
 
 /* The words and the time start with their first line's cap band centred
@@ -9366,40 +9361,41 @@ th[aria-sort="descending"] > .cp-sort::after {
  * a cap. The end is a grid or a flex box, which text-box does not trim,
  * so its items are trimmed instead. With no text-box (Firefox before 154)
  * the line stays untrimmed and its glyph sits about 5px off the cap band. */
-:where(.cp-list[data-variant="timeline"] > li) > .cp-list-row > [data-part="mark"] ~ * {
+:where(.cp-list[data-divider="timeline"] > li) > .cp-list-row > [data-part="mark"] ~ * {
   padding-block-start: calc(1rem - 0.5cap);
   text-box: trim-start cap alphabetic;
 }
 
-:where(.cp-list[data-variant="timeline"] > li) > .cp-list-row > [data-part="end"] > * {
+:where(.cp-list[data-divider="timeline"] > li) > .cp-list-row > [data-part="end"] > * {
   text-box: trim-start cap alphabetic;
 }
 
-.cp-list[data-variant="timeline"] > li:not(:last-child)::before {
+.cp-list[data-divider="timeline"] > li:not(:last-child)::before {
   content: "";
   position: absolute;
   inset-block: 2.25rem 0;
-  inset-inline-start: calc(var(--cp-timeline-inset) + 1rem - 1px);
+  inset-inline-start: calc(var(--cp-list-inset) + 1rem - 1px);
   border-inline-start: 2px solid var(--cp-line);
 }
 
-.cp-list[data-variant="timeline"] time {
+.cp-list[data-divider="timeline"] time {
   white-space: nowrap;
 }
 
-.cp-list-heading:has(+ .cp-list[data-variant="timeline"][data-surface="plain"]) {
+/* What an event's details opens reads under its words, muted. */
+.cp-list[data-divider="timeline"] details > :not(summary) {
+  color: var(--cp-ink-muted);
+}
+
+.cp-list-heading:has(+ .cp-list[data-divider="timeline"][data-surface="plain"]) {
   padding-inline: 0;
 }
 
-/* A day's heading inside a timeline: the line joins one day's marks. */
-.cp-list[data-variant="timeline"] > li:has(> .cp-list-heading)::before,
+/* The line joins one day's marks, and stops above the foot. */
+.cp-list[data-divider="timeline"] > li:has(> .cp-list-heading)::before,
 /* The doubled class holds each stop at its (0,4,x). */
-.cp-list.cp-list[data-variant="timeline"] > li:has(+ li > .cp-list-heading)::before {
+.cp-list.cp-list[data-divider="timeline"] > li:has(+ li > .cp-list-heading, + .cp-list-foot)::before {
   content: none;
-}
-
-.cp-list[data-variant="timeline"] > li > .cp-list-heading {
-  padding-inline: var(--cp-timeline-inset);
 }
 
 .cp-list-row[data-unread] > .cp-cell-stack {
@@ -9755,18 +9751,14 @@ div.cp-list-foot {
   padding-inline: var(--cp-list-inset);
 }
 
-.cp-list[data-variant="timeline"] > .cp-since {
-  padding-inline: var(--cp-timeline-inset);
-}
-
 .cp-list > li.cp-since,
 .cp-list > li.cp-since + li {
   border-block-start: 0;
 }
 
 /* The joining line stops at the marker, which stands between two runs. */
-.cp-list[data-variant="timeline"] > li.cp-since::before,
-.cp-list.cp-list[data-variant="timeline"] > li:has(+ .cp-since)::before {
+.cp-list[data-divider="timeline"] > li.cp-since::before,
+.cp-list.cp-list[data-divider="timeline"] > li:has(+ .cp-since)::before {
   content: none;
 }
 

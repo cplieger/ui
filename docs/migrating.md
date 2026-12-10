@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A timeline is a divider, and a list's groups are items of one list
+
+### `data-variant="timeline"` becomes `data-divider="timeline"`, and a history is one list with one foot
+
+- **Before and now.** A timeline was `.cp-list[data-variant="timeline"]`, and a history wrote one such list per day under its own `.cp-list-heading`, with a `div.cp-list-foot` after the days for Load older. Now a timeline is `.cp-list[data-divider="timeline"]`, a history is one `ol` whose days are heading items, `<li><h3 class="cp-list-heading">Today</h3></li>`, and Load older is its last item, `li.cp-list-foot`. The joining line stops at each day's heading and above the foot. `data/history/history.css` is gone: an event's `<details>` takes the shared inline disclosure look, and what it opens starts 8px under the summary, at the summary's words, muted. `enhanceLoadMore` no longer places a page into groups that a `div.cp-list-foot` follows: a `div.cp-list-foot` follows a table, a panel holding one, or one list, such as a windowed one, whose end takes the page.
+- **Why.** One list with add-ons: the timeline is a way of dividing rows, and a list of groups is one list a screen reader counts and moves through as one.
+- **Search for.** `data-variant="timeline"` and `variant = "timeline"`, a `.cp-list-heading` followed by its own `.cp-list` per day, a `div.cp-list-foot` after such groups, and `history.css` in a bundle, in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), the TypeScript or JavaScript that builds a history or its Load older pages, CSS that keys on `data-variant="timeline"`, and tests that find them.
+- **Write instead.** `data-divider="timeline"` on the `ol`; each day's heading inside an `li` of that one list; the Load older button in an `li.cp-list-foot` as its last item; a load page's items as heading items and rows, in their order.
+- **Left alone.** A list with `data-variant="timeline"` draws plain boxed rows with lines and no joining line. A `div.cp-list-foot` after a heading and list per day throws a `TypeError` from `enhanceLoadMore`, or adds a page's items only to the last day's list.
+- **Apps affected.** Every app with an activity history (manade, seadex-scout, forge-scout). None writes the old markup today.
+- **Check.** Open an activity history: one line joins each day's marks and stops at the next day's heading; press Load older, and the next page continues the last day and starts the next under its heading.
+- **Page templates.** Any template that writes a history or a timeline.
+
 ## A list's covers match the table's, one size and one inset
 
 ### A cover-led list row uses the shared cover tokens, so its poster is the table's size

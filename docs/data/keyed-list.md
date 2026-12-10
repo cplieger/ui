@@ -92,7 +92,7 @@ const log = enhanceKeyedList(list, {
 ```
 
 ```html
-<ol class="cp-list" role="list" data-variant="timeline" data-surface="plain" data-lines="wrap" data-virtual aria-label="Activity">
+<ol class="cp-list" role="list" data-divider="timeline" data-surface="plain" data-lines="wrap" data-virtual aria-label="Activity">
   <li><h3 class="cp-list-heading">Today</h3></li>
   <li><div class="cp-list-row">…</div></li>
 </ol>

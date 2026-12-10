@@ -677,19 +677,14 @@ function historyEvent(
   return item;
 }
 
-function historyWeek(weeks: number, ...events: HTMLLIElement[]): Element[] {
+function historyWeek(weeks: number, ...events: HTMLLIElement[]): HTMLLIElement[] {
   const when = weeksAgo.format(-weeks, "week");
   const heading = document.createElement("h3");
   heading.className = "cp-list-heading";
   heading.textContent = when.charAt(0).toUpperCase() + when.slice(1);
-  const list = document.createElement("ol");
-  list.className = "cp-list";
-  list.setAttribute("role", "list");
-  list.dataset["variant"] = "timeline";
-  list.dataset["surface"] = "plain";
-  list.dataset["lines"] = "wrap";
-  list.append(...events);
-  return [heading, list];
+  const item = document.createElement("li");
+  item.append(heading);
+  return [item, ...events];
 }
 
 const older = document.querySelector<HTMLButtonElement>("button[data-load-older]");
