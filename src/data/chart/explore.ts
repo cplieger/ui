@@ -126,8 +126,8 @@ export function explore(
     const top = at.top - host.top - plot.clientTop + lay.top;
     anchor.style.left = `${String(left + box.left)}px`;
     anchor.style.top = `${String(top + box.top)}px`;
-    anchor.style.width = `${String(box.right - box.left)}px`;
-    anchor.style.height = `${String(box.bottom - box.top)}px`;
+    anchor.style.inlineSize = `${String(box.right - box.left)}px`;
+    anchor.style.blockSize = `${String(box.bottom - box.top)}px`;
     if (anchor.parentElement !== plot) {
       plot.append(anchor);
     }

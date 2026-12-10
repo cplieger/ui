@@ -48,7 +48,7 @@
           <figcaption>Agent activity</figcaption>
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
-        <footer>29 agents, most active first, a row each and a dot per post. The silent ones keep their rows, since who is silent is half the question. Dots that crowd into a run read as continuous activity. A pointer picks the row, then the nearest dot within 40 px, or the row itself; Up and Down stop on every row, silent ones included. A long name is cut, and the legend row and the table hold it whole.</footer>
+        <footer>29 agents, most active first, a row each and a dot per post. The silent ones keep their rows, since who is silent is half the question. Dots that crowd into a run read as continuous activity. A pointer picks the row, and a dot only inside a 24 px square round it, 44 px under a finger, so the row's line between dots stays easy to pick; Up and Down stop on every row, silent ones included. A long name is cut, and the legend row and the table hold it whole.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Step line</h2>
@@ -361,7 +361,7 @@
           <figcaption>Unemployment by region, 2020 to 2024</figcaption>
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
-        <footer>Six regions, one line each, sent with the highest last rate first, in as many columns as fit a 112 px plot. Every panel shares the one y scale, so a level reads the same in each, and with <code>context: true</code> every other region's line runs faintly behind its own. The 2019 average is a rule drawn in every panel and read once. Point at a panel, or Tab to it and use the arrows: the other panels ring the same month, and Tab carries it to the next panel. The note on North numbers on across the grid when it cannot fit its panel, with its list under the grid.</footer>
+        <footer>Six regions, one line each, sent with the highest last rate first, in as many columns as fit a 112 px plot. Every panel shares the one y scale, so a level reads the same in each, and with <code>context: true</code> every other region's line runs faintly behind its own. The 2019 average is a rule drawn in every panel and read once. Point at a panel, or Tab to it and use the arrows: the other panels pick out the same month, fainter, and Tab carries it to the next panel. The note on North numbers on across the grid when it cannot fit its panel, with its list under the grid.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Column panels</h2>
@@ -385,7 +385,7 @@
           <figcaption>Visits by device, per site, last 30 days</figcaption>
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
-        <footer>A pie per site, as many to a row as fit a 120 px plot, each as wide as its panel up to 240 px, with the same slices in the same order in every pie. Panels drop the labels beside the slices, so the legend row names them. Point at a slice and every other pie rings the same device; the head gives the selected slice's share, or the site's total visits with none.</footer>
+        <footer>A pie per site, as many to a row as fit a 120 px plot, each as wide as its panel up to 240 px, with the same slices in the same order in every pie. Panels drop the labels beside the slices, so the legend row names them. Point at a slice and every other pie picks out the same device, fainter; the head gives the selected slice's share, or the site's total visits with none.</footer>
       </div>
     </div>
   </section>
