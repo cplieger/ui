@@ -416,7 +416,7 @@ describe("the marks", () => {
     );
   });
 
-  it("draws rules 2 px in ink, and a rule outside the domain as its label only", () => {
+  it("draws rules 1 px dashed in ink, and a rule outside the domain as its label only", () => {
     const edges = ladder();
     const d = draw({
       x: { type: "log", domain: [1, edges.at(-1) ?? 0] },
@@ -437,8 +437,11 @@ describe("the marks", () => {
     const rules = [...d.svg.querySelectorAll('[data-part="rule"]')];
     expect(rules).toHaveLength(1);
     const cs = getComputedStyle(rules[0] as Element);
-    expect(cs.strokeWidth).toBe("2px");
+    expect(cs.strokeWidth).toBe("1px");
+    expect(cs.strokeDasharray).toBe("4px, 3px");
     expect(cs.stroke).toBe(token(rules[0] as Element, "var(--cp-ink)"));
+    const label = d.svg.querySelector('[data-part="rule-label"] text') as Element;
+    expect(getComputedStyle(label).fill).toBe(token(label, "var(--cp-ink)"));
     const labels = [...d.svg.querySelectorAll('[data-part="rule-label"] text')].map(
       (t) => t.textContent,
     );
@@ -1391,7 +1394,8 @@ describe("a bar chart", () => {
     const aim = (spec: ChartSpec) => reffed(spec, [10, "Aim"]);
     const xs = (d: Drawn) => {
       const path = d.svg.querySelector('[data-part="rule"]')?.getAttribute("d") ?? "";
-      return [...path.matchAll(/M([\d.]+) /gu)].map((m) => Number(m[1]));
+      // Each 1 px line's centre, half a px past the pixel edge it is snapped to.
+      return [...path.matchAll(/M([\d.]+) /gu)].map((m) => Number(m[1]) - 0.5);
     };
     const panelled = draw(aim(split), 600);
     const panels = panelled.lay.projection.panels ?? [];
@@ -1503,9 +1507,8 @@ describe("a box plot", () => {
   it("draws an x rule down every row", () => {
     const d = draw(reffed(latency(1), [1000, "Target"]), 600);
     const rule = d.svg.querySelector('[data-part="area"] > [data-part="rule"]');
-    expect(rule?.getAttribute("d")).toBe(
-      `M${num(snap(d.lay.projection.xAt(1000), 1))} 0V${num(d.lay.projection.height)}`,
-    );
+    const f = d.lay.projection;
+    expect(rule?.getAttribute("d")).toBe(upright(f.xAt(1000), f.height, 1));
   });
 
   it("sets each name above its boxes on a phone", () => {
@@ -1847,7 +1850,7 @@ describe("a slope chart", () => {
     }
     // The y rule runs across both columns.
     expect(d.svg.querySelector('[data-part="rule"]')?.getAttribute("d")).toBe(
-      `M0 ${String(snap(d.lay.projection.yAt(45), 1))}H${String(d.lay.projection.width)}`,
+      hairline(d.lay.projection.yAt(45), d.lay.projection.width, 1),
     );
   });
 

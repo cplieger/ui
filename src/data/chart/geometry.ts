@@ -1203,11 +1203,10 @@ export function boxPaths(
 export const upright = (x: number, height: number, dpr: number): string =>
   `M${num(snap(x, dpr) + 0.5)} 0V${num(height)}`;
 
-/** A 2 px rule across the plot at x `at`, or along it at y `at`. */
+/** A 1 px rule across the plot at x `at`, or along it at y `at`, on a
+ *  device pixel as a gridline is. */
 export const rulePath = (axis: "x" | "y", at: number, f: Projection): string =>
-  axis === "x"
-    ? `M${num(snap(at, f.dpr))} 0V${num(f.height)}`
-    : `M0 ${num(snap(at, f.dpr))}H${num(f.width)}`;
+  axis === "x" ? upright(at, f.height, f.dpr) : hairline(at, f.width, f.dpr);
 
 /** The px an x rule at `value` draws at: in every panel, in series order;
  *  at its distance either side of a diverging axis's 0, each inside the

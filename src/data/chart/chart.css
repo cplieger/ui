@@ -538,10 +538,14 @@
   stroke-width: 1px;
 }
 
+/* A ref's rule: dashed, so it reads apart from the solid gridlines and the
+ * zero line. Ink, not the muted ink: in dark the muted ink is as light as a
+ * series fill, about 1:1, so the rule would vanish across a bar. */
 .cp-chart svg [data-part="rule"] {
   fill: none;
   stroke: var(--cp-ink);
-  stroke-width: 2px;
+  stroke-width: 1px;
+  stroke-dasharray: 4px 3px;
 }
 
 /* The selection a pointer, a key or focus makes, drawn by script: every

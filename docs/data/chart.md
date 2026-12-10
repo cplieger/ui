@@ -154,7 +154,7 @@ A treemap holds more parts than a pie and can nest them in groups, which suits a
 | Where is a threshold, a median or a target? | Rule | a frame ref, `{ key, value }`, and its `refs` entry |
 | What explains a spike or an outlier? | Note | a frame note, `{ key, at }`, and its `notes` entry |
 
-Refs and notes come in the frame, since the server computes a median or a p95 and knows when a deploy happened, and the spec gives their words by key: `refs: [{ key: "p95", label: "95th percentile" }]` labels a ref, and `notes: [{ key: "deploy", text: "Deploy" }]` writes a note, each by its key when no entry names it. A note is a place on x alone, so it sits at that place on the plot's top edge. A ref or a note the chart has no place for, such as a ref beside a pie or a note on a slope, is given in the summary and the table instead. On a phone, or when notes would overlap, every note becomes a numbered marker with the notes listed below the plot.
+Refs and notes come in the frame, since the server computes a median or a p95 and knows when a deploy happened, and the spec gives their words by key: `refs: [{ key: "p95", label: "95th percentile" }]` labels a ref, and `notes: [{ key: "deploy", text: "Deploy" }]` writes a note, each by its key when no entry names it. A rule draws as a 1px dashed line in `--cp-ink`, apart from the solid gridlines and zero line, with its label in the same ink. A note is a place on x alone, so it sits at that place on the plot's top edge. A ref or a note the chart has no place for, such as a ref beside a pie or a note on a slope, is given in the summary and the table instead. On a phone, or when notes would overlap, every note becomes a numbered marker with the notes listed below the plot.
 
 ### Not offered
 
