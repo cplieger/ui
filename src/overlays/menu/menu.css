@@ -80,7 +80,7 @@
   @container style(--cp-pointer: fine) {
     :where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
       :is([role^="menuitem"], [role="option"]):hover {
-      background: var(--cp-fill);
+      background: var(--cp-wash-hover);
     }
   }
 }

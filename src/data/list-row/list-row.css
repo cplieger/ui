@@ -81,6 +81,7 @@
   --cp-list-align: center;
   --cp-list-text: 1em;
   --cp-list-container: none;
+  --cp-list-hover: var(--cp-wash-hover);
 }
 
 /* Compact rows are the row height, a line alone as tall as two; control
@@ -237,7 +238,7 @@
   }
 }
 
-/* The lead takes its list's size. */
+/* The lead takes its list's size, in a table's title cell too. */
 .cp-list-row > .cp-cover {
   flex: none;
   inline-size: var(--cp-list-cover-w);
@@ -247,12 +248,14 @@
   --cp-icon-size: var(--cp-list-cover-icon);
 }
 
-.cp-list-row > .cp-avatar {
+.cp-list-row > .cp-avatar,
+.cp-title-cell > .cp-avatar {
   inline-size: var(--cp-list-avatar);
   block-size: var(--cp-list-avatar);
 }
 
-.cp-list-row > .cp-icon {
+.cp-list-row > .cp-icon,
+.cp-title-cell > .cp-icon {
   color: var(--cp-ink-muted);
 }
 
@@ -1063,7 +1066,7 @@
 
 .cp-list[data-variant="timeline"][data-surface="plain"] {
   --cp-timeline-inset: 0px;
-  --cp-list-row-hover: transparent;
+  --cp-list-hover: transparent;
 }
 
 .cp-list[data-variant="timeline"] > li {
@@ -1179,8 +1182,14 @@ button.cp-list-row[aria-pressed] .cp-badge {
     color var(--cp-dur-medium) var(--cp-ease-out);
 }
 
-:is(a[href], button).cp-list-row:is(:active, [data-cp-pressed]) {
-  background: var(--cp-fill-active);
+/* A row that is a control hovers and presses in the quiet button's wash,
+ * the ink over whatever it sits on, so the step holds on every surface. */
+/* stylelint-disable-next-line selector-max-attribute -- each attribute names a control's role */
+:is(a[href], button, label, [role="option"], [role^="menuitem"]).cp-list-row:is(
+    :active,
+    [data-cp-pressed]
+  ) {
+  background: var(--cp-wash-active);
 }
 
 /* A row whose one action is a link or a button (installRowActions marks
@@ -1244,7 +1253,7 @@ button.cp-list-row[aria-pressed] .cp-badge {
     :where([data-cp-stretch]):active,
     :where([data-cp-stretch][data-cp-pressed])
   ) {
-  background: var(--cp-fill-active);
+  background: var(--cp-wash-active);
 }
 
 @media (any-hover: hover) {
@@ -1253,8 +1262,9 @@ button.cp-list-row[aria-pressed] .cp-badge {
      * of two actions or none leaves the mouse to its controls. */
     /* stylelint-disable-next-line selector-max-pseudo-class -- the fill keys on the stretched action, :where keeps the row rule's specificity */
     .cp-list-row:where([data-cp-row-action]):has(:where([data-cp-stretch]):hover),
-    .cp-list-row:where(a[href], button):hover {
-      background: var(--cp-list-row-hover, var(--cp-fill));
+    /* stylelint-disable-next-line selector-max-attribute -- each attribute names a control's role */
+    .cp-list-row:where(a[href], button, label, [role="option"], [role^="menuitem"]):hover {
+      background: var(--cp-list-hover);
     }
 
     /* A selected row keeps its fill under the mouse. The hover fill above
@@ -1276,8 +1286,9 @@ button.cp-list-row[aria-pressed] .cp-badge {
       text-decoration-color: currentcolor;
     }
 
-    /* A plain button shares the row's hover fill and would vanish; lift it
-     * to the raised surface. One that confirms in place keeps its state's. */
+    /* A plain button's fill is about the grey of the row's wash and would
+     * vanish in it; lift it to the raised surface. One that confirms in
+     * place keeps its state's. */
     /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
     .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
       .cp-button:not([data-variant], [data-cp-state]) {
@@ -1426,7 +1437,7 @@ div.cp-list-foot {
   @container style(--cp-pointer: fine) {
     .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]),
     .cp-feed-head > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
-      background: var(--cp-list-row-hover, var(--cp-fill));
+      background: var(--cp-list-hover);
     }
   }
 }
@@ -1436,7 +1447,7 @@ div.cp-list-foot {
   .cp-list-foot > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]),
   .cp-feed-head > .cp-button:active:not(:disabled, [aria-disabled="true"]),
   .cp-feed-head > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
-    background: var(--cp-fill-active);
+    background: var(--cp-wash-active);
   }
 }
 

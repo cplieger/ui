@@ -630,7 +630,7 @@ describe("css/system.css share bar", () => {
     );
     const [th, td] = [el.querySelector("th"), el.querySelector("td")] as HTMLElement[];
     const fill = host("");
-    fill.style.color = "var(--cp-fill)";
+    fill.style.color = "var(--cp-wash-hover)";
     // The row's link covers it, so the mouse goes to the row.
     const tr = el.querySelector("tr") as HTMLElement;
     await userEvent.hover(tr);
@@ -5844,6 +5844,16 @@ describe("css/system.css lists, feeds and counts", () => {
     ];
     return new DOMRect(r.left + start, r.top, r.width - start - end, r.height);
   };
+  /** Each of `over` painted in turn on `surface`, read back as one opaque sRGB colour. */
+  const on = (surface: string, ...over: string[]): string => {
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+    for (const fill of [surface, ...over]) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+    return `rgb(${String(r)}, ${String(g)}, ${String(b)})`;
+  };
 
   it("fills a hovered one-action row under a mouse, lifting its plain button", async () => {
     theme("light");
@@ -5861,12 +5871,12 @@ describe("css/system.css lists, feeds and counts", () => {
       return fills;
     };
     expect(await hovered()).toEqual([
-      resolved("var(--cp-fill)", "backgroundColor"),
+      resolved("var(--cp-wash-hover)", "backgroundColor"),
       resolved("var(--cp-surface-raised)", "backgroundColor"),
     ]);
   });
 
-  it("gives a one-action row's quiet button its own hover in the hovered row, and a press its fill under a mouse", async () => {
+  it("gives a one-action row's quiet button its own hover over the hovered row's, and a press its fill under a mouse", async () => {
     theme("light");
     const el = build(
       '<ul class="cp-list"><li><div class="cp-list-row" data-cp-row-action><span class="cp-cell-stack">Frieren</span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="More for Frieren" data-cp-stretch><span class="cp-icon"></span></button></div></li></ul>' +
@@ -5876,9 +5886,9 @@ describe("css/system.css lists, feeds and counts", () => {
       HTMLButtonElement,
       HTMLButtonElement,
     ];
-    const fill = resolved("var(--cp-fill)", "backgroundColor");
     const wash = resolved("var(--cp-wash-hover)", "backgroundColor");
     const washed = resolved("var(--cp-wash-active)", "backgroundColor");
+    const ground = resolved("var(--cp-surface-page)", "backgroundColor");
     for (const [more, under] of [
       [inRow, row(el)],
       [inTable, el.querySelector("td") as HTMLElement],
@@ -5886,8 +5896,9 @@ describe("css/system.css lists, feeds and counts", () => {
       under.style.transition = "none";
       more.style.transition = "none";
       await userEvent.hover(more);
-      expect(getComputedStyle(under).backgroundColor).toBe(fill);
+      expect(getComputedStyle(under).backgroundColor).toBe(wash);
       expect(getComputedStyle(more).backgroundColor).toBe(wash);
+      expect(contrast(on(ground, wash, wash), on(ground, wash))).toBeGreaterThanOrEqual(1.1);
       more.toggleAttribute("data-cp-pressed", true);
       expect(getComputedStyle(more).backgroundColor).toBe(washed);
       more.disabled = true;
@@ -5909,16 +5920,6 @@ describe("css/system.css lists, feeds and counts", () => {
   });
 
   it("sets a quiet button's hover and press 1.2:1 apart from every surface, in both themes", async () => {
-    /** `over` painted on `surface`, read back as one opaque sRGB colour. */
-    const on = (surface: string, over: string): string => {
-      const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
-      ctx.fillStyle = surface;
-      ctx.fillRect(0, 0, 1, 1);
-      ctx.fillStyle = over;
-      ctx.fillRect(0, 0, 1, 1);
-      const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
-      return `rgb(${String(r)}, ${String(g)}, ${String(b)})`;
-    };
     for (const t of ["light", "dark"] as const) {
       theme(t);
       for (const surface of ["page", "raised", "sunken", "overlay"]) {
@@ -5933,7 +5934,73 @@ describe("css/system.css lists, feeds and counts", () => {
         b.toggleAttribute("data-cp-pressed", true);
         const press = getComputedStyle(b).backgroundColor;
         await userEvent.unhover(b);
-        const base = on(ground, "transparent");
+        const base = on(ground);
+        expect(contrast(on(ground, hover), base), `${t} ${surface} hover`).toBeGreaterThanOrEqual(
+          1.2,
+        );
+        expect(contrast(on(ground, press), base), `${t} ${surface} press`).toBeGreaterThan(
+          contrast(on(ground, hover), base),
+        );
+      }
+    }
+  });
+
+  it("hovers and presses every row that is a control in the quiet button's wash, a foot's button too, and never a row of its own actions", async () => {
+    theme("light");
+    const el = build(
+      '<ul class="cp-list">' +
+        '<li><a class="cp-list-row" href="#a"><span class="cp-cell-stack">A link</span></a></li>' +
+        '<li><button class="cp-list-row" type="button"><span class="cp-cell-stack">A button</span></button></li>' +
+        '<li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span class="cp-cell-stack">A box</span></label></li>' +
+        '<li><div class="cp-list-row" data-cp-row-action><span class="cp-cell-stack"><a href="#b" data-cp-stretch>One action</a></span></div></li>' +
+        '<li><div class="cp-list-row"><span class="cp-cell-stack">Two actions</span><button class="cp-button" data-size="sm" type="button">Grab</button><button class="cp-button" data-size="sm" type="button">Skip</button></div></li>' +
+        '<li class="cp-list-foot"><button class="cp-button" type="button">Show older</button></li>' +
+        "</ul>",
+    );
+    const [link, button, label, one, two] = [
+      ...el.querySelectorAll<HTMLElement>(".cp-list-row"),
+    ] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const foot = el.querySelector(".cp-list-foot > .cp-button") as HTMLElement;
+    const stretch = one.querySelector("[data-cp-stretch]") as HTMLElement;
+    const wash = resolved("var(--cp-wash-hover)", "backgroundColor");
+    const washed = resolved("var(--cp-wash-active)", "backgroundColor");
+    for (const [target, pressed] of [
+      [link, link],
+      [button, button],
+      [label, label],
+      [one, stretch],
+      [foot, foot],
+    ] as const) {
+      target.style.transition = "none";
+      await userEvent.hover(target);
+      expect(getComputedStyle(target).backgroundColor, target.textContent).toBe(wash);
+      pressed.toggleAttribute("data-cp-pressed", true);
+      expect(getComputedStyle(target).backgroundColor, target.textContent).toBe(washed);
+      pressed.toggleAttribute("data-cp-pressed", false);
+      await userEvent.unhover(target);
+    }
+    await userEvent.hover(two, { position: { x: 4, y: 4 } });
+    two.toggleAttribute("data-cp-pressed", true);
+    expect(getComputedStyle(two).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    await userEvent.unhover(two);
+  });
+
+  it("steps a row's hover 1.2:1 off every surface it sits on and its press past that, in both themes", async () => {
+    for (const t of ["light", "dark"] as const) {
+      theme(t);
+      for (const surface of ["page", "raised", "sunken", "overlay"]) {
+        const box = build(
+          `<div style="background: var(--cp-surface-${surface})"><ul class="cp-list" data-surface="plain"><li><a class="cp-list-row" href="#a"><span class="cp-cell-stack">Frieren</span></a></li></ul></div>`,
+        );
+        const ground = getComputedStyle(box.firstElementChild as Element).backgroundColor;
+        const r = row(box);
+        r.style.transition = "none";
+        await userEvent.hover(r);
+        const hover = getComputedStyle(r).backgroundColor;
+        r.toggleAttribute("data-cp-pressed", true);
+        const press = getComputedStyle(r).backgroundColor;
+        await userEvent.unhover(r);
+        const base = on(ground);
         expect(contrast(on(ground, hover), base), `${t} ${surface} hover`).toBeGreaterThanOrEqual(
           1.2,
         );
@@ -5976,11 +6043,11 @@ describe("css/system.css lists, feeds and counts", () => {
     );
     open.toggleAttribute("data-cp-pressed", true);
     expect(getComputedStyle(open).backgroundColor).toBe(
-      resolved("var(--cp-fill-active)", "backgroundColor"),
+      resolved("var(--cp-wash-active)", "backgroundColor"),
     );
     await userEvent.hover(other);
     expect(getComputedStyle(other).backgroundColor).toBe(
-      resolved("var(--cp-fill)", "backgroundColor"),
+      resolved("var(--cp-wash-hover)", "backgroundColor"),
     );
     await userEvent.unhover(other);
   });
@@ -6014,7 +6081,7 @@ describe("css/system.css lists, feeds and counts", () => {
     );
     const [link, plain] = [...el.querySelectorAll(".cp-list-row")] as [HTMLElement, HTMLElement];
     expect(getComputedStyle(link).backgroundColor).toBe(
-      resolved("var(--cp-fill-active)", "backgroundColor"),
+      resolved("var(--cp-wash-active)", "backgroundColor"),
     );
     expect(getComputedStyle(plain).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   });
@@ -6807,7 +6874,7 @@ describe("css/system.css lists, feeds and counts", () => {
     const toggle = el.querySelector("button") as HTMLElement;
     toggle.toggleAttribute("data-cp-pressed", true);
     expect(getComputedStyle(toggle).backgroundColor).toBe(
-      resolved("var(--cp-fill-active)", "backgroundColor"),
+      resolved("var(--cp-wash-active)", "backgroundColor"),
     );
     await userEvent.unhover(toggle);
   });
@@ -7941,7 +8008,7 @@ describe("css/system.css data tables", () => {
     await userEvent.keyboard("{Tab}");
     expect(document.activeElement).toBe(grab);
     expect(getComputedStyle(plain as Element).backgroundColor).toBe(
-      resolve("var(--cp-fill)", "backgroundColor"),
+      resolve("var(--cp-wash-hover)", "backgroundColor"),
     );
     expect(getComputedStyle(grab).backgroundColor).not.toBe(rest);
     await userEvent.keyboard("{Tab}");
@@ -7981,7 +8048,7 @@ describe("css/system.css popup option row", () => {
       const row = popups()[at] as HTMLElement;
       await userEvent.hover(rest(row));
       expect(getComputedStyle(rest(row)).backgroundColor).toBe(
-        resolve("backgroundColor", "var(--cp-fill)"),
+        resolve("backgroundColor", "var(--cp-wash-hover)"),
       );
       await userEvent.hover(row);
       expect(getComputedStyle(row).backgroundColor).toBe(
@@ -8083,7 +8150,7 @@ describe("css/system.css popup option row", () => {
       const { rest } = await reach(kind);
       await userEvent.hover(rest);
       expect(getComputedStyle(rest).backgroundColor).toBe(
-        resolve("backgroundColor", "var(--cp-fill)"),
+        resolve("backgroundColor", "var(--cp-wash-hover)"),
       );
       expect(ring(rest)[0]).toBe("none");
     });
@@ -8275,7 +8342,7 @@ describe("css/system.css popup option row", () => {
       resolve("backgroundColor", "var(--cp-selected)"),
     );
     expect(getComputedStyle(hovered).backgroundColor).toBe(
-      resolve("backgroundColor", "var(--cp-fill)"),
+      resolve("backgroundColor", "var(--cp-wash-hover)"),
     );
     const box = reached.getBoundingClientRect();
     const middle = (box.bottom + hovered.getBoundingClientRect().top) / 2;

@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
+import { syncTable } from "../chart/table.js";
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { HEAD } from "./test-helpers/markup.js";
 import { enhanceBatchBar, enhanceRowDetail, enhanceSort, type BatchSelection } from "./table.js";
@@ -696,7 +697,7 @@ describe("a table row's fill", () => {
     expect(fills(el)).toEqual([CLEAR, CLEAR, CLEAR]);
     await userEvent.keyboard("{Tab}");
     expect(document.activeElement).toBe(grab);
-    const fill = resolved("var(--cp-fill)");
+    const fill = resolved("var(--cp-wash-hover)");
     expect(fills(el)).toEqual([fill, fill, fill]);
     expect(getComputedStyle(skip).backgroundColor).toBe(resolved("var(--cp-surface-raised)"));
   });
@@ -748,7 +749,7 @@ describe("a table row's fill", () => {
     const raised = resolved("var(--cp-surface-raised)");
     const body = q(el, "tbody .cp-button");
     await userEvent.hover(body);
-    const fill = resolved("var(--cp-fill)");
+    const fill = resolved("var(--cp-wash-hover)");
     expect(
       [...el.querySelectorAll("tbody td")].map((c) => getComputedStyle(c).backgroundColor),
     ).toEqual([fill, fill]);
@@ -763,6 +764,89 @@ describe("a table row's fill", () => {
     );
     q(el, "input").click();
     expect(getComputedStyle(q(el, "table table td")).backgroundColor).toBe(CLEAR);
+  });
+});
+
+describe("a table's lines and columns", () => {
+  useSystemSheet({ still: true });
+
+  const lines = (cells: Iterable<Element>): string[] =>
+    [...cells].map((c) => getComputedStyle(c).borderBottomWidth);
+
+  it("keeps the head's line under an empty corner cell, in a plain table and a chart's table view", () => {
+    const el = build(
+      '<table class="cp-table"><thead><tr><td></td><th scope="col">Size</th></tr></thead>' +
+        '<tbody><tr><th scope="row">Frieren</th><td>31 GB</td></tr></tbody></table><div class="view"></div>',
+    );
+    syncTable(
+      q(el, ".view"),
+      {
+        corner: "",
+        columns: [{ text: "Episodes", num: true }],
+        rows: [{ key: "a", head: ["Frieren"], cells: [{ parts: ["28"], num: true }] }],
+        after: "",
+      },
+      "t",
+      false,
+    );
+    const tables = [...el.querySelectorAll("table")];
+    expect(tables).toHaveLength(2);
+    for (const table of tables) {
+      const head = table.tHead?.rows[0] as HTMLTableRowElement;
+      expect(head.cells[0]?.localName).toBe("td");
+      expect(lines(head.cells)).toEqual(["1px", "1px"]);
+      expect(lines(table.tBodies[0]?.rows[0]?.cells ?? [])).toEqual(["0px", "0px"]);
+    }
+  });
+
+  it("draws a line between bodies and above a foot, and none under the last row shown", () => {
+    const el = build(
+      '<table class="cp-table"><tbody><tr><td>Frieren</td></tr><tr><td>Mushishi</td></tr></tbody>' +
+        "<tbody><tr><td>Bocchi</td></tr></tbody><tfoot><tr><td>Total</td></tr></tfoot></table>" +
+        '<table class="cp-table"><tbody><tr><td>Frieren</td></tr><tr data-part="detail" hidden><td>Why</td></tr></tbody><tbody></tbody></table>',
+    );
+    const [first, second] = [...el.querySelectorAll("table")] as [
+      HTMLTableElement,
+      HTMLTableElement,
+    ];
+    expect(lines(first.querySelectorAll("td"))).toEqual(["1px", "1px", "1px", "0px"]);
+    expect(lines(second.querySelectorAll("td"))[0]).toBe("0px");
+  });
+
+  it("hugs a number, select, actions, expand and bar column to its widest cell at any table width", () => {
+    const cells =
+      '<td data-col="expand"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-expanded="false" aria-label="Why"><span class="cp-icon"></span></button></td>' +
+      '<td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Pick"></label></td>' +
+      "<td>Frieren</td>" +
+      '<td data-col="num">31.4 GB</td>' +
+      '<td data-bar>12<span data-part="bar"></span></td>' +
+      '<td data-col="actions"><div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button">Grab</button></div></td>';
+    const widths = (rem: number): number[] => {
+      const el = build(
+        `<table class="cp-table" style="inline-size: ${String(rem)}rem"><tbody><tr>${cells}</tr></tbody></table>`,
+      );
+      const out = [...el.querySelectorAll("td")].map((c) => c.getBoundingClientRect().width);
+      el.remove();
+      return out;
+    };
+    const [narrow, wide] = [widths(40), widths(80)];
+    for (const k of [0, 1, 3, 4, 5]) {
+      expect(wide[k], String(k)).toBeCloseTo(narrow[k] ?? 0, 0);
+    }
+    expect((wide[2] ?? 0) - (narrow[2] ?? 0)).toBeCloseTo(40 * 16, 0);
+  });
+
+  it("leads a title cell with an icon or an avatar at a list row's sizes", () => {
+    const el = build(
+      '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-icon"></span><span class="cp-avatar" data-size="sm">K</span><span class="cp-cell-stack">Frieren</span></div></li></ul>' +
+        '<table class="cp-table"><tbody><tr><td><div class="cp-title-cell"><span class="cp-icon"></span><span class="cp-avatar" data-size="sm">K</span><div class="cp-cell-stack"><a href="#f">Frieren</a></div></div></td></tr></tbody></table>',
+    );
+    const [inRow, inCell] = [".cp-list-row", ".cp-title-cell"].map((at) => {
+      const icon = getComputedStyle(q(el, `${at} > .cp-icon`));
+      const avatar = q(el, `${at} > .cp-avatar`).getBoundingClientRect();
+      return [icon.color, avatar.width, avatar.height];
+    });
+    expect(inCell).toEqual(inRow);
   });
 });
 

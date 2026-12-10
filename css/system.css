@@ -5728,8 +5728,13 @@ textarea.cp-input {
   vertical-align: middle;
 }
 
-.cp-table tr:last-child td,
-.cp-table tbody tr:last-child th {
+/* The table's last row shown draws no line, as its box's edge is there;
+ * a head row, the last of its body or above a foot keeps its own. */
+/* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a hidden detail row and an empty body are not the last row shown */
+.cp-table
+  > :where(:nth-last-child(1 of :is(tbody, tfoot):not(:empty)))
+  > tr:nth-last-child(1 of :not([hidden]))
+  > :is(td, th) {
   border-block-end: 0;
 }
 
@@ -5842,10 +5847,10 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-icon-size: 1rem;
 }
 
-/* The row a keyboard is in takes the fill a pointer gives it, so a person
+/* The row a keyboard is in takes the wash a pointer gives it, so a person
  * tabbing through a row's actions sees which row they act on. */
 .cp-table tbody tr:has(:focus-visible) > :is(td, th) {
-  background: var(--cp-fill);
+  background: var(--cp-wash-hover);
 }
 
 .cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state]) {
@@ -5854,18 +5859,25 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-surface-raised);
 }
 
-/* A number column, and a bar column (ranked-bars), hugs its widest cell, as
- * the actions column does, so the text columns take the table's leftover
- * width. A number or a date never breaks from its unit or at its hyphens. */
-.cp-table [data-col="num"] {
+/* A number, select, actions, expand and bar (ranked-bars) column hugs its
+ * widest cell, so the text columns take the table's leftover width. */
+/* stylelint-disable-next-line selector-max-attribute -- the five kinds, one rule */
+.cp-table
+  :is(
+    [data-col="num"],
+    [data-col="select"],
+    [data-col="actions"],
+    [data-col="expand"],
+    [data-bar]
+  ) {
   inline-size: 1%;
+}
+
+/* A number or a date never breaks from its unit or at its hyphens. */
+.cp-table [data-col="num"] {
   text-align: end;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.cp-table [data-bar] {
-  inline-size: 1%;
 }
 
 .cp-table :is(td, th) time {
@@ -5876,7 +5888,6 @@ th[aria-sort="descending"] > .cp-sort::after {
  * hit area reaches the tier's minimum. A cell's row height holds its line,
  * so the label is the row less the line, or the row grows by it. */
 .cp-table [data-col="select"] {
-  inline-size: 1%;
   padding: 0;
 }
 
@@ -5931,7 +5942,6 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 .cp-table [data-col="actions"] {
   text-align: end;
-  inline-size: 1%;
   white-space: nowrap;
 }
 
@@ -5944,7 +5954,6 @@ th[aria-sort="descending"] > .cp-sort::after {
  * column (@cplieger/ui/table). The chevron turns to point down, which in
  * a right-to-left row, where it is mirrored, is the other way round. */
 .cp-table [data-col="expand"] {
-  inline-size: 1%;
   padding-inline-end: 0;
 }
 
@@ -5999,12 +6008,13 @@ th[aria-sort="descending"] > .cp-sort::after {
 
     /* stylelint-disable-next-line selector-max-pseudo-class -- the fill keys on the stretched action, :where keeps the row rule's specificity */
     .cp-table tbody tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover) > :is(td, th) {
-      background: var(--cp-fill);
+      background: var(--cp-wash-hover);
     }
 
-    /* A plain button in a row shares the row's hover fill and would vanish;
-     * lift it to the raised surface. Only a resting button: one that
-     * confirms in place keeps the fill its busy or done state gives it. */
+    /* A plain button's fill is about the grey of the row's wash and would
+     * vanish in it; lift it to the raised surface. Only a resting button:
+     * one that confirms in place keeps the fill its busy or done state
+     * gives it. */
     /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
     .cp-table
       tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
@@ -8314,6 +8324,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-list-align: center;
   --cp-list-text: 1em;
   --cp-list-container: none;
+  --cp-list-hover: var(--cp-wash-hover);
 }
 
 /* Compact rows are the row height, a line alone as tall as two; control
@@ -8470,7 +8481,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
-/* The lead takes its list's size. */
+/* The lead takes its list's size, in a table's title cell too. */
 .cp-list-row > .cp-cover {
   flex: none;
   inline-size: var(--cp-list-cover-w);
@@ -8480,12 +8491,14 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-icon-size: var(--cp-list-cover-icon);
 }
 
-.cp-list-row > .cp-avatar {
+.cp-list-row > .cp-avatar,
+.cp-title-cell > .cp-avatar {
   inline-size: var(--cp-list-avatar);
   block-size: var(--cp-list-avatar);
 }
 
-.cp-list-row > .cp-icon {
+.cp-list-row > .cp-icon,
+.cp-title-cell > .cp-icon {
   color: var(--cp-ink-muted);
 }
 
@@ -9296,7 +9309,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 .cp-list[data-variant="timeline"][data-surface="plain"] {
   --cp-timeline-inset: 0px;
-  --cp-list-row-hover: transparent;
+  --cp-list-hover: transparent;
 }
 
 .cp-list[data-variant="timeline"] > li {
@@ -9412,8 +9425,14 @@ button.cp-list-row[aria-pressed] .cp-badge {
     color var(--cp-dur-medium) var(--cp-ease-out);
 }
 
-:is(a[href], button).cp-list-row:is(:active, [data-cp-pressed]) {
-  background: var(--cp-fill-active);
+/* A row that is a control hovers and presses in the quiet button's wash,
+ * the ink over whatever it sits on, so the step holds on every surface. */
+/* stylelint-disable-next-line selector-max-attribute -- each attribute names a control's role */
+:is(a[href], button, label, [role="option"], [role^="menuitem"]).cp-list-row:is(
+    :active,
+    [data-cp-pressed]
+  ) {
+  background: var(--cp-wash-active);
 }
 
 /* A row whose one action is a link or a button (installRowActions marks
@@ -9477,7 +9496,7 @@ button.cp-list-row[aria-pressed] .cp-badge {
     :where([data-cp-stretch]):active,
     :where([data-cp-stretch][data-cp-pressed])
   ) {
-  background: var(--cp-fill-active);
+  background: var(--cp-wash-active);
 }
 
 @media (any-hover: hover) {
@@ -9486,8 +9505,9 @@ button.cp-list-row[aria-pressed] .cp-badge {
      * of two actions or none leaves the mouse to its controls. */
     /* stylelint-disable-next-line selector-max-pseudo-class -- the fill keys on the stretched action, :where keeps the row rule's specificity */
     .cp-list-row:where([data-cp-row-action]):has(:where([data-cp-stretch]):hover),
-    .cp-list-row:where(a[href], button):hover {
-      background: var(--cp-list-row-hover, var(--cp-fill));
+    /* stylelint-disable-next-line selector-max-attribute -- each attribute names a control's role */
+    .cp-list-row:where(a[href], button, label, [role="option"], [role^="menuitem"]):hover {
+      background: var(--cp-list-hover);
     }
 
     /* A selected row keeps its fill under the mouse. The hover fill above
@@ -9509,8 +9529,9 @@ button.cp-list-row[aria-pressed] .cp-badge {
       text-decoration-color: currentcolor;
     }
 
-    /* A plain button shares the row's hover fill and would vanish; lift it
-     * to the raised surface. One that confirms in place keeps its state's. */
+    /* A plain button's fill is about the grey of the row's wash and would
+     * vanish in it; lift it to the raised surface. One that confirms in
+     * place keeps its state's. */
     /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
     .cp-list-row[data-cp-row-action]:has(:where([data-cp-stretch]):hover)
       .cp-button:not([data-variant], [data-cp-state]) {
@@ -9659,7 +9680,7 @@ div.cp-list-foot {
   @container style(--cp-pointer: fine) {
     .cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]),
     .cp-feed-head > .cp-button:hover:not(:disabled, [aria-disabled="true"]) {
-      background: var(--cp-list-row-hover, var(--cp-fill));
+      background: var(--cp-list-hover);
     }
   }
 }
@@ -9669,7 +9690,7 @@ div.cp-list-foot {
   .cp-list-foot > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]),
   .cp-feed-head > .cp-button:active:not(:disabled, [aria-disabled="true"]),
   .cp-feed-head > .cp-button[data-cp-pressed]:not(:disabled, [aria-disabled="true"]) {
-    background: var(--cp-fill-active);
+    background: var(--cp-wash-active);
   }
 }
 
@@ -10076,7 +10097,7 @@ div.cp-list-foot {
     }
 
     .cp-feed-entry[data-cp-row-action]:has(:where([data-cp-stretch]):hover) {
-      background: var(--cp-fill);
+      background: var(--cp-wash-hover);
     }
   }
 }
@@ -14060,7 +14081,7 @@ button.cp-figure[aria-expanded="true"]::after {
   @container style(--cp-pointer: fine) {
     :where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
       :is([role^="menuitem"], [role="option"]):hover {
-      background: var(--cp-fill);
+      background: var(--cp-wash-hover);
     }
   }
 }

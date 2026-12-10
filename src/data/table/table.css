@@ -34,8 +34,13 @@
   vertical-align: middle;
 }
 
-.cp-table tr:last-child td,
-.cp-table tbody tr:last-child th {
+/* The table's last row shown draws no line, as its box's edge is there;
+ * a head row, the last of its body or above a foot keeps its own. */
+/* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a hidden detail row and an empty body are not the last row shown */
+.cp-table
+  > :where(:nth-last-child(1 of :is(tbody, tfoot):not(:empty)))
+  > tr:nth-last-child(1 of :not([hidden]))
+  > :is(td, th) {
   border-block-end: 0;
 }
 
@@ -148,10 +153,10 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-icon-size: 1rem;
 }
 
-/* The row a keyboard is in takes the fill a pointer gives it, so a person
+/* The row a keyboard is in takes the wash a pointer gives it, so a person
  * tabbing through a row's actions sees which row they act on. */
 .cp-table tbody tr:has(:focus-visible) > :is(td, th) {
-  background: var(--cp-fill);
+  background: var(--cp-wash-hover);
 }
 
 .cp-table tbody tr:has(:focus-visible) .cp-button:not([data-variant], [data-cp-state]) {
@@ -160,18 +165,25 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-surface-raised);
 }
 
-/* A number column, and a bar column (ranked-bars), hugs its widest cell, as
- * the actions column does, so the text columns take the table's leftover
- * width. A number or a date never breaks from its unit or at its hyphens. */
-.cp-table [data-col="num"] {
+/* A number, select, actions, expand and bar (ranked-bars) column hugs its
+ * widest cell, so the text columns take the table's leftover width. */
+/* stylelint-disable-next-line selector-max-attribute -- the five kinds, one rule */
+.cp-table
+  :is(
+    [data-col="num"],
+    [data-col="select"],
+    [data-col="actions"],
+    [data-col="expand"],
+    [data-bar]
+  ) {
   inline-size: 1%;
+}
+
+/* A number or a date never breaks from its unit or at its hyphens. */
+.cp-table [data-col="num"] {
   text-align: end;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.cp-table [data-bar] {
-  inline-size: 1%;
 }
 
 .cp-table :is(td, th) time {
@@ -182,7 +194,6 @@ th[aria-sort="descending"] > .cp-sort::after {
  * hit area reaches the tier's minimum. A cell's row height holds its line,
  * so the label is the row less the line, or the row grows by it. */
 .cp-table [data-col="select"] {
-  inline-size: 1%;
   padding: 0;
 }
 
@@ -237,7 +248,6 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 .cp-table [data-col="actions"] {
   text-align: end;
-  inline-size: 1%;
   white-space: nowrap;
 }
 
@@ -250,7 +260,6 @@ th[aria-sort="descending"] > .cp-sort::after {
  * column (@cplieger/ui/table). The chevron turns to point down, which in
  * a right-to-left row, where it is mirrored, is the other way round. */
 .cp-table [data-col="expand"] {
-  inline-size: 1%;
   padding-inline-end: 0;
 }
 
@@ -305,12 +314,13 @@ th[aria-sort="descending"] > .cp-sort::after {
 
     /* stylelint-disable-next-line selector-max-pseudo-class -- the fill keys on the stretched action, :where keeps the row rule's specificity */
     .cp-table tbody tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover) > :is(td, th) {
-      background: var(--cp-fill);
+      background: var(--cp-wash-hover);
     }
 
-    /* A plain button in a row shares the row's hover fill and would vanish;
-     * lift it to the raised surface. Only a resting button: one that
-     * confirms in place keeps the fill its busy or done state gives it. */
+    /* A plain button's fill is about the grey of the row's wash and would
+     * vanish in it; lift it to the raised surface. Only a resting button:
+     * one that confirms in place keeps the fill its busy or done state
+     * gives it. */
     /* stylelint-disable-next-line selector-max-attribute, selector-max-specificity, selector-max-pseudo-class -- the one-action row and the plain resting button are each attributes */
     .cp-table
       tr[data-cp-row-action]:has(:where([data-cp-stretch]):hover)

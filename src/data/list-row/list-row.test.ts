@@ -717,7 +717,7 @@ describe("installRowActions", () => {
     await userEvent.click(r, { position: farEnd(r) });
     expect(heard).toEqual([link]);
     await userEvent.hover(r, { position: farEnd(r) });
-    expect(fill(r)).toBe(colour("--cp-fill", "backgroundColor"));
+    expect(fill(r)).toBe(colour("--cp-wash-hover", "backgroundColor"));
     expect(fill(r)).not.toBe(rest);
   });
 
@@ -1058,13 +1058,13 @@ describe("installRowActions", () => {
       await mouseAway();
       await userEvent.hover(r, { position: at });
       await expect.poll(tipSays).toBe("18 Nov 2026, 10:00");
-      expect(fill(r)).toBe(colour("--cp-fill", "backgroundColor"));
+      expect(fill(r)).toBe(colour("--cp-wash-hover", "backgroundColor"));
       await userEvent.hover(r, { position: { x: 4, y: at.y } });
       await expect.poll(tipSays).toBeNull();
       await userEvent.hover(r, { position: at });
       await expect.poll(tipSays).toBe("18 Nov 2026, 10:00");
       await userEvent.pointer({ target: r, coords: at, keys: "[MouseLeft>]" });
-      expect(fill(r)).toBe(colour("--cp-fill-active", "backgroundColor"));
+      expect(fill(r)).toBe(colour("--cp-wash-active", "backgroundColor"));
       await userEvent.pointer({ target: r, coords: at, keys: "[/MouseLeft]" });
       expect(heard).toEqual([link]);
     });
@@ -1138,7 +1138,7 @@ describe("installRowActions", () => {
     await userEvent.click(one, { position: farEnd(one) });
     expect(heard).toEqual([link]);
     await userEvent.hover(one, { position: farEnd(one) });
-    expect(fill(cell)).toBe(colour("--cp-fill", "backgroundColor"));
+    expect(fill(cell)).toBe(colour("--cp-wash-hover", "backgroundColor"));
     const rest = fill(two.cells[0] as Element);
     await userEvent.hover(two.cells[0] as Element, { position: { x: 1, y: 1 } });
     expect(fill(two.cells[0] as Element)).toBe(rest);

@@ -228,7 +228,7 @@ it(`${coarse ? "fills no" : "fills an"} option under a ${TIER} pointer's hover`,
   const option = second(listbox as HTMLElement);
   await userEvent.hover(option);
   expect(getComputedStyle(option).backgroundColor).toBe(
-    coarse ? "rgba(0, 0, 0, 0)" : resolve("backgroundColor", "var(--cp-fill)"),
+    coarse ? "rgba(0, 0, 0, 0)" : resolve("backgroundColor", "var(--cp-wash-hover)"),
   );
 });
 
@@ -1301,7 +1301,7 @@ for (const { form, markup, line } of ends) {
       await userEvent.hover(button);
       await expect
         .poll(() => getComputedStyle(button).backgroundColor, { message: "the row's hover" })
-        .toBe(!coarse ? resolve("backgroundColor", "var(--cp-fill)") : "rgba(0, 0, 0, 0)");
+        .toBe(!coarse ? resolve("backgroundColor", "var(--cp-wash-hover)") : "rgba(0, 0, 0, 0)");
       await userEvent.unhover(button);
       // A list clips at its border, so the ring is drawn inside the row.
       expect(getComputedStyle(button).outlineOffset).toBe("-2px");

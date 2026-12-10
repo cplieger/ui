@@ -44,7 +44,7 @@ const FILLS = [
   "th:not([aria-sort]) > .cp-sort:hover::after",
   '.cp-meta[data-part="about"] a:hover',
   ".cp-cell-stack > a:first-child:hover",
-  ".cp-list-row:where([data-cp-row-action]):has(:where([data-cp-stretch]):hover), .cp-list-row:where(a[href], button):hover",
+  '.cp-list-row:where([data-cp-row-action]):has(:where([data-cp-stretch]):hover), .cp-list-row:where(a[href], button, label, [role="option"], [role^="menuitem"]):hover',
   ':where(.cp-list[data-layout="grid"] > li) > :is(a[href], button).cp-list-row:hover > .cp-cover',
   '.cp-list-foot > .cp-button:hover:not(:disabled, [aria-disabled="true"]), .cp-feed-head > .cp-button:hover:not(:disabled, [aria-disabled="true"])',
   ".cp-feed-entry > header > a:not(.cp-filter-chip):hover",
