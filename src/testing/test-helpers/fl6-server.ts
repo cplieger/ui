@@ -3,12 +3,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 
 // A live app in miniature under /fl6/: a page that lists the store's items,
-// re-reads them when its @cplieger/sse/feed marks them stale, and records the
-// feed's deliveries with recordFeed. Its query breaks it on purpose: stale
-// sends an older cursor, restart's feed worker ends on a "fl6-restart"
-// broadcast, norecord records nothing, noread never reads; window.deaf loses
-// the listening deliveries. The items read needs the fl6 cookie; each fl6store
-// cookie has its own store, as engines share one server.
+// reads them again each time its @cplieger/sse/feed asks its sink to, and
+// records the feed's deliveries with recordFeed. Its query breaks it on
+// purpose: stale sends an older cursor, restart's feed worker ends on a
+// "fl6-restart" broadcast, norecord records nothing, noread never reads;
+// window.deaf loses the listening deliveries. The items read needs the fl6
+// cookie; each fl6store cookie has its own store, as engines share one server.
 
 // Steps each Last-Event-ID the realm's fetch sends one offset back.
 const STALE_JS = `const real = globalThis.fetch;
@@ -58,21 +58,24 @@ import { createFeed, FEED_VERSION } from "${sse}/feed/index.ts";
 const params = new URLSearchParams(location.search);
 if (params.has("stale")) await import("/fl6/stale.js");
 const list = document.querySelector("[data-collection=items]");
-async function read() {
-  const answer = await fetch("/fl6/api/items", { cache: "no-store" });
-  if (!answer.ok) {
+// The feed's sink: a refused read shows no rows, and an aborted one commits none.
+const items = {
+  async read(seed, signal) {
+    const answer = await fetch("/fl6/api/items", { cache: "no-store", signal });
+    seed(answer.headers);
+    const rows = answer.ok ? (await answer.json()).rows : [];
+    if (signal.aborted) return;
+    list.replaceChildren(...rows.map(({ key, value }) => {
+      const row = document.createElement("li");
+      row.dataset.key = key;
+      row.textContent = value;
+      return row;
+    }));
+  },
+  clear() {
     list.replaceChildren();
-    return answer.headers;
-  }
-  const { rows } = await answer.json();
-  list.replaceChildren(...rows.map(({ key, value }) => {
-    const row = document.createElement("li");
-    row.dataset.key = key;
-    row.textContent = value;
-    return row;
-  }));
-  return answer.headers;
-}
+  },
+};
 const feed = createFeed({
   feedVersion: FEED_VERSION,
   kinds: { items: "items" },
@@ -89,19 +92,13 @@ const feed = createFeed({
   },
 });
 window.streamMode = feed.attachment?.mode() === "worker" ? "shared" : "tab";
-if (!params.has("noread")) {
-  void read().then((seed) => {
-    const subscription = feed.watch("items", {
-      stale: () => read().then((headers) => subscription.seed(headers)),
-    }, seed);
-  });
-}
+if (!params.has("noread")) feed.watch("items", items);
 if (!params.has("norecord")) {
   recordFeed({
-    onDelivered: (listener, signal) =>
+    onDelivered: (listener) =>
       feed.onDelivered((frame) => {
         if (!(window.deaf === true && frame.type === "listening")) listener(frame);
-      }, signal),
+      }),
   });
 }
 `;

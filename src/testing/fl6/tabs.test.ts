@@ -17,11 +17,6 @@ const CONTROL = "/fl6/control/";
 
 let tabs: OpenTabs | null = null;
 
-// A tab's frames() comes from its feed's onDelivered, which @cplieger/sse
-// 2.3.0-dev.21 lacks, so these fail until the release that adds it; then
-// test.fails reports them, and they become plain tests.
-const delivered = test.fails;
-
 const control = async (path: string): Promise<void> => {
   await fetch(`/fl6/control/${path}`, { method: "POST" });
 };
@@ -119,7 +114,7 @@ describe("openTabs", () => {
     expect(streams(b)).toHaveLength(1);
   });
 
-  delivered("misses frames on a tab and on a fresh one opened after a close", async () => {
+  test("misses frames on a tab and on a fresh one opened after a close", async () => {
     tabs = await openTabs(2, PAGE, { control: CONTROL });
     await settle(tabs);
     const [a, b] = tabs;
@@ -347,7 +342,7 @@ describe("openTabs", () => {
 });
 
 describe("frames", () => {
-  delivered.each([true, false])(
+  test.each([true, false])(
     "records the frames each tab's feed delivered, in order (sharedWorker %s)",
     async (sharedWorker) => {
       const from = Date.now();
@@ -369,7 +364,7 @@ describe("frames", () => {
     },
   );
 
-  delivered("keeps a closed tab's frames and records none for it after", async () => {
+  test("keeps a closed tab's frames and records none for it after", async () => {
     tabs = await openTabs(2, PAGE);
     await settle(tabs);
     const [a, b] = tabs;
@@ -387,7 +382,7 @@ describe("frames", () => {
 });
 
 describe("settle", () => {
-  delivered("waits for quietMs after the last frame a tab's feed delivered", async () => {
+  test("waits for quietMs after the last frame a tab's feed delivered", async () => {
     tabs = await openTabs(1, `${PAGE}?noread`);
     await expect.poll(async () => (await connections()).length).toBe(1);
     await settle(tabs);
@@ -427,7 +422,7 @@ describe("settle", () => {
     expect(b.requests().filter((each) => each.path === "/fl6/api/ping").length).toBeGreaterThan(1);
   });
 
-  delivered("fails naming each tab's in-flight requests and its last frames", async () => {
+  test("fails naming each tab's in-flight requests and its last frames", async () => {
     tabs = await openTabs(2, PAGE);
     await settle(tabs);
     await control("commit?key=c&value=Charlie");
@@ -539,7 +534,7 @@ describe("heldRead", () => {
 });
 
 describe("missFrame", () => {
-  delivered.each([true, false])(
+  test.each([true, false])(
     "has the server end the streams before the missed frames, and each reconnects with its cursor (sharedWorker %s)",
     async (sharedWorker) => {
       tabs = await openTabs(2, PAGE, { sharedWorker, control: CONTROL });
@@ -567,7 +562,7 @@ describe("missFrame", () => {
     },
   );
 
-  delivered.each([true, false])(
+  test.each([true, false])(
     "fails when a feed resumes from another cursor than the last it delivered (sharedWorker %s)",
     async (sharedWorker) => {
       tabs = await openTabs(2, `${PAGE}?stale`, { sharedWorker, control: CONTROL });
@@ -586,7 +581,7 @@ describe("missFrame", () => {
     20000,
   );
 
-  delivered.each([true, false])(
+  test.each([true, false])(
     "fails when the listening frame on the replacement reaches only some tabs (sharedWorker %s)",
     async (sharedWorker) => {
       tabs = await openTabs(2, PAGE, { sharedWorker, control: CONTROL });
@@ -625,7 +620,7 @@ describe("missFrame", () => {
     expect(ran).toBe(false);
   });
 
-  delivered("fails when every stream ended during the hold, naming none dropped", async () => {
+  test("fails when every stream ended during the hold, naming none dropped", async () => {
     tabs = await openTabs(1, `${PAGE}?restart`, { control: CONTROL });
     await expect.poll(async () => (await connections()).length).toBe(1);
     await settle(tabs);
@@ -654,7 +649,7 @@ describe("missFrame", () => {
     expect(await connections()).toEqual(before);
   });
 
-  delivered("ends the streams when during throws", async () => {
+  test("ends the streams when during throws", async () => {
     tabs = await openTabs(1, PAGE, { control: CONTROL });
     await settle(tabs);
     await expect(
@@ -665,7 +660,7 @@ describe("missFrame", () => {
     expect((await connections())[0]?.closed).not.toBeNull();
   });
 
-  delivered("fails when no frame was missed", async () => {
+  test("fails when no frame was missed", async () => {
     tabs = await openTabs(2, PAGE, { control: CONTROL });
     await settle(tabs);
     await expect(missFrame(tabs, () => undefined)).rejects.toThrow(

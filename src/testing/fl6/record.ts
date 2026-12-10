@@ -8,7 +8,7 @@ export interface FeedFrame {
 
 /** The part of a `@cplieger/sse/feed` Feed that recordFeed reads. */
 export interface DeliveringFeed {
-  onDelivered(listener: (frame: FeedFrame) => void, signal?: AbortSignal): unknown;
+  onDelivered(listener: (frame: FeedFrame) => void): unknown;
 }
 
 /** A frame a tab's feed delivered, its cursor as `Last-Event-ID` spells it,
