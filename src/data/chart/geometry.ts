@@ -158,10 +158,16 @@ export function groupEdges(
  */
 export function rectPaths(m: RectModel, f: Projection): string[] {
   const paths = m.series.map(() => "");
-  const box = (k: number, left: number, right: number, top: number, bottom: number) => {
+  for (const { series: k, box: b } of rectBoxes(m, f)) {
     paths[k] =
-      `${paths[k] ?? ""}M${num(left)} ${num(top)}H${num(right)}V${num(bottom)}H${num(left)}Z`;
-  };
+      `${paths[k] ?? ""}M${num(b.left)} ${num(b.top)}H${num(b.right)}V${num(b.bottom)}H${num(b.left)}Z`;
+  }
+  return paths;
+}
+
+/** Every rectangle `rectPaths` fills, with its series' index in `m`. */
+export function rectBoxes(m: RectModel, f: Projection): { series: number; box: Segment }[] {
+  const out: { series: number; box: Segment }[] = [];
   for (const i of m.shown) {
     if (m.arrange === "group") {
       const subs = groupEdges(m, i, f);
@@ -171,18 +177,18 @@ export function rectPaths(m: RectModel, f: Projection): string[] {
         const sub = subs[k];
         const top = clamp(f.yAt(v), 0, f.height);
         if (v > 0 && sub !== undefined && sub.right > sub.left && bottom > top) {
-          box(k, sub.left, sub.right, top, bottom);
+          out.push({ series: k, box: { left: sub.left, right: sub.right, top, bottom } });
         }
       });
       continue;
     }
     stackSegments(m, i, f).forEach((g, k) => {
       if (g !== undefined) {
-        box(k, g.left, g.right, g.top, g.bottom);
+        out.push({ series: k, box: g });
       }
     });
   }
-  return paths;
+  return out;
 }
 
 /** Bucket `i`'s segments of a stacked or shared `m`, one per series in
@@ -272,23 +278,31 @@ function piece(run: readonly Point[], step: boolean, width: number): Point[] {
  * a dot.
  */
 export function linePath(m: LineModel, s: number, f: Projection): string {
+  let d = "";
+  for (const drawn of lineRuns(m, s, f)) {
+    const at = drawn.map((p) => `${num(p.x)} ${num(p.y)}`);
+    d += `M${at.join("L")}${at.length === 1 ? `L${at[0] ?? ""}` : ""}`;
+  }
+  return d;
+}
+
+/** The pieces of series `s` that `linePath` draws, each its points in plot px. */
+export function lineRuns(m: LineModel, s: number, f: Projection): Point[][] {
   const ys = m.series[s]?.y ?? [];
   const { from, to, us, flip, broken } = placed(m, f);
   const runs = reduce(us, ys, from, to, 1 / f.dpr, f.width, broken);
-  let d = "";
+  const out: Point[][] = [];
   for (const run of runs) {
     const drawn = piece(
       run.map((p) => ({ x: p.x, y: f.yAt(p.y) })),
       m.step,
       f.width,
     );
-    if (drawn.length === 0) {
-      continue;
+    if (drawn.length > 0) {
+      out.push(drawn.map((p) => ({ x: flip ? f.width - p.x : p.x, y: p.y })));
     }
-    const at = drawn.map((p) => `${num(flip ? f.width - p.x : p.x)} ${num(p.y)}`);
-    d += `M${at.join("L")}${at.length === 1 ? `L${at[0] ?? ""}` : ""}`;
   }
-  return d;
+  return out;
 }
 
 // The device pixel column `reduce` gives each sample of `[from, to)`, by its
@@ -330,6 +344,14 @@ function columnsOf(
  * least 3 px tall at every sample and stands on a stack above 0.
  */
 export function areaPaths(m: AreaModel, f: Projection): string[] {
+  const at = (p: Point) => `${num(p.x)} ${num(p.y)}`;
+  return areaShapes(m, f).map((shapes) =>
+    shapes.map((points) => `M${points.map(at).join("L")}Z`).join(""),
+  );
+}
+
+/** Each series' closed shapes that `areaPaths` fills, their points in plot px. */
+export function areaShapes(m: AreaModel, f: Projection): Point[][][] {
   const { from, to, us, flip, broken } = placed(m, f);
   const w = 1 / f.dpr;
   const tops: (number | null)[][] = m.series.map(() => []);
@@ -346,7 +368,7 @@ export function areaPaths(m: AreaModel, f: Projection): string[] {
   }
   const gap = (i: number) => drawnTotal(m, i) === null;
   const cols = columnsOf(us, gap, broken, from, to, w);
-  const at = (p: Point) => `${num(flip ? f.width - p.x : p.x)} ${num(p.y)}`;
+  const at = (p: Point): Point => ({ x: flip ? f.width - p.x : p.x, y: p.y });
   return m.series.map((_, k) => {
     const top = tops[k] ?? [];
     const below = tops[k - 1];
@@ -376,16 +398,16 @@ export function areaPaths(m: AreaModel, f: Projection): string[] {
     }
     const upper = reduce(us, topPx, from, to, w, f.width, broken);
     const lower = reduce(us, bottomPx, from, to, w, f.width, broken);
-    let d = "";
+    const shapes: Point[][] = [];
     upper.forEach((run, r) => {
       const a = piece(run, m.step, f.width);
       const b = piece(lower[r] ?? [], m.step, f.width);
       // A lone sample has no width to fill.
       if (a.length > 1 && b.length > 1) {
-        d += `M${[...a, ...b.reverse()].map(at).join("L")}Z`;
+        shapes.push([...a, ...b.reverse()].map(at));
       }
     });
-    return d;
+    return shapes;
   });
 }
 

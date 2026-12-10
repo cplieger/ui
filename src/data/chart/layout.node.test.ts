@@ -339,6 +339,69 @@ describe("a note", () => {
   );
 });
 
+describe("the label placer", () => {
+  // `spec` with one frame note at `at`, its text `text`.
+  const noted = (spec: ChartSpec, at: number, text: string, side?: "right" | "below") =>
+    ({
+      ...spec,
+      data: { ...(spec.data as NonNullable<ChartSpec["data"]>), notes: [{ key: "n", at }] },
+      notes: [{ key: "n", text, ...(side === undefined ? {} : { side }) }],
+    }) as ChartSpec;
+  const ages = rows(
+    ["Japan", "Italy"],
+    [
+      ["Women", [51.4, 49.5]],
+      ["Men", [48.2, 46.9]],
+    ],
+    { mark: "point" },
+  );
+
+  it("moves a note clear of the dots on its row, still on the plot", () => {
+    const l = lay(noted(ages, 47.5, "Japan, the oldest", "right"), 600);
+    const [note] = l.notes;
+    expect(l.numbered).toBe(false);
+    expect(note?.fits).toBe(true);
+    const y = l.rows[0]?.y ?? 0;
+    for (const v of [51.4, 48.2]) {
+      const x = l.projection.xAt(v);
+      const dot = { left: x - 5, right: x + 5, top: y - 5, bottom: y + 5 };
+      const b = note?.box;
+      const meets =
+        b !== undefined &&
+        b.left < dot.right &&
+        dot.left < b.right &&
+        b.top < dot.bottom &&
+        dot.top < b.bottom;
+      expect(meets, String(v)).toBe(false);
+    }
+    // Its lines move with its box.
+    expect(note?.lines[0]?.x).toBe(note?.box.left);
+  });
+
+  it("writes a label inside one fill on that fill, and one crossing two fills or the grid on a plate", () => {
+    const wide = {
+      data: unitBins([[9, 9]]),
+      mark: { mark: "rect" },
+      y: { domain: [0, 9] },
+    } as ChartSpec;
+    const inside = lay(noted(wide, 0.5, "One"), 600).notes[0];
+    expect(inside?.lines[0]?.ground).toEqual({ series: 1 });
+    const across = lay(noted(wide, 1, "Across the two columns"), 600).notes[0];
+    expect(across?.lines[0]?.ground).toBe("halo");
+    const lined = lay(noted(line([[1, 10, 2]]), 1, "Peak"), 600).notes[0];
+    expect(lined?.lines[0]?.ground).toBe("halo");
+  });
+
+  it("drops a rule label that would cover a note, the note placed first", () => {
+    const spec = withRefs(noted(line([[1, 2, 3]]), 2, "A note at the right end", "below"), [
+      ["Target", 3],
+    ]);
+    const l = lay({ ...spec, refs: [{ key: "Target", label: "Target" }] } as ChartSpec, 300);
+    expect(l.notes).toHaveLength(1);
+    expect(l.plotLabels).toEqual([]);
+  });
+});
+
 describe("a bar chart", () => {
   const countries = rows(["Holy See", "Monaco", "Japan"], [["Median age", [57.4, 54.5, -9]]], {
     mark: "bar",
@@ -1503,12 +1566,12 @@ describe("a treemap", () => {
   it("labels a tile 4 px in from its corner, its name over its value in the mark's unit", () => {
     const l = lay(regions(), 600);
     expect(l.tree?.labels).toEqual([
-      { text: "China", x: 4, y: 30.5, anchor: "start", series: 0 },
-      { text: "3\u00A0USD", x: 4, y: 47.5, anchor: "start", series: 0 },
-      { text: "Japan", x: 228, y: 30.5, anchor: "start", series: 1 },
-      { text: "1\u00A0USD", x: 228, y: 47.5, anchor: "start", series: 1 },
-      { text: "Germany", x: 306, y: 30.5, anchor: "start", series: 2 },
-      { text: "4\u00A0USD", x: 306, y: 47.5, anchor: "start", series: 2 },
+      { text: "China", x: 4, y: 30.5, anchor: "start", series: 0, ground: { series: 1 } },
+      { text: "3\u00A0USD", x: 4, y: 47.5, anchor: "start", series: 0, ground: { series: 1 } },
+      { text: "Japan", x: 228, y: 30.5, anchor: "start", series: 1, ground: { series: 1 } },
+      { text: "1\u00A0USD", x: 228, y: 47.5, anchor: "start", series: 1, ground: { series: 1 } },
+      { text: "Germany", x: 306, y: 30.5, anchor: "start", series: 2, ground: { series: 2 } },
+      { text: "4\u00A0USD", x: 306, y: 47.5, anchor: "start", series: 2, ground: { series: 2 } },
     ]);
   });
 
@@ -1588,7 +1651,15 @@ describe("numberedNotes", () => {
           return Reflect.get(target, key, receiver) as unknown;
         },
       });
-      return { mark: 0, point: { x: left, y: top }, box, lines: [], fits: true, number: 1 };
+      return {
+        mark: 0,
+        point: { x: left, y: top },
+        box,
+        side: "above",
+        lines: [],
+        fits: true,
+        number: 1,
+      };
     };
 
   it("sweeps notes apart on a 40,000px plot and a pile past them in n log n reads", () => {

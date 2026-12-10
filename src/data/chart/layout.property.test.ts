@@ -8,6 +8,7 @@ const note = (box: Box): Note => ({
   mark: 0,
   point: { x: box.left, y: box.top },
   box,
+  side: "above",
   lines: [],
   fits: true,
   number: 1,

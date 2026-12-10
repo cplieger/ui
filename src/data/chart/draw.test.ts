@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cdp, server } from "vitest/browser";
 
 import { forgetMeasures } from "../scale/measure.js";
+import { contrast } from "../../system/test-helpers/css.js";
 
 import {
   AREA_ROOM,
@@ -213,6 +214,24 @@ const spots = (d: Drawn) =>
   [...d.svg.querySelectorAll('[data-part="spot"] > path')]
     .map((p) => p.getAttribute("d") ?? "")
     .join("");
+
+// Two full columns with a note at `at`.
+const columns = (at: number, text: string): ChartSpec => ({
+  data: binsFrame([0, 1], [1, 2], [[9, 9]], { axis: "value", notes: [{ key: "n", at }] }),
+  mark: { mark: "rect" },
+  y: { domain: [0, 9] },
+  notes: [{ key: "n", text }],
+});
+// A note across both columns' edges, which takes a plate.
+const across = columns(1, "Across both columns");
+
+// A CSS colour's sRGB channels, read back through a canvas pixel.
+function rgbOf(colour: string): number[] {
+  const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+  ctx.fillStyle = colour;
+  ctx.fillRect(0, 0, 1, 1);
+  return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+}
 
 const series = (d: Drawn, part: string) => [
   ...d.svg.querySelectorAll<SVGPathElement>(`[data-part="${part}"] path`),
@@ -775,6 +794,68 @@ describe("notes", () => {
   });
 });
 
+describe("the label placer", () => {
+  const ages: ChartSpec = {
+    data: categories(["Japan", "Italy"], [], {
+      series: named(["Women", [51.4, 49.5]], ["Men", [48.2, 46.9]]),
+      notes: [{ key: "n", at: 51.4 }],
+    }),
+    mark: { mark: "point" },
+    notes: [{ key: "n", text: "The oldest", side: "right" }],
+  };
+
+  it("draws a note clear of every dot on its row", () => {
+    const d = draw(ages, 600);
+    expect(d.lay.numbered).toBe(false);
+    const text = d.svg.querySelector<SVGTextElement>('[data-part="note"] text');
+    const b = text?.getBBox() as DOMRect;
+    expect(b.width).toBeGreaterThan(0);
+    const y = snap(d.lay.rows[0]?.y ?? 0, 1) + 0.5;
+    for (const v of [51.4, 48.2]) {
+      const x = d.lay.projection.xAt(v);
+      const apart =
+        b.x >= x + 5 || b.x + b.width <= x - 5 || b.y >= y + 5 || b.y + b.height <= y - 5;
+      expect(apart, String(v)).toBe(true);
+    }
+  });
+
+  it("writes a note inside one cell of a binned grid in the contrast colour of its step", () => {
+    const d = draw({
+      data: gridFrame({ edges: [0, 10, 20] }, { edges: [0, 1] }, [[1, 9]], {
+        notes: [{ key: "n", at: 5 }],
+      }),
+      mark: { mark: "cell" },
+      notes: [{ key: "n", text: "Low" }],
+    });
+    const note = d.svg.querySelector('[data-part="note"] text') as Element;
+    expect(note.hasAttribute("data-halo")).toBe(false);
+    const step = note.getAttribute("data-step") ?? "";
+    expect(step).not.toBe("");
+    const cell = d.svg.querySelector(`[data-part="cell"] path[data-step="${step}"]`) as Element;
+    expect(
+      contrast(getComputedStyle(note).fill, getComputedStyle(cell).fill),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("writes a note inside one column on its fill and one across two columns on a plate", () => {
+    const one = draw(columns(0.5, "One")).svg.querySelector('[data-part="note"] text') as Element;
+    expect(one.hasAttribute("data-halo")).toBe(false);
+    const column = one.closest("svg")?.querySelector('[data-part="rect"] path') as Element;
+    expect(
+      contrast(getComputedStyle(one).fill, getComputedStyle(column).fill),
+    ).toBeGreaterThanOrEqual(4.5);
+    const two = draw(across).svg.querySelector('[data-part="note"] text') as Element;
+    expect(two.hasAttribute("data-halo")).toBe(true);
+    const cs = getComputedStyle(two);
+    expect([cs.fill, cs.stroke, cs.strokeWidth]).toEqual([
+      token(two, "var(--cp-ink)"),
+      token(two, "var(--cp-surface-page)"),
+      "6px",
+    ]);
+    expect(cs.paintOrder).toMatch(/^stroke/u);
+  });
+});
+
 describe("small multiples' context", () => {
   const panels = (mark: "line" | "scatter"): ChartSpec => ({
     x: { label: "Month", domain: [0, 11] },
@@ -1068,8 +1149,7 @@ describe("surfaces", () => {
       }
       const end = raised.svg.querySelector('[data-part="end"] text') as Element;
       expect(getComputedStyle(end).fill).toBe(token(end, "var(--cp-ink)", "color", palette));
-      const note9 = draw(noted(stacked, [9_000_000, "Deploy"]));
-      const note = note9.svg.querySelector('[data-part="note"] text') as Element;
+      const note = draw(across).svg.querySelector('[data-part="note"] text[data-halo]') as Element;
       expect(getComputedStyle(note).fill).toBe(token(note, "var(--cp-ink)", "color", palette));
       expect(getComputedStyle(note).stroke).toBe(
         token(note, "var(--cp-surface-page)", "color", palette),
@@ -1108,9 +1188,8 @@ describe("surfaces", () => {
       );
       const label = bars.svg.querySelector('[data-part="value"] text') as Element;
       expect(getComputedStyle(label).fill).toBe(token(label, "var(--cp-ink)", "color", palette));
-      expect(getComputedStyle(label).stroke).toBe(
-        token(label, "var(--cp-surface-page)", "color", palette),
-      );
+      // Clear of every line, so on the bare surface with no plate.
+      expect(getComputedStyle(label).stroke).toBe("none");
       const chosen = bars.svg.querySelector('[data-part="y"] > text[data-selected]') as Element;
       expect(getComputedStyle(chosen).fill).toBe(token(chosen, "var(--cp-ink)", "color", palette));
       drawSelection(
@@ -1157,10 +1236,13 @@ describe("surfaces", () => {
       const tile = tree.svg.querySelector('[data-part="tree"] path[data-series="2"]') as Element;
       expect(getComputedStyle(tile).fill).toBe(token(tile, "var(--cp-series-2)", "color", palette));
       const name = tree.svg.querySelector('[data-part="tile"] text') as Element;
-      expect(getComputedStyle(name).fill).toBe(token(name, "var(--cp-ink)", "color", palette));
-      expect(getComputedStyle(name).stroke).toBe(
-        token(name, "var(--cp-surface-page)", "color", palette),
-      );
+      const own = tree.svg.querySelector(
+        `[data-part="tree"] path[data-series="${name.getAttribute("data-series") ?? ""}"]`,
+      ) as Element;
+      expect(
+        contrast(getComputedStyle(name).fill, getComputedStyle(own).fill),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(getComputedStyle(name).stroke).toBe("none");
       const group = tree.svg.querySelector('[data-part="head"] text') as Element;
       expect(getComputedStyle(group).fill).toBe(
         token(group, "var(--cp-ink-muted)", "color", palette),
@@ -1205,16 +1287,22 @@ describe("a bar chart", () => {
     expect(cs.paintOrder).toMatch(/^stroke/u);
   });
 
-  it("writes value labels in ink on a halo of the surface, over a rule that crosses them", () => {
-    const d = draw(reffed(ages, [50, "Median"]), 600);
-    const label = d.svg.querySelector('[data-part="value"] text') as Element;
-    const cs = getComputedStyle(label);
-    expect(cs.fill).toBe(token(label, "var(--cp-ink)"));
-    expect(cs.stroke).toBe(token(label, "var(--cp-surface-page)"));
+  it("writes value labels in ink, on a halo of the surface only where a rule crosses one", () => {
+    const d = draw(reffed(ages, [51, "Median"]), 600);
+    const [clear, , label] = [...d.svg.querySelectorAll('[data-part="value"] text')] as Element[];
+    expect(clear?.hasAttribute("data-halo")).toBe(false);
+    expect(getComputedStyle(clear as Element).stroke).toBe("none");
+    expect(label?.textContent).toBe("49.8");
+    expect(label?.hasAttribute("data-halo")).toBe(true);
+    const cs = getComputedStyle(label as Element);
+    expect(cs.fill).toBe(token(label as Element, "var(--cp-ink)"));
+    expect(cs.stroke).toBe(token(label as Element, "var(--cp-surface-page)"));
     expect(cs.strokeWidth).toBe("6px");
     expect(cs.paintOrder).toMatch(/^stroke/u);
     const rule = d.svg.querySelector('[data-part="area"] > [data-part="rule"]') as Element;
-    expect(rule.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      rule.compareDocumentPosition(label as Element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("fills a diverging bar's bars below 0 in its below slot and signs its labels", () => {
@@ -1630,29 +1718,59 @@ describe("a treemap", () => {
     expect([box.x, box.y, box.width, box.height]).toEqual([0, 18, d.lay.width, 222]);
   });
 
-  it("labels the tiles in ink on a 3 px halo of the surface, and heads each group in its muted name", () => {
+  it.each(["light", "dark"])(
+    "labels each tile in its fill's contrast colour with no plate, %s, and heads each group in its muted name",
+    (theme) => {
+      root.setAttribute("data-theme", theme);
+      const d = draw(gdp, 600);
+      const labels = [...d.svg.querySelectorAll<SVGTextElement>('[data-part="tile"] > text')];
+      expect(labels.map((t) => t.textContent)).toContain("United States");
+      expect(labels.map((t) => t.textContent)).toContain("27T\u00A0USD");
+      for (const label of labels) {
+        const slot = label.getAttribute("data-series") ?? "";
+        const tile = d.svg.querySelector(`[data-part="tree"] path[data-series="${slot}"]`);
+        const t = getComputedStyle(label);
+        expect(label.hasAttribute("data-halo"), label.textContent ?? "").toBe(false);
+        expect(t.stroke).toBe("none");
+        expect(contrast(t.fill, getComputedStyle(tile as Element).fill)).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+      const heads = [...d.svg.querySelectorAll('[data-part="head"] > text')];
+      expect(heads.map((h) => h.textContent)).toEqual(["Asia", "Americas", "Europe"]);
+      const h = getComputedStyle(heads[0] as Element);
+      expect(h.fill).toBe(token(heads[0] as Element, "var(--cp-ink-muted)"));
+      expect(h.fontSize).toBe(getComputedStyle(labels[0] as Element).fontSize);
+      // Each label stays inside its tile.
+      labels.forEach((label, k) => {
+        const b = label.getBBox();
+        const tile = d.lay.tree?.tiles[d.lay.tree.labels[k]?.series ?? -1];
+        expect(b.x + b.width).toBeLessThanOrEqual(tile?.right ?? 0);
+      });
+    },
+  );
+
+  it("gives a label on a tile the selection lightens the lightened fill's contrast colour", () => {
+    root.setAttribute("data-theme", "dark");
     const d = draw(gdp, 600);
-    const labels = [...d.svg.querySelectorAll('[data-part="tile"] > text')];
-    expect(labels.map((t) => t.textContent)).toContain("United States");
-    expect(labels.map((t) => t.textContent)).toContain("27T\u00A0USD");
-    const t = getComputedStyle(labels[0] as Element);
-    expect([t.fill, t.stroke, t.strokeWidth, t.paintOrder]).toEqual([
-      token(labels[0] as Element, "var(--cp-ink)"),
-      token(labels[0] as Element, "var(--cp-surface-page)"),
-      "6px",
-      "stroke",
-    ]);
-    const heads = [...d.svg.querySelectorAll('[data-part="head"] > text')];
-    expect(heads.map((h) => h.textContent)).toEqual(["Asia", "Americas", "Europe"]);
-    const h = getComputedStyle(heads[0] as Element);
-    expect(h.fill).toBe(token(heads[0] as Element, "var(--cp-ink-muted)"));
-    expect(h.fontSize).toBe(t.fontSize);
-    // Each label stays inside its tile, its halo included.
-    (labels as SVGTextElement[]).forEach((label, k) => {
-      const b = label.getBBox();
-      const tile = d.lay.tree?.tiles[d.lay.tree.labels[k]?.series ?? -1];
-      expect(b.x + b.width + 3).toBeLessThanOrEqual(tile?.right ?? 0);
-    });
+    drawSelection(d.svg, d.model, d.lay, { kind: "part", i: 0 }, navigator(d.model, d.lay));
+    const labels = [...d.svg.querySelectorAll<SVGTextElement>('[data-part="tile"] > text')];
+    const china = labels.filter((_, k) => d.lay.tree?.labels[k]?.series === 0);
+    expect(china.length).toBeGreaterThan(0);
+    const surface = rgbOf(token(d.svg, "var(--cp-surface-page)"));
+    const rest = Number(getComputedStyle(d.svg).getPropertyValue("--cp-chart-rest"));
+    for (const label of labels) {
+      const chosen = china.includes(label);
+      expect(label.hasAttribute("data-rest")).toBe(!chosen);
+      const slot = label.getAttribute("data-series") ?? "";
+      const tile = d.svg.querySelector(`[data-part="tree"] path[data-series="${slot}"]`);
+      const fill = rgbOf(getComputedStyle(tile as Element).fill);
+      const under = chosen
+        ? fill
+        : fill.map((v, c) => Math.round(rest * v + (1 - rest) * (surface[c] ?? 0)));
+      const ink = getComputedStyle(label).fill;
+      expect(contrast(ink, `rgb(${under.join(" ")})`)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("lays a phone's treemap on its 200 px plot", () => {

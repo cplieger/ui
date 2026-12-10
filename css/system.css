@@ -7168,76 +7168,80 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* A cell takes its class's step of its scale; markup carries no style, so
  * each step is a rule. */
+.cp-chart svg [data-step] {
+  fill: var(--cp-chart-step);
+}
+
 .cp-chart svg [data-scale="sequential"] [data-step="1"] {
-  fill: var(--cp-sequential-1);
+  --cp-chart-step: var(--cp-sequential-1);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="2"] {
-  fill: var(--cp-sequential-2);
+  --cp-chart-step: var(--cp-sequential-2);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="3"] {
-  fill: var(--cp-sequential-3);
+  --cp-chart-step: var(--cp-sequential-3);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="4"] {
-  fill: var(--cp-sequential-4);
+  --cp-chart-step: var(--cp-sequential-4);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="5"] {
-  fill: var(--cp-sequential-5);
+  --cp-chart-step: var(--cp-sequential-5);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="6"] {
-  fill: var(--cp-sequential-6);
+  --cp-chart-step: var(--cp-sequential-6);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="7"] {
-  fill: var(--cp-sequential-7);
+  --cp-chart-step: var(--cp-sequential-7);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="8"] {
-  fill: var(--cp-sequential-8);
+  --cp-chart-step: var(--cp-sequential-8);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="9"] {
-  fill: var(--cp-sequential-9);
+  --cp-chart-step: var(--cp-sequential-9);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="1"] {
-  fill: var(--cp-diverging-1);
+  --cp-chart-step: var(--cp-diverging-1);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="2"] {
-  fill: var(--cp-diverging-2);
+  --cp-chart-step: var(--cp-diverging-2);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="3"] {
-  fill: var(--cp-diverging-3);
+  --cp-chart-step: var(--cp-diverging-3);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="4"] {
-  fill: var(--cp-diverging-4);
+  --cp-chart-step: var(--cp-diverging-4);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="5"] {
-  fill: var(--cp-diverging-5);
+  --cp-chart-step: var(--cp-diverging-5);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="6"] {
-  fill: var(--cp-diverging-6);
+  --cp-chart-step: var(--cp-diverging-6);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="7"] {
-  fill: var(--cp-diverging-7);
+  --cp-chart-step: var(--cp-diverging-7);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="8"] {
-  fill: var(--cp-diverging-8);
+  --cp-chart-step: var(--cp-diverging-8);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="9"] {
-  fill: var(--cp-diverging-9);
+  --cp-chart-step: var(--cp-diverging-9);
 }
 
 /* A missing cell's outline sets it apart from the lowest class, which is
@@ -7372,18 +7376,46 @@ th[aria-sort="descending"] > .cp-sort::after {
   fill: var(--cp-ink);
 }
 
-/* A note's, a bar value's, a tile label's or an in-plot rule label's 3 px
- * halo of the plot's surface keeps it legible over bars, tiles, lines,
- * gridlines and rules, on the surface its ink was tested on; the stroke
- * paints first, so it widens the glyphs by half. */
+/* A note, a bar value, a tile label or an in-plot rule label, in ink. Where
+ * layout.ts's placer writes data-halo, a 3 px halo of the plot's surface
+ * keeps it legible; the stroke paints first, so it widens the glyphs by half. */
 .cp-chart svg :is([data-part="note"], [data-part="value"]) text,
 .cp-chart svg [data-part="area"] [data-part="rule-label"] text,
 .cp-chart svg [data-part="tile"] text {
   fill: var(--cp-ink);
+}
+
+.cp-chart svg [data-part="area"] text[data-halo] {
   stroke: var(--cp-chart-surface);
   stroke-width: 6px;
   stroke-linejoin: round;
   paint-order: stroke;
+}
+
+/* Inside one fill, a label takes the contrast colour of what lies under
+ * it: the fill, or the fill a selection lightens toward the surface, as
+ * the selection's mask composites it. */
+.cp-chart svg text[data-on] {
+  --cp-chart-under: var(--cp-tone-9);
+  --cp-chart-kept: 100%;
+}
+
+.cp-chart svg text[data-on][data-step] {
+  --cp-chart-under: var(--cp-chart-step);
+}
+
+.cp-chart svg text[data-on][data-rest] {
+  --cp-chart-kept: calc(var(--cp-chart-rest) * 100%);
+}
+
+.cp-chart svg[data-synced] text[data-rest] {
+  --cp-chart-kept: calc((1 + var(--cp-chart-rest)) * 50%);
+}
+
+.cp-chart svg [data-part="area"] text[data-on] {
+  fill: contrast-color(
+    color-mix(in srgb, var(--cp-chart-under) var(--cp-chart-kept), var(--cp-chart-surface))
+  );
 }
 
 .cp-chart svg [data-part="marker"] > path {
