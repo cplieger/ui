@@ -296,6 +296,31 @@ describe("mountSignIn: the second factor", () => {
     expect(ran.slice(1)).toEqual(["auth.sign_in_second_passkey", "auth.sign_in_second_passkey"]);
   });
 
+  it("says the page's origin was refused when the second step's passkey answers so", async () => {
+    const fake = new Fake().answer("loginSecondPasskey", {
+      kind: "failed",
+      error: refuse(403, "auth_origin_refused"),
+    });
+    const { panel } = await stepped(fake, pending({ methods: ["passkey", "recovery_code"] }));
+    await userEvent.click(button(panel, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(wordsOf().auth_origin_refused);
+    });
+  });
+
+  it("tells the host when the second step's passkey may have been copied", async () => {
+    const onSignedIn = vi.fn();
+    const fake = new Fake().answer("loginSecondPasskey", {
+      kind: "answered",
+      result: { signed_in: { ...signedIn, clone_warning: true } },
+    });
+    const { panel } = await stepped(fake, pending({ methods: ["passkey"] }), { onSignedIn });
+    await userEvent.click(button(panel, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(onSignedIn).toHaveBeenCalledWith({ next: "/feed", cloneWarning: true });
+    });
+  });
+
   it("offers only the ways the client and the browser can run", async () => {
     const fake = new Fake()
       .without("loginRecoveryCode")
@@ -674,6 +699,26 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
     expect(fake.named("storePasswordCredential")).toHaveLength(0);
   });
 
+  it("words a body access could not read on the new password, sent as the field held it", async () => {
+    const fake = new Fake().answer(
+      "loginSetPassword",
+      refuse(400, "auth_bad_request", "malformed_json"),
+    );
+    const { panel } = await stepped(fake, choose);
+    const field = input(panel, "new_password");
+    field.value = "copper lantern harbour\udc00";
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(errorOf(field)).toBe(
+        "The app could not read what was sent. Check for unusual characters, then try again.",
+      );
+    });
+    expect(JSON.stringify(fake.named("loginSetPassword")[0]?.args[1])).toBe(
+      String.raw`"copper lantern harbour\udc00"`,
+    );
+    expect(fake.named("storePasswordCredential")).toHaveLength(0);
+  });
+
   it("offers only the passkey once password sign-in is off", async () => {
     const fake = new Fake().answer("loginSetPassword", refuse(403, "auth_password_login_disabled"));
     const { panel, went } = await stepped(fake, choose);
@@ -770,6 +815,80 @@ describe("mountSignIn: the end of a pending sign-in", () => {
       expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
     });
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+  });
+});
+
+describe("continueSignIn: an authenticator key on a page the browser hides", () => {
+  const enrolling = pending({ next: "enrol", methods: ["totp", "passkey"] });
+
+  it("goes with the page, and a page brought back begins a new key", async () => {
+    const fake = new Fake();
+    const { panel } = await stepped(fake, enrolling);
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(panel.querySelector("svg.cp-qr")).toBeNull();
+    expect(panel.querySelector(".cp-code code")).toBeNull();
+    expect(input(panel, "code")).toBeNull();
+    expect(button(panel, "Register a passkey")).toBeDefined();
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    expect(fake.named("pendingTOTPBegin").map((c) => c.args)).toEqual([
+      [{ ticket: "t1" }],
+      [{ ticket: "t1" }],
+    ]);
+    await userEvent.fill(input(panel, "code"), "123456");
+    await userEvent.click(button(panel, "Turn on"));
+    await vi.waitFor(() => {
+      expect(fake.named("pendingTOTPFinish")[0]?.args).toEqual(["t1", "123456"]);
+    });
+  });
+
+  it("draws no key that arrives after the page was hidden", async () => {
+    const fake = new Fake();
+    const release = fake.hold("pendingTOTPBegin");
+    const { panel } = await stepped(fake, enrolling);
+    await vi.waitFor(() => {
+      expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+    });
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(panel.querySelector("svg.cp-qr")).toBeNull();
+    expect(input(panel, "code")).toBeNull();
+  });
+
+  it("begins no key on a page brought back once the sign-in moved past the enrolment", async () => {
+    const fake = new Fake().answer("pendingPasskey", {
+      kind: "answered",
+      result: { pending: { ticket: "t2", next: "second_factor", methods: ["totp", "passkey"] } },
+    });
+    const { panel } = await stepped(fake, enrolling);
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    await userEvent.click(button(panel, "Register a passkey"));
+    await vi.waitFor(() => {
+      expect(button(panel, "Use a passkey")).toBeDefined();
+    });
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
+  });
+
+  it("begins no key on a page shown fresh rather than from the cache", async () => {
+    const fake = new Fake();
+    const { panel } = await stepped(fake, enrolling);
+    await vi.waitFor(() => {
+      expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
+    });
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fake.named("pendingTOTPBegin")).toHaveLength(1);
   });
 });
 

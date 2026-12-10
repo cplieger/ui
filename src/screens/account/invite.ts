@@ -115,11 +115,8 @@ export function mountInvite<C extends InviteClient>(
   const life = { signal };
   // Before anything else runs, so the token leaves the address bar at once.
   // A plain page leaves it there, for the recipient to open over HTTPS.
-  const token = (
-    options.token ??
-    (secureTransport() ? access.takeFragmentToken("token") : undefined) ??
-    ""
-  ).trim();
+  const linked = secureTransport() ? access.takeFragmentToken("token") : undefined;
+  const token = (options.token ?? linked ?? "").trim();
   installAnnouncer(life);
   installTooltips(life);
 
@@ -167,7 +164,9 @@ export function mountInvite<C extends InviteClient>(
       if (options.onSignedIn === undefined) {
         navigate("/");
       } else {
-        options.onSignedIn(result);
+        // The screen showed the code; the host never needs it.
+        const { recovery_code: _, ...shown } = result;
+        options.onSignedIn(shown);
       }
     });
   };
@@ -259,6 +258,8 @@ export function mountInvite<C extends InviteClient>(
     return part.load();
   };
 
+  /** The form `draw` drew last. */
+  let shown: InviteForm | undefined;
   const draw = (password: boolean, sso: boolean): void => {
     holdable = [];
     providerButton = undefined;
@@ -268,7 +269,8 @@ export function mountInvite<C extends InviteClient>(
     }
     nodes.push(line("cp-help", w["invite.forward"]));
     if (password) {
-      nodes.push(inviteForm().form);
+      shown = inviteForm();
+      nodes.push(shown.form);
     }
     if (sso) {
       if (password) {
@@ -429,6 +431,14 @@ export function mountInvite<C extends InviteClient>(
           },
           restart: (said) => {
             void load(said);
+          },
+          // The attempt is spent: the invite starts again from the form.
+          ended: (r) => {
+            void load().then((drew) => {
+              if (drew && shown?.form.isConnected === true) {
+                refused(r, shown);
+              }
+            });
           },
           // After `lend`, whose loan it ends.
           loan: part.life(),

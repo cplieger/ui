@@ -33,6 +33,7 @@ import type {
   Result,
   SignInOutcome,
   SignedIn,
+  TotpBegin,
   WaitingApproval,
 } from "./client.js";
 import { codeField, groupedField, recoveryCode, sixDigits } from "./code.js";
@@ -80,6 +81,15 @@ interface PendingContext<C extends PendingClient> {
   readonly restart: (said?: Said) => void;
   /** Ends when the screen takes `body` back to draw in it. */
   readonly loan?: AbortSignal;
+  /** A creating screen's: an enrolment finish refused for the attempt
+   *  itself (`auth_setup_token_required`, `auth_setup_complete`,
+   *  `auth_username_taken`, `auth_registration_closed`,
+   *  `auth_registration_full`, each of which spends the ticket) ends the
+   *  step and hands its refusal here. Absent, it reads as any refusal. */
+  readonly ended?: (r: Refusal) => void;
+  /** Registration's: an enrolment that left the account waiting for an
+   *  administrator ends the step here. Absent, it restarts saying so. */
+  readonly waiting?: () => void;
   /** Aborts once the screen took a sign-in, by this step or another way:
    *  the step then sends nothing and draws nothing. */
   readonly handed: AbortSignal;
@@ -205,8 +215,14 @@ export function continueSignIn<C extends PendingClient>(
     if (code !== undefined) {
       await showRecoveryCode(code, w);
     }
-    if (!ended()) {
+    if (ended()) {
+      return;
+    }
+    if (x.waiting === undefined) {
       restart({ tone: "neutral", text: w["pending.waiting"] });
+    } else {
+      over.abort();
+      x.waiting();
     }
   };
 
@@ -267,7 +283,7 @@ export function continueSignIn<C extends PendingClient>(
         restart({ tone: "warning", text: w["pending.timedOut"] });
         return;
       case "auth_bad_request":
-        mark(at.input, at.format ?? w["generic.server"], "danger");
+        mark(at.input, at.format ?? generic(r, w).text, "danger");
         return;
       case "auth_code_invalid": {
         if (reason === "method_locked") {
@@ -321,6 +337,9 @@ export function continueSignIn<C extends PendingClient>(
         over.abort();
         x.https();
         return;
+      case "auth_origin_refused":
+        notices.show("danger", w.auth_origin_refused);
+        return;
       case "auth_forbidden":
         if (reason === "no_usable_method") {
           restart({ tone: "danger", text: w["signIn.noUsableMethod"] });
@@ -328,11 +347,22 @@ export function continueSignIn<C extends PendingClient>(
         }
         notices.show("danger", generic(r, w).text);
         return;
-      default: {
-        const said = generic(r, w);
-        notices.show(said.tone, said.text);
-      }
+      case "auth_setup_token_required":
+      case "auth_setup_complete":
+      case "auth_username_taken":
+      case "auth_registration_closed":
+      case "auth_registration_full":
+        if (x.ended !== undefined) {
+          over.abort();
+          x.ended(r);
+          return;
+        }
+        break;
+      default:
+        break;
     }
+    const said = generic(r, w);
+    notices.show(said.tone, said.text);
   };
 
   /** Sends one step on `confirm`'s cycle and takes its answer. */
@@ -681,7 +711,6 @@ export function continueSignIn<C extends PendingClient>(
     let slotForKey: HTMLElement | undefined;
     if (methods.includes("totp") && totp) {
       slotForKey = el("div", "cp-stack");
-      slotForKey.append(sketch());
       nodes.push(slotForKey);
     }
     let passkey: HTMLButtonElement | undefined;
@@ -703,13 +732,9 @@ export function continueSignIn<C extends PendingClient>(
       return;
     }
     const into = slotForKey;
-    into.setAttribute("aria-busy", "true");
-    const begin = dispatch(gate, "pending-totp-begin", client, { ticket: p.ticket });
-    void attempt("auth.enrol_totp", () => read(begin)).then((begun) => {
-      // A method dropped meanwhile redraws this attempt without `into`.
-      if (ended() || current !== p) {
-        return;
-      }
+    // A method dropped meanwhile redraws this attempt without `into`.
+    const gone = (): boolean => ended() || current !== p || !into.isConnected;
+    const showKey = (begun: Result<Pick<TotpBegin, "uri" | "text">> | null): void => {
       into.removeAttribute("aria-busy");
       if (begun === null) {
         into.remove();
@@ -753,7 +778,41 @@ export function continueSignIn<C extends PendingClient>(
       if (document.activeElement === title) {
         f.input.focus();
       }
-    });
+    };
+    // Counts begins and page hides: an answer draws only if neither came
+    // after its begin.
+    let drawing = 0;
+    const begin = (): void => {
+      const mine = (drawing += 1);
+      into.replaceChildren(sketch());
+      into.setAttribute("aria-busy", "true");
+      const sent = dispatch(gate, "pending-totp-begin", client, { ticket: p.ticket });
+      void attempt("auth.enrol_totp", () => read(sent)).then((begun) => {
+        if (!gone() && mine === drawing) {
+          showKey(begun);
+        }
+      });
+    };
+    // The back/forward cache keeps the page as `pagehide` leaves it, so the
+    // key goes then; a restored page begins again, which replaces the seed.
+    addEventListener(
+      "pagehide",
+      () => {
+        drawing += 1;
+        into.replaceChildren();
+      },
+      life,
+    );
+    addEventListener(
+      "pageshow",
+      (e) => {
+        if (e.persisted && !gone()) {
+          begin();
+        }
+      },
+      life,
+    );
+    begin();
   };
 
   const draw = (nodes: readonly Node[], focus: HTMLElement | undefined): void => {

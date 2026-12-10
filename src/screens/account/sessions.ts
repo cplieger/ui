@@ -70,6 +70,7 @@ export function drawSessions<C extends SecurityClient>(
       [
         { text: w["sessions.device"] },
         { text: w["sessions.method"], priority: "mid" },
+        { text: w["sessions.signedIn"], priority: "low" },
         { text: w["sessions.lastActive"] },
         { text: w["sessions.address"], priority: "low" },
         { text: w["methods.actions"], col: "actions" },
@@ -105,7 +106,11 @@ export function drawSessions<C extends SecurityClient>(
         },
       });
       const controls = rowActions(ctx, name, actions);
-      const last = lastActivity(s.last_activity, ctx.life);
+      const signedIn = cell(
+        s.auth_time === undefined ? w["sessions.signedInUnknown"] : ago(s.auth_time, ctx.life),
+      );
+      signedIn.dataset["priority"] = "low";
+      const last = ago(s.last_activity, ctx.life);
       const address = cell();
       address.dataset["priority"] = "low";
       if (s.last_ip !== undefined) {
@@ -117,6 +122,7 @@ export function drawSessions<C extends SecurityClient>(
       tr.append(
         rowHead(lines.length === 0 ? nameNode : cellStack(nameNode, ...lines)),
         method,
+        signedIn,
         cell(last),
         address,
         controls,
@@ -272,7 +278,7 @@ const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "shor
 
 /** How long ago `iso` is, kept current; its date and time as plain text
  *  when HTML has no spelling for it. */
-function lastActivity(iso: string, life: Ctx<SecurityClient>["life"]): Node {
+function ago(iso: string, life: Ctx<SecurityClient>["life"]): Node {
   const t = time(iso, WHEN);
   if (t instanceof HTMLTimeElement) {
     enhanceRelativeTime(t, life);

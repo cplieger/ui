@@ -188,8 +188,18 @@ export function generic(r: Refusal, w: AccountWords): Said {
       return { tone: "danger", text: w.auth_unavailable };
     case "auth_rate_limited":
       return { tone: "warning", text: w["auth_rate_limited.later"] };
+    case "auth_ceremony_invalid":
+      return { tone: "warning", text: w["passkey.ceremony-expired"] };
+    case "auth_unknown_credential":
+      return { tone: "warning", text: w["passkey.unknown-credential"] };
+    case "auth_assertion_failed":
+    case "auth_registration_failed":
+      return { tone: "danger", text: w["passkey.verification-failed"] };
     default:
-      return { tone: "danger", text: w["generic.server"] };
+      return {
+        tone: "danger",
+        text: w[reasonOf(r) === "malformed_json" ? "generic.malformed" : "generic.server"],
+      };
   }
 }
 
@@ -198,6 +208,25 @@ export function generic(r: Refusal, w: AccountWords): Said {
 export function genericAfter(said: Said | undefined, r: Refusal, w: AccountWords): string {
   const why = generic(r, w).text;
   return said === undefined ? why : `${said.text} ${why}`;
+}
+
+/** The words of a single sign-on step-up or link that came back with
+ *  `auth_error=code`, for the codes every such return can carry. */
+export function failedReturn(code: string | undefined, w: AccountWords, provider: string): Said {
+  switch (code) {
+    case "auth_invalid_credentials":
+      return { tone: "danger", text: w["oidc.otherAccount"](provider) };
+    case "auth_forbidden":
+      return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
+    case "auth_oidc_unavailable":
+      return { tone: "danger", text: w.auth_oidc_unavailable };
+    case "auth_rate_limited":
+      return { tone: "warning", text: w["auth_rate_limited.later"] };
+    case "auth_session_required":
+      return { tone: "warning", text: w["oidc.sessionRequired"] };
+    default:
+      return { tone: "danger", text: w.auth_oidc_failed };
+  }
 }
 
 /** `generic` for a screen the person reaches signed in, where

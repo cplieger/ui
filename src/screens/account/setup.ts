@@ -65,7 +65,7 @@ import {
   readState,
 } from "./screen.js";
 import { secureTransport, send, watched } from "./send.js";
-import { pageHost, wordsOf } from "./words.js";
+import { wordsOf } from "./words.js";
 
 export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
   /** The host's `@cplieger/access` client. */
@@ -74,9 +74,11 @@ export interface SetupOptions<C extends SetupClient> extends ScreenOptions {
   readonly access: SetupAccess<C>;
   /** The app's name, for "Set up Release tracker". */
   readonly app: string;
-  /** Asks for the setup token, with `help` naming the command that prints
-   *  it. The field starts with `value`, else the link's `#token=`. */
-  readonly token?: { readonly help: string | Node; readonly value?: string };
+  /** Asks for the setup token, its help showing `command` whole, the host
+   *  command that prints it, such as
+   *  `docker exec <container> <app> setup-token`. The field starts with
+   *  `value`, else the link's `#token=`. */
+  readonly token?: { readonly command: string; readonly value?: string };
   /** False leaves out the `<h1>`, for a host step that heads the region
    *  itself. */
   readonly heading?: boolean;
@@ -280,9 +282,14 @@ export function mountSetup<C extends SetupClient>(
     return part.load();
   };
 
+  /** The form `draw` drew last. */
+  let shown: SetupForm | undefined;
+  /** The token the last setup sent, for the form a further step draws. */
+  let sent: string | undefined;
   const draw = (passkey: boolean): void => {
     holdable = [];
     const f = setupForm();
+    shown = f;
     const nodes: Node[] = [f.form];
     if (passkey) {
       nodes.push(el("hr"), passkeyButton(f));
@@ -298,14 +305,19 @@ export function mountSetup<C extends SetupClient>(
     form.append(summary);
     let token: HTMLInputElement | undefined;
     if (options.token !== undefined) {
-      const value = options.token.value ?? linked;
-      const t = field({
-        label: w["setup.token"],
-        name: "token",
-        autocomplete: "off",
-        ...(value === undefined ? {} : { value }),
-      });
-      const help = line("cp-help", options.token.help);
+      const value = sent ?? options.token.value ?? linked;
+      const t = passwordField(
+        {
+          label: w["setup.token"],
+          name: "token",
+          autocomplete: "off",
+          ...(value === undefined ? {} : { value }),
+        },
+        w["setup.tokenShow"],
+      );
+      enhanceReveal(t.reveal, t.input, life);
+      const help = line("cp-help", `${w["setup.tokenHelp"]} `);
+      help.append(el("code", "cp-mono", options.token.command));
       help.id = `${t.input.id}-help`;
       t.input.setAttribute("aria-describedby", help.id);
       t.input.classList.add("cp-mono");
@@ -394,17 +406,17 @@ export function mountSetup<C extends SetupClient>(
     return empty.length === 0;
   };
 
-  const tokenRequired = (): string => {
-    const words = w.auth_setup_token_required;
-    return typeof words === "string" ? words : words(pageHost(location.hostname));
-  };
-
   const report = (f: SetupForm, errors: readonly FieldError[]): void => {
     reportErrors(f.form, errors, { summary: f.summary, heading: w["form.summary"] });
   };
 
-  const tokenOf = (f: SetupForm): { readonly token?: string } =>
-    f.token === undefined ? {} : { token: f.token.value.trim() };
+  const tokenOf = (f: SetupForm): { readonly token?: string } => {
+    if (f.token === undefined) {
+      return {};
+    }
+    sent = f.token.value.trim();
+    return { token: sent };
+  };
 
   const setUp = async (f: SetupForm): Promise<void> => {
     // Without the password part the form sends nothing itself: Enter in
@@ -426,7 +438,7 @@ export function mountSetup<C extends SetupClient>(
         );
         if (answer?.ok === true && !("pending" in answer.data)) {
           taken.abort();
-          await kept();
+          await kept().catch(() => undefined);
         }
         return answer;
       },
@@ -438,12 +450,15 @@ export function mountSetup<C extends SetupClient>(
     const answer = got.answer;
     if (answer?.ok === true && !("pending" in answer.data)) {
       // No offer once another way handed on while the password was kept.
+      // A host gate that throws is no offer: the account exists either way.
       const offer =
         !handed &&
         has("passkeys") &&
         webauthn &&
         passkeysWork("create") &&
-        (await options.offerPasskey?.()) === true;
+        (await Promise.resolve()
+          .then(() => options.offerPasskey?.())
+          .catch(() => false)) === true;
       if (ended()) {
         return;
       }
@@ -491,6 +506,14 @@ export function mountSetup<C extends SetupClient>(
           restart: (said) => {
             void load(said);
           },
+          // The attempt is spent: setup starts again from the form.
+          ended: (r) => {
+            void load().then((drew) => {
+              if (drew && shown?.form.isConnected === true) {
+                setupRefused(r, shown);
+              }
+            });
+          },
           // After `lend`, whose loan it ends.
           loan: part.life(),
           handed: taken.signal,
@@ -512,7 +535,8 @@ export function mountSetup<C extends SetupClient>(
     switch (code) {
       case "auth_setup_token_required":
       case "auth_token_invalid": {
-        const words = code === "auth_token_invalid" ? w.auth_token_invalid : tokenRequired();
+        const words =
+          code === "auth_token_invalid" ? w.auth_token_invalid : w.auth_setup_token_required;
         if (f.token === undefined) {
           notices.show("danger", words);
         } else {

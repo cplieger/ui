@@ -10,7 +10,7 @@ import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import type { Tone } from "../../foundations/icons/glyph.js";
 import { installAnnouncer } from "../../feedback/announce/announce.js";
 import { installDialogs } from "../../overlays/dialog/dialog.js";
-import { codeOf, genericSignedIn, reasonOf, type Said } from "./answer.js";
+import { codeOf, failedReturn, genericSignedIn, reasonOf, type Said } from "./answer.js";
 import type {
   AccessSettingsClient,
   AccountView,
@@ -19,13 +19,14 @@ import type {
   Result,
   SSOMode,
   StateResponse,
-  StepUpAccess,
+  StepUpReturnAccess,
 } from "./client.js";
 import { accountForm, actionButton, el, heading, line, uid } from "./dom.js";
 import { screenPart } from "./part.js";
-import { returnPath } from "./resume.js";
+import { resumed, returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
+  cleanAddress,
   cycle,
   endsSession,
   httpsEnd,
@@ -50,7 +51,7 @@ export interface AccessSettingsOptions<C extends AccessSettingsClient>
   /** The host's `@cplieger/access` client. */
   readonly client: C;
   /** The host's `@cplieger/access` module, `import * as access`. */
-  readonly access: StepUpAccess<C>;
+  readonly access: StepUpReturnAccess<C>;
   /** The app's name, for "Open Release tracker over HTTPS". */
   readonly app: string;
   /** The heading's level. Default 2. */
@@ -130,6 +131,12 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       location.assign(url);
     });
   const redirect = returnPath(options.redirect);
+  const search = location.search;
+  const back = access.readOIDCReturn(search);
+  if (back.kind !== "none") {
+    cleanAddress();
+  }
+  const elsewhere = resumed(access.continuation, search, "settings") !== undefined;
   const leave = leaver(options, navigate);
   installAnnouncer(life);
   installDialogs(life);
@@ -143,6 +150,11 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   const content = el("div", "cp-stack");
   content.dataset["part"] = "sso-mode";
   root.append(h, notices.root, content);
+  /** A failed return's notice, shown on the first draw: it names the state's provider. */
+  let unsaid = back.kind === "error";
+  if (back.kind === "stepped_up" && !elsewhere) {
+    notices.show("success", w["stepUp.returned"]);
+  }
   /** True, having ended the screen, when `r` is access's refusal over plain HTTP. */
   const plain = (r: Refusal): boolean => {
     if (codeOf(r) !== "auth_https_required") {
@@ -240,6 +252,11 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       current = state.sso ?? "alongside";
       draw(me);
+      if (unsaid && back.kind === "error") {
+        unsaid = false;
+        const said = failedReturn(back.code, w, provider);
+        notices.show(said.tone, said.text);
+      }
     },
   });
 

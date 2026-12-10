@@ -38,3 +38,16 @@ describe("showSecret held until saved", () => {
     expect(code.textContent).toBe("");
   });
 });
+
+describe("showSecret's download", () => {
+  it("goes with the code's text when the page is hidden", async () => {
+    void showSecret({ ...SPEC, download: "key.txt" }, defaultAccountWords);
+    const dialog = document.querySelector<HTMLDialogElement>("dialog.cp-dialog")!;
+    const link = dialog.querySelector<HTMLAnchorElement>("a[download]")!;
+    const href = link.href;
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(dialog.querySelector("code")?.textContent).toBe("");
+    expect(dialog.querySelector("a[download]")).toBeNull();
+    await expect(fetch(href)).rejects.toThrow();
+  });
+});

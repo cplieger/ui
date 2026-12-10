@@ -257,6 +257,27 @@ describe("stepUp: the password", () => {
     expect(sent()).toBe(2);
   });
 
+  it("words a body access could not read in a notice, sent as the field held it", async () => {
+    const fake = new Fake().answer(
+      "stepUpPassword",
+      refuse(400, "auth_bad_request", "malformed_json"),
+    );
+    const { sent } = start(fake);
+    const d = await dialogOf();
+    field(d, "password").value = "lantern harbour\ud800";
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "The app could not read what was sent. Check for unusual characters, then try again.",
+      );
+    });
+    expect(field(d, "code").hasAttribute("aria-invalid")).toBe(false);
+    expect(JSON.stringify(fake.named("stepUpPassword")[0]?.args[0])).toBe(
+      String.raw`{"password":"lantern harbour\ud800"}`,
+    );
+    expect(sent()).toBe(1);
+  });
+
   it("asks for the password before sending anything when the field is empty", async () => {
     const { fake } = start();
     const d = await dialogOf();
@@ -559,6 +580,27 @@ describe("stepUp: a passkey and single sign-on", () => {
     expect(d.open).toBe(true);
   });
 
+  it.each([
+    [
+      { kind: "unknown-credential" },
+      "That passkey is not registered here. Try another one, or sign in another way.",
+    ],
+    [{ kind: "ceremony-expired" }, "The passkey request ran out of time. Try again."],
+  ])(
+    "words a passkey the server no longer knows or a request that expired, and keeps the dialog",
+    async (miss, said) => {
+      const fake = new Fake().answer("passkeyAssertion", miss);
+      start(fake);
+      const d = await dialogOf();
+      await userEvent.click(button(d, "Use a passkey"));
+      await vi.waitFor(() => {
+        expect(noticeOf(d)).toBe(said);
+      });
+      expect(d.open).toBe(true);
+      expect(button(d, "Use a passkey")).toBeDefined();
+    },
+  );
+
   it("says how long to wait when the server is too busy to start a passkey", async () => {
     const fake = new Fake().answer(
       "stepUpPasskeyBegin",
@@ -620,6 +662,16 @@ describe("stepUp: a passkey and single sign-on", () => {
     ]);
     await userEvent.click(button(d, "Cancel"));
     expect(await answer).toEqual({ kind: "cancelled" });
+  });
+
+  it("says the provider is down when the single sign-on start answers so", async () => {
+    const fake = new Fake().answer("oidcStartStepUp", refuse(503, "auth_oidc_unavailable"));
+    start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(defaultAccountWords.auth_oidc_unavailable);
+    });
   });
 
   it("returns by default to this page's path alone, holding nothing with no action to resume", async () => {

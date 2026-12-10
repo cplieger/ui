@@ -25,6 +25,8 @@ import type {
   PendingPasskeyOutcome,
   ProofOutcome,
   Refusal,
+  RegisterAccess,
+  RegisterClient,
   RegisterOutcome,
   Result,
   SecondFactorProof,
@@ -51,6 +53,7 @@ import type {
   TotpBegin,
   UserView,
   UsersClient,
+  WaitingApproval,
 } from "../client.js";
 
 // The account tests run on an HTTP page; the screens see an HTTPS one.
@@ -142,6 +145,7 @@ export const HERE: SessionView = {
   method: "passkey",
   created_at: "2026-11-14T09:00:00Z",
   last_activity: "2026-11-14T09:30:00Z",
+  auth_time: "2026-11-14T09:00:00Z",
   idle_deadline: "2099-01-01T12:00:00Z",
   absolute_deadline: "2099-01-01T18:00:00Z",
   current: true,
@@ -243,6 +247,7 @@ interface StepUpCalls {
 export type FakeClient = SignInClient &
   SetupClient &
   InviteClient &
+  RegisterClient &
   StepUpClient &
   SecurityClient &
   UsersClient &
@@ -255,7 +260,7 @@ export class Fake {
   readonly oidcPrefix = "/api/auth/oidc";
   /** What `takeFragmentToken` answers. */
   fragment: string | undefined;
-  /** What `continuation.take` answers. */
+  /** What the next `continuation.take` answers, spent on that read. */
   continued: unknown;
   /** Makes `continuation.put` throw, as a tab whose storage is blocked. */
   noStorage = false;
@@ -371,13 +376,26 @@ export class Fake {
       }),
     ],
     ["adminApplySSO", ok(undefined)],
-    ["oidcPending", ok({ issuer: "https://id.example", username_hint: "mika@example.com" })],
-    ["oidcLinkPending", ok(meWith())],
+    [
+      "oidcPending",
+      ok<PendingLinkView>({
+        issuer: "https://id.example",
+        username_hint: "mika@example.com",
+        can_create: false,
+        fresh: true,
+      }),
+    ],
+    ["oidcStartConfirm", ok({ url: "https://id.example/authorize?state=confirm" })],
     ["oidcCreatePending", ok(signedIn)],
     ["oidcLinkByAdmin", ok(signedIn)],
+    ["oidcLinkPending", ok(meWith())],
     ["inviteAcceptPassword", ok(signedIn)],
     ["inviteAcceptOIDC", ok({ url: "https://id.example/authorize?state=invite" })],
+    ["registerPassword", ok({ signed_in: signedIn })],
+    ["signUpWithPasskey", { kind: "answered", result: { signed_in: signedIn } }],
   ]);
+  /** The calls whose default a test set with `always`. */
+  readonly #chosen = new Set<string>();
   /** Calls the client leaves out, as an app that does not wire them. */
   readonly #without = new Set<string>();
   readonly #gates = new Map<string, Promise<void>>();
@@ -392,7 +410,16 @@ export class Fake {
   /** Makes `answer` the default of `name`, for every call no queued
    *  answer takes. */
   always(name: string, answer: Answer): this {
+    this.#chosen.add(name);
     this.#defaults.set(name, answer);
+    return this;
+  }
+
+  /** Makes `answer` the default of `name` unless a test chose one. */
+  fallback(name: string, answer: Answer): this {
+    if (!this.#chosen.has(name)) {
+      this.#defaults.set(name, answer);
+    }
     return this;
   }
 
@@ -579,11 +606,14 @@ export class Fake {
       adminSSOReadiness: (mode: SSOMode) => call<Result<Readiness>>("adminSSOReadiness", [mode]),
       adminApplySSO: (mode: SSOMode) => call<Result<void>>("adminApplySSO", [mode]),
       oidcPending: () => call<Result<PendingLinkView>>("oidcPending", []),
-      oidcLinkPending: () => call<Result<unknown>>("oidcLinkPending", []),
+      oidcStartConfirm: () => call<Result<{ readonly url: string }>>("oidcStartConfirm", []),
       oidcCreatePending: (r) => call<Result<SignedIn>>("oidcCreatePending", [r]),
       oidcLinkByAdmin: (r) => call<Result<SignedIn>>("oidcLinkByAdmin", [r]),
+      oidcLinkPending: () => call<Result<AccountView>>("oidcLinkPending", []),
       inviteAcceptPassword: (r) => call<Result<PasswordAnswer>>("inviteAcceptPassword", [r]),
       inviteAcceptOIDC: (r) => call<Result<{ readonly url: string }>>("inviteAcceptOIDC", [r]),
+      registerPassword: (r) =>
+        call<Result<SignInOutcome | WaitingApproval>>("registerPassword", [r]),
     };
     for (const n of this.#without) {
       Reflect.deleteProperty(client, n);
@@ -594,6 +624,7 @@ export class Fake {
   /** The access module, as the screens type it. */
   access(): SignInAccess<FakeClient> &
     InviteAccess<FakeClient> &
+    RegisterAccess<FakeClient> &
     SetupAccess<FakeClient> &
     StepUpAccess<FakeClient> &
     SecurityAccess<FakeClient> {
@@ -617,6 +648,7 @@ export class Fake {
         call<PendingPasskeyOutcome>("loginSecondPasskey", [c, ticket]),
       loginSetPasskey: (c, ticket) => call<PendingPasskeyOutcome>("loginSetPasskey", [c, ticket]),
       pendingPasskey: (c, ticket) => call<PendingPasskeyOutcome>("pendingPasskey", [c, ticket]),
+      signUpWithPasskey: (c, r) => call<PendingPasskeyOutcome>("signUpWithPasskey", [c, r]),
       takeFragmentToken: (name) => {
         this.calls.push({ name: "takeFragmentToken", args: [name] });
         return this.fragment;
@@ -632,7 +664,9 @@ export class Fake {
         },
         take: (search) => {
           this.calls.push({ name: "continuation.take", args: [search] });
-          return this.continued;
+          const held: unknown = this.continued;
+          this.continued = undefined;
+          return held;
         },
       },
       withStepUp: (c, action, o) => this.#withStepUp(c, action, o),
@@ -640,6 +674,7 @@ export class Fake {
         `${c.oidcPrefix}/start/signin${redirect === undefined ? "" : `?${new URLSearchParams({ redirect }).toString()}`}`,
     } satisfies SignInAccess<FakeClient> &
       InviteAccess<FakeClient> &
+      RegisterAccess<FakeClient> &
       SetupAccess<FakeClient> &
       StepUpAccess<FakeClient> &
       SecurityAccess<FakeClient>;
@@ -665,6 +700,8 @@ function readReturn(search: string): OIDCReturn {
       return { kind: "linked" };
     case "stepped_up":
       return { kind: "stepped_up" };
+    case "confirmed":
+      return { kind: "confirmed" };
     default:
       return { kind: "none" };
   }

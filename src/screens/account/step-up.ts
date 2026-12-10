@@ -150,13 +150,11 @@ interface Dialog {
 }
 
 /**
- * Runs `action`; when the server asks for a recent sign-in, confirms it is
- * you with the methods the account holds and the host mounts, then runs
- * `action` once more. `action` gets a signal that aborts once the host's
- * signal aborts or the dialog closes; a write it hands its runner after
- * that abort is the host's. An ok answer `action` returns still comes back
- * after a dialog close. On a page `secureTransport` refuses, nothing runs and
- * it fails with `auth_https_required`.
+ * Runs `action`; when the server asks for a recent sign-in, confirms it is you with the methods
+ * the account holds and the host mounts, then runs `action` once more. `action` gets a signal that
+ * aborts once the host's signal aborts or the dialog closes; a write it hands its runner after that
+ * abort is the host's. An ok answer `action` returns still comes back after a dialog close. On a
+ * page `secureTransport` refuses, nothing runs and it fails with `auth_https_required`.
  */
 export function stepUp<T, C extends StepUpClient>(
   action: (cancelled: AbortSignal) => Promise<Result<T>>,
@@ -409,7 +407,11 @@ export async function stepUpOn<T, C extends StepUpClient>(
         d.fieldError("password", w["stepUp.wrong"]);
         return undefined;
       case "auth_bad_request":
-        d.fieldError("code", w["stepUp.codeFormat"]);
+        if (reasonOf(error) === "malformed_json") {
+          refused(d, error);
+        } else {
+          d.fieldError("code", w["stepUp.codeFormat"]);
+        }
         return undefined;
       case "auth_code_invalid": {
         const reason = reasonOf(error);
@@ -451,6 +453,9 @@ export async function stepUpOn<T, C extends StepUpClient>(
         return "stale";
       case "auth_https_required":
         return { kind: "failed", words: w["stepUp.https"], refusal: error };
+      case "auth_oidc_unavailable":
+        d.say({ tone: "danger", text: w.auth_oidc_unavailable });
+        return undefined;
       case "auth_required":
       case "auth_session_expired":
         return { kind: "failed", words: generic(error, w).text, refusal: error };

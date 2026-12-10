@@ -39,7 +39,12 @@ export interface StateResponse {
   readonly sso?: SSOMode;
   /** The bounds a new password must fit, when the server sends them. */
   readonly password_length?: PasswordLength;
+  /** Who may create their own account. Absent reads as `"off"`. */
+  readonly registration?: RegistrationMode;
 }
+
+/** No one, anyone, or anyone an administrator then approves. */
+export type RegistrationMode = "off" | "open" | "approval";
 
 /** A password's bounds, in characters of its NFC form. */
 export interface PasswordLength {
@@ -114,7 +119,7 @@ export type RegisterOutcome =
 
 /** Where a single sign-on round trip came back, from the address. */
 export type OIDCReturn =
-  | { readonly kind: "none" | "not_linked" | "linked" | "stepped_up" }
+  | { readonly kind: "none" | "not_linked" | "linked" | "stepped_up" | "confirmed" }
   | { readonly kind: "error"; readonly code: string | undefined };
 
 /** A password sign-in's, setup's or invite's answer: the session, from a
@@ -144,10 +149,18 @@ export interface SignInClient extends PendingClient {
     readonly password: string;
   }): Promise<Result<PasswordAnswer>>;
   /** The identity a single sign-on return left unlinked. With
-   *  `oidcLinkPending`, the screen offers to link it. */
+   *  `oidcStartLink`, the screen can offer to link it. */
   oidcPending?(): Promise<Result<PendingLinkView>>;
-  /** Links the pending identity to the account just signed in. */
-  oidcLinkPending?(): Promise<Result<unknown>>;
+  /** The provider's address to sign the pending identity in again, when
+   *  its proof is no longer fresh. */
+  oidcStartConfirm?(): Promise<Result<{ readonly url: string }>>;
+  /** The provider's address to link an identity to the signed-in account. */
+  oidcStartLink?(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
+  /** The account this browser is signed in to: with `oidcLinkPending`,
+   *  the pending identity is offered to it. */
+  me?(): Promise<Result<MeView>>;
+  /** Links the pending identity to the signed-in account. */
+  oidcLinkPending?(): Promise<Result<MeView>>;
   /** A new account for the pending identity. */
   oidcCreatePending?(r: { readonly username: string }): Promise<Result<SignedIn>>;
   /** Under `sso: "only"`: links the pending identity to an account with
@@ -163,9 +176,12 @@ export interface PendingLinkView {
   readonly issuer: string;
   readonly username_hint?: string;
   readonly email?: string;
-  /** "Create a new account" is offered. Absent reads as false. */
-  readonly can_create?: boolean;
+  /** "Create a new account" is offered. */
+  readonly can_create: boolean;
   readonly suggested_username?: string;
+  /** A link may use the identity's proof now; when false, a link renews
+   *  it first through `oidcStartConfirm`. */
+  readonly fresh: boolean;
 }
 
 /** The client calls the invite screen makes. */
@@ -196,6 +212,21 @@ export interface PendingAccess<C> {
 export interface InviteAccess<C> extends PendingAccess<C> {
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
   takeFragmentToken(name: string): string | undefined;
+}
+
+/** The client calls the registration screen makes. */
+export interface RegisterClient extends PendingClient {
+  state(): Promise<Result<StateResponse>>;
+  registerPassword(r: {
+    readonly username: string;
+    readonly password: string;
+  }): Promise<Result<SignInOutcome | WaitingApproval>>;
+}
+
+/** The `@cplieger/access` functions the registration screen calls. */
+export interface RegisterAccess<C> extends PendingAccess<C> {
+  passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
+  signUpWithPasskey(c: C, r: { readonly username: string }): Promise<PendingPasskeyOutcome>;
 }
 
 /** The `@cplieger/access` functions the sign-in screen calls. */
@@ -258,7 +289,8 @@ export interface MeView {
 /** `MeResponse.session`: the session this page runs on. */
 export interface SessionNow {
   readonly method: string;
-  readonly auth_time: string;
+  /** Absent when the identity provider stated no sign-in time. */
+  readonly auth_time?: string;
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
 }
@@ -357,6 +389,12 @@ export interface StepUpAccess<C> {
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
 }
 
+/** The `@cplieger/access` functions a screen calls that a single sign-on
+ *  step-up returns to. */
+export interface StepUpReturnAccess<C> extends StepUpAccess<C> {
+  readOIDCReturn(search: string): OIDCReturn;
+}
+
 /** The `@cplieger/access` functions the setup screen calls. */
 export interface SetupAccess<C> extends PendingAccess<C> {
   setupWithPasskey(
@@ -409,6 +447,8 @@ export interface SessionView {
   readonly method: string;
   readonly created_at: string;
   readonly last_activity: string;
+  /** Absent when the identity provider stated no sign-in time. */
+  readonly auth_time?: string;
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
   readonly current: boolean;
@@ -662,12 +702,11 @@ export type ProofOutcome =
   { readonly kind: "proof"; readonly proof: SecondFactorProof } | PasskeyMiss;
 
 /** The `@cplieger/access` functions Account and security calls. */
-export interface SecurityAccess<C> extends StepUpAccess<C> {
+export interface SecurityAccess<C> extends StepUpReturnAccess<C> {
   /** `proof` while `second_factor_held`. */
   registerPasskey(c: C, proof?: SecondFactorProof): Promise<RegisterOutcome>;
   sendSignals(c: C): Promise<void>;
   storePasswordCredential(username: string, password: string): Promise<void>;
-  readOIDCReturn(search: string): OIDCReturn;
   /** A passkey assertion as a second-factor proof. */
   passkeyProof?(c: C): Promise<ProofOutcome>;
 }

@@ -20,6 +20,7 @@ import {
   type SecurityOptions,
   type SessionView,
   mountInvite,
+  mountRegister,
   mountSetup,
   mountSignIn,
   mountUsers,
@@ -30,6 +31,10 @@ import {
   type InviteAccess,
   type InviteClient,
   type InviteOptions,
+  type RegisterAccess,
+  type RegisterClient,
+  type RegisterOptions,
+  type RegistrationMode,
   type PendingLinkView,
   type MeView,
   type MethodsView,
@@ -60,11 +65,13 @@ import {
   type StepUpCallbacks,
   type StepUpClient,
   type StepUpResult,
+  type StepUpReturnAccess,
   type TemporaryPasswordOptions,
   type TemporaryPasswordResponse,
   type TokenView,
   type UserView,
   type UsersClient,
+  type WaitingApproval,
 } from "@cplieger/ui/account";
 import { clearError, showError } from "@cplieger/ui/form";
 import { qrCode } from "@cplieger/ui/qr";
@@ -151,12 +158,38 @@ interface Script {
   readonly recovery?: () => Result<SignInOutcome>;
   /** The identity a single sign-on return left unlinked. */
   readonly pending?: () => Result<PendingLinkView>;
-  readonly link?: () => Result<unknown>;
+  /** The link flow's start, after a sign-in on the pending screen. */
+  readonly startLink?: () => Result<{ readonly url: string }>;
+  /** The confirm's start, when the identity's proof is not fresh. */
+  readonly confirm?: () => Result<{ readonly url: string }>;
   readonly create?: (username: string) => Result<SignedIn>;
   readonly admin?: (temporary: string) => Result<SignedIn>;
+  /** The account this browser is signed in to. Default: signed out. */
+  readonly me?: () => Result<MeView>;
+  /** The link to the signed-in account. Default: linked. */
+  readonly linkSignedIn?: () => Result<MeView>;
 }
 
-const ALICE: PendingLinkView = { issuer: "https://id.example", username_hint: "mika@example.com" };
+/** The account a signed-in browser holds on the link screen. */
+const SAM: MeView = {
+  user: { username: "sam" },
+  methods: {
+    password: true,
+    passkey_count: 0,
+    oidc_linked: false,
+    oidc_available: true,
+    passkeys_available: true,
+    password_login: true,
+    locks: [],
+  },
+};
+
+const ALICE: PendingLinkView = {
+  issuer: "https://id.example",
+  username_hint: "mika@example.com",
+  can_create: false,
+  fresh: true,
+};
 
 /** A pending sign-in: a step after the first factor. */
 const step = (
@@ -267,9 +300,13 @@ function fake(script: Script): {
       await wait(300);
       return (script.pending ?? (() => ({ ok: true, data: ALICE })))();
     },
-    async oidcLinkPending() {
-      await wait(500);
-      return (script.link ?? (() => ({ ok: true, data: null })))();
+    async oidcStartLink() {
+      await wait(400);
+      return (script.startLink ?? (() => ({ ok: true, data: { url: "#account-security" } })))();
+    },
+    async oidcStartConfirm() {
+      await wait(400);
+      return (script.confirm ?? (() => ({ ok: true, data: { url: "#link" } })))();
     },
     async oidcCreatePending(r) {
       await wait(700);
@@ -278,6 +315,14 @@ function fake(script: Script): {
     async oidcLinkByAdmin(r) {
       await wait(700);
       return (script.admin ?? (() => ({ ok: true, data: SIGNED_IN })))(r.temporary_password);
+    },
+    async me() {
+      await wait(200);
+      return (script.me ?? (() => refusal(401, "auth_session_expired")))();
+    },
+    async oidcLinkPending() {
+      await wait(700);
+      return (script.linkSignedIn ?? (() => ({ ok: true, data: SAM })))();
     },
   };
   const access: SignInAccess<SignInClient> = {
@@ -299,7 +344,14 @@ function fake(script: Script): {
       if (error !== null) {
         return { kind: "error", code: error };
       }
-      return q.get("oidc") === "not_linked" ? { kind: "not_linked" } : { kind: "none" };
+      switch (q.get("oidc")) {
+        case "not_linked":
+          return { kind: "not_linked" };
+        case "confirmed":
+          return { kind: "confirmed" };
+        default:
+          return { kind: "none" };
+      }
     },
     oidcSignInURL: () => "#sign-in",
     loginSecondPasskey: ceremony,
@@ -371,6 +423,10 @@ const ownerHint = (): Node => {
 };
 
 const CARDS: Readonly<Record<string, Card>> = {
+  registration: {
+    registerPath: "#register",
+    script: { state: () => ({ ok: true, data: { ...EVERY, registration: "open" } }) },
+  },
   page: {
     arrived: "session-ended",
     script: {
@@ -525,8 +581,10 @@ const CARDS: Readonly<Record<string, Card>> = {
           password = r.password;
           return { ok: true, data: SIGNED_IN };
         },
-        link: (): Result<unknown> =>
-          password === "taken" ? refusal(409, "auth_identity_taken") : { ok: true, data: null },
+        startLink: (): Result<{ readonly url: string }> =>
+          password === "off"
+            ? refusal(503, "auth_oidc_unavailable")
+            : { ok: true, data: { url: "#account-security" } },
       },
     };
   })(),
@@ -557,11 +615,32 @@ const CARDS: Readonly<Record<string, Card>> = {
         ok: true,
         data: { ...ALICE, can_create: true, suggested_username: "mika" },
       }),
-      admin: (temporary) =>
-        temporary === "wrong"
-          ? refusal(401, "auth_invalid_credentials")
-          : { ok: true, data: SIGNED_IN },
+      admin: (temporary) => {
+        switch (temporary) {
+          case "wrong":
+            return refusal(401, "auth_invalid_credentials");
+          case "confirm":
+            return refusal(401, "auth_oidc_failed", "confirm_required");
+          default:
+            return { ok: true, data: SIGNED_IN };
+        }
+      },
     },
+  },
+  "link-confirm": {
+    search: "?oidc=not_linked",
+    script: {
+      state: () => ({ ok: true, data: { ...PART4, sso: "only" } }),
+      pending: () => ({ ok: true, data: { ...ALICE, fresh: false } }),
+    },
+  },
+  "link-confirmed": {
+    search: "?oidc=confirmed",
+    script: { state: () => ({ ok: true, data: { ...PART4, sso: "only" } }) },
+  },
+  "link-signed-in": {
+    search: "?oidc=not_linked",
+    script: { me: () => ({ ok: true, data: SAM }) },
   },
   "link-expired": {
     search: "?oidc=not_linked",
@@ -628,6 +707,7 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-account-demo]"
   const { client, access } = fake(script);
   mountSignIn(panel, {
     search: "",
+    linkReturn: "/security",
     onSignedIn: ({ next }) => {
       toast({ title: `Signed in: the app would open ${next}` });
     },
@@ -716,13 +796,7 @@ type SetupCard = Omit<SetupOptions<SetupClient>, "client" | "access" | "app"> & 
   readonly then?: (panel: HTMLElement) => void;
 };
 
-const tokenHelp = (): Node => {
-  const help = document.createDocumentFragment();
-  const command = document.createElement("code");
-  command.textContent = "release-tracker setup-token";
-  help.append("Run ", command, " on the server to print it.");
-  return help;
-};
+const TOKEN_COMMAND = "docker exec release-tracker release-tracker setup-token";
 
 const createAccount = (panel: HTMLElement): void => {
   fill(panel, "username", "mika");
@@ -731,7 +805,7 @@ const createAccount = (panel: HTMLElement): void => {
 };
 
 const SETUP_CARDS: Readonly<Record<string, SetupCard>> = {
-  page: { token: { help: tokenHelp() }, offerPasskey: () => true },
+  page: { token: { command: TOKEN_COMMAND }, offerPasskey: () => true },
   step: { heading: false },
   offer: { offerPasskey: () => true, then: createAccount },
   rule: {
@@ -744,22 +818,8 @@ const SETUP_CARDS: Readonly<Record<string, SetupCard>> = {
     then: createAccount,
   },
   token: {
-    token: { help: tokenHelp(), value: "wrong" },
+    token: { command: TOKEN_COMMAND, value: "wrong" },
     then: createAccount,
-  },
-  host: {
-    token: { help: "Paste it from the container log." },
-    script: { setup: () => refusal(400, "auth_setup_token_required") },
-    words: {
-      auth_setup_token_required: (page) =>
-        page.ipOrLocalhost
-          ? "The setup token is in the container log."
-          : `You opened Release tracker at ${page.hostname}, a name it does not trust yet. Paste the setup token from the container log, or add ${page.hostname} to allowed_hosts and restart it.`,
-    },
-    then: (panel) => {
-      fill(panel, "token", "tok-1");
-      createAccount(panel);
-    },
   },
   plain: {
     script: {
@@ -893,6 +953,95 @@ for (const panel of document.querySelectorAll<HTMLElement>("[data-invite-demo]")
     },
     onSignedIn: () => {
       toast({ title: "Joined: the app would open" });
+    },
+    ...options,
+    client,
+    access,
+  });
+  if (then !== undefined) {
+    runOnPress(panel, then);
+  }
+}
+
+/** The registration answers, by what the person types: "taken" is a name
+ *  in use, "common" a refused password, and "full" the cap on waiting
+ *  accounts; under approval every other account waits. */
+function registerByWords(
+  mode: RegistrationMode,
+): (r: {
+  readonly username: string;
+  readonly password: string;
+}) => Result<SignInOutcome | WaitingApproval> {
+  return (r) => {
+    if (r.username === "taken") {
+      return refusal(409, "auth_username_taken");
+    }
+    switch (r.password) {
+      case "common":
+        return refusal(400, "auth_password_rejected", "common");
+      case "full":
+        return refusal(403, "auth_registration_full");
+      default:
+        return mode === "approval"
+          ? { ok: true, data: { waiting_approval: true } }
+          : { ok: true, data: { signed_in: SIGNED_IN } };
+    }
+  };
+}
+
+type RegisterCard = Omit<RegisterOptions<RegisterClient>, "client" | "access" | "app"> & {
+  readonly mode: RegistrationMode;
+  readonly register?: ReturnType<typeof registerByWords>;
+  readonly then?: (panel: HTMLElement) => void;
+};
+
+const REGISTER_CARDS: Readonly<Record<string, RegisterCard>> = {
+  open: { mode: "open" },
+  approval: { mode: "approval" },
+  rule: {
+    mode: "open",
+    register: () => step("enrol", ["totp", "passkey"]),
+    then: createAccount,
+  },
+  off: { mode: "off" },
+};
+
+for (const panel of document.querySelectorAll<HTMLElement>("[data-register-demo]")) {
+  const card = REGISTER_CARDS[panel.dataset["registerDemo"] ?? ""];
+  if (card === undefined) {
+    continue;
+  }
+  const { mode, register = registerByWords(mode), then, ...options } = card;
+  const client: RegisterClient = {
+    async state() {
+      await wait(300);
+      return { ok: true, data: { ...LOCAL, registration: mode } };
+    },
+    async registerPassword(r) {
+      await wait(700);
+      return register(r);
+    },
+    ...ENROL,
+  };
+  const access: RegisterAccess<RegisterClient> = {
+    passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
+    storePasswordCredential: () => Promise.resolve(),
+    pendingPasskey: ceremony,
+    signUpWithPasskey: async () => {
+      await wait(900);
+      return mode === "approval"
+        ? {
+            kind: "answered",
+            result: { waiting_approval: true, recovery_code: "M9XRTB4HNW6P7KQ2" },
+          }
+        : { kind: "answered", result: { signed_in: SIGNED_IN } };
+    },
+  };
+  mountRegister(panel, {
+    app: "Release tracker",
+    signInPath: "#register",
+    onSignedIn: () => {
+      toast({ title: "Account created: the app would open" });
     },
     ...options,
     client,
@@ -1083,12 +1232,14 @@ interface Account {
   readonly secure: boolean;
   /** The session's sign-in is old, so a key write asks to confirm it is you. */
   readonly stale: boolean;
+  /** What a single sign-on step-up's return holds, on a card that has come back. */
+  readonly resume?: { readonly screen: "security"; readonly action: string };
 }
 
 const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
 
-/** This device, a phone the person named, and a session from another
- *  computer. */
+/** This device, a phone the person named, signed in through a provider
+ *  that stated no sign-in time, and a session from another computer. */
 function sessionsOf(): SessionView[] {
   const session = (s: Partial<SessionView> & Pick<SessionView, "id">): SessionView => ({
     method: "passkey",
@@ -1104,6 +1255,7 @@ function sessionsOf(): SessionView[] {
       id: "here",
       user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
       last_ip: "192.0.2.10",
+      auth_time: ago(HOUR),
       current: true,
     }),
     session({
@@ -1112,6 +1264,7 @@ function sessionsOf(): SessionView[] {
       user_agent:
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
       last_ip: "198.51.100.23",
+      method: "oidc",
       last_activity: ago(2 * HOUR),
     }),
     session({
@@ -1120,6 +1273,7 @@ function sessionsOf(): SessionView[] {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       last_ip: "10.0.0.14",
       method: "password",
+      auth_time: ago(30 * HOUR),
       last_activity: ago(26 * HOUR),
       idle_deadline: later(0.25 * HOUR),
       absolute_deadline: later(4 * HOUR),
@@ -1255,7 +1409,19 @@ const ACCOUNTS: Readonly<Record<string, () => Account>> = {
   proof: () => account({ second_factor_held: true }),
   plain: () => account({}, {}, { secure: false }),
   locked: () => account({ locks: [{ method: "password", untrusted: true, trusted: false }] }),
-  sso: () => account({}, { sso_only: true }),
+  "stepped-up": () => account({}, {}, { resume: { screen: "security", action: "key-revoke-14" } }),
+  sso: () =>
+    account(
+      {},
+      {
+        sso_only: true,
+        session: {
+          method: "oidc",
+          idle_deadline: later(0.5 * HOUR),
+          absolute_deadline: later(12 * HOUR),
+        },
+      },
+    ),
   sessions: () => account(),
   keys: () => account(),
   "keys-none": () => account({}, {}, { keys: [] }),
@@ -1440,7 +1606,7 @@ function logOf(): LogEntryView[] {
       kind: "session_revoked",
       user_id: 1,
       session_ids: ["s9"],
-      detail: "transport_changed",
+      detail: "signed_in_again",
       ip: "10.0.0.14",
       actor: {},
     },
@@ -1834,6 +2000,7 @@ function securityFake(a: Account): {
   const access: SecurityAccess<SecurityDemo> = {
     ...stepUpFake({ methods: a.me.methods, first: refusal(403, "auth_recent_auth_required") })
       .access,
+    ...(a.resume === undefined ? {} : { continuation: { ...held, take: () => a.resume } }),
     async registerPasskey(_c, proof) {
       await wait(900);
       const no = proofRefused(proof);
@@ -1867,7 +2034,7 @@ function securityFake(a: Account): {
     },
     sendSignals: () => Promise.resolve(),
     storePasswordCredential: () => Promise.resolve(),
-    readOIDCReturn: () => ({ kind: "none" }),
+    readOIDCReturn: () => ({ kind: a.resume === undefined ? "none" : "stepped_up" }),
     passkeyProof: () => after({ kind: "proof", proof: { ceremony: "c1", assertion: {} } }, 900),
   };
   return { client, access };
@@ -1893,6 +2060,7 @@ const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions<SecurityDemo
   },
   sessions: { parts: SESSION_PARTS },
   keys: { parts: KEY_PARTS, scopes: SCOPES },
+  "stepped-up": { parts: KEY_PARTS, scopes: SCOPES, search: "?oidc=stepped_up" },
   "keys-none": { parts: KEY_PARTS, scopes: SCOPES },
   "keys-elsewhere": {
     parts: KEY_PARTS,
@@ -1946,7 +2114,7 @@ for (const region of document.querySelectorAll<HTMLElement>("[data-security-demo
     access,
     app: "Release tracker",
     level: 3,
-    search: "",
+    search: CARD_OPTIONS[name]?.search ?? "",
     navigate: () => {
       toast({ title: "The page would leave for Authelia here" });
     },
@@ -2103,7 +2271,7 @@ function usersFake(o: {
   readonly owner: boolean;
   readonly plain?: boolean;
   readonly sso?: SSOMode;
-}): { readonly client: UsersClient; readonly access: StepUpAccess<UsersClient> } {
+}): { readonly client: UsersClient; readonly access: StepUpReturnAccess<UsersClient> } {
   let people = peopleOf();
   let keys = everyKeyOf();
   let tokens = tokensOf();
@@ -2301,9 +2469,10 @@ function usersFake(o: {
       return issue(id, t);
     },
   };
-  const access: StepUpAccess<UsersClient> = {
+  const access: StepUpReturnAccess<UsersClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
     continuation: held,
+    readOIDCReturn: () => ({ kind: "none" }),
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },
@@ -2364,7 +2533,7 @@ function settingsFake(o: {
   readonly owner: boolean;
 }): {
   readonly client: AccessSettingsClient;
-  readonly access: StepUpAccess<AccessSettingsClient>;
+  readonly access: StepUpReturnAccess<AccessSettingsClient>;
 } {
   let mode: SSOMode = "alongside";
   const client: AccessSettingsClient = {
@@ -2409,9 +2578,10 @@ function settingsFake(o: {
       return { ok: true, data: undefined };
     },
   };
-  const access: StepUpAccess<AccessSettingsClient> = {
+  const access: StepUpReturnAccess<AccessSettingsClient> = {
     passkeySupport: () => Promise.resolve({ webauthn: true, conditional: false }),
     continuation: held,
+    readOIDCReturn: () => ({ kind: "none" }),
     async withStepUp(_c, action) {
       return { kind: "done", result: await action() };
     },

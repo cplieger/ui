@@ -4,7 +4,7 @@
     <p>The shared screens of an app built on @cplieger/access, from <code>@cplieger/ui/account</code>, each running here on a fake client. A screen fills the element the app gives it, takes the app's words for any answer, and shows a method only while the app mounts it and the server has it on.</p>
   </header>
 
-  <nav class="g-index" aria-label="On this page"><a href="#sign-in">Sign-in</a><a href="#sign-in-steps">The next steps</a><a href="#link">Link an identity</a><a href="#setup">Setup</a><a href="#invite">Invite</a><a href="#step-up">Step-up</a><a href="#account-security">Account and security</a><a href="#account-keys">Sessions and API keys</a><a href="#security-log">Security log</a><a href="#users">Users</a><a href="#access-settings">Access settings</a><a href="#qr">QR code</a></nav>
+  <nav class="g-index" aria-label="On this page"><a href="#sign-in">Sign-in</a><a href="#sign-in-steps">The next steps</a><a href="#link">Link an identity</a><a href="#setup">Setup</a><a href="#invite">Invite</a><a href="#register">Registration</a><a href="#step-up">Step-up</a><a href="#account-security">Account and security</a><a href="#account-keys">Sessions and API keys</a><a href="#security-log">Security log</a><a href="#users">Users</a><a href="#access-settings">Access settings</a><a href="#qr">QR code</a></nav>
 
   <section class="g-section" id="sign-in">
     <h2>Sign-in</h2>
@@ -139,7 +139,7 @@
   </section>
   <section class="g-section" id="link">
     <h2>Link this identity</h2>
-    <p>After single sign-on with an identity no account uses, <code>mountSignIn</code> with the <code>pending-link</code> part turns into "Link this identity": sign in to an existing account and the identity is linked to it, or, under single sign-on only, link with a temporary password from an admin. "Create a new account" shows when the server offers it, with the provider's username filled in.</p>
+    <p>After single sign-on with an identity no account uses, <code>mountSignIn</code> with the <code>pending-link</code> part turns into "Link this identity": sign in to an existing account, then the provider signs the person in once more and links the identity, or, under single sign-on only, link with a temporary password from an admin. "Create a new account" shows when the server offers it, with the provider's username filled in.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>Link to an existing account</h2>
@@ -147,22 +147,37 @@
           <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
           <section class="cp-panel" data-account-demo="link"></section>
         </div>
-        <footer>Sign in with any password to link Authelia to the account. The password "taken" shows the identity linked to another account: signed in, with Continue.</footer>
+        <footer>Sign in with any password, and the page goes on to Authelia to link the identity, returning here to Account and security. The password "off" shows single sign-on unavailable: signed in, with Continue.</footer>
       </div>
       <div class="card" data-new>
         <h2>Or create a new account</h2>
         <section class="cp-panel" data-account-demo="link-create"></section>
-        <footer>The username "taken" is refused on its field, "late" shows a pending sign-in that expired.</footer>
+        <footer>The username "taken" is refused on its field, "late" shows a pending sign-in that ended.</footer>
       </div>
       <div class="card" data-new>
         <h2>Single sign-on only</h2>
         <section class="cp-panel" data-account-demo="link-admin"></section>
-        <footer>The account's username and an admin's temporary password. The temporary password "wrong" is refused.</footer>
+        <footer>The account's username and an admin's temporary password. The temporary password "wrong" is refused, and "confirm" asks Authelia to confirm the identity first.</footer>
       </div>
       <div class="card" data-new>
-        <h2>The sign-in expired</h2>
+        <h2>Confirm the identity first</h2>
+        <section class="cp-panel" data-account-demo="link-confirm"></section>
+        <footer>The identity came from a plain sign-in, so a link needs Authelia to sign it in once more. Confirm goes there; the temporary password form comes after.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Back from confirming</h2>
+        <section class="cp-panel" data-account-demo="link-confirmed"></section>
+        <footer>Authelia confirmed the identity. The form asks again for what did not survive the trip.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Already signed in</h2>
+        <section class="cp-panel" data-account-demo="link-signed-in"></section>
+        <footer>This browser was signed in as sam before it went to Authelia, so the identity links to sam in one press, with no second sign-in.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>The sign-in ended</h2>
         <section class="cp-panel" data-account-demo="link-expired"></section>
-        <footer>The pending sign-in lasts 10 minutes. After it, the plain sign-in screen with the provider's button.</footer>
+        <footer>The pending sign-in lasts 10 minutes, and a newer sign-in in this browser ends it. After either, the plain sign-in screen with the provider's button.</footer>
       </div>
     </div>
   </section>
@@ -176,7 +191,7 @@
           <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
           <section class="cp-panel" data-setup-demo="page"></section>
         </div>
-        <footer>The token field with the app's help naming its command, then the passkey under a rule. Type the token "wrong" for a token that does not work, the password "common", "breached" or "short" for each refused password, "limit" for a rate limit, or a username with a space. A password setup that works offers a passkey next.</footer>
+        <footer>The token field, its help showing the whole command the app passes, then the passkey under a rule. Type the token "wrong" for a token that does not work, the password "common", "breached" or "short" for each refused password, "limit" for a rate limit, or a username with a space. A password setup that works offers a passkey next.</footer>
       </div>
       <div class="card" data-new>
         <h2>Inside the app's own step</h2>
@@ -200,11 +215,6 @@
         <h2>A token that does not work</h2>
         <section class="cp-panel" data-setup-demo="token"></section>
         <footer>The answer's words on the token field; every value typed stays.</footer>
-      </div>
-      <div class="card" data-new>
-        <h2>The token's words by address</h2>
-        <section class="cp-panel" data-setup-demo="host"></section>
-        <footer>The app passes a function for a missing token, given the page's host name and whether it is an IP address or localhost, and words each case its own way. Opened at a name, this card names it.</footer>
       </div>
       <div class="card" data-new>
         <h2>Over plain HTTP</h2>
@@ -254,6 +264,40 @@
         <h2>Over plain HTTP</h2>
         <section class="cp-panel" data-invite-demo="plain"></section>
         <footer>Accepting an invite needs HTTPS.</footer>
+      </div>
+    </div>
+  </section>
+  <section class="g-section" id="register">
+    <h2>Registration</h2>
+    <p><code>mountRegister(panel, options)</code> lets a person create their own account while access's registration mode is open or approval: a username and a password, or a passkey. The sign-in screen links it as "Create an account" in either mode.</p>
+    <div class="g-grid">
+      <div class="card g-wide" data-new>
+        <h2>The registration page</h2>
+        <div class="cp-gate">
+          <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
+          <section class="cp-panel" data-register-demo="open"></section>
+        </div>
+        <footer>Registration open. Type the username "taken" for a name in use, the password "common" for a refused password, or "full" for too many accounts waiting. Any other password, or a passkey, creates the account and signs it in.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>An administrator approves</h2>
+        <section class="cp-panel" data-register-demo="approval"></section>
+        <footer>Registration under approval: the account exists and waits, disabled, until an administrator approves it. A passkey shows its recovery code once first.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>A second factor first</h2>
+        <section class="cp-panel" data-register-demo="rule"></section>
+        <footer>An app that requires a second factor: the account exists only once the person sets one up. Type 000000 for a wrong code; any other six digits finish, and the recovery code follows once.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Registration off</h2>
+        <section class="cp-panel" data-register-demo="off"></section>
+        <footer>No form while access takes no new accounts, with the way back to sign-in.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>The link on sign-in</h2>
+        <section class="cp-panel" data-account-demo="registration"></section>
+        <footer>While registration is open or under approval, the sign-in screen links the registration page.</footer>
       </div>
     </div>
   </section>
@@ -307,6 +351,11 @@
         <h2>A locked password</h2>
         <div data-security-demo="locked"></div>
         <footer>Password sign-in turned off after many failed attempts, with Turn it back on.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Back from a single sign-on step-up</h2>
+        <div data-security-demo="stepped-up"></div>
+        <footer>The provider confirmed it is you, and the tab held the Revoke the person pressed on ci. The screen says "Identity confirmed." with "Continue: Revoke", and only that press opens the question again, with nothing revoked.</footer>
       </div>
       <div class="card" data-new>
         <h2>Managed by single sign-on</h2>

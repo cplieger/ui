@@ -7,6 +7,8 @@ import type {
   InviteAccess,
   InviteClient,
   LogClient,
+  RegisterAccess,
+  RegisterClient,
   Result,
   SecurityAccess,
   SecurityClient,
@@ -33,6 +35,7 @@ export function hostPasses(client: access.AuthClient, answer: ApiResult<number>)
     fits<SecurityClient>(client),
     fits<LogClient>(client),
     fits<InviteClient>(client),
+    fits<RegisterClient>(client),
     fits<UsersClient>(client),
     fits<AccessSettingsClient>(client),
     fits<SignInAccess<access.AuthClient>>(access),
@@ -40,6 +43,7 @@ export function hostPasses(client: access.AuthClient, answer: ApiResult<number>)
     fits<StepUpAccess<access.AuthClient>>(access),
     fits<SecurityAccess<access.AuthClient>>(access),
     fits<InviteAccess<access.AuthClient>>(access),
+    fits<RegisterAccess<access.AuthClient>>(access),
     // The fake's step-up begin answers the dictionary its route answers.
     fits<access.CeremonyResponse<PublicKeyCredentialRequestOptionsJSON>>(STEP_UP_CEREMONY),
   ];
@@ -58,6 +62,7 @@ it("finds every function the screens call in the access module", () => {
     "sendSignals",
     "setupWithPasskey",
     "signInWithPasskey",
+    "signUpWithPasskey",
     "storePasswordCredential",
     "takeFragmentToken",
     "withStepUp",

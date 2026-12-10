@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { AccountView, Result } from "./client.js";
+import { clockAt } from "./dom.js";
 import { _resetForTest } from "./passkey-page.js";
+import { mountAccessSettings } from "./settings.js";
 import { continueIn, keepCode } from "./test-helpers/code.js";
 import { Fake, PHONE, meWith, ok, plainLocalhost, refuse } from "./test-helpers/fake.js";
 import { formsOf, submitsNatively } from "./test-helpers/native.js";
@@ -27,13 +29,22 @@ import {
 
 useScreen();
 
+const SIGNED_IN = `Signed in as mika with a passkey at ${clockAt("2026-11-14T09:00:00Z")}.`;
+
 describe("mountSecurity: the screen", () => {
+  it("says the sign-in time is unknown when the provider stated none", async () => {
+    const { auth_time: _, ...session } = meWith().session;
+    const { region } = mount(new Fake().answer("me", ok(meWith({}, { session }))));
+    await ready(region);
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(
+      "Signed in as mika with a passkey. Sign-in time unknown.",
+    );
+  });
+
   it("says who is signed in and heads its sections at the level the host gives", async () => {
     const { region } = mount(new Fake(), { level: 3 });
     await ready(region);
-    expect(region.querySelector("[data-part='session']")?.textContent).toBe(
-      "Signed in as mika with a passkey.",
-    );
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(SIGNED_IN);
     expect([...region.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
       "Profile",
       "Sign-in methods",
@@ -111,9 +122,7 @@ describe("mountSecurity: the screen", () => {
     const refreshed = screen.refresh();
     release();
     await refreshed;
-    expect(region.querySelector("[data-part='session']")?.textContent).toBe(
-      "Signed in as mika with a passkey.",
-    );
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(SIGNED_IN);
     expect(region.querySelectorAll("table.cp-table").length).toBeGreaterThan(1);
   });
 
@@ -137,16 +146,16 @@ describe("mountSecurity: the screen", () => {
     });
   });
 
-  it("ends the screen when the session is gone, saying why", async () => {
+  it("ends the screen when the session is gone, whatever the reason", async () => {
     const reasons: string[] = [];
-    const fake = new Fake().answer("me", refuse(401, "auth_session_expired", "transport_changed"));
+    const fake = new Fake().answer("me", refuse(401, "auth_session_expired", "session_gone"));
     mount(fake, {
       onSignedOut: ({ reason }) => {
         reasons.push(reason);
       },
     });
     await vi.waitFor(() => {
-      expect(reasons).toEqual(["transport-changed"]);
+      expect(reasons).toEqual(["session-ended"]);
     });
   });
 
@@ -899,6 +908,70 @@ describe("mountSecurity: passkeys", () => {
     expect(fake.named("sendSignals")).toHaveLength(2);
   });
 
+  it("ends the screen when a passkey's removal finds the session gone", async () => {
+    const reasons: string[] = [];
+    const fake = new Fake().answer(
+      "removePasskey",
+      refuse(401, "auth_session_expired", "session_gone"),
+    );
+    const { region } = mount(fake, {
+      onSignedOut: ({ reason }) => {
+        reasons.push(reason);
+      },
+    });
+    await ready(region);
+    await press(passkeyRows(region)[0] as HTMLElement, "Remove…");
+    await userEvent.click(button(await dialogOf("Remove Phone?"), "Remove passkey"));
+    await vi.waitFor(() => {
+      expect(reasons).toEqual(["session-ended"]);
+    });
+  });
+
+  it("says a passkey request that expired at the server ran out of time", async () => {
+    const fake = new Fake().answer("registerPasskey", {
+      kind: "failed",
+      error: refuse(401, "auth_ceremony_invalid"),
+    });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("The passkey request ran out of time. Try again.");
+    });
+  });
+
+  it("reads the account again when adding a passkey asks for a second factor it did not know of", async () => {
+    const fake = new Fake()
+      .answer(
+        "me",
+        ok(meWith()),
+        ok(
+          meWith({
+            second_factor_held: true,
+            totp: { enrolled: true, usable: true, removable: true },
+          }),
+        ),
+      )
+      .answer("registerPasskey", {
+        kind: "failed",
+        error: refuse(400, "auth_bad_request", "second_factor_proof_required"),
+      });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Adding a passkey needs a code from your authenticator app or one of your passkeys.",
+      );
+    });
+    await vi.waitFor(() => {
+      expect(fake.named("me").length).toBeGreaterThanOrEqual(2);
+    });
+    await press(rowOf(region, "Passkeys"), "Add a passkey");
+    await dialogOf("Confirm with your second factor");
+    expect(fake.named("registerPasskey")).toHaveLength(1);
+  });
+
   it("offers no Remove on a passkey the server would refuse", async () => {
     const fake = new Fake().answer("passkeys", ok([{ ...PHONE, removable: false }]));
     const { region } = mount(fake);
@@ -962,6 +1035,49 @@ describe("mountSecurity: the authenticator app", () => {
     });
     expect(ran.filter((n) => n === "auth.totp_set_up")).toHaveLength(2);
     expect(shownCode.querySelector(".cp-code code")?.textContent).toBe("");
+  });
+
+  it("takes the key and its setup off a hidden page, and a second press begins again", async () => {
+    const fake = offered({ totp: { enrolled: false, usable: false, removable: false } });
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+    const d = await dialogOf("Set up an authenticator app");
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(d.querySelector("svg.cp-qr")).toBeNull();
+    expect(d.querySelector(".cp-code code")).toBeNull();
+    await vi.waitFor(() => {
+      expect(d.isConnected).toBe(false);
+    });
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+    await dialogOf("Set up an authenticator app");
+    expect(fake.named("beginTOTP")).toHaveLength(2);
+    expect(fake.named("finishTOTP")).toHaveLength(0);
+  });
+
+  it("closes a setup the page hid while its finish ran, once the finish is refused", async () => {
+    const fake = offered({ totp: { enrolled: false, usable: false, removable: false } }).answer(
+      "finishTOTP",
+      refuse(401, "auth_code_invalid", "code_invalid"),
+    );
+    const release = fake.hold("finishTOTP");
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Set up an authenticator app");
+    const d = await dialogOf("Set up an authenticator app");
+    await userEvent.fill(field(d, "code"), "123456");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(fake.named("finishTOTP")).toHaveLength(1);
+    });
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    expect(d.querySelector("svg.cp-qr")).toBeNull();
+    expect(d.open).toBe(true);
+    release();
+    await vi.waitFor(() => {
+      expect(d.isConnected).toBe(false);
+    });
   });
 
   it("says when the app was set up as the server wrote it when that is no instant", async () => {
@@ -1237,14 +1353,21 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
       screen: "security",
       action: "passkey-add",
+      user: 1,
     });
   });
 
-  it("only focuses a held action that writes at once on the return, and sends nothing", async () => {
+  it("only focuses a held action that writes at once on Continue, and sends nothing", async () => {
     const fake = new Fake();
-    fake.continued = { screen: "security", action: "passkey-add" };
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.activeElement?.getAttribute("data-cp-action")).not.toBe("passkey-add");
+    await userEvent.click(button(region, "Continue: Add a passkey"));
     await vi.waitFor(() => {
       expect(document.activeElement?.getAttribute("data-cp-action")).toBe("passkey-add");
     });
@@ -1253,7 +1376,80 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
-  it("reopens a held Add a passkey's proof form on the return, empty, and registers nothing by itself", async () => {
+  it("offers no held action another account began", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "passkey-add", user: 2 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(region.textContent).not.toContain("Continue:");
+  });
+
+  it("opens nothing on Continue once another account signed in", async () => {
+    const held = meWith({
+      second_factor_held: true,
+      totp: { enrolled: true, usable: true, removable: true },
+    });
+    const fake = new Fake().always("me", ok(held));
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await ready(region);
+    const go = await vi.waitFor(() => button(region, "Continue: Add a passkey"));
+    fake.always("me", ok({ ...held, user: { id: 2, username: "sam", role: "admin" } }));
+    await userEvent.click(go);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(region.textContent).not.toContain("Continue:");
+  });
+
+  it("offers a held action once a first read of the account that failed is tried again", async () => {
+    const fake = new Fake().answer("me", refuse(503, "auth_unavailable"));
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await userEvent.click(await vi.waitFor(() => button(region, "Retry")));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    expect(button(region, "Continue: Add a passkey")).toBeDefined();
+  });
+
+  it("says the identity is confirmed for a held action another account began, after Access settings took the return", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "passkey-add", user: 2 };
+    const before = location.href;
+    const settings = new AbortController();
+    history.replaceState(null, "", `?oidc=stepped_up&continue=${"n".repeat(22)}`);
+    try {
+      const box = document.createElement("div");
+      document.body.append(box);
+      mountAccessSettings(box, {
+        client: fake.client,
+        access: fake.access(),
+        app: "Release tracker",
+        navigate: () => undefined,
+        signal: settings.signal,
+      });
+      const { region } = mount(fake);
+      await ready(region);
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe("Identity confirmed.");
+      });
+      await new Promise((done) => setTimeout(done, 50));
+      expect(region.textContent).not.toContain("Continue:");
+      expect(noticeOf(box)).toBe("");
+    } finally {
+      settings.abort();
+      history.replaceState(null, "", before);
+    }
+  });
+
+  it("reopens a held Add a passkey's proof form on Continue, empty, and registers nothing by itself", async () => {
     const fake = new Fake().always(
       "me",
       ok(
@@ -1263,17 +1459,30 @@ describe("mountSecurity: locks and single sign-on", () => {
         }),
       ),
     );
-    fake.continued = { screen: "security", action: "passkey-add" };
-    mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await ready(region);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await userEvent.click(button(region, "Continue: Add a passkey"));
     const d = await dialogOf("Confirm with your second factor");
     expect(field(d, "code").value).toBe("");
     await new Promise((done) => setTimeout(done, 50));
     expect(fake.named("registerPasskey")).toHaveLength(0);
   });
 
+  it("says the identity is confirmed on a step-up's return that holds no action", async () => {
+    const { region } = mount(new Fake(), { search: "?oidc=stepped_up" });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    expect(region.textContent).not.toContain("Continue:");
+  });
+
   it("reads no continuation from a page that is no step-up's return", async () => {
     const fake = new Fake();
-    fake.continued = { screen: "security", action: "oidc-unlink" };
+    fake.continued = { screen: "security", action: "oidc-unlink", user: 1 };
     const { region } = mount(fake, { search: `?continue=${"n".repeat(22)}` });
     await ready(region);
     await new Promise((done) => setTimeout(done, 50));
@@ -1281,11 +1490,69 @@ describe("mountSecurity: locks and single sign-on", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
 
+  it("offers no held action on a return that also failed", async () => {
+    const fake = new Fake();
+    fake.continued = { screen: "security", action: "passkey-add", user: 1 };
+    const { region } = mount(fake, {
+      search: `?oidc=stepped_up&auth_error=auth_oidc_failed&continue=${"n".repeat(22)}`,
+    });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Single sign-on did not finish. Try again, or sign in another way.",
+      );
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(region.textContent).not.toContain("Continue:");
+  });
+
   it("words a failed link that comes back", async () => {
     const { region } = mount(new Fake(), { search: "?auth_error=auth_identity_taken" });
     await ready(region);
     await vi.waitFor(() => {
       expect(noticeOf(region)).toBe("That identity is linked to another account.");
+    });
+  });
+
+  // access sends a link's or step-up's failure back to the page it began on.
+  it.each([
+    ["auth_oidc_failed", "Single sign-on did not finish. Try again, or sign in another way."],
+    [
+      "auth_oidc_unavailable",
+      "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+    [
+      "auth_session_required",
+      "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+    ],
+    [
+      "auth_invalid_credentials",
+      "Authelia signed in a different account from the one linked to yours. Sign out of Authelia, then try again.",
+    ],
+  ])("words a link or step-up return of %s", async (code, said) => {
+    const { region } = mount(new Fake(), { search: `?auth_error=${code}` });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(said);
+    });
+    expect(location.search).not.toContain("auth_error");
+  });
+
+  it("says the app does not admit the account a link or step-up signed in", async () => {
+    const { region } = mount(new Fake(), { search: "?auth_error=auth_forbidden" });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("This app does not admit this account. Ask an administrator.");
+    });
+  });
+
+  it("asks for the link again when its return needs a recent sign-in", async () => {
+    const { region } = mount(new Fake(), { search: "?auth_error=auth_recent_auth_required" });
+    await ready(region);
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Linking Authelia needs a recent sign-in. Choose Link Authelia again to confirm it is you.",
+      );
     });
   });
 

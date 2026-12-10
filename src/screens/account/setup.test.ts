@@ -22,7 +22,6 @@ import { formsOf, submitsNatively } from "./test-helpers/native.js";
 import { reduceMotion } from "./test-helpers/motion.js";
 import { firstNotice } from "./test-helpers/notices.js";
 import { dialogOf } from "./test-helpers/security.js";
-import { pageHost, type PageHost } from "./words.js";
 
 let life = new AbortController();
 let sheet: HTMLLinkElement;
@@ -120,7 +119,9 @@ async function create(region: HTMLElement): Promise<void> {
   await userEvent.click(button(region, "Create account"));
 }
 
-const withToken = { token: { help: "Run release-tracker setup-token on the server." } };
+const COMMAND = "docker exec release-tracker release-tracker setup-token";
+
+const withToken = { token: { command: COMMAND } };
 
 describe("mountSetup: the form", () => {
   it("never submits a form natively once its signal aborts", async () => {
@@ -144,7 +145,7 @@ describe("mountSetup: the form", () => {
     expect(order).toEqual([
       "Set up Release tracker",
       "Setup token",
-      "Run release-tracker setup-token on the server.",
+      `Run this on the app's host to print it: ${COMMAND}`,
       "Username",
       "Letters, digits, dots, dashes and underscores. No spaces.",
       "Password",
@@ -156,12 +157,24 @@ describe("mountSetup: the form", () => {
     expect(input(region, "token").getAttribute("aria-describedby")).toBe(
       region.querySelector(".cp-help")?.id,
     );
+    expect(region.querySelector(".cp-help code")?.textContent).toBe(COMMAND);
     expect(input(region, "password").getAttribute("autocomplete")).toBe("new-password");
     expect(input(region, "password").hasAttribute("minlength")).toBe(false);
     expect(input(region, "password").hasAttribute("maxlength")).toBe(false);
     expect(button(region, "Create account").dataset["variant"]).toBe("primary");
     expect(button(region, "Create with a passkey").dataset["variant"]).toBeUndefined();
     expect(region.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("hides the token until the person shows it", async () => {
+    const { region } = mount(undefined, { token: { command: COMMAND, value: "tok-1" } });
+    await drawn(region);
+    expect(input(region, "token").type).toBe("password");
+    const reveal = region.querySelector<HTMLElement>("button[aria-label='Show setup token']");
+    expect(reveal).not.toBeNull();
+    await userEvent.click(reveal as HTMLElement);
+    expect(input(region, "token").type).toBe("text");
+    expect(input(region, "token").value).toBe("tok-1");
   });
 
   it("fills the token from the link's fragment, taken before the state is read", async () => {
@@ -298,7 +311,7 @@ describe("mountSetup: a plain page whose state reads it as secure", () => {
 describe("mountSetup: creating the account", () => {
   it("creates it with the token, stores the password, and opens the app", async () => {
     const { region, fake, went } = mount(undefined, {
-      token: { help: "Run setup-token.", value: "tok-1" },
+      token: { command: COMMAND, value: "tok-1" },
     });
     await drawn(region);
     await create(region);
@@ -389,7 +402,7 @@ describe("mountSetup: creating the account", () => {
   for (const [what, answer, name, words] of fieldCases) {
     it(`shows ${what} on its field and keeps every value`, async () => {
       const fake = new Fake().answer("state", ok(SETUP)).answer("setupPassword", answer);
-      const { region } = mount(fake, { token: { help: "Run setup-token.", value: "tok-1" } });
+      const { region } = mount(fake, { token: { command: COMMAND, value: "tok-1" } });
       await drawn(region);
       await create(region);
       await vi.waitFor(() => {
@@ -413,29 +426,21 @@ describe("mountSetup: creating the account", () => {
     });
   });
 
-  it("words a missing token by the page's address when the app passes a function", async () => {
-    const pages: PageHost[] = [];
+  it("names the whole command at every address, and says a missing token the same way", async () => {
     const fake = new Fake()
       .answer("state", ok(SETUP))
       .answer("setupPassword", refuse(400, "auth_setup_token_required"));
-    const { region } = mount(fake, {
-      ...withToken,
-      words: {
-        auth_setup_token_required: (page) => {
-          pages.push(page);
-          return page.ipOrLocalhost
-            ? "The setup token is in the container log."
-            : `You opened it at ${page.hostname}.`;
-        },
-      },
-    });
+    const { region } = mount(fake, withToken);
     await drawn(region);
+    const help = region.querySelector(".cp-help");
+    expect(help?.textContent).toBe(`Run this on the app's host to print it: ${COMMAND}`);
+    expect(help?.querySelector("code")?.textContent).toBe(COMMAND);
+    expect(help?.textContent).not.toContain(location.hostname);
     await userEvent.fill(input(region, "token"), "tok-1");
     await create(region);
     await vi.waitFor(() => {
-      expect(errorOf(region, "token")).toBe("The setup token is in the container log.");
+      expect(errorOf(region, "token")).toBe("Enter the setup token.");
     });
-    expect(pages).toEqual([{ hostname: location.hostname, ipOrLocalhost: true }]);
   });
 
   const noticeCases: readonly [string, Refusal, string, string][] = [
@@ -490,6 +495,25 @@ describe("mountSetup: creating the account", () => {
       expect(went).toEqual(["/"]);
     });
     expect(fake.named("setupPassword")).toHaveLength(2);
+  });
+
+  it("words a body access could not read, sent as the field held it", async () => {
+    const fake = new Fake()
+      .answer("state", ok(SETUP))
+      .answer("setupPassword", refuse(400, "auth_bad_request", "malformed_json"));
+    const { region } = mount(fake);
+    await drawn(region);
+    await userEvent.fill(input(region, "username"), "mika");
+    input(region, "password").value = "lantern harbour quietly\udc00";
+    await userEvent.click(button(region, "Create account"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)?.textContent).toContain(
+        "The app could not read what was sent. Check for unusual characters, then try again.",
+      );
+    });
+    expect(JSON.stringify(fake.named("setupPassword")[0]?.args[0])).toContain(
+      String.raw`"password":"lantern harbour quietly\udc00"`,
+    );
   });
 
   it("holds the buttons through a rate limit's wait", async () => {
@@ -568,7 +592,7 @@ describe("mountSetup: creating the account", () => {
 describe("mountSetup: with a passkey", () => {
   it("creates the account with a passkey and the username alone", async () => {
     const { region, fake, went } = mount(undefined, {
-      token: { help: "Run setup-token.", value: "tok-1" },
+      token: { command: COMMAND, value: "tok-1" },
     });
     await drawn(region);
     await userEvent.fill(input(region, "username"), "mika");
@@ -608,6 +632,11 @@ describe("mountSetup: with a passkey", () => {
       "a token the server refused",
       { kind: "failed", error: refuse(401, "auth_token_invalid") },
       "That setup token does not work. Make a new one with the command above.",
+    ],
+    [
+      "a finish that needs the setup token",
+      { kind: "failed", error: refuse(401, "auth_setup_token_required") },
+      "Enter the setup token.",
     ],
   ];
   for (const [what, outcome, words] of outcomes) {
@@ -650,6 +679,17 @@ describe("mountSetup: the passkey offer", () => {
     expect(went).toEqual([]);
     await userEvent.click(button(region, "Skip"));
     expect(went).toEqual(["/"]);
+  });
+
+  it("goes straight on when the gate throws", async () => {
+    const { region, went } = mount(undefined, {
+      offerPasskey: () => Promise.reject(new Error("gate down")),
+    });
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
   });
 
   it("goes straight on when the gate says no", async () => {
@@ -898,7 +938,7 @@ describe("mountSetup: a second factor first", () => {
 
   it("goes back to the form with the token when the person starts again", async () => {
     const fake = new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol);
-    const { region } = mount(fake, { token: { help: "Run setup-token.", value: "tok-1" } });
+    const { region } = mount(fake, { token: { command: COMMAND, value: "tok-1" } });
     await drawn(region);
     await create(region);
     await vi.waitFor(() => {
@@ -988,6 +1028,111 @@ describe("mountSetup: a second factor first", () => {
     expect(input(region, "password")).not.toBeNull();
   });
 
+  const tokenFinishes: readonly [
+    string,
+    (fake: Fake) => Fake,
+    (region: HTMLElement) => Promise<void>,
+  ][] = [
+    [
+      "the authenticator code's finish",
+      (fake) =>
+        fake
+          .answer(
+            "pendingTOTPBegin",
+            ok({ uri: "otpauth://totp/x?secret=JBSWY3DP", text: "JBSWY3DP" }),
+          )
+          .answer("pendingTOTPFinish", refuse(401, "auth_setup_token_required")),
+      async (region) => {
+        await vi.waitFor(() => {
+          expect(input(region, "code")).not.toBeNull();
+        });
+        await userEvent.fill(input(region, "code"), "123456");
+        await userEvent.click(button(region, "Turn on"));
+      },
+    ],
+    [
+      "the passkey's finish",
+      (fake) =>
+        fake.answer("pendingPasskey", {
+          kind: "failed",
+          error: refuse(401, "auth_setup_token_required"),
+        }),
+      async (region) => {
+        const register = await vi.waitFor(() => {
+          const b = button(region, "Register a passkey");
+          expect(b).toBeDefined();
+          return b;
+        });
+        await userEvent.click(register);
+      },
+    ],
+  ];
+  for (const [what, answers, finish] of tokenFinishes) {
+    it(`goes back to the form and asks for the token when ${what} needs one`, async () => {
+      const fake = answers(new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol));
+      const { region, went } = mount(fake, { token: { command: COMMAND, value: "tok-1" } });
+      await drawn(region);
+      await create(region);
+      await finish(region);
+      await vi.waitFor(() => {
+        expect(errorOf(region, "token")).toBe("Enter the setup token.");
+      });
+      expect(input(region, "token").value).toBe("tok-1");
+      expect(input(region, "password")).not.toBeNull();
+      expect(input(region, "code")).toBeNull();
+      expect(button(region, "Register a passkey")).toBeUndefined();
+      expect(fake.named("storePasswordCredential")).toHaveLength(0);
+      expect(went).toEqual([]);
+    });
+
+    it(`keeps the token the person typed when ${what} needs one`, async () => {
+      const fake = answers(new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol));
+      const { region } = mount(fake, { token: { command: COMMAND, value: "tok-1" } });
+      await drawn(region);
+      await userEvent.fill(input(region, "token"), "tok-typed");
+      await create(region);
+      await finish(region);
+      await vi.waitFor(() => {
+        expect(errorOf(region, "token")).toBe("Enter the setup token.");
+      });
+      expect(input(region, "token").value).toBe("tok-typed");
+    });
+
+    it(`says the token is needed over the form when ${what} needs one and the app asks for no token field`, async () => {
+      const fake = answers(new Fake().always("state", ok(SETUP)).answer("setupPassword", enrol));
+      const { region, went } = mount(fake);
+      await drawn(region);
+      await create(region);
+      await finish(region);
+      await vi.waitFor(() => {
+        expect(noticeOf(region)?.textContent).toBe("Enter the setup token.");
+      });
+      expect(input(region, "password")).not.toBeNull();
+      expect(input(region, "code")).toBeNull();
+      expect(went).toEqual([]);
+    });
+  }
+
+  it("goes to sign-in when another tab finished setup during the enrolment", async () => {
+    const fake = new Fake()
+      .always("state", ok(SETUP))
+      .answer("setupPassword", enrol)
+      .answer("pendingTOTPBegin", ok({ uri: "otpauth://totp/x?secret=JBSWY3DP", text: "JBSWY3DP" }))
+      .answer("pendingTOTPFinish", refuse(409, "auth_setup_complete"));
+    const { region, went } = mount(fake);
+    await drawn(region);
+    await create(region);
+    await vi.waitFor(() => {
+      expect(input(region, "code")).not.toBeNull();
+    });
+    await userEvent.fill(input(region, "code"), "123456");
+    await userEvent.click(button(region, "Turn on"));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/sign-in?arrived=setup-complete"]);
+    });
+    expect(fake.named("storePasswordCredential")).toHaveLength(0);
+  });
+
   it("leaves no step behind when the read after a lapsed ticket is refused, and Retry says why", async () => {
     const fake = new Fake()
       .always("state", ok(SETUP))
@@ -1070,26 +1215,6 @@ describe("mountSetup: the password's bounds", () => {
     await userEvent.type(input(region, "password"), " and longer now");
     expect(input(region, "password").getAttribute("aria-invalid")).not.toBe("true");
   });
-});
-
-describe("pageHost", () => {
-  const cases: readonly [string, boolean][] = [
-    ["localhost", true],
-    ["127.0.0.1", true],
-    ["192.168.1.20", true],
-    ["[::1]", true],
-    ["[fd00::2]", true],
-    ["nas.lan", false],
-    ["tracker.example", false],
-    ["app.localhost", false],
-    ["10.0.0.1.nip.io", false],
-    ["1.2.3", false],
-  ];
-  for (const [hostname, ipOrLocalhost] of cases) {
-    it(`reads ${hostname} as ${ipOrLocalhost ? "an address" : "a name"}`, () => {
-      expect(pageHost(hostname)).toEqual({ hostname, ipOrLocalhost });
-    });
-  }
 });
 
 describe("mountSetup: once one way made the account", () => {

@@ -23,6 +23,7 @@ import {
   useScreen,
 } from "./test-helpers/security.js";
 import type { AccountAction } from "./run.js";
+import { mountAccessSettings } from "./settings.js";
 import { mountUsers, type UsersOptions, type UsersScreen } from "./users.js";
 import type { FakeClient } from "./test-helpers/fake.js";
 
@@ -591,23 +592,128 @@ describe("mountUsers", () => {
     expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { role: "admin" }]);
   });
 
-  it("reopens a held delete's question on a step-up's return, and deletes nothing by itself", async () => {
+  it("reopens a held delete's question on Continue after a step-up's return, and deletes nothing by itself", async () => {
     const fake = people(ME, ALICE_USER);
-    fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}` };
-    mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}`, user: 1 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await userEvent.click(button(region, "Continue: Delete"));
     await dialogOf("Delete alice?");
     await new Promise((done) => setTimeout(done, 50));
     expect(fake.named("adminDeleteUser")).toHaveLength(0);
   });
 
+  // access sends a step-up's failure back to the page it began on.
+  it.each([
+    ["auth_oidc_failed", "Single sign-on did not finish. Try again, or sign in another way."],
+    [
+      "auth_oidc_unavailable",
+      "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+    [
+      "auth_session_required",
+      "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+    ],
+    [
+      "auth_invalid_credentials",
+      "Authelia signed in a different account from the one linked to yours. Sign out of Authelia, then try again.",
+    ],
+  ])("words a step-up return of %s and reopens nothing", async (code, said) => {
+    const before = location.href;
+    history.replaceState(null, "", `?auth_error=${code}`);
+    try {
+      const { region } = mount(people(ME, ALICE_USER), { search: location.search });
+      await rowOf(region, "alice");
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe(said);
+      });
+      expect(location.search).toBe("");
+      expect(document.querySelector("dialog[open]")).toBeNull();
+    } finally {
+      history.replaceState(null, "", before);
+    }
+  });
+
+  it("says the identity is confirmed on a step-up's return that holds no action", async () => {
+    const { region } = mount(people(ME, ALICE_USER), { search: "?oidc=stepped_up" });
+    await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+  });
+
+  it("offers no held delete another account began", async () => {
+    const fake = people(ME, ALICE_USER);
+    fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}`, user: 2 };
+    const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
+    await rowOf(region, "alice");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(region.textContent).not.toContain("Continue:");
+  });
+
   it("leaves a continuation another screen held for that screen", async () => {
     const fake = people(ME, ALICE_USER);
-    fake.continued = { screen: "security", action: `user-delete-${String(ALICE_USER.id)}` };
+    fake.continued = {
+      screen: "security",
+      action: `user-delete-${String(ALICE_USER.id)}`,
+      user: 1,
+    };
     const { region } = mount(fake, { search: `?oidc=stepped_up&continue=${"n".repeat(22)}` });
     await rowOf(region, "alice");
     await new Promise((done) => setTimeout(done, 50));
     expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(noticeOf(region)).toBe("");
   });
+
+  it.each(["before", "after"])(
+    "reopens a held delete when Access settings mounts %s Users on the page",
+    async (order) => {
+      const fake = people(ME, ALICE_USER);
+      fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}`, user: 1 };
+      const before = location.href;
+      history.replaceState(null, "", `?oidc=stepped_up&continue=${"n".repeat(22)}`);
+      const settings = (): void => {
+        const box = document.createElement("div");
+        document.body.append(box);
+        mountAccessSettings(box, {
+          client: fake.client,
+          access: fake.access(),
+          app: "Release tracker",
+          navigate: () => undefined,
+          signal: life.signal,
+        });
+      };
+      try {
+        if (order === "before") {
+          settings();
+        }
+        const { region } = mount(fake);
+        if (order === "after") {
+          settings();
+        }
+        await rowOf(region, "alice");
+        await vi.waitFor(() => {
+          expect(region.textContent).toContain("Continue: Delete");
+        });
+        const said = document.querySelectorAll(
+          "[data-part='notice'] .cp-notice [data-part='body']",
+        );
+        expect([...said].map((n) => n.textContent)).toEqual(["Identity confirmed."]);
+        expect(location.search).toBe("");
+        expect(fake.named("continuation.take")).toHaveLength(1);
+      } finally {
+        history.replaceState(null, "", before);
+      }
+    },
+  );
 
   it("re-reads the list after a change, so the row facts are the server's", async () => {
     const fake = people(ME, ALICE_USER);

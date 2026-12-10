@@ -312,6 +312,51 @@ describe("mountAccessSettings", () => {
     expect(fake.named("adminApplySSO")).toHaveLength(2);
   });
 
+  // access sends a step-up's failure back to the page it began on.
+  it.each([
+    ["auth_oidc_failed", "Single sign-on did not finish. Try again, or sign in another way."],
+    [
+      "auth_oidc_unavailable",
+      "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+    [
+      "auth_session_required",
+      "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+    ],
+    [
+      "auth_invalid_credentials",
+      "Authelia signed in a different account from the one linked to yours. Sign out of Authelia, then try again.",
+    ],
+  ])("words a step-up return of %s", async (code, said) => {
+    const before = location.href;
+    history.replaceState(null, "", `?auth_error=${code}`);
+    try {
+      const { region } = mount(owned());
+      await radios(region);
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe(said);
+      });
+      expect(location.search).toBe("");
+    } finally {
+      history.replaceState(null, "", before);
+    }
+  });
+
+  it("says the identity is confirmed on a step-up's return", async () => {
+    const before = location.href;
+    history.replaceState(null, "", "?oidc=stepped_up");
+    try {
+      const { region } = mount(owned());
+      await radios(region);
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe("Identity confirmed.");
+      });
+      expect(location.search).toBe("");
+    } finally {
+      history.replaceState(null, "", before);
+    }
+  });
+
   it("keeps the choice and Apply when the step-up is cancelled", async () => {
     const fake = owned().answer("adminApplySSO", refuse(401, "auth_recent_auth_required"));
     const { region } = mount(fake);

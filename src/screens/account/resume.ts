@@ -5,17 +5,42 @@
  * @module
  */
 
-import type { Continuation } from "./client.js";
-import { cleanAddress } from "./screen.js";
+import type { Continuation, Result } from "./client.js";
+import { plainButton } from "./dom.js";
+import { cleanAddress, read, type Slot } from "./screen.js";
+import type { AccountWords } from "./words.js";
 
 /** The screens that open a held action again. */
 type ResumeScreen = "security" | "users";
 
-/** What a screen's step-up holds for its return. */
+/** The screens a step-up returns to: Access settings holds no action. */
+type ReturnScreen = ResumeScreen | "settings";
+
+/** What a screen's step-up holds for its return: `user` is the id of
+ *  the account that began it. */
 interface Resume {
   readonly screen: ResumeScreen;
   readonly action: string;
+  readonly user: number;
 }
+
+/** A held action and the account it belongs to. */
+type Held = Omit<Resume, "screen">;
+
+/**
+ * What `screen`'s step-up holds for the return of `action`, begun by
+ * `user`: none while no account is drawn, so the return offers nothing.
+ */
+export function holding(
+  screen: ResumeScreen,
+  action: string,
+  user: number | undefined,
+): Resume | undefined {
+  return user === undefined ? undefined : { screen, action, user };
+}
+
+/** A fresh read of the signed-in account. */
+type Viewer = () => Promise<Result<{ readonly user: { readonly id: number } }>>;
 
 /** How long a return may wait for its screen to mount. */
 const WAIT_MS = 10_000;
@@ -48,27 +73,55 @@ export function returnPath(redirect: string | undefined): string {
   return path;
 }
 
-// Taken once per return: screens sharing a page each read it, and one may
-// mount after another has cleaned the address.
-let held: (Resume & { readonly at: number }) | undefined;
+// The last return decoded: access spends the continuation on its first
+// read, and screens sharing a page each read the return, after another has
+// cleaned the address or with the same `search`. `resume` goes once its
+// screen takes it.
+let last: { readonly from: string; readonly at: number; resume: Resume | undefined } | undefined;
 
-/** The action a step-up's return in `search` holds for `screen`. */
-export function resumed(c: Continuation, search: string, screen: ResumeScreen): string | undefined {
-  if (new URLSearchParams(search).getAll("oidc").join() === "stepped_up") {
+/**
+ * What a step-up's return in `search` holds for `screen`: its action, or
+ * "elsewhere" while it holds another screen's, which that screen says.
+ * Every screen a step-up returns to calls it, so whichever mounts first
+ * takes the return and a screen mounting later still finds its action.
+ */
+export function resumed(
+  c: Continuation,
+  search: string,
+  screen: ReturnScreen,
+): Held | "elsewhere" | undefined {
+  const q = new URLSearchParams(search);
+  if (last?.from !== search && !q.has("auth_error") && q.getAll("oidc").join() === "stepped_up") {
     const v: unknown = c.take(search);
     cleanAddress();
     const r = typeof v === "object" && v !== null ? (v as Partial<Resume>) : {};
-    held =
-      (r.screen === "security" || r.screen === "users") && typeof r.action === "string"
-        ? { screen: r.screen, action: r.action, at: Date.now() }
-        : undefined;
+    last = {
+      from: search,
+      at: Date.now(),
+      resume:
+        (r.screen === "security" || r.screen === "users") &&
+        typeof r.action === "string" &&
+        typeof r.user === "number" &&
+        Number.isSafeInteger(r.user)
+          ? { screen: r.screen, action: r.action, user: r.user }
+          : undefined,
+    };
   }
-  if (held?.screen !== screen || Date.now() - held.at > WAIT_MS) {
+  const held = last?.resume;
+  if (last === undefined || held === undefined || Date.now() - last.at > WAIT_MS) {
     return undefined;
   }
-  const { action } = held;
-  held = undefined;
-  return action;
+  if (held.screen !== screen) {
+    return "elsewhere";
+  }
+  last.resume = undefined;
+  return { action: held.action, user: held.user };
+}
+
+/** Test seam: forgets the last return decoded. */
+// deadset:ignore DS1102 -- test seam: the account tests start each case with no return decoded
+export function _resetForTest(): void {
+  last = undefined;
 }
 
 const TYPED =
@@ -91,32 +144,80 @@ function blank(focused: Element | null): void {
   }
 }
 
+/** A control's accessible name, without the ellipsis of one that asks. */
+const nameOf = (c: HTMLElement): string =>
+  (
+    c.getAttribute("aria-label") ??
+    (c instanceof HTMLInputElement ? c.labels?.[0]?.textContent : undefined) ??
+    c.textContent
+  )
+    .trim()
+    .replace(/…$/u, "");
+
 /**
- * Opens again the control `action` names in `region` once it is drawn,
- * however long the first draw takes, until `life.signal` ends the screen:
- * one marked `data-cp-asks` is pressed, and the text fields of what it
- * opened are emptied; any other only takes focus, so no write runs by itself.
+ * Offers Continue on `held.action` in `notices` once its control in
+ * `region` is drawn, until `life.signal` ends the screen, if `viewer`
+ * began it. The press reads `me` again, then clicks a `data-cp-asks`
+ * control, emptying the fields it opened, or focuses any other. Another
+ * account, a failed read or a control gone says "Identity confirmed."
+ * alone. Nothing opens or writes by itself.
  */
 export function reopen(
   region: HTMLElement,
-  action: string,
+  held: Held,
+  viewer: number,
+  notices: Slot,
+  w: AccountWords,
   life: { readonly signal?: AbortSignal },
+  me: Viewer,
 ): void {
-  const find = (): boolean => {
-    const control = region.querySelector<HTMLElement>(`[data-cp-action="${CSS.escape(action)}"]`);
-    if (control === null) {
-      return false;
-    }
+  const { action } = held;
+  const alone = (): void => {
+    notices.show("success", w["stepUp.returned"]);
+  };
+  if (viewer !== held.user) {
+    alone();
+    return;
+  }
+  const query = (): HTMLElement | null =>
+    region.querySelector<HTMLElement>(`[data-cp-action="${CSS.escape(action)}"]`);
+  const open = (control: HTMLElement): void => {
     if (control.hasAttribute("data-cp-asks")) {
       control.click();
       blank(document.activeElement);
-      return true;
+      return;
     }
     const menu = control.closest<HTMLElement>("[role='menu']");
     (menu === null
       ? control
       : region.querySelector<HTMLElement>(`[popovertarget="${menu.id}"]`)
     )?.focus();
+  };
+  const find = (): boolean => {
+    const control = query();
+    if (control === null) {
+      return false;
+    }
+    const go = plainButton(w["stepUp.reopen"](nameOf(control)));
+    const box = notices.show("success", w["stepUp.returned"], go);
+    go.addEventListener(
+      "click",
+      () => {
+        notices.drop(box);
+        void read(me).then((got) => {
+          if (life.signal?.aborted === true) {
+            return;
+          }
+          const now = got.ok && got.data.user.id === held.user ? query() : null;
+          if (now === null) {
+            alone();
+          } else {
+            open(now);
+          }
+        });
+      },
+      { once: true, ...life },
+    );
     return true;
   };
   if (find()) {

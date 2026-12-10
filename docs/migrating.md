@@ -4,6 +4,199 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens on @cplieger/access 1.0.0-dev.24
+
+The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.24".
+
+### The account types take access 1.0.0-dev.24's shapes
+
+- **Before and now.** `PendingLinkView.can_create` was optional, and is now required beside a new required `fresh`, which is false when a link must sign the identity in again with the provider first. `OIDCReturn` gains `{ kind: "confirmed" }`, the return from that second sign-in. `SessionNow.auth_time` is optional, and `SessionView` gains an optional `auth_time`: both are absent for a single sign-on session whose provider stated no sign-in time. `SignInClient` gains the optional `oidcStartConfirm` and `oidcStartLink`, which the host's `@cplieger/access` client already carries.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 answers these fields, and its strict decoders refuse an answer without the required ones.
+- **Search for.** `@cplieger/access` in `package.json`: pin 1.0.0-dev.24. In TypeScript and JavaScript, a test double of the access client whose `oidcPending` answers a `PendingLinkView` without `can_create` or `fresh`, and code that reads `auth_time` from `me().session` or a `SessionView` as always present. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A typed test double without `can_create` or `fresh` fails to compile, and so does an app still on `@cplieger/access` 1.0.0-dev.20, whose client's pending read has no `fresh` and so does not fit `SignInClient`.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** After a single sign-on sign-in that left an identity unlinked, the sign-in page still offers to link it or create an account.
+- **Page templates.** None changed.
+
+### An ended session always reads "session-ended"
+
+- **Before and now.** `SignedOutReason` was `"session-ended" | "transport-changed" | "signed-out"`, and `SignInArrival` listed `"transport-changed"` too. A refusal with reason `transport_changed` ended a screen with `"transport-changed"`, and the sign-in screen opened with "You were signed out because the connection changed between HTTP and HTTPS.". Both types lose the member, and every ended session reads `"session-ended"`. `AccountWords` loses `arrived.transport-changed`, and the security log no longer words a `session_revoked` with detail `transport_changed` on its own: it reads "Signed out".
+- **Why.** `@cplieger/access` 1.0.0-dev.24 has no plain session, so no session ends because the connection changed, and the reason `transport_changed` is gone from its wire.
+- **Search for.** `transport-changed` and `transport_changed` in TypeScript and JavaScript, an `onSignedOut` handler and a sign-in page's `arrived` included; and `arrived.transport-changed` in an app's own `AccountWords` or overrides. Search end-to-end tests for "the connection changed between HTTP and HTTPS". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A `switch` over `SignedOutReason` or `SignInArrival` with a `"transport-changed"` case fails to compile, and so does a complete `AccountWords` that keeps the word. A sign-in address with `?arrived=transport-changed` opens with no notice.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Let a session expire on Account and security. The sign-in page opens with "Your session ended. Sign in to continue.".
+- **Page templates.** None changed.
+
+### Account and security shows each session's sign-in time
+
+- **Before and now.** Account and security showed no sign-in time. The line at its top now ends with it, "Signed in as mika with a passkey at 09:02.", or reads "Signed in as mika with Authelia. Sign-in time unknown." when `me().session` has no `auth_time`. The sessions table gains a "Signed in" column after "Signed in with", a `<time>` of each session's `auth_time`, or "Unknown" without one. `security.signedIn` takes a third argument, `when`, the time as text or `undefined`, and `AccountWords` gains `sessions.signedIn` and `sessions.signedInUnknown`.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 sends `auth_time` on each session, absent for a single sign-on session whose provider stated no sign-in time, and the screens show what it sends.
+- **Search for.** `security.signedIn` in an app's own `AccountWords` or overrides: take the third argument. A complete `AccountWords` adds `sessions.signedIn` and `sessions.signedInUnknown`. In end-to-end tests, the exact text "Signed in as" and a sessions table cell read by its column number, since the columns after "Signed in with" move one to the right. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An override of `security.signedIn` that takes two arguments still compiles and shows no time. A complete `AccountWords` without the two new keys fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Account and security. The top line names the sign-in time, and the sessions table has a "Signed in" column.
+- **Page templates.** None changed.
+
+### A body access could not read has its own words
+
+- **Before and now.** `auth_bad_request` with reason `malformed_json` read "The server could not do this. Try again in a moment.", and in the confirm-it-is-you dialog "Enter the 6 digits from your authenticator app." on a password. Every screen now words it with the new `generic.malformed`, "The app could not read what was sent. Check for unusual characters, then try again.": on the field that sent it where the screen marks one, else in a notice.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 refuses a request body holding a lone surrogate, invalid UTF-8 or a repeated member name with that reason, where it read one before. A retry sends the same body, so the generic words gave the person no way forward.
+- **Search for.** `generic.server` and `malformed_json` in an app's own `AccountWords` or overrides: a complete `AccountWords` adds `generic.malformed`. In end-to-end tests, "The server could not do this" asserted after a refused submit. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A complete `AccountWords` without the new key fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On the sign-in page, set the username field to `"a\ud800"` in the browser console, then sign in. The notice reads "The app could not read what was sent.".
+- **Page templates.** None changed.
+
+### An ended single sign-on attempt says a newer sign-in can replace it
+
+- **Before and now.** `link.expired` read "Your sign-in expired. Sign in with Authelia again.", and a return with `?auth_error=auth_not_found` read "Single sign-on did not finish. Try again, or sign in another way.". Both now read "Your sign-in with Authelia ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again." as a warning over the plain sign-in screen, which sends nothing more for that attempt.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a pending single sign-on identity belongs to the browser session its callback ran in: a sign-in or sign-out in that browser ends it, and the pending read, the confirm and every submit then answer `auth_not_found`, as they do once its 10 minutes pass.
+- **Search for.** `link.expired` in an app's own `AccountWords` or overrides, and in end-to-end tests the text "Your sign-in expired". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** An override of `link.expired` keeps its own words, now shown for the return's `auth_not_found` too.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Sign in with single sign-on to an identity no account uses, sign in in another tab of the same browser, then reload the first tab. It reads "Your sign-in with Authelia ended".
+- **Page templates.** None changed.
+
+### Linking to an existing account goes through the provider once more
+
+- **Before and now.** On "Link this identity", signing in to an existing account called `client.oidcLinkPending()`, which linked the identity, then went to `next`. Now the sign-in starts the account's own link flow, `client.oidcStartLink({ redirect })`, and goes to the provider, which signs the person in once more and returns to `redirect` with `?oidc=linked` or the link's refusal, worded by Account and security. The screen offers the link only when the client has `oidcStartLink`, and the sign-in that links only when the host also passes `linkReturn`; and `oidcLinkPending` links only for a browser already signed in (the next section). `mountSignIn` takes `linkReturn`, the page that mounts Account and security (a path as `mountSecurity`'s `redirect` takes it, else a `RangeError` at mount). A sign-in that goes on to the provider skips `onSignedIn`, so its `cloneWarning` waits for the next sign-in. The start runs as `auth.oidc_link`, as Account and security's own link does, and `auth.link_pending` becomes `auth.pending_link` (the next section). `link.existingLine` reads "Sign in to that account here, then sign in with Authelia once more to link it.", and `AccountWords` gains `oidc.linkRecent`, "Linking Authelia needs a recent sign-in. Choose Link Authelia again to confirm it is you.", for a link that returns `auth_recent_auth_required`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a pending identity belongs to the browser session its callback ran in, and a local sign-in ends it: `oidcLinkPending` then answers `auth_not_found`. The link flow binds the identity to the session that asked for it.
+- **Search for.** In TypeScript and JavaScript, `oidcLinkPending` in a test double or a client wrapper passed to `mountSignIn`; `mountSignIn(` calls, to pass `linkReturn`; `auth.link_pending` in a runner or an action log filter; and `link.existingLine` and `oidc.linkRecent` in an app's own `AccountWords` or overrides. In end-to-end tests, a link that expects the app to open right after the sign-in. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A client without `oidcStartLink` gets no "Link this identity": a return with `?oidc=not_linked` says the identity is not linked. A `mountSignIn` without `linkReturn` offers no sign-in under "Link to an existing account", and keeps the signed-in browser's link, the admin link and "Create a new account". A runner `switch` with an `"auth.link_pending"` case fails to compile, and so does a complete `AccountWords` without `oidc.linkRecent`.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Sign in with single sign-on to an identity no account uses, then sign in to an existing account on "Link this identity". The browser goes to the provider, then to Account and security with "Authelia is linked. You can sign in with it.".
+- **Page templates.** None changed.
+
+### A browser already signed in links the identity to its account
+
+- **Before and now.** "Link this identity" always asked the person to sign in to the account, even in a browser already signed in to it. Now, when `client.me()` answers an account, it says "You are signed in here as sam." and offers "Link to sam", which calls `client.oidcLinkPending()` and then goes to `next` signed in as sam. While the pending read answers `fresh: false`, "Confirm with Authelia" stands in its place, as for the admin link. Its answers: `confirm_required` starts the confirm, `not_admitted` and `auth_not_found` end the attempt as the other submits do, and `auth_identity_taken`, `auth_already_linked` and `auth_oidc_unavailable` are worded over the offer. `auth_recent_auth_required` says "Your sign-in as sam is too old to link this identity directly." and `auth_session_expired` says "Your session ended. Sign in to continue."; both then draw the link as for a signed-out browser. `SignInClient` gains `me?()`, and `oidcLinkPending?()` answers the account (`MeView`) where it answered `unknown`. `accountActions` names the link `auth.pending_link`, where it was `auth.link_pending`. `AccountWords` gains `link.signedIn`, `link.direct` and `link.notRecent`.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 keeps `LinkPendingOIDC` for a browser that was signed in before it went to the provider, once its proof is fresh, under the session the pending identity belongs to. Signing in again there ends the pending identity and sends the person through the provider a second time.
+- **Search for.** In TypeScript and JavaScript, a client wrapper or test double passed to `mountSignIn` that lacks `me` or `oidcLinkPending`, or whose `oidcLinkPending` answers something other than the account; `auth.link_pending` in a runner or an action log filter; the three `link.*` keys in an app's own `AccountWords`. In end-to-end tests, a link screen that expects a sign-in form in a browser already signed in. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A client without `me` or `oidcLinkPending` draws the sign-in that starts the link flow, as for a signed-out browser. A runner `switch` with an `"auth.link_pending"` case, and a complete `AccountWords` without the three keys, fail to compile.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Signed in as an account with no linked identity, open the sign-in page and choose single sign-on with an identity no account uses. "Link this identity" offers "Link to" that account, and its press opens the app.
+- **Page templates.** None changed.
+
+### An admin link confirms the identity with the provider first
+
+- **Before and now.** Under single sign-on only, "Link this identity" always drew the admin link's username and temporary password. Now, while the pending read answers `fresh: false`, it draws "Linking needs a new sign-in with Authelia first, to confirm this identity is yours." and "Confirm with Authelia" in their place, which calls `client.oidcStartConfirm()` and goes to the provider. A submit answering `auth_oidc_failed` with reason `confirm_required`, the admin link or "Create account", starts the same confirm. The provider's return, `?oidc=confirmed`, reads the identity again and draws the form empty with "Authelia confirmed this identity. Fill in the form again and send it."; a return with `?auth_error=auth_invalid_credentials` while an identity waits says "Authelia signed in a different account from the one waiting to be linked." over the form. Nothing is sent by itself on the return. `accountActions` gains `auth.pending_confirm`, and `AccountWords` gains `link.confirmLine`, `link.confirm`, `link.confirmBusy`, `link.confirmedAgain` and `link.otherAccount`.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 links a pending identity only while its provider proof is fresh, and a sign-in's proof never is; the submits answer `confirm_required` when the rules name a claim the pending cookie lacks.
+- **Search for.** In TypeScript and JavaScript, a test double of the access client passed to `mountSignIn` that lacks `oidcStartConfirm` or whose `readOIDCReturn` does not read `oidc=confirmed`; `auth.pending_confirm` and the five `link.*` keys in a runner, an action log filter or an app's own `AccountWords`. In end-to-end tests, an admin link that submits straight after a single sign-on sign-in. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` without the five keys, or a runner `switch` over every action, fails to compile. A client without `oidcStartConfirm` draws the admin link as before, which access then refuses with `confirm_required`.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Under single sign-on only, sign in with an identity no account uses. "Link this identity" offers "Confirm with Authelia"; after the provider, the empty admin link form says Authelia confirmed the identity.
+- **Page templates.** None changed.
+
+### An identity the app does not admit says so
+
+- **Before and now.** A single sign-on return with `?auth_error=auth_forbidden` read "Single sign-on did not finish. Try again, or sign in another way." on the sign-in screen and on Account and security. A create or admin link on "Link this identity" answering `auth_forbidden` with reason `not_admitted` read "This is not allowed." and kept the forms. Both now read the new `auth_forbidden.not_admitted`, "This app does not admit this account. Ask an administrator.", and a refused submit returns to the plain sign-in screen, sending nothing more for that attempt.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 the admission rule answers `auth_forbidden` at every callback, whether the identity is linked to an account or not, and the pending create, link and admin link check it again, answering reason `not_admitted` and clearing the pending identity.
+- **Search for.** `auth_forbidden` in an app's own `AccountWords` or overrides: a complete `AccountWords` adds `auth_forbidden.not_admitted`. In end-to-end tests, "Single sign-on did not finish" asserted after a provider refused the account by group. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A complete `AccountWords` without the new key fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** With an admission rule the provider's account does not meet, choose "Sign in with Authelia". The sign-in screen reads "This app does not admit this account. Ask an administrator.".
+- **Page templates.** None changed.
+
+### An enrolment the server ends starts again at the form
+
+- **Before and now.** During a setup, an invite or a registration under the second-factor rule, an authenticator code or passkey finish that the server refused for the attempt itself kept the step drawn, though its ticket was spent: `auth_setup_token_required` read "Enter the setup token." over the step, and `auth_setup_complete`, `auth_username_taken`, `auth_registration_closed` and `auth_registration_full` read "The server could not do this. Try again in a moment.". The screen now goes back to its form and words the refusal as its form's own submit does: setup marks the token field with "Enter the setup token." (keeping its value), or says it in a notice when the app asks for no token field, and goes to sign-in on `auth_setup_complete`; an invite or a registration marks the username field with "That username is taken. Choose another."; a registration settles on "This app is not taking new accounts. Ask an administrator for an invite." for `auth_registration_closed` and shows the warning "Too many new accounts are waiting for approval. Try again later." for `auth_registration_full`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 `authPendingTOTPFinish`, `authPendingPasskeyFinish` and `authSetupPasskeyFinish` drop the ticket on each of these answers and create nothing. A setup begun with no token finishes only while the app still asks that client for none; another setup can finish first, another person can take the name, and the owner can close registration or the waiting accounts reach the cap while the person enrols.
+- **Search for.** In end-to-end tests, a second-factor step still drawn after one of these answers. No type, CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** Nothing to change in an app.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Under the second-factor rule, set up from an address the app asks a token of, leaving the token empty, and finish the authenticator step. The setup form returns with "Enter the setup token." on the token field.
+- **Page templates.** None changed.
+
+### Users and Access settings word a single sign-on step-up that failed
+
+- **Before and now.** A single sign-on step-up started from Users or Access settings that failed at the provider came back to that page with `?auth_error=<code>` and showed nothing; the code stayed in the address. Both screens now read the return as Account and security does: `auth_oidc_failed` (a repeated or mixed callback among them) says "Single sign-on did not finish. Try again, or sign in another way.", `auth_oidc_unavailable` (a stale key set among them) says "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.", `auth_forbidden` says "This app does not admit this account. Ask an administrator." and `auth_rate_limited` asks to try again later, and the screen removes the outcome from the address.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a callback that repeats or mixes its response parameters fails with `auth_oidc_failed`, and a key set past its 7-day limit with `auth_oidc_unavailable`; a step-up's failure lands on the page it began on.
+- **Search for.** `mountUsers` and `mountAccessSettings` calls whose `access` is not `@cplieger/access`'s module: their `access` is now a `StepUpReturnAccess`, which adds `readOIDCReturn`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** An app passing `import * as access from "@cplieger/access"` changes nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Users with `?auth_error=auth_oidc_unavailable`. The notice says single sign-on is unavailable, and the address loses the parameter.
+- **Page templates.** None changed.
+
+### A single sign-on link or step-up that another sign-in overtook says so
+
+- **Before and now.** A link or step-up whose provider callback arrived after someone else signed in on the browser came back with `?auth_error=auth_session_required` and read as "Single sign-on did not finish." Account and security, Users and Access settings now say "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again." `AccountWords` gains `oidc.sessionRequired`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a link or step-up commits only under the session that began it, and answers any other session with `auth_session_required` on the page the flow began on.
+- **Search for.** An app's own `AccountWords`, which needs the new key. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A partial `words` override keeps the default words for the new key.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Account and security with `?auth_error=auth_session_required`. The notice names the other sign-in, and the address loses the parameter.
+- **Page templates.** None changed.
+
+### A single sign-on step-up that signed in another provider account says so
+
+- **Before and now.** A single sign-on step-up whose provider signed in an account other than the one linked to the person came back with `?auth_error=auth_invalid_credentials` and read as "Single sign-on did not finish. Try again, or sign in another way.", so trying again repeated the refusal. Account and security, Users and Access settings now say "{provider} signed in a different account from the one linked to yours. Sign out of {provider}, then try again." Users and Access settings show a failed return's notice once their first read names the provider. `AccountWords` gains `oidc.otherAccount`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a step-up commits only for the identity linked to the user, and answers any other identity with `auth_invalid_credentials` on the page the step-up began on.
+- **Search for.** An app's own `AccountWords`, which needs the new key. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A partial `words` override keeps the default words for the new key.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Users with `?auth_error=auth_invalid_credentials`. The notice names the provider and asks to sign out of it, and the address loses the parameter.
+- **Page templates.** None changed.
+
+### Passkey refusals and a proof the page did not know of are worded
+
+- **Before and now.** A passkey add, setup or proof that the server refused with `auth_ceremony_invalid`, `auth_unknown_credential`, `auth_assertion_failed` or `auth_registration_failed` read as the generic server error. It now reads as the matching passkey outcome: "The passkey request ran out of time. Try again.", "That passkey is not registered here. …" or "That passkey could not be checked. Try again." A passkey add or removal answered `auth_bad_request` `second_factor_proof_required` read as the generic error too. Account and security now reads the account again and says the next press asks for the second factor.
+- **Why.** In `@cplieger/access` 1.0.0-dev.24 a registration's server refusals reach the screen as a refusal, not as a passkey outcome, and a change made from a page drawn before a second factor was set up elsewhere is refused until it carries a proof.
+- **Search for.** Nothing: no key, option or type changed.
+- **Left alone.** Every app.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** With Account and security open, set up an authenticator app from another device, then press "Add a passkey" on the open page without reloading it. The notice asks for the code, and pressing again opens "Confirm with your second factor".
+- **Page templates.** None changed.
+
+### A link's identity conflicts and an unavailable provider are worded on "Link this identity"
+
+- **Before and now.** On "Link this identity", the admin link answering `auth_identity_taken` or `auth_already_linked`, and the admin link, "Create account" or "Confirm with Authelia" answering `auth_oidc_unavailable`, read "The server could not do this. Try again in a moment.". They now read "That identity is linked to another account.", "Your account already has a single sign-on identity. Unlink it first." and "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.", and the form stays.
+- **Why.** `@cplieger/access` 1.0.0-dev.24 lists these codes among the answers of the pending create, the admin link and the confirm's start.
+- **Search for.** Nothing: no key, option or type changed.
+- **Left alone.** Every app.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Under single sign-on only, link a waiting identity with an admin's temporary password to an account that already has one. The notice reads "Your account already has a single sign-on identity. Unlink it first.".
+- **Page templates.** None changed.
+
+### A single sign-on step-up's return offers the held action instead of opening it
+
+- **Before and now.** Coming back from a single sign-on step-up, Account and security and Users opened the held action's question or form by themselves, or focused its control. Now the screen says "Identity confirmed." in its notice, with a button naming the action, such as "Continue: Revoke". Only that button opens the question or form, its text fields empty, or focuses an action that writes at once. A return that holds no action, Access settings' included, shows "Identity confirmed." alone. `AccountWords` gains `stepUp.returned` and `stepUp.reopen`.
+- **Why.** Nothing opens or runs after a redirect without the person's click, and the screen says why they came back.
+- **Search for.** An app's own `AccountWords`, which needs the two new keys, and end-to-end tests that expect a dialog open on the return: they press "Continue: …" first. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A partial `words` override keeps the default words for the new keys.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. Coming back says "Identity confirmed." with "Continue: Revoke", no question is open, and pressing the button opens it with nothing revoked.
+- **Page templates.** None changed.
+
+### The setup token's help shows the whole host command
+
+- **Before and now.** `mountSetup` took `token: { help, value }`, where `help` was the app's own text or node naming the command, and `AccountWords.auth_setup_token_required` could be a function of `PageHost` (`{ hostname, ipOrLocalhost }`) to word a missing token by the page's address. `mountSetup` now takes `token: { command, value }`, where `command` is the whole host command that prints the token, such as `docker exec <container> <app> setup-token`, and the field's help reads "Run this on the app's host to print it:" followed by the command in `<code>`. `auth_setup_token_required` is a string. The field hides the token, as a password field does, with "Show setup token" to reveal it, and keeps the token the person sent when an enrolment's finish asks for it again. `PageHost` leaves the exports, and `AccountWords` gains `setup.tokenHelp` and `setup.tokenShow`.
+- **Why.** The setup screen shows the exact command that prints the token, one step per installation, and the same text at every address, so the person reads one instruction whichever address they opened the app at.
+- **Search for.** `mountSetup` calls with `token: { help` in TypeScript and JavaScript; `PageHost`, `ipOrLocalhost` and an `auth_setup_token_required` function in an app's own `AccountWords` or overrides; end-to-end tests that expect the old help text. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A `token: { help }` option, an import of `PageHost` and a function for `auth_setup_token_required` fail to compile. A complete `AccountWords` without `setup.tokenHelp` or `setup.tokenShow` fails to compile; a partial `words` override keeps the default.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the setup page at `localhost` and at the app's hostname. Both show "Run this on the app's host to print it:" and the same whole command under the token field.
+- **Page templates.** None changed.
+
+### A registration screen creates accounts while access takes them
+
+- **Before and now.** No screen called access's registration routes, so an app that turned registration on had no way for a person to use it. `mountRegister(panel, options)` is new: a username with a password (`registerPassword`) or a passkey (`signUpWithPasskey`), the second factor a rule asks for, the wait for an administrator's approval, and every refusal of the routes in words. `mountSignIn` links it as "Create an account" while `state()` reads `registration` `"open"` or `"approval"`, at `registerPath` (default "/register"); a state with any other `registration` reads as unreadable, with the server error and Retry. A recovery code the registration issued shows even when the screen ended while it was answered, and `onSignedIn` gets the sign-in without `recovery_code`. `StateResponse` gains `registration?`, `RegistrationMode` is exported with `RegisterClient`, `RegisterAccess` and `RegisterOptions`, `accountActions` gains `auth.register` and `auth.register_passkey`, and `AccountWords` gains `signIn.register`, `registration.title`, `registration.approval`, `registration.signIn`, `registration.noWay`, `auth_registration_closed` and `auth_registration_full`.
+- **Why.** access 1.0.0-dev.24 offers self-registration, and the account screens represent access's account API whole.
+- **Search for.** An app whose access rules set a registration mode: mount `mountRegister` at `registerPath`. An app's own `AccountWords`, which needs the new keys, and its own runner's action list. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** Under `registration` `"off"`, or with none in `state()`, the sign-in screen links nothing. A partial `words` override keeps the default words for the new keys.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** With registration open, the sign-in screen shows "Create an account"; on that page a username and a password create the account and sign it in. Under approval, the same steps end on "Your account is waiting for an administrator's approval."
+- **Page templates.** None changed.
+
+### Invite's `onSignedIn` gets no recovery code
+
+- **Before and now.** `mountInvite`'s `onSignedIn` got the access answer whole, with the `recovery_code` the screen had already shown. It now gets the sign-in without `recovery_code`. The screen takes the link's `#token=` off the address at mount whether or not the host passes `token`.
+- **Why.** The screen shows the code once; a host copy is a second place the secret lives. A token the host passes left the link's own in the address bar and the history entry.
+- **Search for.** `onSignedIn` handlers passed to `mountInvite` that read `recovery_code`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A handler that reads `user` or `clone_warning` keeps working; one that reads `recovery_code` reads `undefined`.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`
@@ -199,12 +392,12 @@ copyOldTheme("app-theme"); // or copyOldTheme("app-settings", "theme") for a JSO
 
 ### `redirect` is a bare path, and the action rides the continuation
 
-- **Before and now.** `stepUp`, `mountSecurity`, `mountUsers` and `mountAccessSettings` returned from a single sign-on step-up to `redirect`, default this page's path, query and fragment, and a host put the pending action in it, such as `?confirm=revoke-key-12`. Now `redirect` must be a canonical path on this origin of at most 480 bytes, with no query, fragment, control byte, encoded separator or dot segment, else a `RangeError`, and its default is this page's path alone. `StepUpAccess` requires `continuation`. Account and security and Users hold in it the action whose write asked for the step-up, and reopen that action's question or form, its text fields empty, on the return. `stepUp` takes `resume`, a value it holds the same way.
+- **Before and now.** `stepUp`, `mountSecurity`, `mountUsers` and `mountAccessSettings` returned from a single sign-on step-up to `redirect`, default this page's path, query and fragment, and a host put the pending action in it, such as `?confirm=revoke-key-12`. Now `redirect` must be a canonical path on this origin of at most 480 bytes, with no query, fragment, control byte, encoded separator or dot segment, else a `RangeError`, and its default is this page's path alone. `StepUpAccess` requires `continuation`. Account and security and Users hold in it the action whose write asked for the step-up, and offer that action's question or form again, its text fields empty, on the return. `stepUp` takes `resume`, a value it holds the same way.
 - **Why.** A return address must carry no action name or typed value, and the return must never run an action by itself.
 - **Search for.** `redirect:` passed to `stepUp`, `mountSecurity`, `mountUsers` or `mountAccessSettings` with a `?` or `#`, and `confirm=` in TypeScript, JavaScript and end-to-end tests; an app's own `access` object for these screens or `stepUp`, test doubles included, which needs `continuation`. An app that passes `import * as access` from `@cplieger/access` changes nothing there. No CSS or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
 - **Left alone.** A `redirect` with a query throws at mount, so the screen draws nothing. An `access` object without `continuation` fails to compile. A host that read `?confirm=` on the return never sees it.
 - **Apps affected.** None known. No app mounts the account screens yet.
-- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. The provider's address has no action in its return, and coming back opens the Revoke question again with nothing revoked.
+- **Check.** On Account and security, press Revoke… on a key, answer the question, and confirm with single sign-on. The provider's address has no action in its return, and coming back offers the Revoke question again with nothing revoked.
 - **Page templates.** None changed.
 
 ## A page that cannot run a passkey offers none

@@ -25,6 +25,7 @@ import {
   type Said,
 } from "./answer.js";
 import type {
+  MeView,
   OIDCReturn,
   PasskeyMiss,
   PasswordAnswer,
@@ -51,8 +52,17 @@ import {
   passwordField,
   uid,
 } from "./dom.js";
-import { adminLinkForm, createSection, lapsed, linkRefused, type LinkContext } from "./link.js";
+import {
+  adminLinkForm,
+  confirmFirst,
+  createSection,
+  directLink,
+  lapsed,
+  signedOutBy,
+  type LinkContext,
+} from "./link.js";
 import { continueSignIn, stepOf } from "./pending.js";
+import { returnPath } from "./resume.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cleanAddress,
@@ -78,14 +88,14 @@ import { wordsOf } from "./words.js";
 
 /** The notice a sign-in opens with, after the step that sent the person
  *  here. */
-export type SignInArrival =
-  "session-ended" | "setup-complete" | "password-set" | "transport-changed" | "signed-out";
+export type SignInArrival = "session-ended" | "setup-complete" | "password-set" | "signed-out";
 
 export interface SignedInEvent {
   /** Where to go: the `next` path, else "/". */
   readonly next: string;
   /** One of the person's passkeys may have been copied: the page they land
-   *  on says so, linked to the passkeys. */
+   *  on says so, linked to the passkeys. A sign-in that goes on to the
+   *  provider to link an identity drops it; the next sign-in says it again. */
   readonly cloneWarning: boolean;
 }
 
@@ -114,8 +124,17 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
   readonly heading?: boolean;
   /** The state the host already read. Default: `client.state()`. */
   readonly state?: StateResponse;
-  /** Runs once the person is signed in. Default: navigate to `next`. */
+  /** Runs once the person is signed in, unless the sign-in goes on to the
+   *  provider to link an identity. Default: navigate to `next`. */
   readonly onSignedIn?: (event: SignedInEvent) => void;
+  /** Where linking a pending identity returns after its provider sign-in:
+   *  the page that mounts Account and security, which says how the link
+   *  ended. A path on this origin as `returnPath` takes it, else a
+   *  `RangeError`. Without it the screen offers no link. */
+  readonly linkReturn?: string;
+  /** The registration screen's path, linked while `state()` reads a
+   *  registration mode other than `"off"`. Default "/register". */
+  readonly registerPath?: string;
 }
 
 /** How the password form takes a temporary password: a switch under the
@@ -128,6 +147,9 @@ interface Loaded {
   readonly support: { readonly webauthn: boolean; readonly conditional: boolean };
   /** The pending link's read, while the screen links an identity. */
   readonly pending: Result<PendingLinkView> | undefined;
+  /** The account this browser is signed in to, which the identity can
+   *  link to directly. */
+  readonly account: MeView | undefined;
 }
 
 interface Methods {
@@ -137,6 +159,8 @@ interface Methods {
   readonly conditional: boolean;
   readonly temporary: Temporary;
   readonly mode: NonNullable<StateResponse["sso"]>;
+  /** Links the registration screen. */
+  readonly register: boolean;
 }
 
 interface PasswordForm {
@@ -175,6 +199,7 @@ export function mountSignIn<C extends SignInClient>(
   const query = new URLSearchParams(search);
   const next = nextPath(options.next ?? query.get("next"));
   const arrived = options.arrived ?? arrivalOf(query.get("arrived"));
+  const linkReturn = options.linkReturn === undefined ? undefined : returnPath(options.linkReturn);
   const life = { signal };
   installAnnouncer(life);
   installTooltips(life);
@@ -233,12 +258,17 @@ export function mountSignIn<C extends SignInClient>(
   let opened = false;
   let typed = options.username;
   let ssoLinkNode: HTMLAnchorElement | undefined;
-  /** The return left an identity to link, and the host mounts the link. */
+  /** The return left an identity to link, or came back from confirming
+   *  one, and the host mounts the link; the pending read decides. */
   let linking =
-    back.kind === "not_linked" &&
+    (back.kind === "not_linked" ||
+      back.kind === "confirmed" ||
+      (back.kind === "error" && back.code === "auth_invalid_credentials")) &&
     has("pending-link") &&
     client.oidcPending !== undefined &&
-    client.oidcLinkPending !== undefined;
+    client.oidcStartLink !== undefined;
+  /** The link reads the browser's session and offers its account. */
+  let direct = client.me !== undefined && client.oidcLinkPending !== undefined;
 
   const finish = (result: SignedIn): void => {
     taken.abort();
@@ -247,7 +277,7 @@ export function mountSignIn<C extends SignInClient>(
     }
     handed = true;
     if (linking) {
-      void link(result);
+      void startLink(result);
       return;
     }
     leave(result);
@@ -284,17 +314,34 @@ export function mountSignIn<C extends SignInClient>(
       if (isTaken()) {
         return undefined;
       }
-      const [state, support, pending] = await Promise.all([
+      const linkable = linking && secureTransport();
+      const [state, support, pending, account] = await Promise.all([
         options.state === undefined || opened
           ? readState(client)
           : Promise.resolve(stateOf(options.state)),
         access.passkeySupport(),
-        linking && secureTransport() ? read(readPending) : Promise.resolve(undefined),
+        linkable ? read(readPending) : Promise.resolve(undefined),
+        linkable && direct ? read(readAccount) : Promise.resolve(undefined),
       ]);
       if (isTaken()) {
         return undefined;
       }
-      return state.ok ? { ok: true, data: { state: state.data, support, pending } } : state;
+      // Only a session access says is gone reads as signed out: a link
+      // from the sign-in form would end this browser's session.
+      if (account?.ok === false && !signedOutBy(account)) {
+        return account;
+      }
+      return state.ok
+        ? {
+            ok: true,
+            data: {
+              state: state.data,
+              support,
+              pending,
+              account: account?.ok ? account.data : undefined,
+            },
+          }
+        : state;
     },
     // `said` stays for the draw Retry brings.
     refused: (r, again) => {
@@ -304,10 +351,10 @@ export function mountSignIn<C extends SignInClient>(
       }
       notices.show("danger", genericAfter(said, r, w), retryButton(w["generic.retry"], again));
     },
-    draw: ({ state, support, pending }) => {
+    draw: ({ state, support, pending, account }) => {
       const after = said;
       said = undefined;
-      drawState(state, support, pending, after);
+      drawState(state, support, pending, account, after);
     },
   });
   /** Reads `state()` and draws the screen from it, saying `next` over it. */
@@ -321,6 +368,7 @@ export function mountSignIn<C extends SignInClient>(
     s: StateResponse,
     support: Loaded["support"],
     pending: Result<PendingLinkView> | undefined,
+    account: MeView | undefined,
     after: Said | undefined,
   ): void => {
     notices.clear();
@@ -332,14 +380,17 @@ export function mountSignIn<C extends SignInClient>(
     const hidden = s.passkeys && has("passkeys") && webauthn && !usable;
     provider = s.oidc_provider ?? w.provider;
     passwordLength = passwordLengthOf(s);
-    let said = after ?? opening();
-    opened = true;
     if (pending?.ok === false && codeOf(pending) === "auth_https_required") {
       https();
       return;
     }
     if (pending?.ok === false) {
       linking = false;
+    }
+    let said = after ?? opening();
+    opened = true;
+    // A failed sign-in may leave no identity: its own words stand then.
+    if (pending?.ok === false && back.kind !== "error") {
       said = lapsed(pending, w, provider);
     }
     if (title !== undefined) {
@@ -354,7 +405,7 @@ export function mountSignIn<C extends SignInClient>(
     }
     const temporary = temporaryOf(s);
     if (pending?.ok === true && linking) {
-      drawLink(s, pending.data, usable, support.conditional, temporary, hidden);
+      drawLink(s, pending.data, account, usable, support.conditional, temporary, hidden);
       if (said !== undefined) {
         notices.show(said.tone, said.text);
       }
@@ -367,6 +418,7 @@ export function mountSignIn<C extends SignInClient>(
       conditional: support.conditional,
       temporary,
       mode: s.sso ?? "alongside",
+      register: (s.registration ?? "off") !== "off",
     });
     if (!drawn && hidden) {
       body.replaceChildren(line("", w["passkey.untrusted"]));
@@ -458,6 +510,11 @@ export function mountSignIn<C extends SignInClient>(
     if (has("single-sign-on")) {
       offered.push("oidc");
     }
+    if (methods.register) {
+      const a = el("a", undefined, w["signIn.register"]);
+      a.href = options.registerPath ?? "/register";
+      nodes.push(line("cp-meta", a));
+    }
     const hint = options.recoveryHint ?? w["signIn.recoveryHint"];
     if (hint !== false) {
       const foot = line("cp-meta", hint);
@@ -495,6 +552,8 @@ export function mountSignIn<C extends SignInClient>(
       case "linked":
       case "stepped_up":
         return undefined;
+      case "confirmed":
+        return linking ? { tone: "success", text: w["link.confirmedAgain"](provider) } : undefined;
       case "not_linked":
         return linking
           ? undefined
@@ -509,6 +568,14 @@ export function mountSignIn<C extends SignInClient>(
             return { tone: "danger", text: w.auth_unavailable };
           case "auth_oidc_unavailable":
             return { tone: "danger", text: w.auth_oidc_unavailable };
+          case "auth_not_found":
+            return { tone: "warning", text: w["link.expired"](provider) };
+          case "auth_forbidden":
+            return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
+          case "auth_invalid_credentials":
+            return linking
+              ? { tone: "danger", text: w["link.otherAccount"](provider) }
+              : { tone: "danger", text: w.auth_oidc_failed };
           default:
             return { tone: "danger", text: w.auth_oidc_failed };
         }
@@ -542,12 +609,17 @@ export function mountSignIn<C extends SignInClient>(
   const readPending = async (): Promise<Result<PendingLinkView>> =>
     (await client.oidcPending?.()) ?? { ok: false, status: 0, error: "no call" };
 
-  /** "Link this identity": the existing account to sign in to, or under
-   *  `sso: "only"` an admin's temporary password, then "Create a new
-   *  account" when the answer offers it. */
+  const readAccount = async (): Promise<Result<MeView>> =>
+    (await client.me?.()) ?? { ok: false, status: 0, error: "no call" };
+
+  /** "Link this identity": the account this browser is signed in to, else
+   *  the existing account to sign in to, or under `sso: "only"` an admin's
+   *  temporary password, then "Create a new account" when the answer
+   *  offers it. */
   const drawLink = (
     s: StateResponse,
     pending: PendingLinkView,
+    account: MeView | undefined,
     passkeys: boolean,
     conditional: boolean,
     temporary: Temporary,
@@ -558,15 +630,33 @@ export function mountSignIn<C extends SignInClient>(
     const existingTitle = heading(2, w["link.existing"]);
     existing.setAttribute("aria-labelledby", existingTitle.id);
     const methods = el("div", "cp-stack");
+    const fresh = pending.fresh || client.oidcStartConfirm === undefined;
     let local: boolean;
-    if (mode === "only") {
+    let help = mode === "only" ? w["link.adminLine"] : w["link.existingLine"](provider);
+    if (account !== undefined) {
+      holdable = [];
+      conditionalOn = false;
+      ssoLinkNode = undefined;
+      local = true;
+      help = w["link.signedIn"](account.user.username);
+      methods.append(
+        fresh ? directLink(linkContext(), account.user.username) : confirmFirst(linkContext()),
+      );
+    } else if (mode === "only") {
       holdable = [];
       conditionalOn = false;
       ssoLinkNode = undefined;
       local = sendable(client, "admin-link");
       if (local) {
-        methods.append(adminLinkForm(linkContext()));
+        methods.append(fresh ? adminLinkForm(linkContext()) : confirmFirst(linkContext()));
       }
+    } else if (linkReturn === undefined) {
+      // A sign-in here links through the link flow, which needs the page
+      // it returns to.
+      holdable = [];
+      conditionalOn = false;
+      ssoLinkNode = undefined;
+      local = false;
     } else {
       local = draw(
         {
@@ -576,6 +666,7 @@ export function mountSignIn<C extends SignInClient>(
           conditional,
           temporary,
           mode: "alongside",
+          register: false,
         },
         methods,
       );
@@ -584,14 +675,10 @@ export function mountSignIn<C extends SignInClient>(
       line("", w["link.as"](provider, pending.username_hint ?? pending.email)),
     ];
     if (local) {
-      existing.append(
-        existingTitle,
-        line("cp-help", mode === "only" ? w["link.adminLine"] : w["link.existingLine"](provider)),
-        methods,
-      );
+      existing.append(existingTitle, line("cp-help", help), methods);
       nodes.push(existing);
     }
-    if (pending.can_create === true && client.oidcCreatePending !== undefined) {
+    if (pending.can_create && client.oidcCreatePending !== undefined) {
       nodes.push(createSection(linkContext(), pending));
     }
     if (nodes.length === 1) {
@@ -613,9 +700,15 @@ export function mountSignIn<C extends SignInClient>(
     },
     reload: (said) => {
       linking = false;
+      // The ended attempt's forms go before the read, which may fail.
+      part.lend().replaceChildren();
       void load(said);
     },
     redraw: (said) => {
+      void load(said);
+    },
+    signedOut: (said) => {
+      direct = false;
       void load(said);
     },
     refused,
@@ -623,22 +716,27 @@ export function mountSignIn<C extends SignInClient>(
     take,
     taken: taken.signal,
     https,
+    navigate,
     ...life,
   });
 
-  /** Links the pending identity to the account just signed in. Signed in
-   *  either way: a refusal says why, with Continue into the app. */
-  const link = async (result: SignedIn): Promise<void> => {
+  /** Starts the link flow for the account just signed in: the provider
+   *  signs the person in again and links the identity there. Signed in
+   *  either way: a refused start says why, with Continue into the app. */
+  const startLink = async (result: SignedIn): Promise<void> => {
     linking = false;
-    const answer = await attempt("auth.link_pending", async () => {
-      const linked = await client.oidcLinkPending?.();
-      return linked ?? { ok: false as const, status: 0, error: "no call" };
+    const answer = await attempt("auth.oidc_link", async () => {
+      const started =
+        linkReturn === undefined
+          ? undefined
+          : await client.oidcStartLink?.({ redirect: linkReturn });
+      return started ?? { ok: false as const, status: 0, error: "no call" };
     });
     if (signal.aborted) {
       return;
     }
     if (answer?.ok === true) {
-      leave(result);
+      navigate(answer.data.url);
       return;
     }
     if (answer !== null && codeOf(answer) === "auth_https_required") {
@@ -648,7 +746,7 @@ export function mountSignIn<C extends SignInClient>(
     const said =
       answer === null
         ? { tone: "danger" as const, text: w["generic.server"] }
-        : linkRefused(answer, w, provider);
+        : lapsed(answer, w, provider);
     const go = el("button", "cp-button", w["link.continue"]);
     go.type = "button";
     go.addEventListener(
@@ -1040,7 +1138,9 @@ export function mountSignIn<C extends SignInClient>(
 
   const ssoLink = (primary: boolean, text: string): HTMLAnchorElement => {
     const link = el("a", "cp-button");
-    link.href = access.oidcSignInURL(client, next);
+    // The start request's query reaches the server and its logs; a
+    // fragment, which can hold a link's token, stays in the browser.
+    link.href = access.oidcSignInURL(client, next.replace(/#.*/su, ""));
     if (primary) {
       link.dataset["variant"] = "primary";
     }
@@ -1056,7 +1156,6 @@ const ARRIVALS: readonly SignInArrival[] = [
   "session-ended",
   "setup-complete",
   "password-set",
-  "transport-changed",
   "signed-out",
 ];
 

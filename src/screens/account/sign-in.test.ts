@@ -1,11 +1,13 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import type { StateResponse } from "./client.js";
 import { accountRunner, type DefineAction, type Runner } from "./run.js";
 import { _resetForTest, noteRefusal } from "./passkey-page.js";
 import { mountSetup } from "./setup.js";
 import { whileBusy } from "./test-helpers/busy.js";
 import {
+  everyMethod,
   Fake,
   noAnswer,
   noSSO,
@@ -31,6 +33,7 @@ import {
   submit,
   useSignIn,
 } from "./test-helpers/sign-in.js";
+import { defaultAccountWords } from "./words.js";
 
 useSignIn();
 
@@ -118,6 +121,54 @@ describe("mountSignIn: the panel", () => {
     expect(new URL(link.href).pathname).toBe("/api/auth/oidc/start/signin");
     expect(new URL(link.href).searchParams.get("redirect")).toBe("/feed");
     expect(panel.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  it("leaves the return page's fragment out of the single sign-on start", async () => {
+    const { panel } = mount(new Fake(), { search: "?next=/invite%3Fstep%3D2%23token%3Dinv-1" });
+    await drawn(panel);
+    const link = button(panel, "Continue with") as HTMLAnchorElement;
+    expect(link.href).not.toContain("inv-1");
+    expect(new URL(link.href).searchParams.get("redirect")).toBe("/invite?step=2");
+  });
+
+  it("offers no registration while the server reads registration off", async () => {
+    const closed = { ...everyMethod, registration: "off" as const };
+    const { panel } = mount(new Fake(), { state: closed });
+    await drawn(panel);
+    const offers = [...panel.querySelectorAll("a, button")].map((n) => n.textContent.trim());
+    expect(offers.length).toBeGreaterThan(0);
+    for (const name of offers) {
+      expect(name).not.toMatch(/regist|sign up|create (an |your )?account/i);
+    }
+    expect(panel.querySelector("a[href*='/register']")).toBeNull();
+  });
+
+  it("offers no registration for a mode it does not know", async () => {
+    const { panel } = mount(new Fake(), {
+      state: { ...everyMethod, registration: "invite" } as unknown as StateResponse,
+    });
+    await drawn(panel);
+    expect(panel.querySelector("a[href*='/register']")).toBeNull();
+    expect(noticeOf(panel)?.textContent).toContain(defaultAccountWords["generic.server"]);
+    expect(button(panel, "Retry")).toBeDefined();
+  });
+
+  it("links the registration screen in either mode that takes new accounts", async () => {
+    for (const registration of ["open", "approval"] as const) {
+      const { panel } = mount(new Fake(), { state: { ...everyMethod, registration } });
+      await drawn(panel);
+      const link = [...panel.querySelectorAll("a")].find(
+        (a) => a.textContent === "Create an account",
+      );
+      expect(link?.getAttribute("href"), registration).toBe("/register");
+      panel.remove();
+    }
+    const { panel } = mount(new Fake(), {
+      state: { ...everyMethod, registration: "open" },
+      registerPath: "/join",
+    });
+    await drawn(panel);
+    expect(panel.querySelector("a[href='/join']")?.textContent).toBe("Create an account");
   });
 
   it("draws no single sign-on when the server names no provider", async () => {
@@ -326,6 +377,12 @@ describe("mountSignIn: the panel", () => {
     await drawn(panel);
     expect(noticeOf(panel)?.dataset["tone"]).toBe("neutral");
     expect(noticeOf(panel)?.textContent).toBe("You signed out.");
+  });
+
+  it("opens with no notice for an arrival it does not know", async () => {
+    const { panel } = mount(new Fake(), { search: "?arrived=transport-changed" });
+    await drawn(panel);
+    expect(noticeOf(panel)).toBeNull();
   });
 
   it("fits a 320px phone without a sideways scroll", async () => {
@@ -575,6 +632,26 @@ describe("mountSignIn: password", () => {
       expect(noticeOf(panel)?.textContent).toBe(words);
     });
     expect(input(panel, "password").value).toBe("lantern harbour");
+  });
+
+  it("words a body access could not read, sent as the field held it", async () => {
+    const fake = new Fake().answer(
+      "loginPassword",
+      refuse(400, "auth_bad_request", "malformed_json"),
+    );
+    const { panel } = mount(fake);
+    await drawn(panel);
+    input(panel, "username").value = "a\ud800";
+    await userEvent.fill(input(panel, "password"), "lantern harbour");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "The app could not read what was sent. Check for unusual characters, then try again.",
+      );
+    });
+    expect(JSON.stringify(fake.named("loginPassword")[0]?.args[0])).toBe(
+      String.raw`{"username":"a\ud800","password":"lantern harbour"}`,
+    );
   });
 
   it("redraws without the form when password sign-in was turned off meanwhile", async () => {
@@ -929,6 +1006,11 @@ describe("mountSignIn: single sign-on return", () => {
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
     ],
     [
+      "?auth_error=auth_forbidden",
+      "danger",
+      "This app does not admit this account. Ask an administrator.",
+    ],
+    [
       "?auth_error=something_new",
       "danger",
       "Single sign-on did not finish. Try again, or sign in another way.",
@@ -1049,7 +1131,7 @@ const plain = {
 describe("mountSignIn: over plain HTTP", () => {
   it("shows This app needs HTTPS, linked there, and no form or other way", async () => {
     const fake = new Fake().answer("state", ok(plain));
-    const { panel } = mount(fake, { app: "Release tracker", arrived: "transport-changed" });
+    const { panel } = mount(fake, { app: "Release tracker", arrived: "session-ended" });
     await drawn(panel);
     expect(panel.querySelector("form")).toBeNull();
     expect(button(panel, "passkey")).toBeUndefined();
@@ -1060,9 +1142,7 @@ describe("mountSignIn: over plain HTTP", () => {
     expect(link?.textContent).toBe("Open Release tracker over HTTPS");
     expect(link?.dataset["variant"]).toBe("primary");
     expect(link?.href.startsWith("https://tracker.example/")).toBe(true);
-    expect(noticeOf(panel)?.textContent).toBe(
-      "You were signed out because the connection changed between HTTP and HTTPS.",
-    );
+    expect(noticeOf(panel)?.textContent).toBe("Your session ended. Sign in to continue.");
     expect(panel.querySelector("[data-part='https'], [data-part='plain-session']")).toBeNull();
   });
 

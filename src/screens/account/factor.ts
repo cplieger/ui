@@ -67,6 +67,18 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
     d.stack.append(old.root);
   }
   fresh.input.focus();
+  // The back/forward cache keeps the page as `pagehide` leaves it: the key
+  // goes, and the setup with it, at once or once a finish on its way ends.
+  const hide = (): void => {
+    pair.remove();
+    if (!d.busy()) {
+      void d.close();
+    }
+  };
+  addEventListener("pagehide", hide);
+  void d.closed.then(() => {
+    removeEventListener("pagehide", hide);
+  });
   for (const f of [fresh, old]) {
     f?.input.addEventListener("input", () => {
       clearError(f.input);
@@ -185,7 +197,7 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
         (closes) => closes && ended.kind === "done",
       )
       .then(() => {
-        if (ended.kind !== "cancelled") {
+        if (ended.kind !== "cancelled" || !pair.isConnected) {
           void d.close();
         }
       });

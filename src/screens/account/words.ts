@@ -7,15 +7,6 @@
  */
 
 import type { LogEntryView } from "./client.js";
-import { isIPHostname } from "./passkey-page.js";
-
-/** The page's address, for words that depend on how it was reached. */
-export interface PageHost {
-  /** `location.hostname`, such as "nas.lan" or "192.0.2.20". */
-  readonly hostname: string;
-  /** True at an IP address or `localhost`, false at any other name. */
-  readonly ipOrLocalhost: boolean;
-}
 
 export interface AccountWords {
   /** A request that got no answer. */
@@ -24,6 +15,9 @@ export interface AccountWords {
   readonly "generic.redirect": string;
   /** An answer with no words of its own. */
   readonly "generic.server": string;
+  /** `auth_bad_request` with reason `malformed_json`: a body access could
+   *  not read, such as one holding a lone surrogate. */
+  readonly "generic.malformed": string;
   readonly "generic.retry": string;
   /** `auth_unavailable` on a signed-in screen. */
   readonly "generic.unavailable": string;
@@ -47,6 +41,8 @@ export interface AccountWords {
   readonly "signIn.passkeyBusy": string;
   readonly "signIn.provider": (provider: string) => string;
   readonly "signIn.recoveryHint": string;
+  /** The link to the registration screen, while registration is on. */
+  readonly "signIn.register": string;
   readonly "signIn.off": string;
   /** Password sign-in was turned off while the screen was open. */
   readonly "signIn.passwordOff": string;
@@ -110,6 +106,9 @@ export interface AccountWords {
 
   readonly "setup.title": (app: string) => string;
   readonly "setup.token": string;
+  readonly "setup.tokenShow": string;
+  /** Before the host command, which follows it in `<code>`. */
+  readonly "setup.tokenHelp": string;
   readonly "setup.username": string;
   readonly "setup.usernameHelp": string;
   readonly "setup.password": string;
@@ -161,6 +160,10 @@ export interface AccountWords {
   readonly "stepUp.https": string;
   /** Said when a rate limit's countdown ends. */
   readonly "stepUp.again": string;
+  /** A single sign-on step-up's return. */
+  readonly "stepUp.returned": string;
+  /** Opens again the action `label` names, which the step-up interrupted. */
+  readonly "stepUp.reopen": (label: string) => string;
 
   readonly "auth_code_invalid.code_invalid": string;
   readonly "auth_code_invalid.code_reused": string;
@@ -175,7 +178,9 @@ export interface AccountWords {
   readonly "plain.hours": (n: number) => string;
   readonly "plain.minutes": (n: number) => string;
 
-  readonly "security.signedIn": (who: string, how: string) => string;
+  /** `when` is the sign-in time, such as "18:40" or "14 Nov, 18:40";
+   *  undefined when the identity provider stated none. */
+  readonly "security.signedIn": (who: string, how: string, when: string | undefined) => string;
   /** How this session signed in, from `session.method`. */
   readonly "security.method": (method: string, provider: string) => string;
   readonly "security.cancel": string;
@@ -347,18 +352,27 @@ export interface AccountWords {
   readonly "oidc.unlinkAnswer": string;
   readonly "oidc.unlinked": (provider: string) => string;
   readonly "oidc.linked": (provider: string) => string;
+  /** A link whose session signed in too long ago by its callback. */
+  readonly "oidc.linkRecent": (provider: string) => string;
+  /** A link or step-up whose callback came back under another session, or none. */
+  readonly "oidc.sessionRequired": string;
+  /** A step-up whose provider signed in an account other than the one linked here. */
+  readonly "oidc.otherAccount": (provider: string) => string;
   readonly auth_identity_taken: string;
   readonly auth_already_linked: string;
 
   readonly "arrived.session-ended": string;
   readonly "arrived.setup-complete": string;
   readonly "arrived.password-set": string;
-  readonly "arrived.transport-changed": string;
   readonly "arrived.signed-out": string;
 
   readonly "sessions.title": string;
   readonly "sessions.device": string;
   readonly "sessions.method": string;
+  readonly "sessions.signedIn": string;
+  /** Under "Signed in" for a session whose identity provider stated no
+   *  sign-in time. */
+  readonly "sessions.signedInUnknown": string;
   readonly "sessions.lastActive": string;
   readonly "sessions.address": string;
   readonly "sessions.this": string;
@@ -712,8 +726,7 @@ export interface AccountWords {
    *  mounted. `place` names where the person links it. */
   readonly "oidc.not_linked": (provider: string, place: string) => string;
 
-  /** A function words it by the address the page was opened at. */
-  readonly auth_setup_token_required: string | ((page: PageHost) => string);
+  readonly auth_setup_token_required: string;
   readonly auth_token_invalid: string;
   readonly auth_breach_check_unavailable: string;
   /** A refused new password; `min` and `max` are the answer's bounds. */
@@ -746,15 +759,31 @@ export interface AccountWords {
   readonly "link.notNow": string;
   readonly "link.create": string;
   readonly "link.createLine": (provider: string) => string;
-  /** The pending sign-in lapsed: start over at the provider. */
+  /** This single sign-on attempt ended (`auth_not_found`): its 10 minutes
+   *  passed, or a sign-in or sign-out in this browser replaced it. */
   readonly "link.expired": (provider: string) => string;
-  /** Signed in, but linking the identity was refused with words of its
-   *  own. */
+  /** Signed in, but the link flow's start was refused. */
   readonly "link.continue": string;
+  /** The browser is signed in to `username`, which the identity can link to. */
+  readonly "link.signedIn": (username: string) => string;
+  readonly "link.direct": (username: string) => string;
+  /** The signed-in link refused a sign-in older than the recent window. */
+  readonly "link.notRecent": (username: string) => string;
+  /** A link's place while the identity's proof is not fresh. */
+  readonly "link.confirmLine": (provider: string) => string;
+  readonly "link.confirm": (provider: string) => string;
+  readonly "link.confirmBusy": string;
+  /** Back from the provider with `?oidc=confirmed`: the typed values did
+   *  not survive the navigation. */
+  readonly "link.confirmedAgain": (provider: string) => string;
+  /** Back from a confirm whose provider sign-in was another identity. */
+  readonly "link.otherAccount": (provider: string) => string;
   readonly auth_username_taken: string;
   /** A pending create through an invite used or revoked meanwhile. */
   readonly "auth_token_invalid.invite": string;
   readonly "auth_forbidden.provisioning_disabled": string;
+  /** The admission rule refuses the identity, linked to an account or not. */
+  readonly "auth_forbidden.not_admitted": string;
   readonly "auth_forbidden.single_owner": string;
 
   readonly "invite.title": (app: string) => string;
@@ -764,6 +793,16 @@ export interface AccountWords {
   readonly "invite.role": (provider: string) => string;
   readonly "invite.broken": string;
   readonly "invite.off": string;
+
+  readonly "registration.title": (app: string) => string;
+  /** Under the approval mode, over the form. */
+  readonly "registration.approval": string;
+  /** The way back to the sign-in screen, under every state. */
+  readonly "registration.signIn": string;
+  /** No way to create an account that this page can offer. */
+  readonly "registration.noWay": string;
+  readonly auth_registration_closed: string;
+  readonly auth_registration_full: string;
 
   readonly "register.duplicate": string;
   readonly "register.not-discoverable": string;
@@ -817,9 +856,6 @@ function logKind(e: LogEntryView, how: (method: string) => string): string | und
       return `Confirmed a recent sign-in${by}`;
     case "session_revoked": {
       const n = e.session_ids?.length ?? 1;
-      if (e.detail === "transport_changed") {
-        return "Signed out: the connection changed between HTTP and HTTPS";
-      }
       if (e.detail === "signed_in_again") {
         return "Signed out by a fresh sign-in";
       }
@@ -932,6 +968,8 @@ export const defaultAccountWords: AccountWords = {
   "generic.redirect":
     "The app sent this request to another address, so it was not sent on. Ask the app's admin.",
   "generic.server": "The server could not do this. Try again in a moment.",
+  "generic.malformed":
+    "The app could not read what was sent. Check for unusual characters, then try again.",
   "generic.retry": "Retry",
   "generic.unavailable": "The app cannot do this right now. Try again in a few seconds.",
   "form.summary": (count) => `${String(count)} fields need a fix`,
@@ -950,6 +988,7 @@ export const defaultAccountWords: AccountWords = {
   "signIn.passkeyBusy": "Waiting for your passkey…",
   "signIn.provider": (provider) => `Continue with ${provider}`,
   "signIn.recoveryHint": "Lost access? Ask an admin for a temporary password.",
+  "signIn.register": "Create an account",
   "signIn.off": "Sign-in is turned off. Ask the app's admin.",
   "signIn.passwordOff": "Password sign-in is turned off. Sign in another way.",
   "signIn.usernameEmpty": "Enter your username.",
@@ -1011,6 +1050,8 @@ export const defaultAccountWords: AccountWords = {
 
   "setup.title": (app) => `Set up ${app}`,
   "setup.token": "Setup token",
+  "setup.tokenShow": "Show setup token",
+  "setup.tokenHelp": "Run this on the app's host to print it:",
   "setup.username": "Username",
   "setup.usernameHelp": "Letters, digits, dots, dashes and underscores. No spaces.",
   "setup.password": "Password",
@@ -1057,6 +1098,8 @@ export const defaultAccountWords: AccountWords = {
     "Nothing on this account can confirm it is you here. Sign out, then sign in again.",
   "stepUp.https": "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
   "stepUp.again": "You can try again.",
+  "stepUp.returned": "Identity confirmed.",
+  "stepUp.reopen": (label) => `Continue: ${label}`,
 
   "auth_code_invalid.code_invalid": "That code is not right.",
   "auth_code_invalid.code_reused":
@@ -1075,7 +1118,10 @@ export const defaultAccountWords: AccountWords = {
   "plain.hours": (n) => (n === 1 ? "1 hour" : `${String(n)} hours`),
   "plain.minutes": (n) => (n === 1 ? "1 minute" : `${String(n)} minutes`),
 
-  "security.signedIn": (who, how) => `Signed in as ${who} with ${how}.`,
+  "security.signedIn": (who, how, when) =>
+    when === undefined
+      ? `Signed in as ${who} with ${how}. Sign-in time unknown.`
+      : `Signed in as ${who} with ${how} at ${when}.`,
   "security.method": (method, provider) => {
     switch (method) {
       case "password":
@@ -1257,19 +1303,25 @@ export const defaultAccountWords: AccountWords = {
   "oidc.unlinkAnswer": "Unlink",
   "oidc.unlinked": (provider) => `${provider} is unlinked.`,
   "oidc.linked": (provider) => `${provider} is linked. You can sign in with it.`,
+  "oidc.linkRecent": (provider) =>
+    `Linking ${provider} needs a recent sign-in. Choose Link ${provider} again to confirm it is you.`,
+  "oidc.sessionRequired":
+    "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+  "oidc.otherAccount": (provider) =>
+    `${provider} signed in a different account from the one linked to yours. Sign out of ${provider}, then try again.`,
   auth_identity_taken: "That identity is linked to another account.",
   auth_already_linked: "Your account already has a single sign-on identity. Unlink it first.",
 
   "arrived.session-ended": "Your session ended. Sign in to continue.",
   "arrived.setup-complete": "Setup is already done. Sign in.",
   "arrived.password-set": "Password set. Sign in with it.",
-  "arrived.transport-changed":
-    "You were signed out because the connection changed between HTTP and HTTPS.",
   "arrived.signed-out": "You signed out.",
 
   "sessions.title": "Sessions",
   "sessions.device": "Device",
   "sessions.method": "Signed in with",
+  "sessions.signedIn": "Signed in",
+  "sessions.signedInUnknown": "Unknown",
   "sessions.lastActive": "Last active",
   "sessions.address": "Address",
   "sessions.this": "This device",
@@ -1677,7 +1729,7 @@ export const defaultAccountWords: AccountWords = {
       : `You signed in with ${provider} as ${who}.`,
   "link.existing": "Link to an existing account",
   "link.existingLine": (provider) =>
-    `Sign in to that account here, and ${provider} is linked to it.`,
+    `Sign in to that account here, then sign in with ${provider} once more to link it.`,
   "link.adminLine": "Enter the account's username and the temporary password an admin gave you.",
   "link.username": "Username",
   "link.temporary": "Temporary password",
@@ -1691,12 +1743,26 @@ export const defaultAccountWords: AccountWords = {
     "This way of linking is not available now. Sign in to the account and link from it.",
   "link.create": "Create a new account",
   "link.createLine": (provider) => `A new account here, signing in with ${provider}.`,
-  "link.expired": (provider) => `Your sign-in expired. Sign in with ${provider} again.`,
+  "link.expired": (provider) =>
+    `Your sign-in with ${provider} ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.`,
   "link.continue": "Continue",
+  "link.signedIn": (username) => `You are signed in here as ${username}.`,
+  "link.direct": (username) => `Link to ${username}`,
+  "link.notRecent": (username) =>
+    `Your sign-in as ${username} is too old to link this identity directly.`,
+  "link.confirmLine": (provider) =>
+    `Linking needs a new sign-in with ${provider} first, to confirm this identity is yours.`,
+  "link.confirm": (provider) => `Confirm with ${provider}`,
+  "link.confirmBusy": "Confirming…",
+  "link.confirmedAgain": (provider) =>
+    `${provider} confirmed this identity. Fill in the form again and send it.`,
+  "link.otherAccount": (provider) =>
+    `${provider} signed in a different account from the one waiting to be linked.`,
   auth_username_taken: "That username is taken. Choose another.",
   "auth_token_invalid.invite": "This invite no longer works. Ask whoever sent it for a new one.",
   "auth_forbidden.provisioning_disabled":
     "New accounts by single sign-on are turned off. Ask an administrator.",
+  "auth_forbidden.not_admitted": "This app does not admit this account. Ask an administrator.",
   "auth_forbidden.single_owner": "This app has one owner and takes no invites.",
 
   "invite.title": (app) => `Join ${app}`,
@@ -1706,6 +1772,15 @@ export const defaultAccountWords: AccountWords = {
   "invite.role": (provider) => `Your role comes from ${provider} after your first sign-in.`,
   "invite.broken": "This invite link does not work. Ask whoever sent it for a new one.",
   "invite.off": "This invite cannot be accepted here. Ask whoever sent it.",
+
+  "registration.title": (app) => `Create your ${app} account`,
+  "registration.approval":
+    "An administrator approves each new account. You can sign in once yours is approved.",
+  "registration.signIn": "Back to sign-in",
+  "registration.noWay": "This page cannot create an account. Ask an administrator.",
+  auth_registration_closed:
+    "This app is not taking new accounts. Ask an administrator for an invite.",
+  auth_registration_full: "Too many new accounts are waiting for approval. Try again later.",
 
   "register.duplicate": "That passkey is already on your account.",
   "register.not-discoverable":
@@ -1726,9 +1801,4 @@ export const defaultAccountWords: AccountWords = {
 /** The defaults with `overrides` on top. */
 export function wordsOf(overrides: Partial<AccountWords> = {}): AccountWords {
   return { ...defaultAccountWords, ...overrides };
-}
-
-/** Reads `hostname` (a `location.hostname`) into a `PageHost`. */
-export function pageHost(hostname: string): PageHost {
-  return { hostname, ipOrLocalhost: hostname === "localhost" || isIPHostname(hostname) };
 }

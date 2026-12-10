@@ -14,6 +14,7 @@ import { installTooltips } from "../../overlays/tooltip/tooltip.js";
 import {
   clock,
   codeOf,
+  failedReturn,
   genericSignedIn,
   passwordLengthOf,
   reasonOf,
@@ -30,7 +31,7 @@ import type {
   SecurityClient,
   StateResponse,
 } from "./client.js";
-import { el, heading, sketch } from "./dom.js";
+import { clockAt, el, heading, sketch } from "./dom.js";
 import { redrawKeepingFocus } from "./focus.js";
 import { checkScopes, drawKeys, type KeyNote, type KeyScopes, type KeysSection } from "./keys.js";
 import { drawLog, type LogOptions, type SecurityLogScreen } from "./log.js";
@@ -60,7 +61,7 @@ import {
   readState,
 } from "./screen.js";
 import { PLAIN, secureTransport } from "./send.js";
-import { reopen, resumed, returnPath } from "./resume.js";
+import { holding, reopen, resumed, returnPath } from "./resume.js";
 import { drawSessions, type SessionsSection } from "./sessions.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
@@ -210,9 +211,6 @@ export function mountSecurity<C extends SecurityClient>(
   installAnnouncer(life);
   installDialogs(life);
   installTooltips(life);
-  if (again !== undefined) {
-    reopen(region, again, life);
-  }
 
   const top = el("div", "cp-stack");
   /** The first section's heading, where focus goes when its control is
@@ -288,7 +286,7 @@ export function mountSecurity<C extends SecurityClient>(
         access,
         reason,
         run,
-        resume: { screen: "security", action },
+        resume: holding("security", action, account.drawn()?.me.user.id),
         ...(options.words === undefined ? {} : { words: options.words }),
         ...(options.parts === undefined ? {} : { parts: options.parts }),
         signal,
@@ -374,7 +372,11 @@ export function mountSecurity<C extends SecurityClient>(
     const p = el(
       "p",
       "cp-meta",
-      w["security.signedIn"](m.user.username, w["security.method"](m.session.method, provider)),
+      w["security.signedIn"](
+        m.user.username,
+        w["security.method"](m.session.method, provider),
+        m.session.auth_time === undefined ? undefined : clockAt(m.session.auth_time),
+      ),
     );
     session.replaceChildren(p);
   };
@@ -599,25 +601,29 @@ export function mountSecurity<C extends SecurityClient>(
         slot(into).show(said.tone, said.text);
       }
     }
+    if (typeof again === "object") {
+      reopen(region, again, me.user.id, notices, w, life, () => client.me());
+    }
   };
 
-  /** The notice a single sign-on link brings back. */
+  /** The notice a single sign-on link or step-up brings back; `reopen`
+   *  says a held action's. */
   const returned = (): Said | undefined => {
     switch (back.kind) {
       case "linked":
         return { tone: "success", text: w["oidc.linked"](provider) };
+      case "stepped_up":
+        return again === undefined ? { tone: "success", text: w["stepUp.returned"] } : undefined;
       case "error":
         switch (back.code) {
           case "auth_identity_taken":
             return { tone: "danger", text: w.auth_identity_taken };
           case "auth_already_linked":
             return { tone: "danger", text: w.auth_already_linked };
-          case "auth_oidc_unavailable":
-            return { tone: "danger", text: w.auth_oidc_unavailable };
-          case "auth_rate_limited":
-            return { tone: "warning", text: w["auth_rate_limited.later"] };
+          case "auth_recent_auth_required":
+            return { tone: "warning", text: w["oidc.linkRecent"](provider) };
           default:
-            return { tone: "danger", text: w.auth_oidc_failed };
+            return failedReturn(back.code, w, provider);
         }
       default:
         return undefined;

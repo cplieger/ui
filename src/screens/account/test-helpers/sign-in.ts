@@ -9,7 +9,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { _resetForTest } from "../passkey-page.js";
 import { mountSignIn, type SignInOptions } from "../sign-in.js";
-import { Fake, type FakeClient } from "./fake.js";
+import { Fake, refuse, type FakeClient } from "./fake.js";
 import { loadFonts } from "./fonts.js";
 import { reduceMotion } from "./motion.js";
 
@@ -66,6 +66,8 @@ export function mount(
   const panel = document.createElement("section");
   panel.className = "cp-panel";
   document.body.append(panel);
+  // A browser on the sign-in screen is signed out unless a test says so.
+  fake.fallback("me", refuse(401, "auth_session_expired"));
   mountSignIn(panel, {
     client: fake.client,
     access,

@@ -801,20 +801,28 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     expect(fake.named("continuation.put")[0]?.args[0]).toEqual({
       screen: "security",
       action: "key-revoke-14",
+      user: 1,
     });
     expect(fake.named("oidcStartStepUp")[0]?.args).toEqual([
       { redirect: `/settings/account?continue=${"n".repeat(22)}` },
     ]);
   });
 
-  it("reopens the held revoke's question on the return, empty, and revokes nothing by itself", async () => {
+  it("offers the held revoke's question on the return, opens it only on Continue, and revokes nothing by itself", async () => {
     const fake = new Fake().answer("keys", ok([CI, CHILD, BACKUP]));
-    fake.continued = { screen: "security", action: "key-revoke-14" };
+    fake.continued = { screen: "security", action: "key-revoke-14", user: 1 };
     const search = `?oidc=stepped_up&continue=${"n".repeat(22)}`;
     const { region } = mount(fake, { parts: [...KEY_PARTS], search });
-    const q = await dialogOf("Revoke ci and the key it minted?");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("Identity confirmed.");
+    });
     expect(fake.named("continuation.take")[0]?.args).toEqual([search]);
     await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(fake.named("revokeKey")).toHaveLength(0);
+    await userEvent.click(button(region, "Continue: Revoke"));
+    const q = await dialogOf("Revoke ci and the key it minted?");
+    expect(noticeOf(region)).toBe("");
     expect(fake.named("revokeKey")).toHaveLength(0);
     await userEvent.click(button(q, "Revoke key"));
     await vi.waitFor(() => {

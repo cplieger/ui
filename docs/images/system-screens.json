@@ -1,5 +1,5 @@
 {
-  "sources": "bd20ffb70a871faa713fb22cd973bb3c8449d23742824c6177af37ca03a96940",
+  "sources": "189c02a26f61f00aaec1dac0233ba2c9fb8013f0c62aca44c33ce7b3e2adf43d",
   "images": {
     "system-library-dark": {
       "page": "library",
@@ -74,7 +74,7 @@
       "pointer": "fine",
       "size": [1440, 900],
       "full": true,
-      "sha256": "eb42afa10e29087fd59bbf24d8a5d3326c32af9d33ce8e3b38552104f81ba0d1"
+      "sha256": "815c6c4859b0b83389fe1fd5802c96a7a8d54c2c4b76105aa28af4b7fbf21d26"
     }
   }
 }
