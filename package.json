@@ -111,7 +111,7 @@
     "lint:fix": "eslint . --fix && prettier --write ."
   },
   "devDependencies": {
-    "@cplieger/access": "1.0.0-dev.24",
+    "@cplieger/access": "1.0.0-dev.29",
     "@cplieger/httpwire": "1.0.0-dev.23",
     "@cplieger/reactive": "2.5.0-dev.11",
     "@cplieger/sse": "2.3.0-dev.21",
