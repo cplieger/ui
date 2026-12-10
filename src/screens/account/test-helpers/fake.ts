@@ -4,6 +4,7 @@
  * next of the answers queued for it, else its default.
  */
 
+import { readOIDCReturn } from "@cplieger/access";
 import { beforeEach, vi } from "vitest";
 
 import { codeOf, reasonOf } from "../answer.js";
@@ -17,7 +18,6 @@ import type {
   KeyCreated,
   KeyView,
   MethodsView,
-  OIDCReturn,
   PasskeyMiss,
   PasskeyView,
   PasswordAnswer,
@@ -634,7 +634,7 @@ export class Fake {
         this.calls.push({ name: "takeFragmentToken", args: [name] });
         return this.fragment;
       },
-      readOIDCReturn: readReturn,
+      readOIDCReturn,
       continuation: {
         put: (value, maxAgeMs) => {
           this.calls.push({ name: "continuation.put", args: [value, maxAgeMs] });
@@ -663,27 +663,5 @@ export class Fake {
       Reflect.deleteProperty(module, n);
     }
     return module;
-  }
-}
-
-/** `@cplieger/access`'s `readOIDCReturn`, as it reads the address. */
-function readReturn(search: string): OIDCReturn {
-  const q = new URLSearchParams(search);
-  const errors = q.getAll("auth_error");
-  if (errors.length > 0) {
-    return { kind: "error", code: errors.length === 1 ? errors[0] : undefined };
-  }
-  const marker = q.getAll("oidc");
-  switch (marker.length === 1 ? marker[0] : undefined) {
-    case "not_linked":
-      return { kind: "not_linked" };
-    case "linked":
-      return { kind: "linked" };
-    case "stepped_up":
-      return { kind: "stepped_up" };
-    case "confirmed":
-      return { kind: "confirmed" };
-    default:
-      return { kind: "none" };
   }
 }
