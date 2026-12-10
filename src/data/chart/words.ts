@@ -81,11 +81,11 @@ export interface ChartWords {
   /** The kind that starts the short description, by key, each with an English default
    *  ("Column chart", "Dot plot" and the rest). A rect on a log x is a histogram; one
    *  series of a rect is a column chart, of a bar a bar chart or, with a value below 0, a
-   *  diverging one; two or more take their arrangement's kind. An area mark, or a rect with
-   *  shape "area", is an area chart; a scatter whose series carry r a bubble chart; a cell
-   *  mark a heatmap, a 2D histogram when both axes are binned, or a calendar heatmap with
-   *  days; a box mark a box plot; a pie mark a pie chart, or with `hole` a donut chart; a
-   *  tree mark a treemap. */
+   *  diverging one; two or more take their arrangement's kind. An area mark is an area
+   *  chart; a scatter whose series carry r a bubble chart; a cell mark a heatmap, a 2D
+   *  histogram when both axes are binned, or a calendar heatmap with days; a box mark a
+   *  box plot; a pie mark a pie chart, or with `hole` a donut chart; a tree mark a
+   *  treemap. */
   readonly kind?: Readonly<Partial<Record<Kind, string>>>;
   /** Default "{n} series". */
   readonly seriesCount?: (n: string) => string;

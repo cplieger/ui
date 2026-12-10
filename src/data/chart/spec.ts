@@ -68,7 +68,7 @@ interface Key {
   readonly slot?: Slot;
 }
 
-/** A bins frame's series as bars or flat-topped areas over its bins. */
+/** A bins frame's series as columns over its bins. */
 interface RectMark {
   readonly mark: "rect";
   /** How several series share a bucket: stacked from the baseline (the
@@ -77,10 +77,6 @@ interface RectMark {
    *  runs 0 to 1, in "percent" unless y.format says another, and takes no
    *  domain. */
   readonly arrange?: "stack" | "group" | "share";
-  /** "bars" (the default) draws each bucket apart; "area" draws each
-   *  series' run of touching buckets above 0 as one flat-topped shape. "area"
-   *  takes no "group". */
-  readonly shape?: "bars" | "area";
   /** What a pointer selects: the whole bucket (the default), or the
    *  segment under it, whose reading then shows in a tip over it, as it
    *  does for the segment Up and Down choose. "segment" takes no "group". */

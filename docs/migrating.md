@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A chart's `rect` mark draws columns only
+
+### A `rect` mark takes no `shape`
+
+- **Before and now.** A `rect` mark took `shape: "bars"` or `"area"`, and `"area"` drew each series' run of touching buckets as one flat-topped step area. `RectMark` loses `shape`, and bins always draw as columns.
+- **Why.** The step area read the same buckets as the columns, less clearly. Counts per bucket are columns, and a sampled amount is an `area` mark.
+- **Search for.** `shape` in a chart spec whose mark is `rect`, in TypeScript, JavaScript and spec JSON a page sends to `renderChart` or `update`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A spec typed `ChartSpec` that sets `shape` fails to compile. In JavaScript the chart reads only the fields a mark takes, so it draws columns, and its short description starts "Stacked column chart" where it read "Stacked area chart".
+- **Apps affected.** None known. No app sets `shape` on a `rect` mark.
+- **Check.** A chart that set `shape: "area"` draws a column per bucket, 1px apart.
+- **Page templates.** None changed.
+
 ## The account screens on @cplieger/access 1.0.0-dev.29
 
 The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.29 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.29". Every section here needs that pin, since access 1.0.0-dev.29's client does not fit the earlier shapes, nor its earlier clients the new ones.

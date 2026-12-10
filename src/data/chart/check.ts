@@ -316,7 +316,7 @@ type Kind =
 
 // Each mark's frame types and its own fields: what spec.ts documents.
 const MARKS: Readonly<Record<Kind, readonly [readonly FrameType[], readonly string[]]>> = {
-  rect: [["bins"], ["arrange", "shape", "select", "keys"]],
+  rect: [["bins"], ["arrange", "select", "keys"]],
   line: [["series"], ["curve", "keys"]],
   area: [["series"], ["curve", "arrange", "keys"]],
   dot: [["events"], ["slot", "unit", "keys"]],
@@ -750,10 +750,6 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room): Rec {
     case "rect": {
       const b = frame as BinsFrame;
       oneOf(m["arrange"], ["stack", "group", "share"], "mark.arrange");
-      oneOf(m["shape"], ["bars", "area"], "mark.shape");
-      if (m["shape"] === "area" && m["arrange"] === "group") {
-        fail('mark.shape "area" takes no arrange "group", since areas cannot stand side by side');
-      }
       checkSelect(m, m["arrange"] === "group");
       shareOfTwo(m, b.series.length);
       const words = seriesOf(b.series, `${f}.series`);
@@ -763,11 +759,9 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room): Rec {
         x2: b.x2,
         ...opt("open", b.open),
         ...opt("arrange", m["arrange"]),
-        ...opt("shape", m["shape"]),
         ...opt("select", m["select"]),
         ...(b.axis === "time" ? shareFormat(m, b.unit) : {}),
         series: b.series.map((s, i) => ({ ...words[i], y: s.values })),
-        ...opt("breaks", b.resets),
       };
     }
     case "line":

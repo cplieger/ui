@@ -67,7 +67,6 @@ function postCounts(hours: number, size = hours <= 6 ? 15 * MIN : HR, quiet = fa
 }
 
 interface Drawn {
-  readonly shape?: "bars" | "area";
   readonly arrange?: "stack" | "group" | "share";
   readonly select?: "segment";
   readonly kinds?: number;
@@ -1467,7 +1466,6 @@ const sixHours = postCounts(6);
 make("posts-6", posts(sixHours));
 make("posts-72", posts(postCounts(72)));
 make("posts-segments", posts(sixHours, { select: "segment" }));
-make("posts-area", posts(sixHours, { shape: "area" }));
 make("memory", memory());
 make("energy", energy());
 make("grouped", posts(postCounts(6, HR), { arrange: "group", kinds: 3 }));

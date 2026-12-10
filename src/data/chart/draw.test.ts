@@ -300,30 +300,12 @@ describe("the marks", () => {
     expect(path?.[0]?.[3]).toBeCloseTo(base - h / 2 - 1, 1);
   });
 
-  it("draws a step area as one shape per run, and keeps a bucket to its flush edges", () => {
-    const d = draw({ ...stacked, mark: posts({ shape: "area" }) }, 600);
-    const paths = series(d, "rect");
-    expect(paths.map((p) => p.dataset["series"])).toEqual(["1", "2", "4"]);
-    // Path's null in bucket 5 splits it in two; the others run unbroken.
-    const shapes = paths.map((p) => (p.getAttribute("d") ?? "").split("M").length - 1);
-    expect(shapes).toEqual([1, 2, 1]);
-    for (const p of paths) {
-      expect(getComputedStyle(p).fill).toBe(
-        token(p, `var(--cp-series-${p.dataset["series"] ?? ""})`),
-      );
-    }
-    const f = d.lay.projection;
-    const nav = navigator(d.model, d.lay);
-    drawSelection(d.svg, d.model, d.lay, { kind: "rect", i: 5, part: undefined }, nav);
-    const region = d.svg.querySelector(REGION)?.getAttribute("d") ?? "";
-    const [left, , right, bottom] = [
-      ...(region.match(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)/) ?? []),
-    ]
-      .slice(1)
-      .map(Number);
-    expect(left).toBeCloseTo(snap(f.xAt(5 * 900_000), f.dpr), 2);
-    expect(right).toBeCloseTo(snap(f.xAt(6 * 900_000), f.dpr), 2);
-    expect(bottom).toBeCloseTo(f.yAt(0), 2);
+  it("draws bins as columns whatever a shape field holds, since the mark takes none", () => {
+    const shaped = draw({ ...stacked, mark: posts({ shape: "area" }) }, 600);
+    const plain = draw(stacked, 600);
+    const paths = (d: Drawn) => series(d, "rect").map((p) => p.getAttribute("d"));
+    expect(paths(shaped)).toEqual(paths(plain));
+    expect(shaped.model.kind).toBe("stackedColumn");
   });
 
   it("fills an area's layers in their slots with no stroke, and spots each layer's top or the chosen one", () => {

@@ -29,13 +29,12 @@ interface Breaks {
   readonly breaks?: readonly number[];
 }
 
-export interface RectInput extends Breaks {
+export interface RectInput {
   readonly mark: "rect";
   readonly x1: readonly number[];
   readonly x2: readonly number[];
   readonly open?: boolean;
   readonly arrange?: "stack" | "group" | "share";
-  readonly shape?: "bars" | "area";
   readonly select?: "whole" | "segment";
   /** Under "share", the format of the frame's values, which the share axis
    *  does not write: the amounts and refs beside it take it. */

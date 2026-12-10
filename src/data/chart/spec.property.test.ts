@@ -43,7 +43,6 @@ const SPECS: readonly Record<string, unknown>[] = [
     mark: {
       mark: "rect",
       arrange: "stack",
-      shape: "area",
       keys: [
         { key: "posts", name: "Posts", slot: 1 },
         { key: "replies", name: "Replies" },
@@ -437,7 +436,7 @@ const NAMES = [
   ),
   ..."facets format groups height high hole key keys label labels left link low mark".split(" "),
   ..."median mono name names notes open outliers panels parts pivot q1 q3 r refs resets".split(" "),
-  ..."reverse rows series shape side slot start steps summary text thresholds type unit".split(" "),
+  ..."reverse rows series side slot start steps summary text thresholds type unit".split(" "),
   ..."units value values weekStart whiskers x x1 x2 y zero zone".split(" "),
 ];
 const FIELDS = [...new Set([...NAMES, ...PLURALS])];
