@@ -140,7 +140,7 @@ const legendText = (b: Built) =>
     .filter((t) => t !== "")
     .join(" · ");
 // What a selection draws: the rest's lightening mask, or a line's spots.
-const ring = (b: Built) => b.plot.querySelector('[data-part="rest"], [data-part="spot"]');
+const selection = (b: Built) => b.plot.querySelector('[data-part="rest"], [data-part="spot"]');
 const spot = (b: Built) => b.plot.querySelector('[data-part="spot"] > path');
 const kept = (b: Built) => b.plot.querySelector('[data-part="rest"] > [data-part="kept"]');
 
@@ -185,8 +185,8 @@ describe("keys on a stacked column chart", () => {
     b.plot.focus();
     await spoken(`${span(45, 60)}: Announce 2, Path 1. Total 3.`);
     expect(legendText(b)).toBe(`${span(45, 60)} · Announce · 2 · Path · 1 · 3`);
-    expect(ring(b)).not.toBe(null);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("says each key's move, one segment for Up and Down", async () => {
@@ -215,9 +215,9 @@ describe("keys on a stacked column chart", () => {
   it("Escape with a selection clears it and is cancelled; with none it passes and focus stays", () => {
     const b = build(bars);
     b.plot.focus();
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     expect(key(b.plot, "Escape").defaultPrevented).toBe(true);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`${span(0, 60)} · Announce · 22 · Path · 15 · 37`);
     expect(key(b.plot, "Escape").defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(b.plot);
@@ -230,7 +230,7 @@ describe("keys on a stacked column chart", () => {
     key(b.plot, "Escape");
     key(b.plot, "ArrowRight");
     await spoken(`${span(0, 15)}: Announce 12, Path 9. Total 21.`);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("Tab lands on the plot, named by its short description and described by its how-to", async () => {
@@ -255,7 +255,7 @@ describe("keys on a stacked column chart", () => {
     }
     await userEvent.keyboard("{Tab}");
     expect(document.activeElement).not.toBe(b.plot);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 
   it("keeps the selected bucket across an update while its x is in the data", () => {
@@ -269,7 +269,7 @@ describe("keys on a stacked column chart", () => {
       }),
     });
     expect(legendText(b)).toBe(`${span(0, 15)} · Announce · 13 · Path · 9 · 22`);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("drops the selection on loading(), and the next focus starts afresh", () => {
@@ -278,7 +278,7 @@ describe("keys on a stacked column chart", () => {
     key(b.plot, "Home");
     b.chart.loading();
     b.chart.update(bars);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     b.plot.focus();
     expect(legendText(b)).toBe(`${span(45, 60)} · Announce · 2 · Path · 1 · 3`);
   });
@@ -290,11 +290,11 @@ describe("keys on a stacked column chart", () => {
     b.life.abort();
     const none = `${span(0, 60)} · Announce · 22 · Path · 15 · 37`;
     expect(legendText(b)).toBe(none);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(key(b.plot, "ArrowLeft").defaultPrevented).toBe(false);
     point(b, "pointermove", 10, 10);
     expect(legendText(b)).toBe(none);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 });
 
@@ -347,7 +347,7 @@ describe("keys on a timeline", () => {
     const b = build(strip({ "docs-bot": [], a: [START] }));
     b.plot.focus();
     await spoken("docs-bot: no posts");
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("Up and Down land on a silent row, which Left, Right, Home and End leave, then reach the nearest post", async () => {
@@ -408,11 +408,11 @@ describe("the pointer", () => {
     const w = plotWidth(b);
     point(b, "pointermove", w * 0.3, 5);
     expect(legendText(b)).toBe(`${span(15, 30)} · Announce · 3 · Path · 1 · 4`);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     await new Promise((r) => setTimeout(r, 150));
     expect(polite()).toBe("");
     point(b, "pointerleave", w * 0.3, 5);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`${span(0, 60)} · Announce · 22 · Path · 15 · 37`);
   });
 
@@ -421,7 +421,7 @@ describe("the pointer", () => {
     const w = plotWidth(b);
     point(b, "pointermove", w * 0.5, 24 * 1.5);
     expect(legendText(b)).toBe("docs-bot: no posts");
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     // lead-ui's dots sit at 10, 20 and 40 minutes; 55 minutes is far from them.
     point(b, "pointermove", w * (55 / 60), 12);
     expect(legendText(b)).toBe(`lead-ui · 3${nb}posts, ${span(10, 40)}`);
@@ -500,14 +500,14 @@ describe("a segment's tip", () => {
     expect(polite()).toBe("");
     point(b, "pointerleave", top(b).x, top(b).y);
     await expect.poll(tipText).toBe("");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 
   it("above a column's segments selects the whole bucket, with no tip", async () => {
     const b = build(segmented);
     point(b, "pointermove", bottom(b).x, 1);
     expect(legendText(b)).toBe(`${span(0, 15)} · Announce · 12 · Path · 9 · 21`);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     await new Promise((r) => setTimeout(r, 50));
     expect(tipText()).toBe("");
   });
@@ -538,7 +538,7 @@ describe("a segment's tip", () => {
     point(b, "pointerdown", top(b).x, top(b).y, "touch");
     point(b, "pointerup", top(b).x, top(b).y, "touch");
     await expect.poll(tipText).toBe("");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 
   it("a stacked bar's segment under a mouse shows its own tip", async () => {
@@ -573,7 +573,7 @@ describe("touch", () => {
     const b = build(bars);
     const w = plotWidth(b);
     point(b, "pointerdown", w * 0.1, 5, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerup", w * 0.1, 5, "touch");
     point(b, "pointerout", w * 0.1, 5, "touch");
     point(b, "pointerleave", w * 0.1, 5, "touch");
@@ -581,7 +581,7 @@ describe("touch", () => {
     document.body.dispatchEvent(
       new PointerEvent("pointerup", { pointerType: "touch", pointerId: 8, bubbles: true }),
     );
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 
   it("a touch the browser cancels for a scroll leaves no selection", () => {
@@ -589,7 +589,7 @@ describe("touch", () => {
     point(b, "pointerdown", 20, 5, "touch");
     point(b, "pointermove", 22, 40, "touch");
     point(b, "pointercancel", 22, 40, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 
   it("a horizontal drag selects only past 8 px, then follows the finger", () => {
@@ -597,9 +597,9 @@ describe("touch", () => {
     const w = plotWidth(b);
     point(b, "pointerdown", w * 0.1, 5, "touch");
     point(b, "pointermove", w * 0.1 + 6, 5, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointermove", w * 0.1 + 12, 5, "touch");
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     point(b, "pointermove", w * 0.9, 5, "touch");
     expect(legendText(b)).toBe(`${span(45, 60)} · Announce · 2 · Path · 1 · 3`);
     point(b, "pointerup", w * 0.9, 5, "touch");
@@ -687,7 +687,7 @@ describe("keys and touch on a bar chart", () => {
     b.plot.focus();
     await spoken("Acme: Domestic 40, International 2. Total 42.");
     expect(legendText(b)).toBe("Acme · Domestic · 40 · International · 2 · 42");
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("says a part for Left and Right, and the whole row for Up and Down", async () => {
@@ -713,9 +713,9 @@ describe("keys and touch on a bar chart", () => {
     const h = plotHeight(b);
     point(b, "pointerdown", w * 0.1, h * 0.5, "touch");
     point(b, "pointermove", w * 0.9, h * 0.5, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerup", w * 0.9, h * 0.5, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerdown", w * 0.9, h * 0.9, "touch");
     point(b, "pointerup", w * 0.9, h * 0.9, "touch");
     expect(legendText(b)).toBe("Corda · Domestic · 7 · International · 2 · 9");
@@ -729,7 +729,7 @@ describe("keys and touch on a bar chart", () => {
     point(b, "pointerdown", w * 0.5, h * 0.1, "touch");
     point(b, "pointermove", w * 0.5, h * 0.9, "touch");
     point(b, "pointerup", w * 0.5, h * 0.9, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(before);
   });
 
@@ -742,12 +742,12 @@ describe("keys and touch on a bar chart", () => {
     point(b, "pointerdown", w * 0.5, h * 0.5, "touch");
     point(b, "pointermove", w * 0.5 + 7, h * 0.5 + 7, "touch");
     point(b, "pointerup", w * 0.5 + 7, h * 0.5 + 7, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(before);
     point(b, "pointerdown", w * 0.5, h * 0.5, "touch");
     point(b, "pointermove", w * 0.5 + 3, h * 0.5 + 6, "touch");
     point(b, "pointerup", w * 0.5 + 3, h * 0.5 + 6, "touch");
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     expect(legendText(b)).toBe("Brill · Domestic · 3 · International · 22 · 25");
   });
 
@@ -801,7 +801,7 @@ describe("keys and touch on a box plot", () => {
     point(b, "pointerdown", w * 0.1, h * 0.75, "touch");
     point(b, "pointermove", w * 0.9, h * 0.75, "touch");
     point(b, "pointerup", w * 0.9, h * 0.75, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerdown", w * 0.9, h * 0.75, "touch");
     point(b, "pointerup", w * 0.9, h * 0.75, "touch");
     expect(legendText(b)).toBe("export · Before · 5 · After · 4");
@@ -815,7 +815,7 @@ describe("keys and the pointer on a slope chart", () => {
     }),
     mark: { mark: "slope" },
   };
-  const rings = (b: Built) => (kept(b)?.getAttribute("d") ?? "").split("M").length - 1;
+  const keptCircles = (b: Built) => (kept(b)?.getAttribute("d") ?? "").split("M").length - 1;
   const chips = (b: Built) =>
     [...b.legend.querySelectorAll(".cp-chip")].map((c) => c.hasAttribute("data-selected"));
   const strong = (b: Built) =>
@@ -828,8 +828,8 @@ describe("keys and the pointer on a slope chart", () => {
     expect(legendText(b)).toBe("2015 · Cats · 34 · Dogs · 31 · Horses · No data");
     b.plot.focus();
     await spoken("2015: Cats 34, Dogs 31, Horses No data.");
-    expect(rings(b)).toBe(2);
-    expect(ring(b)).not.toBe(null);
+    expect(keptCircles(b)).toBe(2);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("chooses a series with Up and Down, says its change, and marks it by weight", async () => {
@@ -847,8 +847,8 @@ describe("keys and the pointer on a slope chart", () => {
       getComputedStyle(b.legend.querySelectorAll(".cp-chip > bdi")[1] as Element).fontWeight,
     ).toBe("600");
     // The chosen line and its ends, drawn again over the others, which lighten whole.
-    expect(rings(b)).toBe(0);
-    expect(ring(b)).not.toBe(null);
+    expect(keptCircles(b)).toBe(0);
+    expect(selection(b)).not.toBe(null);
     expect(chips(b)).toEqual([false, true, false]);
     expect(strong(b)).toEqual(["Dogs 40", "Dogs 31"]);
     expect(b.plot.querySelectorAll('[data-part="selection"] [data-series="2"]')).toHaveLength(2);
@@ -873,7 +873,7 @@ describe("keys and the pointer on a slope chart", () => {
     const b = build(pets);
     point(b, "pointermove", plotWidth(b) * 0.4, 0);
     expect(legendText(b)).toBe("2005 · Cats · 50 · Dogs · 40 · Horses · 30");
-    expect(rings(b)).toBe(3);
+    expect(keptCircles(b)).toBe(3);
     point(b, "pointermove", plotWidth(b) * 0.6, 200);
     expect(legendText(b)).toBe("2015 · Cats · 34 · Dogs · 31 · Horses · No data");
   });
@@ -910,7 +910,7 @@ describe("keys and the pointer on a scatter plot", () => {
       "Chad · GDP per capita 1.6 · Life expectancy 53 · Europe · 2 · Africa · 2",
     );
     expect(chips(b)).toEqual([false, true]);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("walks x order with Left and Right and y order with Up and Down, saying each dot", async () => {
@@ -939,7 +939,7 @@ describe("keys and the pointer on a scatter plot", () => {
     );
     expect(chips(b)).toEqual([true, false]);
     point(b, "pointermove", monaco.x - 60, monaco.y + 60);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`4${nb}countries · Europe · 2 · Africa · 2`);
   });
 
@@ -953,11 +953,11 @@ describe("keys and the pointer on a scatter plot", () => {
     );
     point(b, "pointerdown", plotWidth(b) / 2, 10, "touch");
     point(b, "pointerup", plotWidth(b) / 2, 10, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerdown", ghana.x - 40, ghana.y, "touch");
     point(b, "pointermove", ghana.x, ghana.y, "touch");
     point(b, "pointerup", ghana.x, ghana.y, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 });
 
@@ -983,7 +983,7 @@ describe("keys, the pointer and touch on a heatmap", () => {
     b.plot.focus();
     await spoken(`Mon, 2 PM: 3${nb}posts.`);
     expect(legendText(b)).toBe(`Mon, 2 PM · 3${nb}posts`);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("walks the grid by cell, saying each place and value, a missing cell No data", async () => {
@@ -1008,7 +1008,7 @@ describe("keys, the pointer and touch on a heatmap", () => {
     point(b, "pointermove", at.x, at.y);
     expect(legendText(b)).toBe(`Wed, 3 PM · 9${nb}posts`);
     point(b, "pointermove", at.x, 3 * 24 + 4);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe("12 cells");
   });
 
@@ -1060,7 +1060,7 @@ describe("keys, the pointer and touch on a pie", () => {
     expect(legendText(b)).toBe(`Agriculture 182,637${nb}km² · ${chips}`);
     expect(chosen(b)).toEqual(["Agriculture"]);
     expect(labelled(b)).toEqual(["Agriculture", "51%"]);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("walks the slices with all four arrows and Home and End, leaving the Page keys to the page", async () => {
@@ -1088,7 +1088,7 @@ describe("keys, the pointer and touch on a pie", () => {
     expect(legendText(b)).toBe(`Forest 106,645${nb}km² · ${chips}`);
     expect(chosen(b)).toEqual(["Forest"]);
     point(b, "pointermove", ...at(b, 0.66 * 2 * Math.PI, 129));
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`Total 357,580${nb}km² · ${chips}`);
     expect(chosen(b)).toEqual([]);
   });
@@ -1107,7 +1107,7 @@ describe("keys, the pointer and touch on a pie", () => {
     const [hx, hy] = at(b, 1, 30);
     point(b, "pointerdown", hx, hy, "touch");
     point(b, "pointerup", hx, hy, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 });
 
@@ -1159,7 +1159,7 @@ describe("keys, the pointer and touch on a treemap", () => {
     );
     return [Number(el?.getAttribute("x")) + 2, Number(el?.getAttribute("y"))];
   };
-  // The ring's outline as its first corner and its far corner, in plot px.
+  // The kept region's first corner and its far corner, in plot px.
   const corners = (b: Built) =>
     (kept(b)?.getAttribute("d") ?? "").match(/-?[\d.]+/gu)?.map(Number) ?? [];
 
@@ -1172,7 +1172,7 @@ describe("keys, the pointer and touch on a treemap", () => {
     expect(chosen(b)).toEqual(["Asia"]);
     expect(marked(b, "head")).toEqual(["Asia"]);
     expect(marked(b, "tile")).toEqual([]);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     // A group keeps its rectangle, which starts at the plot's corner.
     expect(corners(b).slice(0, 2)).toEqual([0, 0]);
   });
@@ -1210,7 +1210,7 @@ describe("keys, the pointer and touch on a treemap", () => {
     point(b, "pointermove", ...textAt(b, "head", "Americas"));
     expect(legendText(b)).toBe(`Americas 29,535${nb}bn USD, 47% · ${chips}`);
     point(b, "pointermove", -4.5, 100);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`Total 62,580${nb}bn USD · ${chips}`);
   });
 
@@ -1263,7 +1263,7 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
   const frames = (b: Built) => [...b.plot.querySelectorAll<HTMLElement>('[data-part="frame"]')];
   const frame = (b: Built, k: number) => frames(b)[k] as HTMLElement;
   const svgOf = (b: Built, k: number) => frame(b, k).querySelector("svg") as SVGSVGElement;
-  const ringIn = (b: Built, k: number) => svgOf(b, k).querySelector('[data-part="spot"]');
+  const spotIn = (b: Built, k: number) => svgOf(b, k).querySelector('[data-part="spot"]');
   const heads = (b: Built) =>
     [...b.plot.querySelectorAll('[data-part="head"] > [data-part="figure"]')].map(
       (f) => f.textContent,
@@ -1339,11 +1339,11 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
     frame(b, 0).focus();
     key(frame(b, 0), "Home");
     expect(svgOf(b, 0).hasAttribute("data-synced")).toBe(false);
-    expect(ringIn(b, 0)).not.toBeNull();
+    expect(spotIn(b, 0)).not.toBeNull();
     expect(svgOf(b, 1).hasAttribute("data-synced")).toBe(true);
-    expect(ringIn(b, 1)).not.toBeNull();
+    expect(spotIn(b, 1)).not.toBeNull();
     expect(svgOf(b, 2).hasAttribute("data-synced")).toBe(false);
-    expect(ringIn(b, 2)).toBeNull();
+    expect(spotIn(b, 2)).toBeNull();
     expect(heads(b)).toEqual(["5%", "3%", "2%"]);
     const selected = [...b.plot.querySelectorAll('[data-part="panel"]')].map((p) =>
       p.hasAttribute("data-selected"),
@@ -1353,8 +1353,8 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
       (n) => getComputedStyle(n).fontWeight,
     );
     expect(weights).toEqual(["500", "400", "400"]);
-    const synced = getComputedStyle(ringIn(b, 1) as Element);
-    const own = getComputedStyle(ringIn(b, 0) as Element);
+    const synced = getComputedStyle(spotIn(b, 1) as Element);
+    const own = getComputedStyle(spotIn(b, 0) as Element);
     expect(Number(own.opacity)).toBe(1);
     expect(Number(synced.opacity)).toBeLessThan(1);
     key(frame(b, 0), "Escape");

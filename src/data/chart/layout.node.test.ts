@@ -1120,9 +1120,9 @@ describe("a scatter's layout", () => {
     y: { label: "Life expectancy", domain: [50, 90] },
   };
 
-  it("runs both axes 6 px inside the plot, so a dot and its ring at a domain's end draw whole", () => {
+  it("runs both axes 6 px inside the plot, so a dot at a domain's end draws whole", () => {
     const l = lay(countries, 600);
-    // The ring reaches 2 px past a 4 px dot.
+    // A 4 px dot and a 2 px gap.
     expect(l.projection.xAt(0)).toBeCloseTo(6, 6);
     expect(l.projection.xAt(100)).toBeCloseTo(l.projection.width - 6, 6);
     expect(l.projection.yAt(90)).toBeCloseTo(6, 6);
@@ -1143,7 +1143,7 @@ describe("a scatter's layout", () => {
     });
     const wide = lay(sized([100, 25]), 600);
     expect(wide.projection.bubble).toBe(24);
-    // The largest bubble, at the domain's high end, and its ring's 2 px.
+    // The largest bubble, at the domain's high end, and a 2 px gap.
     expect(wide.projection.xAt(0)).toBeCloseTo(26, 6);
     expect(wide.projection.yAt(50)).toBeCloseTo(wide.projection.height - 26, 6);
     const narrow = lay(sized([100, 25]), 300);

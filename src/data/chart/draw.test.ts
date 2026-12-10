@@ -347,7 +347,7 @@ describe("the marks", () => {
     }
     const f = d.lay.projection;
     const nav = navigator(d.model, d.lay);
-    const ring = (part: number | undefined, i = 10) => {
+    const spotsAt = (part: number | undefined, i = 10) => {
       drawSelection(d.svg, d.model, d.lay, { kind: "area", i, part }, nav);
       return [...spots(d).matchAll(/M([\d.]+) ([\d.]+)a/g)].map((g) => [
         Number(g[1]),
@@ -355,12 +355,12 @@ describe("the marks", () => {
       ]);
     };
     const cx = f.xAt(10 * 60_000);
-    expect(ring(undefined)).toEqual([
+    expect(spotsAt(undefined)).toEqual([
       [expect.closeTo(cx - 4, 2), expect.closeTo(f.yAt(4), 2)],
       [expect.closeTo(cx - 4, 2), expect.closeTo(f.yAt(6), 2)],
     ]);
-    expect(ring(1)).toEqual([[expect.closeTo(cx - 4, 2), expect.closeTo(f.yAt(6), 2)]]);
-    expect(ring(undefined, 30)).toEqual([]);
+    expect(spotsAt(1)).toEqual([[expect.closeTo(cx - 4, 2), expect.closeTo(f.yAt(6), 2)]]);
+    expect(spotsAt(undefined, 30)).toEqual([]);
   });
 
   it("spots a 100% stacked area's layer tops at their shares, none where the total is 0, and labels each layer from 30rem up", () => {
@@ -380,12 +380,12 @@ describe("the marks", () => {
     );
     const f = d.lay.projection;
     const nav = navigator(d.model, d.lay);
-    const ring = (i: number) => {
+    const spotsAt = (i: number) => {
       drawSelection(d.svg, d.model, d.lay, { kind: "area", i, part: undefined }, nav);
       return [...spots(d).matchAll(/M([\d.]+) ([\d.]+)a/g)].map((g) => Number(g[2]));
     };
-    expect(ring(10)).toEqual([expect.closeTo(f.yAt(0.25), 2), expect.closeTo(f.yAt(1), 2)]);
-    expect(ring(20)).toEqual([]);
+    expect(spotsAt(10)).toEqual([expect.closeTo(f.yAt(0.25), 2), expect.closeTo(f.yAt(1), 2)]);
+    expect(spotsAt(20)).toEqual([]);
     const ends = [...d.svg.querySelectorAll('[data-part="end"] text')].map((t) => t.textContent);
     expect(ends).toEqual(["Wind 75%", "Gas 25%"]);
   });
@@ -1556,20 +1556,20 @@ describe("a box plot", () => {
   it("keeps the row's boxes, or the chosen series' box, with their whiskers, and turns its name ink", () => {
     const d = draw(latency(2), 600);
     const nav = navigator(d.model, d.lay);
-    const ring = (part: number | undefined) => {
+    const kept = (part: number | undefined) => {
       drawSelection(d.svg, d.model, d.lay, { kind: "box", row: 1, part }, nav);
       return d.svg.querySelector(REGION)?.getAttribute("d") ?? "";
     };
     // A band across the plot at each box's height: one per series, or the chosen one alone.
-    expect(ring(undefined).match(/M/g)).toHaveLength(2);
-    expect(ring(1).match(/M/g)).toHaveLength(1);
+    expect(kept(undefined).match(/M/g)).toHaveLength(2);
+    expect(kept(1).match(/M/g)).toHaveLength(1);
     const m = d.model.marks[0];
     const box =
       m?.kind === "box" ? boxSegment(m, 1, 1, d.lay.projection, d.lay.rows[1]?.y ?? 0) : undefined;
     expect(box).toBeDefined();
     const { top, bottom } = box ?? { top: 0, bottom: 0 };
     const width = d.lay.projection.width;
-    expect(ring(1)).toBe(`M0 ${num(top)}H${num(width)}V${num(bottom)}H0Z`);
+    expect(kept(1)).toBe(`M0 ${num(top)}H${num(width)}V${num(bottom)}H0Z`);
     const names = [...d.svg.querySelectorAll('[data-part="y"] > text')];
     expect(names.map((n) => n.hasAttribute("data-selected"))).toEqual([false, true, false]);
   });
@@ -1936,7 +1936,7 @@ describe("a slope chart", () => {
     const dot = getComputedStyle(ends[2] as Element);
     expect(dot.stroke).toBe(token(ends[2] as Element, "var(--cp-series-5)"));
     expect([dot.strokeWidth, dot.strokeLinecap, dot.fill]).toEqual(["8px", "round", "none"]);
-    // Every end draws whole, ring room and all, inside the plot's clip.
+    // Every end draws whole inside the plot's clip.
     for (const p of ends) {
       const box = p.getBBox({ stroke: true });
       expect(box.x).toBeGreaterThanOrEqual(-AREA_ROOM);
@@ -2031,7 +2031,7 @@ describe("a scatter plot", () => {
         "1px",
       ]);
       expect([style.opacity, style.fillOpacity]).toEqual(["1", "1"]);
-      // Every dot draws whole, with its ring's room, inside the plot.
+      // Every dot draws whole inside the plot.
       const box = p.getBBox({ stroke: true });
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.y).toBeGreaterThanOrEqual(0);
@@ -2092,7 +2092,7 @@ describe("a scatter plot", () => {
     expect(away.svg.querySelector('[data-part="zero"]')).toBeNull();
   });
 
-  it("rings a selected dot over every dot, in its place, with rules from both axes to its edge", () => {
+  it("keeps a selected dot's colour in its place and lightens every other dot, with no mark or rule of its own", () => {
     const d = draw({
       x: { label: "a", domain: [0, 100] },
       y: { label: "b", domain: [0, 100] },
