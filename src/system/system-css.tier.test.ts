@@ -383,9 +383,9 @@ it(`gives each of three stacked inline summaries its own ${String(TARGET)}px pre
 // event's link above a timeline row's summary follows the link.
 it(`keeps a timeline row's link and its summary each their own press area under a ${TIER} pointer`, () => {
   const el = build(
-    '<ol class="cp-list" data-variant="timeline" data-surface="plain">' +
-      '<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Full check done in 6 m 12 s by <a href="#check">Full check</a></p><details><summary>Phases</summary><p>Scan 2 m</p></details></div></div></li>' +
-      '<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Grabbed the BD release</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li>' +
+    '<ol class="cp-list" data-variant="timeline" data-surface="plain" data-lines="wrap">' +
+      '<li><div class="cp-list-row"><span data-part="mark"></span><div><p>Full check done in 6 m 12 s by <a href="#check">Full check</a></p><details><summary>Phases</summary><p>Scan 2 m</p></details></div></div></li>' +
+      '<li><div class="cp-list-row"><span data-part="mark"></span><div><p>Grabbed the BD release</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li>' +
       "</ol>",
   );
   const link = q(el, "a") as HTMLElement;

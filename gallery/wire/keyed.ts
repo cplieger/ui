@@ -220,7 +220,6 @@ function eventItem(e: Event, opened: Set<string>): HTMLLIElement {
   end.append(time);
   const row = document.createElement("div");
   row.className = "cp-list-row";
-  row.dataset["lines"] = "wrap";
   row.append(mark, body, end);
   const li = document.createElement("li");
   li.append(row);

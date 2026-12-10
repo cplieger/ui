@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A list's rows run to sentences by an attribute on the list
+
+### `data-lines="wrap"` moves from the row to its `.cp-list`
+
+- **Before and now.** `data-lines="wrap"` on a `.cp-list-row` let that row's body run to sentences. Now it is an attribute of the list, as `data-density` is, and sets every row in it; on a row it does nothing. A list nested in a row, such as a job's steps in its `<details>`, takes its own attributes and none of its parent's.
+- **Why.** A list's attributes set what every row in it looks like, so a problem list or a history is one attribute, and a list inside a row never inherits its parent's look.
+- **Search for.** `data-lines="wrap"` on a `cp-list-row` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), and `dataset.lines` or `"data-lines"` in TypeScript and JavaScript that builds a row: write it once on the row's `.cp-list`. In app CSS, `.cp-list-row[data-lines="wrap"]`: key it on `.cp-list[data-lines="wrap"]`.
+- **Left alone.** A problem or a history event left with the attribute on its row loses its sentence layout: its lead and end centre on the words, its font returns to the list's, and the exact time no longer shows from 40rem.
+- **Apps affected.** None known; no app writes `data-lines` today.
+- **Check.** Open a list of problems: each row's glyph sits on its first line, and at 40rem wide the exact time shows beside the relative one.
+- **Page templates.** None changed.
+
 ## Compact rows keep two lines' height, and control rows have a density of their own
 
 ### A one-line `data-density="compact"` row is as tall as a two-line one, and `data-density="control"` is new

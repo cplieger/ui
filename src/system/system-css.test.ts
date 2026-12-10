@@ -2814,7 +2814,7 @@ describe("css/system.css", () => {
     theme("light");
     const el = build(
       '<details class="cp-context-panel" open><summary>Reservations</summary><section></section></details>' +
-        '<ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row" data-lines="wrap"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>',
+        '<ol class="cp-list" data-variant="timeline" data-surface="plain" data-lines="wrap"><li><div class="cp-list-row"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>',
     );
     const [panel, history] = [...el.querySelectorAll("summary")] as [HTMLElement, HTMLElement];
     expect([getComputedStyle(history).color, chevronOf(history).rotate]).toEqual([
@@ -6299,9 +6299,9 @@ describe("css/system.css lists, feeds and counts", () => {
   it("stops a timeline's joining line at its new-since marker and lines the marker up with the marks", () => {
     theme("light");
     const event = (tone: string) =>
-      `<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span><div><p>Added</p></div></div></li>`;
+      `<li><div class="cp-list-row"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span><div><p>Added</p></div></div></li>`;
     const el = build(
-      `<ol class="cp-list" data-variant="timeline" data-surface="plain">${event("neutral")}<li class="cp-since">Since your last visit, Sat 21:40</li>${event("success")}${event("success")}</ol>`,
+      `<ol class="cp-list" data-variant="timeline" data-surface="plain" data-lines="wrap">${event("neutral")}<li class="cp-since">Since your last visit, Sat 21:40</li>${event("success")}${event("success")}</ol>`,
     );
     const [before, since, after] = [...el.querySelectorAll("li")] as [
       HTMLLIElement,
@@ -6372,7 +6372,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("sets a wrapping row's toned glyph on its first line, before its sentences and its one fix", () => {
     theme("light");
     const el = build(
-      '<ul class="cp-list"><li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-tone="warning"></span><div><p>The disk with /media/anime is full.</p><p>New subtitles cannot be saved until there is room.</p><time>10 minutes ago</time></div><a href="#s">Open storage</a></div></li></ul>',
+      '<ul class="cp-list" data-lines="wrap"><li><div class="cp-list-row"><span class="cp-icon" data-tone="warning"></span><div><p>The disk with /media/anime is full.</p><p>New subtitles cannot be saved until there is room.</p><time>10 minutes ago</time></div><a href="#s">Open storage</a></div></li></ul>',
     );
     const r = row(el);
     const glyph = r.querySelector(".cp-icon") as Element;
@@ -6393,7 +6393,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("puts each sentence's own time under it in a wrapping row that carries two", () => {
     theme("light");
     const el = build(
-      '<ul class="cp-list"><li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-tone="warning"></span><div><p>OpenSubtitles is paused until 14:20.</p><time>2 hours ago</time><p>Its data is out of date.</p><time>1 day ago</time></div></div></li></ul>',
+      '<ul class="cp-list" data-lines="wrap"><li><div class="cp-list-row"><span class="cp-icon" data-tone="warning"></span><div><p>OpenSubtitles is paused until 14:20.</p><time>2 hours ago</time><p>Its data is out of date.</p><time>1 day ago</time></div></div></li></ul>',
     );
     const r = row(el);
     const [first, second] = [...r.querySelectorAll("p")].map((p) => p.getBoundingClientRect()) as [
@@ -6415,7 +6415,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("shows a wrapping row's exact time beside its words once the row is 40rem wide", () => {
     theme("light");
     const markup =
-      '<ul class="cp-list"><li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-tone="warning"></span><div><p>The disk with /media/anime is full.</p><time datetime="2026-11-12T14:02:00Z" data-cp-tip="12 Nov 2026, 14:02">2 hours ago</time></div></div></li></ul>';
+      '<ul class="cp-list" data-lines="wrap"><li><div class="cp-list-row"><span class="cp-icon" data-tone="warning"></span><div><p>The disk with /media/anime is full.</p><time datetime="2026-11-12T14:02:00Z" data-cp-tip="12 Nov 2026, 14:02">2 hours ago</time></div></div></li></ul>';
     const widthAt = (rem: number) => {
       const el = build(markup);
       el.style.inlineSize = `${String(rem)}rem`;
@@ -6623,6 +6623,84 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(lead('data-density="control"', cover)).toEqual([16, 24]);
     expect(lead("", cover)).toEqual([24, 36]);
     expect(lead('data-density="tall"', cover)).toEqual([32, 48]);
+  });
+
+  // A list's attributes reach the rows through properties every list sets,
+  // so a list in a row's disclosure, such as a job's steps, is set by its
+  // own attributes and never takes its parent's.
+  it("sets a list nested in a row by its own attributes, never its parent's", () => {
+    theme("light");
+    const inner = (attrs: string) =>
+      `<ul class="cp-list" ${attrs}><li><div class="cp-list-row"><span class="cp-avatar">CP</span><span class="cp-cell-stack"><span>Scan</span></span><span data-part="end"><time datetime="2026-11-12T14:02:00Z" data-cp-tip="12 Nov 2026, 14:02">now</time><span class="cp-badge">2</span></span></div></li></ul>`;
+    const measure = (r: HTMLElement) => {
+      const box = r.getBoundingClientRect();
+      const avatar = (r.querySelector(".cp-avatar") as Element).getBoundingClientRect();
+      const cs = getComputedStyle(r);
+      return {
+        height: box.height,
+        lead: [avatar.left - box.left, avatar.width],
+        end: getComputedStyle(r.querySelector('[data-part="end"]') as Element).display,
+        align: cs.alignItems,
+        container: cs.containerType,
+        tip: getComputedStyle(r.querySelector("time") as Element, "::after").content,
+      };
+    };
+    const nested = (outer: string, attrs: string) => {
+      const el = build(
+        `<ul class="cp-list" ${outer}><li><div class="cp-list-row"><span class="cp-cell-stack"><span>Full check</span></span><details open><summary>Steps</summary>${inner(attrs)}</details></div></li></ul>`,
+      );
+      el.style.inlineSize = "48rem";
+      const [parent, row] = el.querySelectorAll<HTMLElement>(".cp-list-row") as unknown as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      return { ...measure(row), parent: getComputedStyle(parent) };
+    };
+    const alone = (attrs: string) =>
+      measure(build(inner(attrs)).querySelector(".cp-list-row") as HTMLElement);
+    const regular = nested('data-density="compact"', "");
+    expect([regular.height, regular.lead, regular.end]).toEqual([
+      alone("").height,
+      [16, 32],
+      "grid",
+    ]);
+    const compact = nested('data-density="tall"', 'data-density="compact"');
+    expect([compact.height, compact.lead, compact.end]).toEqual([50, [8, 24], "flex"]);
+    const one = nested('data-lines="wrap"', "");
+    expect([one.parent.alignItems, one.parent.containerType]).toEqual(["start", "inline-size"]);
+    expect([one.align, one.container]).toEqual(["center", "normal"]);
+    expect(["none", "normal"]).toContain(one.tip);
+    const wrap = nested("", 'data-lines="wrap"');
+    expect([wrap.align, wrap.container]).toEqual(["start", "inline-size"]);
+    expect(wrap.tip).toContain("(");
+  });
+
+  // A popup shell sets the same properties as a control list, so a row in
+  // a menu, a listbox, a select panel or a palette is a control row, also
+  // inside a row of another list.
+  it("sets a row in a popup shell as a control list's row, whatever list holds the shell", () => {
+    theme("light");
+    const control = (
+      build('<div style="block-size: var(--cp-control-h-sm)"></div>').firstElementChild as Element
+    ).getBoundingClientRect().height;
+    for (const shell of ["cp-menu", "cp-listbox", "cp-select-panel", "cp-palette"]) {
+      for (const outer of [
+        "",
+        '<ul class="cp-list" data-density="tall" data-lines="wrap"><li><div class="cp-list-row"><span class="cp-cell-stack">Frieren</span>',
+      ]) {
+        const el = build(
+          `${outer}<div class="${shell}"><div class="cp-list-row"><span class="cp-avatar">CP</span><span class="cp-cell-stack"><span>Rename</span></span></div></div>${outer === "" ? "" : "</div></li></ul>"}`,
+        );
+        const r = el.querySelector(`.${shell} > .cp-list-row`) as HTMLElement;
+        const box = r.getBoundingClientRect();
+        const avatar = (r.querySelector(".cp-avatar") as Element).getBoundingClientRect();
+        const at = `${shell}${outer === "" ? "" : " in a wrap row"}`;
+        expect(box.height, at).toBe(control);
+        expect([avatar.left - box.left, avatar.width], at).toEqual([8, 24]);
+        expect(getComputedStyle(r).alignItems, at).toBe("center");
+        expect(getComputedStyle(r).containerType, at).toBe("normal");
+      }
+    }
   });
 
   it("drops a plain list's box, and a divider-free list's lines for rounded fills a hairline apart", () => {
@@ -7401,10 +7479,10 @@ describe("css/system.css data tables", () => {
   });
 
   const historyEvent = (tone: string, more = "") =>
-    `<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span>` +
+    `<li><div class="cp-list-row"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span>` +
     `<div><p><strong>Added</strong> from Sonarr</p>${more}</div><span data-part="end"><time>today</time></span></div></li>`;
   const timeline = (events: string, attrs = 'data-surface="plain"') =>
-    `<ol class="cp-list" data-variant="timeline" ${attrs}>${events}</ol>`;
+    `<ol class="cp-list" data-variant="timeline" data-lines="wrap" ${attrs}>${events}</ol>`;
 
   it("heads each day of a timeline with the group heading, lined up with its marks", () => {
     theme("light");

@@ -274,7 +274,7 @@ describe("with the stylesheet", () => {
     ["an inline section", `<details><summary>What changed</summary>${words}</details>`],
     [
       "a timeline event's section",
-      `<ol class="cp-list" data-variant="timeline"><li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Grabbed</p><details><summary>Phases</summary>${words}</details></div></div></li></ol>`,
+      `<ol class="cp-list" data-variant="timeline" data-lines="wrap"><li><div class="cp-list-row"><span data-part="mark"></span><div><p>Grabbed</p><details><summary>Phases</summary>${words}</details></div></div></li></ol>`,
     ],
     [
       "an accordion's later section",

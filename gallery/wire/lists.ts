@@ -671,7 +671,6 @@ function historyEvent(
   end.append(time);
   const row = document.createElement("div");
   row.className = "cp-list-row";
-  row.dataset["lines"] = "wrap";
   row.append(mark, body, end);
   const item = document.createElement("li");
   item.append(row);
@@ -688,6 +687,7 @@ function historyWeek(weeks: number, ...events: HTMLLIElement[]): Element[] {
   list.setAttribute("role", "list");
   list.dataset["variant"] = "timeline";
   list.dataset["surface"] = "plain";
+  list.dataset["lines"] = "wrap";
   list.append(...events);
   return [heading, list];
 }

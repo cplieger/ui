@@ -242,7 +242,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>A long log of mixed heights</h2>
-        <ol class="cp-list" role="list" id="k-log" data-variant="timeline" data-surface="plain" data-virtual aria-label="Activity, newest first"></ol>
+        <ol class="cp-list" role="list" id="k-log" data-variant="timeline" data-surface="plain" data-lines="wrap" data-virtual aria-label="Activity, newest first"></ol>
         <div class="cp-cluster g-gap-top"><button class="cp-button" data-size="sm" type="button" data-keyed-newer>Add a newer event</button></div>
         <footer>A year of activity, about 8,500 events under a heading for each day, newest first, of which only those in view are drawn. Rows differ in height: a grab says its release on a second line, a full check opens its phases in place, and each day starts with its heading, which is a row of the same list. Each drawn row is measured, so the log scrolls end to end without a jump and ends on its oldest day. Open a check's phases, scroll on and back, and it is still open. Add a newer event while scrolled down the log: it goes in at the top of today and the rows you are reading stay still.</footer>
       </div>
@@ -262,13 +262,13 @@
         <h2>History</h2>
         <div id="history-frieren">
           <h3 class="cp-list-heading">Today</h3>
-          <ol class="cp-list" role="list" data-variant="timeline" data-surface="plain">
-            <li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="success"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span></span><div><p><strong>Grabbed</strong> Arid's BD release</p><details><summary>What changed</summary><p>Replaced the web release by Arid's BD remux: 24 episodes, dual audio.</p></details></div><span data-part="end"><time data-ago="1800"></time></span></div></li>
-            <li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span></span><div><p><strong>Older revision</strong> found on the check</p></div><span data-part="end"><time data-ago="5400"></time></span></div></li>
+          <ol class="cp-list" role="list" data-variant="timeline" data-surface="plain" data-lines="wrap">
+            <li><div class="cp-list-row"><span data-part="mark" data-tone="success"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span></span><div><p><strong>Grabbed</strong> Arid's BD release</p><details><summary>What changed</summary><p>Replaced the web release by Arid's BD remux: 24 episodes, dual audio.</p></details></div><span data-part="end"><time data-ago="1800"></time></span></div></li>
+            <li><div class="cp-list-row"><span data-part="mark" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span></span><div><p><strong>Older revision</strong> found on the check</p></div><span data-part="end"><time data-ago="5400"></time></span></div></li>
           </ol>
           <h3 class="cp-list-heading">Last week</h3>
-          <ol class="cp-list" role="list" data-variant="timeline" data-surface="plain">
-            <li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="neutral"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span></span><div><p><strong>Checked</strong> against SeaDex</p></div><span data-part="end"><time data-ago="604800"></time></span></div></li>
+          <ol class="cp-list" role="list" data-variant="timeline" data-surface="plain" data-lines="wrap">
+            <li><div class="cp-list-row"><span data-part="mark" data-tone="neutral"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span></span><div><p><strong>Checked</strong> against SeaDex</p></div><span data-part="end"><time data-ago="604800"></time></span></div></li>
           </ol>
         </div>
         <div class="cp-list-foot"><button class="cp-button" type="button" data-load-older>Load older</button></div>
@@ -487,10 +487,10 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>Problems</h2>
-        <ul class="cp-list" role="list">
-          <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>OpenSubtitles refused the API key, so 18 episodes are waiting.</p><time data-ago="5400"></time></div><a href="#steps">Fix the key</a></div></li>
-          <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The disk with /media/anime is full.</p><p>New subtitles cannot be saved until there is room.</p><time data-ago="600"></time></div><a href="#steps">Open storage</a></div></li>
-          <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The post to /workspace/ui was refused: the inbox of @codex is full.</p><time data-ago="1500"></time></div><span data-part="end"><span class="cp-state" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Refused post</span></span></div></li>
+        <ul class="cp-list" role="list" data-lines="wrap">
+          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>OpenSubtitles refused the API key, so 18 episodes are waiting.</p><time data-ago="5400"></time></div><a href="#steps">Fix the key</a></div></li>
+          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The disk with /media/anime is full.</p><p>New subtitles cannot be saved until there is room.</p><time data-ago="600"></time></div><a href="#steps">Open storage</a></div></li>
+          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The post to /workspace/ui was refused: the inbox of @codex is full.</p><time data-ago="1500"></time></div><span data-part="end"><span class="cp-state" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Refused post</span></span></div></li>
         </ul>
         <footer>A sentence, since when, and one link to its fix; one problem may need two sentences, and its kind may stand at the end. From 40rem wide the exact time shows beside the words.</footer>
       </div>
