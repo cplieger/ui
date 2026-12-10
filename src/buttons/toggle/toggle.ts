@@ -26,9 +26,9 @@ export interface Toggle {
 const MOTION = "data-cp-toggled";
 
 /**
- * `button` carries `aria-pressed` and two `.cp-icon`s: the drawing at rest
- * and the one marked `data-part="on"`. A missing `aria-pressed` starts
- * it off.
+ * `button` is a `.cp-button` with `aria-pressed` and two `.cp-icon`s: the
+ * drawing at rest followed by the one marked `data-part="on"`. A missing
+ * `aria-pressed` starts it off.
  */
 export function enhanceToggle(button: HTMLButtonElement, options: ToggleOptions = {}): Toggle {
   const { onChange, signal } = options;

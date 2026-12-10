@@ -18,6 +18,7 @@ const pin = enhanceToggle(button, { onChange: (on) => api.setPinned(id, on), sig
 pin.set(false); // after the server refused, without the motion
 ```
 
+- The button is a `.cp-button` holding two `.cp-icon`s: the drawing at rest followed by the one marked `data-part="on"`, as above.
 - `on` reads the state, and `set(on)` changes it without a press and without the motion.
 - `signal` removes the listeners.
 
