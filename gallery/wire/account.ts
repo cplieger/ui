@@ -66,8 +66,6 @@ import {
   type StepUpClient,
   type StepUpResult,
   type StepUpReturnAccess,
-  type TemporaryPasswordOptions,
-  type TemporaryPasswordResponse,
   type TokenView,
   type UserView,
   type UsersClient,
@@ -2298,36 +2296,6 @@ function usersFake(o: {
     people = people.map((p) => (p.id === id ? next : p));
     return { ok: true, data: next };
   };
-  const issue = async (
-    id: number,
-    t: TemporaryPasswordOptions,
-  ): Promise<Result<TemporaryPasswordResponse>> => {
-    await wait(700);
-    const u = find(id);
-    if ("ok" in u) {
-      return u;
-    }
-    const expires = later((t.ttl_hours ?? 24) * HOUR);
-    const dormant = o.sso === "only" && u.owner !== true;
-    change(id, {
-      methods: {
-        password: u.methods?.password ?? false,
-        passkey_count: t.revoke_passkeys === true ? 0 : (u.methods?.passkey_count ?? 0),
-        ...(dormant ? {} : { totp: false }),
-        temporary_password: { expires_at: expires },
-      },
-    });
-    return {
-      ok: true,
-      data: {
-        password: "K7QM-2XRA-PL9D-4HVT", // gitleaks:allow
-        expires_at: expires,
-        https_origin: "https://tracker.example",
-        dormant,
-        password_kept: dormant && (u.methods?.password ?? false),
-      },
-    };
-  };
   const client: UsersClient = {
     async state() {
       await wait(150);
@@ -2445,16 +2413,6 @@ function usersFake(o: {
       people = people.filter((u) => u.id !== id);
       return done;
     },
-    adminTemporaryPassword: issue,
-    async adminResetSecondFactor(id) {
-      await wait(600);
-      const u = find(id);
-      if ("ok" in u) {
-        return u;
-      }
-      change(id, { methods: { password: false, passkey_count: 0, ...u.methods, totp: false } });
-      return done;
-    },
     async adminSetOwner(id, r) {
       await wait(600);
       if (!r.owner && people.filter((u) => u.owner === true).length === 1) {
@@ -2468,15 +2426,17 @@ function usersFake(o: {
       if ("ok" in u) {
         return u;
       }
+      const m = u.methods;
+      const temporary = m?.temporary_password !== undefined;
+      const own = (m?.password ?? false) || (m?.passkey_count ?? 0) > 0;
+      if (!temporary && (!own || (o.sso === "only" && u.owner !== true))) {
+        return refusal(409, "auth_last_method");
+      }
       change(id, {
         oidc_linked: false,
-        methods: { password: false, passkey_count: 0, ...u.methods, local_methods_dormant: false },
+        methods: { password: false, passkey_count: 0, ...m, local_methods_dormant: false },
       });
       return done;
-    },
-    async adminRelinkOIDC(id, t) {
-      change(id, { oidc_linked: false });
-      return issue(id, t);
     },
   };
   const access: StepUpReturnAccess<UsersClient> = {

@@ -616,25 +616,6 @@ export interface TokenView {
   readonly issuer_lineage?: readonly number[];
 }
 
-/** What Issue a temporary password asks for. */
-export interface TemporaryPasswordOptions {
-  /** Default 24, at most 168. */
-  readonly ttl_hours?: number;
-  readonly revoke_passkeys?: boolean;
-  /** Default false: the person's API keys are revoked. */
-  readonly keep_keys?: boolean;
-}
-
-/** A temporary password, shown once. `dormant` and `password_kept`
- *  choose the words the admin passes on with it. */
-export interface TemporaryPasswordResponse {
-  readonly password: string;
-  readonly expires_at: string;
-  readonly https_origin?: string;
-  readonly dormant: boolean;
-  readonly password_kept: boolean;
-}
-
 /** The client calls the admin's users list makes. A row offers an
  *  optional call's action only when the client has it. */
 export interface UsersClient extends StepUpClient {
@@ -646,7 +627,8 @@ export interface UsersClient extends StepUpClient {
     r: { readonly role?: string; readonly enabled?: boolean },
   ): Promise<Result<UserView>>;
   adminDeleteUser(id: number): Promise<Result<void>>;
-  /** Makes an account with no way in; a temporary password gives it one. */
+  /** Makes an account with no way in; a temporary password the owner
+   *  issues on the server gives it one. */
   adminCreateUser(r: {
     readonly username: string;
     readonly role: string;
@@ -658,17 +640,8 @@ export interface UsersClient extends StepUpClient {
   adminTokens(): Promise<Result<readonly TokenView[]>>;
   adminKeys(): Promise<Result<readonly KeyView[]>>;
   adminRevokeKey(id: number): Promise<Result<void>>;
-  adminTemporaryPassword?(
-    id: number,
-    o: TemporaryPasswordOptions,
-  ): Promise<Result<TemporaryPasswordResponse>>;
-  adminResetSecondFactor?(id: number): Promise<Result<void>>;
   adminSetOwner?(id: number, r: { readonly owner: boolean }): Promise<Result<UserView>>;
   adminUnlinkOIDC?(id: number): Promise<Result<void>>;
-  adminRelinkOIDC?(
-    id: number,
-    o: TemporaryPasswordOptions,
-  ): Promise<Result<TemporaryPasswordResponse>>;
 }
 
 /** What a change of the SSO mode would do, or the refusal that stops it,

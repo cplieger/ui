@@ -240,10 +240,10 @@ A new API key or secret, a recovery code, a temporary password, an invite link a
 
 A multi-user app's admin pages use the [table patterns](design-patterns.md#tables):
 
-- The users table shows each person with "Owner" and "You" where they apply, the role with "from the identity provider" when it comes from there, how they sign in ("Password, 2 passkeys, Authenticator app, Authelia", "Temporary password until 14 Nov 18:00", "Local sign-in dormant"), and Enabled or Disabled. Its row actions are "Edit…", "Issue a temporary password…", "Reset second factor…", "Make owner" or "Remove owner", "Unlink single sign-on…", "Unlink and issue a temporary password…" and "Delete…", each where it applies. On the admin's own row only "Remove owner" shows.
-- "Add user…" asks for a username, with the help "Required.", and a role, then shows a temporary password once. "Invite…" asks for a role and a lifetime, 7 days by default, and shows the link once. The waiting invites table lists the kind, the role, the dates and who made each one, never the link.
-- "Issue a temporary password…" says what it does first ("It signs alice out everywhere and replaces their password, authenticator app and recovery code."), then shows it once: "Give alice this temporary password. It works once, until 14 Nov 18:00."
-- "Reset second factor…" is a danger question naming the person: "Reset alice's second factor? Their authenticator app and recovery code are deleted and they are signed out everywhere. Their password and passkeys stay."
+- The users table shows each person with "Owner" and "You" where they apply, the role with "from the identity provider" when it comes from there, how they sign in ("Password, 2 passkeys, Authenticator app, Authelia", "Temporary password until 14 Nov 18:00", "Local sign-in dormant"), and Enabled or Disabled. Its row actions are "Edit…", "Make owner" or "Remove owner", "Unlink single sign-on…" and "Delete…", each where it applies. On the admin's own row only "Remove owner" shows.
+- A temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket, never on this screen. One line under the table says so, once for the whole list since it holds for every row: to an owner, "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server."; to another admin, the same with "ask the owner to reset the account on the server."
+- "Add user…" asks for a username, with the help "Required.", and a role. It says "The account has no way to sign in until the owner issues it a temporary password on the server.", and, where the app takes invites, "To let the person choose their own password, invite them instead." "Invite…" asks for a role and a lifetime, 7 days by default, and shows the link once. The waiting invites table lists the kind, the role, the dates and who made each one, never the link.
+- "Unlink single sign-on…" says what the person can do next: sign in with their own password or passkey, with their temporary password, or only through an admin's link with it. Where the link is their only way in, it says "It works only while alice keeps another way to sign in. The owner replaces a link on the server.", and the server's `auth_last_method` says "This account would have no way to sign in. The owner replaces its link on the server."
 - Every API key uses the API keys table with a "Belongs to" column and Revoke only. A key's row links the people it reached, and a person's row shows the keys that last acted on them as breadcrumbs, each a link to the users list filtered by that key: "Users reached through ci", with "Show all users".
 - In an app with one account, nothing here that needs a second person shows.
 
@@ -251,12 +251,11 @@ Refusals say whose action it is, and what to do instead:
 
 | Refusal | Words |
 | --- | --- |
-| `auth_forbidden` `self_recovery` | "Use Account and security for your own account." |
 | `auth_forbidden` `owner_target` | "Only an owner can change an owner." |
 | `auth_forbidden` `owner_role` | "An owner is always an admin. Remove them as an owner first." |
 | `auth_forbidden` `owner_needs_local_method` | "An owner needs a password or a passkey." |
 | `auth_forbidden` `last_owner` | "This is the last owner. Make someone else an owner first." |
-| `auth_sso_only` `linked` | "This person signs in with single sign-on. Use Unlink and issue a temporary password instead." |
+| `auth_last_method`, on an unlink | "This account would have no way to sign in. The owner replaces its link on the server." |
 | `auth_forbidden`, any other | "This is not allowed." |
 
 **Access settings**, for admins: how people sign in with the provider, one of "Alongside", "For linked accounts" and "Single sign-on only", each with its line, and "Owners keep their own password and passkeys under every choice." Choosing one checks first and says who it changes ("2 accounts are not linked yet and could not sign in") or "Nobody's sign-in changes.". Only an owner gets "Apply", after a recent sign-in. Any other admin sees the same check with "Only an owner can change this." "Authenticator app" and "Require a second factor" are switches on the app's own settings page, saved by its own form.

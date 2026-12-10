@@ -47,7 +47,6 @@ import type {
   StepUpChoice,
   StepUpClient,
   StepUpResult,
-  TemporaryPasswordResponse,
   TokenResponse,
   TokenView,
   TotpBegin,
@@ -179,14 +178,6 @@ export const ALICE_USER: UserView = {
     role_from_provider: false,
     local_methods_dormant: false,
   },
-};
-
-/** A temporary password issued over HTTPS, valid for 24 hours. */
-export const TEMPORARY: TemporaryPasswordResponse = {
-  password: "K7QM-2XRA-PL9D-4HVT", // gitleaks:allow
-  expires_at: "2099-01-01T18:00:00Z",
-  dormant: false,
-  password_kept: false,
 };
 
 export const PHONE: PasskeyView = {
@@ -350,11 +341,8 @@ export class Fake {
     ["adminUsers", ok([])],
     ["adminUpdateUser", (id: number) => ok({ ...ALICE_USER, id })],
     ["adminDeleteUser", ok(undefined)],
-    ["adminTemporaryPassword", ok(TEMPORARY)],
-    ["adminResetSecondFactor", ok(undefined)],
     ["adminSetOwner", (id: number) => ok({ ...ALICE_USER, id })],
     ["adminUnlinkOIDC", ok(undefined)],
-    ["adminRelinkOIDC", ok(TEMPORARY)],
     [
       "adminCreateUser",
       (r: { readonly username: string; readonly role: string }) =>
@@ -588,13 +576,8 @@ export class Fake {
         call<Result<readonly UserView[]>>("adminUsers", o === undefined ? [] : [o]),
       adminUpdateUser: (id, r) => call<Result<UserView>>("adminUpdateUser", [id, r]),
       adminDeleteUser: (id) => call<Result<void>>("adminDeleteUser", [id]),
-      adminTemporaryPassword: (id, o) =>
-        call<Result<TemporaryPasswordResponse>>("adminTemporaryPassword", [id, o]),
-      adminResetSecondFactor: (id) => call<Result<void>>("adminResetSecondFactor", [id]),
       adminSetOwner: (id, r) => call<Result<UserView>>("adminSetOwner", [id, r]),
       adminUnlinkOIDC: (id) => call<Result<void>>("adminUnlinkOIDC", [id]),
-      adminRelinkOIDC: (id, o) =>
-        call<Result<TemporaryPasswordResponse>>("adminRelinkOIDC", [id, o]),
       adminCreateUser: (r) => call<Result<UserView>>("adminCreateUser", [r]),
       adminInvite: (r) => call<Result<TokenResponse>>("adminInvite", [r]),
       adminTokens: () => call<Result<readonly TokenView[]>>("adminTokens", []),

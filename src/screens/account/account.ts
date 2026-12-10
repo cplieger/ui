@@ -63,8 +63,6 @@ export type {
   StepUpChoice,
   StepUpClient,
   StepUpResult,
-  TemporaryPasswordOptions,
-  TemporaryPasswordResponse,
   TokenResponse,
   TokenView,
   TotpBegin,

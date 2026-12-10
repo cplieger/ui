@@ -513,46 +513,8 @@ export interface AccountWords {
   readonly "users.canSignIn": string;
   readonly "users.roleSynced": string;
   readonly "users.saved": (name: string) => string;
-  readonly "users.temporary": string;
-  readonly "users.temporaryTitle": (name: string) => string;
-  /** `keeps`: the person's own methods stay, as single sign-on only keeps
-   *  an unlinked person's. */
-  readonly "users.temporaryDoes": (name: string, keeps: boolean) => string;
-  readonly "users.relink": string;
-  readonly "users.relinkTitle": (name: string) => string;
-  readonly "users.relinkDoes": (name: string, provider: string) => string;
   readonly "users.lasts": string;
   readonly "users.hours": (hours: number) => string;
-  readonly "users.revokePasskeys": string;
-  readonly "users.revokePasskeysHelp": string;
-  readonly "users.keepKeys": string;
-  readonly "users.keepKeysHelp": string;
-  readonly "users.temporarySubmit": string;
-  readonly "users.relinkSubmit": string;
-  readonly "users.temporaryBusy": string;
-  readonly "users.temporaryShown": (name: string) => string;
-  readonly "users.temporaryLabel": string;
-  readonly "users.temporaryGive": (name: string, until: string) => string;
-  /** `users.temporaryGive` when the answer's time does not read. */
-  readonly "users.temporaryGiveUntimed": (name: string) => string;
-  readonly "users.temporaryDormant": (
-    name: string,
-    provider: string,
-    origin: string,
-    until: string,
-  ) => string;
-  /** `users.temporaryDormant` when the answer's time does not read. */
-  readonly "users.temporaryDormantUntimed": (
-    name: string,
-    provider: string,
-    origin: string,
-  ) => string;
-  readonly "users.passwordKept": (name: string) => string;
-  readonly "users.reset": string;
-  readonly "users.resetTitle": (name: string) => string;
-  readonly "users.resetSentence": string;
-  readonly "users.resetAnswer": string;
-  readonly "users.resetDone": (name: string) => string;
   readonly "users.makeOwner": string;
   readonly "users.makeOwnerTitle": (name: string) => string;
   readonly "users.makeOwnerSentence": string;
@@ -563,9 +525,12 @@ export interface AccountWords {
   readonly "users.unlink": string;
   readonly "users.unlinkTitle": (name: string, provider: string) => string;
   /** What the person can do once unlinked: sign in with their own
-   *  password or passkey, nothing until an admin issues a temporary
-   *  password, or only through an admin's link. */
-  readonly "users.unlinkNext": (name: string, next: "own" | "none" | "admin-link") => string;
+   *  password or passkey, with their temporary password, only through an
+   *  admin's link with it, or nothing, which the server refuses. */
+  readonly "users.unlinkNext": (
+    name: string,
+    next: "own" | "temporary" | "admin-link" | "none",
+  ) => string;
   readonly "users.unlinkAnswer": string;
   readonly "users.unlinked": (name: string, provider: string) => string;
   readonly "users.delete": string;
@@ -575,12 +540,19 @@ export interface AccountWords {
   readonly "users.deleted": (name: string) => string;
   readonly "users.add": string;
   readonly "users.addTitle": string;
-  readonly "users.addSentence": string;
+  /** `invites`: the app takes invites, the way a person sets their own
+   *  password. */
+  readonly "users.addSentence": (invites: boolean) => string;
   readonly "users.username": string;
   readonly "users.addSubmit": string;
   readonly "users.addBusy": string;
   readonly "users.added": (name: string) => string;
-  readonly "users.addedNoPassword": (name: string) => string;
+  /** Under the users table: a temporary password, a second factor's reset
+   *  and a new single sign-on link are the owner's, on the server's admin
+   *  socket. `owner`: the viewer is an owner. */
+  readonly "users.onServer": (owner: boolean) => string;
+  /** `auth_last_method` on an unlink. */
+  readonly "users.lastMethod": string;
   readonly "users.invite": string;
   readonly "users.inviteTitle": string;
   readonly "users.inviteSentence": string;
@@ -607,12 +579,10 @@ export interface AccountWords {
   readonly "invites.byKey": (label: string) => string;
   readonly "invites.bySession": string;
   readonly "invites.empty": string;
-  readonly "auth_forbidden.self_recovery": string;
   readonly "auth_forbidden.owner_target": string;
   readonly "auth_forbidden.owner_role": string;
   readonly "auth_forbidden.owner_needs_local_method": string;
   readonly "auth_forbidden.last_owner": string;
-  readonly "auth_sso_only.linked": string;
 
   readonly "settings.title": string;
   readonly "settings.help": string;
@@ -1472,16 +1442,6 @@ export const defaultAccountWords: AccountWords = {
   "users.canSignIn": "Can sign in",
   "users.roleSynced": "The identity provider sets the role again at their next sign-in.",
   "users.saved": (name) => `${name} is saved.`,
-  "users.temporary": "Issue a temporary password…",
-  "users.temporaryTitle": (name) => `Issue a temporary password for ${name}`,
-  "users.temporaryDoes": (name, keeps) =>
-    keeps
-      ? `It lets ${name} link their single sign-on once. Their password, authenticator app and recovery code stay.`
-      : `It signs ${name} out everywhere and replaces their password, authenticator app and recovery code.`,
-  "users.relink": "Unlink and issue a temporary password…",
-  "users.relinkTitle": (name) => `Unlink ${name} and issue a temporary password`,
-  "users.relinkDoes": (name, provider) =>
-    `It unlinks ${name} from ${provider}, signs them out everywhere and replaces their password, authenticator app and recovery code.`,
   "users.lasts": "Works for",
   "users.hours": (hours) =>
     hours % 24 === 0 && hours > 24
@@ -1489,30 +1449,6 @@ export const defaultAccountWords: AccountWords = {
       : hours === 1
         ? "1 hour"
         : `${String(hours)} hours`,
-  "users.revokePasskeys": "Also revoke passkeys",
-  "users.revokePasskeysHelp": "For a lost device that held them.",
-  "users.keepKeys": "Keep API keys",
-  "users.keepKeysHelp": "Left off, their API keys are revoked.",
-  "users.temporarySubmit": "Issue",
-  "users.relinkSubmit": "Unlink and issue",
-  "users.temporaryBusy": "Issuing…",
-  "users.temporaryShown": (name) => `Temporary password for ${name}`,
-  "users.temporaryLabel": "Temporary password",
-  "users.temporaryGive": (name, until) =>
-    `Give ${name} this temporary password. It works once, until ${until}.`,
-  "users.temporaryGiveUntimed": (name) => `Give ${name} this temporary password. It works once.`,
-  "users.temporaryDormant": (name, provider, origin, until) =>
-    `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. It works once, until ${until}.`,
-  "users.temporaryDormantUntimed": (name, provider, origin) =>
-    `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. It works once.`,
-  "users.passwordKept": (name) =>
-    `${name}'s current password stays and comes back if single sign-on is relaxed; set a new one if it may be known.`,
-  "users.reset": "Reset second factor…",
-  "users.resetTitle": (name) => `Reset ${name}'s second factor?`,
-  "users.resetSentence":
-    "Their authenticator app and recovery code are deleted and they are signed out everywhere. Their password and passkeys stay.",
-  "users.resetAnswer": "Reset second factor",
-  "users.resetDone": (name) => `${name}'s second factor is reset.`,
   "users.makeOwner": "Make owner",
   "users.makeOwnerTitle": (name) => `Make ${name} an owner?`,
   "users.makeOwnerSentence":
@@ -1527,9 +1463,11 @@ export const defaultAccountWords: AccountWords = {
   "users.unlinkNext": (name, next) =>
     next === "own"
       ? `It signs them out everywhere. ${name} then signs in with their own password or passkey.`
-      : next === "none"
-        ? `It signs them out everywhere. ${name} then cannot sign in until an admin issues a temporary password.`
-        : `It signs them out everywhere. ${name} then signs in only through an admin's link with a temporary password.`,
+      : next === "temporary"
+        ? `It signs them out everywhere. ${name} then signs in with their temporary password.`
+        : next === "admin-link"
+          ? `It signs them out everywhere. ${name} then signs in only through an admin's link with their temporary password.`
+          : `It works only while ${name} keeps another way to sign in. The owner replaces a link on the server.`,
   "users.unlinkAnswer": "Unlink",
   "users.unlinked": (name, provider) => `${name} is unlinked from ${provider}.`,
   "users.delete": "Delete…",
@@ -1539,14 +1477,18 @@ export const defaultAccountWords: AccountWords = {
   "users.deleted": (name) => `${name} is deleted.`,
   "users.add": "Add user…",
   "users.addTitle": "Add a user",
-  "users.addSentence":
-    "They get a temporary password to pass on, and with it choose their own password or passkey.",
+  "users.addSentence": (invites) =>
+    `The account has no way to sign in until the owner issues it a temporary password on the server.${invites ? " To let the person choose their own password, invite them instead." : ""}`,
   "users.username": "Username",
   "users.addSubmit": "Add user",
   "users.addBusy": "Adding…",
   "users.added": (name) => `${name} is added.`,
-  "users.addedNoPassword": (name) =>
-    `${name} is added, but no temporary password was issued. Use Issue a temporary password… on their row.`,
+  "users.onServer": (owner) =>
+    owner
+      ? "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server."
+      : "To issue a temporary password, reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
+  "users.lastMethod":
+    "This account would have no way to sign in. The owner replaces its link on the server.",
   "users.invite": "Invite…",
   "users.inviteTitle": "Invite someone",
   "users.inviteSentence":
@@ -1575,13 +1517,10 @@ export const defaultAccountWords: AccountWords = {
   "invites.byKey": (label) => `Key ${label}`,
   "invites.bySession": "A signed-in admin",
   "invites.empty": "No invite is waiting.",
-  "auth_forbidden.self_recovery": "Use Account and security for your own account.",
   "auth_forbidden.owner_target": "Only an owner can change an owner.",
   "auth_forbidden.owner_role": "An owner is always an admin. Remove them as an owner first.",
   "auth_forbidden.owner_needs_local_method": "An owner needs a password or a passkey.",
   "auth_forbidden.last_owner": "This is the last owner. Make someone else an owner first.",
-  "auth_sso_only.linked":
-    "This person signs in with single sign-on. Use Unlink and issue a temporary password instead.",
   "settings.title": "Single sign-on",
   "settings.help": "Owners keep their own password and passkeys under every choice.",
   "settings.mode": (provider) => `How people sign in with ${provider}`,
