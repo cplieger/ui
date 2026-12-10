@@ -4,6 +4,170 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens on @cplieger/access 1.0.0-dev.29
+
+The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.29 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.29". Every section here needs that pin, since access 1.0.0-dev.29's client does not fit the earlier shapes, nor its earlier clients the new ones.
+
+### First setup is by password alone
+
+- **Before and now.** `mountSetup` offered "Create with a passkey" beside the password form when the host mounted the `"setup-passkey"` part and the state allowed passkeys. Setup now creates the first account by password alone; with `"passkeys"` mounted, "Add a passkey" is still offered once the account exists. `SetupAccess` loses `setupWithPasskey`, `AccountPart` loses `"setup-passkey"`, and `accountActions` loses `auth.setup_passkey`. Without the `"password"` part, setup draws no form and says `setup.noWay`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 removes the passkey-first setup routes and `setupWithPasskey`.
+- **Search for.** In TypeScript and JavaScript, `"setup-passkey"` in a `parts` list, `setupWithPasskey` in a test double passed to `mountSetup`, and `auth.setup_passkey` in a runner or an action log filter. In end-to-end tests, "Create with a passkey" on the setup page. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A `parts` list naming `"setup-passkey"`, a runner `switch` with an `"auth.setup_passkey"` case and a typed test double carrying `setupWithPasskey` fail to compile.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the setup page in a browser that runs passkeys. It offers the password form alone, and "Add a passkey" after Create account.
+- **Page templates.** None changed.
+
+### A locked method comes back by binding it again
+
+- **Before and now.** A method turned off after many failed attempts showed "Unlock" or "Turn it back on", which called `client.reenableMethod(method)`. Now the locked row offers the binding that ends the lock: "Change password" for a password, "Replace" for an authenticator app and for a recovery code. A password or an authenticator app locked from known and unknown devices alike can no longer prove itself, so its row offers no binding and its line says how it comes back: the app by the recovery code at the next sign-in, else the owner's reset on the server. Passkey and single sign-on rows show no lock. `SecurityClient` loses `reenableMethod`, `accountActions` loses `auth.method_reenable`, and `AccountWords` loses `methods.reenable`, `methods.unlock`, `methods.reenableBusy` and `methods.reenableElsewhere`. `methods.lockedLine` takes a second argument, how the method comes back, and adds that sentence, such as "Set a new password to turn it back on.". `auth_code_invalid.method_locked` and `pending.recoveryLocked` no longer say a passkey sign-in unlocks it.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 removes the re-enable route: setting a new password, a new authenticator app or a new recovery code ends that method's locks, and a passkey sign-in ends none.
+- **Search for.** In TypeScript and JavaScript, `reenableMethod` in a test double or a client wrapper passed to `mountSecurity`; `auth.method_reenable` in a runner or an action log filter; the four `methods.*` keys and `methods.lockedLine` in an app's own `AccountWords` or overrides. In end-to-end tests, "Unlock" and "Turn it back on". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A typed client carrying `reenableMethod` compiles and is never called. A complete `AccountWords` with the four keys, and a runner `switch` with an `"auth.method_reenable"` case, fail to compile. An override of `methods.lockedLine` that takes one argument still compiles and drops the way back.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Lock the authenticator app with wrong codes, sign in another way and open Account and security. The app's row offers Replace and says "Replace it to turn it back on.".
+- **Page templates.** None changed.
+
+### Users leaves account resets to the owner on the server
+
+- **Before and now.** Users offered "Issue a temporary password…", "Reset second factor…" and "Unlink and issue a temporary password…" on a row, and "Add user…" issued a temporary password with the new account. These run only on the app's admin socket now. The row actions and their dialogs are gone, and one line under the users table says where they went: "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server." for an owner, or "…ask the owner to reset the account on the server." for another admin. It shows unless `me()` reads `single_user`. "Add user…" sends `{ username, role }`, has no lifetime field and shows no secret; its sentence says the account has no way in until the owner issues a temporary password, and offers the invite when invites are mounted. An unlink that would leave the account no way to sign in reads "This account would have no way to sign in. The owner replaces its link on the server.", and the unlink question names what the person signs in with next. `UsersClient` loses `adminTemporaryPassword`, `adminResetSecondFactor` and `adminRelinkOIDC`; the exports lose `TemporaryPasswordOptions` and `TemporaryPasswordResponse`; `accountActions` loses `auth.admin_temporary_password`, `auth.admin_reset_second_factor` and `auth.admin_relink_oidc`. `AccountWords` loses `users.temporary`, `users.temporaryTitle`, `users.temporaryDoes`, `users.temporarySubmit`, `users.temporaryBusy`, `users.temporaryShown`, `users.temporaryLabel`, `users.temporaryGive`, `users.temporaryGiveUntimed`, `users.temporaryDormant`, `users.temporaryDormantUntimed`, `users.relink`, `users.relinkTitle`, `users.relinkDoes`, `users.relinkSubmit`, `users.revokePasskeys`, `users.revokePasskeysHelp`, `users.keepKeys`, `users.keepKeysHelp`, `users.passwordKept`, `users.reset`, `users.resetTitle`, `users.resetSentence`, `users.resetAnswer`, `users.resetDone`, `users.addedNoPassword`, `auth_forbidden.self_recovery` and `auth_sso_only.linked`, and gains `users.onServer` and `users.lastMethod`. `users.addSentence` takes whether invites are mounted, and `users.unlinkNext`'s second argument is `"own"`, `"temporary"`, `"admin-link"` or `"none"`. `users.temporaryUntil` stays, for a row's live temporary password.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 removes the three admin routes, the password from a new user's request and the reasons `self_recovery` and `linked`, and answers an admin unlink that would leave no way in with `auth_last_method`.
+- **Search for.** In TypeScript and JavaScript, the three `UsersClient` calls in a test double or a client wrapper passed to `mountUsers`; imports of `TemporaryPasswordOptions` or `TemporaryPasswordResponse`; the three action names in a runner or an action log filter; every key above in an app's own `AccountWords` or overrides. In end-to-end tests, the three row actions and a temporary password shown after "Add user…". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An import of either type, a complete `AccountWords` with the removed keys or without the two new ones, an override of `users.addSentence` as a string, and a runner `switch` with a removed action fail to compile. A typed client carrying the three calls compiles and is never called.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** As the owner of an app with two accounts, open Users. No row offers a temporary password or a reset, and the line under the table names the admin socket.
+- **Page templates.** None changed.
+
+### An invite names its account when it is made
+
+- **Before and now.** "Invite…" asked for a role, and the person who accepted chose a username. It now asks for the account's username first, a required field, and shows "That username is taken. Choose another." or the invalid-name words on that field, the dialog kept open. Its notice names the account, the invites table gains an Account column, and a key's invite line reads "Invite for build-bot as Admin, made …". The invite page asks only for a password and keeps it with the browser under the name the answer carries. A single sign-on invite whose name an account took since returns to the sign-in page with `?auth_error=auth_token_invalid`, which reads "This invite no longer works. Ask whoever sent it for a new one.". `UsersClient.adminInvite` takes `{ username, role, hours? }`, `InviteClient.inviteAcceptPassword` takes `{ token, password }`, and `TokenView` gains `username?`. `AccountWords` gains `invites.account`; `users.invited` takes the username, and `keys.inviteLine`'s argument gains `username`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 names the account at issue: the invite request carries the username and refuses a taken or invalid one, acceptance takes a password alone and answers `auth_token_invalid` once the name is taken, and the token list names each invite's account.
+- **Search for.** In TypeScript and JavaScript, `adminInvite` and `inviteAcceptPassword` in a test double or a client wrapper passed to `mountUsers` or `mountInvite`; `users.invited` and `keys.inviteLine` in an app's own `AccountWords` or overrides. In end-to-end tests, a username typed on the invite page, and an invites table cell read by its column number, since the columns after the first move one to the right. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A typed test double with the old request shapes fails to compile, and so does a complete `AccountWords` without `invites.account`. An override of `users.invited` as a string fails to compile.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On Users, invite `noor` as User and open the link. The invite page asks only for a password, and the account made is `noor`.
+- **Page templates.** None changed.
+
+### An owner's sign-in while the proxy is down is named
+
+- **Before and now.** An owner's change refused because no owner kept a way in read "An owner needs a password or a passkey.", and Access settings said "Add a password or a passkey to your own account first.". The refusal now reads "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.", and Access settings words it for the owner viewing it and for another admin. Removing an owner's password or authenticator app that is that path says it stays. `mountUsers` takes `breakGlass`, the owner IDs the app's `Service.BreakGlass` answered: each listed owner's row reads "No sign-in while the proxy is down: needs a temporary password from the server", and a listed owner viewing the list reads how to add one. Absent or empty, nothing new draws. `AccountWords` renames `auth_forbidden.owner_needs_local_method` to `auth_forbidden.owner_needs_break_glass` and `settings.needsOwnMethod` to `settings.needsBreakGlass`, and gains `auth_last_method.owner_needs_break_glass`, `users.breakGlassYou` and `users.noBreakGlass`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.29 an owner's way in while the proxy is down is a password, with a second factor while the app requires one, and a passkey never counts. The reason `owner_needs_local_method` becomes `owner_needs_break_glass`, and the owner's password or authenticator app removal answers it.
+- **Search for.** The two renamed keys and the three new ones in an app's own `AccountWords` or overrides; `mountUsers(` calls, to pass `breakGlass` from `Service.BreakGlass`. In end-to-end tests, "An owner needs a password or a passkey". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` with the old keys fails to compile; an override of an old key is never read. A `mountUsers` without `breakGlass` names no owner's missing path.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** As an owner holding a passkey alone, open Users with `breakGlass: [<your ID>]`. The notice above the table asks for a password, and your row says it has no sign-in while the proxy is down.
+- **Page templates.** None changed.
+
+### A temporary password's replacement ends on the sign-in form
+
+- **Before and now.** Choosing a new password or a passkey after a temporary password signed the person in. It now sets the credential and signs in no one: the sign-in form comes back with the username kept and "Your new password is set. Sign in with it." or "Your passkey is registered. Sign in with it.". Under the second-factor rule, the enrolment that follows ends the same way, after showing its recovery code once. `pending.chooseLine` reads "Your temporary password worked. Choose your own, then sign in with it." and `pending.save` "Save password". `SignInOutcome` gains `{ credential_set: CredentialSet }`, `CredentialSet` holds an optional `recovery_code`, `PendingClient.pendingTOTPFinish` answers the new `EnrolmentOutcome`, and `RegisterClient.registerPassword` the new `RegistrationOutcome`, which has no such arm. `AccountWords` gains `pending.credentialSet`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 answers a temporary password's replacement with `credential_set` and no session cookie, so the person proves the new credential once.
+- **Search for.** In TypeScript and JavaScript, a test double whose `loginSetPassword`, `loginSetPasskey`, `pendingTOTPFinish` or passkey enrolment answers `signed_in` after a temporary password, and a `switch` over `SignInOutcome`; `pending.chooseLine`, `pending.save` and `pending.credentialSet` in an app's own `AccountWords` or overrides. In end-to-end tests, a temporary-password sign-in that expects the app to open after "Save and sign in". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` without `pending.credentialSet` fails to compile. A host's own code that narrows `SignInOutcome` by "not pending" reads a `credential_set` as a sign-in.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Sign in with a temporary password and choose a new one. The sign-in form returns with the username filled and "Your new password is set. Sign in with it.".
+- **Page templates.** None changed.
+
+### The words send a person to the owner for an account reset
+
+- **Before and now.** Several words said an admin issues a temporary password or resets a second factor. They now name the app's owner, who does it on the server: `signIn.recoveryHint` "Lost access? Ask the app's owner for a temporary password.", `signIn.temporaryHelp` "The app's owner gave it to you. You choose your own password next.", `auth_second_factor_required.enrol_needs_known_device`, `pending.recoveryLocked`, `auth_code_invalid.method_locked`, `link.adminLine`, `settings.modeLine` under "only" and `keys.revokeAnySentence`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.29 a temporary password, a second-factor reset and a link's replacement run only on the app's admin socket, which an admin's session or key cannot reach.
+- **Search for.** The keys above in an app's own `AccountWords` or overrides, and in end-to-end tests the text "Ask an admin for a temporary password" and "an admin gave you". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An override keeps its own words.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open the sign-in page. Its foot reads "Lost access? Ask the app's owner for a temporary password.".
+- **Page templates.** None changed.
+
+### A write that needs a full sign-in leaves out the authenticator app's code
+
+- **Before and now.** "Confirm it is you" offered every way the account held. When a refusal asks for a full sign-in, it now leaves out the authenticator app's code and says "A code from your authenticator app is not enough for this. Confirm it is you another way.". When only a code remains, the write fails with "A code from your authenticator app is not enough for this. Sign out, then sign in again to do it.". `StepUpCallbacks.prompt` takes a second argument, `offered`, the choices `withStepUp` accepts. `AccountWords` gains `stepUp.fullSignIn` and `stepUp.fullSignInNone`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.29 a code is a step-up, not a full sign-in. A new or rotated API key and an applied single sign-on mode answer reason `full_sign_in` until the person signs in in full, and `withStepUp` passes a prompt the choices it accepts.
+- **Search for.** In TypeScript and JavaScript, a test double of `withStepUp` passed to a screen's `access`, which passes `offered` and steps up on reason `full_sign_in`; the two keys in an app's own `AccountWords`. In end-to-end tests, a key creation confirmed with a code. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A `withStepUp` double that calls the prompt with one argument offers every way. A complete `AccountWords` without the two keys fails to compile.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On an account with a passkey and an authenticator app, once its sign-in is no longer recent, create an API key. The dialog offers the passkey without the code, and says the code is not enough.
+- **Page templates.** None changed.
+
+### Account and security shows when a session last confirmed it is you
+
+- **Before and now.** The sign-in time was the only time shown for a session. When a later step-up confirmed it, the top line adds "Last confirmed at 09:40." and the sessions table's "Signed in" cell adds "Last confirmed" with that time. `SessionNow` and `SessionView` gain `step_up_time?`, and `auth_time` is the last full sign-in. `AccountWords` gains `security.confirmed` and `sessions.confirmed`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 sends `step_up_time` beside `auth_time`, which no longer moves on a step-up.
+- **Search for.** The two keys in an app's own `AccountWords`, and end-to-end tests reading the "Signed in" cell's exact text. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` without the two keys fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Confirm it is you on Account and security, then reload it. The top line ends "Last confirmed at" the time.
+- **Page templates.** None changed.
+
+### A refusal asking for a person's session reads `person_required`
+
+- **Before and now.** A key rotation refused for an API key, and a link's or step-up's return with `?auth_error=auth_session_required`, read the word `auth_session_required`. They now read `person_required`, "Only a person's signed-in session can do this, not an API key.", and the return's code is `person_required`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 renames the code `auth_session_required` to `person_required`.
+- **Search for.** `auth_session_required` in an app's own `AccountWords` or overrides, and in end-to-end tests. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A complete `AccountWords` with `auth_session_required` fails to compile; an override of it is never read.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Open Account and security with `?auth_error=person_required`. The notice reads "Only a person's signed-in session can do this, not an API key.".
+- **Page templates.** None changed.
+
+### A key sent beside the sign-in has its own words
+
+- **Before and now.** A request refused with `auth_bad_request` reason `mixed_credentials` read as the generic error, or as a code's format on the authenticator app, the second-factor proof and "Confirm it is you", or as a bad page on the security log. Every screen now says "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin." in a notice, and marks no field. `AccountWords` gains `generic.mixedCredentials`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 refuses a request carrying both a session cookie and an API key with that reason.
+- **Search for.** An app's own `AccountWords`, which needs the new key. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A complete `AccountWords` without the key fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** With a page script that adds an `Authorization` header to the account calls, open the security log. The notice reads "A script on this page sent an API key along with your sign-in".
+- **Page templates.** None changed.
+
+### The security log follows access's event kinds
+
+- **Before and now.** The kind filter offered `role_sync_skipped`, `recovery_issued`, `recovery_consumed` and `recovery_completed`, which access does not log, and a single sign-on mode change read "Single sign-on mode changed". The four kinds leave the filter and the `log.kind` words, and the change reads "Single sign-on mode changed from Alongside to For linked accounts". `LogEntryView` gains `sso_mode?` and `previous_sso_mode?`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 removes `role_sync_skipped` from its event kinds, which have not held the three recovery kinds since an earlier release, and sends both modes on `sso_mode_changed`.
+- **Search for.** The four kinds in a `kinds` option or a `?kind=` link, and in end-to-end tests the filter's options and "Single sign-on mode changed". No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** An override of `log.kind` keeps its own words for every kind.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Change the single sign-on mode, then open the security log. The entry names the old and new modes.
+- **Page templates.** None changed.
+
+### A recovery's enrolment says it signs out other devices
+
+- **Before and now.** After a recovery code sign-in, the enrolment step said only that the app asks for a second factor. It now adds "Finishing this signs you out on every other device.". `AccountWords` gains `pending.recoveredLine`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.29 the enrolment a recovery code leads to ends every other session of the account.
+- **Search for.** An app's own `AccountWords`, which needs the new key. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A complete `AccountWords` without the key fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Under the second-factor rule, sign in with a recovery code. The enrolment step says it signs you out on every other device.
+- **Page templates.** None changed.
+
+### Single sign-on without a second factor is worded
+
+- **Before and now.** A single sign-on refused because the provider reported no second factor read as the generic error, and single sign-on turned off by the second-factor rule read as unavailable. Now a sign-in's, link's or step-up's return with `?auth_error=auth_second_factor_required` says the provider did not report a second factor and asks to use it there. A pending create or link refused with reason `oidc_assurance` keeps the identity and offers "Confirm with Authelia". `auth_oidc_unavailable` with reason `oidc_multi_factor_unset` says the admin has not set how the provider reports one, on every screen that starts single sign-on. Access settings shows that, or single sign-on not set up, under the current mode from the start, while `state()` names no provider. The app's "Require a second factor" field has two new words: what turning it on signs out, and the refusal of a save with no multi-factor claim. `AccountWords` gains `oidc.noSecondFactor`, `link.noSecondFactor`, `auth_oidc_unavailable.oidc_multi_factor_unset`, `settings.multiFactorUnset`, `settings.requireSecondFactorEnds` and `settings.multiFactorClaim`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 checks the provider's multi-factor evidence while the app requires a second factor, answering reason `oidc_assurance` or the callback's `auth_second_factor_required`, keeps single sign-on off with `oidc_multi_factor_unset` until the rules name the claim, and ends password-only sessions when the rule turns on.
+- **Search for.** An app's own `AccountWords`, which needs the six keys; an app's own second-factor settings form, to show `settings.requireSecondFactorEnds` under the rule and `settings.multiFactorClaim` on a `RulesError` for `OIDCMultiFactor` (see [the account screens](screens/account.md)). No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A complete `AccountWords` without the six keys fails to compile; overrides through `wordsOf` need nothing. An app form without the two settings words saves as before.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Require a second factor with no multi-factor claim set, then open Access settings. The note under the mode says single sign-on is off until the claim is set.
+- **Page templates.** None changed.
+
+### Every write on a pending identity names its attempt
+
+- **Before and now.** "Link this identity" sent its writes with no attempt, so a write from a page drawn before a newer provider sign-in in the same browser acted on the identity the browser held last. Every write now sends the attempt the screen drew, and one that a newer sign-in replaced redraws the newer identity with "This sign-in was replaced by a newer one."; an ended one goes back to sign-in as before. `PendingLinkView.attempt` is required, and `SignInClient`'s `oidcStartConfirm`, `oidcLinkPending`, `oidcCreatePending` and `oidcLinkByAdmin` take `attempt`. "Create account" no longer reads `auth_token_invalid`. `AccountWords` gains `link.replaced`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 requires the attempt on the four pending writes, answers a stale one `auth_not_found` with the cookie kept, and no longer answers a pending create with `auth_token_invalid`.
+- **Search for.** In TypeScript and JavaScript, a test double of the access client passed to `mountSignIn` whose `oidcPending` answers no `attempt`, or whose four writes take no request; the new key in an app's own `AccountWords`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A typed test double without `attempt` fails to compile, and so does a complete `AccountWords` without `link.replaced`.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Sign in with single sign-on to an identity no account uses, sign in with it again in another tab, then press "Create account" in the first. It reads "This sign-in was replaced by a newer one." over the newer identity.
+- **Page templates.** None changed.
+
+### Single sign-on only offers a recovery by single sign-on
+
+- **Before and now.** Under `sso: "only"`, a person whose link was gone could reach their account only through a sign-in that left the identity pending. The sign-in screen now offers "Recover with Authelia" under the recovery hint, with "With a temporary password from the app's owner, link your Authelia sign-in to your account.", when the host mounts `"pending-link"` and its client has `oidcStartRecover`, `oidcLinkByAdmin`, `oidcPending` and `oidcStartLink`. Its return draws the admin link with no confirm and no create. A return with `?auth_error=auth_identity_taken` reads "This Authelia account already signs in to an account here. Sign in with Authelia instead.". `SignInClient` gains `oidcStartRecover?()`, `accountActions` gains `auth.oidc_recover`, and `AccountWords` gains `signIn.recover`, `signIn.recoverBusy`, `signIn.recoverLine` and `oidc.identityTaken`.
+- **Why.** `@cplieger/access` 1.0.0-dev.29 adds `oidcStartRecover`, whose callback creates and signs in no account and leaves the identity pending for the owner's temporary password, which only `sso: "only"` accepts.
+- **Search for.** A runner's action list, and an app's own `AccountWords`, which needs the four keys. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A client without `oidcStartRecover` offers no recovery. A complete `AccountWords` without the four keys, and a runner `switch` over every action, fail to compile.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Under single sign-on only, open the sign-in page. "Recover with Authelia" shows under "Lost access?", and its press goes to the provider.
+- **Page templates.** None changed.
+
 ## The account screens on @cplieger/access 1.0.0-dev.24
 
 The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.24".
