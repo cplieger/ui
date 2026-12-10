@@ -202,6 +202,68 @@ describe("mountSecurityLog: the table", () => {
     expect(asked(fake)[0]).toEqual({ limit: 51 });
   });
 
+  // access's account.eventKinds at v1.0.0-dev.29, each by its class;
+  // sessions_expired is the kind the log never holds.
+  const CHANGES = [
+    "user_sessions_revoked",
+    "password_set",
+    "password_changed",
+    "password_removed",
+    "passkey_added",
+    "passkey_removed",
+    "oidc_linked",
+    "oidc_unlinked",
+    "setup_token_issued",
+    "key_minted",
+    "key_revoked",
+    "key_rotated",
+    "user_disabled",
+    "user_enabled",
+    "user_deleted",
+    "role_changed",
+    "user_created",
+    "invite_issued",
+    "method_locked",
+    "method_reenabled",
+    "owner_set",
+    "owner_removed",
+    "sso_mode_changed",
+    "temporary_password_withdrawn",
+    "temporary_password_set",
+    "role_synced",
+    "role_sync_skipped",
+    "totp_added",
+    "totp_replaced",
+    "totp_removed",
+    "recovery_code_issued",
+    "recovery_code_used",
+    "recovery_code_replaced",
+    "second_factor_reset",
+    "user_approved",
+    "registration_expired",
+  ];
+  const SESSIONS = [
+    "signed_in",
+    "session_revoked",
+    "stepped_up",
+    "temporary_password_used",
+    "oidc_not_admitted",
+    "second_factor_failed",
+  ];
+
+  it("filters by each kind access logs, in its class, and by no other", async () => {
+    const { region } = mount(new Fake().always("adminSecurityLog", server([entry(1)])));
+    await rows(region);
+    const groups = [...region.querySelectorAll("select optgroup")].map((g) => [
+      (g as HTMLOptGroupElement).label,
+      [...g.querySelectorAll("option")].map((o) => o.value).toSorted(),
+    ]);
+    expect(groups).toEqual([
+      ["Changes", CHANGES.toSorted()],
+      ["Sessions", SESSIONS.toSorted()],
+    ]);
+  });
+
   it("words the app's kinds, and shows an unknown kind as sent with its detail", async () => {
     const log = [
       entry(1, { kind: "tracker.url_changed", detail: "https://t.example" }),

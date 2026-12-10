@@ -880,16 +880,6 @@ function logKind(e: LogEntryView, how: (method: string) => string): string | und
       return `Unlinked from ${sso}`;
     case "setup_token_issued":
       return "Setup token issued";
-    case "recovery_issued":
-      return "Recovery link issued";
-    case "recovery_consumed":
-      return "Recovery link opened";
-    case "recovery_completed":
-      return e.method === "password"
-        ? "Recovered with a new password"
-        : e.method === "passkey"
-          ? "Recovered with a new passkey"
-          : "Account recovered";
     case "key_minted":
       return "API key created";
     case "key_rotated":
