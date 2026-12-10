@@ -2450,14 +2450,17 @@
   --cp-rail-w: 15rem;
 }
 
-/* The pointer tier's sizes: a finger's, a mouse's where the primary pointer
- * is not coarse, and either one where the app states data-pointer on the
- * root (the media feature reports only the primary pointer, Media Queries 4
- * §pointer). The attribute sits in :where() so an app's later plain :root
- * still wins. --cp-pointer names the tier for the @container style() rules; the root,
- * which no container query reaches, takes its fine-tier rules here. */
+/* The pointer tier: a finger's, a mouse's where the primary pointer is not
+ * coarse, and either one where the app states data-pointer on the root (the
+ * media feature reports only the primary pointer, Media Queries 4 §pointer).
+ * --cp-pointer names the pointer kind, which hover and selection follow;
+ * --cp-targets names the tier whose sizes apply, coarse also under
+ * data-targets="larger" with any pointer. The attributes sit in :where() so
+ * an app's later plain :root still wins; the root, which no container query
+ * reaches, takes its fine-tier rules here. */
 :root {
   --cp-pointer: coarse;
+  --cp-targets: coarse;
   --cp-control-h: 2.75rem;
   --cp-control-h-sm: 2.75rem;
   --cp-hit-min: 44px;
@@ -2467,6 +2470,10 @@
 @media not (pointer: coarse) {
   :root:where(:not([data-pointer="coarse"])) {
     --cp-pointer: fine;
+  }
+
+  :root:where(:not([data-pointer="coarse"], [data-targets="larger"])) {
+    --cp-targets: fine;
     --cp-control-h: 2rem;
     --cp-control-h-sm: 1.625rem;
     --cp-hit-min: 24px;
@@ -2480,6 +2487,10 @@
 
 :root:where([data-pointer="fine"]) {
   --cp-pointer: fine;
+}
+
+:root:where([data-pointer="fine"]:not([data-targets="larger"])) {
+  --cp-targets: fine;
   --cp-control-h: 2rem;
   --cp-control-h-sm: 1.625rem;
   --cp-hit-min: 24px;
@@ -3116,7 +3127,7 @@
   transition: background-color 200ms var(--cp-ease-out);
 }
 
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-switch {
     --cp-switch-w: 3.25rem;
     --cp-switch-h: 1.875rem;
@@ -3489,8 +3500,8 @@ form:has(.cp-savebar:not([hidden])) {
   outline-offset: 0;
 }
 
-/* Under a finger, the control's target reaches the tier's minimum. */
-@container style(--cp-pointer: coarse) {
+/* At the coarse sizes, the control's target reaches the tier's minimum. */
+@container style(--cp-targets: coarse) {
   .cp-input-wrap > .cp-button::after {
     content: "";
     position: absolute;
@@ -4283,7 +4294,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
       var(--cp-checkbox-press-ease, var(--cp-ease-bounce));
 }
 
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-checkbox {
     --cp-checkbox-size: 1.625rem;
   }
@@ -4417,7 +4428,7 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 }
 
 /* Whole pixels at both sizes, so the dot sits centred, not a half pixel off. */
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-radio {
     --cp-radio-size: 1.625rem;
     --cp-radio-dot: 0.75rem;
@@ -4817,8 +4828,8 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   outline-offset: 0;
 }
 
-/* Under a finger, Replace's target reaches the tier's minimum. */
-@container style(--cp-pointer: coarse) {
+/* At the coarse sizes, Replace's target reaches the tier's minimum. */
+@container style(--cp-targets: coarse) {
   .cp-secret > [data-part="saved"] > .cp-button::after {
     content: "";
     position: absolute;
@@ -4886,9 +4897,9 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   border-end-end-radius: calc(var(--cp-radius-control) - var(--cp-line-w));
 }
 
-/* The box's border sits inside its one control height, so under a finger
- * Copy's target reaches past it to the tier's minimum. */
-@container style(--cp-pointer: coarse) {
+/* The box's border sits inside its one control height, so at the coarse
+ * sizes Copy's target reaches past it to the tier's minimum. */
+@container style(--cp-targets: coarse) {
   .cp-code > .cp-copy::after {
     content: "";
     position: absolute;
@@ -5062,8 +5073,8 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
   pointer-events: none;
 }
 
-/* Under a finger, the clear button's target reaches the tier's minimum. */
-@container style(--cp-pointer: coarse) {
+/* At the coarse sizes, the clear button's target reaches the tier's minimum. */
+@container style(--cp-targets: coarse) {
   .cp-search > .cp-button::after {
     content: "";
     position: absolute;
@@ -5329,11 +5340,11 @@ textarea.cp-input {
   }
 }
 
-/* Under a finger each remove button's target (below) is the tier's hit
+/* At the coarse sizes each remove button's target (below) is the tier's hit
  * size square around a 1.5rem button. The rows, the neighbours past a
  * chip's 2px end and the field's edge sit that far apart, so no target
  * covers another or leaves the field, and one line stays one control tall. */
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-tokens {
     gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
     padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
@@ -5379,8 +5390,8 @@ textarea.cp-input {
   --cp-icon-size: 0.75rem;
 }
 
-/* Under a finger, the remove button's target reaches the tier's minimum. */
-@container style(--cp-pointer: coarse) {
+/* At the coarse sizes, the remove button's target reaches the tier's minimum. */
+@container style(--cp-targets: coarse) {
   .cp-token > button::after {
     content: "";
     position: absolute;
@@ -6541,9 +6552,9 @@ th[aria-sort="descending"] > .cp-sort::after {
   gap: var(--cp-space-2);
 }
 
-/* Under a finger, wrapped rows sit far enough apart that the chips' remove
+/* At the coarse sizes, wrapped rows sit far enough apart that the chips' remove
  * targets, the tier's hit size around a 1.5rem button, never overlap. */
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-active-filters {
     row-gap: calc(var(--cp-hit-min) - 1.5rem);
   }
@@ -8256,13 +8267,14 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* Rows with no line between them: each row's fill takes the control's
  * corners, a hairline apart so two filled rows still read as two, and a
  * boxed list holds the fills off its edge. */
-/* A grid's tiles have no divider, so it keeps grid.css's gap. */
-.cp-list[data-divider="none"]:not([data-layout="grid"]) {
+/* A grid's tiles have no divider, so it keeps grid.css's gap; the :where
+ * keeps the specificity a layout's own gap on the list outranks. */
+.cp-list[data-divider="none"]:where(:not([data-layout="grid"])) {
   gap: var(--cp-line-w);
 }
 
 /* stylelint-disable-next-line selector-max-attribute -- a boxed list that is not a grid */
-.cp-list[data-divider="none"]:not([data-surface="plain"], [data-layout="grid"]) {
+.cp-list[data-divider="none"]:not([data-surface="plain"]):where(:not([data-layout="grid"])) {
   padding: var(--cp-space-1);
 }
 
@@ -12940,9 +12952,9 @@ button.cp-figure[aria-expanded="true"]::after {
   padding: 0;
 }
 
-/* Under a finger, Dismiss's target reaches the tier's minimum; the action
+/* At the coarse sizes, Dismiss's target reaches the tier's minimum; the action
  * buttons reach it by the tier's small control height. */
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-toast-close::after {
     content: "";
     position: absolute;
@@ -13921,7 +13933,7 @@ button.cp-figure[aria-expanded="true"]::after {
   --cp-option-gap: calc(var(--cp-space-1) / 2);
 }
 
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
     --cp-option-h: var(--cp-control-h);
   }

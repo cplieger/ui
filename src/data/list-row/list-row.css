@@ -36,13 +36,14 @@
 /* Rows with no line between them: each row's fill takes the control's
  * corners, a hairline apart so two filled rows still read as two, and a
  * boxed list holds the fills off its edge. */
-/* A grid's tiles have no divider, so it keeps grid.css's gap. */
-.cp-list[data-divider="none"]:not([data-layout="grid"]) {
+/* A grid's tiles have no divider, so it keeps grid.css's gap; the :where
+ * keeps the specificity a layout's own gap on the list outranks. */
+.cp-list[data-divider="none"]:where(:not([data-layout="grid"])) {
   gap: var(--cp-line-w);
 }
 
 /* stylelint-disable-next-line selector-max-attribute -- a boxed list that is not a grid */
-.cp-list[data-divider="none"]:not([data-surface="plain"], [data-layout="grid"]) {
+.cp-list[data-divider="none"]:not([data-surface="plain"]):where(:not([data-layout="grid"])) {
   padding: var(--cp-space-1);
 }
 

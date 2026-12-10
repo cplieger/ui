@@ -421,6 +421,18 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Apps affected.** None known. No app mounts the account screens yet.
 - **Page templates.** None changed.
 
+## Larger targets with any pointer
+
+### `data-targets="larger"` on `<html>` gives the coarse tier's sizes, and size rules key on `--cp-targets`
+
+- **Before and now.** The coarse tier's sizes came only with `data-pointer="coarse"` or a finger, which also drops hover fills and makes a hold in a context zone select no text. Now `data-targets="larger"` on `<html>` gives those sizes with any pointer: `--cp-control-h`, `--cp-control-h-sm`, `--cp-hit-min` and `--cp-row-h`, the checkbox, radio and switch sizes, the field, search, secret, copy, toast and token buttons' hit areas, the token and filter chip spacing and a popup option's height. Hover fills, context-zone selection, an input's text size and the page's overscroll keep following `data-pointer` or the primary pointer. A new root property, `--cp-targets`, names the tier whose sizes apply, and ui's size rules key on `@container style(--cp-targets: coarse)` where they keyed on `--cp-pointer`.
+- **Why.** WCAG 2.5.5 asks for 44px targets, and a mouse user who wants them had to give up hover to get them.
+- **Search for.** `style(--cp-pointer: coarse)` in app CSS that sets a size or a hit area: key it on `style(--cp-targets: coarse)`. A rule that drops a hover or changes selection stays on `--cp-pointer`. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** An app that writes no `data-targets` sees nothing change. An app size rule still keyed on `--cp-pointer` keeps the mouse size under `data-targets="larger"`, so its controls are smaller than ui's.
+- **Apps affected.** None known. No app writes `data-targets` yet; the stored choice that writes it comes with the larger-targets preference.
+- **Check.** On a desktop with a mouse, set `data-targets="larger"` on `<html>` in the inspector: buttons turn 44px tall and a hovered button still takes its fill. Remove it: buttons are 32px.
+- **Page templates.** None changed.
+
 ## The pill keys on its place, not on a mark
 
 ### A served `.cp-pill` is the group's first child, and the group takes no `data-cp-pill`

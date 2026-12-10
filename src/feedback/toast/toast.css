@@ -115,9 +115,9 @@
   padding: 0;
 }
 
-/* Under a finger, Dismiss's target reaches the tier's minimum; the action
+/* At the coarse sizes, Dismiss's target reaches the tier's minimum; the action
  * buttons reach it by the tier's small control height. */
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-toast-close::after {
     content: "";
     position: absolute;

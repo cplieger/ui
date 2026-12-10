@@ -58,11 +58,11 @@
   }
 }
 
-/* Under a finger each remove button's target (below) is the tier's hit
+/* At the coarse sizes each remove button's target (below) is the tier's hit
  * size square around a 1.5rem button. The rows, the neighbours past a
  * chip's 2px end and the field's edge sit that far apart, so no target
  * covers another or leaves the field, and one line stays one control tall. */
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-tokens {
     gap: calc(var(--cp-hit-min) - 1.5rem) calc((var(--cp-hit-min) - 1.5rem) / 2 - 2px);
     padding-block: calc((var(--cp-hit-min) - 1.5rem) / 2);
@@ -108,8 +108,8 @@
   --cp-icon-size: 0.75rem;
 }
 
-/* Under a finger, the remove button's target reaches the tier's minimum. */
-@container style(--cp-pointer: coarse) {
+/* At the coarse sizes, the remove button's target reaches the tier's minimum. */
+@container style(--cp-targets: coarse) {
   .cp-token > button::after {
     content: "";
     position: absolute;

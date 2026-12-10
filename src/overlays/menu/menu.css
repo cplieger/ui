@@ -12,7 +12,7 @@
   --cp-option-gap: calc(var(--cp-space-1) / 2);
 }
 
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
     --cp-option-h: var(--cp-control-h);
   }

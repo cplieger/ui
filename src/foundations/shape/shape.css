@@ -16,14 +16,17 @@
   --cp-rail-w: 15rem;
 }
 
-/* The pointer tier's sizes: a finger's, a mouse's where the primary pointer
- * is not coarse, and either one where the app states data-pointer on the
- * root (the media feature reports only the primary pointer, Media Queries 4
- * §pointer). The attribute sits in :where() so an app's later plain :root
- * still wins. --cp-pointer names the tier for the @container style() rules; the root,
- * which no container query reaches, takes its fine-tier rules here. */
+/* The pointer tier: a finger's, a mouse's where the primary pointer is not
+ * coarse, and either one where the app states data-pointer on the root (the
+ * media feature reports only the primary pointer, Media Queries 4 §pointer).
+ * --cp-pointer names the pointer kind, which hover and selection follow;
+ * --cp-targets names the tier whose sizes apply, coarse also under
+ * data-targets="larger" with any pointer. The attributes sit in :where() so
+ * an app's later plain :root still wins; the root, which no container query
+ * reaches, takes its fine-tier rules here. */
 :root {
   --cp-pointer: coarse;
+  --cp-targets: coarse;
   --cp-control-h: 2.75rem;
   --cp-control-h-sm: 2.75rem;
   --cp-hit-min: 44px;
@@ -33,6 +36,10 @@
 @media not (pointer: coarse) {
   :root:where(:not([data-pointer="coarse"])) {
     --cp-pointer: fine;
+  }
+
+  :root:where(:not([data-pointer="coarse"], [data-targets="larger"])) {
+    --cp-targets: fine;
     --cp-control-h: 2rem;
     --cp-control-h-sm: 1.625rem;
     --cp-hit-min: 24px;
@@ -46,6 +53,10 @@
 
 :root:where([data-pointer="fine"]) {
   --cp-pointer: fine;
+}
+
+:root:where([data-pointer="fine"]:not([data-targets="larger"])) {
+  --cp-targets: fine;
   --cp-control-h: 2rem;
   --cp-control-h-sm: 1.625rem;
   --cp-hit-min: 24px;
