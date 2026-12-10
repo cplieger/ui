@@ -849,7 +849,11 @@ function installProbe(): void {
       return changes(shots).length > 0 && changes(lit).length > 0;
     },
     rows(layer) {
-      rows = [...scopeOf(layer).querySelectorAll(ROWS)].filter(shown).map(classify);
+      // A disabled choice's row is no target, so it takes no hover or ring.
+      rows = [...scopeOf(layer).querySelectorAll(ROWS)]
+        .filter(shown)
+        .filter((r) => !(r instanceof HTMLLabelElement && r.control?.matches(":disabled") === true))
+        .map(classify);
       return rows.map((r) => r.kind);
     },
     aimRow(i) {

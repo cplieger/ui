@@ -277,14 +277,15 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     set.append(el("legend", "cp-label", w["settings.mode"](provider)));
     const name = uid("sso");
     const radios = MODES.map((mode) => {
-      const choice = el("label", "cp-choice");
+      const choice = el("label", "cp-list-row");
       const input = el("input", "cp-radio");
       input.type = "radio";
       input.name = name;
       input.value = mode;
       input.checked = mode === current;
       input.dataset["cpAction"] = `sso-${mode}`;
-      const words = el("span", undefined, w["settings.modeOf"](mode));
+      const words = el("span", "cp-cell-stack");
+      words.append(el("span", undefined, w["settings.modeOf"](mode)));
       words.append(el("small", undefined, w["settings.modeLine"](mode, provider)));
       choice.append(input, words);
       set.append(choice);

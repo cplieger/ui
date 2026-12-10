@@ -709,13 +709,14 @@ export function drawKeys(
       set.append(el("legend", "cp-label", legend));
       const name = uid("scope");
       for (const s of scopes) {
-        const choice = el("label", "cp-choice");
+        const choice = el("label", "cp-list-row");
         const input = el("input", type === "radio" ? "cp-radio" : "cp-checkbox");
         input.type = type;
         input.name = name;
         input.value = s?.value ?? "";
         input.checked = type === "radio" && s !== undefined && s.value === initial;
-        const words = el("span", undefined, s?.label ?? w["keys.noLevel"]);
+        const words = el("span", "cp-cell-stack");
+        words.append(el("span", undefined, s?.label ?? w["keys.noLevel"]));
         if (s?.line !== undefined) {
           words.append(el("small", undefined, s.line));
         }

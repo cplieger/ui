@@ -28,7 +28,6 @@ buttons/button/button.css
 forms/field/field.css
 forms/checkbox/checkbox.css
 forms/radio/radio.css
-forms/choice/choice.css
 forms/select/select.css
 forms/stepper/stepper.css
 forms/secret/secret.css
@@ -61,6 +60,7 @@ media/qr/qr.css
 media/video/video.css
 data/list-row/list-row.css
 data/list-row/list-scroll.css
+forms/choice/choice.css
 data/held-list/held-list.css
 data/keyed-list/keyed-list.css
 data/reorder/reorder.css

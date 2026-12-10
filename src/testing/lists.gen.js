@@ -20,8 +20,6 @@ export const SYSTEM_CLASSES = new Set([
   "cp-chart-stack",
   "cp-checkbox",
   "cp-chip",
-  "cp-choice",
-  "cp-choice-field",
   "cp-choices",
   "cp-cluster",
   "cp-code",

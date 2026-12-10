@@ -254,11 +254,12 @@ export function ask(
       const box = node("input", "cp-checkbox");
       box.type = "checkbox";
       box.value = choice.value;
-      const words = node("span", undefined, choice.label);
+      const words = node("span", "cp-cell-stack");
+      words.append(node("span", undefined, choice.label));
       if (choice.note !== undefined) {
         words.append(node("small", undefined, choice.note));
       }
-      const row = node("label", "cp-choice");
+      const row = node("label", "cp-list-row");
       row.append(box, words);
       set.append(row);
       boxes.push({ box, choice });

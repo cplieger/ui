@@ -100,9 +100,9 @@
           <button class="cp-button" type="button" popovertarget="p-filters"><span class="cp-icon" data-cp-icon="funnel" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="funnel-filled" data-part="on" aria-hidden="true"></span>Filters<span class="cp-badge"><span class="cp-visually-hidden">, </span>2<span class="cp-visually-hidden"> on</span></span></button>
           <div class="cp-popover" data-variant="panel" id="p-filters" popover aria-label="Filters" data-filter-panel>
             <fieldset class="cp-choices"><legend class="cp-label">Verdict</legend>
-              <label class="cp-choice"><input class="cp-checkbox" type="checkbox" checked><span>Not the best</span></label>
-              <label class="cp-choice"><input class="cp-checkbox" type="checkbox" checked><span>Missing</span></label>
-              <label class="cp-choice"><input class="cp-checkbox" type="checkbox"><span>On an alt</span></label>
+              <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>Not the best</span></label>
+              <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>Missing</span></label>
+              <label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>On an alt</span></label>
             </fieldset>
             <div class="cp-cluster"><button class="cp-button" data-variant="primary" data-size="sm" type="button" popovertarget="p-filters" popovertargetaction="hide" data-panel-show>Show 42</button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-panel-clear>Clear</button></div>
           </div>
@@ -190,14 +190,14 @@
             <header><h2 id="d-filters-title">Filters</h2><button class="cp-button" data-variant="quiet" type="button" commandfor="d-filters" command="close" aria-label="Close"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></header>
             <div class="cp-dialog-body">
               <fieldset class="cp-choices"><legend class="cp-label">Verdict</legend>
-                <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="verdict" value="best"><span>On the best</span></label>
-                <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="verdict" value="not" checked><span>Not the best</span></label>
-                <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="verdict" value="missing"><span>Missing</span></label>
+                <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="verdict" value="best"><span>On the best</span></label>
+                <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="verdict" value="not" checked><span>Not the best</span></label>
+                <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="verdict" value="missing"><span>Missing</span></label>
               </fieldset>
               <fieldset class="cp-choices"><legend class="cp-label">Kind</legend>
-                <label class="cp-choice"><input class="cp-radio" type="radio" name="kind" value="all" checked><span>All</span></label>
-                <label class="cp-choice"><input class="cp-radio" type="radio" name="kind" value="tv"><span>TV</span></label>
-                <label class="cp-choice"><input class="cp-radio" type="radio" name="kind" value="film"><span>Films</span></label>
+                <label class="cp-list-row"><input class="cp-radio" type="radio" name="kind" value="all" checked><span>All</span></label>
+                <label class="cp-list-row"><input class="cp-radio" type="radio" name="kind" value="tv"><span>TV</span></label>
+                <label class="cp-list-row"><input class="cp-radio" type="radio" name="kind" value="film"><span>Films</span></label>
               </fieldset>
             </div>
             <footer><button class="cp-button" type="button" data-sheet-clear>Clear all</button><button class="cp-button" data-variant="primary" type="submit" value="apply" data-sheet-apply>Show 33 results</button></footer>

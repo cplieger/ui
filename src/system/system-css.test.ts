@@ -1752,35 +1752,110 @@ describe("css/system.css", () => {
     const el = build(
       '<fieldset class="cp-choices" style="inline-size: 24rem"><legend class="cp-label" id="ig-l">Embedded subtitles to ignore</legend>' +
         '<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-describedby="ig-l">Reset to default</button>' +
-        '<label class="cp-choice"><input class="cp-checkbox" type="checkbox" checked><span>PGS</span></label>' +
-        '<label class="cp-choice"><input class="cp-checkbox" type="checkbox"><span>ASS</span></label></fieldset>',
+        '<label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>PGS</span></label>' +
+        '<label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>ASS</span></label></fieldset>',
     );
     const set = el.querySelector("fieldset") as HTMLFieldSetElement;
     const box = (sel: string) => (set.querySelector(sel) as Element).getBoundingClientRect();
-    const [legend, button, first] = [box("legend"), box("button"), box(".cp-choice")];
-    const second = box(".cp-choice + .cp-choice");
+    const [legend, button, first] = [box("legend"), box("button"), box(".cp-list-row")];
+    const second = box(".cp-list-row + .cp-list-row");
     const edge = set.getBoundingClientRect();
     expect(legend.left).toBeCloseTo(edge.left, 0);
     expect(button.right).toBeCloseTo(edge.right, 0);
     expect(legend.top + legend.height / 2).toBeCloseTo(button.top + button.height / 2, 0);
-    expect([first.top - button.bottom, second.top - first.bottom]).toEqual([8, 8]);
-    expect(first.width).toBeCloseTo(edge.width, 0);
+    expect([first.top - button.bottom, second.top - first.bottom]).toEqual([8, 0]);
+    expect(first.width).toBeCloseTo(edge.width + 16, 0);
     expect(page.getByRole("group", { name: "Embedded subtitles to ignore" }).element()).toBe(set);
   });
 
-  it("splits a longer set into named groups, each legend quieter than the set's, groups twice a row's gap apart", () => {
+  it("draws a form's choices as list rows: a small control tall, the box flush with the legend, tiled, a press anywhere checking, no wash when checked", async () => {
+    theme("light");
+    const el = build(
+      '<fieldset class="cp-choices" style="inline-size: 24rem"><legend class="cp-label">Notify me when</legend>' +
+        '<label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>A check finds a better release</span></label>' +
+        '<label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>A source stops answering</span></label></fieldset>' +
+        '<ul class="cp-list" data-surface="plain" data-divider="none" data-density="control" aria-label="Verdict"><li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>Missing</span></label></li></ul>',
+    );
+    const set = el.querySelector("fieldset") as HTMLFieldSetElement;
+    const [on, off] = [...set.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const rect = (e: Element) => e.getBoundingClientRect();
+    const box = (r: Element) => rect(r.querySelector("input") as Element);
+    const small = (el.appendChild(document.createElement("div")) as HTMLElement).style;
+    small.blockSize = "var(--cp-control-h-sm)";
+    const tall = (el.lastElementChild as Element).getBoundingClientRect().height;
+    expect(rect(on).height).toBeGreaterThanOrEqual(tall);
+    expect(getComputedStyle(on).paddingBlockStart).toBe("4px");
+    expect(rect(off).top - rect(on).bottom).toBe(0);
+    expect(box(on).left).toBeCloseTo(rect(set).left, 0);
+    expect(rect(on).width).toBeCloseTo(rect(set).width + 16, 0);
+    expect(getComputedStyle(on).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    const rail = el.querySelector("ul .cp-list-row") as Element;
+    const wash = host("", { style: "background-color: var(--cp-selected)" });
+    expect(getComputedStyle(rail).backgroundColor).toBe(getComputedStyle(wash).backgroundColor);
+    await userEvent.click(off, { position: { x: rect(off).width - 2, y: 2 } });
+    expect((off.querySelector("input") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("wraps a choice's note under its words, never cut, and gives a disabled choice the disabled ink", () => {
+    theme("light");
+    const el = build(
+      '<fieldset class="cp-choices" style="inline-size: 12rem"><legend class="cp-label">Image</legend>' +
+        '<label class="cp-list-row"><input class="cp-radio" type="radio" name="img" checked><span class="cp-cell-stack"><span>Debian slim</span><small>The base userland, coreutils and apt, with nothing else added</small></span></label>' +
+        '<label class="cp-list-row"><input class="cp-radio" type="radio" name="img" disabled><span class="cp-cell-stack"><span>Alpine</span><small>Not built for this host</small></span></label></fieldset>',
+    );
+    const [first, off] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const note = first.querySelector("small") as HTMLElement;
+    const line = Number.parseFloat(getComputedStyle(note).lineHeight);
+    expect(note.getBoundingClientRect().height).toBeGreaterThan(line * 1.5);
+    expect(note.scrollWidth).toBeLessThanOrEqual(note.clientWidth);
+    const ink = (token: string) =>
+      getComputedStyle(host("", { style: `color: var(${token})` })).color;
+    expect(getComputedStyle(note).color).toBe(ink("--cp-ink-muted"));
+    expect(first.getBoundingClientRect().right).toBeLessThanOrEqual(
+      (el.querySelector("fieldset") as Element).getBoundingClientRect().right + 8.5,
+    );
+    const disabled = ink("--cp-ink-disabled");
+    expect([
+      getComputedStyle(off).color,
+      getComputedStyle(off.querySelector("small") as Element).color,
+      getComputedStyle(off).cursor,
+    ]).toEqual([disabled, disabled, "not-allowed"]);
+  });
+
+  it("gives a lone checkbox row outside any set or list a form's row, flush with the fields", () => {
+    theme("light");
+    const el = build(
+      '<div class="cp-stack" style="inline-size: 24rem"><label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>Can sign in</span></label></div>',
+    );
+    const row = el.querySelector(".cp-list-row") as Element;
+    const small = host("", { style: "block-size: var(--cp-control-h-sm)" });
+    const style = getComputedStyle(row);
+    expect([style.paddingInlineStart, style.marginInlineStart, style.minBlockSize]).toEqual([
+      "8px",
+      "-8px",
+      getComputedStyle(small).blockSize,
+    ]);
+  });
+
+  it("splits a longer set into named groups, each legend a list's group heading, 16px under the group before", () => {
     theme("light");
     const group = (name: string, boxes: string[]) =>
       `<fieldset class="cp-choices"><legend>${name}</legend>` +
       boxes
         .map(
           (b) =>
-            `<label class="cp-choice"><input class="cp-checkbox" type="checkbox"><span>${b}</span></label>`,
+            `<label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>${b}</span></label>`,
         )
         .join("") +
       "</fieldset>";
     const el = build(
-      '<span id="gr-muted" style="color: var(--cp-ink-muted)"></span>' +
+      '<span class="cp-list-heading" id="gr-heading"></span>' +
         '<fieldset class="cp-choices" style="inline-size: 24rem"><legend class="cp-label" id="gr-l">Embedded subtitles to ignore</legend>' +
         '<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-describedby="gr-l">Reset to default</button>' +
         group("Text", ["SRT", "ASS"]) +
@@ -1798,18 +1873,22 @@ describe("css/system.css", () => {
         bottom: rect(legend).bottom,
       };
     };
-    const [t1, t2] = [...text.querySelectorAll(".cp-choice")].map(rect) as [DOMRect, DOMRect];
-    const [p1] = [...picture.querySelectorAll(".cp-choice")].map(rect) as [DOMRect];
+    const [t1, t2] = [...text.querySelectorAll(".cp-list-row")].map(rect) as [DOMRect, DOMRect];
+    const [p1] = [...picture.querySelectorAll(".cp-list-row")].map(rect) as [DOMRect];
     expect(words(text).top - rect(set.querySelector("button") as Element).bottom).toBe(8);
-    expect([t1.top - words(text).bottom, p1.top - words(picture).bottom]).toEqual([4, 4]);
-    expect(t2.top - t1.bottom).toBe(8);
+    expect([t1.top - words(text).bottom, p1.top - words(picture).bottom]).toEqual([8, 8]);
+    expect(t2.top - t1.bottom).toBe(0);
     expect(words(picture).top - t2.bottom).toBe(16);
     const [outer, inner] = [set, text].map((g) =>
       getComputedStyle(g.querySelector("legend") as Element),
     );
-    const muted = getComputedStyle(el.querySelector("#gr-muted") as Element).color;
-    expect([inner?.fontSize, inner?.fontWeight, inner?.color]).toEqual(["13px", "500", muted]);
-    expect(outer?.color).not.toBe(muted);
+    const heading = getComputedStyle(el.querySelector("#gr-heading") as Element);
+    expect([inner?.fontSize, inner?.fontWeight, inner?.color]).toEqual([
+      heading.fontSize,
+      heading.fontWeight,
+      heading.color,
+    ]);
+    expect(outer?.fontSize).not.toBe(heading.fontSize);
     expect(page.getByRole("group", { name: "Picture" }).element()).toBe(picture);
     expect(page.getByRole("group", { name: "Embedded subtitles to ignore" }).element()).toBe(set);
   });
@@ -2972,10 +3051,10 @@ describe("css/system.css", () => {
   it("shows a pointer over a choice row with its own field only where a press acts", () => {
     theme("light");
     const el = build(
-      '<fieldset class="cp-choices"><legend>Run checks</legend><div class="cp-choice"><input class="cp-radio" type="radio" name="c" id="t-every" checked><span class="cp-choice-field"><label for="t-every">Every</label><input class="cp-input" type="number" value="30" aria-label="Minutes between checks"><label for="t-every">minutes</label></span></div><label class="cp-choice"><input class="cp-radio" type="radio" name="c"><span>Only when triggered</span></label></fieldset>',
+      '<fieldset class="cp-choices"><legend>Run checks</legend><div class="cp-list-row"><input class="cp-radio" type="radio" name="c" id="t-every" checked><span data-part="field"><label for="t-every">Every</label><input class="cp-input" type="number" value="30" aria-label="Minutes between checks"><label for="t-every">minutes</label></span></div><label class="cp-list-row"><input class="cp-radio" type="radio" name="c"><span>Only when triggered</span></label></fieldset>',
     );
     const cursor = (e: Element | null) => getComputedStyle(e as Element).cursor;
-    const [field, plain] = [...el.querySelectorAll(".cp-choice")];
+    const [field, plain] = [...el.querySelectorAll(".cp-list-row")];
     const [every, unit] = [...(field as Element).querySelectorAll("label")];
     expect([cursor(field as Element), cursor(every as Element), cursor(unit as Element)]).toEqual([
       "auto",
@@ -2988,10 +3067,10 @@ describe("css/system.css", () => {
   it("shows not-allowed over a disabled choice row with its own field and over its labels", () => {
     theme("light");
     const el = build(
-      '<fieldset class="cp-choices" disabled><legend>Run checks</legend><div class="cp-choice"><input class="cp-radio" type="radio" name="c" id="t-off" checked><span class="cp-choice-field"><label for="t-off">Every</label><input class="cp-input" type="number" value="30" aria-label="Minutes between checks"><label for="t-off">minutes</label></span></div><label class="cp-choice"><input class="cp-radio" type="radio" name="c"><span>Only when triggered</span></label></fieldset>',
+      '<fieldset class="cp-choices" disabled><legend>Run checks</legend><div class="cp-list-row"><input class="cp-radio" type="radio" name="c" id="t-off" checked><span data-part="field"><label for="t-off">Every</label><input class="cp-input" type="number" value="30" aria-label="Minutes between checks"><label for="t-off">minutes</label></span></div><label class="cp-list-row"><input class="cp-radio" type="radio" name="c"><span>Only when triggered</span></label></fieldset>',
     );
     const cursor = (e: Element | null) => getComputedStyle(e as Element).cursor;
-    const [field, plain] = [...el.querySelectorAll(".cp-choice")];
+    const [field, plain] = [...el.querySelectorAll(".cp-list-row")];
     const [every, unit] = [...(field as Element).querySelectorAll("label")];
     expect([
       cursor(field as Element),
@@ -4898,7 +4977,7 @@ describe("css/system.css overlays", () => {
   it.each([
     [
       "groups",
-      '<fieldset class="cp-choices"><label class="cp-choice"><input type="checkbox"><span>3 files</span></label></fieldset>',
+      '<fieldset class="cp-choices"><label class="cp-list-row"><input type="checkbox"><span>3 files</span></label></fieldset>',
     ],
     ["facts", '<dl class="cp-facts"><dt>Key</dt><dd>ci-deploy</dd></dl>'],
   ])("sets a confirmation's %s 12px under its words", (_, under) => {

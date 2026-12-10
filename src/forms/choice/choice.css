@@ -1,8 +1,28 @@
-/* A list of choices: a fieldset of rows, each a whole-row label holding a
- * checkbox or a radio and its words, with an optional line under them. */
+/* A form's set of choices: a fieldset of list rows, each a whole-row label
+ * led by its checkbox or radio, then its words and an optional note. The
+ * set is a plain list with no divider: rows a small control tall, tiling
+ * with no gap so each row is all target, and their words wrap, so a note
+ * is a sentence, never cut. A label row outside any list, such as a
+ * dialog's lone "Can sign in", takes the same values. */
+.cp-choices,
+label.cp-list-row:not(li > label, .cp-choices > label) {
+  --cp-list-row-min: var(--cp-control-h-sm);
+  --cp-list-pad-block: var(--cp-space-1);
+  --cp-list-inset: var(--cp-space-2);
+  --cp-list-gap: var(--cp-space-3);
+}
+
+/* The row reaches 8px past the set's edges, so its box and words line up
+ * with the legend and the fields and its hover wash has room round them. */
+.cp-choices > .cp-list-row,
+label.cp-list-row:not(li > label, .cp-choices > label) {
+  inline-size: auto;
+  margin-inline: calc(-1 * var(--cp-space-2));
+  border-radius: var(--cp-radius-control);
+}
+
 .cp-choices {
   display: grid;
-  gap: var(--cp-space-2);
   margin: 0;
   padding: 0;
   border: 0;
@@ -11,6 +31,13 @@
 .cp-choices > legend {
   margin-block-end: var(--cp-space-2);
   padding: 0;
+}
+
+/* A part of the set that is not a row, such as a date range's fields or a
+ * named group, stands 8px from what is next to it. */
+.cp-choices > :not(legend, .cp-list-row) + *,
+.cp-choices > :not(legend) + :not(.cp-list-row) {
+  margin-block-start: var(--cp-space-2);
 }
 
 /* A button right after the legend, such as "Reset to default", sits at the
@@ -39,79 +66,59 @@
 /* No `:has()` here: Chromium then restyles the page on every insertion (gallery/test-helpers/suite.ts). */
 .cp-choices > legend + .cp-button ~ :not(legend, legend + .cp-button) {
   clear: both;
-  margin-block-start: var(--cp-space-2);
 }
 
 /* A longer set split into named groups, such as subtitle formats by kind: a
- * fieldset of its own per group inside the set's, its legend quieter than
- * the set's, and twice a row's gap between two groups. */
+ * fieldset of its own per group inside the set's, its legend a list's
+ * group heading, 16px under the group before it. */
 .cp-choices .cp-choices > legend {
-  margin-block-end: var(--cp-space-1);
-  color: var(--cp-ink-muted);
+  color: var(--cp-ink);
   font-size: var(--cp-text-xs);
-  font-weight: var(--cp-weight-medium);
+  font-weight: var(--cp-weight-heading);
 }
 
 .cp-choices > .cp-choices:not(:first-of-type) > legend {
   padding-block-start: var(--cp-space-2);
 }
 
-.cp-choice {
-  display: flex;
-  align-items: center;
-  gap: var(--cp-space-3);
-  min-block-size: var(--cp-control-h-sm);
-  cursor: pointer;
-}
+/* A disabled choice: its row, its note and its field's labels in the
+ * disabled ink, not-allowed. The :is() ties the row's own pointer rule,
+ * which this sheet follows. */
+:is(label, div).cp-list-row:has(> :disabled) {
+  --cp-ink-muted: var(--cp-ink-disabled);
+  --cp-choice-cursor: not-allowed;
 
-.cp-choice > span {
-  display: grid;
-  gap: 0.125rem;
-}
-
-.cp-choice small {
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-xs);
-}
-
-.cp-choice:has(> :disabled) {
   color: var(--cp-ink-disabled);
   cursor: not-allowed;
 }
 
-.cp-choice:has(> :disabled) small {
-  color: inherit;
-}
-
 /* A radio's own field, such as "Every [30] minutes": its words and the
- * field read as one sentence, and the field is live only while its radio
- * is chosen (@cplieger/ui/choice). */
-.cp-choice > .cp-choice-field {
+ * field read as one sentence in the row's text column, and the field is
+ * live only while its radio is chosen (@cplieger/ui/choice). */
+.cp-list-row > [data-part="field"] {
   display: inline-flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cp-space-2);
+  min-inline-size: 0;
 }
 
 /* Such a row is no label, so only its labels choose its radio. A disabled
- * row keeps not-allowed on both: the :where() puts this rule below it. */
-.cp-choice:where(:has(> .cp-choice-field)) {
+ * row keeps not-allowed: the :where() puts this rule below it. */
+.cp-list-row:where(:has(> [data-part="field"])) {
   cursor: auto;
 }
 
-.cp-choice-field > label {
-  cursor: pointer;
+.cp-list-row > [data-part="field"] > label {
+  cursor: var(--cp-choice-cursor, pointer);
 }
 
-.cp-choice:has(> :disabled) > .cp-choice-field > label {
-  cursor: inherit;
-}
-
-.cp-choice-field > .cp-input {
+.cp-list-row > [data-part="field"] > .cp-input {
   inline-size: 5rem;
   min-block-size: var(--cp-control-h-sm);
 }
 
-.cp-choice-field > .cp-input[aria-disabled="true"] {
+.cp-list-row > [data-part="field"] > .cp-input[aria-disabled="true"] {
   opacity: 0.55;
 }

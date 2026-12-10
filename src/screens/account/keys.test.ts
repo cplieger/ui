@@ -76,7 +76,7 @@ async function openCreate(region: HTMLElement): Promise<HTMLDialogElement> {
 }
 
 const choose = async (d: HTMLDialogElement, label: string): Promise<void> => {
-  const choice = [...d.querySelectorAll("label.cp-choice")].find((c) =>
+  const choice = [...d.querySelectorAll("label.cp-list-row")].find((c) =>
     c.textContent.startsWith(label),
   );
   expect(choice, label).toBeDefined();

@@ -13,16 +13,17 @@ export interface ChoiceFieldOptions {
   readonly signal?: AbortSignal;
 }
 
-const FIELD = ".cp-choice-field :is(input:not([type='radio']), select, textarea)";
+const FIELD = ".cp-list-row > [data-part='field'] :is(input:not([type='radio']), select, textarea)";
 
 function radioOf(field: Element): HTMLInputElement | null {
   return (
-    field.closest(".cp-choice")?.querySelector<HTMLInputElement>("input[type='radio']") ?? null
+    field.closest(".cp-list-row")?.querySelector<HTMLInputElement>("input[type='radio']") ?? null
   );
 }
 
 /**
- * Enhances every `.cp-choice-field` in `group`, a `.cp-choices`. Returns
+ * Enhances every radio's field, a `[data-part="field"]` in its
+ * `.cp-list-row`, in `group`, a `.cp-choices`. Returns
  * `sync`, which marks the fields again, as after choices were added.
  */
 export function enhanceChoiceFields(

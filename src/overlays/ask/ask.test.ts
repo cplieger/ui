@@ -145,7 +145,7 @@ describe("ask", () => {
     });
     const set = open().querySelector("fieldset.cp-choices") as HTMLFieldSetElement;
     expect(set.getAttribute("aria-labelledby")).toBe(open().querySelector("p")?.id);
-    expect([...set.querySelectorAll("label.cp-choice")].map((l) => l.textContent)).toEqual([
+    expect([...set.querySelectorAll("label.cp-list-row")].map((l) => l.textContent)).toEqual([
       "3 managed filesFetched by this app",
       "1 found on diskNot fetched by this app",
     ]);

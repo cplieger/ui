@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A form's choices are list rows
+
+### `.cp-choice` and `.cp-choice-field` are removed: a choice is a `label.cp-list-row`, and a radio's own field a `span[data-part="field"]`
+
+- **Before and now.** A choice in a `fieldset.cp-choices` was `label.cp-choice` holding its input and a `span` of its words and `small` note, and a radio with its own field was `div.cp-choice` holding a `span.cp-choice-field`. Now a choice is `label.cp-list-row` led by its `input.cp-checkbox` or `input.cp-radio`, then a `span` of its words, or a `span.cp-cell-stack` of a `span` of its words and its `small` note. A radio with its own field is `div.cp-list-row` holding the radio and `span[data-part="field"]` with its labels and field. The rows tile with no gap and keep a small control's height, so each is one press area from edge to edge, and hover in the list's wash, which reaches 8px past the legend's edge; a checked row shows only its box or radio. A nested group's legend reads as a list's group heading.
+- **Why.** One element for a whole-row checkbox or radio, the list row a rail's filters already use (owner: "1 base list and then items they can add on top").
+- **Search for.** `cp-choice` and `cp-choice-field` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), the TypeScript or JavaScript that builds a form's choices, CSS that keys on them, and tests that find `label.cp-choice`.
+- **Write instead.** `<label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="pgs"><span class="cp-cell-stack"><span>PGS</span><small>From a Blu-ray</small></span></label>`; for a radio's field, `<div class="cp-list-row"><input class="cp-radio" …><span data-part="field"><label …>Every</label><input class="cp-input" …><label …>minutes</label></span></div>`. `enhanceChoiceFields` is called as before.
+- **Left alone.** A `label.cp-choice` loses its row layout: its box and words still work as a native label, but sit inline with no gap and no small control height, and a `.cp-choice-field` stays live whatever its radio.
+- **Apps affected.** Every app with a settings form or a confirmation with choices (subflux's ignored formats and scan interval, manade's forms). No local clone writes `.cp-choice` today.
+- **Check.** Open a settings form: press anywhere on a choice's row and its box checks, with no wash; a note wraps under its words; a disabled choice reads disabled.
+- **Page templates.** None.
+
 ## Rail filters are checkbox rows, and a one-of group is radio rows
 
 ### `button.cp-list-row[aria-pressed]` is removed: a filter row is a `label.cp-list-row` led by its input
