@@ -11073,6 +11073,9 @@ div.cp-list-foot {
   gap: var(--cp-space-1);
   inline-size: fit-content;
   max-inline-size: 100%;
+  /* One control height, so a switcher sits level with inputs and buttons
+   * in a row; a choice is that height less the track's padding. */
+  min-block-size: var(--cp-control-h);
   padding: var(--cp-space-1);
   background: var(--cp-fill);
   border-radius: calc(var(--cp-radius-control) + var(--cp-space-1));
@@ -11093,6 +11096,7 @@ div.cp-list-foot {
   align-items: center;
   justify-content: center;
   gap: var(--cp-space-2);
+  min-block-size: calc(var(--cp-control-h) - 2 * var(--cp-space-1));
   padding-inline: var(--cp-space-3);
   border-radius: var(--cp-radius-control);
   color: var(--cp-ink-muted);
@@ -11106,8 +11110,17 @@ div.cp-list-foot {
 
 .cp-tab,
 .cp-tabs > a {
+  position: relative;
   flex: none;
-  min-block-size: var(--cp-control-h-sm);
+}
+
+/* A tab's target reaches over the strip's padding above and below it, so
+ * it is the strip's whole height, a finger's at the coarse tier. */
+.cp-tab::before,
+.cp-tabs > a::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--cp-space-1)) 0;
 }
 
 .cp-tab {
@@ -11155,9 +11168,6 @@ div.cp-list-foot {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  /* One control height overall, so a segmented sits level with inputs and
-   * buttons in a row; the pill track is this height less its padding. */
-  min-block-size: var(--cp-control-h);
   /* A wrapped line's radios reach the track's padding above and below their
    * labels, so two lines sit twice that apart and their targets meet. */
   row-gap: calc(2 * var(--cp-space-1));
@@ -11165,7 +11175,6 @@ div.cp-list-foot {
 
 .cp-segmented > label {
   position: relative;
-  min-block-size: calc(var(--cp-control-h) - 2 * var(--cp-space-1));
   min-inline-size: var(--cp-hit-min);
 }
 
