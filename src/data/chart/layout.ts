@@ -251,9 +251,9 @@ const VALUE_GAP = 4;
 export const PANEL_GAP = 16;
 /** The spine between a mirrored bar chart's two sides. */
 const SPINE = 8;
-/** A point chart's x runs this far inside each end of the plot: the
- *  selection ring's reach, 1 px off a dot with its 2 px stroke, so a dot at
- *  the domain's end draws whole, ring and all, inside the plot's clip. */
+/** A point chart's x runs this far inside each end of the plot: a dot's
+ *  radius and a 2 px gap, so a dot at the domain's end stands whole and
+ *  clear of the plot's edge. */
 const POINT_INSET = POINT_RADIUS + 2;
 /** A box plot's x runs this far inside each end of the plot, so an outlier
  *  at the domain's end draws whole, stroke and all, inside the plot's clip. */

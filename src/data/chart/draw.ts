@@ -170,9 +170,9 @@ function marker(note: Note, f: Layout["projection"]): SVGElement {
   return g;
 }
 
-/** The px the area's clip leaves past each side of the plot: the selection
- *  ring's radius 4 and half its 2 px stroke, which also hold a dot's 3 px
- *  radius and a line's cap, so a mark at the plot's edge draws whole. */
+/** The px the area's clip leaves past each side of the plot: a line's or an
+ *  area's selection spot, radius 4 and half its 2 px stroke, which also hold
+ *  a dot's 3 px radius and a line's cap, so a mark at the plot's edge draws whole. */
 export const AREA_ROOM = 5;
 
 // The plot's marks inside a nested SVG that clips them to the plot outset
@@ -909,7 +909,7 @@ export function sizeKey(model: Model, lay: Layout): HTMLElement | undefined {
   return key;
 }
 
-/** A colour key swatch's size and the room its ring takes past it, in px. */
+/** A colour key swatch's size and the margin its svg keeps round it, in px. */
 const SWATCH_W = 24;
 const SWATCH_H = 12;
 const SWATCH_PAD = 2;
