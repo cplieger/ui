@@ -1,9 +1,12 @@
 /* An auto grid: as many columns as fit at --cp-grid-min each, filling the
- * row, and one column on a phone with no breakpoint. For cards, card links
- * and covers. */
+ * row, and one column on a phone with no breakpoint. For cards and card
+ * links; a list laid out as a grid takes the same columns at its own
+ * --cp-grid-min. */
 .cp-grid {
   --cp-grid-min: 14rem;
+}
 
+:where(.cp-grid, .cp-list[data-layout="grid"]) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cp-grid-min)), 1fr));
   gap: var(--cp-space-3);

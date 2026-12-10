@@ -8256,11 +8256,13 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* Rows with no line between them: each row's fill takes the control's
  * corners, a hairline apart so two filled rows still read as two, and a
  * boxed list holds the fills off its edge. */
-.cp-list[data-divider="none"] {
+/* A grid's tiles have no divider, so it keeps grid.css's gap. */
+.cp-list[data-divider="none"]:not([data-layout="grid"]) {
   gap: var(--cp-line-w);
 }
 
-.cp-list[data-divider="none"]:not([data-surface="plain"]) {
+/* stylelint-disable-next-line selector-max-attribute -- a boxed list that is not a grid */
+.cp-list[data-divider="none"]:not([data-surface="plain"], [data-layout="grid"]) {
   padding: var(--cp-space-1);
 }
 
@@ -9438,16 +9440,14 @@ button.cp-list-row[aria-pressed] .cp-badge {
   }
 }
 
-/* Tiles: each row a cover over its title and facts, in as many columns of
- * --cp-grid-min as fit, and its end under them. The cover takes the
+/* Tiles: each row a cover over its title and facts, in grid.css's columns
+ * of --cp-grid-min, and its end under them. The cover takes the
  * focus ring and grows a little under a mouse, so a tile has no fill. The
  * row rule ties the press fill above on specificity and comes after it,
  * and the parts' rules tie the row's and the density's and come after. */
 .cp-list[data-layout="grid"] {
   --cp-grid-min: 9.5rem;
 
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cp-grid-min)), 1fr));
-  gap: var(--cp-space-3);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -10773,11 +10773,14 @@ div.cp-list-foot {
 }
 
 /* An auto grid: as many columns as fit at --cp-grid-min each, filling the
- * row, and one column on a phone with no breakpoint. For cards, card links
- * and covers. */
+ * row, and one column on a phone with no breakpoint. For cards and card
+ * links; a list laid out as a grid takes the same columns at its own
+ * --cp-grid-min. */
 .cp-grid {
   --cp-grid-min: 14rem;
+}
 
+:where(.cp-grid, .cp-list[data-layout="grid"]) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cp-grid-min)), 1fr));
   gap: var(--cp-space-3);
