@@ -208,6 +208,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* The actions for the selected rows, above the table, with their count. */
 .cp-batchbar {
+  --cp-chart-surface: var(--cp-accent-wash);
+
   position: sticky;
   inset-block-start: var(--cp-sticky-top, 0);
   z-index: var(--cp-z-sticky);

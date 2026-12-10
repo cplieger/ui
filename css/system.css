@@ -5902,6 +5902,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* The actions for the selected rows, above the table, with their count. */
 .cp-batchbar {
+  --cp-chart-surface: var(--cp-accent-wash);
+
   position: sticky;
   inset-block-start: var(--cp-sticky-top, 0);
   z-index: var(--cp-z-sticky);
@@ -8229,12 +8231,11 @@ th[aria-sort="descending"] > .cp-sort::after {
   white-space: nowrap;
 }
 
-/* A list: rows on one raised surface, a line between them. */
+/* A list: rows in one outlined box with no fill of its own, a line between
+ * them, so a chart in a row takes the surface the list sits on. */
 /* Rows keep their height in a list stretched taller than them, such as
  * beside a taller detail. */
 .cp-list {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   display: grid;
   align-content: start;
   margin: 0;
@@ -8242,7 +8243,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   list-style: none;
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
-  background: var(--cp-surface-raised);
   overflow: hidden;
 }
 
@@ -8256,12 +8256,21 @@ th[aria-sort="descending"] > .cp-sort::after {
   display: none;
 }
 
-/* A list that sits in a rail, a popover, a dialog or a panel: no box. */
-.cp-list[data-surface="plain"] {
+/* A list in a rail, a popover, a dialog or a panel, and a list of cards:
+ * no box. */
+.cp-list:is([data-surface="plain"], [data-surface="card"]) {
   border: 0;
   border-radius: 0;
-  background: transparent;
   overflow: visible;
+}
+
+/* The :where keeps a grid's own gap. */
+.cp-list[data-surface="card"]:where(:not([data-layout="grid"])) {
+  gap: var(--cp-space-2);
+}
+
+.cp-list[data-surface="card"] > li + li {
+  border-block-start: 0;
 }
 
 /* Rows with no line between them: each row's fill takes the control's
@@ -8321,7 +8330,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   padding-inline: var(--cp-space-4);
 }
 
-.cp-list:not([data-surface="plain"]) > li:first-child > .cp-list-heading {
+.cp-list:not([data-surface="plain"], [data-surface="card"]) > li:first-child > .cp-list-heading {
   padding-block-start: var(--cp-space-3);
 }
 
@@ -8351,6 +8360,45 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 :is(a[href], button).cp-list-row {
   cursor: pointer;
+}
+
+/* A card's fill: the list's part is in :where(), so a row's hover, press
+ * and selected fills still win. */
+:where(.cp-list[data-surface="card"] > li) > .cp-list-row {
+  --cp-chart-surface: var(--cp-surface-raised);
+
+  border-radius: var(--cp-radius-surface);
+  background: var(--cp-surface-raised);
+}
+
+:where(.cp-list[data-surface="card"] > li) > .cp-list-row[data-own] {
+  --cp-chart-surface: var(--cp-accent-wash);
+
+  background: var(--cp-accent-wash);
+}
+
+/* On a raised surface, such as a detail pane, the raised fill would vanish,
+ * so a card takes the page's step the other way. */
+@container style(--cp-chart-surface: var(--cp-surface-raised)) {
+  :where(.cp-list[data-surface="card"] > li) > .cp-list-row {
+    --cp-chart-surface: var(--cp-surface-page);
+
+    background: var(--cp-surface-page);
+  }
+}
+
+/* Forced colours drop the fills, so a line draws each card and a wider one
+ * the reader's own; the :not leaves the focus ring alone. */
+@media (forced-colors: active) {
+  :where(.cp-list[data-surface="card"] > li) > .cp-list-row:not(:focus-visible) {
+    outline: var(--cp-line-w) solid CanvasText;
+    outline-offset: calc(-1 * var(--cp-line-w));
+  }
+
+  :where(.cp-list[data-surface="card"] > li) > .cp-list-row[data-own]:not(:focus-visible) {
+    outline-width: calc(2 * var(--cp-line-w));
+    outline-offset: calc(-2 * var(--cp-line-w));
+  }
 }
 
 /* Density sets every row's height and its lead's size. Compact rows are a
@@ -9462,7 +9510,6 @@ button.cp-list-row[aria-pressed] .cp-badge {
 
   border: 0;
   border-radius: 0;
-  background: transparent;
   overflow: visible;
 }
 

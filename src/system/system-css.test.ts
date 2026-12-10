@@ -1124,6 +1124,130 @@ describe("css/system.css list as a grid of tiles", () => {
   );
 });
 
+describe("css/system.css list surfaces", () => {
+  const paint = (token: string) => {
+    const probe = host("");
+    probe.style.color = `var(${token})`;
+    return getComputedStyle(probe).color;
+  };
+  // A span that paints whatever --cp-chart-surface its row hands a chart.
+  const SURFACE = '<span data-probe style="background: var(--cp-chart-surface)"></span>';
+  const row = (attrs = "") =>
+    `<li><div class="cp-list-row"${attrs}><span class="cp-cell-stack"><span>Frieren</span><small>Checked <a href="#l">4 minutes ago</a></small></span>${SURFACE}</div></li>`;
+  const probe = (el: Element) =>
+    getComputedStyle(el.querySelector("[data-probe]") as Element).backgroundColor;
+
+  it.each(["light", "dark"] as const)(
+    "outlines a boxed list with no fill, its rows on the surface it sits on (%s)",
+    (t) => {
+      theme(t);
+      const el = build(
+        `<div style="--cp-chart-surface: var(--cp-surface-sunken); background: var(--cp-surface-sunken)"><ul class="cp-list">${row()}</ul></div>`,
+      );
+      const list = getComputedStyle(el.querySelector(".cp-list") as Element);
+      expect(list.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      expect([list.borderTopStyle, list.borderTopWidth]).toEqual(["solid", "1px"]);
+      expect(probe(el)).toBe(paint("--cp-surface-sunken"));
+    },
+  );
+
+  it.each(["light", "dark"] as const)(
+    "draws each card row one fill step up with no line, 8px apart, the reader's own on the accent's wash (%s)",
+    (t) => {
+      theme(t);
+      const el = build(
+        `<ul class="cp-list" data-surface="card" style="inline-size: 20rem">${row()}${row(" data-own")}</ul>`,
+      );
+      const list = getComputedStyle(el.querySelector(".cp-list") as Element);
+      expect([list.borderTopWidth, list.backgroundColor]).toEqual(["0px", "rgba(0, 0, 0, 0)"]);
+      const [one, own] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      const second = el.querySelectorAll("li")[1] as Element;
+      expect(getComputedStyle(second).borderTopWidth).toBe("0px");
+      expect(own.getBoundingClientRect().top - one.getBoundingClientRect().bottom).toBe(8);
+      expect(getComputedStyle(one).backgroundColor).toBe(paint("--cp-surface-raised"));
+      expect(getComputedStyle(one).borderTopLeftRadius).toBe("6px");
+      expect(probe(one)).toBe(paint("--cp-surface-raised"));
+      expect(getComputedStyle(own).backgroundColor).toBe(paint("--cp-accent-wash"));
+      expect(probe(own)).toBe(paint("--cp-accent-wash"));
+    },
+  );
+
+  it.each([
+    ["light", 255],
+    ["dark", 255],
+    ["light", 25],
+    ["dark", 25],
+    ["light", 145],
+    ["dark", 145],
+    ["light", 300],
+    ["dark", 300],
+  ] as const)(
+    "inks the reader's own card at 4.5:1 or more: title, line, link, time and accent words (%s, accent hue %i)",
+    (t, hue) => {
+      theme(t);
+      root.style.setProperty("--cp-accent-h", String(hue));
+      const el = build(
+        `<ol class="cp-list" data-surface="card"><li><div class="cp-list-row" data-own><span class="cp-cell-stack"><span>You</span><small>Checked <a href="#l">the log</a></small></span><span data-part="end"><time>3m ago</time></span><span data-probe style="color: var(--cp-accent-ink)">Edited</span></div></li></ol>`,
+      );
+      const own = getComputedStyle(el.querySelector(".cp-list-row") as Element).backgroundColor;
+      for (const sel of [".cp-cell-stack > span", "small", "small a", "time", "[data-probe]"]) {
+        expect(
+          contrast(getComputedStyle(el.querySelector(sel) as Element).color, own),
+          sel,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it.each(["light", "dark"] as const)(
+    "draws a card on a raised surface, such as a detail pane, a step the other way, on the page's fill (%s)",
+    (t) => {
+      theme(t);
+      const el = build(
+        `<div class="cp-list-detail"><ul><li>a</li></ul><section class="cp-detail"><ol class="cp-list" data-surface="card">${row()}${row(" data-own")}</ol></section></div>`,
+      );
+      const [one, own] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      expect(getComputedStyle(el.querySelector(".cp-detail") as Element).backgroundColor).toBe(
+        paint("--cp-surface-raised"),
+      );
+      expect(getComputedStyle(one).backgroundColor).toBe(paint("--cp-surface-page"));
+      expect(probe(one)).toBe(paint("--cp-surface-page"));
+      expect(getComputedStyle(own).backgroundColor).toBe(paint("--cp-accent-wash"));
+    },
+  );
+
+  it("keeps a selected card row's fill over the card's", () => {
+    theme("light");
+    const el = build(`<ul class="cp-list" data-surface="card">${row(' aria-current="page"')}</ul>`);
+    expect(getComputedStyle(el.querySelector(".cp-list-row") as Element).backgroundColor).toBe(
+      paint("--cp-selected"),
+    );
+  });
+
+  it("lines each card in forced colours, the reader's own 2px", async () => {
+    await forceColours();
+    theme("light");
+    const el = build(`<ul class="cp-list" data-surface="card">${row()}${row(" data-own")}</ul>`);
+    const [one, own] = [...el.querySelectorAll(".cp-list-row")].map((r) => getComputedStyle(r));
+    expect([one?.outlineStyle, one?.outlineWidth, one?.outlineOffset]).toEqual([
+      "solid",
+      "1px",
+      "-1px",
+    ]);
+    expect([own?.outlineStyle, own?.outlineWidth, own?.outlineOffset]).toEqual([
+      "solid",
+      "2px",
+      "-2px",
+    ]);
+  });
+});
+
 describe("css/system.css meter", () => {
   const box = (el: Element | null) => (el as Element).getBoundingClientRect();
   const token = (name: string) => {
@@ -2135,7 +2259,9 @@ describe("css/system.css", () => {
       const el = build(
         '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-cell-stack"><span>Frieren <mark>Bey</mark>ond</span><small>Series, <mark>2023</mark></small></span></div></li></ul>',
       );
-      const surface = getComputedStyle(el.querySelector(".cp-list") ?? el).backgroundColor;
+      const page = host("");
+      page.style.color = "var(--cp-surface-page)";
+      const surface = getComputedStyle(page).color;
       const [title, line] = [...el.querySelectorAll("mark")].map((m) => getComputedStyle(m));
       const wash = title?.backgroundColor ?? "";
       expect(title?.color).toBe(

@@ -959,7 +959,7 @@ describe("surfaces", () => {
   const holders: [string, string, () => HTMLElement][] = [
     [
       "a list-detail's detail",
-      "raised",
+      "surface-raised",
       () => {
         const parent = place(700);
         parent.className = "cp-list-detail";
@@ -971,7 +971,7 @@ describe("surfaces", () => {
     ],
     [
       "a gate's panel",
-      "raised",
+      "surface-raised",
       () => {
         const gate = place(700);
         gate.className = "cp-gate";
@@ -982,20 +982,58 @@ describe("surfaces", () => {
       },
     ],
     [
-      "a boxed list's row",
-      "raised",
+      "a boxed list's row, on the page",
+      "surface-page",
       () => {
         const list = document.createElement("ul");
         list.className = "cp-list";
-        const row = document.createElement("li");
-        list.append(row);
+        const item = document.createElement("li");
+        list.append(item);
         place(700).append(list);
+        return item;
+      },
+    ],
+    ...(["", "own"] as const).map((own): [string, string, () => HTMLElement] => [
+      own === "" ? "a card list's row" : "the reader's own card",
+      own === "" ? "surface-raised" : "accent-wash",
+      () => {
+        const list = document.createElement("ul");
+        list.className = "cp-list";
+        list.dataset["surface"] = "card";
+        const item = document.createElement("li");
+        const row = document.createElement("div");
+        row.className = "cp-list-row";
+        row.toggleAttribute("data-own", own === "own");
+        item.append(row);
+        list.append(item);
+        place(700).append(list);
+        return row;
+      },
+    ]),
+    [
+      "a card list's row in a list-detail's detail",
+      "surface-page",
+      () => {
+        const parent = place(700);
+        parent.className = "cp-list-detail";
+        const detail = document.createElement("div");
+        detail.className = "cp-detail";
+        const list = document.createElement("ul");
+        list.className = "cp-list";
+        list.dataset["surface"] = "card";
+        const item = document.createElement("li");
+        const row = document.createElement("div");
+        row.className = "cp-list-row";
+        item.append(row);
+        list.append(item);
+        detail.append(list);
+        parent.append(detail);
         return row;
       },
     ],
     [
       "an accordion's section",
-      "raised",
+      "surface-raised",
       () => {
         const accordion = place(700);
         accordion.className = "cp-accordion";
@@ -1008,7 +1046,7 @@ describe("surfaces", () => {
     ],
     [
       "a figure tile",
-      "raised",
+      "surface-raised",
       () => {
         const tile = place(700);
         tile.className = "cp-figure";
@@ -1017,7 +1055,7 @@ describe("surfaces", () => {
     ],
     [
       "a popover",
-      "overlay",
+      "surface-overlay",
       () => {
         const pop = place(700);
         pop.className = "cp-popover";
@@ -1029,7 +1067,7 @@ describe("surfaces", () => {
     ],
     [
       "a dialog",
-      "overlay",
+      "surface-overlay",
       () => {
         const dialog = document.createElement("dialog");
         dialog.className = "cp-dialog";
@@ -1054,13 +1092,19 @@ describe("surfaces", () => {
       holder(),
     );
     const dots = d.svg.querySelector('[data-part="scatter"] path') as Element;
-    expect(getComputedStyle(dots).stroke).toBe(token(dots, `var(--cp-surface-${surface})`));
+    expect(getComputedStyle(dots).stroke).toBe(token(dots, `var(--cp-${surface})`));
   });
 
-  // A surface token named alone as a fill, as `background: var(--cp-surface-raised)`.
+  // A surface token named alone as a fill, as `background: var(--cp-surface-raised)`,
+  // or the accent's wash a reader's own card paints.
   const surfaceOf = (style: CSSStyleDeclaration): string | undefined =>
     ["background", "background-color"]
-      .map((p) => /^var\(--cp-surface-[a-z]+\)$/u.exec(style.getPropertyValue(p).trim())?.[0])
+      .map(
+        (p) =>
+          /^var\(--cp-(?:surface-[a-z]+|accent-wash)\)$/u.exec(
+            style.getPropertyValue(p).trim(),
+          )?.[0],
+      )
       .find((v) => v !== undefined);
 
   function styleRules(rules: CSSRuleList): CSSStyleRule[] {
@@ -1073,7 +1117,9 @@ describe("surfaces", () => {
   it("sets the chart surface in every rule that paints a surface, to the token it paints", () => {
     const rules = styleRules(sheet.sheet!.cssRules);
     const painted = rules.filter((r) => surfaceOf(r.style) !== undefined);
-    expect(painted.map((r) => r.selectorText)).toContain(".cp-list");
+    expect(painted.map((r) => r.selectorText)).toContain(
+      ':where(.cp-list[data-surface="card"] > li) > .cp-list-row',
+    );
     // A pseudo-element holds no element, so no chart can sit on it.
     const wrong = painted
       .filter((r) => !/::[\w-]+$/u.test(r.selectorText))

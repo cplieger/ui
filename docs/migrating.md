@@ -4,6 +4,30 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A list is an outlined box, and cards are a surface of their own
+
+### `.cp-list` paints no fill, and `data-surface="card"` draws each row as a card
+
+- **Before and now.** A `.cp-list` drew its rows on a raised fill inside its line. Now the box is the line alone, so the surface the list sits on shows through, as a panel's does, and a chart in a row takes that surface's colour. `data-surface="card"` is new: each row is its own card, one fill step up with no line, 8px apart, and the list draws no box. A card row with `data-own`, a message the reader wrote, sits on the accent's wash in place of that fill. Forced colours draw a line round each card and a 2px line round the reader's own.
+- **Why.** A surface takes a fill step or one line, never both ([Shape and depth](design.md#shape-and-depth)), and messages read as cards with a background.
+- **Search for.** App CSS that paints a `.cp-list` or reads its `--cp-chart-surface` as the raised fill. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** A boxed list on the page shows the page's fill between its lines. Nothing else changes.
+- **Apps affected.** Every app with a boxed `.cp-list`, by look only.
+- **Check.** Open a page with a boxed list: its rows sit on the page's colour inside the line. Set `data-surface="card"` on it: each row is a raised card, 8px apart.
+- **Page templates.** None changed.
+
+## Larger targets with any pointer
+
+### `data-targets="larger"` on `<html>` gives the coarse tier's sizes, and size rules key on `--cp-targets`
+
+- **Before and now.** The coarse tier's sizes came only with `data-pointer="coarse"` or a finger, which also drops hover fills and makes a hold in a context zone select no text. Now `data-targets="larger"` on `<html>` gives those sizes with any pointer: `--cp-control-h`, `--cp-control-h-sm`, `--cp-hit-min` and `--cp-row-h`, the checkbox, radio and switch sizes, the field, search, secret, copy, toast and token buttons' hit areas, the token and filter chip spacing and a popup option's height. Hover fills, context-zone selection, an input's text size and the page's overscroll keep following `data-pointer` or the primary pointer. A new root property, `--cp-targets`, names the tier whose sizes apply, and ui's size rules key on `@container style(--cp-targets: coarse)` where they keyed on `--cp-pointer`.
+- **Why.** WCAG 2.5.5 asks for 44px targets, and a mouse user who wants them had to give up hover to get them.
+- **Search for.** `style(--cp-pointer: coarse)` in app CSS that sets a size or a hit area: key it on `style(--cp-targets: coarse)`. A rule that drops a hover or changes selection stays on `--cp-pointer`. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** An app that writes no `data-targets` sees nothing change. An app size rule still keyed on `--cp-pointer` keeps the mouse size under `data-targets="larger"`, so its controls are smaller than ui's.
+- **Apps affected.** None known. No app writes `data-targets` yet; the stored choice that writes it comes with the larger-targets preference.
+- **Check.** On a desktop with a mouse, set `data-targets="larger"` on `<html>` in the inspector: buttons turn 44px tall and a hovered button still takes its fill. Remove it: buttons are 32px.
+- **Page templates.** None changed.
+
 ## A state history's table opens from a Table view chip
 
 ### `createStateHistory` takes `toggle`, and `words.show` is gone
@@ -419,18 +443,6 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24
 - **Search for.** `onSignedIn` handlers passed to `mountInvite` that read `recovery_code`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
 - **Left alone.** A handler that reads `user` or `clone_warning` keeps working; one that reads `recovery_code` reads `undefined`.
 - **Apps affected.** None known. No app mounts the account screens yet.
-- **Page templates.** None changed.
-
-## Larger targets with any pointer
-
-### `data-targets="larger"` on `<html>` gives the coarse tier's sizes, and size rules key on `--cp-targets`
-
-- **Before and now.** The coarse tier's sizes came only with `data-pointer="coarse"` or a finger, which also drops hover fills and makes a hold in a context zone select no text. Now `data-targets="larger"` on `<html>` gives those sizes with any pointer: `--cp-control-h`, `--cp-control-h-sm`, `--cp-hit-min` and `--cp-row-h`, the checkbox, radio and switch sizes, the field, search, secret, copy, toast and token buttons' hit areas, the token and filter chip spacing and a popup option's height. Hover fills, context-zone selection, an input's text size and the page's overscroll keep following `data-pointer` or the primary pointer. A new root property, `--cp-targets`, names the tier whose sizes apply, and ui's size rules key on `@container style(--cp-targets: coarse)` where they keyed on `--cp-pointer`.
-- **Why.** WCAG 2.5.5 asks for 44px targets, and a mouse user who wants them had to give up hover to get them.
-- **Search for.** `style(--cp-pointer: coarse)` in app CSS that sets a size or a hit area: key it on `style(--cp-targets: coarse)`. A rule that drops a hover or changes selection stays on `--cp-pointer`. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
-- **Left alone.** An app that writes no `data-targets` sees nothing change. An app size rule still keyed on `--cp-pointer` keeps the mouse size under `data-targets="larger"`, so its controls are smaller than ui's.
-- **Apps affected.** None known. No app writes `data-targets` yet; the stored choice that writes it comes with the larger-targets preference.
-- **Check.** On a desktop with a mouse, set `data-targets="larger"` on `<html>` in the inspector: buttons turn 44px tall and a hovered button still takes its fill. Remove it: buttons are 32px.
 - **Page templates.** None changed.
 
 ## The pill keys on its place, not on a mark
