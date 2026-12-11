@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
-import { syncTable } from "../chart/table.js";
+import { syncTable } from "./view.js";
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { HEAD } from "./test-helpers/markup.js";
 import { enhanceBatchBar, enhanceRowDetail, enhanceSort, type BatchSelection } from "./table.js";
@@ -866,7 +866,7 @@ describe("a table's lines and columns", () => {
         rows: [{ key: "a", head: ["Frieren"], cells: [{ parts: ["28"], num: true }] }],
         after: "",
       },
-      "t",
+      { label: "t" },
       false,
     );
     const tables = [...el.querySelectorAll("table")];

@@ -35,13 +35,23 @@
 }
 
 /* The table's last row shown draws no line, as its box's edge is there;
- * a head row, the last of its body or above a foot keeps its own. */
-/* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a hidden row and a body that shows none are not the last row shown */
-.cp-table
-  > :where(:nth-last-child(1 of :is(tbody, tfoot):has(> tr:not([hidden]))))
-  > tr:nth-last-child(1 of :not([hidden]))
-  > :is(td, th) {
-  border-block-end: 0;
+ * a head row, the last of its body or above a foot keeps its own. The last
+ * body or foot that shows a row marks itself, so the :has() stays in its
+ * subject; a nested table starts unmarked. */
+.cp-table {
+  --cp-table-end: none;
+}
+
+/* stylelint-disable-next-line selector-max-pseudo-class -- a body that shows no row is not the last body */
+.cp-table > :nth-last-child(1 of :is(tbody, tfoot):has(> tr:not([hidden]))) {
+  --cp-table-end: last;
+}
+
+@container style(--cp-table-end: last) {
+  /* stylelint-disable-next-line selector-max-combinators, selector-max-compound-selectors, selector-max-pseudo-class -- a hidden row is not the last row shown */
+  .cp-table > :where(tbody, tfoot) > tr:nth-last-child(1 of :not([hidden])) > :is(td, th) {
+    border-block-end: 0;
+  }
 }
 
 .cp-table :is(td, th) > a:has(> .cp-icon) {
