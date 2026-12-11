@@ -132,18 +132,25 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
   if ((wipe === null) !== (box === null)) {
     throw new TypeError("secret: the Clear button and the clear checkbox go together");
   }
+  const served = (): SecretState => {
+    try {
+      return stateOf(secret.dataset["cpState"]);
+    } catch (e) {
+      delete secret.dataset["cpState"];
+      throw e;
+    }
+  };
   const signal = secrets.replace(secret, options.signal);
   if (signal === null) {
+    // Only a live instance writes edit or clear, and it stays.
+    const now = secret.dataset["cpState"];
+    if (now !== "edit" && now !== "clear") {
+      served();
+    }
     return { read: (state) => void stateOf(state), saved: (outcome) => void outcomeOf(outcome) };
   }
   // Read after the replace: the instance it ends has written its state back.
-  let wire: SecretState;
-  try {
-    wire = stateOf(secret.dataset["cpState"]);
-  } catch (e) {
-    delete secret.dataset["cpState"];
-    throw e;
-  }
+  let wire = served();
   box?.setAttribute("autocomplete", "off");
   let view: SecretState | "edit" | "clear" = wire;
   // An edit after the last submit is newer than what that save sent.

@@ -182,6 +182,16 @@ describe("enhanceSecret", () => {
     ]);
   });
 
+  it("refuses a served bad state under a signal that has already aborted", () => {
+    const { secret } = saved("saved");
+    const kept = secret.cloneNode(true) as HTMLElement;
+    delete kept.dataset["cpState"];
+    expect(() => enhanceSecret(secret, { signal: AbortSignal.abort() })).toThrow(
+      new TypeError("secret: a state is set, not_set or unreadable"),
+    );
+    expect(secret.outerHTML).toBe(kept.outerHTML);
+  });
+
   it("refuses a state a read does not answer, and takes only that value off the page", () => {
     const { secret } = saved("saved");
     const kept = secret.cloneNode(true) as HTMLElement;
