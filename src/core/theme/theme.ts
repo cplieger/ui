@@ -170,6 +170,9 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
     opts.onChange?.(value);
   };
 
+  const after = (): ThemeChoice =>
+    choice === "light" ? "dark" : choice === "dark" ? "system" : "light";
+
   if (ended) {
     return {
       get: () => choice,
@@ -177,7 +180,9 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
         choice = next;
       },
       resolved,
-      cycle: () => undefined,
+      cycle: () => {
+        choice = after();
+      },
       getSystem,
       dispose: () => undefined,
     };
@@ -195,7 +200,7 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
   };
 
   const cycle = (): void => {
-    set(choice === "light" ? "dark" : choice === "dark" ? "system" : "light");
+    set(after());
   };
 
   const onSystemChange = (): void => {

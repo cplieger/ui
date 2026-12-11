@@ -414,10 +414,10 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.29
 
 ### A second `createTheme` ends the first
 
-- **Before and now.** Each `createTheme` call made a controller that followed the OS and other tabs until it was disposed, so two on one page both applied a change and both called `onChange`. A page now has one live controller: a second `createTheme` disposes the first. A controller made under an aborted `signal` applies nothing and follows nothing; its `get()` and `set()` only keep the choice in memory.
+- **Before and now.** Each `createTheme` call made a controller that followed the OS and other tabs until it was disposed, so two on one page both applied a change and both called `onChange`. A page now has one live controller: a second `createTheme` disposes the first. A controller made under an aborted `signal` applies nothing and follows nothing; its `get()`, `set()` and `cycle()` only keep the choice in memory.
 - **Why.** One change in another tab ran `onChange` once for each controller, so a settings screen that made its own controller beside the page's ran its handler twice. A page that disposed a screen's controller before mounting the next relied on nothing more.
 - **Search for.** `createTheme(` in TypeScript and JavaScript. Make one per page, and hand that controller to the screens that show or change the theme rather than calling `createTheme` again.
-- **Left alone.** A page with one controller works as before. On a page with two, the first stops following the OS and other tabs, and its `onChange` no longer runs.
+- **Left alone.** A page with one controller works as before. On a page with two, the first stops following the OS and other tabs. A call on its handle, such as `set()` or `cycle()`, still applies the choice and calls its `onChange`.
 - **Apps affected.** None known. No app's default branch imports `@cplieger/ui/theme`; marotte's `createTheme` is its own copy.
 - **Check.** Choose Dark in Settings in one tab. Another tab of the app turns dark once, and its settings screen reads Dark.
 - **Page templates.** None changed.

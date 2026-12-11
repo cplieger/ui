@@ -574,6 +574,24 @@ describe("createTheme's signal", () => {
     ]);
   });
 
+  it("keeps set and cycle in memory alone under a signal that has already aborted", () => {
+    document.documentElement.setAttribute("data-theme", "served");
+    const storage = memoryStorage();
+    const theme = createTheme({ storage, signal: AbortSignal.abort() });
+    const seen: string[] = [];
+    theme.set("light");
+    seen.push(theme.get());
+    theme.cycle();
+    seen.push(theme.get());
+    theme.cycle();
+    seen.push(theme.get());
+    expect([seen, document.documentElement.getAttribute("data-theme"), storage.get()]).toEqual([
+      ["light", "dark", "system"],
+      "served",
+      null,
+    ]);
+  });
+
   it("stops following the OS once its signal aborts", () => {
     const life = new AbortController();
     const seen: string[] = [];
