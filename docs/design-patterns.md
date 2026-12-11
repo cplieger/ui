@@ -20,7 +20,7 @@ Every region that loads data has four designed states, for loading, empty, error
 - Mark the loading region `aria-busy="true"` while it loads, and set `aria-busy="false"` once it settles into empty, error or full. Announce the outcome, such as "12 results" or "Check failed", through `@cplieger/ui/announce`, whose regions are on the page before the load starts.
 - A busy button keeps its label and reads as work in progress with an ellipsis, such as "Saving…".
 - Empty says what belongs here and offers the one action that fills it (`.cp-empty`). Error says what broke and what to do next, in a notice where the region would be. It never apologises and never stays vague.
-- A change that will most likely succeed shows at once and rolls back on failure, through `@cplieger/reactive/actions`. A destructive action asks first or offers an Undo.
+- No optimistic writes. A change shows as pending on what sent it, a busy button or a muted row, until the server answers and the re-read brings the change back, so the screen never shows an outcome the server refused. A failure keeps what the person entered and says what to try next. A destructive action asks first or offers an Undo.
 
 **A known amount.** Work with known steps is a native `<progress>` in a `.cp-progress`, with the step in words beside it. The page sets the bar's `value` and the words as the work moves, and adds `data-state="done"` with the last step. A known value never shows without its words: the accessibility gate fails a `.cp-progress` whose bar has a `value` and nothing beside it. A run that starts over is a new `<progress>`.
 
@@ -230,7 +230,7 @@ A conversation is a [feed](data/feed.md): its messages oldest first, with the co
 1. The feed opens at the newest message. While the person is at the end, a message that arrives keeps the newest in view. Once they have scrolled up, nothing that arrives moves them. A New messages button above the composer counts the arrivals and says its words politely, and a press takes them to the newest and moves focus to it.
 2. A day separator stands where the day changes, and "New since your last visit" before the first message the person has not seen.
 3. The person's own messages sit on the sunken fill with "You" as the author, their text on the same edge as everyone else's. No bubbles, and no coloured edge.
-4. A message shows in the feed as soon as it is sent, muted with "Sending…", and the feed scrolls to it wherever the person was. A send that fails turns it into "Not sent." with Retry, and keeps the text in the composer.
+4. A sent message shows as a pending row at the end of the feed, muted with "Sending…", and the feed scrolls to it wherever the person was. It reads as sent only once the server has answered and the re-read brings it back. A send that fails turns the row into "Not sent." with Retry, and keeps the text in the composer.
 5. The composer is a form like any other. Send stays enabled, so a press with an empty field says what is missing. Ctrl+Enter, or Command+Enter on a Mac, sends, and Enter breaks the line. On a phone the composer stays above the on-screen keyboard, and it never covers the last message.
 6. "Read by 3 of 5" opens who has read the message and who has not yet, with its own loading and error states.
 7. What surrounds the conversation, such as its reservations and followers, is a [context-panel](layout/context-panel.md): a column beside the feed in a wide box, and a disclosure above it in a narrow one.
