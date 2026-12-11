@@ -37,7 +37,7 @@ interface Hero {
   readonly kind?: "film" | "tv";
 }
 
-// seadex's hero (no actions) and subflux's (the page's actions), one markup.
+// A title's hero with no actions and one with the page's actions, one markup.
 function hero(
   width: number,
   { actions = false, cover = true, kind = "tv" }: Hero = {},

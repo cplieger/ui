@@ -2140,7 +2140,7 @@ describe("css/system.css", () => {
   it("rings the account button's round avatar in the bar's ink, wider while its menu is open", () => {
     theme("light");
     const el = build(
-      '<header class="cp-header"><a class="cp-wordmark" href="/"><span class="cp-mark">G</span>grelot</a><button class="cp-button cp-account" data-variant="quiet" type="button" aria-label="CP, account" aria-expanded="false"><span class="cp-avatar" data-size="sm">CP</span></button><button class="cp-button" data-variant="quiet" type="button" aria-label="Settings"><span class="cp-icon"></span></button></header>',
+      '<header class="cp-header"><a class="cp-wordmark" href="/"><span class="cp-mark">R</span>Release tracker</a><button class="cp-button cp-account" data-variant="quiet" type="button" aria-label="CP, account" aria-expanded="false"><span class="cp-avatar" data-size="sm">CP</span></button><button class="cp-button" data-variant="quiet" type="button" aria-label="Settings"><span class="cp-icon"></span></button></header>',
     );
     const button = el.querySelector("button") as HTMLElement;
     const avatar = el.querySelector(".cp-avatar") as HTMLElement;
@@ -6007,7 +6007,7 @@ describe("css/system.css lists, feeds and counts", () => {
       expect(getComputedStyle(el.querySelector(".cp-badge") as Element).borderStyle).toBe("solid");
     },
   );
-  const conversation = (attrs = "", title = "/workspace/grelot/internal") =>
+  const conversation = (attrs = "", title = "/workspace/tracker/internal") =>
     `<ul class="cp-list"><li><a class="cp-list-row" href="#c" ${attrs}><span class="cp-cell-stack"><span class="cp-truncate cp-mono">${title}</span><small class="cp-truncate">@kiro: the reservation is yours</small></span><span data-part="end"><time datetime="2026-11-11T10:00">4 min ago</time><span class="cp-cluster"><span class="cp-meta"><span class="cp-icon"></span>3</span><span class="cp-badge">2</span></span></span></a></li></ul>`;
   const row = (el: HTMLElement) => el.querySelector(".cp-list-row") as HTMLElement;
   // A cut line's text room: its clip sits a padding past each end, so ink
@@ -6294,7 +6294,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("cuts a long title at the row's edge with an ellipsis", () => {
     theme("light");
     const el = build(
-      conversation("", "/workspace/grelot/internal/server/handlers/conversations/read"),
+      conversation("", "/workspace/tracker/internal/server/handlers/conversations/read"),
     );
     el.style.inlineSize = "20rem";
     const title = el.querySelector(".cp-truncate") as HTMLElement;
@@ -6522,7 +6522,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("tops a failing status row's lead and state on its heading", () => {
     theme("light");
     const el = build(
-      '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="radio-tower" aria-hidden="true"></span><div class="cp-cell-stack"><h3 id="st-sd" tabindex="-1">SeaDex</h3><small>Its API answers 503 Service Unavailable</small><small>Since 14:02</small></div><span data-part="end"><span class="cp-state" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Failing</span></span><div class="cp-cluster" data-part="actions"><button class="cp-button" data-size="sm" type="button">Test again</button></div><details open><summary>Show details</summary><p>503 from the provider</p></details></div></li></ul>',
+      '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="radio-tower" aria-hidden="true"></span><div class="cp-cell-stack"><h3 id="st-sd" tabindex="-1">Prowlarr</h3><small>Its API answers 503 Service Unavailable</small><small>Since 14:02</small></div><span data-part="end"><span class="cp-state" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Failing</span></span><div class="cp-cluster" data-part="actions"><button class="cp-button" data-size="sm" type="button">Test again</button></div><details open><summary>Show details</summary><p>503 from the provider</p></details></div></li></ul>',
     );
     el.style.inlineSize = "30rem";
     const top = (s: string) => (el.querySelector(s) as Element).getBoundingClientRect().top;
@@ -6745,10 +6745,10 @@ describe("css/system.css lists, feeds and counts", () => {
   it("cuts a line marked data-cut=start at its start, its end in view, in either direction", () => {
     theme("light");
     const el = build(
-      '<span class="cp-truncate cp-mono" data-cut="start">/workspace/grelot/internal/server/webui</span>' +
+      '<span class="cp-truncate cp-mono" data-cut="start">/workspace/tracker/internal/server/webui</span>' +
         '<span class="cp-truncate cp-mono" data-cut="start">/ui</span>' +
         '<div dir="rtl"><span class="cp-truncate" data-cut="start">תיקייה ארוכה מאוד של סדרות אנימה ישנות</span>' +
-        '<span class="cp-truncate cp-mono" data-cut="start" dir="ltr">/workspace/grelot/internal/server/webui</span></div>',
+        '<span class="cp-truncate cp-mono" data-cut="start" dir="ltr">/workspace/tracker/internal/server/webui</span></div>',
     );
     el.style.setProperty("--cp-truncate-w", "8rem");
     const [path, short, hebrew, machine] = [
@@ -6781,7 +6781,7 @@ describe("css/system.css lists, feeds and counts", () => {
 
   it("draws a cut line that is a tip toggle button as the same text, cut at either end", () => {
     theme("light");
-    const path = "/workspace/grelot/internal/server/webui";
+    const path = "/workspace/tracker/internal/server/webui";
     const el = build(
       `<span class="cp-truncate cp-mono" data-cut="start">${path}</span>` +
         `<button type="button" class="cp-truncate cp-mono" data-cut="start">${path}</button>` +
@@ -7593,7 +7593,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("wraps a path in a detail's heading rather than push its close button out", () => {
     theme("light");
     const el = build(
-      `<section class="cp-detail" style="inline-size: 16rem"><header><h2 class="cp-mono">/workspace/grelot/internal/feed/scroll/keeping</h2><button class="cp-button" data-variant="quiet" type="button" aria-label="Close">x</button></header></section>`,
+      `<section class="cp-detail" style="inline-size: 16rem"><header><h2 class="cp-mono">/workspace/tracker/internal/feed/scroll/keeping</h2><button class="cp-button" data-variant="quiet" type="button" aria-label="Close">x</button></header></section>`,
     );
     const detail = (el.querySelector(".cp-detail") as Element).getBoundingClientRect();
     const close = (el.querySelector("button") as Element).getBoundingClientRect();
@@ -8729,8 +8729,8 @@ describe("css/system.css popup option row", () => {
 // nothing is clipped": app text with no break point and a code line longer
 // than the window, in every part that holds app content.
 describe("css/system.css at 320px", () => {
-  const word = `https://grelot.example/agents/${"alpha-".repeat(24)}end`;
-  const line = `curl -sS -H 'Authorization: Bearer test-key' 'https://grelot.example/api/v1/agents/alpha/messages?since=2026-11-13T00:00:00Z&limit=100'`;
+  const word = `https://tracker.example/agents/${"alpha-".repeat(24)}end`;
+  const line = `curl -sS -H 'Authorization: Bearer test-key' 'https://tracker.example/api/v1/agents/alpha/messages?since=2026-11-13T00:00:00Z&limit=100'`;
   const code = `<div class="cp-code" data-variant="block"><pre tabindex="0"><code>${line}</code></pre></div>`;
   const cases: [string, string][] = [
     [

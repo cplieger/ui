@@ -78,7 +78,7 @@
         <h2>Radio group</h2>
         <fieldset class="cp-choices">
           <legend class="cp-label">Prefer releases from</legend>
-          <label class="cp-list-row"><input class="cp-radio" type="radio" name="pref" checked><span class="cp-cell-stack"><span>The best group for each title</span><small>Uses SeaDex's verdicts</small></span></label>
+          <label class="cp-list-row"><input class="cp-radio" type="radio" name="pref" checked><span class="cp-cell-stack"><span>The best group for each title</span><small>Uses the community's picks</small></span></label>
           <label class="cp-list-row"><input class="cp-radio" type="radio" name="pref"><span>The smallest that is not a re-encode</span></label>
           <label class="cp-list-row"><input class="cp-radio" type="radio" name="pref" disabled><span class="cp-cell-stack"><span>Your own list</span><small>Set one up in Sources first</small></span></label>
         </fieldset>
@@ -410,19 +410,19 @@
         <p class="cp-cluster"><a class="cp-button" href="frame-settings.html" data-demo>Open settings at a phone's width</a></p>
         <footer>Below 48rem the categories become a select above the form, made from the same links, and the category in view is the one it shows. A change from the arrow keys waits for Enter, so the page never moves under the keys. With no script the links stay, in a row that scrolls. The demo page opens at a phone's width in a preview tab; in a wider window, narrow it below 48rem.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>A value set elsewhere</h2>
         <div class="cp-panel">
-          <div class="cp-setting"><div><span class="cp-label">Listen port</span><span class="cp-help">Changes only at startup: edit config.yaml and restart subflux.</span></div><div class="cp-set-elsewhere"><code class="cp-mono">8080</code><span class="cp-chip" data-tone="neutral">from config.yaml</span></div></div>
-          <div class="cp-setting"><div><span class="cp-label">Data folder</span><span class="cp-help">Changes only at startup: edit config.yaml and restart subflux.</span></div><div class="cp-set-elsewhere"><code class="cp-mono">/var/lib/subflux/data</code><span class="cp-chip" data-tone="neutral">from config.yaml</span></div></div>
+          <div class="cp-setting"><div><span class="cp-label">Listen port</span><span class="cp-help">Changes only at startup: edit config.yaml and restart the server.</span></div><div class="cp-set-elsewhere"><code class="cp-mono">8080</code><span class="cp-chip" data-tone="neutral">from config.yaml</span></div></div>
+          <div class="cp-setting"><div><span class="cp-label">Data folder</span><span class="cp-help">Changes only at startup: edit config.yaml and restart the server.</span></div><div class="cp-set-elsewhere"><code class="cp-mono">/var/lib/tracker/data</code><span class="cp-chip" data-tone="neutral">from config.yaml</span></div></div>
           <div class="cp-setting"><div><span class="cp-label">Sign-in by password</span><span class="cp-help">Your administrator decides this for every app.</span></div><div class="cp-set-elsewhere"><span>Off</span><span class="cp-chip" data-tone="neutral">set by your administrator</span></div></div>
         </div>
         <footer>The value stands where the control would, readable and selectable, with a chip naming where it is set and one sentence on how to change it. There is no field, so nothing looks editable and nothing is disabled.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>A restart pending</h2>
         <form class="cp-form">
-          <div class="cp-notice" data-tone="warning"><strong><span class="cp-icon" data-cp-icon="rotate-ccw" aria-hidden="true"></span>2 saved changes wait for a restart</strong><ul><li>Authentication turns off at the next restart.</li><li>The listen port moves from 8080 to 8443 at the next restart.</li></ul><small>Restart subflux to apply them.</small></div>
+          <div class="cp-notice" data-tone="warning"><strong><span class="cp-icon" data-cp-icon="rotate-ccw" aria-hidden="true"></span>2 saved changes wait for a restart</strong><ul><li>Authentication turns off at the next restart.</li><li>The listen port moves from 8080 to 8443 at the next restart.</li></ul><small>Restart the server to apply them.</small></div>
           <div class="cp-panel">
             <div class="cp-setting"><div><label class="cp-label" for="rs-auth">Authentication</label><span class="cp-help">Applies after a restart.</span></div><input class="cp-checkbox" id="rs-auth" type="checkbox"></div>
             <div class="cp-setting"><div><label class="cp-label" for="rs-port">Listen port</label><span class="cp-help">Applies after a restart.</span></div><input class="cp-input" id="rs-port" type="number" min="1" max="65535" value="8443"></div>
