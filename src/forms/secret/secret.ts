@@ -99,8 +99,8 @@ const secrets = instances();
  * `unreadable`, holding `data-part="saved"` (icon, `data-part="state"`, Replace,
  * an optional `data-part="clear"` and its `input[name=clear]`, on only in `clear`)
  * and `data-part="edit"` (the field, on only in `edit`, and `data-part="keep"`).
- * An open, empty field stops a submit. Throws a `TypeError` naming a bad state,
- * which it removes, or each missing part. A second call replaces the first.
+ * An open, empty field stops a submit. Throws a `TypeError` on a bad state,
+ * which it removes, or naming each missing part. A second call replaces the first.
  */
 export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}): Secret {
   const { words: w = {} } = options;
