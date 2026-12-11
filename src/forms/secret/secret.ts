@@ -133,6 +133,9 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     throw new TypeError("secret: the Clear button and the clear checkbox go together");
   }
   const signal = secrets.replace(secret, options.signal);
+  if (signal === null) {
+    return { read: (state) => void stateOf(state), saved: (outcome) => void outcomeOf(outcome) };
+  }
   // Read after the replace: the instance it ends has written its state back.
   let wire: SecretState;
   try {
@@ -140,9 +143,6 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
   } catch (e) {
     delete secret.dataset["cpState"];
     throw e;
-  }
-  if (signal === null) {
-    return { read: (state) => void stateOf(state), saved: (outcome) => void outcomeOf(outcome) };
   }
   box?.setAttribute("autocomplete", "off");
   let view: SecretState | "edit" | "clear" = wire;

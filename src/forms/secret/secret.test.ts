@@ -167,6 +167,21 @@ describe("enhanceSecret", () => {
     ]);
   });
 
+  it("leaves an open or cleared field as it is under a signal that has already aborted", () => {
+    const { secret, replace, wipe, input } = saved();
+    enhanceSecret(secret, { signal: life.signal });
+    replace.click();
+    expect(() => enhanceSecret(secret, { signal: AbortSignal.abort() })).not.toThrow();
+    expect([secret.dataset["cpState"], input.disabled]).toEqual(["edit", false]);
+    secret.querySelector<HTMLButtonElement>("[data-part='keep']")?.click();
+    wipe.click();
+    expect(() => enhanceSecret(secret, { signal: AbortSignal.abort() })).not.toThrow();
+    expect([secret.dataset["cpState"], wipe.getAttribute("aria-pressed")]).toEqual([
+      "clear",
+      "true",
+    ]);
+  });
+
   it("refuses a state a read does not answer, and takes only that value off the page", () => {
     const { secret } = saved("saved");
     const kept = secret.cloneNode(true) as HTMLElement;
