@@ -18,8 +18,9 @@ rows.current(); // the row Tab enters at
 | `items` | buttons, links and `[role="option"]` | The items, matched at each key, so items added later need no call. |
 | `orientation` | `"horizontal"` | `"vertical"` for the up and down arrows, or `"both"`. |
 | `wrap` | `true` | From the last item an arrow goes back to the first. |
-| `signal` | none | Aborting it removes the listeners and the items' `tabindex`. |
+| `signal` | none | Aborting it removes the listeners, puts back the `tabindex` each item was served with and removes the ones it wrote. |
 
+- A second call on the same group replaces the first.
 - The inline arrows run the other way in a right-to-left group. Disabled and hidden items are skipped.
 - A key with Alt, Ctrl, Meta or Shift held is left to the browser, such as Alt+Left for Back, and so is an arrow with nowhere to go, such as Down on the last item of a group that does not wrap, so the page scrolls as it would without the group. Home and End are always kept from the browser, even on the item they go to, so the page never scrolls under them.
 - A press or a focus that reaches an item, or a control in an item's row such as the row's checkbox, makes that row's item the one Tab returns to. A press that moves no focus, as macOS Safari's press on a checkbox or a link does, focuses that row's item without scrolling, so `move()` steps from the row in every engine and a group that scrolls to its pressed item, as a tab strip glides, does so itself; focus a press or the row's own click handler moved stays where it went, and a move to another row's item makes that item the one Tab returns to.
