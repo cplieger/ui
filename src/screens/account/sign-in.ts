@@ -236,6 +236,21 @@ export function mountSignIn<C extends SignInClient>(
   };
   const held = (): boolean => taken.signal.aborted || hold?.active() === true;
   const until = AbortSignal.any([signal, taken.signal]);
+  // A page the back/forward cache restores keeps `taken` aborted, so a
+  // screen that handed on loads afresh, as the page would uncached.
+  addEventListener(
+    "pageshow",
+    (e) => {
+      if (e.persisted && isTaken()) {
+        if (options.navigate === undefined) {
+          location.reload();
+        } else {
+          options.navigate(location.href);
+        }
+      }
+    },
+    life,
+  );
   let holdable: HTMLElement[] = [];
   let conditionalOn = false;
   let waiting: AbortController | undefined;

@@ -18,6 +18,16 @@ The account screens follow `@cplieger/access` 1.0.0-dev.30 and later. Its own st
 - **Check.** On the sign-in page, press "Continue with Authelia". The browser's network panel shows one POST to `/api/auth/oidc/start/signin`, then the provider's page opens.
 - **Page templates.** None changed.
 
+### A sign-in page the back/forward cache brings back opens afresh
+
+- **Before and now.** Once the sign-in screen had handed on, to the app after a sign-in or to the provider by "Recover with Authelia" or a sign-in that links an identity, a page the browser's Back button brought back from the back/forward cache showed the screen as it was left, and none of its buttons did anything until a reload. The screen now opens its address afresh on such a `pageshow`: it calls the host's `navigate` with `location.href`, or `location.reload()` when the host gave none. "Continue with Authelia" hands on the same way now that it is a button.
+- **Why.** A screen that handed on refuses every later press and read, so a second sign-in cannot make its own session, and the back/forward cache keeps it that way. A fresh load is what the page does when the browser does not cache it.
+- **Search for.** A `navigate` passed to `mountSignIn`, which now also receives the sign-in page's own address and must load it. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A `navigate` that ignores an address it is already on leaves the restored screen as it was left.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Press "Continue with Authelia", then the browser's Back button on the provider's page. The sign-in page loads again and its buttons work.
+- **Page templates.** None changed.
+
 ### A password sign-in the second-factor rule overtook asks for a fresh one
 
 - **Before and now.** A password sign-in refused with `auth_second_factor_required` and no reason read "This account cannot finish signing in to this app. Ask an admin." in a danger notice. It now reads "This app now requires a second factor. Sign in again to use or set up one." in a warning notice, and the form keeps the username. `AccountWords` gains `signIn.secondFactorApplied`.

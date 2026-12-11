@@ -1114,6 +1114,40 @@ describe("mountSignIn: lifetime", () => {
     expect(submit(panel).hasAttribute("aria-disabled")).toBe(false);
   });
 
+  it("opens the page afresh when the back/forward cache restores it after the sign-in went on", async () => {
+    const navigated: string[] = [];
+    const { panel } = mount(new Fake(), {
+      search: "?next=/feed",
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(navigated).toEqual(["/feed"]);
+    });
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(navigated).toEqual(["/feed", location.href]);
+  });
+
+  it("leaves a restored page alone once its signal aborts", async () => {
+    const navigated: string[] = [];
+    const { panel } = mount(new Fake(), {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(navigated).toHaveLength(1);
+    });
+    endScreen();
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(navigated).toHaveLength(1);
+  });
+
   it("does nothing on an aborted signal", () => {
     endBeforeMount();
     const { panel, fake } = mount();
@@ -1604,6 +1638,22 @@ describe("mountSignIn: recovery by single sign-on", () => {
     expect(fake.named("oidcStartRecover").map((c) => c.args)).toEqual([[]]);
     expect(defined).toEqual(["auth.oidc_recover"]);
     expect(fake.named("oidcStartSignIn")).toEqual([]);
+  });
+
+  it("opens the page afresh when the back/forward cache restores it after Recover went to the provider", async () => {
+    const navigated: string[] = [];
+    const { panel } = mount(only(), {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Recover with Authelia"));
+    await vi.waitFor(() => {
+      expect(navigated).toEqual([RECOVER_URL]);
+    });
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(navigated).toEqual([RECOVER_URL, location.href]);
   });
 
   it.each([
@@ -2238,6 +2288,26 @@ describe("mountSignIn: single sign-on", () => {
     expect(sent).toEqual([
       { method: "POST", path: "/api/auth/oidc/start/signin", body: { redirect: "/feed" } },
     ]);
+  });
+
+  it("opens the page afresh when the back/forward cache restores it after the start went to the provider", async () => {
+    const navigated: string[] = [];
+    const { panel } = mount(new Fake(), {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(navigated).toEqual([]);
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(navigated).toEqual(["https://id.example/authorize?state=signin"]);
+    });
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+    expect(navigated).toHaveLength(1);
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(navigated).toEqual(["https://id.example/authorize?state=signin", location.href]);
   });
 
   it("runs the start as auth.sign_in_oidc", async () => {

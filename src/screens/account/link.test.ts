@@ -184,6 +184,22 @@ describe("mountSignIn: link this identity", () => {
     expect(went).toEqual([]);
   });
 
+  it("opens the page afresh when the back/forward cache restores it after the link flow started", async () => {
+    const navigated: string[] = [];
+    const { panel } = linkScreen(new Fake(), {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(navigated).toEqual(["https://id.example/authorize?state=link"]);
+    });
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(navigated).toEqual(["https://id.example/authorize?state=link", location.href]);
+  });
+
   it("offers no sign-in that links while the host names no page for it to return to, and keeps Create", async () => {
     const fake = new Fake().answer("oidcPending", CAN_CREATE);
     const { panel } = mount(fake, { search: RETURN });
