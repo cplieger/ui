@@ -1,14 +1,60 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
 
+import { build, type Metafile } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DOCS = join(ROOT, "docs");
+const TSC = join(ROOT, "node_modules", ".bin", "tsc");
 const run = promisify(execFile);
+
+// The JavaScript a live /menu import adds, minified and gzipped, measured at
+// 2,420 bytes when the budget was set, plus 10 %. A change that passes it
+// raises it in the same pull request, with its reason.
+const MENU_BUDGET = 2_662;
+
+// Modules a /menu import must never pull in: each is a screen's worth of code.
+const HEAVY = ["src/data/chart/", "src/screens/account/"];
+
+// An app's compiler options. ui ships TypeScript source, so an app's own tsc
+// checks every ui file it imports under these.
+const APP_COMPILER_OPTIONS = {
+  strict: true,
+  target: "ESNext",
+  module: "ESNext",
+  moduleResolution: "bundler",
+  lib: ["ESNext", "DOM", "DOM.Iterable"],
+  noEmit: true,
+  esModuleInterop: true,
+  skipLibCheck: true,
+  forceConsistentCasingInFileNames: true,
+  isolatedModules: true,
+  noUnusedLocals: true,
+  noUnusedParameters: true,
+  noFallthroughCasesInSwitch: true,
+  noImplicitReturns: true,
+  noImplicitOverride: true,
+  noUncheckedIndexedAccess: true,
+  exactOptionalPropertyTypes: true,
+  noPropertyAccessFromIndexSignature: true,
+  allowUnreachableCode: false,
+  allowUnusedLabels: false,
+};
+
+// Packing, installing and type-checking the whole source is CPU work, which a
+// loaded runner stretches past vitest's defaults, so only a hang fails.
+const SETUP_MS = 180_000;
+const CHECK_MS = 120_000;
+
+interface Manifest {
+  exports: Record<string, string>;
+}
 
 async function docPages(): Promise<string[]> {
   const entries = await readdir(DOCS, { recursive: true, withFileTypes: true });
@@ -18,27 +64,112 @@ async function docPages(): Promise<string[]> {
     .sort();
 }
 
+/** Every specifier an app can import: each fixed key, and each repo file a wildcard key names. */
+async function specifiers(exports: Manifest["exports"]): Promise<string[]> {
+  const out: string[] = [];
+  for (const [key, target] of Object.entries(exports)) {
+    if (!key.endsWith("/*")) {
+      out.push(`@cplieger/ui${key.slice(1)}`);
+      continue;
+    }
+    const files = await readdir(join(ROOT, target.slice(2, -1)), { withFileTypes: true });
+    for (const f of files.filter((e) => e.isFile())) {
+      out.push(`@cplieger/ui${key.slice(1, -1)}${f.name}`);
+    }
+  }
+  return out;
+}
+
+/** The shortest import chain from `entry` to an input under one of `targets`, or none. */
+function chainTo(meta: Metafile, entry: string, targets: readonly string[]): string[] | null {
+  const back = new Map<string, string>([[entry, ""]]);
+  const queue = [entry];
+  for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
+    const path = at;
+    if (targets.some((t) => path.includes(`/@cplieger/ui/${t}`))) {
+      const chain = [path];
+      for (let from = back.get(path); from; from = back.get(from)) {
+        chain.unshift(from);
+      }
+      return chain;
+    }
+    for (const imp of meta.inputs[path]?.imports ?? []) {
+      if (!back.has(imp.path)) {
+        back.set(imp.path, path);
+        queue.push(imp.path);
+      }
+    }
+  }
+  return null;
+}
+
+/** The text tsc prints for `project`, empty when it type-checks. */
+async function typeCheck(project: string): Promise<string> {
+  try {
+    await run(TSC, ["-p", project], { maxBuffer: 16 * 1024 * 1024 });
+    return "";
+  } catch (err) {
+    const { stdout, stderr } = err as { stdout?: string; stderr?: string };
+    return `${stdout ?? ""}${stderr ?? ""}`.trim() || String(err);
+  }
+}
+
 describe("the published package", () => {
   let dir = "";
+  let app = "";
   let packed: string[] = [];
+  let manifest: Manifest = { exports: {} };
 
-  // The tarball itself, listed by tar: npm's --json shape differs between npm majors.
+  // The tarball itself, listed by tar: npm's --json shape differs between npm
+  // majors. Then installed as an app installs it, into a project outside the
+  // repo, so nothing resolves through ui's own tree.
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "cp-ui-pack-"));
     await run("npm", ["pack", "--ignore-scripts", "--pack-destination", dir], { cwd: ROOT });
-    const [tarball] = (await readdir(dir)).filter((f) => f.endsWith(".tgz"));
-    const { stdout } = await run("tar", ["-tzf", join(dir, tarball ?? "")], {
+    const [tarball = ""] = (await readdir(dir)).filter((f) => f.endsWith(".tgz"));
+    const { stdout } = await run("tar", ["-tzf", join(dir, tarball)], {
       maxBuffer: 16 * 1024 * 1024,
     });
     packed = stdout
       .split("\n")
       .filter(Boolean)
       .map((p) => p.replace(/^package\//, ""));
-  });
+    manifest = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as Manifest;
+
+    app = join(dir, "app");
+    await mkdir(app);
+    await writeFile(
+      join(app, "package.json"),
+      JSON.stringify({ name: "app", private: true, type: "module" }),
+    );
+    await run(
+      "npm",
+      ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", join(dir, tarball)],
+      { cwd: app },
+    );
+  }, SETUP_MS);
 
   afterAll(async () => {
     await rm(dir, { recursive: true, force: true });
   });
+
+  /** Bundle `source`, written as `name` in the app, the way an app's bundler does. */
+  async function bundle(name: string, source: string, minify = false) {
+    await writeFile(join(app, name), source);
+    return build({
+      absWorkingDir: app,
+      entryPoints: [name],
+      bundle: true,
+      minify,
+      write: false,
+      metafile: true,
+      outdir: "out",
+      format: "esm",
+      platform: "browser",
+      loader: { ".svg": "file", ".woff2": "file" },
+      logLevel: "silent",
+    });
+  }
 
   // An app's agent reads the docs in node_modules, so they describe the tag the app pins.
   it("ships every doc page and no doc image on npm", async () => {
@@ -52,4 +183,123 @@ describe("the published package", () => {
     expect(jsr.publish.include).toContain("docs/**/*.md");
     expect(jsr.publish.exclude.filter((p) => p.startsWith("docs"))).toEqual([]);
   });
+
+  it("resolves every export to a shipped file", async () => {
+    const require = createRequire(join(app, "package.json"));
+    const missing = (await specifiers(manifest.exports)).filter((s) => {
+      try {
+        require.resolve(s);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(missing).toEqual([]);
+  });
+
+  // The ESLint plugin is JavaScript Node loads from an app's eslint config,
+  // so it is loaded here and left out of the browser checks below.
+  it("loads the ESLint plugin in Node", async () => {
+    const { stdout } = await run(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'const p = await import("@cplieger/ui/eslint"); console.log(Object.keys(p.default.rules).length)',
+      ],
+      { cwd: app },
+    );
+    expect(Number(stdout)).toBeGreaterThan(0);
+  });
+
+  it(
+    "type-checks every module subpath and a live menu and toast under an app's compiler options",
+    async () => {
+      const modules = Object.entries(manifest.exports)
+        .filter(([key, target]) => /\.ts$/.test(target) && !key.includes("*"))
+        .map(([key]) => key.slice(2));
+      await writeFile(
+        join(app, "all.ts"),
+        modules
+          .map((m) => `export * as ${m.replaceAll("-", "_")} from "@cplieger/ui/${m}";\n`)
+          .join(""),
+      );
+      await writeFile(join(app, "live.ts"), LIVE_MENU + LIVE_TOAST);
+      await writeFile(
+        join(app, "tsconfig.json"),
+        JSON.stringify({ compilerOptions: APP_COMPILER_OPTIONS, include: ["all.ts", "live.ts"] }),
+      );
+      expect(await typeCheck(join(app, "tsconfig.json"))).toBe("");
+    },
+    CHECK_MS,
+  );
+
+  it(
+    "bundles every module subpath from the installed files",
+    async () => {
+      const modules = Object.entries(manifest.exports)
+        .filter(([key, target]) => /\.ts$/.test(target) && !key.includes("*"))
+        .map(([key]) => key.slice(2));
+      const out = await bundle(
+        "all.js",
+        modules.map((m, i) => `export * as m${String(i)} from "@cplieger/ui/${m}";\n`).join(""),
+      );
+      expect(out.errors).toEqual([]);
+    },
+    CHECK_MS,
+  );
+
+  it(
+    "bundles a live menu that reaches neither chart nor account, within its budget",
+    async () => {
+      const out = await bundle("live-menu.js", LIVE_MENU, true);
+      const entry = Object.keys(out.metafile.inputs).find((p) => p.endsWith("live-menu.js")) ?? "";
+      expect(chainTo(out.metafile, entry, HEAVY)?.join(" -> ") ?? null).toBeNull();
+      const code = out.outputFiles.map((f) => f.text).join("");
+      expect(gzipSync(code).length).toBeLessThanOrEqual(MENU_BUDGET);
+    },
+    CHECK_MS,
+  );
+
+  it(
+    "bundles a live toast",
+    async () => {
+      const out = await bundle("live-toast.js", LIVE_TOAST);
+      expect(out.errors).toEqual([]);
+    },
+    CHECK_MS,
+  );
+
+  it(
+    "bundles the stylesheet with every font and glyph it points at",
+    async () => {
+      const out = await bundle("app.css", '@import "@cplieger/ui/css/system";\n');
+      const assets = out.outputFiles.filter((f) => /\.(svg|woff2)$/.test(f.path)).length;
+      expect(assets).toBeGreaterThan(0);
+    },
+    CHECK_MS,
+  );
+
+  it.each(["@cplieger/ui/src/content/markdown/markdown.ts", "@cplieger/ui/css/system.css"])(
+    "refuses the deep import %s",
+    async (specifier) => {
+      await expect(bundle("deep.js", `import "${specifier}";\n`)).rejects.toThrow(
+        /Could not resolve|is not exported/,
+      );
+    },
+    CHECK_MS,
+  );
 });
+
+const LIVE_MENU = `import { enhanceMenu } from "@cplieger/ui/menu";
+
+const menu = document.querySelector<HTMLElement>("[role=menu]");
+if (menu !== null) {
+  enhanceMenu(menu, { signal: new AbortController().signal });
+}
+`;
+
+const LIVE_TOAST = `import { toast } from "@cplieger/ui/toast";
+
+toast({ title: "Saved", kind: "success" }).dismiss();
+`;
