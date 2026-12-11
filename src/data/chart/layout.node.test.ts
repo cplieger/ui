@@ -341,7 +341,7 @@ describe("a note", () => {
 
 describe("the label placer", () => {
   // `spec` with one frame note at `at`, its text `text`.
-  const noted = (spec: ChartSpec, at: number, text: string, side?: "right" | "below") =>
+  const noted = (spec: ChartSpec, at: number, text: string, side?: "left" | "right" | "below") =>
     ({
       ...spec,
       data: { ...(spec.data as NonNullable<ChartSpec["data"]>), notes: [{ key: "n", at }] },
@@ -356,11 +356,11 @@ describe("the label placer", () => {
     { mark: "point" },
   );
 
-  it("moves a note clear of the dots on its row, still on the plot", () => {
-    const l = lay(noted(ages, 47.5, "Japan, the oldest", "right"), 600);
+  it("moves a note past its own point's dot, clear of the row's dots, still on the plot", () => {
+    const l = lay(noted(ages, 48.2, "Japan's men", "left"), 600);
     const [note] = l.notes;
     expect(l.numbered).toBe(false);
-    expect(note?.fits).toBe(true);
+    expect([note?.side, note?.fits]).toEqual(["left", true]);
     const y = l.rows[0]?.y ?? 0;
     for (const v of [51.4, 48.2]) {
       const x = l.projection.xAt(v);
@@ -374,8 +374,51 @@ describe("the label placer", () => {
         dot.top < b.bottom;
       expect(meets, String(v)).toBe(false);
     }
-    // Its lines move with its box.
-    expect(note?.lines[0]?.x).toBe(note?.box.left);
+    // Past the dot by the note's offset, its lines moved with its box.
+    expect(note?.box.right).toBeCloseTo(l.projection.xAt(48.2) - 5 - 4, 6);
+    expect(note?.lines[0]?.x).toBe(note?.box.right);
+  });
+
+  // Whether a dot of `l`'s rows that its note's point does not hold lies
+  // between that point and the note's box, where the note reads as its label.
+  const pastOther = (l: ReturnType<typeof lay>, values: readonly (readonly number[])[]) => {
+    const [note] = l.notes;
+    if (note === undefined) {
+      return false;
+    }
+    const px = note.point.x;
+    return values.some((row, r) =>
+      row.some((v) => {
+        const x = l.projection.xAt(v);
+        const y = l.rows[r]?.y ?? 0;
+        const near = note.box.top < y + 5 && y - 5 < note.box.bottom;
+        const between = (x < px && note.box.right <= x - 5) || (x > px && note.box.left >= x + 5);
+        return near && between && Math.abs(x - px) > 5;
+      }),
+    );
+  };
+  const japan = [[51.4, 48.2]];
+
+  it("flips a note to its point's other side rather than move it past another series' dot", () => {
+    const spec = {
+      ...noted(ages, 51.4, "Japan's women", "left"),
+      x: { domain: [40, 60] as const },
+    };
+    const l = lay(spec as ChartSpec, 600);
+    const [note] = l.notes;
+    expect(l.numbered).toBe(false);
+    expect(note?.side).toBe("right");
+    expect(note?.lines[0]?.anchor).toBe("start");
+    expect(pastOther(l, japan)).toBe(false);
+  });
+
+  it("numbers the notes when no side of a note's point is clear of another series' dot", () => {
+    const spec = {
+      ...noted(ages, 51.4, "Japan's women, the oldest", "right"),
+      x: { domain: [40, 52] as const },
+    };
+    const l = lay(spec as ChartSpec, 600);
+    expect(l.numbered).toBe(true);
   });
 
   it("writes a label inside one fill on that fill, and one crossing two fills or the grid on a plate", () => {

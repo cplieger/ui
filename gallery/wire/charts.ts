@@ -496,9 +496,9 @@ function agesBySex(): ChartSpec {
         ["women", BY_SEX.map(([, women]) => women)],
         ["men", BY_SEX.map(([, , men]) => men)],
       ],
-      { notes: [{ key: "oldest", at: 51.4 }] },
+      { notes: [{ key: "oldest", at: 48.2 }] },
     ),
-    notes: [{ key: "oldest", text: "Japan's women, the oldest", side: "right" }],
+    notes: [{ key: "oldest", text: "Japan's men, the oldest", side: "right" }],
     mark: {
       mark: "point",
       keys: [

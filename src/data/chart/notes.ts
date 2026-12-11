@@ -125,10 +125,28 @@ export function placeNote(
   width: number,
   height: number,
 ): Placed {
-  let taken = side;
-  if (crosses(boxAt(x, y, side, w, h), side, width, height)) {
-    taken = OPPOSITE[side];
-  }
+  const taken = crosses(boxAt(x, y, side, w, h), side, width, height) ? OPPOSITE[side] : side;
+  return noteOn(x, y, taken, w, h, width, height);
+}
+
+/** The sides a note on `side` tries in turn: its own, the opposite, then
+ *  the two across. */
+export function noteSides(side: Side): Side[] {
+  const across: Side[] =
+    side === "left" || side === "right" ? ["below", "above"] : ["right", "left"];
+  return [side, OPPOSITE[side], ...across];
+}
+
+/** `placeNote` on `taken` itself, with no flip. */
+export function noteOn(
+  x: number,
+  y: number,
+  taken: Side,
+  w: number,
+  h: number,
+  width: number,
+  height: number,
+): Placed {
   const b = boxAt(x, y, taken, w, h);
   const along = taken === "above" || taken === "below";
   const [lo, hi, room] = along ? [b.left, b.right, width] : [b.top, b.bottom, height];

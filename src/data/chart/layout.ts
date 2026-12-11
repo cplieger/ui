@@ -61,7 +61,9 @@ import {
   MARKER_RADIUS,
   NOTE_OFFSET,
   NOTE_REM,
+  noteOn,
   notePoint,
+  noteSides,
   placeNote,
   wrapNote,
   type Box,
@@ -313,6 +315,17 @@ function endTexts(
   return out;
 }
 
+// A note's `texts` set in `box` on `side` of its point, a line apart.
+function noteLines(texts: readonly string[], box: Box, side: Side, line: number): Text[] {
+  const [x, anchor] =
+    side === "left"
+      ? [box.right, "end" as const]
+      : side === "right"
+        ? [box.left, "start" as const]
+        : [(box.left + box.right) / 2, "middle" as const];
+  return texts.map((text, k) => ({ text, x, y: box.top + (k + 0.5) * line, anchor }));
+}
+
 // Each text mark `notePoint` places, wrapped and placed beside its point on
 // the plot's top edge, or `dayPoint`'s on a calendar.
 function notesOf(
@@ -339,23 +352,12 @@ function notesOf(
     const h = texts.length * metrics.lineHeight;
     const placed = placeNote(x, y, m.side, w, h, projection.width, projection.height);
     const { box, side } = placed;
-    const [tx, anchor] =
-      side === "left"
-        ? [box.right, "end" as const]
-        : side === "right"
-          ? [box.left, "start" as const]
-          : [(box.left + box.right) / 2, "middle" as const];
     out.push({
       mark,
       point: { x, y },
       box,
       side,
-      lines: texts.map((text, k) => ({
-        text,
-        x: tx,
-        y: box.top + (k + 0.5) * metrics.lineHeight,
-        anchor,
-      })),
+      lines: noteLines(texts, box, side, metrics.lineHeight),
       fits: placed.fits,
       number: out.length + 1,
     });
@@ -1122,51 +1124,67 @@ const union = (a: Box, b: Box): Box => ({
   bottom: Math.max(a.bottom, b.bottom),
 });
 
-// `n` moved along its side, away from its point, past every mark its box
-// covers, until it covers none or leaves the plot.
+// `n` on the first of `noteSides` where its box, moved away from its point
+// past the marks at its point's x, covers no other mark and lies inside the
+// plot: a note moved past another mark would read as that mark's label.
+// With no such side, `n` unmoved and not fitting, so the notes take markers.
 function clearOf(n: Note, near: (b: Box, visit: (mark: Box) => void) => void, f: Projection): Note {
-  let { box } = n;
+  const { x, y } = n.point;
+  const w = n.box.right - n.box.left;
+  const h = n.box.bottom - n.box.top;
   const plot = { left: 0, top: 0, right: f.width, bottom: f.height };
-  for (;;) {
-    let to: number | undefined;
-    near(box, (m) => {
-      if (overlaps(m, box)) {
+  for (const side of noteSides(n.side)) {
+    let { box, fits } = noteOn(x, y, side, w, h, f.width, f.height);
+    for (;;) {
+      let to: number | undefined;
+      const met = { other: false };
+      near(box, (m) => {
+        if (!overlaps(m, box)) {
+          return;
+        }
+        if (m.left > x || m.right < x) {
+          met.other = true;
+          return;
+        }
         const past =
-          n.side === "right"
+          side === "right"
             ? m.right + NOTE_OFFSET - box.left
-            : n.side === "left"
+            : side === "left"
               ? m.left - NOTE_OFFSET - box.right
-              : n.side === "below"
+              : side === "below"
                 ? m.bottom + NOTE_OFFSET - box.top
                 : m.top - NOTE_OFFSET - box.bottom;
         to = to === undefined || Math.abs(past) > Math.abs(to) ? past : to;
+      });
+      if (met.other || !overlaps(box, plot)) {
+        fits = false;
+        break;
       }
-    });
-    if (to === undefined || !overlaps(box, plot)) {
-      break;
+      if (to === undefined) {
+        break;
+      }
+      const d = to;
+      box =
+        side === "left" || side === "right"
+          ? { ...box, left: box.left + d, right: box.right + d }
+          : { ...box, top: box.top + d, bottom: box.bottom + d };
+      fits = box.left >= 0 && box.right <= f.width && box.top >= 0 && box.bottom <= f.height;
     }
-    const d = to;
-    box =
-      n.side === "left" || n.side === "right"
-        ? { ...box, left: box.left + d, right: box.right + d }
-        : { ...box, top: box.top + d, bottom: box.bottom + d };
+    if (fits) {
+      if (side === n.side && box.left === n.box.left && box.top === n.box.top) {
+        return n;
+      }
+      const line = n.lines.length === 0 ? 0 : h / n.lines.length;
+      const texts = n.lines.map((t) => t.text);
+      return { ...n, box, side, lines: noteLines(texts, box, side, line), fits };
+    }
   }
-  if (box === n.box) {
-    return n;
-  }
-  const dx = box.left - n.box.left;
-  const dy = box.top - n.box.top;
-  return {
-    ...n,
-    box,
-    lines: n.lines.map((t) => ({ ...t, x: t.x + dx, y: t.y + dy })),
-    fits: box.left >= 0 && box.right <= f.width && box.top >= 0 && box.bottom <= f.height,
-  };
+  return { ...n, fits: false };
 }
 
 /**
- * The one placer of the labels inside `lay`'s plot: each note moved along
- * its side clear of the marks it covers, then notes, rule labels, bar values
+ * The one placer of the labels inside `lay`'s plot: each note on the first
+ * side of its point it reads clear on (`clearOf`), then notes, rule labels, bar values
  * and tile labels in that order, each kept only clear of the labels kept
  * before it. A kept label crossing a mark, a line, a fill's edge, two fills
  * or a gridline outside every fill takes a plate; one in a single fill
