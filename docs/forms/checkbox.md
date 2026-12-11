@@ -7,9 +7,9 @@ A select-all box for a group of `.cp-checkbox` boxes, such as "All of these" abo
 ```html
 <fieldset class="cp-choices">
   <legend class="cp-label">Notify me when</legend>
-  <label class="cp-choice"><input class="cp-checkbox" type="checkbox" id="all"><span>All of these</span></label>
-  <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="notify" value="better" checked><span>A check finds a better release</span></label>
-  <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="notify" value="down"><span>A source stops answering</span></label>
+  <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" id="all"><span>All of these</span></label>
+  <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="notify" value="better" checked><span>A check finds a better release</span></label>
+  <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="notify" value="down"><span>A source stops answering</span></label>
 </fieldset>
 ```
 

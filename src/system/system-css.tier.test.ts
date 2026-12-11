@@ -171,7 +171,7 @@ it(`makes a palette's field a target its whole row tall, 44px or more, under a $
   d.className = "cp-dialog cp-palette";
   d.style.transition = "none";
   d.innerHTML =
-    '<div class="cp-palette-field"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><input aria-label="Search"></div><ul role="listbox" aria-label="Actions"><li role="option"><span>Open settings</span></li></ul>';
+    '<div class="cp-palette-field"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><input aria-label="Search"></div><ul role="listbox" aria-label="Actions"><li class="cp-list-row" role="option"><span>Open settings</span></li></ul>';
   build("").append(d);
   d.showModal();
   onTestFinished(() => {
@@ -228,13 +228,13 @@ it(`${coarse ? "fills no" : "fills an"} option under a ${TIER} pointer's hover`,
   const option = second(listbox as HTMLElement);
   await userEvent.hover(option);
   expect(getComputedStyle(option).backgroundColor).toBe(
-    coarse ? "rgba(0, 0, 0, 0)" : resolve("backgroundColor", "var(--cp-fill)"),
+    coarse ? "rgba(0, 0, 0, 0)" : resolve("backgroundColor", "var(--cp-wash-hover)"),
   );
 });
 
 it(`grows an option led by a cover past its ${TIER} row height, the cover its full height`, () => {
   const option = build(
-    '<ul class="cp-popover cp-listbox" role="listbox" aria-label="Entries"><li role="option"><span class="cp-cover"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Frieren</strong><small>2023 · TV · Sonarr</small></li></ul>',
+    '<ul class="cp-popover cp-listbox" role="listbox" aria-label="Entries"><li class="cp-list-row" role="option"><span class="cp-cover"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Frieren</strong><small>2023 · TV · Sonarr</small></li></ul>',
   ).querySelector('[role="option"]') as HTMLElement;
   const height = option.getBoundingClientRect().height;
   expect(height).toBeGreaterThan(rowHeight());
@@ -383,9 +383,9 @@ it(`gives each of three stacked inline summaries its own ${String(TARGET)}px pre
 // event's link above a timeline row's summary follows the link.
 it(`keeps a timeline row's link and its summary each their own press area under a ${TIER} pointer`, () => {
   const el = build(
-    '<ol class="cp-list" data-variant="timeline" data-surface="plain">' +
-      '<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Full check done in 6 m 12 s by <a href="#check">Full check</a></p><details><summary>Phases</summary><p>Scan 2 m</p></details></div></div></li>' +
-      '<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Grabbed the BD release</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li>' +
+    '<ol class="cp-list" data-divider="timeline" data-surface="plain" data-lines="wrap">' +
+      '<li><div class="cp-list-row"><span data-part="mark"></span><div><p>Full check done in 6 m 12 s by <a href="#check">Full check</a></p><details><summary>Phases</summary><p>Scan 2 m</p></details></div></div></li>' +
+      '<li><div class="cp-list-row"><span data-part="mark"></span><div><p>Grabbed the BD release</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li>' +
       "</ol>",
   );
   const link = q(el, "a") as HTMLElement;
@@ -843,19 +843,36 @@ it(`holds a one-line row at 52px under a ${TIER} pointer, above the 44px a finge
 const titleOnly =
   '<li><div class="cp-list-row"><span class="cp-cell-stack">Japanese</span></div></li>';
 
-it(`holds a compact row ${coarse ? "44px" : "a small control"} tall under a ${TIER} pointer, and a tall row at 72px`, () => {
-  const compact = coarse ? 44 : 26;
+it(`holds a one-line compact row at the compact two-line height, its line centred, a control row ${coarse ? "44px" : "a small control"} tall and a tall row at 72px under a ${TIER} pointer`, () => {
+  const control = coarse ? 44 : 26;
+  const oneLine =
+    '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>Japanese</span></span></div></li>';
+  const twoLines =
+    '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>Japanese</span><small>Original audio</small></span></div></li>';
   const el = build(
-    `<ul class="cp-list" data-density="compact">${titleOnly}</ul><ul class="cp-list" data-density="tall">${titleOnly}</ul>`,
+    `<ul class="cp-list" data-density="compact">${oneLine}${twoLines}</ul>` +
+      `<ul class="cp-list" data-density="control">${titleOnly}</ul>` +
+      `<ul class="cp-list" data-density="tall">${titleOnly}</ul>`,
   );
-  const [small, tall] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+  const [one, two, small, tall] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+    HTMLElement,
+    HTMLElement,
     HTMLElement,
     HTMLElement,
   ];
-  expect(small.getBoundingClientRect().height).toBe(compact);
-  expect(tall.getBoundingClientRect().height).toBe(72);
-  const text = (small.firstElementChild as Element).getBoundingClientRect();
-  expect(text.left - small.getBoundingClientRect().left).toBe(8);
+  expect(one.getBoundingClientRect().height, TIER).toBe(two.getBoundingClientRect().height);
+  expect(small.getBoundingClientRect().height, TIER).toBe(control);
+  expect(tall.getBoundingClientRect().height, TIER).toBe(72);
+  for (const row of [one, small]) {
+    const text = (row.firstElementChild as Element).getBoundingClientRect();
+    expect(text.left - row.getBoundingClientRect().left, TIER).toBe(8);
+  }
+  const line = lineMetrics(one.querySelector(".cp-cell-stack > span") as Element);
+  const box = one.getBoundingClientRect();
+  expect(
+    Math.abs(line.baseline - line.cap - box.top - (box.bottom - line.baseline)),
+    TIER,
+  ).toBeLessThanOrEqual(1);
 });
 
 it(`sets a two-line row's lines a space apart and as much room above them as below, at every height, under a ${TIER} pointer`, () => {
@@ -877,7 +894,7 @@ it(`sets a two-line row's lines a space apart and as much room above them as bel
   const space = (
     build('<div style="block-size: var(--cp-space-1)"></div>').firstElementChild as Element
   ).getBoundingClientRect().height;
-  for (const density of ["compact", "", "tall"]) {
+  for (const density of ["compact", "control", "", "tall"]) {
     const el = build(`<ul class="cp-list" data-density="${density}">${rows}</ul>`);
     const all = [...el.querySelectorAll<HTMLElement>(".cp-list-row")];
     // A mono title, a meta line or a badge: every two-line row one height.
@@ -900,7 +917,8 @@ it(`sets a two-line row's lines a space apart and as much room above them as bel
         `${at} above ${String(above)} below ${String(below)}`,
       ).toBeLessThanOrEqual(0.5);
       // Two of the row's lines 2px apart, whatever each line's font, and
-      // in a compact list 50px, so each line's press areas keep 24px.
+      // in a compact or a control list 50px, so each line's press areas
+      // keep 24px.
       const cs = getComputedStyle(r);
       const end = (r.querySelector('[data-part="end"]') as Element).getBoundingClientRect().height;
       const lh = parseFloat(
@@ -910,7 +928,7 @@ it(`sets a two-line row's lines a space apart and as much room above them as bel
         parseFloat(cs.minBlockSize),
         parseFloat(cs.paddingTop) +
           parseFloat(cs.paddingBottom) +
-          Math.max(2 * lh + 2, density === "compact" ? 50 : 0, end),
+          Math.max(2 * lh + 2, density === "compact" || density === "control" ? 50 : 0, end),
       );
       expect(box.height, `${at} height`).toBeCloseTo(budget, 1);
     }
@@ -918,7 +936,7 @@ it(`sets a two-line row's lines a space apart and as much room above them as bel
 });
 
 it(`leaves a row whose second line is hidden at one line's height under a ${TIER} pointer, its title untrimmed`, () => {
-  for (const density of ["compact", "", "tall"]) {
+  for (const density of ["compact", "control", "", "tall"]) {
     const row = (lines: string) =>
       `<li><a class="cp-list-row" href="#l"><span class="cp-icon"></span><span class="cp-cell-stack"><span class="cp-truncate">Frieren</span>${lines}</span><span data-part="end"><time>4 min ago</time></span></a></li>`;
     const el = build(
@@ -953,6 +971,43 @@ it(`holds a row with a selection box at the ${TIER} row height, as a row of text
   expect(plain[0], TIER).toBe(rowH);
   const label = (el.querySelector("label") as Element).getBoundingClientRect();
   expect(Math.min(label.width, label.height), TIER).toBeGreaterThanOrEqual(hit);
+});
+
+it(`holds a list row picked for a bulk action at its height under a ${TIER} pointer, its select label from the row's edge to its next part and as tall as the row, as a table's is`, () => {
+  const box =
+    '<label data-part="select"><input class="cp-checkbox" type="checkbox" aria-label="Select Frieren"></label>';
+  const cover = '<span class="cp-cover" data-harmony="1"><span class="cp-icon"></span></span>';
+  const row = (select: string, lead: string, two: boolean) =>
+    `<li><div class="cp-list-row">${select}${lead}<span class="cp-cell-stack"><a href="#t">Frieren</a>${two ? "<small>TV, 2023</small>" : ""}</span></div></li>`;
+  const table = build(
+    '<table class="cp-table"><tbody><tr><td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select"></label></td><td>Frieren</td></tr></tbody></table>',
+  );
+  const cell = getComputedStyle(table.querySelector("label") as Element);
+  for (const density of ["", "compact", "control", "tall"]) {
+    for (const lead of ["", cover]) {
+      for (const two of [false, true]) {
+        const at = `${TIER} ${density || "regular"}${lead === "" ? "" : " cover"}${two ? " two lines" : ""}`;
+        const list = (select: string) =>
+          `<ul class="cp-list" role="list" data-density="${density}">${row(select, lead, two)}</ul>`;
+        const el = build(list(box) + list(""));
+        const [picked, plain] = [...el.querySelectorAll(".cp-list-row")] as [Element, Element];
+        const r = picked.getBoundingClientRect();
+        expect(r.height, at).toBe(plain.getBoundingClientRect().height);
+        const label = picked.querySelector("label") as Element;
+        const l = label.getBoundingClientRect();
+        expect([l.top, l.bottom, l.left], at).toEqual([r.top, r.bottom, r.left]);
+        const next = label.nextElementSibling as Element;
+        expect(l.right, at).toBe(next.getBoundingClientRect().left);
+        expect(Math.min(l.width, l.height), at).toBeGreaterThanOrEqual(TARGET);
+        const input = (label.querySelector("input") as Element).getBoundingClientRect();
+        expect(input.left - r.left, at).toBe(
+          parseFloat(getComputedStyle(picked).paddingInlineStart),
+        );
+        const cs = getComputedStyle(label);
+        expect([cs.cursor, cs.alignItems], at).toEqual([cell.cursor, cell.alignItems]);
+      }
+    }
+  }
 });
 
 it(`sets a title cell's two lines a space apart under a ${TIER} pointer, centred beside its cover, the row's height unchanged`, () => {
@@ -1198,19 +1253,18 @@ const job = () =>
   `<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-cell-stack"><strong>Finding subtitles</strong><a href="#j">Frieren, Season 1</a></span><button class="cp-button" data-size="sm" type="button">Stop</button><progress max="40" value="12" aria-label="Finding subtitles"></progress><small>12 of 40 · Searching providers</small></div></li><li class="cp-list-foot"><button class="cp-button" data-size="sm" type="button">Show all 5 running</button></li></ul>`;
 // Every list foot and a feed's head, as the docs write them: the button
 // and the box its row spans, and the edge its divider is on.
-const groups =
-  '<div><h3 class="cp-list-heading">Today</h3><ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row">Added</div></li></ol></div>';
 const ends = [
   { form: "a list's foot", markup: job(), line: "start" },
   {
-    form: "a compact plain list's foot link",
+    form: "a control plain list's foot link",
     markup:
-      '<ul class="cp-list" data-surface="plain" data-density="compact"><li><div class="cp-list-row">Sync</div></li><li class="cp-list-foot"><a class="cp-button" data-size="sm" href="#all">Show all 12 running</a></li></ul>',
+      '<ul class="cp-list" data-surface="plain" data-density="control"><li><div class="cp-list-row">Sync</div></li><li class="cp-list-foot"><a class="cp-button" data-size="sm" href="#all">Show all 12 running</a></li></ul>',
     line: "start",
   },
   {
-    form: "a foot after a list's groups",
-    markup: `${groups}<div class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Load older</button></div>`,
+    form: "a timeline's foot after its groups",
+    markup:
+      '<ol class="cp-list" data-divider="timeline" data-surface="plain"><li><h3 class="cp-list-heading">Today</h3></li><li><div class="cp-list-row">Added</div></li><li class="cp-list-foot"><button class="cp-button" data-variant="quiet" data-size="sm" type="button">Load older</button></li></ol>',
     line: "start",
   },
   {
@@ -1237,8 +1291,8 @@ for (const { form, markup, line } of ends) {
       const box = button.getBoundingClientRect();
       const span = (part.parentElement === el ? el : part).getBoundingClientRect();
       expect([box.left, box.right], "spans the list").toEqual([span.left, span.right]);
-      const compact = part.closest('[data-density="compact"]');
-      const tall = compact === null ? (coarse ? 44 : 32) : row(el).offsetHeight;
+      const control = part.closest('[data-density="control"]');
+      const tall = control === null ? (coarse ? 44 : 32) : row(el).offsetHeight;
       expect(box.height, "one row tall").toBe(tall);
       const words = document.createRange();
       words.selectNodeContents(button);
@@ -1283,7 +1337,7 @@ for (const { form, markup, line } of ends) {
       await userEvent.hover(button);
       await expect
         .poll(() => getComputedStyle(button).backgroundColor, { message: "the row's hover" })
-        .toBe(!coarse ? resolve("backgroundColor", "var(--cp-fill)") : "rgba(0, 0, 0, 0)");
+        .toBe(!coarse ? resolve("backgroundColor", "var(--cp-wash-hover)") : "rgba(0, 0, 0, 0)");
       await userEvent.unhover(button);
       // A list clips at its border, so the ring is drawn inside the row.
       expect(getComputedStyle(button).outlineOffset).toBe("-2px");

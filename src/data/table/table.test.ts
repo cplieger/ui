@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { enhanceConfirm } from "../../buttons/confirm/confirm.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { enhanceSelectAll } from "../../forms/checkbox/checkbox.js";
+import { syncTable } from "./view.js";
 import { build, q, resolved, useSystemSheet } from "../../system/test-helpers/css.js";
 import { HEAD } from "./test-helpers/markup.js";
 import { enhanceBatchBar, enhanceRowDetail, enhanceSort, type BatchSelection } from "./table.js";
@@ -41,14 +42,24 @@ function sortable(): HTMLTableElement {
 const ids = (table: HTMLTableElement) => [...table.tBodies[0]!.rows].map((r) => r.id);
 const sorts = (table: HTMLTableElement) =>
   [...table.querySelectorAll("th")].map((th) => th.getAttribute("aria-sort"));
-const labels = (table: HTMLTableElement) =>
-  [...table.querySelectorAll(".cp-sort")].map((b) => b.getAttribute("aria-label"));
 
 describe("enhanceSort", () => {
-  it("names the order each header's press applies", () => {
+  it("leaves each header and its button named by the column's words, before and after a sort", async () => {
     const table = sortable();
     enhanceSort(table, { signal: life.signal });
-    expect(labels(table)).toEqual(["Sort by Title, descending", "Sort by Size, ascending"]);
+    const named = async (): Promise<void> => {
+      for (const [i, words] of ["Title", "Size"].entries()) {
+        const header = table.querySelectorAll("th")[i]!;
+        await expect.element(page.elementLocator(header)).toHaveAccessibleName(words);
+        await expect
+          .element(page.elementLocator(header.querySelector(".cp-sort")!))
+          .toHaveAccessibleName(words);
+      }
+    };
+    await named();
+    await userEvent.click(table.querySelectorAll<HTMLButtonElement>(".cp-sort")[1]!);
+    expect(sorts(table)).toEqual([null, "ascending", null]);
+    await named();
   });
 
   it("sorts numbers as numbers, turns the order on a second press, and keeps a detail row after its row", async () => {
@@ -59,7 +70,6 @@ describe("enhanceSort", () => {
     await userEvent.click(size);
     expect(ids(table)).toEqual(["c", "a", "a-why", "b"]);
     expect(sorts(table)).toEqual([null, "ascending", null]);
-    expect(labels(table)).toEqual(["Sort by Title, ascending", "Sort by Size, descending"]);
     await expect.poll(polite).toBe("Sorted by Size, ascending");
     await userEvent.click(size);
     expect(ids(table)).toEqual(["b", "a", "a-why", "c"]);
@@ -121,11 +131,12 @@ describe("enhanceSort", () => {
     const seen: [string, string][] = [];
     enhanceSort(table, {
       onSort: (th, order) => seen.push([th.textContent, order]),
-      words: { sort: (c, o) => `${c} ${o === "ascending" ? "A to Z" : "Z to A"}` },
+      words: { sorted: (c, o) => `${c} ${o === "ascending" ? "A to Z" : "Z to A"}` },
       signal: life.signal,
     });
-    expect(labels(table)).toEqual(["Title Z to A", "Size A to Z"]);
+    installAnnouncer({ signal: life.signal });
     await userEvent.click(table.querySelector(".cp-sort") as HTMLButtonElement);
+    await expect.poll(polite).toBe("Title Z to A");
     expect(seen).toEqual([["Title", "descending"]]);
     expect(ids(table)).toEqual(["a", "a-why", "b", "c"]);
     expect(sorts(table)).toEqual(["descending", null, null]);
@@ -165,9 +176,6 @@ describe("enhanceSort", () => {
     const inner = cell.querySelector("table") as HTMLTableElement;
     enhanceSort(outer, { signal: life.signal });
     enhanceSort(inner, { signal: life.signal });
-    expect(outer.querySelectorAll(".cp-sort")[2]?.getAttribute("aria-label")).toBe(
-      "Sort by Step, ascending",
-    );
     await userEvent.click(inner.querySelector(".cp-sort") as HTMLButtonElement);
     expect(ids(inner)).toEqual(["i1", "i2"]);
     expect(inner.querySelector("th")?.getAttribute("aria-sort")).toBe("ascending");
@@ -503,6 +511,34 @@ describe("enhanceBatchBar", () => {
     expect(document.activeElement).toBe(b.boxes[0]);
   });
 
+  it("runs over a list's picked rows, clearing on Escape in that list only", async () => {
+    const box = document.createElement("div");
+    const row = (title: string) =>
+      `<li><div class="cp-list-row"><label data-part="select"><input class="cp-checkbox" type="checkbox" aria-label="Select ${title}"></label>` +
+      `<span class="cp-cell-stack"><a href="#t">${title}</a></span></div></li>`;
+    // Static test markup, never caller text.
+    box.setHTMLUnsafe(
+      '<section class="cp-batchbar" aria-label="Selected entries" hidden><span class="cp-batch-count"></span>' +
+        '<button type="button" data-batch-clear>Clear</button></section>' +
+        `<ul class="cp-list" role="list" id="picked">${row("Frieren")}${row("Mushishi")}</ul>` +
+        `<ul class="cp-list" role="list">${row("Monster")}</ul>`,
+    );
+    document.body.append(box);
+    const boxes = [...box.querySelectorAll<HTMLInputElement>("#picked input")];
+    const bar = box.querySelector(".cp-batchbar") as HTMLElement;
+    enhanceBatchBar(bar, { boxes: () => boxes, signal: life.signal });
+    await userEvent.click(boxes[1] as HTMLInputElement);
+    expect(bar.querySelector(".cp-batch-count")?.textContent).toBe("1 selected");
+    const [, , other] = [...box.querySelectorAll<HTMLAnchorElement>("a")] as HTMLAnchorElement[];
+    (other as HTMLAnchorElement).focus();
+    await userEvent.keyboard("{Escape}");
+    expect((boxes[1] as HTMLInputElement).checked).toBe(true);
+    (box.querySelector("#picked a") as HTMLAnchorElement).focus();
+    await userEvent.keyboard("{Escape}");
+    expect((boxes[1] as HTMLInputElement).checked).toBe(false);
+    expect(document.activeElement).toBe(boxes[0]);
+  });
+
   it("keeps a bulk action's words while its confirm runs, until sync", async () => {
     const b = batch();
     const bar = enhanceBatchBar(b.bar, { boxes: () => b.boxes, signal: life.signal });
@@ -543,6 +579,51 @@ describe("enhanceBatchBar", () => {
     await userEvent.click(b.boxes[0] as HTMLInputElement);
     expect(bar.count).toBe(1);
   });
+
+  for (const holder of ["table", "list"] as const) {
+    it(`keeps each control of a ${holder} that Shift+Tab reaches clear of the bar while it shows`, async () => {
+      const rows = Array.from({ length: 16 }, (_, i) =>
+        holder === "table"
+          ? `<tr><td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select ${String(i)}"></label></td><td><a href="#r${String(i)}">Row ${String(i)}</a></td><td data-col="actions"><button class="cp-button" data-size="sm" type="button">Grab</button></td></tr>`
+          : `<li><div class="cp-list-row"><label data-part="select"><input class="cp-checkbox" type="checkbox" aria-label="Select ${String(i)}"></label><span class="cp-cell-stack"><a href="#r${String(i)}">Row ${String(i)}</a></span><span data-part="end"><button class="cp-button" data-size="sm" type="button">Grab</button></span></div></li>`,
+      ).join("");
+      const host = document.createElement("div");
+      // Static test markup, never caller text.
+      host.setHTMLUnsafe(
+        '<section class="cp-batchbar" aria-label="Selected entries" hidden><span class="cp-batch-count"></span>' +
+          '<button class="cp-button" data-size="sm" type="button" data-batch-clear>Clear</button></section>' +
+          (holder === "table"
+            ? `<div class="cp-panel" data-flush><table class="cp-table"><tbody>${rows}</tbody></table></div>`
+            : `<ul class="cp-list" role="list">${rows}</ul>`) +
+          '<div style="block-size: 150vh"></div><button type="button" id="past">Past</button>',
+      );
+      document.body.append(host);
+      const bar = host.querySelector<HTMLElement>(".cp-batchbar")!;
+      const boxes = [...host.querySelectorAll<HTMLInputElement>("input")];
+      enhanceBatchBar(bar, { boxes: () => boxes, signal: life.signal });
+      boxes[0]!.click();
+      await Promise.all(bar.getAnimations().map((a) => a.finished));
+      const past = host.querySelector<HTMLButtonElement>("#past")!;
+      past.focus();
+      const seen: string[] = [];
+      for (let i = 0; i < 48; i++) {
+        await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+        const at = document.activeElement;
+        if (!(at instanceof HTMLElement) || bar.contains(at) || !host.contains(at)) {
+          break;
+        }
+        await new Promise((done) => requestAnimationFrame(done));
+        const top = at.getBoundingClientRect().top;
+        const under = bar.getBoundingClientRect().bottom;
+        if (top < under - 0.5) {
+          seen.push(
+            `${at.textContent || (at.getAttribute("aria-label") ?? "")} ${String(top)} < ${String(under)}`,
+          );
+        }
+      }
+      expect(seen).toEqual([]);
+    });
+  }
 });
 
 describe("a row's Grab in the actions cell", () => {
@@ -696,7 +777,7 @@ describe("a table row's fill", () => {
     expect(fills(el)).toEqual([CLEAR, CLEAR, CLEAR]);
     await userEvent.keyboard("{Tab}");
     expect(document.activeElement).toBe(grab);
-    const fill = resolved("var(--cp-fill)");
+    const fill = resolved("var(--cp-wash-hover)");
     expect(fills(el)).toEqual([fill, fill, fill]);
     expect(getComputedStyle(skip).backgroundColor).toBe(resolved("var(--cp-surface-raised)"));
   });
@@ -748,7 +829,7 @@ describe("a table row's fill", () => {
     const raised = resolved("var(--cp-surface-raised)");
     const body = q(el, "tbody .cp-button");
     await userEvent.hover(body);
-    const fill = resolved("var(--cp-fill)");
+    const fill = resolved("var(--cp-wash-hover)");
     expect(
       [...el.querySelectorAll("tbody td")].map((c) => getComputedStyle(c).backgroundColor),
     ).toEqual([fill, fill]);
@@ -763,6 +844,92 @@ describe("a table row's fill", () => {
     );
     q(el, "input").click();
     expect(getComputedStyle(q(el, "table table td")).backgroundColor).toBe(CLEAR);
+  });
+});
+
+describe("a table's lines and columns", () => {
+  useSystemSheet({ still: true });
+
+  const lines = (cells: Iterable<Element>): string[] =>
+    [...cells].map((c) => getComputedStyle(c).borderBottomWidth);
+
+  it("keeps the head's line under an empty corner cell, in a plain table and a chart's table view", () => {
+    const el = build(
+      '<table class="cp-table"><thead><tr><td></td><th scope="col">Size</th></tr></thead>' +
+        '<tbody><tr><th scope="row">Frieren</th><td>31 GB</td></tr></tbody></table><div class="view"></div>',
+    );
+    syncTable(
+      q(el, ".view"),
+      {
+        corner: "",
+        columns: [{ text: "Episodes", num: true }],
+        rows: [{ key: "a", head: ["Frieren"], cells: [{ parts: ["28"], num: true }] }],
+        after: "",
+      },
+      { label: "t" },
+      false,
+    );
+    const tables = [...el.querySelectorAll("table")];
+    expect(tables).toHaveLength(2);
+    for (const table of tables) {
+      const head = table.tHead?.rows[0] as HTMLTableRowElement;
+      expect(head.cells[0]?.localName).toBe("td");
+      expect(lines(head.cells)).toEqual(["1px", "1px"]);
+      expect(lines(table.tBodies[0]?.rows[0]?.cells ?? [])).toEqual(["0px", "0px"]);
+    }
+  });
+
+  it("draws a line between bodies and above a foot, and none under the last row shown", () => {
+    const el = build(
+      '<table class="cp-table"><tbody><tr><td>Frieren</td></tr><tr><td>Mushishi</td></tr></tbody>' +
+        "<tbody><tr><td>Bocchi</td></tr></tbody><tfoot><tr><td>Total</td></tr></tfoot></table>" +
+        '<table class="cp-table"><tbody><tr><td>Frieren</td></tr><tr data-part="detail" hidden><td>Why</td></tr></tbody><tbody></tbody></table>' +
+        '<table class="cp-table"><tbody><tr><td>Frieren</td></tr></tbody><tbody>\n</tbody></table>' +
+        '<table class="cp-table"><tbody><tr><td>Frieren</td></tr></tbody><tbody><tr hidden><td>Gone</td></tr></tbody></table>',
+    );
+    const [first, ...rest] = [...el.querySelectorAll("table")];
+    expect(lines(first?.querySelectorAll("td") ?? [])).toEqual(["1px", "1px", "1px", "0px"]);
+    expect(rest.map((table) => lines(table.querySelectorAll("td"))[0])).toEqual([
+      "0px",
+      "0px",
+      "0px",
+    ]);
+  });
+
+  it("hugs a number, select, actions, expand and bar column to its widest cell at any table width", () => {
+    const cells =
+      '<td data-col="expand"><button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-expanded="false" aria-label="Why"><span class="cp-icon"></span></button></td>' +
+      '<td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Pick"></label></td>' +
+      "<td>Frieren</td>" +
+      '<td data-col="num">31.4 GB</td>' +
+      '<td data-bar>12<span data-part="bar"></span></td>' +
+      '<td data-col="actions"><div class="cp-toolbar"><button class="cp-button" data-size="sm" type="button">Grab</button></div></td>';
+    const widths = (rem: number): number[] => {
+      const el = build(
+        `<table class="cp-table" style="inline-size: ${String(rem)}rem"><tbody><tr>${cells}</tr></tbody></table>`,
+      );
+      const out = [...el.querySelectorAll("td")].map((c) => c.getBoundingClientRect().width);
+      el.remove();
+      return out;
+    };
+    const [narrow, wide] = [widths(40), widths(80)];
+    for (const k of [0, 1, 3, 4, 5]) {
+      expect(wide[k], String(k)).toBeCloseTo(narrow[k] ?? 0, 0);
+    }
+    expect((wide[2] ?? 0) - (narrow[2] ?? 0)).toBeCloseTo(40 * 16, 0);
+  });
+
+  it("leads a title cell with an icon or an avatar at a list row's sizes", () => {
+    const el = build(
+      '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-icon"></span><span class="cp-avatar" data-size="sm">K</span><span class="cp-cell-stack">Frieren</span></div></li></ul>' +
+        '<table class="cp-table"><tbody><tr><td><div class="cp-title-cell"><span class="cp-icon"></span><span class="cp-avatar" data-size="sm">K</span><div class="cp-cell-stack"><a href="#f">Frieren</a></div></div></td></tr></tbody></table>',
+    );
+    const [inRow, inCell] = [".cp-list-row", ".cp-title-cell"].map((at) => {
+      const icon = getComputedStyle(q(el, `${at} > .cp-icon`));
+      const avatar = q(el, `${at} > .cp-avatar`).getBoundingClientRect();
+      return [icon.color, avatar.width, avatar.height];
+    });
+    expect(inCell).toEqual(inRow);
   });
 });
 

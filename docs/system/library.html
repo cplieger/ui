@@ -116,109 +116,84 @@
         aria-label="Filters"
       >
         <div>
-          <div class="cp-list-heading">Verdict</div>
+          <div class="cp-list-heading" id="f-verdict">Verdict</div>
           <ul
             class="cp-list"
+            role="list"
             data-surface="plain"
             data-divider="none"
-            data-density="compact"
+            data-density="control"
+            aria-labelledby="f-verdict"
           >
             <li>
-              <button
+              <label
                 class="cp-list-row"
-                type="button"
-                aria-pressed="true"
-              >
-                <span class="cp-cell-stack">All entries</span><span data-part="end"><span class="cp-badge" data-variant="quiet">412</span></span>
-              </button>
-            </li>
-            <li>
-              <button
-                class="cp-list-row"
-                type="button"
-                aria-pressed="false"
                 data-tone="best"
               >
-                <span class="cp-swatch"></span><span class="cp-cell-stack">On the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">268</span></span>
-              </button>
+                <input class="cp-checkbox" type="checkbox" name="verdict" value="on-the-best"><span class="cp-swatch"></span><span class="cp-cell-stack">On the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">268</span></span>
+              </label>
             </li>
             <li>
-              <button
+              <label
                 class="cp-list-row"
-                type="button"
-                aria-pressed="false"
                 data-tone="alt"
               >
-                <span class="cp-swatch"></span><span class="cp-cell-stack">On an alt</span><span data-part="end"><span class="cp-badge" data-variant="quiet">41</span></span>
-              </button>
+                <input class="cp-checkbox" type="checkbox" name="verdict" value="on-an-alt"><span class="cp-swatch"></span><span class="cp-cell-stack">On an alt</span><span data-part="end"><span class="cp-badge" data-variant="quiet">41</span></span>
+              </label>
             </li>
             <li>
-              <button
+              <label
                 class="cp-list-row"
-                type="button"
-                aria-pressed="false"
                 data-tone="older"
               >
-                <span class="cp-swatch"></span><span class="cp-cell-stack">Older revision</span><span data-part="end"><span class="cp-badge" data-variant="quiet">17</span></span>
-              </button>
+                <input class="cp-checkbox" type="checkbox" name="verdict" value="older-revision"><span class="cp-swatch"></span><span class="cp-cell-stack">Older revision</span><span data-part="end"><span class="cp-badge" data-variant="quiet">17</span></span>
+              </label>
             </li>
             <li>
-              <button
+              <label
                 class="cp-list-row"
-                type="button"
-                aria-pressed="false"
                 data-tone="worse"
               >
-                <span class="cp-swatch"></span><span class="cp-cell-stack">Not the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">33</span></span>
-              </button>
+                <input class="cp-checkbox" type="checkbox" name="verdict" value="not-the-best"><span class="cp-swatch"></span><span class="cp-cell-stack">Not the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">33</span></span>
+              </label>
             </li>
             <li>
-              <button
+              <label
                 class="cp-list-row"
-                type="button"
-                aria-pressed="false"
                 data-tone="missing"
               >
-                <span class="cp-swatch"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span>
-              </button>
+                <input class="cp-checkbox" type="checkbox" name="verdict" value="missing"><span class="cp-swatch"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span>
+              </label>
             </li>
             <li>
-              <button
+              <label
                 class="cp-list-row"
-                type="button"
-                aria-pressed="false"
                 data-tone="neutral"
               >
-                <span class="cp-swatch"></span><span class="cp-cell-stack">Not listed</span><span data-part="end"><span class="cp-badge" data-variant="quiet">44</span></span>
-              </button>
+                <input class="cp-checkbox" type="checkbox" name="verdict" value="not-listed"><span class="cp-swatch"></span><span class="cp-cell-stack">Not listed</span><span data-part="end"><span class="cp-badge" data-variant="quiet">44</span></span>
+              </label>
             </li>
           </ul>
         </div>
         <div>
-          <div class="cp-list-heading">Source</div>
+          <div class="cp-list-heading" id="f-source">Source</div>
           <ul
             class="cp-list"
+            role="list"
             data-surface="plain"
             data-divider="none"
-            data-density="compact"
+            data-density="control"
+            aria-labelledby="f-source"
           >
             <li>
-              <button
-                class="cp-list-row"
-                type="button"
-                aria-pressed="false"
-              >
-                <span class="cp-cell-stack">Sonarr</span><span data-part="end"><span class="cp-badge" data-variant="quiet">351</span></span>
-              </button>
+              <label class="cp-list-row">
+                <input class="cp-checkbox" type="checkbox" name="source" value="sonarr"><span class="cp-cell-stack">Sonarr</span><span data-part="end"><span class="cp-badge" data-variant="quiet">351</span></span>
+              </label>
             </li>
             <li>
-              <button
-                class="cp-list-row"
-                type="button"
-                aria-pressed="false"
-              >
-                <span class="cp-cell-stack">Radarr</span><span data-part="end"><span class="cp-badge" data-variant="quiet">61</span></span>
-              </button>
+              <label class="cp-list-row">
+                <input class="cp-checkbox" type="checkbox" name="source" value="radarr"><span class="cp-cell-stack">Radarr</span><span data-part="end"><span class="cp-badge" data-variant="quiet">61</span></span>
+              </label>
             </li>
           </ul>
         </div>

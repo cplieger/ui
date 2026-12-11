@@ -80,7 +80,7 @@ function page(tall = false): {
   const height = tall ? ' style="min-block-size: 120vh"' : "";
   const host = document.createElement("div");
   host.innerHTML =
-    '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">' +
+    '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
     row("Connections", "#s-con", ' aria-current="location"') +
     row("Checks", "#s-chk") +
     row("Display", "#s-dis") +

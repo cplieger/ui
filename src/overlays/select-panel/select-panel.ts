@@ -34,10 +34,9 @@ const words = (el: Element): string => el.textContent.trim().toLocaleLowerCase()
  * `panel` is a `.cp-popover.cp-select-panel` opened by a button's
  * `popovertarget` or `commandfor`, holding a `<form>` with a text `<input>`,
  * a `role="listbox"` of `role="option"` rows checked by `aria-selected`, and
- * its submit button. An element marked `data-part="empty"` shows while no
- * option matches, and its words are announced as it shows. Throws a
- * `TypeError` when the form, the field or the listbox is missing. Needs
- * `installAnchors()` for focus to come back to the opener in Safari.
+ * its submit button. A `p.cp-empty` shows, announced, while no option matches.
+ * Throws a `TypeError` when the form, the field or the listbox is missing.
+ * Needs `installAnchors()` for focus to come back to the opener in Safari.
  */
 export function enhanceSelectPanel(panel: HTMLElement, options: SelectPanelOptions): void {
   const { onApply, signal } = options;
@@ -53,7 +52,7 @@ export function enhanceSelectPanel(panel: HTMLElement, options: SelectPanelOptio
     return;
   }
   const listen = until(signal);
-  const empty = panel.querySelector<HTMLElement>('[data-part="empty"]');
+  const empty = panel.querySelector<HTMLElement>(".cp-empty");
   const all = (): HTMLElement[] => [...listbox.querySelectorAll<HTMLElement>('[role="option"]')];
   const usable = (o: HTMLElement): boolean =>
     !o.hidden && o.getAttribute("aria-disabled") !== "true";

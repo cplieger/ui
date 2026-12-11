@@ -34,6 +34,7 @@ function combo(options: Partial<ComboboxOptions> = {}): {
   list.className = "cp-popover cp-listbox";
   for (const w of WORDS) {
     const li = document.createElement("li");
+    li.className = "cp-list-row";
     li.setAttribute("role", "option");
     li.textContent = w;
     list.append(li);
@@ -241,6 +242,7 @@ describe("enhanceCombobox", () => {
     const list = document.createElement("ul");
     list.id = "entries";
     const option = document.createElement("li");
+    option.className = "cp-list-row";
     option.setAttribute("role", "option");
     option.textContent = "Frieren";
     list.append(option);
@@ -323,6 +325,7 @@ describe("the popup's place", () => {
     const { input, list, form } = combo();
     for (const w of ["Natsume", "Nana", "Noragami", "Nichijou", "Orange", "Planetes"]) {
       const li = document.createElement("li");
+      li.className = "cp-list-row";
       li.setAttribute("role", "option");
       li.textContent = w;
       list.append(li);
@@ -368,13 +371,14 @@ describe("the popup's place", () => {
 describe("options led by a cover", () => {
   useSystemSheet();
 
-  it("stack their covers square and 2px apart, rounded only by the list's own corners", () => {
+  const coverList = (): HTMLElement => {
     const box = document.createElement("div");
     box.className = "cp-popover cp-listbox";
     const ul = document.createElement("ul");
     ul.setAttribute("role", "listbox");
     for (const title of ["Frieren", "Mushishi", "The Boy and the Heron"]) {
       const li = document.createElement("li");
+      li.className = "cp-list-row";
       li.setAttribute("role", "option");
       const cover = document.createElement("span");
       cover.className = "cp-cover";
@@ -390,6 +394,11 @@ describe("options led by a cover", () => {
     box.style.transition = "none";
     document.body.append(box);
     box.showPopover();
+    return box;
+  };
+
+  it("stack their covers square and touching, rounded only by the list's own corners", () => {
+    const box = coverList();
     const covers = [...box.querySelectorAll<HTMLElement>(".cp-cover")];
     for (const c of covers) {
       expect(getComputedStyle(c).borderTopLeftRadius).toBe("0px");
@@ -397,10 +406,21 @@ describe("options led by a cover", () => {
     }
     for (let i = 1; i < covers.length; i++) {
       const above = covers[i - 1]?.getBoundingClientRect().bottom ?? 0;
-      expect(covers[i]?.getBoundingClientRect().top).toBeCloseTo(above + 2, 1);
+      expect(covers[i]?.getBoundingClientRect().top).toBeCloseTo(above, 1);
     }
     expect(getComputedStyle(box).overflowY).toBe("auto");
     expect(getComputedStyle(box).borderTopLeftRadius).not.toBe("0px");
+  });
+
+  it("size their cover strip by --cp-cover-row-w, each cover at its 2:3 shape", () => {
+    const box = coverList();
+    box.style.setProperty("--cp-cover-row-w", "3rem");
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    for (const c of box.querySelectorAll<HTMLElement>(".cp-cover")) {
+      const r = c.getBoundingClientRect();
+      expect(r.width).toBeCloseTo(3 * rem, 1);
+      expect(r.height).toBeCloseTo(4.5 * rem, 1);
+    }
   });
 });
 
@@ -412,7 +432,7 @@ describe("an entry option", () => {
     list.className = "cp-listbox";
     list.setAttribute("role", "listbox");
     // Static test markup, never caller text.
-    list.setHTMLUnsafe(`<li role="option">${inner}</li>`);
+    list.setHTMLUnsafe(`<li class="cp-list-row" role="option">${inner}</li>`);
     document.body.append(list);
     return list;
   };

@@ -68,7 +68,7 @@
     }
 
     .cp-feed-entry[data-cp-row-action]:has(:where([data-cp-stretch]):hover) {
-      background: var(--cp-fill);
+      background: var(--cp-wash-hover);
     }
   }
 }

@@ -17,7 +17,7 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
   </button>
 </section>
 <h2 id="library-h" tabindex="-1">Library</h2>
-<div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="library-h">
+<div class="cp-panel" data-flush>
   <table class="cp-table" aria-labelledby="library-h">
     <thead>
       <tr>
@@ -49,13 +49,14 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
 </div>
 ```
 
-- A table holds no `<caption>`: a heading outside it names it, through `aria-labelledby` on the table, and its range, such as "1 to 25 of 412", is the [pager](../design-patterns.md)'s. The flush `.cp-panel` that scrolls a table wider than it is a region named by the same heading, with `role="region"`, `aria-labelledby` and `tabindex="0"`, so a keyboard reaches the columns past its edge in every browser.
-- A sortable header is a `<th>` holding a `<button class="cp-sort">` with the column's name. The stylesheet draws its arrow, shown on the column whose `<th>` carries `aria-sort`.
-- Each cell sits in the middle of its row's height, so a one-line cell centres beside a title and its line. A `data-col="num"` column, and a [ranked-bars](ranked-bars.md) column, hugs its widest cell as the actions column does, ends its values and header together and never breaks a value from its unit, and the text columns take the table's leftover width. A `<time>` in a cell stays on one line.
-- `.cp-title-cell` puts a `.cp-cover` beside an element title and its line. The two lines sit tight as a list row's do: each is trimmed to its text, they are `--cp-space-1` apart, and they are centred beside the cover, which sets the row's height. A title link's underline stays clear of the line below, as in a list row. The cover is 2rem wide (`--cp-cover-row-w`) and 6px (`--cp-cover-inset`) from the row's top and bottom edges, its glyph at 16px. The two lengths are the shared cover tokens a list row's cover reads too. The cover's harmony colour, glyph and `<img>` are the cover's own, as [Components](../design-components.md) describes.
-- A title cell's title and its line keep one line each at every width, cut with an ellipsis as a list row's are, so every row is the cover's height, known before its data comes. A line is cut along its length only and takes the column's width, so its marks, other scripts and a link's underline draw whole, and the ellipsis comes only where its words run out of room. The full title stays in the link's name and on the page it opens. A cut line follows a list row's rule for one, in [list-row](list-row.md)'s Body: the app writes the title's full text in the link's `data-cp-tip`, and the line, outside any whole-row link, is a `<button type="button">` with its class, its full words in `data-cp-tip` and `data-cp-tip-toggle`, drawn as the text it holds, so a keyboard, a click and a tap toggle its tip.
+- A table holds no `<caption>`: a heading outside it names it, through `aria-labelledby` on the table, and its range, such as "1 to 25 of 412", is the [pager](../design-patterns.md)'s. The flush `.cp-panel` scrolls a table wider than it. [`enhanceScrollRegion`](#scroll-panel) makes it a region named by the same heading, and a stop for the keyboard, only while the table overflows it.
+- A sortable header is a `<th>` holding a `<button class="cp-sort">` with the column's name. The stylesheet draws its arrow, shown on the column whose `<th>` carries `aria-sort`, and hidden from a screen reader, which reads the order from `aria-sort`.
+- Each cell sits in the middle of its row's height, so a one-line cell centres beside a title and its line. A number (`data-col="num"`), select, actions or expand column, and a [ranked-bars](ranked-bars.md) column, hugs its widest cell at any table width, and the text columns take the table's leftover width. A number column ends its values and header together and never breaks a value from its unit. A `<time>` in a cell stays on one line.
+- A line parts each row from the next, the head from the body, one body from the next and the last body from a `<tfoot>`, such as a chart's Total row. The last row shown has none, past a hidden detail row or an empty body, since the table's box draws that edge. A head row keeps its line under an empty corner cell too.
+- `.cp-title-cell` puts a `.cp-cover` beside an element title and its line, or an icon or an `.cp-avatar` at a list row's sizes. The two lines sit tight as a list row's do: each is trimmed to its text, they are `--cp-space-1` apart, and they are centred beside the cover, which sets the row's height. A title link's underline stays clear of the line below, as in a list row. The cover is 2rem wide (`--cp-cover-row-w`) and 6px (`--cp-cover-inset`) from the row's top and bottom edges, its glyph at 16px. The two lengths are the shared cover tokens a list row's cover reads too. The cover's harmony colour, glyph and `<img>` are the cover's own, as [Components](../design-components.md) describes.
+- A title cell's title and its line keep one line each at every width, cut with an ellipsis as a list row's are, so every row is the cover's height, known before its data comes. A line is cut along its length only and takes the column's width, so its marks, other scripts and a link's underline draw whole, and the ellipsis comes only where its words run out of room. The full title stays in the link's name and on the page it opens. A cut line follows a list row's rule for one, in [list-row](list-row.md)'s Body: the app writes the title's full text in the link's `data-cp-tip`, and the line, outside any whole-row link, is a `<button type="button">` with its class, its full words in `data-cp-tip` and `data-cp-tip-toggle`, drawn as the text it holds, so a keyboard, a click and a tap toggle its tip. A focused line's ring goes round both lines, as in a list row. Under a finger a title cell's first line that is a link or a button answers across the cell, cover included: across its whole height over lines that hold no control, so it meets 44px, and down to the middle of the gap over a line that holds one, such as a cut line's tip toggle, which keeps its own press. The cover's height holds two controls about 30px each.
 - Under 44rem the title cell is the column that narrows, so the table fits its panel, and a row's worded action that shows an icon at rest keeps only that icon, hiding its `.cp-roll` words; one whose icons are all parts (busy, done, on) or hidden keeps its words. Its `aria-label` names it, such as "Grab Mushishi", so give it the same words in `data-cp-tip`, as every icon-only control has.
-- A row whose one action is a link or a button, such as its title link, is that action, whole, under `installRowActions()` from [list-row](list-row.md): a press anywhere in it follows the action, and it takes the row fill under a mouse. A row of two actions or none takes no fill under a mouse, and its title link underlines like any link.
+- A row whose one action is a link or a button, such as its title link, is that action, whole, under `installRowActions()` from [list-row](list-row.md): a press anywhere in it follows the action, and it takes a list row's wash under a mouse ([list-row](list-row.md) "The row as a target"), as the row a keyboard is in does. A row of two actions or none takes no fill under a mouse, and its title link underlines like any link.
 - A row's actions sit in a `.cp-toolbar`. Its worded action confirms in place with [confirm](../buttons/confirm.md), and its ⋯ buttons all open one `.cp-menu` through [menu](../overlays/menu.md).
 
 ## Loading
@@ -89,10 +90,10 @@ enhanceSort(table, {
 });
 ```
 
-- Each `.cp-sort` button is named by the order its press applies, such as "Sort by Size, ascending". A press on an unsorted column sorts it ascending, and on the sorted one turns its order. `aria-sort` moves to the pressed header, and "Sorted by Size, ascending" is announced.
+- Each `.cp-sort` button keeps its column's words as its name, so the header, and every cell read with it, is named by the column alone. A press on an unsorted column sorts it ascending, and on the sorted one turns its order. `aria-sort` moves to the pressed header, and "Sorted by Size, ascending" is announced.
 - Without `onSort`, the rows are reordered in the page and glide to their new places. A row sorts by its cell's `data-sort`, or else its text. Two numbers compare as numbers, numbers come before words, and words compare in the table's language, the `lang` of its nearest element that has one, numbers within them by value. A `data-part="detail"` row stays after the row before it. A sortable table nested in a cell sorts only its own rows.
 - With `onSort`, the app orders the rows itself, such as by writing the sort into the URL and loading the page again.
-- `words.sort(column, order)` and `words.sorted(column, order)` give the button's name and the announcement in another language.
+- `words.sorted(column, order)` gives the announcement in another language.
 - `signal` removes the listeners.
 
 ## Batch bar
@@ -108,14 +109,29 @@ const bar = enhanceBatchBar(batchbar, { boxes: rows, all, total: () => results.t
 const grab = enhanceConfirm(grabButton, { busy: "Grabbing…", done: "Grabbed", onRest: bar.sync });
 ```
 
+- The same bar acts on a list's picked rows: pass the boxes of its `label[data-part="select"]` leads, as [list-row](list-row.md#what-each-case-writes) writes them.
 - The bar glides in once a row is selected and out once none is. `.cp-batch-count` reads "3 selected", and each `data-batch-action` button adds the count to its word, such as "Grab 3". A button whose confirm cycle runs keeps its words until `sync()`, so pass `bar.sync` as its `onRest`.
 - Once the whole page is selected and `total()` is more than the page holds, the `data-batch-every` button offers "Select all 412 entries". Its press counts every matching row and moves focus to Clear. Changing a box ends it.
-- Clear, and Escape while focus is in the bar or the boxes' table, clear the selection and return focus to the header box, or the first row's box without one. Escape is left alone while an automatic popover is open, which takes it to close, and when a handler has already prevented it.
+- Clear, and Escape while focus is in the bar or the boxes' table or list, clear the selection and return focus to the header box, or the first row's box without one. Escape is left alone while an automatic popover is open, which takes it to close, and when a handler has already prevented it.
 - The header box is named "Select all 25 entries on this page".
+- While the bar shows, a control in the rows of a table or list in the bar's holder, its parent element, scrolls clear of the bar when focus reaches it: the bar writes its height, as it wraps too, in `--cp-batch-h` on its holder, which the controls take as their `scroll-margin-block-start` on top of the root's scroll padding.
 - Each change to the count is announced politely, once per press, and "Selection cleared" once none is left.
 - `onChange({ count, everything })` runs after each change, once for a press that changes many boxes, with the selection it ends on. The returned bar reads `count` and `everything`, `sync()` shows the boxes' state after code changes them, and `clear()` clears.
 - `words` gives `count`, `cleared`, `every`, `page` and `action` in another language.
 - `signal` removes the listeners.
+
+## Scroll panel
+
+```ts
+import { enhanceScrollRegion } from "@cplieger/ui/table";
+
+enhanceScrollRegion(panel, { signal: page.signal });
+```
+
+- While the table overflows its flush `.cp-panel`, in either axis, the panel carries `tabindex="0"`, `role="region"` and the table's `aria-labelledby` or `aria-label`, so the arrow keys scroll it in every browser: Safari makes no scroller a stop by itself. A table that fits adds no stop and no landmark, once focus is off the panel.
+- They start on, so a page can focus a panel it is still inserting. The watch follows the panel's size, the table's, rows added to it and a change to the table's name, until `signal` aborts, including while the panel is out of the document and after it is put back.
+- `label` names the region when the table carries no name, and `namedBy` takes the name from another element than the panel's first child. A name the panel has of its own is kept.
+- A `tabindex`, `role` or name the page gave the panel comes back while the table fits and once `signal` aborts.
 
 ## Row detail
 

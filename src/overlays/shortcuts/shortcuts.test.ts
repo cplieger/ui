@@ -505,8 +505,12 @@ describe("enhanceShortcuts", () => {
     ['<div contenteditable="true" aria-label="Text">Hi</div>'],
     ['<div role="textbox" tabindex="0" aria-label="Text"></div>'],
     ['<div role="combobox" tabindex="0" aria-label="Pick"></div>'],
-    ['<div role="menu"><button role="menuitem" type="button">One</button></div>'],
-    ['<div role="listbox" aria-label="Pick"><div role="option" tabindex="0">One</div></div>'],
+    [
+      '<div role="menu"><button class="cp-list-row" role="menuitem" type="button">One</button></div>',
+    ],
+    [
+      '<div role="listbox" aria-label="Pick"><div class="cp-list-row" role="option" tabindex="0">One</div></div>',
+    ],
     ['<video controls tabindex="0" aria-label="Clip"></video>'],
     ['<audio controls tabindex="0" aria-label="Clip"></audio>'],
   ])("keeps every single key silent while focus is in %s, and answers a chord", async (html) => {

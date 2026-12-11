@@ -40,15 +40,15 @@
 }
 
 /* Rows carry their own inset, so a section of rows drops its own. Its rows
- * are a popup's compact rows, held at the panel's inset; one with a line
- * under its title, which compact density gives no inset, takes a row's. */
+ * are a popup's control rows, held at the panel's inset; one with a line
+ * under its title, which control density gives no inset, takes a row's. */
 .cp-status-panel > section:has(> .cp-list) {
   gap: 0;
   padding-inline: 0;
   padding-block: var(--cp-space-3) var(--cp-space-1);
 }
 
-.cp-status-panel > section > .cp-list-heading:has(+ .cp-list[data-density="compact"]),
+.cp-status-panel > section > .cp-list-heading:has(+ .cp-list[data-density="control"]),
 .cp-status-panel > section > .cp-list > li > .cp-list-row {
   padding-inline: var(--cp-space-4);
 }

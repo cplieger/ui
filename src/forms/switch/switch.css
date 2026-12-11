@@ -21,7 +21,7 @@
   transition: background-color 200ms var(--cp-ease-out);
 }
 
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-switch {
     --cp-switch-w: 3.25rem;
     --cp-switch-h: 1.875rem;

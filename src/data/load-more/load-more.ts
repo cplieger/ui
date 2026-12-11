@@ -15,11 +15,10 @@ import { glyph } from "../../foundations/icons/glyph.js";
 import { focusOn, landing } from "../list-row/row.js";
 
 export interface LoadMorePage {
-  /** The items to add, in their order: rows, a feed's entries and its day
-   *  separators, a group's heading and list, or a table's rows or bodies.
-   *  After a list's groups, an `li` continues the last group's list and a
-   *  heading or list goes after the last group. An item already in the
-   *  list, such as a row a keyed list drew, stays where it is. */
+  /** The items to add, in their order: rows and a group's heading items,
+   *  a feed's entries and its day separators, or a table's rows or bodies.
+   *  An item already in the list, such as a row a keyed list drew, stays
+   *  where it is. */
   readonly items: Iterable<Element>;
   /** Whether another page is left after this one. */
   readonly more: boolean;
@@ -51,9 +50,9 @@ export interface LoadMoreOptions {
   readonly load: (signal: AbortSignal) => Promise<LoadMorePage>;
   /** Where the items go. Default: at `"end"`, the list the button's
    *  `li.cp-list-foot` ends, or what its `div.cp-list-foot` follows: a
-   *  table, or a panel holding one, or a list's groups, side by side or in
-   *  one element; at `"start"`, the element after its `.cp-feed-head`. A
-   *  table takes rows in its body at the edge and bodies beside it. */
+   *  list, a table, or a panel holding one; at `"start"`, the element after
+   *  its `.cp-feed-head`. A table takes rows in its body at the edge and
+   *  bodies beside it. */
   readonly list?: Element;
   /** Default `"end"`. */
   readonly edge?: LoadMoreEdge;
@@ -65,6 +64,9 @@ export interface LoadMoreOptions {
 /** Items that mark a place in a list rather than stand for a thing. */
 const MARKS = ".cp-feed-day, .cp-since, .cp-list-foot";
 
+/** A group's heading item, which a page may start with but is no row. */
+const HEADING = "li:has(> .cp-list-heading)";
+
 const counts: Record<LoadMoreEdge, (n: number) => string> = {
   end: (n) => (n === 1 ? "1 more row" : `${String(n)} more rows`),
   start: (n) => (n === 1 ? "1 older message" : `${String(n)} older messages`),
@@ -74,12 +76,11 @@ const isBody = (el: Element): el is HTMLTableSectionElement =>
   el instanceof HTMLTableSectionElement && el.tagName === "TBODY";
 
 /** The rows `el` stands for: itself when it is one, else its own rows as a
- *  list, a table or a body, or those of the lists or the table directly
- *  inside it, as a group's or a panel's; never the steps of a row's track
- *  or another list in a row. */
+ *  list, a table or a body, or those of the table directly inside it, as a
+ *  panel's; never the steps of a row's track or another list in a row. */
 function rowsOf(el: Element): readonly Element[] {
   if (el.matches("li, tr")) {
-    return el.matches(MARKS) ? [] : [el];
+    return el.matches(`${MARKS}, ${HEADING}`) ? [] : [el];
   }
   if (el instanceof HTMLTableElement) {
     return [...el.tBodies].flatMap((body) => [...body.rows]);
@@ -88,11 +89,9 @@ function rowsOf(el: Element): readonly Element[] {
     return [...el.rows];
   }
   if (el.matches("ul, ol")) {
-    return [...el.querySelectorAll(`:scope > li:not(${MARKS})`)];
+    return [...el.querySelectorAll(`:scope > li:not(${MARKS}, ${HEADING})`)];
   }
-  return [
-    ...el.querySelectorAll(`:scope > :is(ul, ol) > li:not(${MARKS}), :scope > table > tbody > tr`),
-  ];
+  return [...el.querySelectorAll(":scope > table > tbody > tr")];
 }
 
 function rowsIn(items: readonly Element[]): number {
@@ -106,15 +105,10 @@ interface Place {
   readonly edgeRow: () => Element;
 }
 
-/** The row at `edge` of `list`, inside a group when its item is one. */
+/** The row at `edge` of `list`. */
 function edgeOf(list: Element, edge: LoadMoreEdge): Element {
-  const items = [...list.children].filter((el) => !el.matches(MARKS));
-  const el = (edge === "start" ? items[0] : items.at(-1)) ?? list;
-  if (el === list || el.matches("li, tr")) {
-    return el;
-  }
-  const rows = rowsOf(el);
-  return (edge === "start" ? rows[0] : rows.at(-1)) ?? el;
+  const rows = rowsOf(list);
+  return (edge === "start" ? rows[0] : rows.at(-1)) ?? list;
 }
 
 function inList(list: Element, edge: LoadMoreEdge): Place {
@@ -186,41 +180,6 @@ function placeIn(list: Element, edge: LoadMoreEdge): Place {
   return list instanceof HTMLTableElement ? inTable(list, edge) : inList(list, edge);
 }
 
-/** The groups a `div.cp-list-foot` follows, each a heading and its list:
- *  side by side before the foot when `before` is the last list, else
- *  inside `before`. A page's `li` goes into the last list, continuing its
- *  group, and anything else after the last group. */
-function inGroups(foot: Element, before: Element): Place {
-  const side = before.matches("ul, ol");
-  const lastList = (): Element | undefined => {
-    if (side) {
-      const el = foot.previousElementSibling;
-      return el?.matches("ul, ol") === true ? el : undefined;
-    }
-    return [...before.querySelectorAll(":scope > :is(ul, ol)")].at(-1);
-  };
-  const placed = (el: Element): boolean =>
-    side
-      ? foot.parentElement?.contains(el) === true &&
-        (foot.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0
-      : before.contains(el);
-  return {
-    put(items) {
-      for (const el of items.filter((item) => !placed(item))) {
-        const into = el instanceof HTMLLIElement ? lastList() : undefined;
-        if (into !== undefined) {
-          into.append(el);
-        } else if (side) {
-          foot.before(el);
-        } else {
-          before.append(el);
-        }
-      }
-    },
-    edgeRow: () => edgeOf(lastList() ?? before, "end"),
-  };
-}
-
 function placeOf(button: HTMLButtonElement, edge: LoadMoreEdge): Place | null {
   if (edge === "start") {
     const feed = button.closest(".cp-feed-head")?.nextElementSibling;
@@ -234,9 +193,12 @@ function placeOf(button: HTMLButtonElement, edge: LoadMoreEdge): Place | null {
   if (foot === null || before === null) {
     return null;
   }
+  if (before.matches("ul, ol")) {
+    return inList(before, edge);
+  }
   const table =
     before instanceof HTMLTableElement ? before : before.querySelector(":scope > table");
-  return table instanceof HTMLTableElement ? inTable(table, edge) : inGroups(foot, before);
+  return table instanceof HTMLTableElement ? inTable(table, edge) : null;
 }
 
 /** Gives `button` the `.cp-roll` its words roll in and the busy spinner,
@@ -327,7 +289,7 @@ export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOpti
     // that stays, and the feed takes it as the reader's new place.
     await Promise.resolve();
     if (focus && first !== undefined) {
-      focusOn(landing(first));
+      focusOn(first.querySelector(`:scope:is(${HEADING}) > .cp-list-heading`) ?? landing(first));
     }
     const n = rowsIn(items);
     if (n > 0) {
@@ -349,8 +311,6 @@ export function enhanceLoadMore(button: HTMLButtonElement, options: LoadMoreOpti
             if (!ran || more || life.signal.aborted) {
               return;
             }
-            // The edge is read while the foot is in the page, since groups
-            // side by side end at it.
             const to = button.contains(document.activeElement) ? place.edgeRow() : undefined;
             part.remove();
             if (to !== undefined) {

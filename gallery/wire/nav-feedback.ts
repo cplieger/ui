@@ -1,7 +1,7 @@
 /**
  * nav-feedback.ts — the gallery's wiring for the navigation and feedback
  * cards that run on the library: the header's status demo, the jump field,
- * the rail's filters, the content tabs, the accordion, the toasts, the status
+ * the content tabs, the accordion, the toasts, the status
  * chip that changes, and the look of the frames that show the bottom bar.
  */
 
@@ -129,7 +129,7 @@ for (const row of document.querySelectorAll<HTMLElement>("[data-jump]")) {
     continue;
   }
   const listbox = popup.querySelector<HTMLElement>('[role="listbox"]');
-  const empty = popup.querySelector<HTMLElement>(".cp-listbox-empty");
+  const empty = popup.querySelector<HTMLElement>(".cp-empty");
   if (listbox === null || empty === null) {
     continue;
   }
@@ -166,14 +166,6 @@ for (const row of document.querySelectorAll<HTMLElement>("[data-jump]")) {
     }
     input.focus();
     combobox.refresh();
-  });
-}
-
-for (const filter of document.querySelectorAll<HTMLButtonElement>(
-  ".cp-rail button.cp-list-row[aria-pressed]",
-)) {
-  filter.addEventListener("click", () => {
-    filter.setAttribute("aria-pressed", String(filter.getAttribute("aria-pressed") !== "true"));
   });
 }
 

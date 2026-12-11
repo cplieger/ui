@@ -12,6 +12,7 @@ import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
 import { markKept } from "@cplieger/ui/list-row";
 import { enhanceLoadMore, type LoadMorePage } from "@cplieger/ui/load-more";
 import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
+import { enhanceBatchBar } from "@cplieger/ui/table";
 import { toast } from "@cplieger/ui/toast";
 
 const { icon } = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
@@ -60,9 +61,10 @@ const ENTRIES: readonly Entry[] = [
   },
 ];
 
-/** A row is the one link or toggle, or it holds a title link and one
- *  worded action or ⋯ menu at its end. */
-type Rows = "links" | "toggles" | "action" | "menu";
+/** A row is the one link or checkbox, or it holds a title link and one
+ *  worded action or ⋯ menu at its end, or a box for a bulk action before
+ *  its title link. */
+type Rows = "links" | "checkboxes" | "action" | "menu" | "picked";
 
 interface Shape {
   readonly lead: string;
@@ -72,10 +74,13 @@ interface Shape {
 
 function rowFor(rows: Rows, on: boolean): HTMLElement {
   switch (rows) {
-    case "toggles": {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.setAttribute("aria-pressed", String(on));
+    case "checkboxes": {
+      const row = document.createElement("label");
+      const box = document.createElement("input");
+      box.className = "cp-checkbox";
+      box.type = "checkbox";
+      box.checked = on;
+      row.append(box);
       return row;
     }
     case "links": {
@@ -88,6 +93,7 @@ function rowFor(rows: Rows, on: boolean): HTMLElement {
     }
     case "action":
     case "menu":
+    case "picked":
       return document.createElement("div");
   }
 }
@@ -117,6 +123,17 @@ function endAction(e: Entry, rows: Rows): HTMLElement | null {
 function entryRow(e: Entry, on: boolean, how: Shape): HTMLLIElement {
   const row = rowFor(how.rows, on);
   row.className = "cp-list-row";
+  if (how.rows === "picked") {
+    const pick = document.createElement("label");
+    pick.dataset["part"] = "select";
+    const box = document.createElement("input");
+    box.className = "cp-checkbox";
+    box.type = "checkbox";
+    box.checked = on;
+    box.setAttribute("aria-label", `Select ${e.title}`);
+    pick.append(box);
+    row.append(pick);
+  }
   if (how.lead === "icon") {
     row.append(icon(e.glyph));
   } else if (how.lead === "cover") {
@@ -127,7 +144,7 @@ function entryRow(e: Entry, on: boolean, how: Shape): HTMLLIElement {
     row.append(cover);
   }
   const action = endAction(e, how.rows);
-  const name = document.createElement(action === null ? "span" : "a");
+  const name = document.createElement(action === null && how.rows !== "picked" ? "span" : "a");
   if (name instanceof HTMLAnchorElement) {
     name.href = "#lists";
   }
@@ -167,17 +184,24 @@ function entryRow(e: Entry, on: boolean, how: Shape): HTMLLIElement {
   return item;
 }
 
-const ROWS: readonly Rows[] = ["links", "toggles", "action", "menu"];
+const ROWS: readonly Rows[] = ["links", "checkboxes", "action", "menu", "picked"];
 
 // The settings card's one list: each control sets one of its attributes or
-// the rows' shape, and a click moves the open row or flips a toggle.
+// the rows' shape, and a click moves the open row or a check is kept.
 const sample = document.getElementById("ls-sample");
 const settings = document.getElementById("ls-settings");
-if (sample instanceof HTMLUListElement && settings !== null) {
+const bar = document.getElementById("ls-batch");
+if (sample instanceof HTMLUListElement && settings !== null && bar !== null) {
+  const batch = enhanceBatchBar(bar, {
+    boxes: () => sample.querySelectorAll<HTMLInputElement>('[data-part="select"] > input'),
+  });
+  bar.querySelector("[data-batch-action]")?.addEventListener("click", () => {
+    toast({ kind: "info", title: `Search started for ${String(batch.count)}` });
+  });
   const pick = (name: string) =>
     settings.querySelector<HTMLInputElement>(`input[name="ls-${name}"]:checked`)?.value ?? "";
   let open = 0;
-  const pressed = new Set([0, 2]);
+  const checked = new Set([0, 2]);
   const render = () => {
     for (const attr of ["density", "surface", "divider"]) {
       const value = pick(attr);
@@ -194,11 +218,28 @@ if (sample instanceof HTMLUListElement && settings !== null) {
     };
     sample.replaceChildren(
       ...ENTRIES.map((e, i) =>
-        entryRow(e, how.rows === "toggles" ? pressed.has(i) : i === open, how),
+        entryRow(
+          e,
+          how.rows === "checkboxes" || how.rows === "picked" ? checked.has(i) : i === open,
+          how,
+        ),
       ),
     );
+    batch.sync();
   };
   settings.addEventListener("change", render);
+  sample.addEventListener("change", (event) => {
+    if (!(event.target instanceof HTMLInputElement)) {
+      return;
+    }
+    const box = event.target;
+    const at = [...sample.querySelectorAll(".cp-checkbox")].indexOf(box);
+    if (box.checked) {
+      checked.add(at);
+    } else {
+      checked.delete(at);
+    }
+  });
   sample.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) {
       return;
@@ -207,15 +248,7 @@ if (sample instanceof HTMLUListElement && settings !== null) {
     const row = target.closest(".cp-list-row");
     const rows = [...sample.querySelectorAll(".cp-list-row")];
     const at = row === null ? -1 : rows.indexOf(row);
-    if (row instanceof HTMLButtonElement) {
-      const on = row.getAttribute("aria-pressed") !== "true";
-      row.setAttribute("aria-pressed", String(on));
-      if (on) {
-        pressed.add(at);
-      } else {
-        pressed.delete(at);
-      }
-    } else if (row instanceof HTMLAnchorElement) {
+    if (row instanceof HTMLAnchorElement) {
       event.preventDefault();
       rows[open]?.removeAttribute("aria-current");
       row.setAttribute("aria-current", "page");
@@ -671,25 +704,20 @@ function historyEvent(
   end.append(time);
   const row = document.createElement("div");
   row.className = "cp-list-row";
-  row.dataset["lines"] = "wrap";
   row.append(mark, body, end);
   const item = document.createElement("li");
   item.append(row);
   return item;
 }
 
-function historyWeek(weeks: number, ...events: HTMLLIElement[]): Element[] {
+function historyWeek(weeks: number, ...events: HTMLLIElement[]): HTMLLIElement[] {
   const when = weeksAgo.format(-weeks, "week");
   const heading = document.createElement("h3");
   heading.className = "cp-list-heading";
   heading.textContent = when.charAt(0).toUpperCase() + when.slice(1);
-  const list = document.createElement("ol");
-  list.className = "cp-list";
-  list.setAttribute("role", "list");
-  list.dataset["variant"] = "timeline";
-  list.dataset["surface"] = "plain";
-  list.append(...events);
-  return [heading, list];
+  const item = document.createElement("li");
+  item.append(heading);
+  return [item, ...events];
 }
 
 const older = document.querySelector<HTMLButtonElement>("button[data-load-older]");

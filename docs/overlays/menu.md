@@ -7,14 +7,14 @@ The [menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)
 ```html
 <button class="cp-button" type="button" popovertarget="sort">Sort</button>
 <div class="cp-popover cp-menu" popover id="sort" role="menu">
-  <div class="cp-menu-label">Sort by</div>
+  <div class="cp-list-heading" aria-hidden="true">Sort by</div>
   <div role="group" aria-label="Sort by">
-    <button role="menuitemradio" aria-checked="true" type="button">Name</button>
-    <button role="menuitemradio" aria-checked="false" type="button">Added</button>
+    <button class="cp-list-row" role="menuitemradio" aria-checked="true" type="button">Name</button>
+    <button class="cp-list-row" role="menuitemradio" aria-checked="false" type="button">Added</button>
   </div>
   <hr>
-  <button role="menuitemcheckbox" aria-checked="false" type="button">Show posters</button>
-  <button role="menuitem" type="button" data-tone="danger">Clear filters</button>
+  <button class="cp-list-row" role="menuitemcheckbox" aria-checked="false" type="button"><span class="cp-checkbox" aria-hidden="true"></span>Show posters</button>
+  <button class="cp-list-row" role="menuitem" type="button" data-tone="danger">Clear filters</button>
 </div>
 ```
 
@@ -34,18 +34,19 @@ enhanceMenu(menu, { onSelect: (item) => run(item), signal: page.signal });
 
 ## The option row
 
-A menu's items and the options of a [combobox](../forms/combobox.md), a [select panel](select-panel.md) and a [palette](palette.md) are one row, drawn by the stylesheet with no class of its own:
+A menu's items and the options of a [combobox](../forms/combobox.md), a [select panel](select-panel.md) and a [palette](palette.md) are [list rows](../data/list-row.md) with their role: each `[role^="menuitem"]` and `[role="option"]` carries `class="cp-list-row"`. The popup is the list, and it sets the list's sizes of a control row:
 
-- The lead, optional: a `.cp-icon` in the muted ink, a check item's box, or in a combobox a `.cp-cover`.
+- The lead, optional: a `.cp-icon` in the muted ink, a `span.cp-checkbox` with `aria-hidden="true"` for a `menuitemcheckbox` or a select panel option, drawn from the row's `aria-checked` or `aria-selected` as the form's checkbox is, or in a combobox a `.cp-cover`.
 - The words: the item's name.
 - The end, optional, pushed to the row's end: the keys that run it in a `<kbd>`, a muted `<small>` such as a language code, a count or "Dormant", or a quiet `.cp-badge` for a word that should stand out, such as "suggested". Its text is part of the option's name, so give the row an `aria-label` when the end needs words of its own, as "French, fr".
-- The height: `--cp-control-h-sm` at the fine tier and `--cp-control-h` at the coarse tier.
-- The gap: `--cp-option-gap`, 2px, between rows at both pointer tiers, so the reached option and the one under a pointer never touch. It is a gap in the list's grid, not a margin, so a row's hit area stays its height. A menu's `<hr>` keeps 4px on each side, the gap included.
-- The option the keys reach, where Enter goes, takes the selected wash in `--cp-accent-12` ink and the focus ring drawn inside its edge, so a scrolling list never clips it: the menu item with keyboard focus, the combobox's or palette's active option (`aria-selected`), and the select panel's (`data-cp-active`, since its `aria-selected` means checked). The ring holds 3:1 against the wash and the popup in both themes, and is `Highlight` in forced colours. A menu opened by a click focuses its first item with the wash alone, until a key moves focus. An option under a mouse takes the fill, with no ring, because the ring marks where the keyboard is.
+- The height: a control row's, `--cp-control-h-sm` at the fine tier and 44px under a finger or `data-targets="larger"`.
+- The gap: `--cp-option-gap`, 2px, between rows at both pointer tiers, so the reached option and the one under a pointer never touch. A combobox's options led by a cover are the one exception: their covers stack as one strip, with no gap. It is a gap in the list's grid, not a margin, so a row's hit area stays its height. A menu's `<hr>` keeps 4px on each side, the gap included.
+- A group's heading is a `div.cp-list-heading` with `aria-hidden="true"` before a `role="group"` that its own `aria-label` names, so the menu owns only items, groups and separators. A line that names no group, such as "Signed in as cplieger", is the same hidden heading, and its words join the menu's `aria-label` ("Account, signed in as cplieger").
+- The option the keys reach, where Enter goes, takes the selected wash in `--cp-accent-12` ink and the focus ring drawn inside its edge, so a scrolling list never clips it: the menu item with keyboard focus, the combobox's or palette's active option (`aria-selected`), and the select panel's (`data-cp-active`, since its `aria-selected` means checked). Only that option is washed: a checked item shows its box or its tick. The ring holds 3:1 against the wash and the popup in both themes, and is `Highlight` in forced colours. A menu opened by a click focuses its first item with the wash alone, until a key moves focus. An option under a mouse takes the list row's hover wash, with no ring, because the ring marks where the keyboard is.
 - `aria-disabled="true"` draws the row in the disabled ink, and `data-tone="danger"` on a menu item in the danger ink.
 
 ```html
-<a role="menuitem" href="/report?kind=season">Wrong season mapping<span class="cp-badge" data-variant="quiet">suggested</span></a>
+<a class="cp-list-row" role="menuitem" href="/report?kind=season">Wrong season mapping<span class="cp-badge" data-variant="quiet">suggested</span></a>
 ```
 
 ## Context menu

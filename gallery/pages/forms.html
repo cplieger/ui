@@ -67,10 +67,10 @@
         <h2>Checkboxes</h2>
         <fieldset class="cp-choices">
           <legend class="cp-label">Notify me when</legend>
-          <label class="cp-choice"><input class="cp-checkbox" type="checkbox" data-select-all="notify"><span>All of these</span></label>
-          <label class="cp-choice"><input class="cp-checkbox" type="checkbox" data-group="notify" checked><span>A check finds a better release</span></label>
-          <label class="cp-choice"><input class="cp-checkbox" type="checkbox" data-group="notify"><span>A source stops answering</span></label>
-          <label class="cp-choice"><input class="cp-checkbox" type="checkbox" data-group="notify" disabled><span>A grab finishes <small>Needs a download client</small></span></label>
+          <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" data-select-all="notify"><span>All of these</span></label>
+          <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" data-group="notify" checked><span>A check finds a better release</span></label>
+          <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" data-group="notify"><span>A source stops answering</span></label>
+          <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" data-group="notify" disabled><span class="cp-cell-stack"><span>A grab finishes</span><small>Needs a download client</small></span></label>
         </fieldset>
         <footer>"All of these" shows a dash when some are on. The whole row is the label.</footer>
       </div>
@@ -78,9 +78,9 @@
         <h2>Radio group</h2>
         <fieldset class="cp-choices">
           <legend class="cp-label">Prefer releases from</legend>
-          <label class="cp-choice"><input class="cp-radio" type="radio" name="pref" checked><span>The best group for each title<small>Uses SeaDex's verdicts</small></span></label>
-          <label class="cp-choice"><input class="cp-radio" type="radio" name="pref"><span>The smallest that is not a re-encode</span></label>
-          <label class="cp-choice"><input class="cp-radio" type="radio" name="pref" disabled><span>Your own list<small>Set one up in Sources first</small></span></label>
+          <label class="cp-list-row"><input class="cp-radio" type="radio" name="pref" checked><span class="cp-cell-stack"><span>The best group for each title</span><small>Uses SeaDex's verdicts</small></span></label>
+          <label class="cp-list-row"><input class="cp-radio" type="radio" name="pref"><span>The smallest that is not a re-encode</span></label>
+          <label class="cp-list-row"><input class="cp-radio" type="radio" name="pref" disabled><span class="cp-cell-stack"><span>Your own list</span><small>Set one up in Sources first</small></span></label>
         </fieldset>
         <footer>A circle that fills with the accent; its dot springs in. Arrow keys move the choice, as native radios do.</footer>
       </div>
@@ -88,8 +88,8 @@
         <h2>A choice with its own field</h2>
         <fieldset class="cp-choices" data-wire="choices">
           <legend class="cp-label">Run checks</legend>
-          <div class="cp-choice"><input class="cp-radio" type="radio" name="cadence" id="cad-every" checked aria-labelledby="cad-every-l cad-min cad-every-u"><span class="cp-choice-field"><label id="cad-every-l" for="cad-every">Every</label><input class="cp-input" id="cad-min" type="number" min="5" value="30" aria-label="Minutes between checks"><label id="cad-every-u" for="cad-every">minutes</label></span></div>
-          <label class="cp-choice"><input class="cp-radio" type="radio" name="cadence"><span>Only when triggered<small>From Sonarr's webhook or the Run button</small></span></label>
+          <div class="cp-list-row"><input class="cp-radio" type="radio" name="cadence" id="cad-every" checked aria-labelledby="cad-every-l cad-min cad-every-u"><span data-part="field"><label id="cad-every-l" for="cad-every">Every</label><input class="cp-input" id="cad-min" type="number" min="5" value="30" aria-label="Minutes between checks"><label id="cad-every-u" for="cad-every">minutes</label></span></div>
+          <label class="cp-list-row"><input class="cp-radio" type="radio" name="cadence"><span class="cp-cell-stack"><span>Only when triggered</span><small>From Sonarr's webhook or the Run button</small></span></label>
         </fieldset>
         <footer>The number is live only while its choice is; focusing it chooses it, and it is never disabled while it has focus.</footer>
       </div>
@@ -204,13 +204,13 @@
           <label class="cp-label" for="f-langs">Subtitle languages, in order</label>
           <div class="cp-tokens" data-tokens="langs" data-suggest="f-langs-list" data-max="3" data-note="f-langs-note"><span class="cp-token" data-value="English"><span>English</span><button type="button" aria-label="Remove English" tabindex="-1"></button></span><input id="f-langs" placeholder="Add a language"></div>
           <ul class="cp-popover cp-listbox" id="f-langs-list" role="listbox" popover="manual" aria-label="Languages">
-            <li role="option" id="lang-fr">French<small>fr</small></li>
-            <li role="option" id="lang-de">German<small>de</small></li>
-            <li role="option" id="lang-ja">Japanese<small>ja</small></li>
-            <li role="option" id="lang-es">Spanish<small>es</small></li>
-            <li role="option" id="lang-pt">Portuguese (Brazil)<small>pt-BR</small></li>
-            <li role="option" id="lang-it">Italian<small>it</small></li>
-            <li role="option" id="lang-en">English<small>en</small></li>
+            <li class="cp-list-row" role="option" id="lang-fr">French<small>fr</small></li>
+            <li class="cp-list-row" role="option" id="lang-de">German<small>de</small></li>
+            <li class="cp-list-row" role="option" id="lang-ja">Japanese<small>ja</small></li>
+            <li class="cp-list-row" role="option" id="lang-es">Spanish<small>es</small></li>
+            <li class="cp-list-row" role="option" id="lang-pt">Portuguese (Brazil)<small>pt-BR</small></li>
+            <li class="cp-list-row" role="option" id="lang-it">Italian<small>it</small></li>
+            <li class="cp-list-row" role="option" id="lang-en">English<small>en</small></li>
           </ul>
           <span class="cp-help" id="f-langs-note" hidden></span>
         </div>
@@ -222,11 +222,11 @@
           <label class="cp-label" for="f-tags">Tags</label>
           <div class="cp-tokens" data-tokens="tags" data-suggest="f-tags-list" data-free data-max="5" data-note="f-tags-note"><span class="cp-token" data-value="seasonal"><span>seasonal</span><button type="button" aria-label="Remove seasonal" tabindex="-1"></button></span><input id="f-tags" placeholder="Add a tag"></div>
           <ul class="cp-popover cp-listbox" id="f-tags-list" role="listbox" popover="manual" aria-label="Tags in use, each with how many entries carry it">
-            <li role="option" id="tag-fav" data-value="favourite">favourite<small>12</small></li>
-            <li role="option" id="tag-rewatch" data-value="rewatch">rewatch<small>4</small></li>
-            <li role="option" id="tag-dub" data-value="dub only">dub only<small>7</small></li>
-            <li role="option" id="tag-seasonal" data-value="seasonal">seasonal<small>21</small></li>
-            <li role="option" id="tag-archived" data-value="archived">archived<small>3</small></li>
+            <li class="cp-list-row" role="option" id="tag-fav" data-value="favourite">favourite<small>12</small></li>
+            <li class="cp-list-row" role="option" id="tag-rewatch" data-value="rewatch">rewatch<small>4</small></li>
+            <li class="cp-list-row" role="option" id="tag-dub" data-value="dub only">dub only<small>7</small></li>
+            <li class="cp-list-row" role="option" id="tag-seasonal" data-value="seasonal">seasonal<small>21</small></li>
+            <li class="cp-list-row" role="option" id="tag-archived" data-value="archived">archived<small>3</small></li>
           </ul>
           <span class="cp-help" id="f-tags-note" hidden></span>
         </div>
@@ -238,11 +238,11 @@
           <label class="cp-label" for="f-recipients">To</label>
           <div class="cp-tokens" data-tokens="to" data-suggest="f-recipients-list"><span class="cp-token" data-value="@mira"><span>@mira</span><button type="button" aria-label="Remove @mira" tabindex="-1"></button></span><input id="f-recipients" placeholder="Add a recipient"></div>
           <ul class="cp-popover cp-listbox" id="f-recipients-list" role="listbox" popover="manual" aria-label="Recipients">
-            <li role="option" id="rcp-all">Announcements</li>
-            <li role="option" id="rcp-mira">@mira</li>
-            <li role="option" id="rcp-otto">@otto<small>Dormant</small></li>
-            <li role="option" id="rcp-sana">@sana</li>
-            <li role="option" id="rcp-jules">@jules<small>Dormant</small></li>
+            <li class="cp-list-row" role="option" id="rcp-all">Announcements</li>
+            <li class="cp-list-row" role="option" id="rcp-mira">@mira</li>
+            <li class="cp-list-row" role="option" id="rcp-otto">@otto<small>Dormant</small></li>
+            <li class="cp-list-row" role="option" id="rcp-sana">@sana</li>
+            <li class="cp-list-row" role="option" id="rcp-jules">@jules<small>Dormant</small></li>
           </ul>
         </div>
         <footer>The To field of a message. A dormant recipient can still be chosen: Dormant ends its row in muted words and is read with the name, and its chip holds the name alone.</footer>
@@ -322,7 +322,7 @@
             <div class="cp-field"><label class="cp-label" for="f-unsaved-every">Check every</label><div class="cp-select"><select class="cp-input" id="f-unsaved-every" name="every"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option></select></div></div>
           </div>
           <div class="cp-stack" data-category="alerts" hidden>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="notify" checked><span>Tell me when a grab fails</span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="notify" checked><span>Tell me when a grab fails</span></label>
             <div class="cp-field"><label class="cp-label" for="f-unsaved-tags">Tags</label><div class="cp-tokens"><span class="cp-token" data-value="anime"><span>anime</span><button type="button" aria-label="Remove anime" tabindex="-1"></button></span><input id="f-unsaved-tags" placeholder="Add a tag"></div></div>
           </div>
           <div class="cp-savebar" role="group" aria-label="Unsaved changes" hidden><span data-part="count"></span><button class="cp-button" type="reset">Discard</button><button class="cp-button" data-variant="primary" type="submit">Save changes</button></div>
@@ -340,7 +340,7 @@
         <h2>Categories and unsaved changes</h2>
         <div class="cp-settings">
           <nav class="cp-settings-nav" aria-label="Settings">
-            <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact">
+            <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="control">
               <li><a class="cp-list-row" href="#sc-connections"><span class="cp-cell-stack">Connections</span></a></li>
               <li><a class="cp-list-row" href="#sc-checks"><span class="cp-cell-stack">Checks</span></a></li>
               <li><a class="cp-list-row" href="#sc-display"><span class="cp-cell-stack">Display</span></a></li>
@@ -374,11 +374,11 @@
         <div class="cp-cluster g-gap-top"><a class="cp-button" data-size="sm" href="overlays.html">Go to Overlays</a><button class="cp-button" data-size="sm" type="button" data-elsewhere="sc-form">Save on another device</button></div>
         <footer>Change a setting: the bar counts what waits, and each category holding a change gets a dot, which a narrow screen's select reads as "Checks, unsaved changes". Discard puts the saved values back. Save changes keeps the bar while it says Saving… and Saved, then counts again, so a change typed during the save still waits. While a change waits, Go to Overlays asks first. Save on another device saves a 1 hour check there: with nothing changed here it loads at once; with changes waiting, the notice's button takes it in and keeps yours.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Errors across sections</h2>
         <div class="cp-settings" data-categories>
           <nav class="cp-settings-nav" aria-label="Settings with errors">
-            <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact">
+            <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="control">
               <li><a class="cp-list-row" href="#se-sources"><span class="cp-cell-stack">Connections</span></a></li>
               <li><a class="cp-list-row" href="#se-account" aria-current="page"><span class="cp-cell-stack">Security</span></a></li>
             </ul>
@@ -430,30 +430,30 @@
         </form>
         <footer>A notice with reasons at the top of the settings, one line per saved change that waits, each saying what happens and in which direction. It stays while any change waits, and blocks nothing.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Several from a fixed set</h2>
         <fieldset class="cp-choices" id="sp-codecs">
           <legend class="cp-label" id="sp-codecs-l">Ignored embedded formats</legend>
           <button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-describedby="sp-codecs-l" data-reset="pgs vobsub">Reset to default</button>
           <fieldset class="cp-choices">
             <legend>Text</legend>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="srt"><span>SRT</span></label>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="ass" checked><span>ASS</span></label>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="ssa"><span>SSA</span></label>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="webvtt"><span>WebVTT</span></label>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="mov_text"><span>mov_text</span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="srt"><span>SRT</span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="ass" checked><span>ASS</span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="ssa"><span>SSA</span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="webvtt"><span>WebVTT</span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="mov_text"><span>mov_text</span></label>
           </fieldset>
           <fieldset class="cp-choices">
             <legend>Picture</legend>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="pgs" checked><span>PGS<small>From a Blu-ray</small></span></label>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="vobsub"><span>VobSub<small>From a DVD</small></span></label>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="dvbsub"><span>DVB<small>From digital TV</small></span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="pgs" checked><span class="cp-cell-stack"><span>PGS</span><small>From a Blu-ray</small></span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="vobsub"><span class="cp-cell-stack"><span>VobSub</span><small>From a DVD</small></span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="dvbsub"><span class="cp-cell-stack"><span>DVB</span><small>From digital TV</small></span></label>
           </fieldset>
           <fieldset class="cp-choices">
             <legend>Broadcast</legend>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="teletext"><span>Teletext</span></label>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="cea608"><span>CEA-608</span></label>
-            <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="ignore" value="ttml"><span>TTML</span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="teletext"><span>Teletext</span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="cea608"><span>CEA-608</span></label>
+            <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="ttml"><span>TTML</span></label>
           </fieldset>
         </fieldset>
         <footer>The boxes start changed from the default, so Reset to default leaves PGS and VobSub ignored and the rest not. Up to about seven values from a fixed set are checkboxes in a fieldset; a longer set that falls into named groups, here eleven formats in three, keeps its checkboxes with a fieldset per group. Reset to default sits at the end of the legend's line. Filters over a list are filter chips, and a set too long to scan, or with no groups, is the select panel.</footer>

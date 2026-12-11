@@ -106,7 +106,7 @@ export function showSecret(spec: ShownSpec, w: AccountWords): Promise<void> {
   done.dataset["variant"] = "primary";
   if (spec.saved !== undefined) {
     const { saved } = spec;
-    const choice = el("label", "cp-choice");
+    const choice = el("label", "cp-list-row");
     const check = el("input", "cp-checkbox");
     check.type = "checkbox";
     choice.append(check, el("span", undefined, saved.label));

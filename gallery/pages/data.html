@@ -13,7 +13,7 @@
         <h2>Sort, select, act</h2>
         <h3 id="g-table-title" tabindex="-1">Library</h3>
         <section class="cp-batchbar" data-batch="rows" data-total="412" aria-label="Selected entries" hidden><span class="cp-batch-count">0 selected</span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-batch-every hidden>Select all 412 entries</button><button class="cp-button" data-size="sm" type="button" data-batch-clear>Clear</button><button class="cp-button" data-variant="primary" data-size="sm" type="button" data-batch-action="Grab"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Grab 0</span></button></section>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="g-table-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" id="g-table" aria-labelledby="g-table-title">
             <thead><tr>
               <th data-col="select"><label><input class="cp-checkbox" type="checkbox" data-select-all="rows" aria-label="Select all 4 entries on this page"></label></th>
@@ -32,13 +32,13 @@
           <nav class="cp-pager" aria-label="Pages of the library"><span>1 to 4 of 412</span><a class="cp-button" data-variant="quiet" data-size="sm" role="link" aria-disabled="true"><span class="cp-icon" data-cp-icon="chevron-left" aria-hidden="true"></span>Previous</a><a class="cp-button" data-variant="quiet" data-size="sm" href="#table">Next<span class="cp-icon" data-cp-icon="chevron-right" aria-hidden="true"></span></a></nav>
         </div>
         <div class="cp-popover cp-menu" id="m-row" popover role="menu" aria-label="Row actions" data-wire="menu">
-          <button role="menuitem" type="button" data-say="Search started"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span>Search</button>
-          <button role="menuitem" type="button" data-say="Opened in Sonarr"><span class="cp-icon" data-cp-icon="external-link" aria-hidden="true"></span>Open in Sonarr</button>
+          <button class="cp-list-row" role="menuitem" type="button" data-say="Search started"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span>Search</button>
+          <button class="cp-list-row" role="menuitem" type="button" data-say="Opened in Sonarr"><span class="cp-icon" data-cp-icon="external-link" aria-hidden="true"></span>Open in Sonarr</button>
           <hr>
-          <button role="menuitem" type="button" data-tone="danger" data-say="Removed"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove…</button>
+          <button class="cp-list-row" role="menuitem" type="button" data-tone="danger" data-say="Removed"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove…</button>
         </div>
         <div class="g-row-inline g-gap-top"><button class="cp-button" data-size="sm" type="button" data-load="g-table"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Show loading</button></div>
-        <footer>The title is the row's link, with a thumbnail beside it. Each row has a Grab with its word and a ⋯ menu; their names add the title. Grab answers in place with Save's cycle: busy as Grabbing…, then green as the check draws and it reads Grabbed, then it fades back. A header sorts its column, names the order a press applies, and the rows glide to their places. The header box selects this page; once all of it is selected, the bar offers all 412. Bulk actions carry their count, and Escape clears the selection. Size, then Verdict, step aside as the table narrows.</footer>
+        <footer>The title is the row's link, with a thumbnail beside it. Each row has a Grab with its word and a ⋯ menu; their names add the title. Grab answers in place with Save's cycle: busy as Grabbing…, then green as the check draws and it reads Grabbed, then it fades back. A header sorts its column, named by its words alone, and the rows glide to their places. While the bar shows, Shift+Tab up through the rows scrolls each one clear of it. The header box selects this page; once all of it is selected, the bar offers all 412. Bulk actions carry their count, and Escape clears the selection. Size, then Verdict, step aside as the table narrows.</footer>
       </div>
       <div class="card" data-new>
         <h2>Active filters and the count</h2>
@@ -91,16 +91,39 @@
       <div class="card g-wide" data-new>
         <h2>One list, set by its attributes</h2>
         <div class="cp-cluster" id="ls-settings">
-          <div class="cp-field"><span class="cp-label" id="ls-density-l">Height</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-density-l"><label><input type="radio" name="ls-density" value="compact">Compact</label><label><input type="radio" name="ls-density" value="" checked>Regular</label><label><input type="radio" name="ls-density" value="tall">Tall</label></div></div>
+          <div class="cp-field"><span class="cp-label" id="ls-density-l">Height</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-density-l"><label><input type="radio" name="ls-density" value="control">Control</label><label><input type="radio" name="ls-density" value="compact">Compact</label><label><input type="radio" name="ls-density" value="" checked>Regular</label><label><input type="radio" name="ls-density" value="tall">Tall</label></div></div>
           <div class="cp-field"><span class="cp-label" id="ls-lead-l">Image</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-lead-l"><label><input type="radio" name="ls-lead" value="">None</label><label><input type="radio" name="ls-lead" value="icon" checked>Icon</label><label><input type="radio" name="ls-lead" value="cover">Cover</label></div></div>
           <div class="cp-field"><span class="cp-label" id="ls-lines-l">Lines</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-lines-l"><label><input type="radio" name="ls-lines" value="one">One</label><label><input type="radio" name="ls-lines" value="two" checked>Two</label></div></div>
-          <div class="cp-field"><span class="cp-label" id="ls-rows-l">Rows</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-rows-l"><label><input type="radio" name="ls-rows" value="links" checked>Links</label><label><input type="radio" name="ls-rows" value="toggles">Toggles</label><label><input type="radio" name="ls-rows" value="action">Action</label><label><input type="radio" name="ls-rows" value="menu">Menu</label></div></div>
-          <div class="cp-field"><span class="cp-label" id="ls-surface-l">Surface</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-surface-l"><label><input type="radio" name="ls-surface" value="" checked>Raised</label><label><input type="radio" name="ls-surface" value="plain">Plain</label></div></div>
+          <div class="cp-field"><span class="cp-label" id="ls-rows-l">Rows</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-rows-l"><label><input type="radio" name="ls-rows" value="links" checked>Links</label><label><input type="radio" name="ls-rows" value="checkboxes">Checkboxes</label><label><input type="radio" name="ls-rows" value="action">Action</label><label><input type="radio" name="ls-rows" value="menu">Menu</label><label><input type="radio" name="ls-rows" value="picked">Picked</label></div></div>
+          <div class="cp-field"><span class="cp-label" id="ls-surface-l">Surface</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-surface-l"><label><input type="radio" name="ls-surface" value="" checked>Box</label><label><input type="radio" name="ls-surface" value="plain">Plain</label><label><input type="radio" name="ls-surface" value="card">Card</label></div></div>
           <div class="cp-field"><span class="cp-label" id="ls-divider-l">Dividers</span><div class="cp-segmented" data-wire="pill" role="radiogroup" aria-labelledby="ls-divider-l"><label><input type="radio" name="ls-divider" value="" checked>Lines</label><label><input type="radio" name="ls-divider" value="none">None</label></div></div>
         </div>
         <h3 class="cp-list-heading g-gap-top">Library</h3>
+        <section class="cp-batchbar" id="ls-batch" aria-label="Selected entries" hidden><span class="cp-batch-count">0 selected</span><button class="cp-button" data-size="sm" type="button" data-batch-clear>Clear</button><button class="cp-button" data-variant="primary" data-size="sm" type="button" data-batch-action="Search"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><span class="cp-roll">Search 0</span></button></section>
         <ul class="cp-list" role="list" id="ls-sample" aria-label="Library"></ul>
-        <footer>Every list is this one element, and its attributes set what all its rows look like: the height (compact as a rail's filters, regular, or tall for posters, each sizing the row's image), surface, dividers and lines. A row is one link or one toggle, or it holds a title link and one worded action or a ⋯ menu at its end. A link row that is open, a toggle that is on and a chosen option share one selected look, the wash in the accent's darkest ink, and a quiet count turns solid with it. Click a link to open it, or a toggle to turn it on or off.</footer>
+        <footer>Every list is this one element, and its attributes set what all its rows look like: the height (control as a rail's filters, compact with a line alone as tall as two, regular, or tall for posters, each sizing the row's image), surface (a box with no fill of its own, plain, or each row a card one fill step up), dividers and lines. A row is one link or one checkbox, or it holds a title link and one worded action or a ⋯ menu at its end, or a box picking it for a bulk action before its title link, which the bar above the list acts on, as a table's picked rows are. A link row that is open, a checked row and a chosen option share one selected look, the wash in the accent's darkest ink, and a quiet count turns solid with it. Click a link to open it, or anywhere on a checkbox row to check it. Picked, a press between a row's edge and its title checks its box, and Escape in the list clears them.</footer>
+      </div>
+      <div class="card g-wide" data-new>
+        <h2>Compact and control rows</h2>
+        <div class="cp-grid" data-variant="fit">
+          <div>
+            <h3 class="cp-list-heading" id="dens-compact">Compact</h3>
+            <ul class="cp-list" role="list" data-density="compact" aria-labelledby="dens-compact">
+              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-truncate">Frieren.S01E04.en.ass</span></span><span data-part="end">48 KB</span></div></li>
+              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-truncate">Frieren.S01E04.fr.srt</span><small>31 KB · uploaded</small></span></div></li>
+              <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="file-text" aria-hidden="true"></span><span class="cp-cell-stack"><span class="cp-truncate">Frieren.S01E05.en.ass</span></span><span data-part="end">52 KB</span></div></li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="cp-list-heading" id="dens-control">Control</h3>
+            <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="control" aria-labelledby="dens-control">
+              <li><a class="cp-list-row" href="#lists" aria-current="page"><span class="cp-cell-stack">All</span><span data-part="end"><span class="cp-badge" data-variant="quiet">14<span class="cp-visually-hidden"> conversations</span></span></span></a></li>
+              <li><a class="cp-list-row" href="#lists"><span class="cp-cell-stack">Threads</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9<span class="cp-visually-hidden"> conversations</span></span></span></a></li>
+              <li><a class="cp-list-row" href="#lists"><span class="cp-cell-stack">Direct</span><span data-part="end"><span class="cp-badge" data-variant="quiet">5<span class="cp-visually-hidden"> conversations</span></span></span></a></li>
+            </ul>
+          </div>
+        </div>
+        <footer>Compact rows hold a list's items close: a row of one line keeps the height of a row of two, its line centred, so the rows of a list stay one height. Control rows are a small control tall, as a rail's filters, a settings page's categories and the header status's rows are, and a finger's 44px under one; both keep the 8px inset and the smaller leads.</footer>
       </div>
       <div class="card" data-new>
         <h2>People</h2>
@@ -181,7 +204,7 @@
       <div class="card g-wide" data-new>
         <h2>A table that holds its place</h2>
         <h3 id="hold-library-title">Library, the worst verdict first</h3>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="hold-library-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" aria-labelledby="hold-library-title">
             <thead><tr><th>Copy</th><th>Verdict</th><th>Grab</th></tr></thead>
             <tbody id="hold-library">
@@ -220,7 +243,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>A long log of mixed heights</h2>
-        <ol class="cp-list" role="list" id="k-log" data-variant="timeline" data-surface="plain" data-virtual aria-label="Activity, newest first"></ol>
+        <ol class="cp-list" role="list" id="k-log" data-divider="timeline" data-surface="plain" data-lines="wrap" data-virtual aria-label="Activity, newest first"></ol>
         <div class="cp-cluster g-gap-top"><button class="cp-button" data-size="sm" type="button" data-keyed-newer>Add a newer event</button></div>
         <footer>A year of activity, about 8,500 events under a heading for each day, newest first, of which only those in view are drawn. Rows differ in height: a grab says its release on a second line, a full check opens its phases in place, and each day starts with its heading, which is a row of the same list. Each drawn row is measured, so the log scrolls end to end without a jump and ends on its oldest day. Open a check's phases, scroll on and back, and it is still open. Add a newer event while scrolled down the log: it goes in at the top of today and the rows you are reading stay still.</footer>
       </div>
@@ -238,19 +261,15 @@
       </div>
       <div class="card" data-new>
         <h2>History</h2>
-        <div id="history-frieren">
-          <h3 class="cp-list-heading">Today</h3>
-          <ol class="cp-list" role="list" data-variant="timeline" data-surface="plain">
-            <li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="success"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span></span><div><p><strong>Grabbed</strong> Arid's BD release</p><details><summary>What changed</summary><p>Replaced the web release by Arid's BD remux: 24 episodes, dual audio.</p></details></div><span data-part="end"><time data-ago="1800"></time></span></div></li>
-            <li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span></span><div><p><strong>Older revision</strong> found on the check</p></div><span data-part="end"><time data-ago="5400"></time></span></div></li>
-          </ol>
-          <h3 class="cp-list-heading">Last week</h3>
-          <ol class="cp-list" role="list" data-variant="timeline" data-surface="plain">
-            <li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="neutral"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span></span><div><p><strong>Checked</strong> against SeaDex</p></div><span data-part="end"><time data-ago="604800"></time></span></div></li>
-          </ol>
-        </div>
-        <div class="cp-list-foot"><button class="cp-button" type="button" data-load-older>Load older</button></div>
-        <footer>Newest first under day headings, each day a timeline list: each event with its tone, its words and when; an event with more to say opens in place. Load older adds the next page below the days: its first event continues last week's list and the week before comes as a new day, focus moves to the first event added and how many came is said; the second press fails once and reads Retry, and the last week takes the button away.</footer>
+        <ol class="cp-list" role="list" id="history-frieren" data-divider="timeline" data-surface="plain" data-lines="wrap" aria-label="History, newest first">
+          <li><h3 class="cp-list-heading">Today</h3></li>
+          <li><div class="cp-list-row"><span data-part="mark" data-tone="success"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span></span><div><p><strong>Grabbed</strong> Arid's BD release</p><details><summary>What changed</summary><p>Replaced the web release by Arid's BD remux: 24 episodes, dual audio.</p></details></div><span data-part="end"><time data-ago="1800"></time></span></div></li>
+          <li><div class="cp-list-row"><span data-part="mark" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span></span><div><p><strong>Older revision</strong> found on the check</p></div><span data-part="end"><time data-ago="5400"></time></span></div></li>
+          <li><h3 class="cp-list-heading">Last week</h3></li>
+          <li><div class="cp-list-row"><span data-part="mark" data-tone="neutral"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span></span><div><p><strong>Checked</strong> against SeaDex</p></div><span data-part="end"><time data-ago="604800"></time></span></div></li>
+          <li class="cp-list-foot"><button class="cp-button" type="button" data-load-older>Load older</button></li>
+        </ol>
+        <footer>One timeline, newest first, each day's heading an item of it: each event with its tone, its words and when; an event with more to say opens in place. Load older adds the next page before its foot: its first event continues last week and the week before comes as a new day, focus moves to the first event added and how many came is said; the second press fails once and reads Retry, and the last week takes the button away.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>State history</h2>
@@ -269,7 +288,7 @@
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2 id="series-title">Series colours</h2>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="series-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" data-series-contrast aria-labelledby="series-title">
             <thead><tr><th data-col="num">Slot</th><th>On a chip, with its swatch</th><th data-col="num">On the page</th><th data-col="num">On a panel</th><th data-col="num">Sunken</th><th data-col="num">In a popover</th></tr></thead>
             <tbody>
@@ -316,7 +335,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2 id="spark-title">Sparkline</h2>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="spark-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" aria-labelledby="spark-title">
             <thead><tr><th scope="col">Measure</th><th scope="col">Last 6 hours</th></tr></thead>
             <tbody>
@@ -349,7 +368,7 @@
         </section>
         <section class="g-gap-top" id="failed-pushes" aria-labelledby="failed-h" hidden>
           <h3 id="failed-h">Failed pushes in the last 6 hours</h3>
-          <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="failed-h">
+          <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" aria-labelledby="failed-h">
             <thead><tr><th scope="col">Time</th><th scope="col">Member</th><th scope="col">Reason</th></tr></thead>
             <tbody>
@@ -375,7 +394,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2 id="ranked-title">Ranked table</h2>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="ranked-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" data-ranked aria-labelledby="ranked-title">
             <thead><tr><th scope="col">Member</th><th scope="col" data-bar="posts">Sent</th><th scope="col" data-bar="posts">Read</th><th scope="col" data-col="num">Longest wait</th><th scope="col" data-col="num">Turns held</th></tr></thead>
             <tbody>
@@ -406,7 +425,7 @@
         <div class="g-row-inline g-gap-top"><button class="cp-button" type="button" data-roll-figure="odo">Run a check</button></div>
         <footer>A card link is a figure that is a link: the whole box is one link, named in reading order (glyph, label, figure, badges), at one width for every card. A leading glyph tells the groups apart, and the badges are a cluster of any number of chips, as New upgrades shows with a count from an earlier pass beside its new count. A time is the narrow form, "6m ago". A figure that changes while the page is open rolls to its new value, as Run a check shows. A card holds no button: an action such as Run now lives on the page the card opens.</footer>
       </div>
-      <div class="card g-wide">
+      <div class="card g-wide" data-new>
         <h2>Media cards</h2>
         <ul class="cp-list" role="list" data-layout="grid" aria-label="Library">
           <li><a class="cp-list-row" href="#cards"><span class="cp-cover" data-harmony="2"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span><span class="cp-chip" data-tone="success"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Best</span></span><span class="cp-cell-stack"><strong>Frieren: Beyond Journey's End</strong><small>2023, 28 episodes</small></span></a></li>
@@ -414,7 +433,7 @@
           <li><a class="cp-list-row" href="#cards"><span class="cp-cover" data-harmony="1"><span class="cp-icon" data-cp-icon="film" aria-hidden="true"></span></span><span class="cp-cell-stack"><strong>The Boy and the Heron</strong><small>2023, film</small></span></a></li>
           <li><a class="cp-list-row" href="#cards"><span class="cp-cover" data-harmony="4"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span><span class="cp-chip" data-tone="danger"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Missing</span></span><span class="cp-cell-stack"><strong>Ping Pong the Animation</strong><small>2014, 11 episodes</small></span></a></li>
         </ul>
-        <footer>Where the covers carry the meaning, a list laid out as a grid of tiles, <code>data-layout="grid"</code>. A cover is the work's own image; without one, the stand-in is a harmony colour and the kind's glyph. The cover grows a little under a mouse, and the focus ring goes round it.</footer>
+        <footer>Where the covers carry the meaning, a list laid out as a grid of tiles, <code>data-layout="grid"</code>. A cover is the work's own image; without one, the stand-in is a harmony colour and the kind's glyph. The cover grows a little under a mouse, and the focus ring goes round the whole tile, its title and facts with it.</footer>
       </div>
       <div class="card" data-new>
         <h2>Segmented meter</h2>
@@ -465,10 +484,10 @@
       </div>
       <div class="card g-wide" data-new>
         <h2>Problems</h2>
-        <ul class="cp-list" role="list">
-          <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>OpenSubtitles refused the API key, so 18 episodes are waiting.</p><time data-ago="5400"></time></div><a href="#steps">Fix the key</a></div></li>
-          <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The disk with /media/anime is full.</p><p>New subtitles cannot be saved until there is room.</p><time data-ago="600"></time></div><a href="#steps">Open storage</a></div></li>
-          <li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The post to /workspace/ui was refused: the inbox of @codex is full.</p><time data-ago="1500"></time></div><span data-part="end"><span class="cp-state" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Refused post</span></span></div></li>
+        <ul class="cp-list" role="list" data-lines="wrap">
+          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>OpenSubtitles refused the API key, so 18 episodes are waiting.</p><time data-ago="5400"></time></div><a href="#steps">Fix the key</a></div></li>
+          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The disk with /media/anime is full.</p><p>New subtitles cannot be saved until there is room.</p><time data-ago="600"></time></div><a href="#steps">Open storage</a></div></li>
+          <li><div class="cp-list-row"><span class="cp-icon" data-cp-icon="triangle-alert" data-tone="warning" aria-hidden="true"></span><div><p>The post to /workspace/ui was refused: the inbox of @codex is full.</p><time data-ago="1500"></time></div><span data-part="end"><span class="cp-state" data-tone="warning"><span class="cp-icon" data-cp-icon="triangle-alert" aria-hidden="true"></span>Refused post</span></span></div></li>
         </ul>
         <footer>A sentence, since when, and one link to its fix; one problem may need two sentences, and its kind may stand at the end. From 40rem wide the exact time shows beside the words.</footer>
       </div>

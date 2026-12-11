@@ -1,7 +1,7 @@
 /* A command palette (@cplieger/ui/palette): a .cp-dialog near the top of
  * the window, its search field above a list of actions, each with its icon
- * and, at its end, the keys that run it, drawn as the popup option row in
- * menu.css. On a phone it rises from the bottom edge as every dialog does. */
+ * and, at its end, the keys that run it, each a list row with its role, as
+ * menu.css sets it in a popup. On a phone it rises from the bottom edge as every dialog does. */
 @media (width >= 40rem) {
   .cp-palette {
     inline-size: min(36rem, calc(100vw - 2rem));
@@ -63,9 +63,7 @@
   list-style: none;
 }
 
-.cp-palette [data-part="empty"] {
-  margin: 0;
-  padding: var(--cp-space-6) var(--cp-space-4);
-  color: var(--cp-ink-muted);
-  text-align: center;
+/* The no-match line sits where the list's first option would. */
+.cp-palette > .cp-empty {
+  margin: var(--cp-space-1);
 }

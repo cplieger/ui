@@ -1,4 +1,4 @@
-/* A settings page: its categories, a plain compact list of links, beside
+/* A settings page: its categories, a plain control list of links, beside
  * the open one's form. Under 48rem they become the select ./settings makes
  * as the nav's .cp-field, or, with no script, a scrolling row of links. */
 .cp-settings {

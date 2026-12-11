@@ -31,10 +31,10 @@ function page(): {
       '<dialog class="cp-dialog cp-palette" id="palette" aria-label="Command palette">' +
       '<div class="cp-palette-field"><input aria-label="Search actions"></div>' +
       '<ul role="listbox" aria-label="Actions">' +
-      '<li role="option"><span>Go to the library</span><kbd>G L</kbd></li>' +
-      '<li role="option"><span>Go to releases</span><kbd>G R</kbd></li>' +
-      '<li role="option"><span>Open settings</span></li></ul>' +
-      '<p data-part="empty" hidden>No action matches.</p></dialog>',
+      '<li class="cp-list-row" role="option"><span>Go to the library</span><kbd>G L</kbd></li>' +
+      '<li class="cp-list-row" role="option"><span>Go to releases</span><kbd>G R</kbd></li>' +
+      '<li class="cp-list-row" role="option"><span>Open settings</span></li></ul>' +
+      '<p class="cp-empty" hidden>No action matches.</p></dialog>',
   );
   document.body.append(root);
   const dialog = root.querySelector("dialog") as HTMLDialogElement;
@@ -49,7 +49,7 @@ function page(): {
     opener: root.querySelector("#opener") as HTMLButtonElement,
     dialog,
     field: root.querySelector("input") as HTMLInputElement,
-    empty: root.querySelector('[data-part="empty"]') as HTMLElement,
+    empty: root.querySelector(".cp-empty") as HTMLElement,
     ran,
   };
 }

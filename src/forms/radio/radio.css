@@ -25,7 +25,7 @@
 }
 
 /* Whole pixels at both sizes, so the dot sits centred, not a half pixel off. */
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-radio {
     --cp-radio-size: 1.625rem;
     --cp-radio-dot: 0.75rem;

@@ -95,7 +95,7 @@ The module writes the panel's content and calls [panel](../overlays/panel.md) fo
 6. Recent: the first five events, each with its relative time.
 7. The foot: the `history` link, held at the panel's end while the rest scrolls, its box 24px tall under a mouse and 44px under a finger.
 
-Every row in these sections is a compact [list row](../data/list-row.md): a one-line row is a menu item's height, 26px under a mouse and 44px under a finger, and a row with a line under its title keeps an inset above and below it.
+Every row in these sections is a control [list row](../data/list-row.md), `data-density="control"`: a one-line row is a menu item's height, 26px under a mouse and 44px under a finger, and a row with a line under its title keeps an inset above and below it.
 
 - While offline, every condition and running row is kept, as `markKept()` in [list-row](../data/list-row.md) marks a row, with "As of 14:02". A Stop's refusal stays in sight on a kept row, since it answers the person's own press. Rows turn live again when the stream returns.
 - Rows are patched in place by `id`, so a focused Stop keeps its focus through "Stopping…". When a focused row leaves, focus moves to the next row of its section, else to the section's heading, else to the panel's heading.

@@ -1285,17 +1285,18 @@ export function mountUsers<C extends UsersClient>(
     return [root, select];
   }
 
-  /** A `.cp-choice` checkbox worded `text`, with `help` under it. */
+  /** A checkbox row worded `text`, with `help` under it. */
   function choice(
     text: string,
     checked: boolean,
     help?: string,
   ): [HTMLLabelElement, HTMLInputElement] {
-    const label = el("label", "cp-choice");
+    const label = el("label", "cp-list-row");
     const input = el("input", "cp-checkbox");
     input.type = "checkbox";
     input.checked = checked;
-    const words = el("span", undefined, text);
+    const words = el("span", "cp-cell-stack");
+    words.append(el("span", undefined, text));
     if (help !== undefined) {
       words.append(el("small", undefined, help));
     }

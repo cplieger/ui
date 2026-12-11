@@ -194,7 +194,7 @@ function eventItem(e: Event, opened: Set<string>): HTMLLIElement {
   }
   if (e.phases !== undefined) {
     const summary = document.createElement("summary");
-    summary.append(icon("chevron-right"), "Phases");
+    summary.textContent = "Phases";
     const phases = document.createElement("p");
     phases.textContent = e.phases;
     const details = document.createElement("details");
@@ -220,7 +220,6 @@ function eventItem(e: Event, opened: Set<string>): HTMLLIElement {
   end.append(time);
   const row = document.createElement("div");
   row.className = "cp-list-row";
-  row.dataset["lines"] = "wrap";
   row.append(mark, body, end);
   const li = document.createElement("li");
   li.append(row);

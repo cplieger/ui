@@ -346,7 +346,8 @@ async function outline(tab: Page): Promise<Outline[]> {
 /** Resolves once the page's loading regions have drawn: the count of
  *  `aria-busy` regions has held still for 1.5 s, or at once when none is
  *  busy. A demo that never answers stays busy, so the count, not zero, is
- *  the signal. */
+ *  the signal. It ticks on `setTimeout`, which a sweep that stops the
+ *  page's `setInterval` leaves running. */
 async function drawn(tab: Page): Promise<void> {
   await tab.evaluate(
     () =>
@@ -358,15 +359,17 @@ async function drawn(tab: Page): Promise<void> {
           return;
         }
         let still = 0;
-        const tick = setInterval(() => {
+        const tick = (): void => {
           const now = busy();
           still = now === last ? still + 100 : 0;
           last = now;
           if (still >= 1500) {
-            clearInterval(tick);
             resolve();
+          } else {
+            setTimeout(tick, 100);
           }
-        }, 100);
+        };
+        setTimeout(tick, 100);
       }),
   );
 }
@@ -403,6 +406,9 @@ interface Probe {
   /** Scrolls row `i` into view and takes its paint: a one-action row's
    *  point is its far end, any other's a point of it no control covers. */
   aimRow(i: number): Point | string;
+  /** Whether row `i`'s box moved since its last aim, as content above it
+   *  that a fake server fills late; WebKit keeps no scroll anchor. */
+  rowMoved(i: number): boolean;
   /** What hovering, then pressing, row `i` did wrong. */
   checkRow(i: number, step: "hover" | "press" | "ring"): Promise<string[]>;
   /** Gathers one-action row `i`'s parts other than its action that are
@@ -431,9 +437,12 @@ function installProbe(): void {
   const ACTION =
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="treeitem"]';
   const CONTROL = `${ACTION}, [data-cp-row-action]`;
-  const ROWS = ".cp-list-row, .cp-table tbody tr, .cp-feed-entry";
+  // A popup's option is a list row whose popup marks the reached option
+  // and draws its hover; css/system.css's popup option tests hold those.
+  const ROWS =
+    '.cp-list-row:not([role="option"], [role^="menuitem"]), .cp-table tbody tr, .cp-feed-entry';
   const SELECTED =
-    '[aria-current]:not([aria-current="false"]), [aria-pressed="true"], [aria-selected="true"]';
+    '[aria-current]:not([aria-current="false"]), label:has(> :is(.cp-checkbox, .cp-radio):checked), [aria-selected="true"]';
   const PAINT = [
     "background-color",
     "background-image",
@@ -632,6 +641,11 @@ function installProbe(): void {
     idle: string[];
   }[] = [];
   let pressed: EventTarget | null = null;
+  let aimed = "";
+  const boxOf = (el: Element): string => {
+    const b = el.getBoundingClientRect();
+    return `${String(b.left)},${String(b.top)},${String(b.width)},${String(b.height)}`;
+  };
   // Only a row's press is caught, so a layer's opener still opens it.
   let catching = false;
   addEventListener(
@@ -647,7 +661,12 @@ function installProbe(): void {
   );
 
   const classify = (row: Element): { row: Element; kind: Kind; action: HTMLElement | null } => {
-    if (row.matches("a[href], button")) {
+    // A checkbox or radio row is the label of its own input, a press on it
+    // the input's.
+    if (
+      row.matches("a[href], button") ||
+      (row instanceof HTMLLabelElement && row.control !== null && row.contains(row.control))
+    ) {
       return { row, kind: "self", action: row as HTMLElement };
     }
     // A tip toggle keeps its own target and never counts, as list-row.ts rules.
@@ -844,7 +863,11 @@ function installProbe(): void {
       return changes(shots).length > 0 && changes(lit).length > 0;
     },
     rows(layer) {
-      rows = [...scopeOf(layer).querySelectorAll(ROWS)].filter(shown).map(classify);
+      // A disabled choice's row is no target, so it takes no hover or ring.
+      rows = [...scopeOf(layer).querySelectorAll(ROWS)]
+        .filter(shown)
+        .filter((r) => !(r instanceof HTMLLabelElement && r.control?.matches(":disabled") === true))
+        .map(classify);
       return rows.map((r) => r.kind);
     },
     aimRow(i) {
@@ -854,6 +877,7 @@ function installProbe(): void {
       }
       reveal(r.row);
       shots = take([r.row, ...r.row.querySelectorAll("*")], null);
+      aimed = boxOf(r.row);
       pressed = null;
       catching = true;
       if (r.kind === "self" || r.kind === "one") {
@@ -864,6 +888,10 @@ function installProbe(): void {
         blank(r.row) ??
         `${where(r.row)}: ${r.kind}-action row ${name(r.row)} has no part free of controls`
       );
+    },
+    rowMoved(i) {
+      const r = rows[i];
+      return r !== undefined && boxOf(r.row) !== aimed;
     },
     async checkRow(i, step) {
       await frame();
@@ -896,22 +924,23 @@ function installProbe(): void {
         return [];
       }
       (document.activeElement as HTMLElement | null)?.blur();
-      r.action.focus({ focusVisible: true });
+      // A label row's focus and its ring are its input's.
+      const input = r.row instanceof HTMLLabelElement ? r.row.control : null;
+      const focused = input ?? r.action;
+      focused.focus({ focusVisible: true });
       const box = r.row.getBoundingClientRect();
       const ring =
-        r.kind === "one"
-          ? getComputedStyle(r.action, "::after")
-          : getComputedStyle(
-              (r.row.closest('[data-layout="grid"]') === null
-                ? null
-                : r.row.querySelector(":scope > .cp-cover")) ?? r.row,
-            );
+        input !== null
+          ? getComputedStyle(input)
+          : r.kind === "one"
+            ? getComputedStyle(r.action, "::after")
+            : getComputedStyle(r.row);
       const drawn =
         ring.outlineStyle === "solid" &&
         (r.kind === "self" ||
           (Math.abs(parseFloat(ring.width) - box.width) <= 1 &&
             Math.abs(parseFloat(ring.height) - box.height) <= 1));
-      r.action.blur();
+      focused.blur();
       return drawn ? [] : [`${said} draws no ring round itself on focus`];
     },
     parts(i) {
@@ -1649,11 +1678,18 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([
+      ...[...pageNames, ...frameNames, ...templateNames].map((page) => `${page}.html`),
+      ...SYSTEM_SCREENS.map((file) => `docs/system/${file}`),
+    ])(
       "keeps %s's markerless lists a list in Safari, and each avatar out of the name beside it or an image named alone",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-        await tab.goto(`${origin}/${page}.html`);
+        await tab.goto(
+          page.startsWith("docs/system/")
+            ? pathToFileURL(join(SYSTEM_DIR, page.slice("docs/system/".length))).href
+            : `${origin}/${page}`,
+        );
         const wrong = await tab.evaluate(() => {
           const found: string[] = [];
           const label = (el: Element): string =>
@@ -1857,6 +1893,9 @@ export function galleryTests(name: string): void {
         });
         await tab.goto(`${origin}/${page}.html`);
         await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+        // Regions a fake server fills grow the page as they answer, and with
+        // no scroll anchor in WebKit a row below them moves under the mouse.
+        await drawn(tab);
         await tab.evaluate(installProbe);
         const park = await tab.evaluate(() => cpProbe().park);
         const wrong: string[] = [];
@@ -1868,17 +1907,19 @@ export function galleryTests(name: string): void {
           const kinds = await tab.evaluate((l) => cpProbe().rows(l), layer);
           /** What row `i` did wrong, through each step. */
           const sweep = async (i: number): Promise<string[]> => {
-            const out: string[] = [];
             await tab.mouse.move(park.x, park.y);
             const at = await tab.evaluate((k) => cpProbe().aimRow(k), i);
             if (typeof at === "string") {
               return [at];
             }
             await tab.mouse.move(at.x, at.y);
-            out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "hover"), i)));
+            const out = await tab.evaluate((k) => cpProbe().checkRow(k, "hover"), i);
             await tab.mouse.down();
             await tab.mouse.up();
             out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "press"), i)));
+            if (out.length > 0 && (await tab.evaluate((k) => cpProbe().rowMoved(k), i))) {
+              out.push(`row ${String(i)} moved between its aim and its press`);
+            }
             await tab.mouse.move(park.x, park.y);
             // A key press puts the page in keyboard modality, so the ring
             // step's focus() matches :focus-visible after the mouse press.

@@ -20,8 +20,6 @@ export const SYSTEM_CLASSES = new Set([
   "cp-chart-stack",
   "cp-checkbox",
   "cp-chip",
-  "cp-choice",
-  "cp-choice-field",
   "cp-choices",
   "cp-cluster",
   "cp-code",
@@ -79,12 +77,10 @@ export const SYSTEM_CLASSES = new Set([
   "cp-list-row",
   "cp-list-scroll",
   "cp-listbox",
-  "cp-listbox-empty",
   "cp-loader",
   "cp-main",
   "cp-mark",
   "cp-menu",
-  "cp-menu-label",
   "cp-meta",
   "cp-meter",
   "cp-mono",
@@ -180,6 +176,7 @@ export const SYSTEM_CLASSES = new Set([
 ]);
 
 export const STYLE_PROPERTIES = new Map([
+  ["--cp-batch-h", "ui"],
   ["--cp-feed-foot-size", "ui"],
   ["--cp-icon-image", "ui"],
   ["--cp-keyboard-inset", "ui"],

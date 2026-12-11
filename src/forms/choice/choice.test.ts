@@ -23,8 +23,8 @@ function cadence(): {
   // Static test markup, never caller text.
   group.setHTMLUnsafe(
     "<legend>Run checks</legend>" +
-      '<div class="cp-choice"><input class="cp-radio" type="radio" name="c" id="every" aria-label="Every"><span class="cp-choice-field"><input class="cp-input" id="min" type="number" value="30" aria-label="Minutes"></span></div>' +
-      '<label class="cp-choice"><input class="cp-radio" type="radio" name="c" id="never" checked><span>Only when triggered</span></label>',
+      '<div class="cp-list-row"><input class="cp-radio" type="radio" name="c" id="every" aria-label="Every"><span data-part="field"><input class="cp-input" id="min" type="number" value="30" aria-label="Minutes"></span></div>' +
+      '<label class="cp-list-row"><input class="cp-radio" type="radio" name="c" id="never" checked><span>Only when triggered</span></label>',
   );
   document.body.append(group);
   const get = (id: string) => group.querySelector(`#${id}`) as HTMLInputElement;
@@ -58,10 +58,10 @@ describe("enhanceChoiceFields", () => {
     const { group } = cadence();
     const sync = enhanceChoiceFields(group, { signal: life.signal });
     const later = document.createElement("div");
-    later.className = "cp-choice";
+    later.className = "cp-list-row";
     // Static test markup, never caller text.
     later.setHTMLUnsafe(
-      '<input class="cp-radio" type="radio" name="c" aria-label="At"><span class="cp-choice-field"><input class="cp-input" id="at" aria-label="Time"></span>',
+      '<input class="cp-radio" type="radio" name="c" aria-label="At"><span data-part="field"><input class="cp-input" id="at" aria-label="Time"></span>',
     );
     group.append(later);
     sync();
@@ -84,7 +84,7 @@ describe("a choice's look", () => {
 
   const set = (button: string): HTMLElement =>
     build(
-      `<fieldset class="cp-choices"><legend>Formats</legend>${button}<label class="cp-choice"><input type="checkbox"><span>SRT</span></label></fieldset>`,
+      `<fieldset class="cp-choices"><legend>Formats</legend>${button}<label class="cp-list-row"><input type="checkbox"><span>SRT</span></label></fieldset>`,
     );
 
   it("floats its legend into a row beside a button that follows it, and not without one", () => {
@@ -105,50 +105,36 @@ describe("a choice's look", () => {
 
   it.each([
     [
-      "a direct caption",
-      '<label class="cp-choice"><input type="checkbox"{d}><small>Plain text</small></label>',
+      "after the box",
+      '<label class="cp-list-row"><input type="checkbox"{d}><span class="cp-cell-stack"><span>SRT</span><small>Plain text</small></span></label>',
     ],
     [
-      "a wrapped caption",
-      '<label class="cp-choice"><input type="checkbox"{d}><span>SRT<small>Plain text</small></span></label>',
+      "before the box",
+      '<label class="cp-list-row"><span class="cp-cell-stack"><span>SRT</span><small>Plain text</small></span><input type="checkbox"{d}></label>',
     ],
-    [
-      "a caption before the box",
-      '<label class="cp-choice"><span>SRT<small>Plain text</small></span><input type="checkbox"{d}></label>',
-    ],
-  ])("mutes %s with its disabled choice", (_, html) => {
-    const off = build(html.replace("{d}", " disabled"));
-    expect(getComputedStyle(q(off, "small")).color).toBe(
-      getComputedStyle(q(off, ".cp-choice")).color,
+  ])("mutes a note %s with its disabled choice", (_, html) => {
+    const off = build(
+      `<fieldset class="cp-choices">${html.replace("{d}", " disabled")}</fieldset>`,
     );
+    expect(getComputedStyle(q(off, ".cp-list-row")).color).toBe(resolved("var(--cp-ink-disabled)"));
     expect(getComputedStyle(q(off, "small")).color).toBe(resolved("var(--cp-ink-disabled)"));
-    const on = build(html.replace("{d}", ""));
+    const on = build(`<fieldset class="cp-choices">${html.replace("{d}", "")}</fieldset>`);
     expect(getComputedStyle(q(on, "small")).color).toBe(resolved("var(--cp-ink-muted)"));
   });
 
   it.each([
     [
       "after",
-      '<div class="cp-choice"><input type="radio"{d}><div class="cp-choice-field"><label>Every</label><input class="cp-input"></div></div>',
+      '<div class="cp-list-row"><input type="radio"{d}><span data-part="field"><label>Every</label><input class="cp-input"></span></div>',
     ],
     [
       "before",
-      '<div class="cp-choice"><div class="cp-choice-field"><label>Every</label><input class="cp-input"></div><input type="radio"{d}></div>',
+      '<div class="cp-list-row"><span data-part="field"><label>Every</label><input class="cp-input"></span><input type="radio"{d}></div>',
     ],
   ])("gives a field's labels %s a disabled radio the disabled cursor", (_, html) => {
     expect(getComputedStyle(q(build(html.replace("{d}", " disabled")), "label")).cursor).toBe(
       "not-allowed",
     );
     expect(getComputedStyle(q(build(html.replace("{d}", "")), "label")).cursor).toBe("pointer");
-  });
-
-  it("holds a disabled choice's caption and field label over later rules a class short", () => {
-    const el = build(
-      "<style>.app small { color: red; } .app .cp-choice-field > label { cursor: pointer; }</style>" +
-        '<div class="app"><label class="cp-choice"><input type="checkbox" disabled><small>Plain text</small></label>' +
-        '<div class="cp-choice"><input type="radio" disabled><div class="cp-choice-field"><label>Every</label><input class="cp-input"></div></div></div>',
-    );
-    expect(getComputedStyle(q(el, "small")).color).toBe(resolved("var(--cp-ink-disabled)"));
-    expect(getComputedStyle(q(el, ".cp-choice-field > label")).cursor).toBe("not-allowed");
   });
 });

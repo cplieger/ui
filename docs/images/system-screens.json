@@ -1,19 +1,19 @@
 {
-  "sources": "b99fd8b65fd02cab0a42a4a2bb23860668b4d8b9a1a77283e709f2301f50ceb4",
+  "sources": "293dfd1668cbd5c955a54881d14133d53e0c585dac98b3277d81e61dfdbd694e",
   "images": {
     "system-library-dark": {
       "page": "library",
       "theme": "dark",
       "pointer": "fine",
       "size": [1600, 1000],
-      "sha256": "440741b42b12da8b486ac82dda54ca70fcd5befddd1c66135929109df55a7867"
+      "sha256": "7a9526bbbefede267b185f71fa453a818da498b17e0760e91e724b694652edaf"
     },
     "system-item-light": {
       "page": "item",
       "theme": "light",
       "pointer": "fine",
       "size": [1600, 1000],
-      "sha256": "90b3cbb513f92436f63b6d02cc8cdfc2f8a1c50edfc7a1a31742a9dc23938c78"
+      "sha256": "2fda1c3b9df86f7561082bfb1163da0de1790fffa11c497fb11f3a3b28d9a44e"
     },
     "system-parts-light": {
       "page": "parts",
@@ -21,7 +21,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "c49fed63fe55d8057129ce464d2a6a056308f5750dd4eaa010b2e43d33394ba1"
+      "sha256": "c5607a1360951cdff67282f48bcbf54dea167fca2e3513937580e7de638b3562"
     },
     "system-parts-dark": {
       "page": "parts",
@@ -29,7 +29,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "2a8f4564dbf9f4e3a09dbc51147b285b234d0f34d260e4d421dcdebb4363e24e"
+      "sha256": "07e5ee4024d187e2078130d8f719b4c06cb591446f2ec1b84e7fd6e11caed3a0"
     },
     "system-library-phone": {
       "page": "library",

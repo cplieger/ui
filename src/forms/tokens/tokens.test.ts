@@ -49,6 +49,7 @@ function field(
     suggestions.className = "cp-popover cp-listbox";
     for (const w of list) {
       const li = document.createElement("li");
+      li.className = "cp-list-row";
       li.setAttribute("role", "option");
       li.append(w);
       const n = document.createElement("small");

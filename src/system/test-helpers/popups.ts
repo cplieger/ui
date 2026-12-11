@@ -3,10 +3,10 @@ import { q } from "./css.js";
 /** One row of each popup, the first reached as its own keys would reach it. */
 export function popupRows(build: (markup: string) => HTMLElement): HTMLElement[] {
   const el = build(
-    '<div class="cp-menu" role="menu"><button role="menuitem" type="button">Edit<kbd>E</kbd></button><button role="menuitem" type="button">Report<span class="cp-badge" data-variant="quiet">suggested</span></button><button role="menuitem" type="button" data-tone="danger">Remove</button></div>' +
-      '<ul class="cp-listbox" role="listbox"><li role="option" aria-selected="true">French<small>fr</small></li><li role="option" aria-selected="false">German<small>de</small></li></ul>' +
-      '<div class="cp-select-panel"><ul role="listbox"><li role="option" aria-selected="false" data-cp-active>Watch next</li><li role="option" aria-selected="true">Rewatch</li></ul></div>' +
-      '<div class="cp-palette"><ul role="listbox"><li role="option" aria-selected="true"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li><li role="option" aria-selected="false"><span>Search</span></li></ul></div>',
+    '<div class="cp-menu" role="menu"><button class="cp-list-row" role="menuitem" type="button">Edit<kbd>E</kbd></button><button class="cp-list-row" role="menuitem" type="button">Report<span class="cp-badge" data-variant="quiet">suggested</span></button><button class="cp-list-row" role="menuitem" type="button" data-tone="danger">Remove</button></div>' +
+      '<ul class="cp-listbox" role="listbox"><li class="cp-list-row" role="option" aria-selected="true">French<small>fr</small></li><li class="cp-list-row" role="option" aria-selected="false">German<small>de</small></li></ul>' +
+      '<div class="cp-select-panel"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="false" data-cp-active><span class="cp-checkbox" aria-hidden="true"></span>Watch next</li><li class="cp-list-row" role="option" aria-selected="true"><span class="cp-checkbox" aria-hidden="true"></span>Rewatch</li></ul></div>' +
+      '<div class="cp-palette"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="true"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li><li class="cp-list-row" role="option" aria-selected="false"><span>Search</span></li></ul></div>',
   );
   q(el, '[role="menuitem"]').focus();
   return [
@@ -21,14 +21,14 @@ export function popupRows(build: (markup: string) => HTMLElement): HTMLElement[]
  *  with a filtered-out option; a select panel; a palette. */
 export function popupLists(build: (markup: string) => HTMLElement) {
   const el = build(
-    '<div class="cp-popover cp-menu" popover="manual" role="menu" aria-label="Actions"><div class="cp-menu-label" aria-hidden="true">Season</div>' +
-      '<button role="menuitem" type="button">Search for a release<kbd>S</kbd></button><button role="menuitem" type="button">Refresh this season</button>' +
-      '<hr><button role="menuitem" type="button" data-tone="danger">Remove from the library…</button>' +
-      '<div role="group" aria-label="Sort"><button role="menuitemradio" type="button" aria-checked="true">Title</button><button role="menuitemradio" type="button" aria-checked="false">Size</button></div></div>' +
-      '<ul class="cp-popover cp-listbox" popover="manual" role="listbox" aria-label="Languages"><li role="option" aria-selected="true">French<small>fr</small></li><li role="option" hidden>German</li><li role="option">Italian</li></ul>' +
-      '<div class="cp-popover cp-listbox" popover="manual"><ul role="listbox" aria-label="Entries"><li role="option">Frieren</li><li role="option">Mushishi</li></ul><p class="cp-listbox-empty" hidden></p></div>' +
-      '<div class="cp-popover cp-select-panel" popover="manual"><form><ul role="listbox" aria-label="Lists"><li role="option" aria-selected="true">Watch next</li><li role="option" aria-selected="false">Rewatch</li></ul></form></div>' +
-      '<div class="cp-palette"><ul role="listbox" aria-label="Actions"><li role="option" aria-selected="true"><span>Go to the library</span></li><li role="option"><span>Open settings</span></li></ul></div>',
+    '<div class="cp-popover cp-menu" popover="manual" role="menu" aria-label="Actions"><div class="cp-list-heading" aria-hidden="true">Season</div>' +
+      '<button class="cp-list-row" role="menuitem" type="button">Search for a release<kbd>S</kbd></button><button class="cp-list-row" role="menuitem" type="button">Refresh this season</button>' +
+      '<hr><button class="cp-list-row" role="menuitem" type="button" data-tone="danger">Remove from the library…</button>' +
+      '<div role="group" aria-label="Sort"><button class="cp-list-row" role="menuitemradio" type="button" aria-checked="true">Title</button><button class="cp-list-row" role="menuitemradio" type="button" aria-checked="false">Size</button></div></div>' +
+      '<ul class="cp-popover cp-listbox" popover="manual" role="listbox" aria-label="Languages"><li class="cp-list-row" role="option" aria-selected="true">French<small>fr</small></li><li class="cp-list-row" role="option" hidden>German</li><li class="cp-list-row" role="option">Italian</li></ul>' +
+      '<div class="cp-popover cp-listbox" popover="manual"><ul role="listbox" aria-label="Entries"><li class="cp-list-row" role="option">Frieren</li><li class="cp-list-row" role="option">Mushishi</li></ul><p class="cp-empty" hidden></p></div>' +
+      '<div class="cp-popover cp-select-panel" popover="manual"><form><ul role="listbox" aria-label="Lists"><li class="cp-list-row" role="option" aria-selected="true">Watch next</li><li class="cp-list-row" role="option" aria-selected="false">Rewatch</li></ul></form></div>' +
+      '<div class="cp-palette"><ul role="listbox" aria-label="Actions"><li class="cp-list-row" role="option" aria-selected="true"><span>Go to the library</span></li><li class="cp-list-row" role="option"><span>Open settings</span></li></ul></div>',
   );
   // Side by side, since the top layer would otherwise stack them.
   for (const [i, p] of el.querySelectorAll<HTMLElement>("[popover]").entries()) {

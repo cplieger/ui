@@ -97,76 +97,56 @@
         aria-label="Library filters"
       >
         <div>
-          <div class="cp-list-heading">Show</div>
+          <div class="cp-list-heading" id="f-show">Show</div>
           <ul
             class="cp-list"
+            role="list"
             data-surface="plain"
             data-divider="none"
-            data-density="compact"
+            data-density="control"
+            aria-labelledby="f-show"
           >
             <li>
-              <button
-                class="cp-list-row"
-                type="button"
-                aria-pressed="false"
-              >
-                <span class="cp-cell-stack">Everything</span><span data-part="end"><span class="cp-badge" data-variant="quiet">1,204</span></span>
-              </button>
+              <label class="cp-list-row">
+                <input class="cp-radio" type="radio" name="show" value="everything"><span class="cp-cell-stack">Everything</span><span data-part="end"><span class="cp-badge" data-variant="quiet">1,204</span></span>
+              </label>
             </li>
             <li>
-              <button
-                class="cp-list-row"
-                type="button"
-                aria-pressed="true"
-              >
-                <span class="cp-cell-stack">Needs subtitles</span><span data-part="end"><span class="cp-badge" data-variant="quiet">14</span></span>
-              </button>
+              <label class="cp-list-row">
+                <input class="cp-radio" type="radio" name="show" value="needs-subtitles" checked><span class="cp-cell-stack">Needs subtitles</span><span data-part="end"><span class="cp-badge" data-variant="quiet">14</span></span>
+              </label>
             </li>
             <li>
-              <button
-                class="cp-list-row"
-                type="button"
-                aria-pressed="false"
-              >
-                <span class="cp-cell-stack">Pinned</span><span data-part="end"><span class="cp-badge" data-variant="quiet">203</span></span>
-              </button>
+              <label class="cp-list-row">
+                <input class="cp-radio" type="radio" name="show" value="pinned"><span class="cp-cell-stack">Pinned</span><span data-part="end"><span class="cp-badge" data-variant="quiet">203</span></span>
+              </label>
             </li>
             <li>
-              <button
-                class="cp-list-row"
-                type="button"
-                aria-pressed="false"
-              >
-                <span class="cp-cell-stack">Timing to fix</span><span data-part="end"><span class="cp-badge" data-variant="quiet">3</span></span>
-              </button>
+              <label class="cp-list-row">
+                <input class="cp-radio" type="radio" name="show" value="timing-to-fix"><span class="cp-cell-stack">Timing to fix</span><span data-part="end"><span class="cp-badge" data-variant="quiet">3</span></span>
+              </label>
             </li>
           </ul>
         </div>
         <div>
-          <div class="cp-list-heading">Languages</div>
+          <div class="cp-list-heading" id="f-languages">Languages</div>
           <ul
             class="cp-list"
+            role="list"
             data-surface="plain"
             data-divider="none"
-            data-density="compact"
+            data-density="control"
+            aria-labelledby="f-languages"
           >
             <li>
-              <button
-                class="cp-list-row"
-                type="button"
-                aria-pressed="false"
-              >
-                <span class="cp-cell-stack">English</span><span data-part="end"><span class="cp-badge" data-variant="quiet">1,190</span></span>
-              </button>
+              <label class="cp-list-row">
+                <input class="cp-checkbox" type="checkbox" name="languages" value="english"><span class="cp-cell-stack">English</span><span data-part="end"><span class="cp-badge" data-variant="quiet">1,190</span></span>
+              </label>
             </li>
             <li>
-              <button
-                class="cp-list-row"
-                type="button"
-                aria-pressed="false"
-              >
-                <span class="cp-cell-stack">French</span><span data-part="end"><span class="cp-badge" data-variant="quiet">812</span></span>
-              </button>
+              <label class="cp-list-row">
+                <input class="cp-checkbox" type="checkbox" name="languages" value="french"><span class="cp-cell-stack">French</span><span data-part="end"><span class="cp-badge" data-variant="quiet">812</span></span>
+              </label>
             </li>
           </ul>
         </div>

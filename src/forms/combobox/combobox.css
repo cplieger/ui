@@ -1,7 +1,7 @@
 /* The options under a combobox (@cplieger/ui/combobox): a .cp-popover as
  * wide as its field. It is the listbox, or the popup that holds the listbox
- * beside its .cp-listbox-empty line. Its options are the popup option row,
- * in menu.css. */
+ * beside its p.cp-empty line. Its options are list rows with their
+ * role, which menu.css sets in a popup. */
 .cp-listbox {
   inline-size: anchor-size(width);
   min-inline-size: 12rem;
@@ -17,25 +17,22 @@
   list-style: none;
 }
 
-.cp-listbox-empty {
-  padding: var(--cp-space-2);
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-sm);
-}
-
 /* Options led by a .cp-cover run edge to edge: the covers stack at the
- * list's start, square-cornered and --cp-option-gap apart, each beside its
- * title over a line of facts. The list's own clip rounds the first and last
- * covers' outer corners. */
+ * list's start, square-cornered with no gap, each a list row's cover wide
+ * (--cp-cover-row-w) at its 2:3 shape beside its title over a line of facts.
+ * The list's own clip rounds the first and last covers' outer corners. */
 .cp-listbox:has([role="option"] > .cp-cover) {
+  --cp-option-gap: 0;
+
   padding: 0;
 }
 
 .cp-listbox [role="option"]:has(> .cp-cover) {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
+  grid-template-columns: var(--cp-cover-row-w) minmax(0, 1fr);
   gap: 0 var(--cp-space-3);
-  min-block-size: 3rem;
+  min-block-size: calc(var(--cp-cover-row-w) * 3 / 2);
+  padding-block: 0;
   padding-inline-start: 0;
   border-radius: 0;
 }
@@ -43,7 +40,7 @@
 .cp-listbox [role="option"] > .cp-cover {
   grid-row: 1 / 3;
   align-self: stretch;
-  inline-size: 2rem;
+  inline-size: var(--cp-cover-row-w);
   border-radius: 0;
 }
 

@@ -12,7 +12,7 @@ export function onApple(): boolean {
 
 /** The pointer tier now: the app's `data-pointer` on the root when it is
  *  `"coarse"` or `"fine"`, else the primary pointer's. It must match the
- *  tier shape.css sets its tokens for, or a script sizes for the other one. */
+ *  `--cp-pointer` shape.css sets, or a script sizes for the other one. */
 export function pointerTier(): "fine" | "coarse" {
   const stated = document.documentElement.dataset["pointer"];
   if (stated === "coarse" || stated === "fine") {

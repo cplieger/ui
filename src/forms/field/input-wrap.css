@@ -26,8 +26,8 @@
   outline-offset: 0;
 }
 
-/* Under a finger, the control's target reaches the tier's minimum. */
-@container style(--cp-pointer: coarse) {
+/* At the coarse sizes, the control's target reaches the tier's minimum. */
+@container style(--cp-targets: coarse) {
   .cp-input-wrap > .cp-button::after {
     content: "";
     position: absolute;

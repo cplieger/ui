@@ -80,8 +80,8 @@
   pointer-events: none;
 }
 
-/* Under a finger, the clear button's target reaches the tier's minimum. */
-@container style(--cp-pointer: coarse) {
+/* At the coarse sizes, the clear button's target reaches the tier's minimum. */
+@container style(--cp-targets: coarse) {
   .cp-search > .cp-button::after {
     content: "";
     position: absolute;

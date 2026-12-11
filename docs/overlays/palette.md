@@ -12,10 +12,10 @@ A command palette, for an app with many places and actions: a dialog near the to
     <input aria-label="Search actions and pages" placeholder="Search actions and pages">
   </div>
   <ul role="listbox" aria-label="Actions">
-    <li role="option" data-value="library"><span class="cp-icon" data-cp-icon="library" aria-hidden="true"></span><span>Go to the library</span><kbd>G L</kbd></li>
-    <li role="option" data-value="settings"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li>
+    <li class="cp-list-row" role="option" data-value="library"><span class="cp-icon" data-cp-icon="library" aria-hidden="true"></span><span>Go to the library</span><kbd>G L</kbd></li>
+    <li class="cp-list-row" role="option" data-value="settings"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li>
   </ul>
-  <p data-part="empty" hidden>No action matches.</p>
+  <p class="cp-empty" hidden>No action matches.</p>
 </dialog>
 ```
 
@@ -31,7 +31,7 @@ enhanceShortcuts([{ keys: "Mod+K", label: "Command palette", group: "Anywhere", 
 
 - `onRun(option)` runs after Enter on the active action or a press on one, as the palette closes. Focus goes back to where it was before the palette opened.
 - Typing shows the actions whose words hold the text, ignoring case and the keys a `<kbd>` names. The first action shown is active, so Enter runs the best match.
-- While no action matches, the `data-part="empty"` element shows and its words are said to a screen reader through [announce](../feedback/announce.md).
+- While no action matches, the `p.cp-empty` shows, one muted line where the first action would be, and its words are said to a screen reader through [announce](../feedback/announce.md).
 - `open()` opens it, from the page's [shortcuts](shortcuts.md) map for Ctrl+K, or Command+K on a Mac, or from a menu's item.
 - Each open starts with the field empty and every action shown. Escape and, with `closedby="any"`, a press outside close it.
 - While the field holds focus its whole row takes the focus ring, drawn inside the palette's edge, beside the ring on the action the arrows reach: one marks where typing goes, the other where Enter goes. Both are `Highlight` in forced colours.

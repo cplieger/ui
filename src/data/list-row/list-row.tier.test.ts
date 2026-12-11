@@ -474,14 +474,14 @@ describe("skeletonListRow", () => {
   );
 
   it.each([TIER])(
-    "makes a compact row of a data-row length one line that tall under a %s pointer",
+    "makes a control row of a data-row length one line that tall under a %s pointer",
     () => {
       const loaded = listOf(
-        "data-density=compact",
+        "data-density=control",
         '<li><div class="cp-list-row"><span class="cp-cell-stack"><span>Mushishi</span></span></div></li>',
       );
       const want = heights(loaded)[0] ?? 0;
-      const ul = listOf("data-density=compact", "");
+      const ul = listOf("data-density=control", "");
       ul.dataset["row"] = "var(--cp-control-h-sm)";
       ul.append(skeletonListRow(ul));
       expect(heights(ul)[0]).toBeCloseTo(want, 1);

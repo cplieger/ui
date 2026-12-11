@@ -25,18 +25,18 @@
         <div class="stage">
           <button class="cp-button" type="button" popovertarget="m-actions">Actions<span class="cp-icon" data-cp-icon="chevron-down" aria-hidden="true"></span></button>
           <div class="cp-popover cp-menu" id="m-actions" popover role="menu" aria-label="Actions" data-wire="menu">
-            <button role="menuitem" type="button" data-say="Search started"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span>Search for a release<kbd>S</kbd></button>
-            <button role="menuitem" type="button" data-say="Season refreshed"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Refresh this season</button>
-            <button role="menuitem" type="button" data-say="Opened in Sonarr"><span class="cp-icon" data-cp-icon="external-link" aria-hidden="true"></span>Open in Sonarr</button>
+            <button class="cp-list-row" role="menuitem" type="button" data-say="Search started"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span>Search for a release<kbd>S</kbd></button>
+            <button class="cp-list-row" role="menuitem" type="button" data-say="Season refreshed"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Refresh this season</button>
+            <button class="cp-list-row" role="menuitem" type="button" data-say="Opened in Sonarr"><span class="cp-icon" data-cp-icon="external-link" aria-hidden="true"></span>Open in Sonarr</button>
             <hr>
-            <button role="menuitem" type="button" data-tone="danger" data-say="Removed from the library"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove from the library…</button>
+            <button class="cp-list-row" role="menuitem" type="button" data-tone="danger" data-say="Removed from the library"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove from the library…</button>
           </div>
           <button class="cp-button" data-variant="quiet" type="button" popovertarget="m-sort"><span class="cp-icon" data-cp-icon="arrow-up-down" aria-hidden="true"></span>Sort</button>
           <div class="cp-popover cp-menu" id="m-sort" popover role="menu" aria-label="Sort by" data-wire="menu">
-            <div class="cp-menu-label" aria-hidden="true">Sort by</div>
-            <button role="menuitemradio" type="button" aria-checked="true">Title</button>
-            <button role="menuitemradio" type="button" aria-checked="false">Last checked</button>
-            <button role="menuitemradio" type="button" aria-checked="false">Size</button>
+            <div class="cp-list-heading" aria-hidden="true">Sort by</div>
+            <button class="cp-list-row" role="menuitemradio" type="button" aria-checked="true">Title</button>
+            <button class="cp-list-row" role="menuitemradio" type="button" aria-checked="false">Last checked</button>
+            <button class="cp-list-row" role="menuitemradio" type="button" aria-checked="false">Size</button>
           </div>
         </div>
         <footer>It grows from the corner nearest its button and flips when the page runs out. Arrows, Home, End and a first letter move through it; Enter runs an item and gives focus back.</footer>
@@ -46,15 +46,15 @@
         <div class="stage">
           <button class="cp-button" data-variant="quiet" type="button" popovertarget="m-cols"><span class="cp-icon" data-cp-icon="columns-3" aria-hidden="true"></span>Columns</button>
           <div class="cp-popover cp-menu" id="m-cols" popover role="menu" aria-label="Columns" data-wire="menu">
-            <button role="menuitemcheckbox" type="button" aria-checked="true">Verdict</button>
-            <button role="menuitemcheckbox" type="button" aria-checked="true">Size</button>
-            <button role="menuitemcheckbox" type="button" aria-checked="false">Group</button>
-            <button role="menuitemcheckbox" type="button" aria-checked="false">Last checked</button>
+            <button class="cp-list-row" role="menuitemcheckbox" type="button" aria-checked="true"><span class="cp-checkbox" aria-hidden="true"></span>Verdict</button>
+            <button class="cp-list-row" role="menuitemcheckbox" type="button" aria-checked="true"><span class="cp-checkbox" aria-hidden="true"></span>Size</button>
+            <button class="cp-list-row" role="menuitemcheckbox" type="button" aria-checked="false"><span class="cp-checkbox" aria-hidden="true"></span>Group</button>
+            <button class="cp-list-row" role="menuitemcheckbox" type="button" aria-checked="false"><span class="cp-checkbox" aria-hidden="true"></span>Last checked</button>
           </div>
           <button class="cp-button" data-variant="quiet" type="button" popovertarget="m-report">Report to animap<span class="cp-icon" data-cp-icon="chevron-down" aria-hidden="true"></span></button>
           <div class="cp-popover cp-menu" id="m-report" popover role="menu" aria-label="Report to animap" data-wire="menu">
-            <a role="menuitem" href="#inline">Wrong season mapping<span class="cp-badge" data-variant="quiet">suggested</span></a>
-            <a role="menuitem" href="#inline">Missing entry<span class="cp-icon" data-cp-icon="external-link" aria-hidden="true"></span></a>
+            <a class="cp-list-row" role="menuitem" href="#inline">Wrong season mapping<span class="cp-badge" data-variant="quiet">suggested</span></a>
+            <a class="cp-list-row" role="menuitem" href="#inline">Missing entry<span class="cp-icon" data-cp-icon="external-link" aria-hidden="true"></span></a>
           </div>
         </div>
         <footer>A checkbox item toggles and keeps the menu open; a link item goes somewhere and carries its tag or the external icon.</footer>
@@ -69,12 +69,12 @@
             <form>
               <input class="cp-input" aria-label="Filter labels" placeholder="Filter labels">
               <ul role="listbox" id="sp-1-list" aria-label="Labels">
-                <li role="option" aria-selected="false">Watch next</li>
-                <li role="option" aria-selected="true">Rewatch</li>
-                <li role="option" aria-selected="false">Dub wanted</li>
-                <li role="option" aria-selected="false">Archive</li>
+                <li class="cp-list-row" role="option" aria-selected="false"><span class="cp-checkbox" aria-hidden="true"></span>Watch next</li>
+                <li class="cp-list-row" role="option" aria-selected="true"><span class="cp-checkbox" aria-hidden="true"></span>Rewatch</li>
+                <li class="cp-list-row" role="option" aria-selected="false"><span class="cp-checkbox" aria-hidden="true"></span>Dub wanted</li>
+                <li class="cp-list-row" role="option" aria-selected="false"><span class="cp-checkbox" aria-hidden="true"></span>Archive</li>
               </ul>
-              <p data-part="empty" hidden>No label matches.</p>
+              <p class="cp-empty" hidden>No label matches.</p>
               <div class="cp-cluster"><button class="cp-button" data-variant="primary" data-size="sm">Apply</button></div>
             </form>
           </div>
@@ -88,9 +88,9 @@
           <li data-name="Mushishi"><div class="cp-list-row"><span class="cp-avatar" aria-hidden="true" data-harmony="3">MU</span><span class="cp-cell-stack"><span>Mushishi</span><small>Right-click, or hold on touch</small></span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="ctx-menu" aria-label="More for Mushishi" data-cp-tip="More for Mushishi"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div></li>
         </ul>
         <div class="cp-popover cp-menu" id="ctx-menu" popover="manual" role="menu" aria-label="Row actions" data-wire="menu">
-          <button role="menuitem" type="button" data-say="Copied the title"><span class="cp-icon" data-cp-icon="copy" aria-hidden="true"></span>Copy title</button>
-          <button role="menuitem" type="button" data-say="Pinned"><span class="cp-icon" data-cp-icon="pin" aria-hidden="true"></span>Pin to the top</button>
-          <button role="menuitem" type="button" data-tone="danger" data-say="Removed"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove…</button>
+          <button class="cp-list-row" role="menuitem" type="button" data-say="Copied the title"><span class="cp-icon" data-cp-icon="copy" aria-hidden="true"></span>Copy title</button>
+          <button class="cp-list-row" role="menuitem" type="button" data-say="Pinned"><span class="cp-icon" data-cp-icon="pin" aria-hidden="true"></span>Pin to the top</button>
+          <button class="cp-list-row" role="menuitem" type="button" data-tone="danger" data-say="Removed"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove…</button>
         </div>
         <footer>The same menu at the pointer: a right click, or a finger held still for half a second, which selects no text and lifts into no browser menu. Every row's ⋯ button opens it too, for a keyboard and for anyone who does not know to hold.</footer>
       </div>
@@ -100,9 +100,9 @@
           <button class="cp-button" type="button" popovertarget="p-filters"><span class="cp-icon" data-cp-icon="funnel" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="funnel-filled" data-part="on" aria-hidden="true"></span>Filters<span class="cp-badge"><span class="cp-visually-hidden">, </span>2<span class="cp-visually-hidden"> on</span></span></button>
           <div class="cp-popover" data-variant="panel" id="p-filters" popover aria-label="Filters" data-filter-panel>
             <fieldset class="cp-choices"><legend class="cp-label">Verdict</legend>
-              <label class="cp-choice"><input class="cp-checkbox" type="checkbox" checked><span>Not the best</span></label>
-              <label class="cp-choice"><input class="cp-checkbox" type="checkbox" checked><span>Missing</span></label>
-              <label class="cp-choice"><input class="cp-checkbox" type="checkbox"><span>On an alt</span></label>
+              <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>Not the best</span></label>
+              <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>Missing</span></label>
+              <label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>On an alt</span></label>
             </fieldset>
             <div class="cp-cluster"><button class="cp-button" data-variant="primary" data-size="sm" type="button" popovertarget="p-filters" popovertargetaction="hide" data-panel-show>Show 42</button><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-panel-clear>Clear</button></div>
           </div>
@@ -139,9 +139,9 @@
                 <label class="cp-label" for="d-message-to">To</label>
                 <div class="cp-tokens" data-tokens="message-to" data-suggest="d-message-list"><input id="d-message-to" placeholder="Add a recipient"></div>
                 <ul class="cp-popover cp-listbox" id="d-message-list" role="listbox" popover="manual" aria-label="Recipients">
-                  <li role="option" id="dmsg-all">Announcements</li>
-                  <li role="option" id="dmsg-mira">@mira</li>
-                  <li role="option" id="dmsg-otto">@otto<small>Dormant</small></li>
+                  <li class="cp-list-row" role="option" id="dmsg-all">Announcements</li>
+                  <li class="cp-list-row" role="option" id="dmsg-mira">@mira</li>
+                  <li class="cp-list-row" role="option" id="dmsg-otto">@otto<small>Dormant</small></li>
                 </ul>
               </div>
               <div class="cp-field"><label class="cp-label" for="d-message-subject">Subject</label><input class="cp-input" id="d-message-subject" name="subject"></div>
@@ -190,14 +190,14 @@
             <header><h2 id="d-filters-title">Filters</h2><button class="cp-button" data-variant="quiet" type="button" commandfor="d-filters" command="close" aria-label="Close"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></header>
             <div class="cp-dialog-body">
               <fieldset class="cp-choices"><legend class="cp-label">Verdict</legend>
-                <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="verdict" value="best"><span>On the best</span></label>
-                <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="verdict" value="not" checked><span>Not the best</span></label>
-                <label class="cp-choice"><input class="cp-checkbox" type="checkbox" name="verdict" value="missing"><span>Missing</span></label>
+                <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="verdict" value="best"><span>On the best</span></label>
+                <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="verdict" value="not" checked><span>Not the best</span></label>
+                <label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="verdict" value="missing"><span>Missing</span></label>
               </fieldset>
               <fieldset class="cp-choices"><legend class="cp-label">Kind</legend>
-                <label class="cp-choice"><input class="cp-radio" type="radio" name="kind" value="all" checked><span>All</span></label>
-                <label class="cp-choice"><input class="cp-radio" type="radio" name="kind" value="tv"><span>TV</span></label>
-                <label class="cp-choice"><input class="cp-radio" type="radio" name="kind" value="film"><span>Films</span></label>
+                <label class="cp-list-row"><input class="cp-radio" type="radio" name="kind" value="all" checked><span>All</span></label>
+                <label class="cp-list-row"><input class="cp-radio" type="radio" name="kind" value="tv"><span>TV</span></label>
+                <label class="cp-list-row"><input class="cp-radio" type="radio" name="kind" value="film"><span>Films</span></label>
               </fieldset>
             </div>
             <footer><button class="cp-button" type="button" data-sheet-clear>Clear all</button><button class="cp-button" data-variant="primary" type="submit" value="apply" data-sheet-apply>Show 33 results</button></footer>
@@ -238,14 +238,14 @@
         <dialog class="cp-dialog cp-palette" id="palette" aria-label="Command palette" closedby="any">
           <div class="cp-palette-field"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><input aria-label="Search actions and pages" placeholder="Search actions and pages"></div>
           <ul role="listbox" id="palette-list" aria-label="Actions">
-            <li role="option" id="pa-1"><span class="cp-icon" data-cp-icon="library" aria-hidden="true"></span><span>Go to the library</span><kbd>G L</kbd></li>
-            <li role="option" id="pa-2"><span class="cp-icon" data-cp-icon="radio-tower" aria-hidden="true"></span><span>Go to releases</span><kbd>G R</kbd></li>
-            <li role="option" id="pa-3"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span><span>Run a full check</span></li>
-            <li role="option" id="pa-4"><span class="cp-icon" data-cp-icon="sun-moon" aria-hidden="true"></span><span>Switch the theme</span></li>
-            <li role="option" id="pa-5"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li>
-            <li role="option" id="pa-6"><span class="cp-icon" data-cp-icon="log-out" aria-hidden="true"></span><span>Sign out</span></li>
+            <li class="cp-list-row" role="option" id="pa-1"><span class="cp-icon" data-cp-icon="library" aria-hidden="true"></span><span>Go to the library</span><kbd>G L</kbd></li>
+            <li class="cp-list-row" role="option" id="pa-2"><span class="cp-icon" data-cp-icon="radio-tower" aria-hidden="true"></span><span>Go to releases</span><kbd>G R</kbd></li>
+            <li class="cp-list-row" role="option" id="pa-3"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span><span>Run a full check</span></li>
+            <li class="cp-list-row" role="option" id="pa-4"><span class="cp-icon" data-cp-icon="sun-moon" aria-hidden="true"></span><span>Switch the theme</span></li>
+            <li class="cp-list-row" role="option" id="pa-5"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li>
+            <li class="cp-list-row" role="option" id="pa-6"><span class="cp-icon" data-cp-icon="log-out" aria-hidden="true"></span><span>Sign out</span></li>
           </ul>
-          <p data-part="empty" hidden>No action matches.</p>
+          <p class="cp-empty" hidden>No action matches.</p>
         </dialog>
         <footer>For an app with many places and actions. Typing narrows the list; arrows move; Enter runs.</footer>
       </div>

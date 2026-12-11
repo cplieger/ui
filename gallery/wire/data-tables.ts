@@ -9,7 +9,13 @@ import { enhanceConfirm } from "@cplieger/ui/confirm";
 import { enhanceDisclosure } from "@cplieger/ui/disclosure";
 import { skeletonTiming } from "@cplieger/ui/skeleton";
 import { createStateHistory } from "@cplieger/ui/state-history";
-import { enhanceBatchBar, enhanceRowDetail, enhanceSort, skeletonRows } from "@cplieger/ui/table";
+import {
+  enhanceBatchBar,
+  enhanceRowDetail,
+  enhanceScrollRegion,
+  enhanceSort,
+  skeletonRows,
+} from "@cplieger/ui/table";
 
 const all = <E extends Element>(selector: string, root: ParentNode = document): E[] => [
   ...root.querySelectorAll<E>(selector),
@@ -17,6 +23,10 @@ const all = <E extends Element>(selector: string, root: ParentNode = document): 
 
 /** The gallery's stand-in for a request: under a second. */
 const work = (): Promise<void> => new Promise((done) => setTimeout(done, 900));
+
+for (const panel of all<HTMLElement>("[data-wire='scroll-region']")) {
+  enhanceScrollRegion(panel);
+}
 
 for (const table of all<HTMLTableElement>("table:has(.cp-sort)")) {
   enhanceSort(table);
@@ -126,7 +136,7 @@ for (const button of all<HTMLButtonElement>("button[data-load]")) {
   });
 }
 
-for (const details of all<HTMLDetailsElement>('.cp-list[data-variant="timeline"] details')) {
+for (const details of all<HTMLDetailsElement>('.cp-list[data-divider="timeline"] details')) {
   enhanceDisclosure(details);
 }
 

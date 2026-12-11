@@ -8,6 +8,7 @@
 import type { IconName } from "../../foundations/icons/icons.js";
 import { glyph, toneGlyph, type Tone } from "../../foundations/icons/glyph.js";
 import { htmlInstant, instantDate, readInstant } from "./instant.js";
+import { enhanceScrollRegion } from "../../core/scroll-region/scroll-region.js";
 
 let seq = 0;
 
@@ -252,62 +253,8 @@ export function table(
   const body = el("tbody");
   t.append(head, body);
   root.append(t);
-  scrollRegion(root, t, title, scrolls);
+  enhanceScrollRegion(root, { label: scrolls(title.textContent.trim()) });
   return { root, body };
-}
-
-/** Keeps `root`'s region role, name and tab stop on while `table`
- *  overflows it, and while `root` holds focus, so a fitting table never
- *  drops focus to the page; they go once focus leaves. They start on, so
- *  a redraw can focus the new panel before the observer's first report.
- *  The name reads `title` itself, which a first draw has not yet put in
- *  the document. The observer reports a removed panel as a size change,
- *  so it ends with the panel. */
-function scrollRegion(
-  root: HTMLElement,
-  table: HTMLTableElement,
-  title: HTMLElement,
-  scrolls: (title: string) => string,
-): void {
-  const stop = (): void => {
-    root.setAttribute("role", "region");
-    root.setAttribute("aria-label", scrolls(title.textContent.trim()));
-    root.tabIndex = 0;
-  };
-  let held = false;
-  const sync = (): void => {
-    if (root.scrollWidth > root.clientWidth) {
-      stop();
-    } else if (root === root.ownerDocument.activeElement) {
-      // A window losing focus fires focusout with the panel still active,
-      // so sync runs again and holds on until focus really moves.
-      if (!held) {
-        held = true;
-        root.addEventListener(
-          "focusout",
-          () => {
-            held = false;
-            sync();
-          },
-          { once: true },
-        );
-      }
-    } else {
-      root.removeAttribute("role");
-      root.removeAttribute("aria-label");
-      root.removeAttribute("tabindex");
-    }
-  };
-  stop();
-  const observer = new ResizeObserver(() => {
-    if (!root.isConnected) {
-      observer.disconnect();
-      return;
-    }
-    sync();
-  });
-  observer.observe(root);
-  observer.observe(table);
 }
 
 /** A table cell holding `content`. */

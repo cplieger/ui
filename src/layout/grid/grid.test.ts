@@ -78,4 +78,27 @@ describe("grid", () => {
     const wide = q(g, "[data-span]");
     expect(box(wide).width).toBe(1000);
   });
+
+  it("gives a list laid out as a grid the same columns as a .cp-grid at the same minimum", () => {
+    const host = build(
+      '<div style="inline-size: 1000px; --cp-grid-min: 11rem"><div class="cp-grid" style="--cp-grid-min: inherit"><div>a</div><div>b</div></div>' +
+        '<ul class="cp-list" data-layout="grid" style="--cp-grid-min: inherit"><li>a</li><li>b</li></ul></div>',
+    );
+    const g = getComputedStyle(q(host, ".cp-grid"));
+    const list = getComputedStyle(q(host, ".cp-list"));
+    expect(tracks(q(host, ".cp-grid"))).toHaveLength(5);
+    expect([list.gridTemplateColumns, list.columnGap, list.rowGap]).toEqual([
+      g.gridTemplateColumns,
+      g.columnGap,
+      g.rowGap,
+    ]);
+  });
+
+  it("keeps a list grid's gap and edge when it is also given data-divider none", () => {
+    const host = build(
+      '<div style="inline-size: 1000px"><ul class="cp-list" data-layout="grid" data-divider="none"><li>a</li><li>b</li></ul></div>',
+    );
+    const list = getComputedStyle(q(host, ".cp-list"));
+    expect([list.columnGap, list.paddingTop, list.paddingLeft]).toEqual(["12px", "0px", "0px"]);
+  });
 });

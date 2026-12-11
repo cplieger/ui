@@ -87,7 +87,7 @@ const radios = (region: HTMLElement): Promise<HTMLInputElement[]> =>
 
 /** Chooses the mode worded `text`. */
 async function choose(region: HTMLElement, text: string): Promise<void> {
-  const label = [...region.querySelectorAll<HTMLLabelElement>("label.cp-choice")].find((l) =>
+  const label = [...region.querySelectorAll<HTMLLabelElement>("label.cp-list-row")].find((l) =>
     l.textContent.startsWith(text),
   );
   expect(label, text).toBeDefined();
@@ -107,7 +107,7 @@ describe("mountAccessSettings", () => {
     expect(linked?.checked).toBe(true);
     expect(alongside?.checked).toBe(false);
     expect(only?.checked).toBe(false);
-    const labels = [...region.querySelectorAll("label.cp-choice")];
+    const labels = [...region.querySelectorAll("label.cp-list-row")];
     expect(labels.map((l) => l.firstChild?.nextSibling?.firstChild?.textContent)).toEqual([
       "Alongside",
       "For linked accounts",

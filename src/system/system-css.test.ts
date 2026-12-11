@@ -630,7 +630,7 @@ describe("css/system.css share bar", () => {
     );
     const [th, td] = [el.querySelector("th"), el.querySelector("td")] as HTMLElement[];
     const fill = host("");
-    fill.style.color = "var(--cp-fill)";
+    fill.style.color = "var(--cp-wash-hover)";
     // The row's link covers it, so the mouse goes to the row.
     const tr = el.querySelector("tr") as HTMLElement;
     await userEvent.hover(tr);
@@ -1088,15 +1088,24 @@ describe("css/system.css list as a grid of tiles", () => {
     expect(getComputedStyle(pic).objectFit).toBe("cover");
   });
 
-  it("rings a tile's cover on focus, not the tile", () => {
+  it("rings the whole tile on focus, its title and facts inside the ring", () => {
     const a = grid(card()).querySelector(".cp-list-row") as HTMLElement;
     const cover = a.querySelector(".cp-cover") as HTMLElement;
     cover.style.transition = "none";
     a.focus({ focusVisible: true });
-    expect(getComputedStyle(a).outlineStyle).toBe("none");
-    const ring = getComputedStyle(cover);
-    expect([ring.outlineStyle, ring.outlineOffset]).toEqual(["solid", "2px"]);
+    expect(getComputedStyle(cover).outlineStyle).toBe("none");
+    const ring = getComputedStyle(a);
+    expect([ring.outlineStyle, ring.outlineWidth, ring.outlineOffset]).toEqual([
+      "solid",
+      "2px",
+      "2px",
+    ]);
     expect(ring.outlineColor).toBe(paint("--cp-focus-ring"));
+    expect(ring.borderTopLeftRadius).toBe(getComputedStyle(cover).borderTopLeftRadius);
+    const [tile, words] = [box(a), box(a.querySelector(".cp-cell-stack") as Element)];
+    expect(words.top).toBeGreaterThanOrEqual(box(cover).bottom);
+    expect(words.bottom).toBeLessThanOrEqual(tile.bottom);
+    expect(words.left).toBeGreaterThanOrEqual(tile.left);
   });
 
   it.skipIf(!emulates)(
@@ -1122,6 +1131,130 @@ describe("css/system.css list as a grid of tiles", () => {
       expect(cs.borderColor).toBe(paint("CanvasText"));
     },
   );
+});
+
+describe("css/system.css list surfaces", () => {
+  const paint = (token: string) => {
+    const probe = host("");
+    probe.style.color = `var(${token})`;
+    return getComputedStyle(probe).color;
+  };
+  // A span that paints whatever --cp-chart-surface its row hands a chart.
+  const SURFACE = '<span data-probe style="background: var(--cp-chart-surface)"></span>';
+  const row = (attrs = "") =>
+    `<li><div class="cp-list-row"${attrs}><span class="cp-cell-stack"><span>Frieren</span><small>Checked <a href="#l">4 minutes ago</a></small></span>${SURFACE}</div></li>`;
+  const probe = (el: Element) =>
+    getComputedStyle(el.querySelector("[data-probe]") as Element).backgroundColor;
+
+  it.each(["light", "dark"] as const)(
+    "outlines a boxed list with no fill, its rows on the surface it sits on (%s)",
+    (t) => {
+      theme(t);
+      const el = build(
+        `<div style="--cp-chart-surface: var(--cp-surface-sunken); background: var(--cp-surface-sunken)"><ul class="cp-list">${row()}</ul></div>`,
+      );
+      const list = getComputedStyle(el.querySelector(".cp-list") as Element);
+      expect(list.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      expect([list.borderTopStyle, list.borderTopWidth]).toEqual(["solid", "1px"]);
+      expect(probe(el)).toBe(paint("--cp-surface-sunken"));
+    },
+  );
+
+  it.each(["light", "dark"] as const)(
+    "draws each card row one fill step up with no line, 8px apart, the reader's own on the accent's wash (%s)",
+    (t) => {
+      theme(t);
+      const el = build(
+        `<ul class="cp-list" data-surface="card" style="inline-size: 20rem">${row()}${row(" data-own")}</ul>`,
+      );
+      const list = getComputedStyle(el.querySelector(".cp-list") as Element);
+      expect([list.borderTopWidth, list.backgroundColor]).toEqual(["0px", "rgba(0, 0, 0, 0)"]);
+      const [one, own] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      const second = el.querySelectorAll("li")[1] as Element;
+      expect(getComputedStyle(second).borderTopWidth).toBe("0px");
+      expect(own.getBoundingClientRect().top - one.getBoundingClientRect().bottom).toBe(8);
+      expect(getComputedStyle(one).backgroundColor).toBe(paint("--cp-surface-raised"));
+      expect(getComputedStyle(one).borderTopLeftRadius).toBe("6px");
+      expect(probe(one)).toBe(paint("--cp-surface-raised"));
+      expect(getComputedStyle(own).backgroundColor).toBe(paint("--cp-accent-wash"));
+      expect(probe(own)).toBe(paint("--cp-accent-wash"));
+    },
+  );
+
+  it.each([
+    ["light", 255],
+    ["dark", 255],
+    ["light", 25],
+    ["dark", 25],
+    ["light", 145],
+    ["dark", 145],
+    ["light", 300],
+    ["dark", 300],
+  ] as const)(
+    "inks the reader's own card at 4.5:1 or more: title, line, link, time and accent words (%s, accent hue %i)",
+    (t, hue) => {
+      theme(t);
+      root.style.setProperty("--cp-accent-h", String(hue));
+      const el = build(
+        `<ol class="cp-list" data-surface="card"><li><div class="cp-list-row" data-own><span class="cp-cell-stack"><span>You</span><small>Checked <a href="#l">the log</a></small></span><span data-part="end"><time>3m ago</time></span><span data-probe style="color: var(--cp-accent-ink)">Edited</span></div></li></ol>`,
+      );
+      const own = getComputedStyle(el.querySelector(".cp-list-row") as Element).backgroundColor;
+      for (const sel of [".cp-cell-stack > span", "small", "small a", "time", "[data-probe]"]) {
+        expect(
+          contrast(getComputedStyle(el.querySelector(sel) as Element).color, own),
+          sel,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it.each(["light", "dark"] as const)(
+    "draws a card on a raised surface, such as a detail pane, a step the other way, on the page's fill (%s)",
+    (t) => {
+      theme(t);
+      const el = build(
+        `<div class="cp-list-detail"><ul><li>a</li></ul><section class="cp-detail"><ol class="cp-list" data-surface="card">${row()}${row(" data-own")}</ol></section></div>`,
+      );
+      const [one, own] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      expect(getComputedStyle(el.querySelector(".cp-detail") as Element).backgroundColor).toBe(
+        paint("--cp-surface-raised"),
+      );
+      expect(getComputedStyle(one).backgroundColor).toBe(paint("--cp-surface-page"));
+      expect(probe(one)).toBe(paint("--cp-surface-page"));
+      expect(getComputedStyle(own).backgroundColor).toBe(paint("--cp-accent-wash"));
+    },
+  );
+
+  it("keeps a selected card row's fill over the card's", () => {
+    theme("light");
+    const el = build(`<ul class="cp-list" data-surface="card">${row(' aria-current="page"')}</ul>`);
+    expect(getComputedStyle(el.querySelector(".cp-list-row") as Element).backgroundColor).toBe(
+      paint("--cp-selected"),
+    );
+  });
+
+  it("lines each card in forced colours, the reader's own 2px", async () => {
+    await forceColours();
+    theme("light");
+    const el = build(`<ul class="cp-list" data-surface="card">${row()}${row(" data-own")}</ul>`);
+    const [one, own] = [...el.querySelectorAll(".cp-list-row")].map((r) => getComputedStyle(r));
+    expect([one?.outlineStyle, one?.outlineWidth, one?.outlineOffset]).toEqual([
+      "solid",
+      "1px",
+      "-1px",
+    ]);
+    expect([own?.outlineStyle, own?.outlineWidth, own?.outlineOffset]).toEqual([
+      "solid",
+      "2px",
+      "-2px",
+    ]);
+  });
 });
 
 describe("css/system.css meter", () => {
@@ -1628,35 +1761,110 @@ describe("css/system.css", () => {
     const el = build(
       '<fieldset class="cp-choices" style="inline-size: 24rem"><legend class="cp-label" id="ig-l">Embedded subtitles to ignore</legend>' +
         '<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-describedby="ig-l">Reset to default</button>' +
-        '<label class="cp-choice"><input class="cp-checkbox" type="checkbox" checked><span>PGS</span></label>' +
-        '<label class="cp-choice"><input class="cp-checkbox" type="checkbox"><span>ASS</span></label></fieldset>',
+        '<label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>PGS</span></label>' +
+        '<label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>ASS</span></label></fieldset>',
     );
     const set = el.querySelector("fieldset") as HTMLFieldSetElement;
     const box = (sel: string) => (set.querySelector(sel) as Element).getBoundingClientRect();
-    const [legend, button, first] = [box("legend"), box("button"), box(".cp-choice")];
-    const second = box(".cp-choice + .cp-choice");
+    const [legend, button, first] = [box("legend"), box("button"), box(".cp-list-row")];
+    const second = box(".cp-list-row + .cp-list-row");
     const edge = set.getBoundingClientRect();
     expect(legend.left).toBeCloseTo(edge.left, 0);
     expect(button.right).toBeCloseTo(edge.right, 0);
     expect(legend.top + legend.height / 2).toBeCloseTo(button.top + button.height / 2, 0);
-    expect([first.top - button.bottom, second.top - first.bottom]).toEqual([8, 8]);
-    expect(first.width).toBeCloseTo(edge.width, 0);
+    expect([first.top - button.bottom, second.top - first.bottom]).toEqual([8, 0]);
+    expect(first.width).toBeCloseTo(edge.width + 16, 0);
     expect(page.getByRole("group", { name: "Embedded subtitles to ignore" }).element()).toBe(set);
   });
 
-  it("splits a longer set into named groups, each legend quieter than the set's, groups twice a row's gap apart", () => {
+  it("draws a form's choices as list rows: a small control tall, the box flush with the legend, tiled, a press anywhere checking, no wash when checked", async () => {
+    theme("light");
+    const el = build(
+      '<fieldset class="cp-choices" style="inline-size: 24rem"><legend class="cp-label">Notify me when</legend>' +
+        '<label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>A check finds a better release</span></label>' +
+        '<label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>A source stops answering</span></label></fieldset>' +
+        '<ul class="cp-list" data-surface="plain" data-divider="none" data-density="control" aria-label="Verdict"><li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox" checked><span>Missing</span></label></li></ul>',
+    );
+    const set = el.querySelector("fieldset") as HTMLFieldSetElement;
+    const [on, off] = [...set.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const rect = (e: Element) => e.getBoundingClientRect();
+    const box = (r: Element) => rect(r.querySelector("input") as Element);
+    const small = (el.appendChild(document.createElement("div")) as HTMLElement).style;
+    small.blockSize = "var(--cp-control-h-sm)";
+    const tall = (el.lastElementChild as Element).getBoundingClientRect().height;
+    expect(rect(on).height).toBeGreaterThanOrEqual(tall);
+    expect(getComputedStyle(on).paddingBlockStart).toBe("4px");
+    expect(rect(off).top - rect(on).bottom).toBe(0);
+    expect(box(on).left).toBeCloseTo(rect(set).left, 0);
+    expect(rect(on).width).toBeCloseTo(rect(set).width + 16, 0);
+    expect(getComputedStyle(on).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    const rail = el.querySelector("ul .cp-list-row") as Element;
+    const wash = host("", { style: "background-color: var(--cp-selected)" });
+    expect(getComputedStyle(rail).backgroundColor).toBe(getComputedStyle(wash).backgroundColor);
+    await userEvent.click(off, { position: { x: rect(off).width - 2, y: 2 } });
+    expect((off.querySelector("input") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("wraps a choice's note under its words, never cut, and gives a disabled choice the disabled ink", () => {
+    theme("light");
+    const el = build(
+      '<fieldset class="cp-choices" style="inline-size: 12rem"><legend class="cp-label">Image</legend>' +
+        '<label class="cp-list-row"><input class="cp-radio" type="radio" name="img" checked><span class="cp-cell-stack"><span>Debian slim</span><small>The base userland, coreutils and apt, with nothing else added</small></span></label>' +
+        '<label class="cp-list-row"><input class="cp-radio" type="radio" name="img" disabled><span class="cp-cell-stack"><span>Alpine</span><small>Not built for this host</small></span></label></fieldset>',
+    );
+    const [first, off] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    const note = first.querySelector("small") as HTMLElement;
+    const line = Number.parseFloat(getComputedStyle(note).lineHeight);
+    expect(note.getBoundingClientRect().height).toBeGreaterThan(line * 1.5);
+    expect(note.scrollWidth).toBeLessThanOrEqual(note.clientWidth);
+    const ink = (token: string) =>
+      getComputedStyle(host("", { style: `color: var(${token})` })).color;
+    expect(getComputedStyle(note).color).toBe(ink("--cp-ink-muted"));
+    expect(first.getBoundingClientRect().right).toBeLessThanOrEqual(
+      (el.querySelector("fieldset") as Element).getBoundingClientRect().right + 8.5,
+    );
+    const disabled = ink("--cp-ink-disabled");
+    expect([
+      getComputedStyle(off).color,
+      getComputedStyle(off.querySelector("small") as Element).color,
+      getComputedStyle(off).cursor,
+    ]).toEqual([disabled, disabled, "not-allowed"]);
+  });
+
+  it("gives a lone checkbox row outside any set or list a form's row, flush with the fields", () => {
+    theme("light");
+    const el = build(
+      '<div class="cp-stack" style="inline-size: 24rem"><label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>Can sign in</span></label></div>',
+    );
+    const row = el.querySelector(".cp-list-row") as Element;
+    const small = host("", { style: "block-size: var(--cp-control-h-sm)" });
+    const style = getComputedStyle(row);
+    expect([style.paddingInlineStart, style.marginInlineStart, style.minBlockSize]).toEqual([
+      "8px",
+      "-8px",
+      getComputedStyle(small).blockSize,
+    ]);
+  });
+
+  it("splits a longer set into named groups, each legend a list's group heading, 16px under the group before", () => {
     theme("light");
     const group = (name: string, boxes: string[]) =>
       `<fieldset class="cp-choices"><legend>${name}</legend>` +
       boxes
         .map(
           (b) =>
-            `<label class="cp-choice"><input class="cp-checkbox" type="checkbox"><span>${b}</span></label>`,
+            `<label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span>${b}</span></label>`,
         )
         .join("") +
       "</fieldset>";
     const el = build(
-      '<span id="gr-muted" style="color: var(--cp-ink-muted)"></span>' +
+      '<span class="cp-list-heading" id="gr-heading"></span>' +
         '<fieldset class="cp-choices" style="inline-size: 24rem"><legend class="cp-label" id="gr-l">Embedded subtitles to ignore</legend>' +
         '<button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-describedby="gr-l">Reset to default</button>' +
         group("Text", ["SRT", "ASS"]) +
@@ -1674,18 +1882,22 @@ describe("css/system.css", () => {
         bottom: rect(legend).bottom,
       };
     };
-    const [t1, t2] = [...text.querySelectorAll(".cp-choice")].map(rect) as [DOMRect, DOMRect];
-    const [p1] = [...picture.querySelectorAll(".cp-choice")].map(rect) as [DOMRect];
+    const [t1, t2] = [...text.querySelectorAll(".cp-list-row")].map(rect) as [DOMRect, DOMRect];
+    const [p1] = [...picture.querySelectorAll(".cp-list-row")].map(rect) as [DOMRect];
     expect(words(text).top - rect(set.querySelector("button") as Element).bottom).toBe(8);
-    expect([t1.top - words(text).bottom, p1.top - words(picture).bottom]).toEqual([4, 4]);
-    expect(t2.top - t1.bottom).toBe(8);
+    expect([t1.top - words(text).bottom, p1.top - words(picture).bottom]).toEqual([8, 8]);
+    expect(t2.top - t1.bottom).toBe(0);
     expect(words(picture).top - t2.bottom).toBe(16);
     const [outer, inner] = [set, text].map((g) =>
       getComputedStyle(g.querySelector("legend") as Element),
     );
-    const muted = getComputedStyle(el.querySelector("#gr-muted") as Element).color;
-    expect([inner?.fontSize, inner?.fontWeight, inner?.color]).toEqual(["13px", "500", muted]);
-    expect(outer?.color).not.toBe(muted);
+    const heading = getComputedStyle(el.querySelector("#gr-heading") as Element);
+    expect([inner?.fontSize, inner?.fontWeight, inner?.color]).toEqual([
+      heading.fontSize,
+      heading.fontWeight,
+      heading.color,
+    ]);
+    expect(outer?.fontSize).not.toBe(heading.fontSize);
     expect(page.getByRole("group", { name: "Picture" }).element()).toBe(picture);
     expect(page.getByRole("group", { name: "Embedded subtitles to ignore" }).element()).toBe(set);
   });
@@ -1980,12 +2192,12 @@ describe("css/system.css", () => {
     panel.hidePopover();
   });
 
-  it("runs a listbox's covered options edge to edge, a title over its facts, the covers 2px apart", () => {
+  it("runs a listbox's covered options edge to edge, a title over its facts, the covers touching", () => {
     theme("light");
     const option = (title: string) =>
-      `<li role="option"><span class="cp-cover" data-harmony="2"><span class="cp-icon"></span></span><strong>${title}</strong><small>2023 · TV</small></li>`;
+      `<li class="cp-list-row" role="option"><span class="cp-cover" data-harmony="2"><span class="cp-icon"></span></span><strong>${title}</strong><small>2023 · TV</small></li>`;
     const el = build(
-      `<div class="cp-popover cp-listbox" popover><ul role="listbox" aria-label="Entries">${option("Hidden")}${option("Frieren")}${option("Mushishi")}</ul><p class="cp-listbox-empty" hidden></p></div>`,
+      `<div class="cp-popover cp-listbox" popover><ul role="listbox" aria-label="Entries">${option("Hidden")}${option("Frieren")}${option("Mushishi")}</ul><p class="cp-empty" hidden></p></div>`,
     );
     const popup = el.querySelector(".cp-listbox") as HTMLElement;
     popup.style.transition = "none";
@@ -2001,12 +2213,52 @@ describe("css/system.css", () => {
     expect(Math.round(cover.left - box.left)).toBe(1);
     expect([cover.width, cover.height]).toEqual([32, 48]);
     expect(first.getBoundingClientRect().top - box.top).toBe(1);
-    expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(2);
+    expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(0);
     const title = (first.querySelector("strong") as Element).getBoundingClientRect();
     const facts = (first.querySelector("small") as Element).getBoundingClientRect();
     expect(facts.top).toBeGreaterThanOrEqual(title.bottom);
     expect(facts.left).toBe(title.left);
     popup.hidePopover();
+  });
+
+  it("says a popup's no match in one muted small line at an option's inset and height", () => {
+    theme("light");
+    const option = '<li class="cp-list-row" role="option"><span>Frieren</span></li>';
+    const el = build(
+      `<div class="cp-popover cp-listbox" popover="manual"><ul role="listbox" aria-label="Entries">${option}</ul><p class="cp-empty">No entry matches.</p></div>` +
+        `<div class="cp-popover cp-select-panel" popover="manual"><form><ul role="listbox" aria-label="Labels">${option}</ul><p class="cp-empty">No label matches.</p></form></div>` +
+        `<div class="cp-palette"><ul role="listbox" aria-label="Actions">${option}</ul><p class="cp-empty">No action matches.</p></div>`,
+    );
+    for (const [i, p] of el.querySelectorAll<HTMLElement>("[popover]").entries()) {
+      p.style.transition = "none";
+      p.style.insetBlockStart = "0";
+      p.style.insetInlineStart = `${String(i * 300)}px`;
+      p.showPopover();
+    }
+    const muted = host("");
+    muted.style.color = "var(--cp-ink-muted)";
+    muted.style.fontSize = "var(--cp-text-sm)";
+    for (const line of el.querySelectorAll<HTMLElement>(".cp-empty")) {
+      const row = (line.parentElement as Element).querySelector(".cp-list-row") as HTMLElement;
+      const words = (n: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return range.getBoundingClientRect();
+      };
+      const style = getComputedStyle(line);
+      expect(Math.round(words(line).left)).toBe(Math.round(words(row).left));
+      expect(line.getBoundingClientRect().height).toBe(row.getBoundingClientRect().height);
+      expect(Math.round(words(line).top + words(line).height / 2)).toBe(
+        Math.round(line.getBoundingClientRect().top + line.getBoundingClientRect().height / 2),
+      );
+      expect([style.color, style.fontSize]).toEqual([
+        getComputedStyle(muted).color,
+        getComputedStyle(muted).fontSize,
+      ]);
+    }
+    for (const p of el.querySelectorAll<HTMLElement>("[popover]")) {
+      p.hidePopover();
+    }
   });
 
   it("colours a cover by its harmony colour and fills it with its art", () => {
@@ -2098,8 +2350,8 @@ describe("css/system.css", () => {
   it("draws a key as a cap in the body font, a combination as its keys' caps, and a menu item's key as words", () => {
     theme("light");
     const el = build(
-      '<p><kbd>?</kbd> <kbd><kbd>Ctrl</kbd> <kbd>K</kbd></kbd></p><div class="cp-menu"><button role="menuitem" type="button">Search<kbd>S</kbd></button>' +
-        '<button role="menuitem" type="button">Jump<kbd><kbd>Ctrl</kbd> <kbd>K</kbd></kbd></button></div>',
+      '<p><kbd>?</kbd> <kbd><kbd>Ctrl</kbd> <kbd>K</kbd></kbd></p><div class="cp-menu"><button class="cp-list-row" role="menuitem" type="button">Search<kbd>S</kbd></button>' +
+        '<button class="cp-list-row" role="menuitem" type="button">Jump<kbd><kbd>Ctrl</kbd> <kbd>K</kbd></kbd></button></div>',
     );
     const [key, combo, ctrl] = [...el.querySelectorAll("p kbd")].map((k) => getComputedStyle(k));
     const body = getComputedStyle(el).fontFamily;
@@ -2135,7 +2387,9 @@ describe("css/system.css", () => {
       const el = build(
         '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-cell-stack"><span>Frieren <mark>Bey</mark>ond</span><small>Series, <mark>2023</mark></small></span></div></li></ul>',
       );
-      const surface = getComputedStyle(el.querySelector(".cp-list") ?? el).backgroundColor;
+      const page = host("");
+      page.style.color = "var(--cp-surface-page)";
+      const surface = getComputedStyle(page).color;
       const [title, line] = [...el.querySelectorAll("mark")].map((m) => getComputedStyle(m));
       const wash = title?.backgroundColor ?? "";
       expect(title?.color).toBe(
@@ -2173,8 +2427,8 @@ describe("css/system.css", () => {
   it("ends a palette's action with its keys as muted words, and fills the active action", () => {
     theme("light");
     const el = build(
-      '<div class="cp-palette"><ul role="listbox"><li role="option" aria-selected="true"><span>Go to the library</span><kbd>G L</kbd></li><li role="option" aria-selected="false"><span>Open settings</span><kbd>,</kbd></li>' +
-        '<li role="option" aria-selected="false"><span>Search</span><kbd><kbd>Ctrl</kbd> <kbd>F</kbd></kbd></li></ul></div>',
+      '<div class="cp-palette"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="true"><span>Go to the library</span><kbd>G L</kbd></li><li class="cp-list-row" role="option" aria-selected="false"><span>Open settings</span><kbd>,</kbd></li>' +
+        '<li class="cp-list-row" role="option" aria-selected="false"><span>Search</span><kbd><kbd>Ctrl</kbd> <kbd>F</kbd></kbd></li></ul></div>',
     );
     const [on, off, combo] = [...el.querySelectorAll("li")];
     expect((combo as Element).querySelectorAll("kbd kbd").length).toBe(2);
@@ -2567,7 +2821,7 @@ describe("css/system.css", () => {
     '<div class="cp-accordion" style="inline-size: 16rem"><div class="cp-accordion-section">' +
     `<details><summary>${title}<span class="cp-badge" data-variant="quiet">28<span class="cp-visually-hidden"> episodes</span></span></summary><div>28 episodes</div></details>` +
     '<button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="season-menu" aria-label="Season 1 actions"><span class="cp-icon" data-cp-icon="ellipsis"></span></button></div></div>' +
-    '<div class="cp-popover cp-menu" id="season-menu" popover role="menu" aria-label="Season actions"><button role="menuitem" type="button">Refresh</button></div>';
+    '<div class="cp-popover cp-menu" id="season-menu" popover role="menu" aria-label="Season actions"><button class="cp-list-row" role="menuitem" type="button">Refresh</button></div>';
 
   it("puts a section's menu button beside its summary, before the chevron, level with it, and wraps a long title and its count short of it", () => {
     theme("light");
@@ -2688,7 +2942,7 @@ describe("css/system.css", () => {
     theme("light");
     const el = build(
       '<details class="cp-context-panel" open><summary>Reservations</summary><section></section></details>' +
-        '<ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row" data-lines="wrap"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>',
+        '<ol class="cp-list" data-divider="timeline" data-surface="plain" data-lines="wrap"><li><div class="cp-list-row"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>',
     );
     const [panel, history] = [...el.querySelectorAll("summary")] as [HTMLElement, HTMLElement];
     expect([getComputedStyle(history).color, chevronOf(history).rotate]).toEqual([
@@ -2846,10 +3100,10 @@ describe("css/system.css", () => {
   it("shows a pointer over a choice row with its own field only where a press acts", () => {
     theme("light");
     const el = build(
-      '<fieldset class="cp-choices"><legend>Run checks</legend><div class="cp-choice"><input class="cp-radio" type="radio" name="c" id="t-every" checked><span class="cp-choice-field"><label for="t-every">Every</label><input class="cp-input" type="number" value="30" aria-label="Minutes between checks"><label for="t-every">minutes</label></span></div><label class="cp-choice"><input class="cp-radio" type="radio" name="c"><span>Only when triggered</span></label></fieldset>',
+      '<fieldset class="cp-choices"><legend>Run checks</legend><div class="cp-list-row"><input class="cp-radio" type="radio" name="c" id="t-every" checked><span data-part="field"><label for="t-every">Every</label><input class="cp-input" type="number" value="30" aria-label="Minutes between checks"><label for="t-every">minutes</label></span></div><label class="cp-list-row"><input class="cp-radio" type="radio" name="c"><span>Only when triggered</span></label></fieldset>',
     );
     const cursor = (e: Element | null) => getComputedStyle(e as Element).cursor;
-    const [field, plain] = [...el.querySelectorAll(".cp-choice")];
+    const [field, plain] = [...el.querySelectorAll(".cp-list-row")];
     const [every, unit] = [...(field as Element).querySelectorAll("label")];
     expect([cursor(field as Element), cursor(every as Element), cursor(unit as Element)]).toEqual([
       "auto",
@@ -2862,10 +3116,10 @@ describe("css/system.css", () => {
   it("shows not-allowed over a disabled choice row with its own field and over its labels", () => {
     theme("light");
     const el = build(
-      '<fieldset class="cp-choices" disabled><legend>Run checks</legend><div class="cp-choice"><input class="cp-radio" type="radio" name="c" id="t-off" checked><span class="cp-choice-field"><label for="t-off">Every</label><input class="cp-input" type="number" value="30" aria-label="Minutes between checks"><label for="t-off">minutes</label></span></div><label class="cp-choice"><input class="cp-radio" type="radio" name="c"><span>Only when triggered</span></label></fieldset>',
+      '<fieldset class="cp-choices" disabled><legend>Run checks</legend><div class="cp-list-row"><input class="cp-radio" type="radio" name="c" id="t-off" checked><span data-part="field"><label for="t-off">Every</label><input class="cp-input" type="number" value="30" aria-label="Minutes between checks"><label for="t-off">minutes</label></span></div><label class="cp-list-row"><input class="cp-radio" type="radio" name="c"><span>Only when triggered</span></label></fieldset>',
     );
     const cursor = (e: Element | null) => getComputedStyle(e as Element).cursor;
-    const [field, plain] = [...el.querySelectorAll(".cp-choice")];
+    const [field, plain] = [...el.querySelectorAll(".cp-list-row")];
     const [every, unit] = [...(field as Element).querySelectorAll("label")];
     expect([
       cursor(field as Element),
@@ -2911,7 +3165,7 @@ describe("css/system.css", () => {
   it("lays settings categories beside the form a control tall, and in a row above it on a narrow screen", async () => {
     theme("light");
     const markup =
-      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">' +
+      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
       '<li><a class="cp-list-row" href="#c" aria-current="page"><span class="cp-cell-stack">Connections</span></a></li>' +
       '<li><a class="cp-list-row" href="#l"><span class="cp-cell-stack">Languages</span></a></li>' +
       '<li><a class="cp-list-row" href="#s"><span class="cp-cell-stack">System</span></a></li></ul></nav>' +
@@ -2968,7 +3222,7 @@ describe("css/system.css", () => {
     const dot = (added: string) =>
       `<span data-part="end"><span class="cp-dot" data-tone="accent" aria-hidden="true"${added}></span><span class="cp-visually-hidden">, unsaved changes</span></span>`;
     const markup =
-      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">' +
+      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
       `<li><a class="cp-list-row" href="#c" aria-current="location"><span class="cp-cell-stack">Connections</span>${dot("")}</a></li>` +
       `<li><a class="cp-list-row" href="#l"><span class="cp-cell-stack">Languages</span>${dot(" data-cp-added")}</a></li></ul>` +
       '<div class="cp-field"><label class="cp-label" for="cat">Category</label><div class="cp-select"><select class="cp-input" id="cat"><option>Connections, unsaved changes</option><option>Languages, unsaved changes</option></select></div></div></nav>' +
@@ -3007,7 +3261,7 @@ describe("css/system.css", () => {
     theme("light");
     await page.viewport(400, 800);
     const el = build(
-      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">' +
+      '<div class="cp-settings"><nav class="cp-settings-nav" aria-label="Settings"><ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
         '<li><a class="cp-list-row" href="#c" aria-current="location"><span class="cp-cell-stack">Connections</span></a></li></ul>' +
         '<div class="cp-field"><label class="cp-label" for="cat">Category</label><div class="cp-select"><select class="cp-input" id="cat"><option>Connections</option></select></div></div></nav>' +
         '<div><div class="cp-setting"><div><label class="cp-label" for="n">Notifications</label></div><input class="cp-switch" id="n" type="checkbox" role="switch"></div></div></div>',
@@ -3353,14 +3607,14 @@ describe("css/system.css", () => {
     expect(r).toBe(m);
   });
 
-  it("draws a rail's filters as a plain compact list: rows 1px apart, a swatch, the count at the end", () => {
+  it("draws a rail's filters as a plain control list of checkbox rows: 1px apart, a box, a swatch, the count at the end", async () => {
     theme("light");
     const filter = (on: boolean, word: string, n: string) =>
-      `<li><button class="cp-list-row" type="button" aria-pressed="${String(on)}"><span class="cp-swatch" data-tone="success"></span>` +
-      `<span class="cp-cell-stack">${word}</span><span data-part="end"><span class="cp-badge" data-variant="quiet">${n}</span></span></button></li>`;
+      `<li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="verdict"${on ? " checked" : ""}><span class="cp-swatch" data-tone="success"></span>` +
+      `<span class="cp-cell-stack">${word}</span><span data-part="end"><span class="cp-badge" data-variant="quiet">${n}</span></span></label></li>`;
     const el = build(
       '<div style="inline-size:14rem"><h3 class="cp-list-heading">Verdict</h3>' +
-        '<ul class="cp-list" data-surface="plain" data-divider="none" data-density="compact">' +
+        '<ul class="cp-list" data-surface="plain" data-divider="none" data-density="control">' +
         `${filter(true, "On the best", "268")}${filter(false, "Missing", "9")}</ul></div>`,
     );
     const [on, off] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
@@ -3404,10 +3658,50 @@ describe("css/system.css", () => {
     expect(Math.round(badge(off).getBoundingClientRect().right)).toBe(
       Math.round(off.getBoundingClientRect().right - 8),
     );
+    const box = off.querySelector(".cp-checkbox") as HTMLElement;
+    expect(swatch.getBoundingClientRect().left - box.getBoundingClientRect().right).toBe(8);
+    expect(getComputedStyle(off).cursor).toBe("pointer");
+    await userEvent.click(off.querySelector(".cp-cell-stack") as HTMLElement);
+    expect((box as HTMLInputElement).checked).toBe(true);
+    const selected = getComputedStyle(
+      host("", { style: "background-color: var(--cp-selected)" }),
+    ).backgroundColor;
+    expect(getComputedStyle(off).backgroundColor).toBe(selected);
     off.style.removeProperty("transition");
     expect(new Set(getComputedStyle(off).transitionDuration.split(", "))).toEqual(
       new Set(["0.24s"]),
     );
+  });
+
+  it("draws a one-of rail group as radio rows: a press anywhere picks a row, the arrows move the pick, Any clears it", async () => {
+    theme("light");
+    const choice = (value: string, word: string, on = false) =>
+      `<li><label class="cp-list-row"><input class="cp-radio" type="radio" name="monitored" value="${value}"${on ? " checked" : ""}>` +
+      `<span class="cp-cell-stack">${word}</span><span data-part="end"><span class="cp-badge" data-variant="quiet">4</span></span></label></li>`;
+    const el = build(
+      '<div style="inline-size:14rem"><h3 class="cp-list-heading" id="mon">Monitored</h3>' +
+        '<ul class="cp-list" aria-labelledby="mon" data-surface="plain" data-divider="none" data-density="control">' +
+        `${choice("any", "Any", true)}${choice("yes", "Yes")}${choice("no", "No")}</ul></div>`,
+    );
+    const rows = [...el.querySelectorAll<HTMLElement>(".cp-list-row")];
+    const radios = [...el.querySelectorAll<HTMLInputElement>(".cp-radio")];
+    for (const r of rows) {
+      r.style.transition = "none";
+    }
+    const selected = getComputedStyle(
+      host("", { style: "background-color: var(--cp-selected)" }),
+    ).backgroundColor;
+    const fills = () => rows.map((r) => getComputedStyle(r).backgroundColor === selected);
+    expect(rows.map((r) => r.getBoundingClientRect().height)).toEqual([26, 26, 26]);
+    expect(fills()).toEqual([true, false, false]);
+    await userEvent.click(rows[2]?.querySelector(".cp-badge") as HTMLElement);
+    expect(radios.map((r) => r.checked)).toEqual([false, false, true]);
+    expect(fills()).toEqual([false, false, true]);
+    await userEvent.keyboard("{ArrowUp}");
+    expect(radios.map((r) => r.checked)).toEqual([false, true, false]);
+    expect(document.activeElement).toBe(radios[1]);
+    await userEvent.click(rows[0]?.querySelector(".cp-cell-stack") as HTMLElement);
+    expect(fills()).toEqual([true, false, false]);
   });
 
   it("marks a late part of the status line in the warning ink with a clock, and spaces its wrapped lines", () => {
@@ -4423,7 +4717,7 @@ describe("css/system.css overlays", () => {
     theme("light");
     const el = build(
       '<button class="cp-button" type="button" id="opener">Actions</button>' +
-        '<div class="cp-popover cp-menu" popover id="pop" role="menu"><button role="menuitem" type="button">Edit</button></div>',
+        '<div class="cp-popover cp-menu" popover id="pop" role="menu"><button class="cp-list-row" role="menuitem" type="button">Edit</button></div>',
     );
     const b = el.querySelector("#opener") as HTMLElement;
     const pop = el.querySelector("#pop") as HTMLElement;
@@ -4482,11 +4776,14 @@ describe("css/system.css overlays", () => {
   it("turns a checked menu item's box into an accent circle and shows a radio item's tick only when checked", () => {
     theme("light");
     const el = build(
-      '<div class="cp-menu" role="menu"><button role="menuitemcheckbox" aria-checked="true" type="button">Posters</button>' +
-        '<button role="menuitemradio" aria-checked="false" type="button">By name</button></div>',
+      '<div class="cp-menu" role="menu"><button class="cp-list-row" role="menuitemcheckbox" aria-checked="true" type="button"><span class="cp-checkbox" aria-hidden="true"></span>Posters</button>' +
+        '<button class="cp-list-row" role="menuitemradio" aria-checked="false" type="button">By name</button></div>',
     );
     const [check, radio] = [...el.querySelectorAll("button")] as HTMLElement[];
-    const box = getComputedStyle(check as Element, "::before");
+    const box = getComputedStyle(check?.querySelector("span.cp-checkbox") as Element);
+    // Only the box shows the check: the row takes no wash.
+    expect(getComputedStyle(check as Element).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(check as Element, "::before").content).toBe("none");
     const accent = host("");
     accent.style.color = "var(--cp-accent)";
     expect(box.borderRadius).toBe("50%");
@@ -4500,12 +4797,12 @@ describe("css/system.css overlays", () => {
 
   const pressedCheckItem = (): Element =>
     build(
-      '<div class="cp-menu" role="menu"><button role="menuitemcheckbox" aria-checked="true" type="button" data-cp-pressed="">Posters</button></div>',
-    ).querySelector("button") as Element;
+      '<div class="cp-menu" role="menu"><button class="cp-list-row" role="menuitemcheckbox" aria-checked="true" type="button" data-cp-pressed=""><span class="cp-checkbox" aria-hidden="true"></span>Posters</button></div>',
+    ).querySelector("span.cp-checkbox") as Element;
 
   it("shrinks a pressed menu item's box as a checkbox's", () => {
     theme("light");
-    const box = getComputedStyle(pressedCheckItem(), "::before");
+    const box = getComputedStyle(pressedCheckItem());
     // Firefox keeps the scale as a float32.
     expect(Number(box.scale)).toBeCloseTo(0.88, 6);
     expect(box.rotate).toBe("90deg");
@@ -4520,37 +4817,44 @@ describe("css/system.css overlays", () => {
       for (const a of document.getAnimations()) {
         a.finish();
       }
-      expect(getComputedStyle(item, "::before").scale).toBe("none");
-      expect(getComputedStyle(item, "::before").rotate).toBe("none");
+      expect(getComputedStyle(item).scale).toBe("none");
+      expect(getComputedStyle(item).rotate).toBe("none");
     },
   );
 
-  it("checks a select panel option with a menu check item's box", () => {
+  it("checks a select panel option with the form checkbox's box, and no wash", () => {
     theme("light");
     const el = build(
-      '<div class="cp-select-panel"><ul role="listbox"><li role="option" aria-selected="false">Watch next</li>' +
-        '<li role="option" aria-selected="true">Rewatch</li></ul></div>',
+      '<div class="cp-select-panel"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="false"><span class="cp-checkbox" aria-hidden="true"></span>Watch next</li>' +
+        '<li class="cp-list-row" role="option" aria-selected="true"><span class="cp-checkbox" aria-hidden="true"></span>Rewatch</li></ul></div>',
     );
-    const [off, on] = [...el.querySelectorAll<HTMLElement>("li")] as [HTMLElement, HTMLElement];
-    expect(getComputedStyle(off, "::before").borderRadius).toBe("30%");
-    expect(getComputedStyle(off, "::after").clipPath).toBe("inset(0px 100% 0px 0px)");
+    const [off, on] = [...el.querySelectorAll<HTMLElement>("li > span.cp-checkbox")] as [
+      HTMLElement,
+      HTMLElement,
+    ];
+    expect(getComputedStyle(off).borderRadius).toBe("30%");
+    expect(getComputedStyle(off, "::before").clipPath).toBe("inset(0px 100% 0px 0px)");
     const accent = host("");
     accent.style.color = "var(--cp-accent)";
-    expect(getComputedStyle(on, "::before").borderRadius).toBe("50%");
-    expect(getComputedStyle(on, "::before").backgroundColor).toBe(getComputedStyle(accent).color);
+    expect(getComputedStyle(on).borderRadius).toBe("50%");
+    expect(getComputedStyle(on).backgroundColor).toBe(getComputedStyle(accent).color);
+    expect(getComputedStyle(on.parentElement as Element).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    // A form checkbox is the same box at the same size.
+    const form = build('<input class="cp-checkbox" type="checkbox">').firstElementChild as Element;
+    expect(getComputedStyle(on).width).toBe(getComputedStyle(form).width);
   });
 
   it("shrinks a select panel option's box while data-cp-pressed marks it", () => {
     theme("light");
     const [rest, pressed] = [
       ...build(
-        '<div class="cp-select-panel"><ul role="listbox"><li role="option" aria-selected="false">Watch next</li>' +
-          '<li role="option" aria-selected="false" data-cp-pressed="">Rewatch</li></ul></div>',
-      ).querySelectorAll<HTMLElement>("li"),
+        '<div class="cp-select-panel"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="false"><span class="cp-checkbox" aria-hidden="true"></span>Watch next</li>' +
+          '<li class="cp-list-row" role="option" aria-selected="false" data-cp-pressed=""><span class="cp-checkbox" aria-hidden="true"></span>Rewatch</li></ul></div>',
+      ).querySelectorAll<HTMLElement>("li > span.cp-checkbox"),
     ] as [HTMLElement, HTMLElement];
-    expect(getComputedStyle(rest, "::before").scale).toBe("none");
+    expect(getComputedStyle(rest).scale).toBe("none");
     // Firefox keeps the scale as a float32.
-    expect(Number(getComputedStyle(pressed, "::before").scale)).toBeCloseTo(0.88, 6);
+    expect(Number(getComputedStyle(pressed).scale)).toBeCloseTo(0.88, 6);
   });
 
   it.skipIf(!emulates)(
@@ -4558,13 +4862,13 @@ describe("css/system.css overlays", () => {
     async () => {
       theme("light");
       const option = build(
-        '<div class="cp-select-panel"><ul role="listbox"><li role="option" aria-selected="false" data-cp-pressed="">Rewatch</li></ul></div>',
-      ).querySelector("li") as HTMLElement;
+        '<div class="cp-select-panel"><ul role="listbox"><li class="cp-list-row" role="option" aria-selected="false" data-cp-pressed=""><span class="cp-checkbox" aria-hidden="true"></span>Rewatch</li></ul></div>',
+      ).querySelector("li > span.cp-checkbox") as HTMLElement;
       await media("prefers-reduced-motion", "reduce");
       for (const a of document.getAnimations()) {
         a.finish();
       }
-      expect(getComputedStyle(option, "::before").scale).toBe("none");
+      expect(getComputedStyle(option).scale).toBe("none");
     },
   );
 
@@ -4648,9 +4952,8 @@ describe("css/system.css overlays", () => {
       const box = () =>
         getComputedStyle(
           build(
-            '<div class="cp-menu" role="menu"><button role="menuitemcheckbox" aria-checked="true" type="button">Posters</button></div>',
-          ).querySelector("button") as Element,
-          "::before",
+            '<div class="cp-menu" role="menu"><button class="cp-list-row" role="menuitemcheckbox" aria-checked="true" type="button"><span class="cp-checkbox" aria-hidden="true"></span>Posters</button></div>',
+          ).querySelector("span.cp-checkbox") as Element,
         );
       expect(box().rotate).toBe("90deg");
       await media("prefers-reduced-motion", "reduce");
@@ -4732,7 +5035,7 @@ describe("css/system.css overlays", () => {
   it.each([
     [
       "groups",
-      '<fieldset class="cp-choices"><label class="cp-choice"><input type="checkbox"><span>3 files</span></label></fieldset>',
+      '<fieldset class="cp-choices"><label class="cp-list-row"><input type="checkbox"><span>3 files</span></label></fieldset>',
     ],
     ["facts", '<dl class="cp-facts"><dt>Key</dt><dd>ci-deploy</dd></dl>'],
   ])("sets a confirmation's %s 12px under its words", (_, under) => {
@@ -4938,7 +5241,7 @@ describe("css/system.css overlays", () => {
     d.style.transition = "none";
     const options = Array.from(
       { length: 14 },
-      (_, i) => `<li role="option"><span>Action ${String(i + 1)}</span></li>`,
+      (_, i) => `<li class="cp-list-row" role="option"><span>Action ${String(i + 1)}</span></li>`,
     ).join("");
     d.innerHTML = `<div class="cp-palette-field"><input aria-label="Search"></div><ul role="listbox" aria-label="Actions">${options}</ul>`;
     hosts.push(d as unknown as HTMLElement);
@@ -4970,7 +5273,7 @@ describe("css/system.css overlays", () => {
     d.className = "cp-dialog cp-palette";
     d.style.transition = "none";
     d.innerHTML =
-      '<div class="cp-palette-field"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><input aria-label="Search"></div><ul role="listbox" aria-label="Actions"><li role="option"><span>Open settings</span></li><li role="option"><span>Search</span></li></ul>';
+      '<div class="cp-palette-field"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><input aria-label="Search"></div><ul role="listbox" aria-label="Actions"><li class="cp-list-row" role="option"><span>Open settings</span></li><li class="cp-list-row" role="option"><span>Search</span></li></ul>';
     hosts.push(d as unknown as HTMLElement);
     document.body.append(d);
     const life = new AbortController();
@@ -5718,6 +6021,16 @@ describe("css/system.css lists, feeds and counts", () => {
     ];
     return new DOMRect(r.left + start, r.top, r.width - start - end, r.height);
   };
+  /** Each of `over` painted in turn on `surface`, read back as one opaque sRGB colour. */
+  const on = (surface: string, ...over: string[]): string => {
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+    for (const fill of [surface, ...over]) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+    return `rgb(${String(r)}, ${String(g)}, ${String(b)})`;
+  };
 
   it("fills a hovered one-action row under a mouse, lifting its plain button", async () => {
     theme("light");
@@ -5735,12 +6048,12 @@ describe("css/system.css lists, feeds and counts", () => {
       return fills;
     };
     expect(await hovered()).toEqual([
-      resolved("var(--cp-fill)", "backgroundColor"),
+      resolved("var(--cp-wash-hover)", "backgroundColor"),
       resolved("var(--cp-surface-raised)", "backgroundColor"),
     ]);
   });
 
-  it("gives a one-action row's quiet button its own hover in the hovered row, and a press its fill under a mouse", async () => {
+  it("gives a one-action row's quiet button its own hover over the hovered row's, and a press its fill under a mouse", async () => {
     theme("light");
     const el = build(
       '<ul class="cp-list"><li><div class="cp-list-row" data-cp-row-action><span class="cp-cell-stack">Frieren</span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" aria-label="More for Frieren" data-cp-stretch><span class="cp-icon"></span></button></div></li></ul>' +
@@ -5750,9 +6063,9 @@ describe("css/system.css lists, feeds and counts", () => {
       HTMLButtonElement,
       HTMLButtonElement,
     ];
-    const fill = resolved("var(--cp-fill)", "backgroundColor");
     const wash = resolved("var(--cp-wash-hover)", "backgroundColor");
     const washed = resolved("var(--cp-wash-active)", "backgroundColor");
+    const ground = resolved("var(--cp-surface-page)", "backgroundColor");
     for (const [more, under] of [
       [inRow, row(el)],
       [inTable, el.querySelector("td") as HTMLElement],
@@ -5760,8 +6073,9 @@ describe("css/system.css lists, feeds and counts", () => {
       under.style.transition = "none";
       more.style.transition = "none";
       await userEvent.hover(more);
-      expect(getComputedStyle(under).backgroundColor).toBe(fill);
+      expect(getComputedStyle(under).backgroundColor).toBe(wash);
       expect(getComputedStyle(more).backgroundColor).toBe(wash);
+      expect(contrast(on(ground, wash, wash), on(ground, wash))).toBeGreaterThanOrEqual(1.1);
       more.toggleAttribute("data-cp-pressed", true);
       expect(getComputedStyle(more).backgroundColor).toBe(washed);
       more.disabled = true;
@@ -5783,16 +6097,6 @@ describe("css/system.css lists, feeds and counts", () => {
   });
 
   it("sets a quiet button's hover and press 1.2:1 apart from every surface, in both themes", async () => {
-    /** `over` painted on `surface`, read back as one opaque sRGB colour. */
-    const on = (surface: string, over: string): string => {
-      const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
-      ctx.fillStyle = surface;
-      ctx.fillRect(0, 0, 1, 1);
-      ctx.fillStyle = over;
-      ctx.fillRect(0, 0, 1, 1);
-      const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
-      return `rgb(${String(r)}, ${String(g)}, ${String(b)})`;
-    };
     for (const t of ["light", "dark"] as const) {
       theme(t);
       for (const surface of ["page", "raised", "sunken", "overlay"]) {
@@ -5807,7 +6111,73 @@ describe("css/system.css lists, feeds and counts", () => {
         b.toggleAttribute("data-cp-pressed", true);
         const press = getComputedStyle(b).backgroundColor;
         await userEvent.unhover(b);
-        const base = on(ground, "transparent");
+        const base = on(ground);
+        expect(contrast(on(ground, hover), base), `${t} ${surface} hover`).toBeGreaterThanOrEqual(
+          1.2,
+        );
+        expect(contrast(on(ground, press), base), `${t} ${surface} press`).toBeGreaterThan(
+          contrast(on(ground, hover), base),
+        );
+      }
+    }
+  });
+
+  it("hovers and presses every row that is a control in the quiet button's wash, a foot's button too, and never a row of its own actions", async () => {
+    theme("light");
+    const el = build(
+      '<ul class="cp-list">' +
+        '<li><a class="cp-list-row" href="#a"><span class="cp-cell-stack">A link</span></a></li>' +
+        '<li><button class="cp-list-row" type="button"><span class="cp-cell-stack">A button</span></button></li>' +
+        '<li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox"><span class="cp-cell-stack">A box</span></label></li>' +
+        '<li><div class="cp-list-row" data-cp-row-action><span class="cp-cell-stack"><a href="#b" data-cp-stretch>One action</a></span></div></li>' +
+        '<li><div class="cp-list-row"><span class="cp-cell-stack">Two actions</span><button class="cp-button" data-size="sm" type="button">Grab</button><button class="cp-button" data-size="sm" type="button">Skip</button></div></li>' +
+        '<li class="cp-list-foot"><button class="cp-button" type="button">Show older</button></li>' +
+        "</ul>",
+    );
+    const [link, button, label, one, two] = [
+      ...el.querySelectorAll<HTMLElement>(".cp-list-row"),
+    ] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const foot = el.querySelector(".cp-list-foot > .cp-button") as HTMLElement;
+    const stretch = one.querySelector("[data-cp-stretch]") as HTMLElement;
+    const wash = resolved("var(--cp-wash-hover)", "backgroundColor");
+    const washed = resolved("var(--cp-wash-active)", "backgroundColor");
+    for (const [target, pressed] of [
+      [link, link],
+      [button, button],
+      [label, label],
+      [one, stretch],
+      [foot, foot],
+    ] as const) {
+      target.style.transition = "none";
+      await userEvent.hover(target);
+      expect(getComputedStyle(target).backgroundColor, target.textContent).toBe(wash);
+      pressed.toggleAttribute("data-cp-pressed", true);
+      expect(getComputedStyle(target).backgroundColor, target.textContent).toBe(washed);
+      pressed.toggleAttribute("data-cp-pressed", false);
+      await userEvent.unhover(target);
+    }
+    await userEvent.hover(two, { position: { x: 4, y: 4 } });
+    two.toggleAttribute("data-cp-pressed", true);
+    expect(getComputedStyle(two).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    await userEvent.unhover(two);
+  });
+
+  it("steps a row's hover 1.2:1 off every surface it sits on and its press past that, in both themes", async () => {
+    for (const t of ["light", "dark"] as const) {
+      theme(t);
+      for (const surface of ["page", "raised", "sunken", "overlay"]) {
+        const box = build(
+          `<div style="background: var(--cp-surface-${surface})"><ul class="cp-list" data-surface="plain"><li><a class="cp-list-row" href="#a"><span class="cp-cell-stack">Frieren</span></a></li></ul></div>`,
+        );
+        const ground = getComputedStyle(box.firstElementChild as Element).backgroundColor;
+        const r = row(box);
+        r.style.transition = "none";
+        await userEvent.hover(r);
+        const hover = getComputedStyle(r).backgroundColor;
+        r.toggleAttribute("data-cp-pressed", true);
+        const press = getComputedStyle(r).backgroundColor;
+        await userEvent.unhover(r);
+        const base = on(ground);
         expect(contrast(on(ground, hover), base), `${t} ${surface} hover`).toBeGreaterThanOrEqual(
           1.2,
         );
@@ -5850,11 +6220,11 @@ describe("css/system.css lists, feeds and counts", () => {
     );
     open.toggleAttribute("data-cp-pressed", true);
     expect(getComputedStyle(open).backgroundColor).toBe(
-      resolved("var(--cp-fill-active)", "backgroundColor"),
+      resolved("var(--cp-wash-active)", "backgroundColor"),
     );
     await userEvent.hover(other);
     expect(getComputedStyle(other).backgroundColor).toBe(
-      resolved("var(--cp-fill)", "backgroundColor"),
+      resolved("var(--cp-wash-hover)", "backgroundColor"),
     );
     await userEvent.unhover(other);
   });
@@ -5880,6 +6250,25 @@ describe("css/system.css lists, feeds and counts", () => {
     }
   });
 
+  it("gives a row picked for a bulk action the selected wash while its box is checked", () => {
+    const row = (checked: string) =>
+      `<li><div class="cp-list-row"><label data-part="select"><input class="cp-checkbox" type="checkbox" aria-label="Select Frieren"${checked}></label>` +
+      '<span class="cp-cell-stack"><a href="#t">Frieren</a></span></div></li>';
+    for (const t of ["light", "dark"] as const) {
+      theme(t);
+      const el = build(`<ul class="cp-list" role="list">${row(" checked")}${row("")}</ul>`);
+      const [on, off] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      on.style.transition = "none";
+      expect(getComputedStyle(on).backgroundColor, t).toBe(
+        resolved("var(--cp-selected)", "backgroundColor"),
+      );
+      expect(getComputedStyle(off).backgroundColor, t).toBe("rgba(0, 0, 0, 0)");
+    }
+  });
+
   it("presses a link row, not a row that only holds an action", () => {
     theme("light");
     const el = build(
@@ -5888,7 +6277,7 @@ describe("css/system.css lists, feeds and counts", () => {
     );
     const [link, plain] = [...el.querySelectorAll(".cp-list-row")] as [HTMLElement, HTMLElement];
     expect(getComputedStyle(link).backgroundColor).toBe(
-      resolved("var(--cp-fill-active)", "backgroundColor"),
+      resolved("var(--cp-wash-active)", "backgroundColor"),
     );
     expect(getComputedStyle(plain).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   });
@@ -6043,6 +6432,27 @@ describe("css/system.css lists, feeds and counts", () => {
     ).toEqual(["cp-avatar", "cp-cover", "cp-icon", "cp-swatch"].map((name) => [name, gray]));
   });
 
+  it("draws a swatch in CanvasText in forced colours, a colour choice's keeping its hue", async () => {
+    await forceColours();
+    theme("light");
+    const el = build(
+      '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-swatch"></span><span class="cp-cell-stack"><span>Sonarr</span></span></div></li></ul>' +
+        '<span class="cp-chip" data-series="1"><span class="cp-swatch"></span>On the best</span>' +
+        '<ul class="cp-share-legend" role="list"><li><span class="cp-swatch"></span>Movies</li></ul>' +
+        '<div class="cp-chart"><div data-part="legend"><span class="cp-swatch"></span>Plays</div></div>' +
+        '<div class="cp-segmented" data-variant="icons" role="radiogroup" aria-label="Accent colour">' +
+        '<label><input type="radio" name="fc" checked><span class="cp-swatch" data-tone="accent"></span></label>' +
+        '<label><input type="radio" name="fc"><span class="cp-swatch" data-tone="accent" style="--cp-tone-h: 300"></span></label></div>',
+    );
+    const [row, chip, share, legend, own, other] = [
+      ...el.querySelectorAll<HTMLElement>(".cp-swatch"),
+    ].map((swatch) => getComputedStyle(swatch).backgroundColor);
+    expect([row, chip, share, legend]).toEqual(
+      Array(4).fill(resolved("CanvasText", "backgroundColor")),
+    );
+    expect(own).not.toBe(other);
+  });
+
   it("offers held-back rows on the selected fill in readable ink, in both themes", () => {
     for (const t of ["light", "dark"] as const) {
       theme(t);
@@ -6173,9 +6583,9 @@ describe("css/system.css lists, feeds and counts", () => {
   it("stops a timeline's joining line at its new-since marker and lines the marker up with the marks", () => {
     theme("light");
     const event = (tone: string) =>
-      `<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span><div><p>Added</p></div></div></li>`;
+      `<li><div class="cp-list-row"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span><div><p>Added</p></div></div></li>`;
     const el = build(
-      `<ol class="cp-list" data-variant="timeline" data-surface="plain">${event("neutral")}<li class="cp-since">Since your last visit, Sat 21:40</li>${event("success")}${event("success")}</ol>`,
+      `<ol class="cp-list" data-divider="timeline" data-surface="plain" data-lines="wrap">${event("neutral")}<li class="cp-since">Since your last visit, Sat 21:40</li>${event("success")}${event("success")}</ol>`,
     );
     const [before, since, after] = [...el.querySelectorAll("li")] as [
       HTMLLIElement,
@@ -6239,14 +6649,38 @@ describe("css/system.css lists, feeds and counts", () => {
       const text = (el.querySelector(".cp-cell-stack") as Element).getBoundingClientRect();
       const part = (row(el).lastElementChild as Element).getBoundingClientRect();
       expect([part.left - r.left, r.right - part.right]).toEqual([16, 16]);
-      expect(part.top).toBeCloseTo(text.bottom + 4, 1);
+      expect(part.top).toBeCloseTo(text.bottom + 8, 1);
+    }
+  });
+
+  it("stacks a row's under parts 8px apart in source order, a meter and a state strip included", () => {
+    theme("light");
+    const el = build(
+      '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-cell-stack"><h3>borgcube</h3></span>' +
+        '<div class="cp-meter"><div data-part="bar"><meter max="100" value="60" aria-label="Disk">60%</meter></div></div>' +
+        '<div class="cp-state-history" aria-label="Last 3 days"><svg viewBox="0 0 3 1"><rect data-tone="success" x="0" width="1" height="1"></rect><rect data-tone="success" x="1" width="1" height="1"></rect><rect data-tone="warning" x="2" width="1" height="1"></rect></svg></div>' +
+        "<details><summary>Checks</summary><p>All good.</p></details></div></li></ul>",
+    );
+    el.style.inlineSize = "24rem";
+    const box = (s: string) => (el.querySelector(s) as Element).getBoundingClientRect();
+    const [text, meter, strip, details] = [
+      ".cp-cell-stack",
+      ".cp-meter",
+      ".cp-state-history",
+      "details",
+    ].map(box) as [DOMRect, DOMRect, DOMRect, DOMRect];
+    expect(meter.top - text.bottom).toBeCloseTo(8, 0);
+    expect(strip.top - meter.bottom).toBeCloseTo(8, 0);
+    expect(details.top - strip.bottom).toBeCloseTo(8, 0);
+    for (const part of [meter, strip, details]) {
+      expect(part.left).toBeCloseTo(text.left, 1);
     }
   });
 
   it("sets a wrapping row's toned glyph on its first line, before its sentences and its one fix", () => {
     theme("light");
     const el = build(
-      '<ul class="cp-list"><li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-tone="warning"></span><div><p>The disk with /media/anime is full.</p><p>New subtitles cannot be saved until there is room.</p><time>10 minutes ago</time></div><a href="#s">Open storage</a></div></li></ul>',
+      '<ul class="cp-list" data-lines="wrap"><li><div class="cp-list-row"><span class="cp-icon" data-tone="warning"></span><div><p>The disk with /media/anime is full.</p><p>New subtitles cannot be saved until there is room.</p><time>10 minutes ago</time></div><a href="#s">Open storage</a></div></li></ul>',
     );
     const r = row(el);
     const glyph = r.querySelector(".cp-icon") as Element;
@@ -6267,7 +6701,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("puts each sentence's own time under it in a wrapping row that carries two", () => {
     theme("light");
     const el = build(
-      '<ul class="cp-list"><li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-tone="warning"></span><div><p>OpenSubtitles is paused until 14:20.</p><time>2 hours ago</time><p>Its data is out of date.</p><time>1 day ago</time></div></div></li></ul>',
+      '<ul class="cp-list" data-lines="wrap"><li><div class="cp-list-row"><span class="cp-icon" data-tone="warning"></span><div><p>OpenSubtitles is paused until 14:20.</p><time>2 hours ago</time><p>Its data is out of date.</p><time>1 day ago</time></div></div></li></ul>',
     );
     const r = row(el);
     const [first, second] = [...r.querySelectorAll("p")].map((p) => p.getBoundingClientRect()) as [
@@ -6289,7 +6723,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("shows a wrapping row's exact time beside its words once the row is 40rem wide", () => {
     theme("light");
     const markup =
-      '<ul class="cp-list"><li><div class="cp-list-row" data-lines="wrap"><span class="cp-icon" data-tone="warning"></span><div><p>The disk with /media/anime is full.</p><time datetime="2026-11-12T14:02:00Z" data-cp-tip="12 Nov 2026, 14:02">2 hours ago</time></div></div></li></ul>';
+      '<ul class="cp-list" data-lines="wrap"><li><div class="cp-list-row"><span class="cp-icon" data-tone="warning"></span><div><p>The disk with /media/anime is full.</p><time datetime="2026-11-12T14:02:00Z" data-cp-tip="12 Nov 2026, 14:02">2 hours ago</time></div></div></li></ul>';
     const widthAt = (rem: number) => {
       const el = build(markup);
       el.style.inlineSize = `${String(rem)}rem`;
@@ -6462,6 +6896,9 @@ describe("css/system.css lists, feeds and counts", () => {
     },
   );
 
+  const BOX = '<input class="cp-checkbox" type="checkbox">';
+  const BOX_ON = '<input class="cp-checkbox" type="checkbox" checked>';
+  const RADIO_ON = '<input class="cp-radio" type="radio" name="r" checked>';
   const item = (lead = "", attrs = "", tag = "a") =>
     `<li><${tag} class="cp-list-row" ${tag === "a" ? 'href="#l"' : ""} ${attrs}>${lead}<span class="cp-cell-stack">Frieren<small>Sonarr, TV, 2023</small></span><span data-part="end"><time>4 min ago</time><span class="cp-cluster"><span class="cp-badge" data-variant="quiet">3</span></span></span></${tag}></li>`;
 
@@ -6470,7 +6907,7 @@ describe("css/system.css lists, feeds and counts", () => {
     const el = build(
       '<ul class="cp-list" data-density="compact"><li><a class="cp-list-row" href="#l"><span class="cp-cell-stack">Frieren</span><span data-part="end"><time>4 min ago</time><span class="cp-cluster"><span class="cp-badge" data-variant="quiet">3</span></span></span></a></li></ul>',
     );
-    expect(row(el).getBoundingClientRect().height).toBe(26);
+    expect(row(el).getBoundingClientRect().height).toBe(50);
     const [time, count] = ["time", ".cp-badge"].map((s) =>
       (el.querySelector(s) as Element).getBoundingClientRect(),
     ) as [DOMRect, DOMRect];
@@ -6490,11 +6927,91 @@ describe("css/system.css lists, feeds and counts", () => {
     const avatar = '<span class="cp-avatar">CP</span>';
     const cover = '<span class="cp-cover"><span class="cp-icon"></span></span>';
     expect(lead('data-density="compact"', avatar)).toEqual([24, 24]);
+    expect(lead('data-density="control"', avatar)).toEqual([24, 24]);
     expect(lead("", avatar)).toEqual([32, 32]);
     expect(lead('data-density="tall"', avatar)).toEqual([40, 40]);
-    expect(lead('data-density="compact"', cover)).toEqual([16, 24]);
-    expect(lead("", cover)).toEqual([24, 36]);
-    expect(lead('data-density="tall"', cover)).toEqual([32, 48]);
+    expect(lead('data-density="compact"', cover)).toEqual([22, 33]);
+    expect(lead('data-density="control"', cover)).toEqual([22, 33]);
+    expect(lead("", cover)).toEqual([32, 48]);
+    expect(lead('data-density="tall"', cover)).toEqual([40, 60]);
+  });
+
+  // A list's attributes reach the rows through properties every list sets,
+  // so a list in a row's disclosure, such as a job's steps, is set by its
+  // own attributes and never takes its parent's.
+  it("sets a list nested in a row by its own attributes, never its parent's", () => {
+    theme("light");
+    const inner = (attrs: string) =>
+      `<ul class="cp-list" ${attrs}><li><div class="cp-list-row"><span class="cp-avatar">CP</span><span class="cp-cell-stack"><span>Scan</span></span><span data-part="end"><time datetime="2026-11-12T14:02:00Z" data-cp-tip="12 Nov 2026, 14:02">now</time><span class="cp-badge">2</span></span></div></li></ul>`;
+    const measure = (r: HTMLElement) => {
+      const box = r.getBoundingClientRect();
+      const avatar = (r.querySelector(".cp-avatar") as Element).getBoundingClientRect();
+      const cs = getComputedStyle(r);
+      return {
+        height: box.height,
+        lead: [avatar.left - box.left, avatar.width],
+        end: getComputedStyle(r.querySelector('[data-part="end"]') as Element).display,
+        align: cs.alignItems,
+        container: cs.containerType,
+        tip: getComputedStyle(r.querySelector("time") as Element, "::after").content,
+      };
+    };
+    const nested = (outer: string, attrs: string) => {
+      const el = build(
+        `<ul class="cp-list" ${outer}><li><div class="cp-list-row"><span class="cp-cell-stack"><span>Full check</span></span><details open><summary>Steps</summary>${inner(attrs)}</details></div></li></ul>`,
+      );
+      el.style.inlineSize = "48rem";
+      const [parent, row] = el.querySelectorAll<HTMLElement>(".cp-list-row") as unknown as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      return { ...measure(row), parent: getComputedStyle(parent) };
+    };
+    const alone = (attrs: string) =>
+      measure(build(inner(attrs)).querySelector(".cp-list-row") as HTMLElement);
+    const regular = nested('data-density="compact"', "");
+    expect([regular.height, regular.lead, regular.end]).toEqual([
+      alone("").height,
+      [16, 32],
+      "grid",
+    ]);
+    const compact = nested('data-density="tall"', 'data-density="compact"');
+    expect([compact.height, compact.lead, compact.end]).toEqual([50, [8, 24], "flex"]);
+    const one = nested('data-lines="wrap"', "");
+    expect([one.parent.alignItems, one.parent.containerType]).toEqual(["start", "inline-size"]);
+    expect([one.align, one.container]).toEqual(["center", "normal"]);
+    expect(["none", "normal"]).toContain(one.tip);
+    const wrap = nested("", 'data-lines="wrap"');
+    expect([wrap.align, wrap.container]).toEqual(["start", "inline-size"]);
+    expect(wrap.tip).toContain("(");
+  });
+
+  // A popup shell sets the same properties as a control list, so a row in
+  // a menu, a listbox, a select panel or a palette is a control row, also
+  // inside a row of another list.
+  it("sets a row in a popup shell as a control list's row, whatever list holds the shell", () => {
+    theme("light");
+    const control = (
+      build('<div style="block-size: var(--cp-control-h-sm)"></div>').firstElementChild as Element
+    ).getBoundingClientRect().height;
+    for (const shell of ["cp-menu", "cp-listbox", "cp-select-panel", "cp-palette"]) {
+      for (const outer of [
+        "",
+        '<ul class="cp-list" data-density="tall" data-lines="wrap"><li><div class="cp-list-row"><span class="cp-cell-stack">Frieren</span>',
+      ]) {
+        const el = build(
+          `${outer}<div class="${shell}"><div class="cp-list-row"><span class="cp-avatar">CP</span><span class="cp-cell-stack"><span>Rename</span></span></div></div>${outer === "" ? "" : "</div></li></ul>"}`,
+        );
+        const r = el.querySelector(`.${shell} > .cp-list-row`) as HTMLElement;
+        const box = r.getBoundingClientRect();
+        const avatar = (r.querySelector(".cp-avatar") as Element).getBoundingClientRect();
+        const at = `${shell}${outer === "" ? "" : " in a wrap row"}`;
+        expect(box.height, at).toBe(control);
+        expect([avatar.left - box.left, avatar.width], at).toEqual([8, 24]);
+        expect(getComputedStyle(r).alignItems, at).toBe("center");
+        expect(getComputedStyle(r).containerType, at).toBe("normal");
+      }
+    }
   });
 
   it("drops a plain list's box, and a divider-free list's lines for rounded fills a hairline apart", () => {
@@ -6523,11 +7040,11 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(lone.getBoundingClientRect().left).toBe(bare.getBoundingClientRect().left);
   });
 
-  it("gives an open, a pressed and a chosen row one selected look, readable in both themes", () => {
+  it("gives an open and a checked row one selected look, readable in both themes, and a list row's aria-selected none", () => {
     for (const t of ["light", "dark"] as const) {
       theme(t);
       const el = build(
-        `<ul class="cp-list">${item("", 'aria-current="page"')}${item("", 'type="button" aria-pressed="true"', "button")}${item("", 'role="option" aria-selected="true"', "div")}${item("", 'type="button" aria-pressed="false"', "button")}${item("", 'role="option" aria-selected="false"', "div")}</ul>`,
+        `<ul class="cp-list">${item("", 'aria-current="page"')}${item(BOX_ON, "", "label")}${item(RADIO_ON, "", "label")}${item(BOX, "", "label")}${item("", 'aria-selected="true"', "div")}${item("", 'type="button" aria-pressed="true"', "button")}</ul>`,
       );
       const rows = [...el.querySelectorAll<HTMLElement>(".cp-list-row")];
       const selected = resolved("var(--cp-selected)", "backgroundColor");
@@ -6569,6 +7086,7 @@ describe("css/system.css lists, feeds and counts", () => {
         ]);
       }
       for (const r of rows.slice(3)) {
+        r.style.transition = "none";
         expect(look(r).slice(0, 3)).toEqual(["rgba(0, 0, 0, 0)", resolved("var(--cp-ink)"), "400"]);
       }
       expect(contrast(ink, selected)).toBeGreaterThanOrEqual(4.5);
@@ -6587,10 +7105,10 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(getComputedStyle(link).color).toBe(resolved("var(--cp-accent-ink)"));
   });
 
-  it("keeps the selected fill on a hovered pressed or chosen row, under the pressed fill", async () => {
+  it("keeps the selected fill on a hovered checked or open row, under the pressed fill", async () => {
     theme("light");
     const el = build(
-      `<ul class="cp-list">${item("", 'type="button" aria-pressed="true"', "button")}${item("", 'role="option" aria-selected="true"', "div")}</ul>`,
+      `<ul class="cp-list">${item(BOX_ON, "", "label")}${item("", 'aria-current="page"')}</ul>`,
     );
     const selected = resolved("var(--cp-selected)", "backgroundColor");
     for (const r of el.querySelectorAll<HTMLElement>(".cp-list-row")) {
@@ -6598,37 +7116,51 @@ describe("css/system.css lists, feeds and counts", () => {
       await userEvent.hover(r);
       expect(getComputedStyle(r).backgroundColor).toBe(selected);
     }
-    const toggle = el.querySelector("button") as HTMLElement;
+    const toggle = el.querySelector("label") as HTMLElement;
     toggle.toggleAttribute("data-cp-pressed", true);
     expect(getComputedStyle(toggle).backgroundColor).toBe(
-      resolved("var(--cp-fill-active)", "backgroundColor"),
+      resolved("var(--cp-wash-active)", "backgroundColor"),
     );
     await userEvent.unhover(toggle);
   });
 
-  it("fades a toggle row's wash and its count over 240ms, and a link row's wash at once", () => {
+  it("fades a checkbox or radio row's wash and its count over 240ms, and a link row's wash at once", () => {
     theme("light");
     const el = build(
-      `<ul class="cp-list">${item("", 'type="button" aria-pressed="false"', "button")}${item()}</ul>`,
+      `<ul class="cp-list">${item(BOX, "", "label")}${item(RADIO_ON, "", "label")}${item()}</ul>`,
     );
-    const [toggle, link] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+    const [box, radio, link] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+      HTMLElement,
       HTMLElement,
       HTMLElement,
     ];
-    const badge = getComputedStyle(toggle.querySelector(".cp-badge") as Element);
-    expect(getComputedStyle(toggle).transitionDuration).toBe("0.24s, 0.24s");
-    expect(badge.transitionProperty).toBe("background-color, color");
-    expect(badge.transitionDuration).toBe("0.24s, 0.24s");
+    for (const row of [box, radio]) {
+      const badge = getComputedStyle(row.querySelector(".cp-badge") as Element);
+      expect(getComputedStyle(row).transitionDuration).toBe("0.24s, 0.24s");
+      expect(badge.transitionProperty).toBe("background-color, color");
+      expect(badge.transitionDuration).toBe("0.24s, 0.24s");
+    }
     expect(getComputedStyle(link).transitionDuration).toBe("0.09s");
   });
 
+  it("lands a checkbox row's wash and its count at once under reduced motion", async () => {
+    theme("light");
+    await reduceMotion();
+    const el = build(`<ul class="cp-list">${item(BOX, "", "label")}</ul>`);
+    const row = el.querySelector(".cp-list-row") as HTMLElement;
+    expect(getComputedStyle(row).transitionDuration).toBe("0s");
+    expect(getComputedStyle(row.querySelector(".cp-badge") as Element).transitionDuration).toBe(
+      "0s",
+    );
+  });
+
   it.skipIf(!emulates)(
-    "outlines a pressed and a chosen row in forced colours, as the open one",
+    "outlines a checked box or radio row in forced colours, as the open one",
     async () => {
       theme("light");
       await media("forced-colors", "active");
       const el = build(
-        `<ul class="cp-list">${item("", 'type="button" aria-pressed="true"', "button")}${item("", 'role="option" aria-selected="true"', "div")}</ul>`,
+        `<ul class="cp-list">${item(BOX_ON, "", "label")}${item(RADIO_ON, "", "label")}</ul>`,
       );
       for (const r of el.querySelectorAll(".cp-list-row")) {
         expect(getComputedStyle(r).outlineStyle).toBe("solid");
@@ -6660,7 +7192,7 @@ describe("css/system.css lists, feeds and counts", () => {
   it("heads a group in ink at 13px and the heading weight, lined up with a plain list's rows", () => {
     theme("light");
     const el = build(
-      `<h3 class="cp-list-heading">Verdict</h3><ul class="cp-list" data-surface="plain" data-density="compact">${item('<span class="cp-swatch"></span>', 'type="button" aria-pressed="false"', "button")}</ul><h3 class="cp-list-heading">Today</h3><ul class="cp-list" data-surface="plain">${item('<span class="cp-icon"></span>')}</ul><h3 class="cp-list-heading">Library</h3><ul class="cp-list">${item()}</ul>`,
+      `<h3 class="cp-list-heading">Verdict</h3><ul class="cp-list" data-surface="plain" data-density="control">${item(`${BOX}<span class="cp-swatch"></span>`, "", "label")}</ul><h3 class="cp-list-heading">Today</h3><ul class="cp-list" data-surface="plain">${item('<span class="cp-icon"></span>')}</ul><h3 class="cp-list-heading">Library</h3><ul class="cp-list">${item()}</ul>`,
     );
     const heads = [...el.querySelectorAll<HTMLElement>(".cp-list-heading")];
     const lists = [...el.querySelectorAll<HTMLElement>(".cp-list")];
@@ -7273,16 +7805,21 @@ describe("css/system.css data tables", () => {
   });
 
   const historyEvent = (tone: string, more = "") =>
-    `<li><div class="cp-list-row" data-lines="wrap"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span>` +
+    `<li><div class="cp-list-row"><span data-part="mark" data-tone="${tone}"><span class="cp-icon" data-cp-icon="plus"></span></span>` +
     `<div><p><strong>Added</strong> from Sonarr</p>${more}</div><span data-part="end"><time>today</time></span></div></li>`;
   const timeline = (events: string, attrs = 'data-surface="plain"') =>
-    `<ol class="cp-list" data-variant="timeline" ${attrs}>${events}</ol>`;
+    `<ol class="cp-list" data-divider="timeline" data-lines="wrap" ${attrs}>${events}</ol>`;
 
-  it("heads each day of a timeline with the group heading, lined up with its marks", () => {
+  const day = (name: string) => `<li><h3 class="cp-list-heading">${name}</h3></li>`;
+  const foot =
+    '<li class="cp-list-foot"><button class="cp-button" type="button">Load older</button></li>';
+
+  it("heads each day of a timeline with a group heading item, lined up with its marks", () => {
     theme("light");
     const el = build(
-      `<div><h3 class="cp-list-heading">Today</h3>${timeline(historyEvent("neutral"))}` +
-        `<h3 class="cp-list-heading">Last week</h3>${timeline(historyEvent("neutral"))}</div>`,
+      timeline(
+        day("Today") + historyEvent("neutral") + day("Last week") + historyEvent("neutral") + foot,
+      ),
     );
     const [first, second] = [...el.querySelectorAll<HTMLElement>("h3")] as [
       HTMLElement,
@@ -7298,6 +7835,46 @@ describe("css/system.css data tables", () => {
     expect(getComputedStyle(second).marginTop).toBe("16px");
     const mark = el.querySelector('[data-part="mark"]') as Element;
     expect(mark.getBoundingClientRect().left).toBe(first.getBoundingClientRect().left);
+  });
+
+  it("stops a timeline's line at each day's heading and at its foot, the foot on its own line", () => {
+    theme("light");
+    const el = build(
+      timeline(
+        day("Today") +
+          historyEvent("success") +
+          historyEvent("success") +
+          day("Last week") +
+          historyEvent("success") +
+          foot,
+      ),
+    );
+    const items = [...(el.querySelector("ol") as Element).children];
+    const lines = items.map((li) => getComputedStyle(li, "::before").content !== "none");
+    expect(lines).toEqual([false, true, false, false, false, false]);
+    const footStyle = getComputedStyle(items.at(-1) as Element);
+    expect([footStyle.borderTopStyle, footStyle.borderTopWidth]).toEqual(["solid", "1px"]);
+    expect(footStyle.borderTopColor).toBe(resolve("var(--cp-line)"));
+  });
+
+  it("opens an event's details at the summary's words, muted, 8px under the summary", () => {
+    theme("light");
+    const el = build(
+      timeline(
+        historyEvent(
+          "success",
+          "<details open><summary>What changed</summary><p>Replaced the web release.</p></details>",
+        ),
+      ),
+    );
+    const summary = el.querySelector("summary") as Element;
+    const words = document.createRange();
+    words.selectNodeContents(summary);
+    const opened = el.querySelector("details > p") as Element;
+    const box = opened.getBoundingClientRect();
+    expect(box.left).toBeCloseTo([...words.getClientRects()].at(-1)?.left ?? 0, 0);
+    expect(box.top - summary.getBoundingClientRect().bottom).toBeCloseTo(8, 0);
+    expect(getComputedStyle(opened).color).toBe(resolve("var(--cp-ink-muted)"));
   });
 
   it("marks each event with a round in its tone, joined to the next by a line", () => {
@@ -7735,7 +8312,7 @@ describe("css/system.css data tables", () => {
     await userEvent.keyboard("{Tab}");
     expect(document.activeElement).toBe(grab);
     expect(getComputedStyle(plain as Element).backgroundColor).toBe(
-      resolve("var(--cp-fill)", "backgroundColor"),
+      resolve("var(--cp-wash-hover)", "backgroundColor"),
     );
     expect(getComputedStyle(grab).backgroundColor).not.toBe(rest);
     await userEvent.keyboard("{Tab}");
@@ -7775,7 +8352,7 @@ describe("css/system.css popup option row", () => {
       const row = popups()[at] as HTMLElement;
       await userEvent.hover(rest(row));
       expect(getComputedStyle(rest(row)).backgroundColor).toBe(
-        resolve("backgroundColor", "var(--cp-fill)"),
+        resolve("backgroundColor", "var(--cp-wash-hover)"),
       );
       await userEvent.hover(row);
       expect(getComputedStyle(row).backgroundColor).toBe(
@@ -7801,7 +8378,8 @@ describe("css/system.css popup option row", () => {
     const rows = (n: number, tag: string, role: string) =>
       Array.from(
         { length: n },
-        (_, i) => `<${tag} role="${role}" aria-selected="false">Row ${String(i + 1)}</${tag}>`,
+        (_, i) =>
+          `<${tag} class="cp-list-row" role="${role}" aria-selected="false">Row ${String(i + 1)}</${tag}>`,
       ).join("");
     let popup: HTMLElement;
     if (kind === "menu") {
@@ -7877,7 +8455,7 @@ describe("css/system.css popup option row", () => {
       const { rest } = await reach(kind);
       await userEvent.hover(rest);
       expect(getComputedStyle(rest).backgroundColor).toBe(
-        resolve("backgroundColor", "var(--cp-fill)"),
+        resolve("backgroundColor", "var(--cp-wash-hover)"),
       );
       expect(ring(rest)[0]).toBe("none");
     });
@@ -7905,7 +8483,7 @@ describe("css/system.css popup option row", () => {
   it("rings no menu item a mouse click opened the menu on, until a key moves", async () => {
     theme("light");
     const el = build(
-      '<button type="button" popovertarget="ring-click">Actions</button><div id="ring-click" class="cp-popover cp-menu" popover role="menu"><button role="menuitem" type="button">Edit</button><button role="menuitem" type="button">Export</button></div>',
+      '<button type="button" popovertarget="ring-click">Actions</button><div id="ring-click" class="cp-popover cp-menu" popover role="menu"><button class="cp-list-row" role="menuitem" type="button">Edit</button><button class="cp-list-row" role="menuitem" type="button">Export</button></div>',
     );
     const menu = el.querySelector(".cp-menu") as HTMLElement;
     menu.style.transition = "none";
@@ -7974,7 +8552,7 @@ describe("css/system.css popup option row", () => {
     for (const t of ["light", "dark"] as const) {
       theme(t);
       const list = build(
-        '<ul class="cp-popover cp-listbox" role="listbox" aria-label="To"><li role="option">@mira</li><li role="option">@otto<small>Dormant</small></li></ul>',
+        '<ul class="cp-popover cp-listbox" role="listbox" aria-label="To"><li class="cp-list-row" role="option">@mira</li><li class="cp-list-row" role="option">@otto<small>Dormant</small></li></ul>',
       ).firstElementChild as HTMLElement;
       const option = list.lastElementChild as HTMLElement;
       const word = option.querySelector("small") as HTMLElement;
@@ -7994,7 +8572,7 @@ describe("css/system.css popup option row", () => {
   it("draws an option led by a cover as an entry, its title over its facts beside it", () => {
     theme("light");
     const list = build(
-      '<ul class="cp-popover cp-listbox" role="listbox" aria-label="Entries"><li role="option"><span class="cp-cover"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Frieren</strong><small>2023 · TV · Sonarr</small></li></ul>',
+      '<ul class="cp-popover cp-listbox" role="listbox" aria-label="Entries"><li class="cp-list-row" role="option"><span class="cp-cover"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Frieren</strong><small>2023 · TV · Sonarr</small></li></ul>',
     ).firstElementChild as HTMLElement;
     const option = list.firstElementChild as HTMLElement;
     const rects = () =>
@@ -8048,6 +8626,52 @@ describe("css/system.css popup option row", () => {
   const apart = (upper: Element, lower: Element) =>
     lower.getBoundingClientRect().top - upper.getBoundingClientRect().bottom;
 
+  it("draws every popup option as a list row at a control row's height, 8px and 12px in", () => {
+    theme("light");
+    const { rows } = lists();
+    for (const row of rows) {
+      const cs = getComputedStyle(row);
+      expect(row.classList.contains("cp-list-row"), row.textContent).toBe(true);
+      expect(
+        [row.getBoundingClientRect().height, cs.paddingLeft, cs.paddingRight, cs.borderRadius],
+        row.textContent,
+      ).toEqual([26, "8px", "12px", "4px"]);
+    }
+  });
+
+  it("names a menu's group by a hidden list heading at an option's inset, the smallest space above", () => {
+    theme("light");
+    const { menu } = lists();
+    const heading = menu.firstElementChild as HTMLElement;
+    const next = heading.nextElementSibling as HTMLElement;
+    const cs = getComputedStyle(heading);
+    expect(heading.matches('.cp-list-heading[aria-hidden="true"]')).toBe(true);
+    expect([cs.marginTop, cs.marginBottom, cs.paddingTop, cs.paddingLeft]).toEqual([
+      "0px",
+      "0px",
+      "4px",
+      "8px",
+    ]);
+    expect(next.getBoundingClientRect().top - heading.getBoundingClientRect().bottom).toBeCloseTo(
+      2,
+      1,
+    );
+  });
+
+  it("gives a popup check option no hit area past its box, so a press on the next row is that row's", () => {
+    theme("light");
+    const menu = build(
+      '<div class="cp-menu" role="menu"><button class="cp-list-row" role="menuitemcheckbox" aria-checked="false" type="button"><span class="cp-checkbox" aria-hidden="true"></span>Posters</button><button class="cp-list-row" role="menuitem" type="button">Refresh</button></div>',
+    ).firstElementChild as HTMLElement;
+    const [check, next] = [...menu.children] as [HTMLElement, HTMLElement];
+    const box = (check.querySelector("span.cp-checkbox") as HTMLElement).getBoundingClientRect();
+    expect(
+      getComputedStyle(check.querySelector("span.cp-checkbox") as Element, "::after").content,
+    ).toBe("none");
+    const top = next.getBoundingClientRect().top;
+    expect(document.elementFromPoint(box.left + box.width / 2, top + 2)).toBe(next);
+  });
+
   it("keeps a menu separator 4px clear of the rows on each side, the gap included", () => {
     theme("light");
     const [above, line, below] = lists().separator;
@@ -8058,7 +8682,7 @@ describe("css/system.css popup option row", () => {
   it("shows the menu between the reached item and the item under a mouse", async () => {
     theme("light");
     const menu = build(
-      '<div class="cp-popover cp-menu" popover="manual" role="menu" aria-label="Actions"><button role="menuitem" type="button">Search for a release<kbd>S</kbd></button><button role="menuitem" type="button">Refresh this season</button><button role="menuitem" type="button">Open in Sonarr</button></div>',
+      '<div class="cp-popover cp-menu" popover="manual" role="menu" aria-label="Actions"><button class="cp-list-row" role="menuitem" type="button">Search for a release<kbd>S</kbd></button><button class="cp-list-row" role="menuitem" type="button">Refresh this season</button><button class="cp-list-row" role="menuitem" type="button">Open in Sonarr</button></div>',
     ).firstElementChild as HTMLElement;
     menu.style.transition = "none";
     menu.showPopover();
@@ -8069,7 +8693,7 @@ describe("css/system.css popup option row", () => {
       resolve("backgroundColor", "var(--cp-selected)"),
     );
     expect(getComputedStyle(hovered).backgroundColor).toBe(
-      resolve("backgroundColor", "var(--cp-fill)"),
+      resolve("backgroundColor", "var(--cp-wash-hover)"),
     );
     const box = reached.getBoundingClientRect();
     const middle = (box.bottom + hovered.getBoundingClientRect().top) / 2;

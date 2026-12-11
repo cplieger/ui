@@ -1,6 +1,8 @@
 /* A checkbox: the native input, a rounded square that twirls into an accent
  * circle as it checks while its mark draws in, and holds a dash for a group
- * that is partly on (:indeterminate). */
+ * that is partly on (:indeterminate). A span.cp-checkbox is the same box
+ * drawn for a popup's check option, from its row's aria-checked, or a
+ * select panel option's aria-selected. */
 .cp-checkbox {
   --cp-checkbox-size: 1.375rem;
   --cp-chart-surface: var(--cp-surface-raised);
@@ -31,14 +33,15 @@
       var(--cp-checkbox-press-ease, var(--cp-ease-bounce));
 }
 
-@container style(--cp-pointer: coarse) {
+@container style(--cp-targets: coarse) {
   .cp-checkbox {
     --cp-checkbox-size: 1.625rem;
   }
 }
 
 /* A press goes down fast and comes back on the spring. */
-[data-cp-pressed] > .cp-checkbox:enabled {
+[data-cp-pressed] > .cp-checkbox:enabled,
+:is([data-cp-pressed], [role="option"]:active) > span.cp-checkbox {
   --cp-checkbox-press-dur: var(--cp-dur-press);
   --cp-checkbox-press-ease: var(--cp-ease-out);
 
@@ -65,18 +68,27 @@
   inset: calc((var(--cp-checkbox-size) - var(--cp-hit-min)) / 2);
 }
 
-.cp-checkbox:is(:checked, :indeterminate) {
+/* A popup option's box is no target of its own: its row is, and a hit
+ * area past the box would reach into the next row. */
+span.cp-checkbox::after {
+  content: none;
+}
+
+.cp-checkbox:is(:checked, :indeterminate),
+:is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox {
   background: var(--cp-accent);
   box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent);
 }
 
-.cp-checkbox:checked {
+.cp-checkbox:checked,
+:is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox {
   border-radius: 50%;
   rotate: 90deg;
 }
 
 /* The box turns a quarter, so its mark turns back to stay upright. */
-.cp-checkbox:checked::before {
+.cp-checkbox:checked::before,
+:is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox::before {
   rotate: -90deg;
   clip-path: inset(0);
   transition: clip-path 200ms var(--cp-ease-out) 80ms;
@@ -92,19 +104,23 @@
   outline-offset: var(--cp-focus-offset);
 }
 
-.cp-checkbox:disabled {
+.cp-checkbox:disabled,
+[aria-disabled="true"] > span.cp-checkbox {
   background: var(--cp-fill);
   box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-line);
   cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-cp-pressed] > .cp-checkbox:enabled {
+  [data-cp-pressed] > .cp-checkbox:enabled,
+  :is([data-cp-pressed], [role="option"]:active) > span.cp-checkbox {
     scale: none;
   }
 
   .cp-checkbox:checked,
-  .cp-checkbox:checked::before {
+  .cp-checkbox:checked::before,
+  :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox,
+  :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox::before {
     rotate: none;
   }
 }
@@ -117,7 +133,8 @@
     box-shadow: none;
   }
 
-  .cp-checkbox:is(:checked, :indeterminate) {
+  .cp-checkbox:is(:checked, :indeterminate),
+  :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox {
     border-color: Highlight;
     background: Highlight;
     box-shadow: none;
@@ -127,7 +144,8 @@
     background: HighlightText;
   }
 
-  .cp-checkbox:disabled {
+  .cp-checkbox:disabled,
+  [aria-disabled="true"] > span.cp-checkbox {
     border-color: GrayText;
   }
 

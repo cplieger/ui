@@ -73,7 +73,7 @@ A form never loses what the person typed, and every error is text that says how 
 
 **A value set elsewhere.** A value the page shows but cannot change, because a file on the host the app documents or an administrator sets it, is a `.cp-set-elsewhere` line where its control would be: the value as text, a neutral `.cp-chip` naming where it is set, such as "from config.yaml", and one sentence of help on how to change it. It is never a disabled control, which would hide the value from some readers and say nothing about why. A secret is never one: it is a [secret](forms/secret.md) field.
 
-**Several from a fixed set.** The set's size picks the shape. A few values, up to about seven, are checkboxes in a `.cp-choices` fieldset, all in view under a legend that names the set. A longer set that falls into named groups of a few each, such as eleven subtitle formats as text, picture and broadcast, stays checkboxes: each group is a `.cp-choices` fieldset of its own inside the set's, its legend naming the group in a quieter line, so every value stays in view and a screen reader hears the group with each box. Values that filter a list are `.cp-filter-chip` buttons. A set too long to scan, or a long one with no groups, such as the labels on an entry, is the [select panel](overlays/select-panel.md). When the app has a default set, a quiet small "Reset to default" button sits at the end of the legend's line, described by the legend, and checks the default set again, each box it changes firing `input` and `change` as a press would.
+**Several from a fixed set.** The set's size picks the shape. A few values, up to about seven, are checkboxes in a `.cp-choices` fieldset, all in view under a legend that names the set. A longer set that falls into named groups of a few each, such as eleven subtitle formats as text, picture and broadcast, stays checkboxes: each group is a `.cp-choices` fieldset of its own inside the set's, its legend naming the group in a quieter line, so every value stays in view and a screen reader hears the group with each box. Values that filter a list are `.cp-filter-chip` buttons, or checkbox rows in a rail. A set too long to scan, or a long one with no groups, such as the labels on an entry, is the [select panel](overlays/select-panel.md). When the app has a default set, a quiet small "Reset to default" button sits at the end of the legend's line, described by the legend, and checks the default set again, each box it changes firing `input` and `change` as a press would.
 
 ![Fields with an error under one of them, and an error summary with a link to the field](images/system-parts-light.png)
 
@@ -83,7 +83,7 @@ Rows are never interactive. A row's actions are buttons in its last cell, and a 
 
 **Row actions.** A row's action button has a visible word, such as "Grab", and an accessible name that starts with that word and adds the row, such as "Grab Delicious in Dungeon". A row with one action gives it the whole actions column, so a column of actions lines up. More actions go in one `.cp-menu` that every row's ⋯ button opens, and an action that runs confirms in its own cell, with no toast.
 
-**Sorting.** A sortable column's header is a `.cp-sort` button that names the order it will apply, such as "Sort by Size, ascending". The current sort is in the URL and in `aria-sort` on its `<th>`. [table](data/table.md)'s `enhanceSort` names the buttons, moves `aria-sort` and announces the new order.
+**Sorting.** A sortable column's header is a `.cp-sort` button named by the column's words, such as "Size". The current sort is in the URL and in `aria-sort` on its `<th>`. [table](data/table.md)'s `enhanceSort` moves `aria-sort` and announces the new order.
 
 **Selection.** A table whose rows take a bulk action has a first column, `data-col="select"`, of `.cp-checkbox` boxes:
 
@@ -206,7 +206,7 @@ A sheet is a `.cp-dialog` marked `data-variant="sheet"`, with the same header, b
 | A short confirmation of the person's own action, such as "Source added", whose result stays visible on the screen or in the history | a toast | 7 seconds, paused while hovered or focused |
 | A confirmation whose result is not visible anywhere else | a toast | until dismissed |
 | A failure of the person's own action | a toast, with Retry when it can be retried | until dismissed |
-| The outcome of background work, such as a finished check | the app's activity history (a `.cp-list[data-variant="timeline"]` per day), and a toast only when the person started it | in the history |
+| The outcome of background work, such as a finished check | the app's activity history (one `.cp-list[data-divider="timeline"]`, a heading item per day), and a toast only when the person started it | in the history |
 
 - Show each toast with `toast()` from `@cplieger/ui/toast`. A passing toast stays 7 seconds, and a danger toast or a toast with an action, such as Undo, stays until dismissed on its own.
 - Toasts are said through the announcer, confirmations politely and danger toasts assertively, so use a danger toast (`kind: "danger"`) only for a failure of what the person just did. A failure of background work, such as a refresh, is a notice, announced politely.

@@ -1983,7 +1983,7 @@ describe("enhanceKeyedList", () => {
       document.body.insertAdjacentHTML(
         "beforeend",
         `<ul class="cp-list">${heading("Today")}${row}${row}${heading("Yesterday")}${row}</ul>` +
-          `<ol class="cp-list" data-variant="timeline" data-surface="plain">${heading("Today")}${row}${row}${heading("Yesterday")}${row}</ol>`,
+          `<ol class="cp-list" data-divider="timeline" data-surface="plain">${heading("Today")}${row}${row}${heading("Yesterday")}${row}</ol>`,
       );
       const [boxed, timeline] = [...document.querySelectorAll<HTMLElement>(".cp-list")] as [
         HTMLElement,

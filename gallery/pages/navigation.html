@@ -28,10 +28,10 @@
               <button class="cp-button" data-variant="quiet" type="button" aria-label="Settings" data-cp-tip="Settings" data-demo-cog><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span></button>
               <button class="cp-button cp-account" data-variant="quiet" type="button" aria-label="CP, account" popovertarget="m-account" aria-haspopup="menu"><span class="cp-avatar" data-size="sm">CP</span></button>
               <div class="cp-popover cp-menu" id="m-account" popover role="menu" aria-label="Account" data-wire="menu">
-                <div class="cp-menu-label">Signed in as cplieger</div>
-                <a role="menuitem" href="#frame" data-say="Account opened"><span class="cp-icon" data-cp-icon="user" aria-hidden="true"></span>Account and security</a>
+                <div class="cp-list-heading" aria-hidden="true">Signed in as cplieger</div>
+                <a class="cp-list-row" role="menuitem" href="#frame" data-say="Account opened"><span class="cp-icon" data-cp-icon="user" aria-hidden="true"></span>Account and security</a>
                 <hr>
-                <button role="menuitem" type="button" data-say="Signed out"><span class="cp-icon" data-cp-icon="log-out" aria-hidden="true"></span>Sign out</button>
+                <button class="cp-list-row" role="menuitem" type="button" data-say="Signed out"><span class="cp-icon" data-cp-icon="log-out" aria-hidden="true"></span>Sign out</button>
               </div>
             </div>
           </header>
@@ -50,20 +50,21 @@
         <div class="cp-field"><label class="cp-label" for="jump-in">Search the library</label>
           <div class="cp-input-row" data-jump="jump-list"><div class="cp-search" data-wire="search"><input class="cp-input" id="jump-in" role="combobox" aria-expanded="false" aria-controls="jump-options" aria-autocomplete="list" placeholder="Title, year or group"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear"></button></div><button class="cp-button" type="button" data-jump-go>Search</button></div>
           <div class="cp-popover cp-listbox" id="jump-list" popover="manual"><ul id="jump-options" role="listbox" aria-label="Entries">
-            <li role="option" id="j-1"><span class="cp-cover" data-harmony="2"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Frieren: Beyond Journey's End</strong><small>2023 · TV · On the best</small></li>
-            <li role="option" id="j-2"><span class="cp-cover" data-harmony="3"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Mushishi</strong><small>2005 · TV · On an alt</small></li>
-            <li role="option" id="j-3"><span class="cp-cover" data-harmony="1"><span class="cp-icon" data-cp-icon="film" aria-hidden="true"></span></span><strong>The Boy and the Heron</strong><small>2023 · Film · On the best</small></li>
-          </ul><p class="cp-listbox-empty" hidden></p></div>
+            <li class="cp-list-row" role="option" id="j-1"><span class="cp-cover" data-harmony="2"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Frieren: Beyond Journey's End</strong><small>2023 · TV · On the best</small></li>
+            <li class="cp-list-row" role="option" id="j-2"><span class="cp-cover" data-harmony="3"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Mushishi</strong><small>2005 · TV · On an alt</small></li>
+            <li class="cp-list-row" role="option" id="j-3"><span class="cp-cover" data-harmony="1"><span class="cp-icon" data-cp-icon="film" aria-hidden="true"></span></span><strong>The Boy and the Heron</strong><small>2023 · Film · On the best</small></li>
+          </ul><p class="cp-empty" hidden></p></div>
         </div>
         <footer>One value: options with a cover, a title and a line of facts. The first Escape closes the list, the second clears the field; the count, or that nothing matches, is announced once typing stops. Search opens the first match.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Rail</h2>
         <aside class="cp-rail" aria-label="Filters">
-          <div><h3 class="cp-list-heading">Verdict</h3><ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact"><li><button class="cp-list-row" type="button" aria-pressed="true"><span class="cp-swatch" data-tone="success"></span><span class="cp-cell-stack">On the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">268</span></span></button></li><li><button class="cp-list-row" type="button" aria-pressed="false"><span class="cp-swatch" data-tone="warning"></span><span class="cp-cell-stack">Older revision</span><span data-part="end"><span class="cp-badge" data-variant="quiet">17</span></span></button></li><li><button class="cp-list-row" type="button" aria-pressed="false"><span class="cp-swatch" data-tone="danger"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span></button></li></ul></div>
-          <div><h3 class="cp-list-heading">Source</h3><ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact"><li><button class="cp-list-row" type="button" aria-pressed="false"><span class="cp-swatch" data-tone="accent"></span><span class="cp-cell-stack">Sonarr</span><span data-part="end"><span class="cp-badge" data-variant="quiet">351</span></span></button></li><li><button class="cp-list-row" type="button" aria-pressed="false"><span class="cp-swatch" data-tone="neutral"></span><span class="cp-cell-stack">Radarr</span><span data-part="end"><span class="cp-badge" data-variant="quiet">61</span></span></button></li></ul></div>
+          <div><h3 class="cp-list-heading" id="rail-verdict">Verdict</h3><ul class="cp-list" role="list" aria-labelledby="rail-verdict" data-surface="plain" data-divider="none" data-density="control"><li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="rail-verdict" value="on-the-best" checked><span class="cp-swatch" data-tone="success"></span><span class="cp-cell-stack">On the best</span><span data-part="end"><span class="cp-badge" data-variant="quiet">268</span></span></label></li><li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="rail-verdict" value="older-revision"><span class="cp-swatch" data-tone="warning"></span><span class="cp-cell-stack">Older revision</span><span data-part="end"><span class="cp-badge" data-variant="quiet">17</span></span></label></li><li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="rail-verdict" value="missing"><span class="cp-swatch" data-tone="danger"></span><span class="cp-cell-stack">Missing</span><span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span></label></li></ul></div>
+          <div><h3 class="cp-list-heading" id="rail-source">Source</h3><ul class="cp-list" role="list" aria-labelledby="rail-source" data-surface="plain" data-divider="none" data-density="control"><li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="rail-source" value="sonarr"><span class="cp-swatch" data-tone="accent"></span><span class="cp-cell-stack">Sonarr</span><span data-part="end"><span class="cp-badge" data-variant="quiet">351</span></span></label></li><li><label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="rail-source" value="radarr"><span class="cp-swatch" data-tone="neutral"></span><span class="cp-cell-stack">Radarr</span><span data-part="end"><span class="cp-badge" data-variant="quiet">61</span></span></label></li></ul></div>
+          <div><h3 class="cp-list-heading" id="rail-monitored">Monitored</h3><ul class="cp-list" role="list" aria-labelledby="rail-monitored" data-surface="plain" data-divider="none" data-density="control"><li><label class="cp-list-row"><input class="cp-radio" type="radio" name="rail-monitored" value="any" checked><span class="cp-cell-stack">Any</span><span data-part="end"><span class="cp-badge" data-variant="quiet">412</span></span></label></li><li><label class="cp-list-row"><input class="cp-radio" type="radio" name="rail-monitored" value="yes"><span class="cp-cell-stack">Yes</span><span data-part="end"><span class="cp-badge" data-variant="quiet">351</span></span></label></li><li><label class="cp-list-row"><input class="cp-radio" type="radio" name="rail-monitored" value="no"><span class="cp-cell-stack">No</span><span data-part="end"><span class="cp-badge" data-variant="quiet">61</span></span></label></li></ul></div>
         </aside>
-        <footer>The library's rail, with filters and their counts: under each heading a plain, compact list of rows that toggle. Below 60rem the rail leaves for a Filters button that opens it as a sheet, so on a window that narrow this card is empty.</footer>
+        <footer>The library's rail, with filters and their counts: under each heading a plain list of control rows, a checkbox row for each filter that is on or off, and for a group whose values exclude each other a radio row each, Any first. A press anywhere on a row checks it, and the arrows move a radio group's choice. Below 60rem the rail leaves for a Filters button that opens it as a sheet, so on a window that narrow this card is empty.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Status line</h2>
@@ -198,7 +199,7 @@
         <nav class="cp-pager" aria-label="Pages"><span>21 to 40 of 412</span><a class="cp-button" data-size="sm" href="#paths">Previous</a><a class="cp-button" data-size="sm" href="#paths">Next</a></nav>
         <footer>Previous and Next with the range, as links, so Back works.</footer>
       </div>
-      <div class="card">
+      <div class="card" data-new>
         <h2>Links to related pages</h2>
         <nav class="cp-cluster" data-gap="tight" aria-label="Frieren elsewhere"><a class="cp-filter-chip" href="#paths">Releases</a><a class="cp-filter-chip" href="#paths">Activity</a><a class="cp-filter-chip" href="#paths" rel="external">Sonarr<span class="cp-visually-hidden">, opens Sonarr</span></a><a class="cp-filter-chip" href="#paths" rel="external">AniList<span class="cp-visually-hidden">, opens AniList</span></a></nav>
         <footer>The filter chip's pill as a link. Its mark comes from rel: a chevron stays in the app, the external mark leaves it.</footer>
@@ -218,9 +219,9 @@
           <div class="cp-accordion-section"><details name="seasons"><summary>Specials<span class="cp-badge" data-variant="quiet">2<span class="cp-visually-hidden"> episodes</span></span></summary><div>2 specials, not in Sonarr.</div></details><button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="m-season" aria-label="Specials actions"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button></div>
         </div>
         <div class="cp-popover cp-menu" id="m-season" popover role="menu" aria-label="Season actions" data-wire="menu">
-          <button role="menuitem" type="button" data-say="Finding subtitles for the season"><span class="cp-icon" data-cp-icon="captions" aria-hidden="true"></span>Find subtitles</button>
-          <button role="menuitem" type="button" data-say="Timing check started"><span class="cp-icon" data-cp-icon="clock" aria-hidden="true"></span>Fix timing…</button>
-          <button role="menuitem" type="button" data-say="Season refreshed"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Refresh</button>
+          <button class="cp-list-row" role="menuitem" type="button" data-say="Finding subtitles for the season"><span class="cp-icon" data-cp-icon="captions" aria-hidden="true"></span>Find subtitles</button>
+          <button class="cp-list-row" role="menuitem" type="button" data-say="Timing check started"><span class="cp-icon" data-cp-icon="clock" aria-hidden="true"></span>Fix timing…</button>
+          <button class="cp-list-row" role="menuitem" type="button" data-say="Season refreshed"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Refresh</button>
         </div>
         <footer>The boxed form of the one disclosure look: native details in one box. Each header holds the name, a quiet count and a chip, and the stylesheet draws the chevron, which turns as the section opens and turns back as the press to shut it lands. One at a time shares a name, so opening one closes the others; Any number lets each open and close on its own. A section's menu sits beside its summary, not in it, so opening the menu never opens or closes the section, and a long title wraps short of its button. Switching to One at a time keeps the first open section and glides the others shut.</footer>
       </div>

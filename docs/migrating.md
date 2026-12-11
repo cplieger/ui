@@ -4,6 +4,165 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A table's sort button is named by its column, and its scroll panel is a region only while it overflows
+
+### `SortWords.sort` is gone: a `.cp-sort` keeps its column's words as its name
+
+- **Before and now.** `enhanceSort` wrote an `aria-label` on each `.cp-sort`, such as "Sort by Size, ascending", from `words.sort`, so the column header and every cell read with it took those words. Now the button keeps its column's words, such as "Size", and writes no `aria-label`. The column's order is still its `aria-sort`, and "Sorted by Size, ascending" is still said after a press.
+- **Why.** A screen reader reads a cell with its column header's name, so moving along a row read "Sort by Verdict, ascending, Not the best", and the order word contradicted the column's `aria-sort`. The APG sortable table names a header by its words alone.
+- **Search for.** `words: { sort:` or `sort:` beside `sorted:` in an `enhanceSort` call, and tests that read a `.cp-sort`'s `aria-label`, in TypeScript and JavaScript.
+- **Left alone.** A `sort` word in the options fails the type check, and a script that writes its own `aria-label` on the button brings the contradiction back. Delete both.
+- **Apps affected.** None known: no local clone outside ui passes `words.sort`.
+- **Check.** Inspect a sortable header in the browser's accessibility tree: the header and its button are named by the column's words, before and after a sort.
+- **Page templates.** None.
+
+### A wide table's panel takes `enhanceScrollRegion` in place of its static region attributes
+
+- **Before and now.** A page wrote `<div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="…">` round a table, so the panel was a Tab stop and a landmark even when its table fit. Now the page writes `<div class="cp-panel" data-flush>` and calls `enhanceScrollRegion(panel)` from `@cplieger/ui/table`, which gives the panel the three attributes, named by the table's `aria-labelledby`, only while the table overflows it.
+- **Why.** A stop that scrolls nothing costs a keyboard user a Tab press per table, and a screen reader's landmark list a region per table. Markdown's table regions and the account screens' tables already did this. The account screens' tables now share the helper with `enhanceCopy`'s text.
+- **Search for.** `data-flush role="region"` and `data-flush` with `tabindex="0"` in HTML and in scripts that build a panel.
+- **Left alone.** A static panel keeps its stop and its landmark at every width, as before.
+- **Apps affected.** None known: no local clone outside ui writes the static panel attributes.
+- **Check.** Tab through a page whose table fits its panel: focus goes from the last control before the table to its first control. Narrow the window until the table scrolls: the panel is a stop, and the arrow keys scroll it.
+- **Page templates.** None.
+
+## A combobox's covers stack with no gap
+
+### Options led by a `.cp-cover` touch, and their strip is `--cp-cover-row-w` wide
+
+- **Before and now.** A combobox's options led by a cover stood `--cp-option-gap`, 2px, apart, so a thin line of the popup showed between two covers, and the strip was 2rem wide by its own rule. Now the covers stack as one strip with no gap, and the strip reads `--cp-cover-row-w`, the cover width a list row and a table's title cell use, each cover at its 2:3 shape. Every other option list keeps its 2px gap.
+- **Why.** The owner asked for no gap between the posters of a dropdown like Jump to an entry, and one token now sizes every cover a row holds.
+- **Search for.** Tests or scripts that place a combobox's cover option by counting row heights plus 2px, in TypeScript and JavaScript, and CSS that sets the strip's width or the options' gap in a cover combobox.
+- **Left alone.** Such an offset runs 2px long per row above it. A page that sets `--cp-cover-row-w` now also sizes its combobox's covers.
+- **Apps affected.** None known: no local clone outside ui writes a `.cp-listbox` today. seadex-scout's planned Jump to an entry is the first.
+- **Check.** Open a combobox whose options lead with a cover: the covers form one unbroken strip, square-cornered, with the popup's two corners rounding its ends.
+- **Page templates.** None.
+
+## A popup's no-match line is `p.cp-empty`
+
+### `.cp-listbox-empty` and a palette's or select panel's `[data-part="empty"]` are `p.cp-empty`
+
+- **Before and now.** A combobox's popup said no match with `p.cp-listbox-empty`, and a palette and a select panel with their own `[data-part="empty"]`, three looks for one line (the palette's centred in a 24px block). Now each is `<p class="cp-empty" hidden>`: muted small words, an option tall, at an option's inset, where the first option would be. `enhancePalette` and `enhanceSelectPanel` find it by its class.
+- **Why.** One empty element for the library, and one look for the same line of words in every popup.
+- **Search for.** `cp-listbox-empty` and `data-part="empty"` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and the TypeScript or JavaScript that builds a combobox's popup, a palette or a select panel, and CSS or tests that find them.
+- **Write instead.** `<p class="cp-empty" hidden>No entry matches.</p>` beside the listbox, the same element passed as a combobox's `empty`.
+- **Left alone.** A `p.cp-listbox-empty` is an unstyled paragraph. A palette's or select panel's `[data-part="empty"]` is never shown or announced, since the script no longer finds it, so the list goes blank with nothing said.
+- **Apps affected.** None known.
+- **Check.** Type a word no option holds in a combobox, a palette and a select panel: one muted line shows at the first option's place, and a screen reader says it.
+- **Page templates.** None.
+
+## A popup's options are list rows
+
+### Popup options take `class="cp-list-row"`, a check option leads with `span.cp-checkbox`, and `.cp-menu-label` is removed
+
+- **Before and now.** A menu's `[role^="menuitem"]` items and the `[role="option"]` options of a `.cp-listbox`, a `.cp-select-panel` and a `.cp-palette` were drawn by menu.css with no class, a check option's box drawn on its `::before`, and a group's heading was `div.cp-menu-label`. Now each option is a `.cp-list-row` with its role, a `menuitemcheckbox` and a select panel option lead with `<span class="cp-checkbox" aria-hidden="true"></span>`, which checkbox.css draws from the row's `aria-checked` or `aria-selected`, and a heading is `div.cp-list-heading` with `aria-hidden="true"`. A line that names no group, such as "Signed in as cplieger", is the same hidden heading, and its words join the menu's `aria-label` ("Account, signed in as cplieger"). `aria-selected="true"` draws the selected wash only on a popup's reached option: on a list row outside a popup write `aria-current` for an open row, or a checkbox lead for a picked one.
+- **Why.** One row for every list, the popups included (owner: "1 base list and then items they can add on top"), and one box drawing for forms, menus and the select panel.
+- **Search for.** `role="menuitem`, `role="option"`, `cp-menu-label` and `aria-selected` on a `.cp-list-row` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and the TypeScript or JavaScript that builds menus or a combobox's options, and CSS or tests that find them.
+- **Write instead.** `<button class="cp-list-row" role="menuitemcheckbox" aria-checked="false" type="button"><span class="cp-checkbox" aria-hidden="true"></span>Show ended</button>`; `<li class="cp-list-row" role="option">French<small>fr</small></li>`; `<div class="cp-list-heading" aria-hidden="true">Sort by</div><div role="group" aria-label="Sort by">…</div>`. `enhanceOverflow`, the account screens' row menus and `enhanceTokens` write the class on the options they build.
+- **Left alone.** An option with no class is an unstyled button or item in the popup: no row height, padding, wash or ring. A check option with no `span.cp-checkbox` shows no box. A `.cp-menu-label` is plain text, and a list row's `aria-selected` takes no wash.
+- **Apps affected.** None known.
+- **Check.** Open a row's ⋯ menu and a combobox: each option is a small control tall with its icon, the reached one washed and ringed; a check item shows its box, checked without a wash.
+- **Page templates.** `templates/app.html`, `list-detail.html`, `settings.html` and `not-found.html`: the account menu.
+
+## A form's choices are list rows
+
+### `.cp-choice` and `.cp-choice-field` are removed: a choice is a `label.cp-list-row`, and a radio's own field a `span[data-part="field"]`
+
+- **Before and now.** A choice in a `fieldset.cp-choices` was `label.cp-choice` holding its input and a `span` of its words and `small` note, and a radio with its own field was `div.cp-choice` holding a `span.cp-choice-field`. Now a choice is `label.cp-list-row` led by its `input.cp-checkbox` or `input.cp-radio`, then a `span` of its words, or a `span.cp-cell-stack` of a `span` of its words and its `small` note. A radio with its own field is `div.cp-list-row` holding the radio and `span[data-part="field"]` with its labels and field. The rows tile with no gap and keep a small control's height, so each is one press area from edge to edge, and hover in the list's wash, which reaches 8px past the legend's edge; a checked row shows only its box or radio. A nested group's legend reads as a list's group heading.
+- **Why.** One element for a whole-row checkbox or radio, the list row a rail's filters already use (owner: "1 base list and then items they can add on top").
+- **Search for.** `cp-choice` and `cp-choice-field` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), the TypeScript or JavaScript that builds a form's choices, CSS that keys on them, and tests that find `label.cp-choice`.
+- **Write instead.** `<label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="ignore" value="pgs"><span class="cp-cell-stack"><span>PGS</span><small>From a Blu-ray</small></span></label>`; for a radio's field, `<div class="cp-list-row"><input class="cp-radio" …><span data-part="field"><label …>Every</label><input class="cp-input" …><label …>minutes</label></span></div>`. `enhanceChoiceFields` is called as before.
+- **Left alone.** A `label.cp-choice` loses its row layout: its box and words still work as a native label, but sit inline with no gap and no small control height, and a `.cp-choice-field` stays live whatever its radio.
+- **Apps affected.** Every app with a settings form or a confirmation with choices (subflux's ignored formats and scan interval, manade's forms). No local clone writes `.cp-choice` today.
+- **Check.** Open a settings form: press anywhere on a choice's row and its box checks, with no wash; a note wraps under its words; a disabled choice reads disabled.
+- **Page templates.** None.
+
+## Rail filters are checkbox rows, and a one-of group is radio rows
+
+### `button.cp-list-row[aria-pressed]` is removed: a filter row is a `label.cp-list-row` led by its input
+
+- **Before and now.** A filter that was on or off was a `button.cp-list-row` with `aria-pressed`, which the app's script flipped on each click. Now it is `label.cp-list-row` led by `input.cp-checkbox`, so a press anywhere on the row checks the native box and Space checks it from the keyboard. A group whose values exclude each other is the same row led by `input.cp-radio`, every radio of the group sharing one `name`, with an "Any" row first, checked by default, where the group can mean no filter. A checked row takes the selected wash, faded in over 240ms, at once under reduced motion. A pressed button row now draws no selected wash.
+- **Why.** One convention for picking rows, the checkbox the table's rows already use (owner: "I prefer checkboxes"), with native semantics and keys and no script to keep the state.
+- **Search for.** `aria-pressed` on a `.cp-list-row` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), TypeScript or JavaScript that builds a rail's filters or flips `aria-pressed` on a row, CSS that keys on `.cp-list-row[aria-pressed]`, and tests that find them.
+- **Write instead.** `<label class="cp-list-row"><input class="cp-checkbox" type="checkbox" name="verdict" value="missing">` then the swatch, the `.cp-cell-stack` and the end's count, `</label>`; for a one-of group `input.cp-radio` with one `name` per group and an "Any" row first; the list `aria-labelledby` its heading's `id`. Read the filter from the inputs' `change` event or the form they submit. A one-of view held in the address stays links with `aria-current="page"`.
+- **Left alone.** A `button.cp-list-row[aria-pressed="true"]` draws as a plain row, with no wash, so a filter that is on no longer looks on.
+- **Apps affected.** Every app whose rail has filters (seadex-scout and forge-scout plan them). No local clone writes a `.cp-list-row` with `aria-pressed` today.
+- **Check.** Open a screen's rail: press anywhere on a filter row and its box checks and its row takes the wash; in a one-of group, the arrows move the choice and Any clears it.
+- **Page templates.** `templates/app.html`'s rail.
+
+## A timeline is a divider, and a list's groups are items of one list
+
+### `data-variant="timeline"` becomes `data-divider="timeline"`, and a history is one list with one foot
+
+- **Before and now.** A timeline was `.cp-list[data-variant="timeline"]`, and a history wrote one such list per day under its own `.cp-list-heading`, with a `div.cp-list-foot` after the days for Load older. Now a timeline is `.cp-list[data-divider="timeline"]`, a history is one `ol` whose days are heading items, `<li><h3 class="cp-list-heading">Today</h3></li>`, and Load older is its last item, `li.cp-list-foot`. The joining line stops at each day's heading and above the foot. `data/history/history.css` is gone: an event's `<details>` takes the shared inline disclosure look, and what it opens starts 8px under the summary, at the summary's words, muted. `enhanceLoadMore` no longer places a page into groups that a `div.cp-list-foot` follows: a `div.cp-list-foot` follows a table, a panel holding one, or one list, such as a windowed one, whose end takes the page.
+- **Why.** One list with add-ons: the timeline is a way of dividing rows, and a list of groups is one list a screen reader counts and moves through as one.
+- **Search for.** `data-variant="timeline"` and `variant = "timeline"`, a `.cp-list-heading` followed by its own `.cp-list` per day, a `div.cp-list-foot` after such groups, and `history.css` in a bundle, in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), the TypeScript or JavaScript that builds a history or its Load older pages, CSS that keys on `data-variant="timeline"`, and tests that find them.
+- **Write instead.** `data-divider="timeline"` on the `ol`; each day's heading inside an `li` of that one list; the Load older button in an `li.cp-list-foot` as its last item; a load page's items as heading items and rows, in their order.
+- **Left alone.** A list with `data-variant="timeline"` draws plain boxed rows with lines and no joining line. A `div.cp-list-foot` after a heading and list per day throws a `TypeError` from `enhanceLoadMore`, or adds a page's items only to the last day's list.
+- **Apps affected.** Every app with an activity history (manade, seadex-scout, forge-scout). None writes the old markup today.
+- **Check.** Open an activity history: one line joins each day's marks and stops at the next day's heading; press Load older, and the next page continues the last day and starts the next under its heading.
+- **Page templates.** Any template that writes a history or a timeline.
+
+## A list's covers match the table's, one size and one inset
+
+### A cover-led list row uses the shared cover tokens, so its poster is the table's size
+
+- **Before and now.** A `.cp-list-row` led by a `.cp-cover` drew a smaller poster than the same cover in a table's title cell: 1.5rem wide at the regular density, 1rem compact and control, 2rem tall. Now a list's cover reads the shared cover tokens, so it is 2rem wide at the regular density (`--cp-cover-row-w`, the table's size), 1.375rem compact and control, and 2.5rem tall, and the row sits 6px above and below it (`--cp-cover-inset`), as a table's title cell does. A list of posters and a table of them now show one poster size.
+- **Why.** The owner asked for the poster sizes in a list and a table to be one consistent look.
+- **Search for.** App CSS that overrides `--cp-list-cover-w`, `--cp-list-cover-icon` or a `.cp-list-row > .cp-cover`'s size to match the old value. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** A list with cover rows shows larger posters, aligned with a table's. Nothing breaks.
+- **Apps affected.** Every app with a cover-led `.cp-list`, by look only.
+- **Check.** Open a list of posters beside a table of the same entries: the covers are the same size.
+- **Page templates.** None changed.
+
+## A list's rows run to sentences by an attribute on the list
+
+### `data-lines="wrap"` moves from the row to its `.cp-list`
+
+- **Before and now.** `data-lines="wrap"` on a `.cp-list-row` let that row's body run to sentences. Now it is an attribute of the list, as `data-density` is, and sets every row in it; on a row it does nothing. A list nested in a row, such as a job's steps in its `<details>`, takes its own attributes and none of its parent's.
+- **Why.** A list's attributes set what every row in it looks like, so a problem list or a history is one attribute, and a list inside a row never inherits its parent's look.
+- **Search for.** `data-lines="wrap"` on a `cp-list-row` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), and `dataset.lines` or `"data-lines"` in TypeScript and JavaScript that builds a row: write it once on the row's `.cp-list`. In app CSS, `.cp-list-row[data-lines="wrap"]`: key it on `.cp-list[data-lines="wrap"]`.
+- **Left alone.** A problem or a history event left with the attribute on its row loses its sentence layout: its lead and end centre on the words, its font returns to the list's, and the exact time no longer shows from 40rem.
+- **Apps affected.** None known; no app writes `data-lines` today.
+- **Check.** Open a list of problems: each row's glyph sits on its first line, and at 40rem wide the exact time shows beside the relative one.
+- **Page templates.** None changed.
+
+## Compact rows keep two lines' height, and control rows have a density of their own
+
+### A one-line `data-density="compact"` row is as tall as a two-line one, and `data-density="control"` is new
+
+- **Before and now.** A compact row of one line was a small control tall, 26px under a mouse and 44px under a finger, and 50px with two lines. Now a compact row is 50px with one line too, its line centred, so a compact list of files or a log keeps one row height. The small control's height moves to `data-density="control"`, which keeps compact's 8px inset, leads and end, and is 50px with two lines: a rail's filters, a settings page's categories and the header status's rows use it, and the header status writes it on its own lists.
+- **Why.** A compact row of one line read as too tight beside rows of two, and a rail's filters and a panel's rows are controls, a small control tall.
+- **Search for.** `data-density="compact"` on a plain `.cp-list` in a rail, a `.cp-settings-nav` or a panel, in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), and `"data-density": "compact"` or `dataset.density` in TypeScript and JavaScript that builds one: write `control`. In app CSS, `[data-density="compact"]` meant for those lists.
+- **Left alone.** A rail or a settings page left on `compact` grows each one-line row from 26px to 50px. Nothing breaks.
+- **Apps affected.** None known.
+- **Check.** Open a page with a rail of filters: each filter is 26px tall under a mouse. A compact list of files shows a one-line row as tall as a two-line one.
+- **Page templates.** `templates/app.html` (the rail's filters) and `templates/settings.html` (the categories) write `data-density="control"`.
+
+## A list is an outlined box, and cards are a surface of their own
+
+### `.cp-list` paints no fill, and `data-surface="card"` draws each row as a card
+
+- **Before and now.** A `.cp-list` drew its rows on a raised fill inside its line. Now the box is the line alone, so the surface the list sits on shows through, as a panel's does, and a chart in a row takes that surface's colour. `data-surface="card"` is new: each row is its own card, one fill step up with no line, 8px apart, and the list draws no box. A card row with `data-own`, a message the reader wrote, sits on the accent's wash in place of that fill. Forced colours draw a line round each card and a 2px line round the reader's own.
+- **Why.** A surface takes a fill step or one line, never both ([Shape and depth](design.md#shape-and-depth)), and messages read as cards with a background.
+- **Search for.** App CSS that paints a `.cp-list` or reads its `--cp-chart-surface` as the raised fill. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** A boxed list on the page shows the page's fill between its lines. Nothing else changes.
+- **Apps affected.** Every app with a boxed `.cp-list`, by look only.
+- **Check.** Open a page with a boxed list: its rows sit on the page's colour inside the line. Set `data-surface="card"` on it: each row is a raised card, 8px apart.
+- **Page templates.** None changed.
+
+## Larger targets with any pointer
+
+### `data-targets="larger"` on `<html>` gives the coarse tier's sizes, and size rules key on `--cp-targets`
+
+- **Before and now.** The coarse tier's sizes came only with `data-pointer="coarse"` or a finger, which also drops hover fills and makes a hold in a context zone select no text. Now `data-targets="larger"` on `<html>` gives those sizes with any pointer: `--cp-control-h`, `--cp-control-h-sm`, `--cp-hit-min` and `--cp-row-h`, the checkbox, radio and switch sizes, the field, search, secret, copy, toast and token buttons' hit areas, the token and filter chip spacing and a popup option's height. Hover fills, context-zone selection, an input's text size and the page's overscroll keep following `data-pointer` or the primary pointer. A new root property, `--cp-targets`, names the tier whose sizes apply, and ui's size rules key on `@container style(--cp-targets: coarse)` where they keyed on `--cp-pointer`.
+- **Why.** WCAG 2.5.5 asks for 44px targets, and a mouse user who wants them had to give up hover to get them.
+- **Search for.** `style(--cp-pointer: coarse)` in app CSS that sets a size or a hit area: key it on `style(--cp-targets: coarse)`. A rule that drops a hover or changes selection stays on `--cp-pointer`. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) changes.
+- **Left alone.** An app that writes no `data-targets` sees nothing change. An app size rule still keyed on `--cp-pointer` keeps the mouse size under `data-targets="larger"`, so its controls are smaller than ui's.
+- **Apps affected.** None known. No app writes `data-targets` yet; the stored choice that writes it comes with the larger-targets preference.
+- **Check.** On a desktop with a mouse, set `data-targets="larger"` on `<html>` in the inspector: buttons turn 44px tall and a hovered button still takes its fill. Remove it: buttons are 32px.
+- **Page templates.** None changed.
+
 ## A state history's table opens from a Table view chip
 
 ### `createStateHistory` takes `toggle`, and `words.show` is gone

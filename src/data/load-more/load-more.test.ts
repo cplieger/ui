@@ -92,44 +92,38 @@ function enhance(button: HTMLButtonElement, options: LoadMoreOptions): void {
   enhanceLoadMore(button, { signal: life.signal, ...options });
 }
 
-/** A day's heading and its list of `n` rows. */
+/** A day's heading item and its `n` rows, the items of one list. */
 function group(
   name: string,
   n: number,
-): { readonly heading: HTMLHeadingElement; readonly list: HTMLOListElement } {
+): { readonly heading: HTMLHeadingElement; readonly items: HTMLLIElement[] } {
   const heading = document.createElement("h3");
   heading.className = "cp-list-heading";
   heading.textContent = name;
-  const list = document.createElement("ol");
-  list.className = "cp-list";
-  for (let i = 0; i < n; i += 1) {
-    list.append(row());
-  }
-  return { heading, list };
+  const item = document.createElement("li");
+  item.append(heading);
+  return { heading, items: [item, ...Array.from({ length: n }, () => row())] };
 }
 
-/** Today and Yesterday before a `div.cp-list-foot`, side by side or in one
- *  element; `last` is Yesterday's list. */
-function days(wrapped: boolean): {
+/** One list of Today and Yesterday ending in its foot; `last` is
+ *  Yesterday's last row. */
+function days(): {
   readonly button: HTMLButtonElement;
-  readonly foot: HTMLDivElement;
-  readonly last: HTMLOListElement;
+  readonly list: HTMLOListElement;
+  readonly foot: HTMLLIElement;
+  readonly last: HTMLLIElement;
 } {
-  const today = group("Today", 2);
+  const list = document.createElement("ol");
+  list.className = "cp-list";
   const yesterday = group("Yesterday", 1);
-  const groups = [today.heading, today.list, yesterday.heading, yesterday.list];
+  list.append(...group("Today", 2).items, ...yesterday.items);
   const button = moreButton("Load older");
-  const foot = document.createElement("div");
+  const foot = document.createElement("li");
   foot.className = "cp-list-foot";
   foot.append(button);
-  if (wrapped) {
-    const host = document.createElement("div");
-    host.append(...groups);
-    document.body.append(host, foot);
-  } else {
-    document.body.append(...groups, foot);
-  }
-  return { button, foot, last: yesterday.list };
+  list.append(foot);
+  document.body.append(list);
+  return { button, list, foot, last: yesterday.items.at(-1) as HTMLLIElement };
 }
 
 /** A grab's step track, an `ol` of three steps, for a row's under line. */
@@ -416,90 +410,63 @@ describe("enhanceLoadMore", () => {
     await expect.poll(polite).toBe("1 more row");
   });
 
-  it.each([
-    ["side by side", false],
-    ["in one element", true],
-  ])("continues the last day with a page's rows, groups %s", async (_, wrapped) => {
-    const { button, last } = days(wrapped);
+  it("continues the last day with a page's rows, before the foot", async () => {
+    const { button, foot } = days();
     const older = [row("Older 1"), row("Older 2")];
     enhance(button, { load: () => Promise.resolve(page(older)) });
     press(button);
     await expect.poll(() => document.activeElement?.textContent).toBe("Older 1");
-    expectSame([...last.children].slice(-2), older);
+    expect(foot.previousElementSibling).toBe(older[1]);
+    expect(older[0]?.nextElementSibling).toBe(older[1]);
     await expect.poll(polite).toBe("2 more rows");
   });
 
-  it.each([
-    ["side by side", false],
-    ["in one element", true],
-  ])("adds a new day after the last, focusing its heading, groups %s", async (_, wrapped) => {
-    const { button, foot, last } = days(wrapped);
-    const { heading, list: week } = group("Last week", 2);
-    enhance(button, { load: () => Promise.resolve(page([heading, week], false)) });
+  it("adds a new day after the last, focusing its heading and counting only its rows", async () => {
+    const { button, list, last } = days();
+    const week = group("Last week", 2);
+    enhance(button, { load: () => Promise.resolve(page(week.items, false)) });
     press(button);
-    await expect.poll(() => document.activeElement).toBe(heading);
-    expect(last.nextElementSibling).toBe(heading);
-    expect(heading.nextElementSibling).toBe(week);
-    expect(last.children).toHaveLength(1);
-    expect(heading.tabIndex).toBe(-1);
-    expect(foot.isConnected).toBe(false);
+    await expect.poll(() => document.activeElement).toBe(week.heading);
+    expect(last.nextElementSibling).toBe(week.items[0]);
+    expectSame([...list.children].slice(-3), week.items);
+    expect(week.heading.tabIndex).toBe(-1);
+    expect(button.isConnected).toBe(false);
     await expect.poll(polite).toBe("2 more rows");
   });
 
-  it.each([
-    ["side by side", false],
-    ["in one element", true],
-  ])("continues the last day and opens a new one in one page, groups %s", async (_, wrapped) => {
-    const { button, last } = days(wrapped);
+  it("continues the last day and opens a new one in one page", async () => {
+    const { button, foot, last } = days();
     const older = row("Older 1");
-    const { heading, list: week } = group("Last week", 2);
-    enhance(button, { load: () => Promise.resolve(page([older, heading, week])) });
+    const week = group("Last week", 2);
+    enhance(button, { load: () => Promise.resolve(page([older, ...week.items])) });
     press(button);
     await expect.poll(() => document.activeElement?.textContent).toBe("Older 1");
-    expect(last.lastElementChild).toBe(older);
-    expect(last.nextElementSibling).toBe(heading);
-    expect(heading.nextElementSibling).toBe(week);
+    expect(last.nextElementSibling).toBe(older);
+    expect(older.nextElementSibling).toBe(week.items[0]);
+    expect(foot.previousElementSibling).toBe(week.items[2]);
     await expect.poll(polite).toBe("3 more rows");
   });
 
-  it.each([
-    ["side by side", false],
-    ["in one element", true],
-  ])("keeps rows the load put in the last day itself, groups %s", async (_, wrapped) => {
-    const { button, last } = days(wrapped);
-    const older = [row("Older 1"), row("Older 2")];
-    enhance(button, {
-      load: () => {
-        last.append(...older);
-        return Promise.resolve(page(older));
-      },
-    });
-    press(button);
-    await expect.poll(() => document.activeElement?.textContent).toBe("Older 1");
-    expectSame([...last.children].slice(-2), older);
-    expect(last.children).toHaveLength(3);
-  });
-
   it("moves focus to the last day's last row when an empty last page takes the button away", async () => {
-    const { button, last } = days(false);
+    const { button, last } = days();
     enhance(button, { load: () => Promise.resolve(page([], false)) });
     press(button);
     await expect.poll(() => button.isConnected).toBe(false);
-    expect(document.activeElement).toBe(last.lastElementChild?.querySelector("a"));
+    expect(document.activeElement).toBe(last.querySelector("a"));
   });
 
   it.each([
     ["a step track", track],
     ["details holding a list", openDetails],
   ])("counts a new day's rows, not the items of %s under a row", async (_, under) => {
-    const { button } = days(false);
-    const { heading, list: week } = group("Last week", 2);
-    for (const li of week.children) {
+    const { button } = days();
+    const week = group("Last week", 2);
+    for (const li of week.items) {
       li.querySelector(".cp-list-row")?.append(under());
     }
-    enhance(button, { load: () => Promise.resolve(page([heading, week])) });
+    enhance(button, { load: () => Promise.resolve(page(week.items)) });
     press(button);
-    await expect.poll(() => document.activeElement).toBe(heading);
+    await expect.poll(() => document.activeElement).toBe(week.heading);
     await expect.poll(polite).toBe("2 more rows");
   });
 
@@ -507,24 +474,45 @@ describe("enhanceLoadMore", () => {
     ["a step track", track],
     ["details holding a list", openDetails],
   ])(
-    "moves focus to the last row, not into %s under it, when the last page ends the groups it was given",
+    "moves focus to the last row, not into %s under it, when the last page is empty",
     async (_, under) => {
-      const host = document.createElement("div");
-      const today = group("Today", 2);
-      host.append(today.heading, today.list);
-      const lastRow = today.list.lastElementChild as HTMLLIElement;
-      lastRow.querySelector(".cp-list-row")?.append(under());
-      const button = moreButton("Load older");
-      const foot = document.createElement("div");
-      foot.className = "cp-list-foot";
-      foot.append(button);
-      document.body.append(host, foot);
-      enhance(button, { list: host, load: () => Promise.resolve(page([], false)) });
+      const { button, last } = days();
+      last.querySelector(".cp-list-row")?.append(under());
+      enhance(button, { load: () => Promise.resolve(page([], false)) });
       press(button);
       await expect.poll(() => button.isConnected).toBe(false);
-      expect(document.activeElement).toBe(lastRow.querySelector("a"));
+      expect(document.activeElement).toBe(last.querySelector("a"));
     },
   );
+
+  it("adds a page to the windowed list a div foot follows", async () => {
+    const ul = document.createElement("ul");
+    ul.className = "cp-list";
+    ul.append(row(), row());
+    const button = moreButton();
+    const foot = document.createElement("div");
+    foot.className = "cp-list-foot";
+    foot.append(button);
+    document.body.append(ul, foot);
+    const older = row("Older 1");
+    enhance(button, { load: () => Promise.resolve(page([older])) });
+    press(button);
+    await expect.poll(() => document.activeElement?.textContent).toBe("Older 1");
+    expect(ul.lastElementChild).toBe(older);
+  });
+
+  it("throws a TypeError for a div foot after an element holding a list's groups", () => {
+    const host = document.createElement("div");
+    host.append(document.createElement("h3"), document.createElement("ol"));
+    const button = moreButton();
+    const foot = document.createElement("div");
+    foot.className = "cp-list-foot";
+    foot.append(button);
+    document.body.append(host, foot);
+    expect(() => {
+      enhance(button, { load: () => Promise.resolve(page([])) });
+    }).toThrow(TypeError);
+  });
 
   it("passes over a disabled or unshown control in the row focus moves to", async () => {
     const { ul, button } = footed();

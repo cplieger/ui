@@ -50,31 +50,33 @@
           <button class="cp-button cp-account" data-variant="quiet" type="button" aria-label="CP, account" popovertarget="account" aria-haspopup="menu">
             <span class="cp-avatar" data-size="sm">CP</span>
           </button>
-          <div class="cp-popover cp-menu" id="account" popover role="menu" aria-label="Account">
-            <div class="cp-menu-label">Signed in as cplieger</div>
-            <a role="menuitem" href="#"><span class="cp-icon" data-cp-icon="user" aria-hidden="true"></span>Account and security</a>
+          <div class="cp-popover cp-menu" id="account" popover role="menu" aria-label="Account, signed in as cplieger">
+            <div class="cp-list-heading" aria-hidden="true">Signed in as cplieger</div>
+            <a class="cp-list-row" role="menuitem" href="#"><span class="cp-icon" data-cp-icon="user" aria-hidden="true"></span>Account and security</a>
             <hr>
-            <button role="menuitem" type="button"><span class="cp-icon" data-cp-icon="log-out" aria-hidden="true"></span>Sign out</button>
+            <button class="cp-list-row" role="menuitem" type="button"><span class="cp-icon" data-cp-icon="log-out" aria-hidden="true"></span>Sign out</button>
           </div>
         </div>
       </header>
       <!-- region: rail: the screen's filters; under 60rem it leaves, and the heading's Filters button opens them in a sheet -->
       <aside class="cp-rail" aria-label="Filters">
-        <!-- slot: filters: a list heading over a plain compact list per group -->
+        <!-- slot: filters: a list heading over a plain control list of checkbox rows per group, or radio rows with an Any row first for a one-of group -->
         <div role="group" aria-labelledby="filter-verdict">
           <div class="cp-list-heading" id="filter-verdict">Verdict</div>
-          <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="compact">
+          <ul class="cp-list" role="list" data-surface="plain" data-divider="none" data-density="control">
             <li>
-              <button class="cp-list-row" type="button" aria-pressed="true">
-                <span class="cp-cell-stack">All entries</span>
-                <span data-part="end"><span class="cp-badge" data-variant="quiet">412</span></span>
-              </button>
+              <label class="cp-list-row">
+                <input class="cp-checkbox" type="checkbox" name="verdict" value="best" checked>
+                <span class="cp-cell-stack">On the best</span>
+                <span data-part="end"><span class="cp-badge" data-variant="quiet">268</span></span>
+              </label>
             </li>
             <li>
-              <button class="cp-list-row" type="button" aria-pressed="false">
+              <label class="cp-list-row">
+                <input class="cp-checkbox" type="checkbox" name="verdict" value="missing">
                 <span class="cp-cell-stack">Missing</span>
                 <span data-part="end"><span class="cp-badge" data-variant="quiet">9</span></span>
-              </button>
+              </label>
             </li>
           </ul>
         </div>

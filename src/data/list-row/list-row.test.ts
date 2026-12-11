@@ -547,7 +547,7 @@ describe("a timeline's event", () => {
   function timeline(texts: readonly string[]): HTMLOListElement {
     const ol = document.createElement("ol");
     ol.className = "cp-list";
-    ol.dataset["variant"] = "timeline";
+    ol.dataset["divider"] = "timeline";
     ol.dataset["surface"] = "plain";
     ol.style.inlineSize = "20rem";
     for (const text of texts) {
@@ -618,10 +618,10 @@ describe("a timeline's event", () => {
 });
 
 describe("a timeline's joining line", () => {
-  it("stops before a new-since marker and before a day's heading, and nowhere else", () => {
+  it("stops before a new-since marker, a day's heading and the foot, and nowhere else", () => {
     const ol = document.createElement("ol");
     ol.className = "cp-list";
-    ol.dataset["variant"] = "timeline";
+    ol.dataset["divider"] = "timeline";
     const event = '<li><div class="cp-list-row">Added</div></li>';
     ol.innerHTML =
       event +
@@ -631,20 +631,21 @@ describe("a timeline's joining line", () => {
       event +
       '<li><h3 class="cp-list-heading">Today</h3></li>' +
       event +
-      event;
+      event +
+      '<li class="cp-list-foot"><button class="cp-button" type="button">Load older</button></li>';
     document.body.append(ol);
     const lines = [...ol.children].map((li) => getComputedStyle(li, "::before").content !== "none");
-    expect(lines).toEqual([true, false, false, true, false, false, true, false]);
+    expect(lines).toEqual([true, false, false, true, false, false, true, false, false]);
   });
 
   it("stops over a later rule a class short of its own", () => {
     const style = document.createElement("style");
-    style.textContent = '.app .cp-list[data-variant="timeline"] > li::before { content: "x"; }';
+    style.textContent = '.app .cp-list[data-divider="timeline"] > li::before { content: "x"; }';
     const app = document.createElement("div");
     app.className = "app";
     // Static test markup, never caller text.
     app.setHTMLUnsafe(
-      '<ol class="cp-list" data-variant="timeline"><li><div class="cp-list-row">Added</div></li><li class="cp-since">Since</li><li><div class="cp-list-row">Added</div></li><li><h3 class="cp-list-heading">Today</h3></li></ol>',
+      '<ol class="cp-list" data-divider="timeline"><li><div class="cp-list-row">Added</div></li><li class="cp-since">Since</li><li><div class="cp-list-row">Added</div></li><li><h3 class="cp-list-heading">Today</h3></li></ol>',
     );
     document.body.append(style, app);
     const lines = [...app.querySelectorAll("li")].map(
@@ -717,7 +718,7 @@ describe("installRowActions", () => {
     await userEvent.click(r, { position: farEnd(r) });
     expect(heard).toEqual([link]);
     await userEvent.hover(r, { position: farEnd(r) });
-    expect(fill(r)).toBe(colour("--cp-fill", "backgroundColor"));
+    expect(fill(r)).toBe(colour("--cp-wash-hover", "backgroundColor"));
     expect(fill(r)).not.toBe(rest);
   });
 
@@ -1058,13 +1059,13 @@ describe("installRowActions", () => {
       await mouseAway();
       await userEvent.hover(r, { position: at });
       await expect.poll(tipSays).toBe("18 Nov 2026, 10:00");
-      expect(fill(r)).toBe(colour("--cp-fill", "backgroundColor"));
+      expect(fill(r)).toBe(colour("--cp-wash-hover", "backgroundColor"));
       await userEvent.hover(r, { position: { x: 4, y: at.y } });
       await expect.poll(tipSays).toBeNull();
       await userEvent.hover(r, { position: at });
       await expect.poll(tipSays).toBe("18 Nov 2026, 10:00");
       await userEvent.pointer({ target: r, coords: at, keys: "[MouseLeft>]" });
-      expect(fill(r)).toBe(colour("--cp-fill-active", "backgroundColor"));
+      expect(fill(r)).toBe(colour("--cp-wash-active", "backgroundColor"));
       await userEvent.pointer({ target: r, coords: at, keys: "[/MouseLeft]" });
       expect(heard).toEqual([link]);
     });
@@ -1138,7 +1139,7 @@ describe("installRowActions", () => {
     await userEvent.click(one, { position: farEnd(one) });
     expect(heard).toEqual([link]);
     await userEvent.hover(one, { position: farEnd(one) });
-    expect(fill(cell)).toBe(colour("--cp-fill", "backgroundColor"));
+    expect(fill(cell)).toBe(colour("--cp-wash-hover", "backgroundColor"));
     const rest = fill(two.cells[0] as Element);
     await userEvent.hover(two.cells[0] as Element, { position: { x: 1, y: 1 } });
     expect(fill(two.cells[0] as Element)).toBe(rest);
