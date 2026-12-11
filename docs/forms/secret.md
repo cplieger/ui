@@ -62,6 +62,7 @@ guard.saved(answer.values);
 | `empty(keep)` | "Type the new value, or choose {keep}." |
 
 - The Clear button's words are the app's markup.
+- A secret with no `data-part="saved"`, Replace button, `data-part="keep"` or field throws a `TypeError` naming what is missing, before it writes anything. A second call on the same secret replaces the first.
 - `signal` removes the listeners.
 
 ## Shown once

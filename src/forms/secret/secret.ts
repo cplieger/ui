@@ -69,7 +69,7 @@ function stateOf(value: unknown): SecretState {
   if (value === "set" || value === "not_set" || value === "unreadable") {
     return value;
   }
-  throw new TypeError("A secret's state is set, not_set or unreadable");
+  throw new TypeError("secret: a state is set, not_set or unreadable");
 }
 
 const AFTER: Record<SecretOutcome, SecretState | null> = {
@@ -82,7 +82,7 @@ function outcomeOf(value: unknown): SecretOutcome {
   if (value === "kept" || value === "replaced" || value === "cleared") {
     return value;
   }
-  throw new TypeError("A secret's save outcome is kept, replaced or cleared");
+  throw new TypeError("secret: a save outcome is kept, replaced or cleared");
 }
 
 function clear(input: HTMLInputElement): void {
@@ -92,16 +92,20 @@ function clear(input: HTMLInputElement): void {
   }
 }
 
+const secrets = instances();
+
 /**
  * `secret` is a `.cp-secret` whose `data-cp-state` is `set`, `not_set` or
  * `unreadable`, else a `TypeError` that removes it. Its `data-part="saved"`
  * holds an icon, a `data-part="state"` text, Replace and, if it may be cleared,
  * a `data-part="clear"` button with a hidden `input[name=clear]` checkbox valued
  * the path, on only in `clear`. Its `data-part="edit"` holds the field, on only
- * in `edit`, and `data-part="keep"`. An open, empty field stops a submit.
+ * in `edit`, and `data-part="keep"`, else a `TypeError` naming what is
+ * missing. An open, empty field stops a submit. A second call on the same
+ * secret replaces the first.
  */
 export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}): Secret {
-  const { signal, words: w = {} } = options;
+  const { words: w = {} } = options;
   const states = {
     set: w.set ?? "Saved",
     not_set: w.notSet ?? "Not set",
@@ -125,11 +129,21 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
   const box = secret.querySelector<HTMLInputElement>("input[type='checkbox'][name='clear']");
   const keep = secret.querySelector<HTMLButtonElement>("[data-part='keep']");
   const input = secret.querySelector<HTMLInputElement>("[data-part='edit'] input");
+  const missing = Object.entries({
+    '[data-part="saved"]': saved,
+    "Replace button": replace,
+    '[data-part="keep"]': keep,
+    '[data-part="edit"] input': input,
+  }).flatMap(([hook, el]) => (el === null ? [hook] : []));
   if (saved === null || replace === null || keep === null || input === null) {
-    return { read: (state) => void stateOf(state), saved: (outcome) => void outcomeOf(outcome) };
+    throw new TypeError(`secret: the secret has no ${missing.join(", ")}`);
   }
   if ((wipe === null) !== (box === null)) {
-    throw new TypeError("A secret's Clear button and its clear checkbox go together");
+    throw new TypeError("secret: the Clear button and the clear checkbox go together");
+  }
+  const signal = secrets.replace(secret, options.signal);
+  if (signal === null) {
+    return { read: (state) => void stateOf(state), saved: (outcome) => void outcomeOf(outcome) };
   }
   box?.setAttribute("autocomplete", "off");
   let view: SecretState | "edit" | "clear" = wire;
@@ -195,9 +209,6 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
       read(AFTER[outcomeOf(outcome)] ?? wire);
     },
   };
-  if (signal?.aborted === true) {
-    return result;
-  }
   const listen = until(signal);
   replace.addEventListener(
     "click",
@@ -259,7 +270,7 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     "reset",
     (e) => {
       setTimeout(() => {
-        if (!e.defaultPrevented && signal?.aborted !== true) {
+        if (!e.defaultPrevented && !signal.aborted) {
           edit(wire);
         }
       });
