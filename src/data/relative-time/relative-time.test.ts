@@ -187,6 +187,55 @@ describe("enhanceRelativeTime", () => {
     expect(shown(t)).toBe(`1${NB}hour ago`);
   });
 
+  it("turns a time earlier today into a day at midnight, not at 24 hours", () => {
+    vi.useFakeTimers();
+    const midnight = new Date(2026, 10, 12).getTime();
+    vi.setSystemTime(midnight - 10 * MIN);
+    const t = time(new Date(2026, 10, 11, 0, 10).getTime());
+    enhanceRelativeTime(t, { locale: "en", style: "long", signal: life.signal });
+    expect(shown(t)).toBe(`24${NB}hours ago`);
+    vi.advanceTimersByTime(10 * MIN - 1);
+    expect(shown(t)).toBe(`24${NB}hours ago`);
+    vi.advanceTimersByTime(1);
+    expect(shown(t)).toBe(`1${NB}day ago`);
+  });
+
+  it("wakes at the midnight its day count changes, and no sooner", () => {
+    vi.useFakeTimers();
+    const now = new Date(2026, 10, 11, 18).getTime();
+    vi.setSystemTime(now);
+    const days = time(new Date(2026, 10, 8, 12).getTime());
+    const week = time(new Date(2026, 10, 3, 12).getTime());
+    const set = vi.spyOn(globalThis, "setTimeout");
+    enhanceRelativeTime(week, { locale: "en", style: "long", signal: life.signal });
+    // Eight days round to a week until the count reaches eleven, on the 14th.
+    expect(shown(week)).toBe(`1${NB}week ago`);
+    expect(set.mock.calls.at(-1)?.[1]).toBe(new Date(2026, 10, 14).getTime() - now);
+    enhanceRelativeTime(days, { locale: "en", style: "long", signal: life.signal });
+    expect(shown(days)).toBe(`3${NB}days ago`);
+    vi.advanceTimersByTime(new Date(2026, 10, 12).getTime() - now - 1);
+    expect(shown(days)).toBe(`3${NB}days ago`);
+    vi.advanceTimersByTime(1);
+    expect(shown(days)).toBe(`4${NB}days ago`);
+    vi.advanceTimersByTime(new Date(2026, 10, 14).getTime() - Date.now() - 1);
+    expect(shown(week)).toBe(`1${NB}week ago`);
+    vi.advanceTimersByTime(1);
+    expect(shown(week)).toBe(`2${NB}weeks ago`);
+  });
+
+  it("turns a day ahead into hours under a day, before its date comes", () => {
+    vi.useFakeTimers();
+    const now = new Date(2026, 10, 11, 20).getTime();
+    vi.setSystemTime(now);
+    const t = time(new Date(2026, 10, 12, 21).getTime());
+    enhanceRelativeTime(t, { locale: "en", style: "long", signal: life.signal });
+    expect(shown(t)).toBe(`in 1${NB}day`);
+    vi.advanceTimersByTime(90 * MIN + 500);
+    expect(shown(t)).toBe(`in 1${NB}day`);
+    vi.advanceTimersByTime(1);
+    expect(shown(t)).toBe(`in 23${NB}hours`);
+  });
+
   it("stops with its signal, leaving its words and no timer", () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);

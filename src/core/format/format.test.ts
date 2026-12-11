@@ -304,21 +304,28 @@ describe("date", () => {
 });
 
 describe("relative", () => {
+  // Local noon on Wednesday 11 November 2026, and a local moment `days`
+  // dates before it, so a calendar day is a date in any time zone.
+  const NOON = new Date(2026, 10, 11, 12).getTime();
+  const local = (days: number, h = 12, m = 0): number =>
+    new Date(2026, 10, 11 - days, h, m).getTime();
+  const long = (at: number, now = NOON): string =>
+    relative(at, { now, locale: "en", style: "long" });
+
   it("picks the largest unit that fits and rounds to it", () => {
-    const at = (ago: number): string =>
-      relative(NOW - ago, { now: NOW, locale: "en", style: "long" });
+    const at = (ago: number): string => long(NOON - ago);
     expect([
       at(4 * MIN + 29_000),
       at(100 * MIN),
-      at(DAY),
-      at(3 * DAY),
-      at(15 * DAY),
-      at(60 * DAY),
-      at(800 * DAY),
+      long(local(1)),
+      long(local(3)),
+      long(local(15)),
+      long(local(60)),
+      long(local(800)),
     ]).toEqual([
       `4${NB}minutes ago`,
       `2${NB}hours ago`,
-      "yesterday",
+      `1${NB}day ago`,
       `3${NB}days ago`,
       `2${NB}weeks ago`,
       `2${NB}months ago`,
@@ -327,25 +334,41 @@ describe("relative", () => {
   });
 
   it("moves to the larger unit before the smaller one's count would reach it", () => {
-    const at = (s: number): string =>
-      relative(NOW - s * 1000, { now: NOW, locale: "en", style: "long" });
-    const ahead = (s: number): string =>
-      relative(NOW + s * 1000, { now: NOW, locale: "en", style: "long" });
-    expect([at(3569), at(3571), at(84_599), at(86_399), at(561_599), at(561_600)]).toEqual([
+    const at = (s: number): string => long(NOON - s * 1000);
+    expect([at(3569), at(3571), at(84_599)]).toEqual([
       `59${NB}minutes ago`,
       `1${NB}hour ago`,
       `23${NB}hours ago`,
-      "yesterday",
+    ]);
+    expect([6, 7, 24, 25, 344, 345].map((days) => long(local(days)))).toEqual([
       `6${NB}days ago`,
-      "last week",
-    ]);
-    expect([at(24 * 86_400), at(25 * 86_400), at(344 * 86_400), at(346 * 86_400)]).toEqual([
+      `1${NB}week ago`,
       `3${NB}weeks ago`,
-      "last month",
+      `1${NB}month ago`,
       `11${NB}months ago`,
-      "last year",
+      `1${NB}year ago`,
     ]);
-    expect([ahead(3569), ahead(3571)]).toEqual([`in 59${NB}minutes`, `in 1${NB}hour`]);
+    expect([long(NOON + 3569_000), long(NOON + 3571_000)]).toEqual([
+      `in 59${NB}minutes`,
+      `in 1${NB}hour`,
+    ]);
+  });
+
+  it("counts days by the date, so a time earlier today is never a day ago", () => {
+    // 00:10 read at 23:50 the same day, and 23:50 read at 00:10 the next.
+    expect(long(local(0, 0, 10), local(0, 23, 50))).toBe(`24${NB}hours ago`);
+    expect(long(local(1, 23, 50), local(0, 0, 10))).toBe(`20${NB}minutes ago`);
+    // A day ago from 01:00 is the date before, though under two days.
+    expect(long(local(2, 1), local(0, 23))).toBe(`2${NB}days ago`);
+    expect(long(local(1, 1), local(0, 23))).toBe(`1${NB}day ago`);
+    expect(long(local(-1, 23, 59), local(0, 0, 1))).toBe(`in 1${NB}day`);
+    expect(long(local(-1, 0, 10), local(0, 23))).toBe(`in 1${NB}hour`);
+  });
+
+  it("calls Monday morning six days ago late on Sunday of the same week", () => {
+    // 9 November 2026 is a Monday and the 15th its Sunday.
+    expect(long(local(2, 8), local(-4, 23, 30))).toBe(`6${NB}days ago`);
+    expect(relative(local(2, 8), { now: local(-4, 23, 30), locale: "en" })).toBe("6d ago");
   });
 
   it("speaks the locale's words", () => {
@@ -354,7 +377,7 @@ describe("relative", () => {
     expect([fr(-4 * MIN), fr(25 * MIN), fr(-DAY), fr(-10_000)]).toEqual([
       `il y a 4${NB}minutes`,
       `dans 25${NB}minutes`,
-      "hier",
+      `il y a 1${NB}jour`,
       "maintenant",
     ]);
     expect(relative(NOW - 4 * MIN, { now: NOW, locale: "de", style: "short" })).toBe(
@@ -367,20 +390,28 @@ describe("relative", () => {
       relative(NOW + ms, { now: NOW, locale: "en", style: "long" });
     expect([en(25 * MIN), en(DAY), en(-59_000), en(59_000)]).toEqual([
       `in 25${NB}minutes`,
-      "tomorrow",
+      `in 1${NB}day`,
       "now",
       "now",
     ]);
   });
 
-  it("gives a number in the compact forms where the long one names the day", () => {
-    const day = (style: "long" | "short" | "narrow"): string =>
-      relative(NOW - DAY, { now: NOW, locale: "en", style });
-    expect([day("long"), day("short"), day("narrow")]).toEqual([
-      "yesterday",
+  it("gives a number in every style, never a calendar word such as yesterday", () => {
+    const at = (days: number, style: "long" | "short" | "narrow"): string =>
+      relative(local(days), { now: NOON, locale: "en", style });
+    expect([at(1, "long"), at(1, "short"), at(1, "narrow")]).toEqual([
+      `1${NB}day ago`,
       `1${NB}day ago`,
       "1d ago",
     ]);
+    expect([at(-1, "long"), at(7, "long"), at(30, "long"), at(365, "long")]).toEqual([
+      `in 1${NB}day`,
+      `1${NB}week ago`,
+      `1${NB}month ago`,
+      `1${NB}year ago`,
+    ]);
+    // Spanish names the day before yesterday under "auto".
+    expect(relative(local(2), { now: NOON, locale: "es", style: "long" })).toBe(`hace 2${NB}días`);
   });
 
   it("writes the narrow form by default, as Intl gives it", () => {
@@ -438,9 +469,7 @@ describe("a unit written before its number", () => {
     expect(long(-4 * MIN, "sw")).toBe(`dakika${NB}4 zilizopita`);
     expect(long(25 * MIN, "sw")).toBe(`baada ya dakika${NB}25`);
     expect(long(-4 * MIN, "en")).toBe(`4${NB}minutes ago`);
-    expect(long(-DAY, "sw")).toBe(
-      new Intl.RelativeTimeFormat("sw", { numeric: "auto" }).format(-1, "day"),
-    );
+    expect(long(-DAY, "sw")).toBe(`siku${NB}1 iliyopita`);
   });
 });
 

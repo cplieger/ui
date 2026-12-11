@@ -7,7 +7,7 @@
  */
 
 import type { RelativeStyle } from "../../core/format/format.js";
-import { dateWords, RELATIVE_UNITS, relativeWords } from "../../core/format/intl.js";
+import { dateWords, relativeChange, relativeWords } from "../../core/format/intl.js";
 import { instances } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 
@@ -25,26 +25,6 @@ export interface RelativeTimeOptions {
 
 // The longest delay setTimeout keeps; a longer one fires at once.
 const MAX_DELAY = 2 ** 31 - 1;
-
-/** The first instant after `now` at which the words for `at` may change. */
-function nextChange(at: number, now: number): number {
-  // `s` only falls as time passes. `target` is the next value of `s` that
-  // reads differently: under a minute, a minute ago; else the next half
-  // unit of the rounded value, or where the unit itself changes.
-  const s = Math.round((at - now) / 1000);
-  let target = -60;
-  let bigger = Number.POSITIVE_INFINITY;
-  for (const [, n, from] of RELATIVE_UNITS) {
-    if (Math.abs(s) >= from) {
-      const half = n * Math.round(s / n) - n / 2 - 1;
-      target = Math.max(half, s < 0 ? -bigger : Math.ceil(from) - 1);
-      break;
-    }
-    bigger = from;
-  }
-  // Math.round reads `target` once (at - now) / 1000 is below target + 0.5.
-  return at - (target + 0.5) * 1000 + 1;
-}
 
 interface Entry {
   readonly ref: WeakRef<HTMLTimeElement>;
@@ -68,7 +48,7 @@ function write(entry: Entry, now: number): void {
   if (text !== undefined && text.data !== w) {
     text.data = w;
   }
-  entry.next = nextChange(entry.at, now);
+  entry.next = relativeChange(entry.at, now);
 }
 
 function onVisible(): void {

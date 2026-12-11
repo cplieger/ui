@@ -297,24 +297,102 @@ export const datedWords = (
     .format(at)
     .replaceAll(" ", NBSP);
 
-// Each unit's length in seconds, largest first, as a calendar-free count.
-const LENGTHS = [
-  ["year", 31_536_000],
-  ["month", 2_592_000],
-  ["week", 604_800],
-  ["day", 86_400],
+// Each unit with its length and the count it starts at: half a smaller unit
+// before the smaller's rounded count would reach one of it, so "60 minutes
+// ago" and "12 months ago" never show. The smallest starts at one of it.
+const starts = <U extends string>(lengths: readonly (readonly [U, number])[]) =>
+  lengths.map(([unit, n], i) => {
+    const next = lengths[i + 1]?.[1];
+    return [unit, n, next === undefined ? n : (Math.round(n / next) - 0.5) * next] as const;
+  });
+
+// Minutes and hours count elapsed seconds.
+const TIME_UNITS = starts([
   ["hour", 3_600],
   ["minute", 60],
-] as const;
+] as const);
 
-/** Each relative unit, its length in seconds and the age it starts at: half
- *  a smaller unit before the smaller's rounded count would reach one of it,
- *  so "60 minutes ago" and "12 months ago" never show. The minute starts at
- *  a minute. */
-export const RELATIVE_UNITS = LENGTHS.map(([unit, n], i) => {
-  const next = LENGTHS[i + 1]?.[1];
-  return [unit, n, next === undefined ? n : (Math.round(n / next) - 0.5) * next] as const;
-});
+// Days and the units above count calendar days in the page's time zone, so
+// "1 day ago" means the date before today. A month is 30 of them, a year 365.
+const DAY_UNITS = starts([
+  ["year", 365],
+  ["month", 30],
+  ["week", 7],
+  ["day", 1],
+] as const);
+
+// The age in seconds a day starts at, by the same half-unit rule.
+const DAY_FROM = 23.5 * 3_600;
+
+// The day of `ms` in the page's time zone, counted from 1970-01-01. Not
+// Date.UTC, which maps a year under 100 to 1900 and up.
+function dayNumber(ms: number): number {
+  const local = new Date(ms);
+  const day = new Date(0);
+  day.setUTCFullYear(local.getFullYear(), local.getMonth(), local.getDate());
+  return day.getTime() / 86_400_000;
+}
+
+type Amount = readonly [Intl.RelativeTimeFormatUnit, number];
+
+function byDays(days: number): Amount {
+  const [unit, n] = DAY_UNITS.find(([, , from]) => Math.abs(days) >= from) ?? ["day", 1];
+  return [unit, Math.round(days / n)];
+}
+
+// The unit and signed count `at` reads as from `now`, or undefined under a
+// minute. A time a day or more away on another date counts calendar days;
+// else elapsed time, so 00:10 read at 23:50 is 24 hours ago, not a day.
+function amount(at: number, now: number): Amount | undefined {
+  const s = Math.round((at - now) / 1000);
+  const days = dayNumber(at) - dayNumber(now);
+  if (Math.abs(s) >= DAY_FROM && days !== 0) {
+    return byDays(days);
+  }
+  const unit = TIME_UNITS.find(([, , from]) => Math.abs(s) >= from);
+  return unit === undefined ? undefined : [unit[0], Math.round(s / unit[1])];
+}
+
+// The local midnight `k` dates after `now`'s.
+function midnightAfter(now: number, k: number): number {
+  const m = new Date(now);
+  m.setHours(0, 0, 0, 0);
+  m.setDate(m.getDate() + k);
+  return m.getTime();
+}
+
+/** The first instant after `now` at which `relativeWords` for `at` may
+ *  change, both in ms. */
+export function relativeChange(at: number, now: number): number {
+  // `s` only falls as time passes, and `days` falls by one each midnight.
+  // An instant for `target` is where Math.round first reads it.
+  const s = Math.round((at - now) / 1000);
+  const days = dayNumber(at) - dayNumber(now);
+  const when = (target: number): number => at - (target + 0.5) * 1000 + 1;
+  if (Math.abs(s) >= DAY_FROM && days !== 0) {
+    const words = byDays(days).join();
+    let k = 1;
+    while (days - k !== 0 && byDays(days - k).join() === words) {
+      k += 1;
+    }
+    // A time ahead turns to hours under a day, on whichever date that is.
+    return Math.min(midnightAfter(now, k), s > 0 ? when(DAY_FROM - 1) : Number.POSITIVE_INFINITY);
+  }
+  // Under a minute, the next change is at a minute ago. Else the next half
+  // unit of the rounded count, or where the unit itself changes.
+  let target = -60;
+  let bigger = DAY_FROM;
+  for (const [, n, from] of TIME_UNITS) {
+    if (Math.abs(s) >= from) {
+      const half = n * Math.round(s / n) - n / 2 - 1;
+      target = s > 0 ? Math.max(half, from - 1) : s > -bigger ? Math.max(half, -bigger) : half;
+      break;
+    }
+    bigger = from;
+  }
+  // A past time a day old on today's date turns to days at midnight.
+  return Math.min(when(target), s <= -DAY_FROM ? midnightAfter(now, 1) : Number.POSITIVE_INFINITY);
+}
 
 const relativeFormat = (
   locale: string | undefined,
@@ -328,14 +406,11 @@ const relativeFormat = (
 
 type RelativeParts = readonly Intl.RelativeTimeFormatPart[];
 
-// The indexes of the parts just before and after the number; -1 for a form
-// with no number, such as "yesterday".
-function besideNumber(parts: RelativeParts): readonly [number, number] {
-  const first = parts.findIndex((p) => p.type !== "literal");
-  return first === -1
-    ? [-1, -1]
-    : [first - 1, parts.findLastIndex((p) => p.type !== "literal") + 1];
-}
+// The indexes of the parts just before and after the number.
+const besideNumber = (parts: RelativeParts): readonly [number, number] => [
+  parts.findIndex((p) => p.type !== "literal") - 1,
+  parts.findLastIndex((p) => p.type !== "literal") + 1,
+];
 
 // The word of `literal` next to the number, its punctuation trimmed, so a
 // spelling variant such as "d’aquí a" and "d‘aquí a" reads as one word.
@@ -354,7 +429,7 @@ const unitSide = (locale: string | undefined, style: Intl.RelativeTimeFormatStyl
     const rf = relativeFormat(locale, style, "always");
     const before = new Set<string>();
     const after = new Set<string>();
-    for (const [unit] of RELATIVE_UNITS) {
+    for (const [unit] of [...DAY_UNITS, ...TIME_UNITS]) {
       const parts = rf.formatToParts(past ? -4 : 4, unit);
       const [b, a] = besideNumber(parts);
       before.add(wordBeside(parts[b]?.value, true));
@@ -383,22 +458,20 @@ function bindRelative(
 }
 
 /** How long ago or ahead of `now` instant `at` is, both in ms: the largest
- *  unit `RELATIVE_UNITS` lets fit, rounded, its number bound to its unit,
- *  or the locale's "now" under a minute. */
+ *  unit that fits, rounded, always as a number bound to its unit, or the
+ *  locale's "now" under a minute. */
 export function relativeWords(
   at: number,
   now: number,
   style: Intl.RelativeTimeFormatStyle,
   locale: string | undefined,
 ): string {
-  const s = Math.round((at - now) / 1000);
-  for (const [unit, n, from] of RELATIVE_UNITS) {
-    if (Math.abs(s) >= from) {
-      // A compact form reads as a number: "1d ago", never "yesterday".
-      const numeric = style === "long" ? "auto" : "always";
-      const parts = relativeFormat(locale, style, numeric).formatToParts(Math.round(s / n), unit);
-      return bindRelative(parts, unitSide(locale, style, s < 0));
-    }
+  const a = amount(at, now);
+  if (a === undefined) {
+    return relativeFormat(locale, style, "auto").format(0, "second");
   }
-  return relativeFormat(locale, style, "auto").format(0, "second");
+  // "always": "yesterday" and "last week" are calendar claims a rounded
+  // count does not make.
+  const parts = relativeFormat(locale, style, "always").formatToParts(a[1], a[0]);
+  return bindRelative(parts, unitSide(locale, style, at < now));
 }

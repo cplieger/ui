@@ -4,6 +4,17 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## Relative times
+
+### A relative time counts dates and always gives a number
+
+- **Before and now.** `relative()` and `enhanceRelativeTime` counted days, weeks, months and years from the seconds passed, and the `long` style let the locale name the day: a time written at 00:10 and read at 23:50 the same day said "yesterday", and a Monday morning read late on Sunday said "last week". Days now count dates in the page's time zone, once a time is 23 and a half hours or more away and on another date, and weeks, months and years count those days. Every style gives a number: "1 day ago", "in 1 day", "1 week ago", "1 year ago". The first case reads "24 hours ago", the second "6 days ago".
+- **Why.** "Yesterday" and "last week" are claims about the calendar, which a count of seconds passed made false near midnight and across a week's end.
+- **Search for.** In end-to-end tests and snapshots, the locale's words for a named day or period read from a relative time: "yesterday", "tomorrow", "last week", "next month", "last year", and their translations. No TypeScript, CSS, `querySelector` string or Go template names them.
+- **Left alone.** Nothing fails to compile. A test that expects "yesterday" from a `long` relative time fails, and one that expects a day count from a time on today's date reads hours.
+- **Apps affected.** None known. No app imports `@cplieger/ui/relative-time` or calls `relative()` yet.
+- **Check.** A time from 18:00 yesterday, read in the evening, says "1 day ago" in the `long` style.
+
 ## A table's sort button is named by its column, and its scroll panel is a region only while it overflows
 
 ### `SortWords.sort` is gone: a `.cp-sort` keeps its column's words as its name
