@@ -127,14 +127,14 @@ Rotate… calls `client.rotateKey(id)`: the key keeps its id, label, scopes and 
   <div>
     <label class="cp-label" for="require-second-factor">Require a second factor</label>
     <span class="cp-help">Everyone who signs in with a password also needs an authenticator app or a passkey.</span>
-    <span class="cp-help">Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.</span>
+    <span class="cp-help">Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in.</span>
     <span class="cp-field-error" id="require-second-factor-error" hidden></span>
   </div>
   <input class="cp-switch" id="require-second-factor" name="require_second_factor" type="checkbox" role="switch">
 </div>
 ```
 
-The second line, `settings.requireSecondFactorEnds`, says what turning the rule on does to the sessions already signed in. The app shows `settings.noWayToEnrol` on the field when its save would leave no second factor to set up, `auth_second_factor_required.enable_without_second_factor` when the server refuses it because the owner holds none, and `settings.multiFactorClaim` when access's rules check refuses the save with a `RulesError` on `OIDCMultiFactor`, because single sign-on would be off without the provider's multi-factor claim.
+The second line, `settings.requireSecondFactorEnds`, says what turning the rule on, and off again, does to the sessions already signed in. The app shows `settings.noWayToEnrol` on the field when its save would leave no second factor to set up, `auth_second_factor_required.enable_without_second_factor` when the server refuses it because the owner holds none, and `settings.multiFactorClaim` when access's rules check refuses the save with a `RulesError` on `OIDCMultiFactor`, because single sign-on would be off without the provider's multi-factor claim.
 
 ## Words
 

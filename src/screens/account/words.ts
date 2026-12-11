@@ -675,7 +675,7 @@ export interface AccountWords {
   readonly "settings.requireSecondFactor": string;
   readonly "settings.requireSecondFactorLine": string;
   /** Beside the rule: turning it on ends the sessions that proved no
-   *  second factor. */
+   *  second factor at once, and turning it off restores none. */
   readonly "settings.requireSecondFactorEnds": string;
   /** The app's field error for a `RulesError` on `OIDCMultiFactor`: the
    *  save would leave single sign-on off. */
@@ -1694,7 +1694,7 @@ export const defaultAccountWords: AccountWords = {
   "settings.requireSecondFactorLine":
     "Everyone who signs in with a password also needs an authenticator app or a passkey.",
   "settings.requireSecondFactorEnds":
-    "Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.",
+    "Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in.",
   "settings.multiFactorClaim":
     "With a second factor required, single sign-on needs the identity provider's multi-factor claim. Set that claim first.",
   "settings.noWayToEnrol":

@@ -368,7 +368,7 @@ describe("mountAccessSettings", () => {
 
   it("words the app's own second-factor rule: the sessions it ends and its claim's rules error", () => {
     expect(defaultAccountWords["settings.requireSecondFactorEnds"]).toBe(
-      "Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.",
+      "Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in.",
     );
     expect(defaultAccountWords["settings.multiFactorClaim"]).toBe(
       "With a second factor required, single sign-on needs the identity provider's multi-factor claim. Set that claim first.",
