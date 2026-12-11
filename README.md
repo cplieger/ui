@@ -99,6 +99,8 @@ The full reference, generated from the doc comments, is on [JSR](https://jsr.io/
 
 ## Documentation
 
+Every page below ships in the package, without its images, under `docs/` on npm and JSR, so the copy in `node_modules/@cplieger/ui/docs/` describes the version an app installed.
+
 - The [principles](docs/principles.md) are the decisions every part follows.
 - [Accessibility](docs/accessibility.md) is the bar every part is built and reviewed against: each WCAG 2.2, WCAG 3 draft and ARIA ruling, how ui meets it and how it is tested.
 - The [design language](docs/design.md) covers type, layout, touch, shape and motion, and [colour](docs/design-colour.md) the seeds, steps, tones, harmony colours and series colours.

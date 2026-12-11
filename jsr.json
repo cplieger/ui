@@ -90,6 +90,7 @@
       "NOTICE",
       "README.md",
       "THIRD_PARTY_NOTICES.md",
+      "docs/**/*.md",
       "src/**/*.ts",
       "src/**/*.js",
       "css/**/*.css",
