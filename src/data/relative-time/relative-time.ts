@@ -7,7 +7,8 @@
  */
 
 import type { RelativeStyle } from "../../core/format/format.js";
-import { dateWords, RELATIVE_UNITS, relativeWords } from "../../core/format/intl.js";
+import { dateWords, relativeChange, relativeWords } from "../../core/format/intl.js";
+import { instances } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 
 export interface RelativeTimeOptions {
@@ -25,26 +26,6 @@ export interface RelativeTimeOptions {
 // The longest delay setTimeout keeps; a longer one fires at once.
 const MAX_DELAY = 2 ** 31 - 1;
 
-/** The first instant after `now` at which the words for `at` may change. */
-function nextChange(at: number, now: number): number {
-  // `s` only falls as time passes. `target` is the next value of `s` that
-  // reads differently: under a minute, a minute ago; else the next half
-  // unit of the rounded value, or where the unit itself changes.
-  const s = Math.round((at - now) / 1000);
-  let target = -60;
-  let bigger = Number.POSITIVE_INFINITY;
-  for (const [, n, from] of RELATIVE_UNITS) {
-    if (Math.abs(s) >= from) {
-      const half = n * Math.round(s / n) - n / 2 - 1;
-      target = Math.max(half, s < 0 ? -bigger : Math.ceil(from) - 1);
-      break;
-    }
-    bigger = from;
-  }
-  // Math.round reads `target` once (at - now) / 1000 is below target + 0.5.
-  return at - (target + 0.5) * 1000 + 1;
-}
-
 interface Entry {
   readonly ref: WeakRef<HTMLTimeElement>;
   readonly at: number;
@@ -57,7 +38,7 @@ interface Entry {
 
 // Every enhanced time shares one timer, set to the soonest change. An
 // entry holds its time only weakly, so a time the page drops is collected.
-let entries: WeakMap<HTMLTimeElement, Entry> | undefined;
+const record = instances();
 let live: Set<Entry> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -67,7 +48,7 @@ function write(entry: Entry, now: number): void {
   if (text !== undefined && text.data !== w) {
     text.data = w;
   }
-  entry.next = nextChange(entry.at, now);
+  entry.next = relativeChange(entry.at, now);
 }
 
 function onVisible(): void {
@@ -127,13 +108,9 @@ export function enhanceRelativeTime(
   if (Number.isNaN(at)) {
     throw new TypeError(`relative-time: datetime "${time.dateTime}" does not parse`);
   }
-  if (signal?.aborted === true) {
+  const ends = record.replace(time, signal);
+  if (ends === null) {
     return;
-  }
-  entries ??= new WeakMap();
-  const prior = entries.get(time);
-  if (prior !== undefined) {
-    live?.delete(prior);
   }
   const exact = dateWords(at, "datetime", locale);
   const text = document.createTextNode("");
@@ -157,7 +134,6 @@ export function enhanceRelativeTime(
     text: new WeakRef(text),
     next: 0,
   };
-  entries.set(time, entry);
   write(entry, Date.now());
   if (live === undefined) {
     live = new Set();
@@ -165,7 +141,7 @@ export function enhanceRelativeTime(
   }
   live.add(entry);
   refresh(false);
-  signal?.addEventListener(
+  ends.addEventListener(
     "abort",
     () => {
       if (live?.delete(entry) === true) {

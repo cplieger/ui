@@ -1,11 +1,9 @@
 /**
  * radio-focus.ts — `installRadioFocus()` puts `data-cp-focus-ring` on a
- * radio the arrow keys moved focus to when the browser does not match
- * `:focus-visible` there, so the stylesheet still rings it. WebKit's radio
- * arrow handler focuses the next radio without a keyboard focus trigger
- * (`RadioInputType::handleKeydownEvent` calls `setFocusedElement` with
- * default options), so Safari drops the ring on every arrow move. Chromium
- * and Firefox match `:focus-visible` there, and the attribute never appears.
+ * radio the arrow keys moved focus to without `:focus-visible`, so the
+ * stylesheet still rings it. WebKit's arrow handler focuses the next radio
+ * with default options, no keyboard trigger (https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/html/RadioInputType.cpp#L161).
+ * Chromium and Firefox match `:focus-visible` there.
  * @module
  */
 

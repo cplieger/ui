@@ -1,9 +1,7 @@
 /**
- * lifetime.ts — the lifetime rules every component shares. A component a
- * page installs once, such as the press or the tooltips, is one set of
- * listeners however many parts of the page install it, kept until every
- * caller's signal has aborted. A component on one element ends with the
- * signal it is given.
+ * lifetime.ts — the lifetime rules every component shares: a page-wide
+ * install is one set of listeners until every caller's signal has aborted,
+ * and a component on one element ends with the signal it is given.
  * @module
  */
 
@@ -59,6 +57,34 @@ export function shared<O extends object = object>(
   };
 }
 
+interface Instances {
+  /** Ends the live instance on `el`, if any, and returns the signal the new
+   *  one runs under, which aborts with `signal` or with the next call's
+   *  replace. `null` when `signal` has already aborted: nothing installs,
+   *  and the live instance stays. */
+  replace(el: Element, signal?: AbortSignal): AbortSignal | null;
+}
+
+/**
+ * The record of a module whose second call on one element replaces the
+ * first, one per module.
+ */
+export function instances(): Instances {
+  const live = new WeakMap<Element, AbortController>();
+  return {
+    replace(el, signal) {
+      if (signal?.aborted === true) {
+        return null;
+      }
+      live.get(el)?.abort();
+      const own = new AbortController();
+      live.set(el, own);
+      // No abort listener: on the `any` signal it would keep `el` alive with `signal`.
+      return signal === undefined ? own.signal : AbortSignal.any([own.signal, signal]);
+    },
+  };
+}
+
 /** Listener options that end with `signal`, which may be absent. */
 export function until(signal: AbortSignal | undefined, capture = false): AddEventListenerOptions {
   return signal === undefined ? { capture } : { capture, signal };
@@ -73,15 +99,14 @@ export function whenAborted(signal: AbortSignal | undefined, fn: () => void): vo
   }
 }
 
-// WebKit collects the page's FontFaceSet wrapper, and every listener on it,
-// once nothing in script references it, so the first caller pins it here.
+// WebKit 27.2 can collect the page's FontFaceSet wrapper and make a new one:
+// its IDL keeps it reachable through no document (https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/css/FontFaceSet.idl#L33-L36).
+// Pinned until lifetime.test.ts's collection case passes there without it.
 let fontSet: FontFaceSet | undefined;
 
 /**
  * Runs `run` once the page's fonts settle, after a load already running
- * and after each load that starts until `signal` aborts. A load is seen by
- * its `loading` event, because WebKit fires no `loadingdone` for a face a
- * stylesheet starts.
+ * and after each load that starts until `signal` aborts.
  */
 export function afterFontLoads(run: () => void, signal?: AbortSignal): void {
   const fonts = (fontSet ??= document.fonts);
@@ -98,6 +123,9 @@ export function afterFontLoads(run: () => void, signal?: AbortSignal): void {
       }
     });
   };
+  // `loading` and `ready`, not `loadingdone`: WebKit 27.2 never fires it
+  // (https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/css/FontFaceSet.cpp#L262-L282).
+  // Once lifetime.test.ts's loadingdone case passes there, listen for that.
   fonts.addEventListener("loading", settle, until(signal));
   if (fonts.status === "loading") {
     settle();

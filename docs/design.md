@@ -46,7 +46,49 @@ The module imports nothing, so the script carries that one file and nothing else
 
 A JSR install reads the stylesheet, fonts and icons from the package files `css/`, `fonts/`, `icons/svg/` and `icons/marks/`.
 
-The stylesheet needs `contrast-color()`, `light-dark()`, relative `oklch()`, `color-mix()`, `@scope` and container queries, which ship in Chrome 147, Firefox 146 and Safari 26.4 and later. It also needs `text-box`, which ships in Chrome 133, Firefox 154 and Safari 18.2: an older engine lays a two-line row, a timeline entry and a badge out untrimmed, still usable but taller (a list row under 1px, a title cell without a cover up to 19px), with glyph press areas under 24px and a timeline glyph off its cap band.
+## Browser floor
+
+ui needs Chrome or Edge 147, Firefox 151 or Safari 26.4, or later. Each is the first version of its engine that ships every capability in the table, by [MDN's compatibility data](https://github.com/mdn/browser-compat-data). Below it, controls lose their sizes, popovers their place or the theme its colours.
+
+| Capability | What needs it | Chrome and Edge | Firefox | Safari |
+| --- | --- | --- | --- | --- |
+| `contrast-color()` | the text and icons on every solid fill | 147 | 146 | 26 |
+| `@scope` | the mark's light and dark drawings, and the press fill that ties the hovers | 118 | 146 | 26.4 |
+| Container style queries on custom properties | every size, hit area and hover rule, keyed on `--cp-pointer` | 111 | 151 | 18 |
+| Anchor positioning | the place of every popover, menu, tooltip and select panel | 125 | 147 | 26 |
+| Invoker commands (`commandfor`) | the openers of menu, popconfirm, panel and anchor | 135 | 144 | 26.2 |
+| `light-dark()` | both themes from one declaration | 123 | 120 | 17.5 |
+| Relative `oklch()` | the shadows, the backdrop, the done fill and the focus rings drawn from a step | 122 | 128 | 18 |
+| `color-mix()` | step 10 of each colour, and the washes and the disabled ink | 111 | 113 | 16.2 |
+| Container size queries | the layouts that follow their region's width | 105 | 110 | 16 |
+
+Everything else ui uses, such as `<dialog>`, `popover`, `:has()`, `@starting-style` and `@property`, shipped earlier in all three.
+
+Two capabilities ship later in Firefox, and an engine without them still works:
+
+- `text-box`, in Chrome 133, Firefox 154 and Safari 18.2. Without it, a two-line row, a timeline entry and a badge lay out untrimmed, still usable but taller (a list row under 1px, a title cell without a cover up to 19px), with glyph press areas under 24px and a timeline glyph off its cap band.
+- `field-sizing: content`, in Chrome 123, Firefox 152 and Safari 26.2. Without it, [textarea](forms/textarea.md) grows the field from its script.
+
+The oldest browser on the maintainer's devices is Safari 26.5, on iPadOS 26.5, as of September 2026. A native feature newer than the floor is adopted only after it is checked there.
+
+### Engine workarounds
+
+Each place ui fills an engine's gap is listed here with the condition that removes it. When the floor moves, each row is checked against its condition, and a workaround the engines now cover is deleted with its row.
+
+| Gap | Engine | Where | It goes when |
+| --- | --- | --- | --- |
+| A stylesheet's font load fires no `loadingdone` ([FontFaceSet.cpp](https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/css/FontFaceSet.cpp#L262-L282)), so a refit waits on `loading` and `ready` | WebKit 27.2 | `src/core/lifetime`'s `afterFontLoads` (for [overflow](buttons/overflow.md)), [chart](data/chart.md) | `lifetime.test.ts` "sees loadingdone for a face a stylesheet starts", expected to fail in WebKit, passes there |
+| The page's `FontFaceSet` wrapper can be collected and made again once no script holds it ([FontFaceSet.idl](https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/css/FontFaceSet.idl#L33-L36) asks for no reachability through its document), so `afterFontLoads` pins it | WebKit 27.2 | `src/core/lifetime` | `lifetime.test.ts` "runs for a load after a collection" passes in WebKit, over many runs, with the pin removed |
+| No `closedby`, so [dialog](overlays/dialog.md) closes a `closedby="any"` dialog on a press outside | Safari before 27.3 | [dialog](overlays/dialog.md) | The floor reaches Safari 27.3 |
+| A style query's declarations drop from a restyled child of a `display: contents` parent ([WebKit bug 301871](https://bugs.webkit.org/show_bug.cgi?id=301871), fixed in 313677@main), so the select panel's form draws a box | Safari 26.4 | [select panel](overlays/select-panel.md) | The floor reaches the first Safari with 313677@main; `stated-tier.tier.test.ts` then drops its `display` check |
+| An IME's `compositionend` comes before its Enter's `keydown`, with `isComposing` already false ([WebKit bug 165004](https://bugs.webkit.org/show_bug.cgi?id=165004), fixed as [311717](https://bugs.webkit.org/show_bug.cgi?id=311717)), so `keyCode` 229 also marks the IME's key | Safari 26.4 | [account](screens/account.md)'s rename, [shortcuts](overlays/shortcuts.md) | The floor reaches the first Safari that orders composition events by default |
+| An arrow key's move between radios matches no `:focus-visible` ([RadioInputType.cpp](https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/html/RadioInputType.cpp#L161): `handleKeydownEvent` calls `setFocusedElement` with default options), so [radio focus](core/radio-focus.md) marks the ring | WebKit 27.2 | [radio focus](core/radio-focus.md) | `radio-focus.test.ts` "leaves the radio the arrow keys reach ringed in every engine" passes in WebKit without `installRadioFocus()` |
+
+Three gaps have no fill and are recorded so nobody adds one blind:
+
+- Safari focuses no button on a click ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus)), the platform's convention rather than a bug, so [menu](overlays/menu.md), [popconfirm](overlays/popconfirm.md), the select panel and [overflow](buttons/overflow.md) give focus back to their opener themselves, and iOS Safari applies `:active` to a tap only under a `touchstart` listener, so [press](core/press.md) draws the press. Both stay.
+- WebKit 27.2 posts a live region's change when a [relative time](data/relative-time.md) inside it is rewritten, though the time is `aria-live="off"`, since its text-change walk passes over an `off` element to the region above ([AXObjectCache.cpp](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/accessibility/AXObjectCache.cpp)). No test can see what a reader speaks, so this is checked by ear with VoiceOver when the floor moves.
+- Chromium can miss an attached mouse in `(pointer: coarse)` ([crbug 398065927](https://issues.chromium.org/issues/398065927)), so an app that lets the person choose states the tier, as [Touch and mouse](#touch-and-mouse) says.
 
 ## Colour
 

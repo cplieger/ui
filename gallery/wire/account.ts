@@ -424,7 +424,7 @@ const codeStep = (code: string) => (panel: HTMLElement) => {
 const ownerHint = (): Node => {
   const hint = document.createDocumentFragment();
   const command = document.createElement("code");
-  command.textContent = "seadex-scout admin reset-password";
+  command.textContent = "release-tracker admin reset-password";
   hint.append("Forgot your password? On the server, ", command, " sets a new one.");
   return hint;
 };
@@ -2139,7 +2139,7 @@ const CARD_OPTIONS: Readonly<Record<string, Partial<SecurityOptions<SecurityDemo
       const config = document.createElement("code");
       config.textContent = "token";
       const check = document.createElement("code");
-      check.textContent = "grelot version";
+      check.textContent = "release-tracker version";
       line.append("Put it in this machine's client config as ", config, ", then run ", check, ".");
       return line;
     },

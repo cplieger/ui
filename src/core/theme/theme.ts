@@ -3,7 +3,8 @@
  * `<html>` as the concrete theme and following the OS while it is system. It lives under
  * `localStorage["cp-theme"]`, one choice per browser and origin that every app on the origin
  * shares. `applyTheme` and `themeInitSnippet` apply it before first paint; the module
- * imports nothing, so a pre-paint bundle loads it alone.
+ * imports nothing, so a pre-paint bundle loads it alone, and keeps its live
+ * controller itself.
  * @module
  */
 
@@ -54,6 +55,9 @@ export interface ThemeController {
   /** Remove the matchMedia and storage listeners. */
   dispose(): void;
 }
+
+// The page's live controller: a second one ends it.
+let live: (() => void) | undefined;
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const DEFAULT_ATTRIBUTE = "data-theme";
@@ -143,10 +147,12 @@ export function applyTheme(opts: Pick<ThemeOptions, "storage" | "attribute"> = {
 }
 
 /** Create a theme controller. Applies the resolved theme immediately and
- *  starts following the OS while in "system". Throws the `storageKey`
- *  `TypeError`. */
+ *  starts following the OS while in "system", ending the page's earlier
+ *  controller. Under an aborted signal it applies and follows nothing.
+ *  Throws the `storageKey` `TypeError`. */
 export function createTheme(opts: ThemeOptions = {}): ThemeController {
   refuseKey(opts);
+  const ended = opts.signal?.aborted === true;
   const attribute = opts.attribute ?? DEFAULT_ATTRIBUTE;
   // try/catch-wrapped below, so blocked or absent storage degrades to
   // in-memory rather than throwing at construction.
@@ -164,6 +170,25 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
     opts.onChange?.(value);
   };
 
+  const after = (): ThemeChoice =>
+    choice === "light" ? "dark" : choice === "dark" ? "system" : "light";
+
+  if (ended) {
+    return {
+      get: () => choice,
+      set: (next) => {
+        choice = next;
+      },
+      resolved,
+      cycle: () => {
+        choice = after();
+      },
+      getSystem,
+      dispose: () => undefined,
+    };
+  }
+  live?.();
+
   const set = (next: ThemeChoice): void => {
     choice = next;
     try {
@@ -175,7 +200,7 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
   };
 
   const cycle = (): void => {
-    set(choice === "light" ? "dark" : choice === "dark" ? "system" : "light");
+    set(after());
   };
 
   const onSystemChange = (): void => {
@@ -201,12 +226,12 @@ export function createTheme(opts: ThemeOptions = {}): ThemeController {
   const dispose = (): void => {
     mql?.removeEventListener("change", onSystemChange);
     unsubscribe?.();
+    if (live === dispose) {
+      live = undefined;
+    }
   };
-  if (opts.signal?.aborted === true) {
-    dispose();
-  } else {
-    opts.signal?.addEventListener("abort", dispose, { once: true });
-  }
+  live = dispose;
+  opts.signal?.addEventListener("abort", dispose, { once: true });
 
   return {
     get: () => choice,

@@ -132,7 +132,7 @@ it(`${coarse ? "does not lift" : "lifts"} a tile's cover under a ${TIER} pointer
 
 it(`sizes the account button as the header's other controls under a ${TIER} pointer`, () => {
   const el = build(
-    '<header class="cp-header"><a class="cp-wordmark" href="/"><span class="cp-mark">G</span>grelot</a><button class="cp-button cp-account" data-variant="quiet" type="button" aria-label="CP, account" aria-expanded="false"><span class="cp-avatar" data-size="sm">CP</span></button><button class="cp-button" data-variant="quiet" type="button" aria-label="Settings"><span class="cp-icon"></span></button></header>',
+    '<header class="cp-header"><a class="cp-wordmark" href="/"><span class="cp-mark">R</span>Release tracker</a><button class="cp-button cp-account" data-variant="quiet" type="button" aria-label="CP, account" aria-expanded="false"><span class="cp-avatar" data-size="sm">CP</span></button><button class="cp-button" data-variant="quiet" type="button" aria-label="Settings"><span class="cp-icon"></span></button></header>',
   );
   const [button, settings] = [...el.querySelectorAll<HTMLElement>("button")] as [
     HTMLElement,
@@ -827,7 +827,7 @@ it(`gives a done step's link a hit area of ${String(TARGET)}px under a ${TIER} p
   ).toBe(a);
 });
 
-const conversation = (attrs = "", title = "/workspace/grelot/internal") =>
+const conversation = (attrs = "", title = "/workspace/tracker/internal") =>
   `<ul class="cp-list"><li><a class="cp-list-row" href="#c" ${attrs}><span class="cp-cell-stack"><span class="cp-truncate cp-mono">${title}</span><small class="cp-truncate">@kiro: the reservation is yours</small></span><span data-part="end"><time datetime="2026-11-11T10:00">4 min ago</time><span class="cp-cluster"><span class="cp-meta"><span class="cp-icon"></span>3</span><span class="cp-badge">2</span></span></span></a></li></ul>`;
 const row = (el: HTMLElement) => el.querySelector(".cp-list-row") as HTMLElement;
 

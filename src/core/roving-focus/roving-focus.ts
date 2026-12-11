@@ -5,7 +5,7 @@
  * @module
  */
 
-import { until } from "../lifetime/lifetime.js";
+import { instances, until } from "../lifetime/lifetime.js";
 
 export interface RovingFocusOptions {
   /** The items, matched inside the group at each key. Default: its
@@ -16,7 +16,8 @@ export interface RovingFocusOptions {
   readonly orientation?: "horizontal" | "vertical" | "both";
   /** From the last item an arrow goes back to the first. Default true. */
   readonly wrap?: boolean;
-  /** Removes the listeners and puts each item's tab order back. */
+  /** Removes the listeners and puts each item's tab order back as it was
+   *  served. */
   readonly signal?: AbortSignal;
 }
 
@@ -33,6 +34,7 @@ export interface RovingFocus {
 }
 
 const DEFAULT_ITEMS = 'button, a[href], [role="option"]';
+const record = instances();
 
 /** The item `active` is, or the one item sharing its row: the nearest
  *  ancestor below `group` that holds exactly one item. */
@@ -54,13 +56,14 @@ function rowItem(
   return undefined;
 }
 
-/** Makes `group` one Tab stop over its items. */
+/** Makes `group` one Tab stop over its items. A second call on the same
+ *  group replaces the first. */
 export function enhanceRovingFocus(
   group: HTMLElement,
   options: RovingFocusOptions = {},
 ): RovingFocus {
-  const { signal } = options;
-  if (signal?.aborted === true) {
+  const signal = record.replace(group, options.signal);
+  if (signal === null) {
     return { move: () => undefined, current: () => undefined };
   }
   const selector = options.items ?? DEFAULT_ITEMS;
@@ -71,6 +74,17 @@ export function enhanceRovingFocus(
       (i) => i.closest("[hidden], [inert]") === null && !i.matches(":disabled"),
     );
   const listen = until(signal);
+  // The tab order each item came with, put back on abort.
+  const served = new Map<HTMLElement, string>();
+  const keep = (i: HTMLElement): void => {
+    const at = i.getAttribute("tabindex");
+    if (at !== null && !served.has(i)) {
+      served.set(i, at);
+    }
+  };
+  for (const i of group.querySelectorAll<HTMLElement>(selector)) {
+    keep(i);
+  }
 
   /** One item takes Tab: the one given, else the one that had it, else the first. */
   const settle = (current?: HTMLElement): void => {
@@ -107,7 +121,12 @@ export function enhanceRovingFocus(
           continue;
         }
         for (const i of [node, ...node.querySelectorAll<HTMLElement>(selector)]) {
-          if (i.matches(selector) && !i.hasAttribute("tabindex")) {
+          if (!i.matches(selector)) {
+            continue;
+          }
+          if (i.hasAttribute("tabindex")) {
+            keep(i);
+          } else {
             i.tabIndex = -1;
           }
         }
@@ -219,19 +238,24 @@ export function enhanceRovingFocus(
     },
     listen,
   );
-  signal?.addEventListener(
+  signal.addEventListener(
     "abort",
     () => {
       added.disconnect();
       for (const i of group.querySelectorAll<HTMLElement>(selector)) {
-        i.removeAttribute("tabindex");
+        const at = served.get(i);
+        if (at === undefined) {
+          i.removeAttribute("tabindex");
+        } else {
+          i.setAttribute("tabindex", at);
+        }
       }
     },
     { once: true },
   );
   return {
     move: (by) => {
-      if (signal?.aborted === true) {
+      if (signal.aborted) {
         return;
       }
       const list = items();

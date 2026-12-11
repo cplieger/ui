@@ -69,7 +69,7 @@ function inWorker(call: string, data: unknown): Promise<unknown> {
 }
 
 describe("unpack", () => {
-  it("keeps only the licence and the named drawings", { timeout: 15_000 }, async () => {
+  it("keeps only the licence and the named drawings", async () => {
     const files = await inWorker(
       `async (l, d) => Object.fromEntries([...(await l.unpack(d.tgz, d.sri, ["folder", "missing"]))].map(([p, b]) => [p, Buffer.from(b).toString()]))`,
       { tgz: RELEASE, sri: sri(RELEASE) },
@@ -187,7 +187,7 @@ describe("restyle", () => {
     expect(() => restyle(drawing(attributes(LIMITS.attributes + 1)))).toThrow(/over 32 attributes/);
   });
 
-  it("refuses an unclosed shape in time linear in its length", { timeout: 15_000 }, async () => {
+  it("refuses an unclosed shape in time linear in its length", async () => {
     const body = drawing("<path ".repeat(10_000));
     await expect(inWorker("(l, d) => l.restyle(d)", body)).rejects.toThrow(/unreadable tag/);
   });

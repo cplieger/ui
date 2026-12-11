@@ -6,7 +6,7 @@ The [combobox with a list popup](https://www.w3.org/WAI/ARIA/apg/patterns/combob
 
 ```html
 <label class="cp-label" for="jump">Jump to an entry</label>
-<input class="cp-input" id="jump">
+<input class="cp-input" id="jump" type="text">
 <ul class="cp-popover cp-listbox" id="jump-list" aria-label="Entries"></ul>
 ```
 
@@ -45,8 +45,9 @@ An option is the [popup option row](../overlays/menu.md#the-option-row). A muted
 An option that starts with a [`.cp-cover`](../design-components.md) is drawn as an entry: its cover flush with the row's start, as wide as a list row's cover (`--cp-cover-row-w`) at its 2:3 shape, its title in a `<strong>` over a line of facts in a `<small>`, and the list running edge to edge. The covers stack with square corners and no gap between them, and the list's own two corners round the first and last. Give an `<img>` in the cover `alt=""`, since the title names the entry.
 
 ```html
+<label class="cp-label" for="jump">Search the library</label>
 <div class="cp-input-row" id="jump-row">
-  <div class="cp-search"><input class="cp-input" id="jump" placeholder="Title, year or group"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear"></button></div>
+  <div class="cp-search"><input class="cp-input" id="jump" type="text" placeholder="Title, year or group"><button class="cp-button" data-variant="quiet" type="button" aria-label="Clear"></button></div>
   <button class="cp-button" type="button">Search</button>
 </div>
 <div class="cp-popover cp-listbox" id="jump-popup">

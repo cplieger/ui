@@ -12,7 +12,7 @@ export const SEEDS_AND_LOGO = {
     '<header class="cp-header">',
     '  <a class="cp-wordmark" href="/">',
     '    <span class="cp-mark"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="currentcolor"></circle></svg></span>',
-    "    <span>grelot</span>",
+    "    <span>Release tracker</span>",
     "  </a>",
     "</header>",
     '<main class="cp-main"><div class="cp-stack"><p>Ready</p></div></main>',

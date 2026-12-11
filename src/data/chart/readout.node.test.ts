@@ -264,9 +264,7 @@ describe("the legend row of a step line", () => {
   });
 });
 
-// Built at the size the bound is about, it runs past node's 5 s default on a
-// loaded host.
-describe("the legend row of 200,000 lines", { timeout: 30_000 }, () => {
+describe("the legend row of 200,000 lines", () => {
   const m = model({
     data: seriesFrame([START, START + MIN], [], {
       series: per(200_000, (k) => ({ key: `s${String(k)}`, values: [k, k % 2 === 0 ? 1 : null] })),

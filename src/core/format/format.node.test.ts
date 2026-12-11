@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import fc from "fast-check";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { bytes, count, date, duration, number, percent, relative } from "./format.js";
+import { relativeChange } from "./intl.js";
 
 describe("format without a page", () => {
   it("writes in the platform's language where there is no document", () => {
@@ -19,3 +21,141 @@ describe("format without a page", () => {
     );
   });
 });
+
+// Node reads TZ again on each change, so each zone runs every property, at
+// the elements project's 1000 runs.
+describe.each(["UTC", "America/New_York", "Europe/Paris", "Australia/Lord_Howe"])(
+  "relative times in %s",
+  (zone) => {
+    const was = process.env["TZ"];
+    beforeAll(() => {
+      process.env["TZ"] = zone;
+    });
+    afterAll(() => {
+      process.env["TZ"] = was;
+    });
+
+    const DAY = 86_400_000;
+    const NB = "\u00A0";
+    const long = (at: number, now: number): string =>
+      relative(at, { now, locale: "en", style: "long" });
+    // The dates apart in the zone, read through Intl rather than Date's
+    // local getters.
+    const ymd = (ms: number): number => {
+      const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: zone })
+        .format(ms)
+        .split("-")
+        .map(Number);
+      return Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1) / DAY;
+    };
+    const instant = fc.integer({ min: Date.UTC(1971, 0, 1), max: Date.UTC(2100, 0, 1) });
+    const apart = fc.oneof(
+      fc.integer({ min: -3 * DAY, max: 3 * DAY }),
+      fc.integer({ min: -800 * DAY, max: 800 * DAY }),
+    );
+    const WORDS = /^(?:in )?(\d+)\u00A0(minute|hour|day|week|month|year)s?(?: ago)?$/u;
+
+    it("names a day only for another date, and counts the dates between", () => {
+      fc.assert(
+        fc.property(instant, apart, (now, by) => {
+          const at = now + by;
+          const w = long(at, now);
+          if (w === "now") {
+            return Math.abs(by) < 60_500;
+          }
+          const [, n, unit] = WORDS.exec(w) ?? [];
+          expect(unit).toBeDefined();
+          expect(w.endsWith(" ago")).toBe(at < now);
+          const dates = Math.abs(ymd(at) - ymd(now));
+          if (unit === "day") {
+            expect(Number(n)).toBe(dates);
+          } else if (unit === "minute" || unit === "hour") {
+            expect(dates === 0 || Math.abs(by) < 23.5 * 3_600_000).toBe(true);
+          } else {
+            expect(dates).toBeGreaterThanOrEqual(7);
+          }
+          return true;
+        }),
+        { numRuns: 1000 },
+      );
+    });
+
+    it("says Monday morning was six days ago late on Sunday of the same week", () => {
+      fc.assert(
+        fc.property(
+          fc.integer({ min: -2_000, max: 2_000 }),
+          fc.integer({ min: 5 * 60, max: 12 * 60 - 1 }),
+          fc.integer({ min: 18 * 60, max: 24 * 60 - 1 }),
+          (week, monday, sunday) => {
+            // 5 January 2026 is a Monday.
+            const at = new Date(2026, 0, 5 + 7 * week, 0, monday).getTime();
+            const now = new Date(2026, 0, 11 + 7 * week, 0, sunday).getTime();
+            expect(long(at, now)).toBe(`6${NB}days ago`);
+          },
+        ),
+        { numRuns: 1000 },
+      );
+    });
+
+    it("keeps minutes and hours across a midnight, a month's end and New Year", () => {
+      fc.assert(
+        fc.property(
+          fc.integer({ min: 1971, max: 2099 }),
+          fc.integer({ min: 0, max: 11 }),
+          fc.integer({ min: 0, max: 59 }),
+          fc.integer({ min: 0, max: 59 }),
+          (year, month, before, after) => {
+            // The last day of `month`, and the first of the next.
+            const at = new Date(year, month + 1, 0, 23, before).getTime();
+            const now = new Date(year, month + 1, 1, 0, after).getTime();
+            expect(long(at, now)).toMatch(/^\d+\u00A0(minute|hour)s? ago$/u);
+            // Over a day apart even when the clock changed in between.
+            const noon = new Date(year, month + 1, 0, 12).getTime();
+            expect(long(noon, new Date(year, month + 1, 1, 14).getTime())).toBe(`1${NB}day ago`);
+          },
+        ),
+        { numRuns: 1000 },
+      );
+    });
+
+    it("counts a clock-change day's hours, and the dates around it", () => {
+      const changes: Date[] = [];
+      for (let day = new Date(2020, 0, 1); day.getFullYear() < 2031;) {
+        const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+        if (next.getTime() - day.getTime() !== DAY) {
+          changes.push(day);
+        }
+        day = next;
+      }
+      expect(changes.length).toBe(zone === "UTC" ? 0 : 22);
+      for (const day of changes) {
+        const [y, m, d] = [day.getFullYear(), day.getMonth(), day.getDate()];
+        const at = new Date(y, m, d, 0, 5).getTime();
+        const now = new Date(y, m, d, 23, 55).getTime();
+        expect(long(at, now)).toBe(`${String(Math.round((now - at) / 3_600_000))}${NB}hours ago`);
+        expect(long(new Date(y, m, d - 1, 12).getTime(), new Date(y, m, d + 1, 12).getTime())).toBe(
+          `2${NB}days ago`,
+        );
+      }
+    });
+
+    it("keeps its words until the instant relativeChange gives", () => {
+      fc.assert(
+        fc.property(
+          instant,
+          apart,
+          fc.double({ min: 0, max: 1, maxExcluded: true, noNaN: true }),
+          (now, by, f) => {
+            const at = now + by;
+            const next = relativeChange(at, now);
+            expect(next).toBeGreaterThan(now);
+            const w = long(at, now);
+            expect(long(at, now + Math.floor(f * (next - now)))).toBe(w);
+            expect(long(at, next - 1)).toBe(w);
+          },
+        ),
+        { numRuns: 1000 },
+      );
+    });
+  },
+);

@@ -8,8 +8,8 @@ The filters in force over a table or a list, as a row of chips that each end the
 
 ```html
 <div class="cp-active-filters">
-  <span class="cp-token" data-value="verdict=not-best"><span>Verdict: Not the best</span><button type="button"></button></span>
-  <span class="cp-token" data-value="kind=tv"><span>Kind: TV</span><button type="button"></button></span>
+  <span class="cp-token" data-value="verdict=not-best"><span>Verdict: Not the best</span><button type="button" aria-label="Remove Verdict: Not the best"></button></span>
+  <span class="cp-token" data-value="kind=tv"><span>Kind: TV</span><button type="button" aria-label="Remove Kind: TV"></button></span>
   <button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-filters-clear>
     <span class="cp-icon" data-cp-icon="funnel-x" aria-hidden="true"></span>Clear filters
   </button>

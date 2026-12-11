@@ -6,7 +6,7 @@
  * @module
  */
 
-import { until } from "../../core/lifetime/lifetime.js";
+import { instances, until } from "../../core/lifetime/lifetime.js";
 import { clearError, showError } from "../form/field-error.js";
 
 export interface DateRangeOptions {
@@ -23,6 +23,8 @@ export interface DateRangeOptions {
   readonly signal?: AbortSignal;
 }
 
+const record = instances();
+
 /** A local date as a date field's value, "2026-11-15". */
 function day(d: Date): string {
   const pad = (n: number): string => String(n).padStart(2, "0");
@@ -32,13 +34,20 @@ function day(d: Date): string {
 /**
  * `range` holds two `<input type="date">`, the start then the end, and may
  * hold radios for the quick ranges, each valued by how many days it spans
- * up to today, or `"all"` for any time.
+ * up to today, or `"all"` for any time. Fewer than two dates throw a
+ * `TypeError`. A second call on the same range replaces the first.
  */
 export function enhanceDateRange(range: HTMLElement, options: DateRangeOptions = {}): void {
-  const { signal, today = () => new Date(), earliest } = options;
+  const { today = () => new Date(), earliest } = options;
   const order = options.order ?? "The end comes before the start.";
   const [from, to] = [...range.querySelectorAll<HTMLInputElement>('input[type="date"]')];
-  if (from === undefined || to === undefined || signal?.aborted === true) {
+  if (from === undefined || to === undefined) {
+    throw new TypeError(
+      'date-range: the range needs two <input type="date">, the start and the end',
+    );
+  }
+  const signal = record.replace(range, options.signal);
+  if (signal === null) {
     return;
   }
   const quick = (): HTMLInputElement[] => [

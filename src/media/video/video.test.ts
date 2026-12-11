@@ -3,6 +3,13 @@ import { page, server, userEvent } from "vitest/browser";
 
 import { enhanceVideo, type Video } from "./video.js";
 
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    /** vitest.config.ts owns it. */
+    front: () => Promise<void>;
+  }
+}
+
 // A 12-second clip the gallery already ships, fetched into a blob so the
 // source is an object URL, as a MediaSource-fed pane's is.
 const SAMPLE = new URL("../../../gallery/media/sample.webm", import.meta.url).href;
@@ -2138,6 +2145,9 @@ describe("enhanceVideo captions", () => {
     const entered = new Promise((resolve) => {
       document.addEventListener("fullscreenchange", resolve, { once: true });
     });
+    // Chromium refuses a page without its window's focus, which another test
+    // file's window can hold.
+    await server.commands.front();
     for (let presses = 1; ; presses++) {
       await userEvent.click(full);
       const refused = await refusal;

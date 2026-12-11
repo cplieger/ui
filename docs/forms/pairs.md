@@ -9,9 +9,9 @@ Rows of two fields that belong together, such as path mappings from one app's pa
   <span class="cp-label" id="maps-l">Path mappings</span>
   <ul class="cp-pairs" role="list" aria-labelledby="maps-l">
     <li>
-      <div class="cp-field"><input class="cp-input" id="from-1" aria-label="Sonarr's path"><span class="cp-field-error" id="from-1-error" hidden>…</span></div>
+      <div class="cp-field"><input class="cp-input" id="from-1" type="text" aria-label="Sonarr's path"><span class="cp-field-error" id="from-1-error" hidden>…</span></div>
       <span class="cp-icon" data-cp-icon="arrow-right" aria-hidden="true"></span>
-      <div class="cp-field"><input class="cp-input" id="to-1" aria-label="This app's path"><span class="cp-field-error" id="to-1-error" hidden>…</span></div>
+      <div class="cp-field"><input class="cp-input" id="to-1" type="text" aria-label="This app's path"><span class="cp-field-error" id="to-1-error" hidden>…</span></div>
       <button class="cp-button" data-variant="quiet" type="button" data-remove-pair aria-label="Remove this mapping" data-cp-tip="Remove this mapping">…</button>
     </li>
   </ul>

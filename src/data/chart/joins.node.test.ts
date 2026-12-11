@@ -56,9 +56,7 @@ function render(model: Model): void {
 const notes = (at: (k: number) => number) =>
   Array.from({ length: NOTES }, (_, k) => ({ key: "a", at: at(k) }));
 
-// Built at the size the bound is about, it runs past node's 5 s default on a
-// loaded host.
-describe("a note's join", { timeout: 30_000 }, () => {
+describe("a note's join", () => {
   it("finds the chart's data mark once, so 20,000 notes beside a line read the marks a few times each", () => {
     const x = Array.from({ length: 101 }, (_, i) => i);
     const spec: ChartSpec = {

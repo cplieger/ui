@@ -10,7 +10,7 @@ A dialog is a native `<dialog class="cp-dialog">`. A button opens it with `comma
   <form id="rename-form">
     <header><h2 id="rename-title">Rename the instance</h2></header>
     <div class="cp-dialog-body">
-      <div class="cp-field"><label class="cp-label" for="rename-name">Name</label><input class="cp-input" id="rename-name"></div>
+      <div class="cp-field"><label class="cp-label" for="rename-name">Name</label><input class="cp-input" id="rename-name" type="text"></div>
     </div>
     <footer>
       <button class="cp-button" type="button" commandfor="rename" command="close">Cancel</button>

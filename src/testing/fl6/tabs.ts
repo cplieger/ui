@@ -39,7 +39,8 @@ export interface Tab {
   close(): Promise<void>;
 }
 
-/** The handle openTabs answers: its tabs, a close that ends them all, and an
+/** The handle openTabs answers: its tabs, a close that ends them all and
+ *  removes the service worker that recorded them, and an
  *  open that adds one more tab of the same url, which it answers and does not
  *  add to the handle. */
 export type OpenTabs = readonly Tab[] & {
@@ -319,12 +320,12 @@ export async function openTabs(
   url: string,
   options: OpenTabsOptions = {},
 ): Promise<OpenTabs> {
+  await session?.end();
   const reg = await ready();
   const active = reg.active;
   if (active === null) {
     throw new Error("openTabs: the service worker is not active");
   }
-  await session?.end();
   const channel = new MessageChannel();
   const s: Session = {
     port: channel.port1,
@@ -372,6 +373,11 @@ export async function openTabs(
         for (const waiter of s.waiters) {
           waiter(null);
         }
+        // Registered on the whole origin, it would control every page the
+        // browser opens next, another test file's included.
+        const reg = registration;
+        registration = null;
+        await reg?.unregister();
       }
     },
   };

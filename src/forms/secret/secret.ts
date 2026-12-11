@@ -6,7 +6,7 @@
  * @module
  */
 
-import { until } from "../../core/lifetime/lifetime.js";
+import { instances, until } from "../../core/lifetime/lifetime.js";
 import { clearError, showError } from "../form/field-error.js";
 import { holdDialog } from "../../overlays/dialog/dialog.js";
 
@@ -69,7 +69,7 @@ function stateOf(value: unknown): SecretState {
   if (value === "set" || value === "not_set" || value === "unreadable") {
     return value;
   }
-  throw new TypeError("A secret's state is set, not_set or unreadable");
+  throw new TypeError("secret: a state is set, not_set or unreadable");
 }
 
 const AFTER: Record<SecretOutcome, SecretState | null> = {
@@ -82,7 +82,7 @@ function outcomeOf(value: unknown): SecretOutcome {
   if (value === "kept" || value === "replaced" || value === "cleared") {
     return value;
   }
-  throw new TypeError("A secret's save outcome is kept, replaced or cleared");
+  throw new TypeError("secret: a save outcome is kept, replaced or cleared");
 }
 
 function clear(input: HTMLInputElement): void {
@@ -92,29 +92,24 @@ function clear(input: HTMLInputElement): void {
   }
 }
 
+const secrets = instances();
+
 /**
  * `secret` is a `.cp-secret` whose `data-cp-state` is `set`, `not_set` or
- * `unreadable`, else a `TypeError` that removes it. Its `data-part="saved"`
- * holds an icon, a `data-part="state"` text, Replace and, if it may be cleared,
- * a `data-part="clear"` button with a hidden `input[name=clear]` checkbox valued
- * the path, on only in `clear`. Its `data-part="edit"` holds the field, on only
- * in `edit`, and `data-part="keep"`. An open, empty field stops a submit.
+ * `unreadable`, holding `data-part="saved"` (icon, `data-part="state"`, Replace,
+ * an optional `data-part="clear"` and its `input[name=clear]`, on only in `clear`)
+ * and `data-part="edit"` (the field, on only in `edit`, and `data-part="keep"`).
+ * An open, empty field stops a submit. Throws a `TypeError` on a bad state,
+ * which it removes, or naming each missing part. A second call replaces the first.
  */
 export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}): Secret {
-  const { signal, words: w = {} } = options;
+  const { words: w = {} } = options;
   const states = {
     set: w.set ?? "Saved",
     not_set: w.notSet ?? "Not set",
     unreadable: w.unreadable ?? "Saved, but it cannot be read",
     clear: w.clears ?? "Clears when you save",
   };
-  let wire: SecretState;
-  try {
-    wire = stateOf(secret.dataset["cpState"]);
-  } catch (e) {
-    delete secret.dataset["cpState"];
-    throw e;
-  }
   const saved = secret.querySelector<HTMLElement>("[data-part='saved']");
   const replace = secret.querySelector<HTMLButtonElement>(
     "[data-part='saved'] button:not([data-part])",
@@ -125,12 +120,37 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
   const box = secret.querySelector<HTMLInputElement>("input[type='checkbox'][name='clear']");
   const keep = secret.querySelector<HTMLButtonElement>("[data-part='keep']");
   const input = secret.querySelector<HTMLInputElement>("[data-part='edit'] input");
+  const missing = Object.entries({
+    '[data-part="saved"]': saved,
+    "Replace button": replace,
+    '[data-part="keep"]': keep,
+    '[data-part="edit"] input': input,
+  }).flatMap(([hook, el]) => (el === null ? [hook] : []));
   if (saved === null || replace === null || keep === null || input === null) {
-    return { read: (state) => void stateOf(state), saved: (outcome) => void outcomeOf(outcome) };
+    throw new TypeError(`secret: the secret has no ${missing.join(", ")}`);
   }
   if ((wipe === null) !== (box === null)) {
-    throw new TypeError("A secret's Clear button and its clear checkbox go together");
+    throw new TypeError("secret: the Clear button and the clear checkbox go together");
   }
+  const served = (): SecretState => {
+    try {
+      return stateOf(secret.dataset["cpState"]);
+    } catch (e) {
+      delete secret.dataset["cpState"];
+      throw e;
+    }
+  };
+  const signal = secrets.replace(secret, options.signal);
+  if (signal === null) {
+    // Only a live instance writes edit or clear, and it stays.
+    const now = secret.dataset["cpState"];
+    if (now !== "edit" && now !== "clear") {
+      served();
+    }
+    return { read: (state) => void stateOf(state), saved: (outcome) => void outcomeOf(outcome) };
+  }
+  // Read after the replace: the instance it ends has written its state back.
+  let wire = served();
   box?.setAttribute("autocomplete", "off");
   let view: SecretState | "edit" | "clear" = wire;
   // An edit after the last submit is newer than what that save sent.
@@ -195,9 +215,6 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
       read(AFTER[outcomeOf(outcome)] ?? wire);
     },
   };
-  if (signal?.aborted === true) {
-    return result;
-  }
   const listen = until(signal);
   replace.addEventListener(
     "click",
@@ -259,7 +276,7 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     "reset",
     (e) => {
       setTimeout(() => {
-        if (!e.defaultPrevented && signal?.aborted !== true) {
+        if (!e.defaultPrevented && !signal.aborted) {
           edit(wire);
         }
       });
@@ -273,22 +290,34 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     },
     listen,
   );
+  // `show` wrote the view, `edit` or `clear` too, where the next call reads
+  // the server's state.
+  signal.addEventListener(
+    "abort",
+    () => {
+      secret.dataset["cpState"] = wire;
+    },
+    { once: true },
+  );
   return result;
 }
+
+const reveals = instances();
 
 /**
  * `button`, a `.cp-button` inside the field's `.cp-input-wrap`, keeps its own
  * name, such as "Show password", and `aria-pressed` says whether the text
  * shows. It holds the drawing at rest followed by the one marked
- * `data-part="on"`, shown while pressed.
+ * `data-part="on"`, shown while pressed. A second call on the same button
+ * replaces the first.
  */
 export function enhanceReveal(
   button: HTMLButtonElement,
   input: HTMLInputElement,
   options: SecretOptions = {},
 ): void {
-  const { signal } = options;
-  if (signal?.aborted === true) {
+  const signal = reveals.replace(button, options.signal);
+  if (signal === null) {
     return;
   }
   button.setAttribute("aria-pressed", String(input.type !== "password"));

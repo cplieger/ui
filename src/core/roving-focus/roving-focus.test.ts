@@ -426,4 +426,27 @@ describe("enhanceRovingFocus", () => {
     await Promise.resolve();
     expect(buttons.map((b) => b.tabIndex)).toEqual([0, -1, -1]);
   });
+
+  it("keeps one Tab stop when a second call replaces the first and the first's signal aborts", () => {
+    const { bar, buttons } = toolbar();
+    const first = new AbortController();
+    enhanceRovingFocus(bar, { signal: first.signal });
+    enhanceRovingFocus(bar, { signal: life.signal });
+    first.abort();
+    expect(buttons.map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+  });
+
+  it("puts back the tab order the items were served with when its signal aborts", () => {
+    const { bar, buttons } = toolbar();
+    buttons.forEach((b, n) => {
+      b.tabIndex = n === 1 ? 0 : -1;
+    });
+    enhanceRovingFocus(bar, { signal: life.signal });
+    const later = document.createElement("button");
+    bar.append(later);
+    (buttons[2] as HTMLButtonElement).focus();
+    life.abort();
+    expect(buttons.map((b) => b.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+    expect(later.hasAttribute("tabindex")).toBe(false);
+  });
 });

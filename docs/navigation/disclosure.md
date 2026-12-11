@@ -57,6 +57,6 @@ A section with its own menu is a `.cp-accordion-section` holding the `<details>`
     </details>
     <button class="cp-button" data-variant="quiet" data-size="sm" type="button" popovertarget="season-menu" aria-label="Season 1 actions"><span class="cp-icon" data-cp-icon="ellipsis" aria-hidden="true"></span></button>
   </div>
-  <details name="seasons">…</details>
+  <details name="seasons"><summary>Season 2</summary>…</details>
 </div>
 ```

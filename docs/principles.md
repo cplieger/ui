@@ -17,6 +17,17 @@ A script exists only for what the platform lacks, such as a menu's keys, a toast
 
 Importing a subpath adds no listener and changes no element. An app calls an `install…` function once for a behaviour the whole page shares, or an `enhance…` function for one element. Each takes an `AbortSignal` that ends it. A page-wide install keeps one set of listeners until every caller's signal has aborted, so one part of the page ending never removes another part's behaviour.
 
+A page that replaces a fragment on every live update aborts the old fragment's signal and enhances the new one. So every `enhance…`, `install…` and `mount…` keeps six rules:
+
+1. A signal that has already aborted installs nothing.
+2. A second call on the same element follows the module's stated contract. An enhancement on the same element replaces the first: the first ends, and the second installs anew. A page-wide install is shared, on its first call's options, until its last caller's signal aborts. A button and a context menu share one menu on purpose, and the enhancement that opened it owns the choice. A live chart takes new data through `update()` and refuses a second render, and a moving loader refuses a second call, since its 5 seconds of motion run on one clock.
+3. On abort a module takes back only what it wrote. An attribute the served markup already had stays.
+4. Work that finishes after the abort writes nothing: no state, no announcement, no app callback and no timer.
+5. Bad markup or input throws a `TypeError` that names the module and the missing hook before the first write, so the server's HTML stays usable. A refused value that may hold a secret, such as a secret's state, is removed from the page as the throw comes, so neither the page nor the error keeps it. A loop over items the server wrote contains one bad item and goes on with the rest.
+6. An app callback run from shared or timed code goes through `safely`, so one throw cannot leave the module half written or stop a timer other elements share.
+
+Each lasting module's `<module>.lifecycle.test.ts` runs its row through these cases with `src/core/lifetime/test-helpers/table.ts`.
+
 ## Input never waits on a timer
 
 A busy page can delay a timer by seconds. A key, a press or a dismissal therefore takes effect in the task that delivers it, and whatever closes a menu or a dialog is ready the moment it opens. A timer measures only a deliberate length of time, such as a finger held still.
@@ -49,4 +60,8 @@ Every element works with a finger, a mouse and a keyboard, and sizes itself for 
 
 ## Apps compose, the library supplies
 
-An app builds its screens, and the shapes of its own information, from these elements. When an element is missing or does not fit, it is added or extended here, and the app uses it. An app does not keep its own version beside the library's.
+Every UI element is built here, even when only one app uses it, so the next app finds it ready. An app keeps the code that is not UI: its data, routes, permissions, rules and screen order, and its words, which it passes to the elements as options. Its stylesheet holds only its colour seeds and its own tones and glyphs, and its markup adds its logo; [testing](testing/testing.md)'s checks fail anything more in its stylesheet or on its screens. When an element is missing or does not fit, it is added or extended here, and the app uses it. An app does not keep its own version of a piece the library has.
+
+A piece grows only as far as a named screen needs. A new subpath, option or variant names the app screen that asks for it, and an option exists only where an app has two real behaviours to choose between. When options start to exclude one another, the next need is written as markup with the library's classes, and the one-call function stays for the common case. [CONTRIBUTING.md](../CONTRIBUTING.md#rules) holds what a change must land with.
+
+Overlays coordinate through the browser's top layer and the DOM. There is no central overlay stack, focus manager, portal or positioning engine. Interaction code is shared between modules only once the same failure is reproduced in two real enhancers, and that composed case becomes its test.

@@ -1,8 +1,9 @@
 {
   "testRunner": "vitest",
   "vitest": {
-    "configFile": "vitest.config.ts",
-    "related": false
+    "configFile": "vitest.stryker.config.ts",
+    "related": false,
+    "pool": "forks"
   },
   "checkers": ["typescript"],
   "tsconfigFile": "tsconfig.json",
@@ -27,11 +28,12 @@
   },
   "thresholds": {
     "high": 80,
-    "low": 60
+    "low": 60,
+    "break": 60
   },
   "timeoutMS": 10000,
   "timeoutFactor": 2,
-  "dryRunTimeoutMinutes": 5,
+  "dryRunTimeoutMinutes": 90,
   "concurrency": 4,
   "disableBail": false,
   "cleanTempDir": "always",

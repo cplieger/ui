@@ -7,12 +7,12 @@
  * @module
  */
 
-import { until } from "../../core/lifetime/lifetime.js";
+import { instances, until } from "../../core/lifetime/lifetime.js";
 
 export interface ToggleOptions {
   /** Runs after each press with the new state. */
   readonly onChange?: (on: boolean) => void;
-  /** Removes the listener. */
+  /** Removes the listeners. */
   readonly signal?: AbortSignal;
 }
 
@@ -24,16 +24,31 @@ export interface Toggle {
 }
 
 const MOTION = "data-cp-toggled";
+const record = instances();
 
 /**
  * `button` is a `.cp-button` with `aria-pressed` and two `.cp-icon`s: the
  * drawing at rest followed by the one marked `data-part="on"`. A missing
- * `aria-pressed` starts it off.
+ * `aria-pressed` starts it off. A second call on the same button replaces
+ * the first.
  */
 export function enhanceToggle(button: HTMLButtonElement, options: ToggleOptions = {}): Toggle {
   const { onChange, signal } = options;
-  const listen = until(signal);
   const state = (): boolean => button.getAttribute("aria-pressed") === "true";
+  const toggle: Toggle = {
+    get on() {
+      return state();
+    },
+    set(on) {
+      button.removeAttribute(MOTION);
+      button.setAttribute("aria-pressed", String(on));
+    },
+  };
+  const ends = record.replace(button, signal);
+  if (ends === null) {
+    return toggle;
+  }
+  const listen = until(ends);
   button.setAttribute("aria-pressed", String(state()));
 
   button.addEventListener(
@@ -62,14 +77,5 @@ export function enhanceToggle(button: HTMLButtonElement, options: ToggleOptions 
     },
     listen,
   );
-
-  return {
-    get on() {
-      return state();
-    },
-    set(on) {
-      button.removeAttribute(MOTION);
-      button.setAttribute("aria-pressed", String(on));
-    },
-  };
+  return toggle;
 }

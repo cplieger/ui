@@ -6,10 +6,10 @@ A page's keyboard shortcuts, declared once. One map names every key with what it
 
 ```html
 <dialog class="cp-dialog" id="keys" aria-labelledby="keys-title" closedby="any">
-  <form method="dialog">
+  <div data-part="frame">
     <header><h2 id="keys-title">Keyboard shortcuts</h2><button class="cp-button" data-variant="quiet" type="button" commandfor="keys" command="close" aria-label="Close"><span class="cp-icon" data-cp-icon="x" aria-hidden="true"></span></button></header>
     <div class="cp-dialog-body"><div class="cp-keys"><p>Release tracker 3.0.0</p></div></div>
-  </form>
+  </div>
 </dialog>
 ```
 

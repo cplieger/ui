@@ -11,6 +11,7 @@ describe("secret's copyable markup", () => {
     for (const input of inputs) {
       expect(input).toMatch(/\sdisabled[\s>]/);
     }
-    expect(inputs[0]).toMatch(/autocomplete="off"/);
+    // No autocomplete on the checkbox, which HTML does not allow: enhanceSecret sets it.
+    expect(inputs[0]).not.toMatch(/autocomplete/);
   });
 });

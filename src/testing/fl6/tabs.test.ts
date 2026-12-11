@@ -109,6 +109,20 @@ describe("openTabs", () => {
     expect(b?.window.sessionStorage.getItem("tab")).toBeNull();
   });
 
+  test("removes its service worker on close, so a later page of the origin runs without it", async () => {
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    const worker = (each: ServiceWorkerRegistration) =>
+      each.active?.scriptURL.endsWith("/network-worker.js") === true;
+    expect((await navigator.serviceWorker.getRegistrations()).some(worker)).toBe(true);
+    await tabs.close();
+    tabs = null;
+    expect((await navigator.serviceWorker.getRegistrations()).some(worker)).toBe(false);
+    tabs = await openTabs(1, PAGE);
+    await settle(tabs);
+    expect(tabs[0] && rows(tabs[0])).toEqual(["a=Alpha", "b=Bravo"]);
+  });
+
   test("closes one tab while the other stays on the stream, then opens a fresh one", async () => {
     tabs = await openTabs(2, PAGE, { control: CONTROL });
     await settle(tabs);

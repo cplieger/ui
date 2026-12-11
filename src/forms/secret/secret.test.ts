@@ -142,9 +142,62 @@ describe("enhanceSecret", () => {
     ]);
   });
 
-  it("refuses a state a read does not answer", () => {
+  it("hands the server's state to the next call once the person has changed the view", () => {
+    const { secret, replace, wipe } = saved();
+    enhanceSecret(secret, { signal: life.signal });
+    replace.click();
+    expect(secret.dataset["cpState"]).toBe("edit");
+    expect(() => enhanceSecret(secret, { signal: life.signal })).not.toThrow();
+    expect(secret.dataset["cpState"]).toBe("set");
+    const own = new AbortController();
+    const field = enhanceSecret(secret, { signal: own.signal });
+    wipe.click();
+    field.read("unreadable");
+    expect(secret.dataset["cpState"]).toBe("clear");
+    own.abort();
+    expect(secret.dataset["cpState"]).toBe("unreadable");
+    enhanceSecret(secret, { signal: life.signal });
+    expect([secret.dataset["cpState"], ...looks(secret)]).toEqual([
+      "unreadable",
+      "triangle-alert",
+      "Saved, but it cannot be read",
+      "Replace",
+      "Keep saved value",
+      false,
+    ]);
+  });
+
+  it("leaves an open or cleared field as it is under a signal that has already aborted", () => {
+    const { secret, replace, wipe, input } = saved();
+    enhanceSecret(secret, { signal: life.signal });
+    replace.click();
+    expect(() => enhanceSecret(secret, { signal: AbortSignal.abort() })).not.toThrow();
+    expect([secret.dataset["cpState"], input.disabled]).toEqual(["edit", false]);
+    secret.querySelector<HTMLButtonElement>("[data-part='keep']")?.click();
+    wipe.click();
+    expect(() => enhanceSecret(secret, { signal: AbortSignal.abort() })).not.toThrow();
+    expect([secret.dataset["cpState"], wipe.getAttribute("aria-pressed")]).toEqual([
+      "clear",
+      "true",
+    ]);
+  });
+
+  it("refuses a served bad state under a signal that has already aborted", () => {
     const { secret } = saved("saved");
+    const kept = secret.cloneNode(true) as HTMLElement;
+    delete kept.dataset["cpState"];
+    expect(() => enhanceSecret(secret, { signal: AbortSignal.abort() })).toThrow(
+      new TypeError("secret: a state is set, not_set or unreadable"),
+    );
+    expect(secret.outerHTML).toBe(kept.outerHTML);
+  });
+
+  it("refuses a state a read does not answer, and takes only that value off the page", () => {
+    const { secret } = saved("saved");
+    const kept = secret.cloneNode(true) as HTMLElement;
+    kept.removeAttribute("data-cp-state");
     expect(() => enhanceSecret(secret, { signal: life.signal })).toThrow(TypeError);
+    expect(secret.outerHTML).toBe(kept.outerHTML);
     secret.dataset["cpState"] = "set";
     const field = enhanceSecret(secret, { signal: life.signal });
     expect(() => field.read("cleared" as "set")).toThrow(TypeError);

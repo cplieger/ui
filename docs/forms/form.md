@@ -11,7 +11,8 @@ A form's errors and its unsaved changes, as the [forms pattern](../design-patter
     <div data-part="body"></div>
   </div>
   <div class="cp-field"><label class="cp-label" for="url">Address <span class="cp-required">(Required)</span></label><input class="cp-input" id="url" type="url" aria-required="true" aria-describedby="url-help"><span class="cp-help" id="url-help">It starts with http:// or https://.</span></div>
-  <div class="cp-field"><label class="cp-label" for="key">API key</label><input class="cp-input" id="key" aria-required="true" aria-describedby="key-help"><span class="cp-help" id="key-help">Required.</span></div>
+  <div class="cp-field"><label class="cp-label" for="key">API key</label><input class="cp-input" id="key" type="text" aria-required="true" aria-describedby="key-help"><span class="cp-help" id="key-help">Required.</span></div>
+  <button class="cp-button" data-variant="primary" type="submit">Save</button>
 </form>
 ```
 
@@ -48,7 +49,7 @@ url.addEventListener("blur", () => (isValidUrl(url.value) ? clearError(url) : sh
     <span>These settings were saved in another tab at 14:05.</span>
     <button class="cp-button" type="button">Load the latest and keep my changes</button>
   </div>
-  <div class="cp-field"><label class="cp-label" for="every">Check every</label><input class="cp-input" id="every" name="every" value="30"></div>
+  <div class="cp-field"><label class="cp-label" for="every">Check every</label><input class="cp-input" id="every" name="every" type="text" value="30"></div>
   <div class="cp-savebar" role="group" aria-label="Unsaved changes" hidden>
     <span data-part="count"></span>
     <button class="cp-button" type="reset">Discard</button>

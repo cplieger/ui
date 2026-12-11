@@ -52,6 +52,21 @@ const tap: BrowserCommand<[at: { x: number; y: number }]> = async (ctx, at) => {
   await ctx.page.touchscreen.tap(p.x, p.y);
 };
 
+/** Gives the test page its browser window's focus, which Chromium 159 asks
+ *  of a full-screen request and headless Playwright 1.65 takes from it
+ *  while another window is open
+ *  (https://github.com/microsoft/playwright/issues/44288). */
+const front: BrowserCommand<[]> = async (ctx) => {
+  await ctx.page.bringToFront();
+};
+
+/** Asks the engine for a collection. Allocating does not bring one in
+ *  Firefox or WebKit: a dropped element outlived 200 rounds of 200,000
+ *  objects there. */
+const gc: BrowserCommand<[]> = async (ctx) => {
+  await ctx.page.requestGC();
+};
+
 const CHROMIUM = {
   channel: "chromium",
   // Chromium caps animation frames at ~60Hz, about 16.7ms per awaited frame.
@@ -66,7 +81,7 @@ function chromium() {
     instances: [{ browser: "chromium" as const }],
     viewport: { width: 1280, height: 720 },
     screenshotFailures: false,
-    commands: { move, press },
+    commands: { move, press, front, gc },
   };
 }
 
@@ -295,6 +310,10 @@ export default defineConfig({
           name: "node",
           environment: "node",
           isolate: true,
+          // A test built at the size its bound is about runs past node's 5 s
+          // default on a loaded host. One limit here, never a test's own, so
+          // the Stryker config's longer limit reaches every test.
+          testTimeout: 30_000,
           exclude: [
             ...EXCLUDE,
             ...(["chromium", "firefox", "webkit"] as const)

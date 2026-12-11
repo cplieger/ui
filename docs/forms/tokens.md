@@ -8,8 +8,8 @@ A field that holds chosen values as chips, such as search terms, languages or ta
 <div class="cp-field">
   <label class="cp-label" for="langs">Subtitle languages, in order</label>
   <div class="cp-tokens">
-    <span class="cp-token" data-value="English"><span>English</span><button type="button"></button></span>
-    <input id="langs" placeholder="Add a language">
+    <span class="cp-token" data-value="English"><span>English</span><button type="button" aria-label="Remove English"></button></span>
+    <input id="langs" type="text" placeholder="Add a language">
   </div>
   <ul class="cp-popover cp-listbox" id="langs-list" aria-label="Languages">
     <li class="cp-list-row" role="option">French<small>fr</small></li>
