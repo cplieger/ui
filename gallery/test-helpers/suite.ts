@@ -403,6 +403,9 @@ interface Probe {
   /** Scrolls row `i` into view and takes its paint: a one-action row's
    *  point is its far end, any other's a point of it no control covers. */
   aimRow(i: number): Point | string;
+  /** Whether row `i`'s box moved since its last aim, as content above it
+   *  that a fake server fills late; WebKit keeps no scroll anchor. */
+  rowMoved(i: number): boolean;
   /** What hovering, then pressing, row `i` did wrong. */
   checkRow(i: number, step: "hover" | "press" | "ring"): Promise<string[]>;
   /** Gathers one-action row `i`'s parts other than its action that are
@@ -635,6 +638,11 @@ function installProbe(): void {
     idle: string[];
   }[] = [];
   let pressed: EventTarget | null = null;
+  let aimed = "";
+  const boxOf = (el: Element): string => {
+    const b = el.getBoundingClientRect();
+    return `${String(b.left)},${String(b.top)},${String(b.width)},${String(b.height)}`;
+  };
   // Only a row's press is caught, so a layer's opener still opens it.
   let catching = false;
   addEventListener(
@@ -866,6 +874,7 @@ function installProbe(): void {
       }
       reveal(r.row);
       shots = take([r.row, ...r.row.querySelectorAll("*")], null);
+      aimed = boxOf(r.row);
       pressed = null;
       catching = true;
       if (r.kind === "self" || r.kind === "one") {
@@ -876,6 +885,10 @@ function installProbe(): void {
         blank(r.row) ??
         `${where(r.row)}: ${r.kind}-action row ${name(r.row)} has no part free of controls`
       );
+    },
+    rowMoved(i) {
+      const r = rows[i];
+      return r !== undefined && boxOf(r.row) !== aimed;
     },
     async checkRow(i, step) {
       await frame();
@@ -1889,16 +1902,33 @@ export function galleryTests(name: string): void {
           /** What row `i` did wrong, through each step. */
           const sweep = async (i: number): Promise<string[]> => {
             const out: string[] = [];
-            await tab.mouse.move(park.x, park.y);
-            const at = await tab.evaluate((k) => cpProbe().aimRow(k), i);
-            if (typeof at === "string") {
-              return [at];
+            // A row that moved between its aim and its press is aimed again
+            // once the page's fake servers, which answer within 900ms, have
+            // drawn; the probe catches the stray click, so the retry is clean.
+            for (let n = 0; ; n++) {
+              if (n > 0) {
+                await tab.waitForTimeout(1000);
+              }
+              await tab.mouse.move(park.x, park.y);
+              const at = await tab.evaluate((k) => cpProbe().aimRow(k), i);
+              if (typeof at === "string") {
+                return [at];
+              }
+              await tab.mouse.move(at.x, at.y);
+              const hover = await tab.evaluate((k) => cpProbe().checkRow(k, "hover"), i);
+              await tab.mouse.down();
+              await tab.mouse.up();
+              const press = await tab.evaluate((k) => cpProbe().checkRow(k, "press"), i);
+              const wrong = [...hover, ...press];
+              if (
+                wrong.length === 0 ||
+                n === 2 ||
+                !(await tab.evaluate((k) => cpProbe().rowMoved(k), i))
+              ) {
+                out.push(...wrong);
+                break;
+              }
             }
-            await tab.mouse.move(at.x, at.y);
-            out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "hover"), i)));
-            await tab.mouse.down();
-            await tab.mouse.up();
-            out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "press"), i)));
             await tab.mouse.move(park.x, park.y);
             // A key press puts the page in keyboard modality, so the ring
             // step's focus() matches :focus-visible after the mouse press.

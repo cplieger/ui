@@ -47,7 +47,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Search for.** `cp-listbox-empty` and `data-part="empty"` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and the TypeScript or JavaScript that builds a combobox's popup, a palette or a select panel, and CSS or tests that find them.
 - **Write instead.** `<p class="cp-empty" hidden>No entry matches.</p>` beside the listbox, the same element passed as a combobox's `empty`.
 - **Left alone.** A `p.cp-listbox-empty` is an unstyled paragraph. A palette's or select panel's `[data-part="empty"]` is never shown or announced, since the script no longer finds it, so the list goes blank with nothing said.
-- **Apps affected.** grelot's recipient combobox (`messages/new-message.ts`), and any app with a combobox popup, a palette or a select panel.
+- **Apps affected.** None known.
 - **Check.** Type a word no option holds in a combobox, a palette and a select panel: one muted line shows at the first option's place, and a screen reader says it.
 - **Page templates.** None.
 
@@ -60,7 +60,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Search for.** `role="menuitem`, `role="option"`, `cp-menu-label` and `aria-selected` on a `.cp-list-row` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and the TypeScript or JavaScript that builds menus or a combobox's options, and CSS or tests that find them.
 - **Write instead.** `<button class="cp-list-row" role="menuitemcheckbox" aria-checked="false" type="button"><span class="cp-checkbox" aria-hidden="true"></span>Show ended</button>`; `<li class="cp-list-row" role="option">French<small>fr</small></li>`; `<div class="cp-list-heading" aria-hidden="true">Sort by</div><div role="group" aria-label="Sort by">…</div>`. `enhanceOverflow`, the account screens' row menus and `enhanceTokens` write the class on the options they build.
 - **Left alone.** An option with no class is an unstyled button or item in the popup: no row height, padding, wash or ring. A check option with no `span.cp-checkbox` shows no box. A `.cp-menu-label` is plain text, and a list row's `aria-selected` takes no wash.
-- **Apps affected.** grelot's account menu (`shell.ts`) and its recipient combobox (`messages/new-message.ts`), and any app with a menu, a combobox, a select panel or a palette.
+- **Apps affected.** None known.
 - **Check.** Open a row's ⋯ menu and a combobox: each option is a small control tall with its icon, the reached one washed and ringed; a check item shows its box, checked without a wash.
 - **Page templates.** `templates/app.html`, `list-detail.html`, `settings.html` and `not-found.html`: the account menu.
 
@@ -135,7 +135,7 @@ Each change gives its old and new spelling, why it changed, and what to search f
 - **Why.** A compact row of one line read as too tight beside rows of two, and a rail's filters and a panel's rows are controls, a small control tall.
 - **Search for.** `data-density="compact"` on a plain `.cp-list` in a rail, a `.cp-settings-nav` or a panel, in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`), and `"data-density": "compact"` or `dataset.density` in TypeScript and JavaScript that builds one: write `control`. In app CSS, `[data-density="compact"]` meant for those lists.
 - **Left alone.** A rail or a settings page left on `compact` grows each one-line row from 26px to 50px. Nothing breaks.
-- **Apps affected.** grelot: its settings categories (`settings/screen.ts`) and its message filters (`messages/filters.ts`).
+- **Apps affected.** None known.
 - **Check.** Open a page with a rail of filters: each filter is 26px tall under a mouse. A compact list of files shows a one-line row as tall as a two-line one.
 - **Page templates.** `templates/app.html` (the rail's filters) and `templates/settings.html` (the categories) write `data-density="control"`.
 

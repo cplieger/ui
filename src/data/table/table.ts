@@ -1,10 +1,7 @@
 /**
- * table.ts — the parts of a `.cp-table` that need a script. `enhanceSort()`
- * runs its sortable headers, `enhanceBatchBar()` the `.cp-batchbar` over its
- * selection, `enhanceRowDetail()` the detail row under a row that explains
- * itself, `enhanceScrollRegion()` the panel that scrolls a wide table, and
- * `skeletonRow()` and `skeletonRows()` give the rows standing for those
- * that load.
+ * table.ts — the parts of a `.cp-table` that need a script: sortable headers,
+ * the `.cp-batchbar` over its selection, a row's detail row, the panel that
+ * scrolls a wide table (`enhanceScrollRegion()`), and loading rows.
  * @module
  */
 
@@ -114,12 +111,10 @@ function glide(
 
 /**
  * `table`'s sortable headers are `<th>`s holding a `<button class="cp-sort">`
- * named by the column's words, which name the header too, so a cell is read
- * with them alone; the sorted one is marked by `aria-sort`. A press on an
- * unsorted column sorts it ascending, and on the sorted one turns its order.
- * Rows sort by each cell's `data-sort`, or its text, numbers as numbers and
- * before words in the table's `lang`; a `data-part="detail"` row keeps its
- * place after the row before it. A table nested in a cell sorts on its own.
+ * named by the column's words alone; `aria-sort` marks the sorted one. A press
+ * sorts an unsorted column ascending and turns the sorted one's order, by each
+ * cell's `data-sort` or text, numbers before words in the table's `lang`. A
+ * `data-part="detail"` row stays after its row; a nested table sorts alone.
  */
 export function enhanceSort(table: HTMLTableElement, options: SortOptions = {}): void {
   const { onSort, signal } = options;
@@ -343,12 +338,10 @@ function label(button: HTMLElement, text: string): void {
 /**
  * `bar` is a `.cp-batchbar` holding a `.cp-batch-count`, a `data-batch-clear`
  * button, an optional `data-batch-every` button, and bulk actions marked
- * `data-batch-action` with their word, such as "Grab", then read "Grab 3".
- * An action whose `@cplieger/ui/confirm` cycle runs keeps its words until
- * `sync()`. Escape clears while focus is in the bar or the boxes' table or
- * list, unless an automatic popover is open or a handler prevented it. While
- * the bar shows, a control in a table or list beside it that focus reaches
- * scrolls clear of it.
+ * `data-batch-action` with their word, "Grab" read as "Grab 3"; one mid
+ * `@cplieger/ui/confirm` keeps its words until `sync()`. Escape in the bar or
+ * the boxes' table or list clears, unless an automatic popover is open or a
+ * handler prevented it. A focused control beside the bar scrolls clear of it.
  */
 export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): BatchBar {
   const { boxes, all, onChange, signal } = options;

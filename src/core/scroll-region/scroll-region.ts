@@ -28,15 +28,12 @@ interface Observers {
 }
 
 /**
- * While `scroller`'s content overflows it, in either axis, it carries
- * `tabindex="0"`, `role="region"` and a name, so the arrow keys scroll it
- * in every browser (Safari makes no scroller a stop by itself). Content
- * that fits gives back the attributes the page wrote, once focus leaves
- * the scroller, so a box that comes to fit never drops focus to the page.
- * They start on, so a page can focus a box it is still inserting. A value
- * the page writes later becomes its own and is never rewound. With no
- * `ResizeObserver`, as outside a browser, the call does nothing. The watch
- * ends once the box leaves the document.
+ * While `scroller`'s content overflows it, it carries `tabindex="0"`,
+ * `role="region"` and a name, so its arrow keys scroll it (Safari makes no
+ * scroller a stop by itself). They start on; once the content fits and focus
+ * has left, the page's own attributes come back, and a value the page writes
+ * later is never rewound. With no `ResizeObserver` the call does nothing;
+ * the watch ends once the box leaves the document.
  */
 export function enhanceScrollRegion(
   scroller: HTMLElement,

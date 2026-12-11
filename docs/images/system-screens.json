@@ -1,19 +1,19 @@
 {
-  "sources": "b99fd8b65fd02cab0a42a4a2bb23860668b4d8b9a1a77283e709f2301f50ceb4",
+  "sources": "f5e91bbcc3aeaaef4b06bbb49878c712d8a5b6cd6ae6e8f7dddb9dcd53bc3bba",
   "images": {
     "system-library-dark": {
       "page": "library",
       "theme": "dark",
       "pointer": "fine",
       "size": [1600, 1000],
-      "sha256": "440741b42b12da8b486ac82dda54ca70fcd5befddd1c66135929109df55a7867"
+      "sha256": "7a9526bbbefede267b185f71fa453a818da498b17e0760e91e724b694652edaf"
     },
     "system-item-light": {
       "page": "item",
       "theme": "light",
       "pointer": "fine",
       "size": [1600, 1000],
-      "sha256": "90b3cbb513f92436f63b6d02cc8cdfc2f8a1c50edfc7a1a31742a9dc23938c78"
+      "sha256": "d2c66e6c3fbe5b1e7aaad2ad1855e626c6c4155f304c5fbcb969ebe373659643"
     },
     "system-parts-light": {
       "page": "parts",
@@ -21,7 +21,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "c49fed63fe55d8057129ce464d2a6a056308f5750dd4eaa010b2e43d33394ba1"
+      "sha256": "d62f50d542b210e0ddabc24ae07aae9cf95f61befbe1b56756b355e00f470526"
     },
     "system-parts-dark": {
       "page": "parts",
@@ -29,7 +29,7 @@
       "pointer": "fine",
       "size": [1280, 900],
       "full": true,
-      "sha256": "2a8f4564dbf9f4e3a09dbc51147b285b234d0f34d260e4d421dcdebb4363e24e"
+      "sha256": "663e98b26fb4ad1f5f14cc5ff4067eb608739fb72716a56ba22c94f9e0c24412"
     },
     "system-library-phone": {
       "page": "library",
@@ -44,14 +44,14 @@
       "theme": "light",
       "pointer": "coarse",
       "size": [820, 1180],
-      "sha256": "c0bc011e536e9651ffcbae8389793249ca6be252f04b8dc1e7046ebe3db28514"
+      "sha256": "0ff7e1233d35ba23f819cef721e9eced386d5e2b0aec44daca7aeade12f7fe89"
     },
     "system-sign-in-light": {
       "page": "sign-in",
       "theme": "light",
       "pointer": "fine",
       "size": [1280, 800],
-      "sha256": "0c0d65c8491bd51594f1df55089201d5f6e36c7796d7219c01385c8fa78a54e1"
+      "sha256": "01d40d807465a9bc06e9c8f0168d756af77e71cf64313a63a0ee8a6daa3ea86b"
     },
     "system-sign-in-phone": {
       "page": "sign-in",
@@ -59,7 +59,7 @@
       "pointer": "coarse",
       "size": [390, 844],
       "scale": 2,
-      "sha256": "6fe2bec3a9998b56330a233d4874ef2f8198743a781afafa9b1a336fafb22af3"
+      "sha256": "65b4813cfc5449143342f709a5d25348e2bb42606a44d759d397533342cc4f17"
     },
     "system-settings-light": {
       "page": "settings",
