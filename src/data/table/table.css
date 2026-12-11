@@ -190,20 +190,15 @@ th[aria-sort="descending"] > .cp-sort::after {
   white-space: nowrap;
 }
 
-/* Row selection: a native checkbox in a label that fills its cell, so the
- * hit area reaches the tier's minimum. A cell's row height holds its line,
- * so the label is the row less the line, or the row grows by it. */
+/* Row selection: a native checkbox in a label that fills its cell, drawn
+ * by list-row.css's select label. A cell's row height holds its line, so
+ * the label is the row less the line, or the row grows by it. */
 .cp-table [data-col="select"] {
-  padding: 0;
-}
+  --cp-select-before: var(--cp-space-3);
+  --cp-select-after: var(--cp-space-2);
+  --cp-select-h: calc(var(--cp-row-h) - var(--cp-line-w));
 
-.cp-table [data-col="select"] > label {
-  display: flex;
-  align-items: center;
-  min-inline-size: var(--cp-hit-min);
-  min-block-size: max(var(--cp-hit-min), var(--cp-row-h) - var(--cp-line-w));
-  padding-inline: var(--cp-space-3) var(--cp-space-2);
-  cursor: pointer;
+  padding: 0;
 }
 
 .cp-table [data-col="select"] input:not(.cp-checkbox) {

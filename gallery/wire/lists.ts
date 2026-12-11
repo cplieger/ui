@@ -12,6 +12,7 @@ import { enhanceKeyedList } from "@cplieger/ui/keyed-list";
 import { markKept } from "@cplieger/ui/list-row";
 import { enhanceLoadMore, type LoadMorePage } from "@cplieger/ui/load-more";
 import { enhanceRelativeTime } from "@cplieger/ui/relative-time";
+import { enhanceBatchBar } from "@cplieger/ui/table";
 import { toast } from "@cplieger/ui/toast";
 
 const { icon } = createIcons<string>({ base: new URL("icons/svg/", location.href).href });
@@ -61,8 +62,9 @@ const ENTRIES: readonly Entry[] = [
 ];
 
 /** A row is the one link or checkbox, or it holds a title link and one
- *  worded action or ⋯ menu at its end. */
-type Rows = "links" | "checkboxes" | "action" | "menu";
+ *  worded action or ⋯ menu at its end, or a box for a bulk action before
+ *  its title link. */
+type Rows = "links" | "checkboxes" | "action" | "menu" | "picked";
 
 interface Shape {
   readonly lead: string;
@@ -91,6 +93,7 @@ function rowFor(rows: Rows, on: boolean): HTMLElement {
     }
     case "action":
     case "menu":
+    case "picked":
       return document.createElement("div");
   }
 }
@@ -120,6 +123,17 @@ function endAction(e: Entry, rows: Rows): HTMLElement | null {
 function entryRow(e: Entry, on: boolean, how: Shape): HTMLLIElement {
   const row = rowFor(how.rows, on);
   row.className = "cp-list-row";
+  if (how.rows === "picked") {
+    const pick = document.createElement("label");
+    pick.dataset["part"] = "select";
+    const box = document.createElement("input");
+    box.className = "cp-checkbox";
+    box.type = "checkbox";
+    box.checked = on;
+    box.setAttribute("aria-label", `Select ${e.title}`);
+    pick.append(box);
+    row.append(pick);
+  }
   if (how.lead === "icon") {
     row.append(icon(e.glyph));
   } else if (how.lead === "cover") {
@@ -130,7 +144,7 @@ function entryRow(e: Entry, on: boolean, how: Shape): HTMLLIElement {
     row.append(cover);
   }
   const action = endAction(e, how.rows);
-  const name = document.createElement(action === null ? "span" : "a");
+  const name = document.createElement(action === null && how.rows !== "picked" ? "span" : "a");
   if (name instanceof HTMLAnchorElement) {
     name.href = "#lists";
   }
@@ -170,13 +184,20 @@ function entryRow(e: Entry, on: boolean, how: Shape): HTMLLIElement {
   return item;
 }
 
-const ROWS: readonly Rows[] = ["links", "checkboxes", "action", "menu"];
+const ROWS: readonly Rows[] = ["links", "checkboxes", "action", "menu", "picked"];
 
 // The settings card's one list: each control sets one of its attributes or
 // the rows' shape, and a click moves the open row or a check is kept.
 const sample = document.getElementById("ls-sample");
 const settings = document.getElementById("ls-settings");
-if (sample instanceof HTMLUListElement && settings !== null) {
+const bar = document.getElementById("ls-batch");
+if (sample instanceof HTMLUListElement && settings !== null && bar !== null) {
+  const batch = enhanceBatchBar(bar, {
+    boxes: () => sample.querySelectorAll<HTMLInputElement>('[data-part="select"] > input'),
+  });
+  bar.querySelector("[data-batch-action]")?.addEventListener("click", () => {
+    toast({ kind: "info", title: `Search started for ${String(batch.count)}` });
+  });
   const pick = (name: string) =>
     settings.querySelector<HTMLInputElement>(`input[name="ls-${name}"]:checked`)?.value ?? "";
   let open = 0;
@@ -197,9 +218,14 @@ if (sample instanceof HTMLUListElement && settings !== null) {
     };
     sample.replaceChildren(
       ...ENTRIES.map((e, i) =>
-        entryRow(e, how.rows === "checkboxes" ? checked.has(i) : i === open, how),
+        entryRow(
+          e,
+          how.rows === "checkboxes" || how.rows === "picked" ? checked.has(i) : i === open,
+          how,
+        ),
       ),
     );
+    batch.sync();
   };
   settings.addEventListener("change", render);
   sample.addEventListener("change", (event) => {

@@ -504,6 +504,34 @@ describe("enhanceBatchBar", () => {
     expect(document.activeElement).toBe(b.boxes[0]);
   });
 
+  it("runs over a list's picked rows, clearing on Escape in that list only", async () => {
+    const box = document.createElement("div");
+    const row = (title: string) =>
+      `<li><div class="cp-list-row"><label data-part="select"><input class="cp-checkbox" type="checkbox" aria-label="Select ${title}"></label>` +
+      `<span class="cp-cell-stack"><a href="#t">${title}</a></span></div></li>`;
+    // Static test markup, never caller text.
+    box.setHTMLUnsafe(
+      '<section class="cp-batchbar" aria-label="Selected entries" hidden><span class="cp-batch-count"></span>' +
+        '<button type="button" data-batch-clear>Clear</button></section>' +
+        `<ul class="cp-list" role="list" id="picked">${row("Frieren")}${row("Mushishi")}</ul>` +
+        `<ul class="cp-list" role="list">${row("Monster")}</ul>`,
+    );
+    document.body.append(box);
+    const boxes = [...box.querySelectorAll<HTMLInputElement>("#picked input")];
+    const bar = box.querySelector(".cp-batchbar") as HTMLElement;
+    enhanceBatchBar(bar, { boxes: () => boxes, signal: life.signal });
+    await userEvent.click(boxes[1] as HTMLInputElement);
+    expect(bar.querySelector(".cp-batch-count")?.textContent).toBe("1 selected");
+    const [, , other] = [...box.querySelectorAll<HTMLAnchorElement>("a")] as HTMLAnchorElement[];
+    (other as HTMLAnchorElement).focus();
+    await userEvent.keyboard("{Escape}");
+    expect((boxes[1] as HTMLInputElement).checked).toBe(true);
+    (box.querySelector("#picked a") as HTMLAnchorElement).focus();
+    await userEvent.keyboard("{Escape}");
+    expect((boxes[1] as HTMLInputElement).checked).toBe(false);
+    expect(document.activeElement).toBe(boxes[0]);
+  });
+
   it("keeps a bulk action's words while its confirm runs, until sync", async () => {
     const b = batch();
     const bar = enhanceBatchBar(b.bar, { boxes: () => b.boxes, signal: life.signal });

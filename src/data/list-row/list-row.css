@@ -253,7 +253,33 @@
  * (--cp-cover-row-w, --cp-cover-inset); the cover sets the row's height
  * where its lines leave room. A tile's own padding wins. */
 .cp-list-row:has(> .cp-cover) {
-  padding-block: var(--cp-cover-inset);
+  --cp-list-pad-block: var(--cp-cover-inset);
+}
+
+/* A row's box for a bulk action, in a list or a table: a label from the
+ * row's start edge to its next part and as tall as the row, at least the
+ * tier's minimum, so a press beside the box checks it. Its holder sets the
+ * space before and after the box and the row's least height. */
+.cp-list-row > label[data-part="select"],
+.cp-table [data-col="select"] > label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-inline-size: var(--cp-hit-min);
+  min-block-size: max(var(--cp-hit-min), var(--cp-select-h));
+  padding-inline: var(--cp-select-before) var(--cp-select-after);
+  cursor: pointer;
+}
+
+/* In a list the label takes back the row's padding and the gap after it. */
+.cp-list-row > label[data-part="select"] {
+  --cp-select-before: var(--cp-list-inset);
+  --cp-select-after: var(--cp-list-gap);
+  --cp-select-h: var(--cp-list-row-min);
+
+  align-self: stretch;
+  margin-block: calc(-1 * var(--cp-list-pad-block));
+  margin-inline: calc(-1 * var(--cp-list-inset)) calc(-1 * var(--cp-list-gap));
 }
 
 .cp-list-row > .cp-avatar,
@@ -1027,11 +1053,12 @@
     [data-part="under"]
   )
 ) {
+  --cp-list-pad-block: var(--cp-space-3);
+
   flex-wrap: wrap;
   align-content: start;
   align-items: start;
   gap: var(--cp-space-2) var(--cp-space-4);
-  padding-block: var(--cp-space-3);
 }
 
 .cp-list-row
@@ -1212,6 +1239,12 @@
 .cp-list-row[aria-selected="true"] .cp-badge {
   background: var(--cp-accent);
   color: var(--cp-on-accent);
+}
+
+/* A row picked for a bulk action takes the selected wash, as a table's
+ * picked row does. */
+.cp-list-row:has(> label[data-part="select"] > input:checked) {
+  background: var(--cp-selected);
 }
 
 /* A checkbox or radio row's wash turns the whole row on or off, so it fades

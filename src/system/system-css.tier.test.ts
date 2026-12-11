@@ -973,6 +973,43 @@ it(`holds a row with a selection box at the ${TIER} row height, as a row of text
   expect(Math.min(label.width, label.height), TIER).toBeGreaterThanOrEqual(hit);
 });
 
+it(`holds a list row picked for a bulk action at its height under a ${TIER} pointer, its select label from the row's edge to its next part and as tall as the row, as a table's is`, () => {
+  const box =
+    '<label data-part="select"><input class="cp-checkbox" type="checkbox" aria-label="Select Frieren"></label>';
+  const cover = '<span class="cp-cover" data-harmony="1"><span class="cp-icon"></span></span>';
+  const row = (select: string, lead: string, two: boolean) =>
+    `<li><div class="cp-list-row">${select}${lead}<span class="cp-cell-stack"><a href="#t">Frieren</a>${two ? "<small>TV, 2023</small>" : ""}</span></div></li>`;
+  const table = build(
+    '<table class="cp-table"><tbody><tr><td data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select"></label></td><td>Frieren</td></tr></tbody></table>',
+  );
+  const cell = getComputedStyle(table.querySelector("label") as Element);
+  for (const density of ["", "compact", "control", "tall"]) {
+    for (const lead of ["", cover]) {
+      for (const two of [false, true]) {
+        const at = `${TIER} ${density || "regular"}${lead === "" ? "" : " cover"}${two ? " two lines" : ""}`;
+        const list = (select: string) =>
+          `<ul class="cp-list" role="list" data-density="${density}">${row(select, lead, two)}</ul>`;
+        const el = build(list(box) + list(""));
+        const [picked, plain] = [...el.querySelectorAll(".cp-list-row")] as [Element, Element];
+        const r = picked.getBoundingClientRect();
+        expect(r.height, at).toBe(plain.getBoundingClientRect().height);
+        const label = picked.querySelector("label") as Element;
+        const l = label.getBoundingClientRect();
+        expect([l.top, l.bottom, l.left], at).toEqual([r.top, r.bottom, r.left]);
+        const next = label.nextElementSibling as Element;
+        expect(l.right, at).toBe(next.getBoundingClientRect().left);
+        expect(Math.min(l.width, l.height), at).toBeGreaterThanOrEqual(TARGET);
+        const input = (label.querySelector("input") as Element).getBoundingClientRect();
+        expect(input.left - r.left, at).toBe(
+          parseFloat(getComputedStyle(picked).paddingInlineStart),
+        );
+        const cs = getComputedStyle(label);
+        expect([cs.cursor, cs.alignItems], at).toEqual([cell.cursor, cell.alignItems]);
+      }
+    }
+  }
+});
+
 it(`sets a title cell's two lines a space apart under a ${TIER} pointer, centred beside its cover, the row's height unchanged`, () => {
   const cell = (tag: "td" | "th", title: string, line: string) =>
     `<tr><${tag}><div class="cp-title-cell"><span class="cp-cover" data-harmony="4"><span class="cp-icon" data-cp-icon="film"></span></span>` +

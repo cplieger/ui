@@ -356,8 +356,8 @@ function label(button: HTMLElement, text: string): void {
  * button, an optional `data-batch-every` button, and bulk actions marked
  * `data-batch-action` with their word, such as "Grab", then read "Grab 3".
  * An action whose `@cplieger/ui/confirm` cycle runs keeps its words until
- * `sync()`. Escape clears while focus is in the bar or the boxes' table,
- * unless an automatic popover is open or a handler has prevented the key.
+ * `sync()`. Escape clears while focus is in the bar or the boxes' table or
+ * list, unless an automatic popover is open or a handler prevented it.
  */
 export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): BatchBar {
   const { boxes, all, onChange, signal } = options;
@@ -501,9 +501,9 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
       if (e.key !== "Escape" || e.defaultPrevented || selected === 0 || open !== null) {
         return;
       }
-      const table = (all ?? [...boxes()][0])?.closest("table");
+      const holder = (all ?? [...boxes()][0])?.closest("table, .cp-list");
       const t = e.target;
-      if (!(t instanceof Node) || !(bar.contains(t) || table?.contains(t) === true)) {
+      if (!(t instanceof Node) || !(bar.contains(t) || holder?.contains(t) === true)) {
         return;
       }
       e.preventDefault();

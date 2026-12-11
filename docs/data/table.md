@@ -109,9 +109,10 @@ const bar = enhanceBatchBar(batchbar, { boxes: rows, all, total: () => results.t
 const grab = enhanceConfirm(grabButton, { busy: "Grabbing…", done: "Grabbed", onRest: bar.sync });
 ```
 
+- The same bar acts on a list's picked rows: pass the boxes of its `label[data-part="select"]` leads, as [list-row](list-row.md#what-each-case-writes) writes them.
 - The bar glides in once a row is selected and out once none is. `.cp-batch-count` reads "3 selected", and each `data-batch-action` button adds the count to its word, such as "Grab 3". A button whose confirm cycle runs keeps its words until `sync()`, so pass `bar.sync` as its `onRest`.
 - Once the whole page is selected and `total()` is more than the page holds, the `data-batch-every` button offers "Select all 412 entries". Its press counts every matching row and moves focus to Clear. Changing a box ends it.
-- Clear, and Escape while focus is in the bar or the boxes' table, clear the selection and return focus to the header box, or the first row's box without one. Escape is left alone while an automatic popover is open, which takes it to close, and when a handler has already prevented it.
+- Clear, and Escape while focus is in the bar or the boxes' table or list, clear the selection and return focus to the header box, or the first row's box without one. Escape is left alone while an automatic popover is open, which takes it to close, and when a handler has already prevented it.
 - The header box is named "Select all 25 entries on this page".
 - Each change to the count is announced politely, once per press, and "Selection cleared" once none is left.
 - `onChange({ count, everything })` runs after each change, once for a press that changes many boxes, with the selection it ends on. The returned bar reads `count` and `everything`, `sync()` shows the boxes' state after code changes them, and `clear()` clears.

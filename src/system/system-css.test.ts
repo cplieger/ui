@@ -6192,6 +6192,25 @@ describe("css/system.css lists, feeds and counts", () => {
     }
   });
 
+  it("gives a row picked for a bulk action the selected wash while its box is checked", () => {
+    const row = (checked: string) =>
+      `<li><div class="cp-list-row"><label data-part="select"><input class="cp-checkbox" type="checkbox" aria-label="Select Frieren"${checked}></label>` +
+      '<span class="cp-cell-stack"><a href="#t">Frieren</a></span></div></li>';
+    for (const t of ["light", "dark"] as const) {
+      theme(t);
+      const el = build(`<ul class="cp-list" role="list">${row(" checked")}${row("")}</ul>`);
+      const [on, off] = [...el.querySelectorAll<HTMLElement>(".cp-list-row")] as [
+        HTMLElement,
+        HTMLElement,
+      ];
+      on.style.transition = "none";
+      expect(getComputedStyle(on).backgroundColor, t).toBe(
+        resolved("var(--cp-selected)", "backgroundColor"),
+      );
+      expect(getComputedStyle(off).backgroundColor, t).toBe("rgba(0, 0, 0, 0)");
+    }
+  });
+
   it("presses a link row, not a row that only holds an action", () => {
     theme("light");
     const el = build(
