@@ -46,7 +46,30 @@ The module imports nothing, so the script carries that one file and nothing else
 
 A JSR install reads the stylesheet, fonts and icons from the package files `css/`, `fonts/`, `icons/svg/` and `icons/marks/`.
 
-The stylesheet needs `contrast-color()`, `light-dark()`, relative `oklch()`, `color-mix()`, `@scope` and container queries, which ship in Chrome 147, Firefox 146 and Safari 26.4 and later. It also needs `text-box`, which ships in Chrome 133, Firefox 154 and Safari 18.2: an older engine lays a two-line row, a timeline entry and a badge out untrimmed, still usable but taller (a list row under 1px, a title cell without a cover up to 19px), with glyph press areas under 24px and a timeline glyph off its cap band.
+## Browser floor
+
+ui needs Chrome or Edge 147, Firefox 151 or Safari 26.4, or later. Each is the first version of its engine that ships every capability in the table, by [MDN's compatibility data](https://github.com/mdn/browser-compat-data). Below it, controls lose their sizes, popovers their place or the theme its colours.
+
+| Capability | What needs it | Chrome and Edge | Firefox | Safari |
+| --- | --- | --- | --- | --- |
+| `contrast-color()` | the text and icons on every solid fill | 147 | 146 | 26 |
+| `@scope` | the mark's light and dark drawings, and the press fill that ties the hovers | 118 | 146 | 26.4 |
+| Container style queries on custom properties | every size, hit area and hover rule, keyed on `--cp-pointer` | 111 | 151 | 18 |
+| Anchor positioning | the place of every popover, menu, tooltip and select panel | 125 | 147 | 26 |
+| Invoker commands (`commandfor`) | the openers of menu, popconfirm, panel and anchor | 135 | 144 | 26.2 |
+| `light-dark()` | both themes from one declaration | 123 | 120 | 17.5 |
+| Relative `oklch()` | the shadows, the backdrop, the done fill and the focus rings drawn from a step | 122 | 128 | 18 |
+| `color-mix()` | step 10 of each colour, and the washes and the disabled ink | 111 | 113 | 16.2 |
+| Container size queries | the layouts that follow their region's width | 105 | 110 | 16 |
+
+Everything else ui uses, such as `<dialog>`, `popover`, `:has()`, `@starting-style` and `@property`, shipped earlier in all three.
+
+Two capabilities ship later in Firefox, and an engine without them still works:
+
+- `text-box`, in Chrome 133, Firefox 154 and Safari 18.2. Without it, a two-line row, a timeline entry and a badge lay out untrimmed, still usable but taller (a list row under 1px, a title cell without a cover up to 19px), with glyph press areas under 24px and a timeline glyph off its cap band.
+- `field-sizing: content`, in Chrome 123, Firefox 152 and Safari 26.2. Without it, [textarea](forms/textarea.md) grows the field from its script.
+
+The oldest browser on the maintainer's devices is Safari 26.5, on iPadOS 26.5, as of September 2026. A native feature newer than the floor is adopted only after it is checked there.
 
 ## Colour
 
