@@ -60,6 +60,13 @@ const front: BrowserCommand<[]> = async (ctx) => {
   await ctx.page.bringToFront();
 };
 
+/** Asks the engine for a collection. Allocating does not bring one in
+ *  Firefox or WebKit: a dropped element outlived 200 rounds of 200,000
+ *  objects there. */
+const gc: BrowserCommand<[]> = async (ctx) => {
+  await ctx.page.requestGC();
+};
+
 const CHROMIUM = {
   channel: "chromium",
   // Chromium caps animation frames at ~60Hz, about 16.7ms per awaited frame.
@@ -74,7 +81,7 @@ function chromium() {
     instances: [{ browser: "chromium" as const }],
     viewport: { width: 1280, height: 720 },
     screenshotFailures: false,
-    commands: { move, press, front },
+    commands: { move, press, front, gc },
   };
 }
 

@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { server } from "vitest/browser";
+import { commands, server } from "vitest/browser";
 
 import { afterFontLoads, instances, shared, until, whenAborted } from "./lifetime.js";
+
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    /** vitest.config.ts owns it. */
+    gc: () => Promise<void>;
+  }
+}
 
 afterEach(() => {
   document.adoptedStyleSheets = [];
@@ -67,6 +74,25 @@ describe("instances", () => {
     const live = record.replace(el);
     expect(record.replace(el, AbortSignal.abort())).toBeNull();
     expect(live?.aborted).toBe(false);
+  });
+
+  it("lets an element the page drops be collected while its caller's signal lives", async () => {
+    const record = instances();
+    const life = new AbortController();
+    const gone = (() => {
+      const el = document.createElement("div");
+      record.replace(el, life.signal)?.addEventListener("abort", () => undefined);
+      return new WeakRef(el);
+    })();
+    for (let round = 0; round < 5 && gone.deref() !== undefined; round++) {
+      await new Promise((r) => setTimeout(r, 0));
+      await commands.gc();
+    }
+    try {
+      expect(gone.deref()).toBeUndefined();
+    } finally {
+      life.abort();
+    }
   });
 
   it("keeps a record per module, so two modules on one element do not end each other", () => {

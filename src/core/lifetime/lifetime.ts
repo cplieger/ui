@@ -81,17 +81,9 @@ export function instances(): Instances {
       live.get(el)?.abort();
       const own = new AbortController();
       live.set(el, own);
-      const ends = signal === undefined ? own.signal : AbortSignal.any([own.signal, signal]);
-      ends.addEventListener(
-        "abort",
-        () => {
-          if (live.get(el) === own) {
-            live.delete(el);
-          }
-        },
-        { once: true },
-      );
-      return ends;
+      // No abort listener here: one on the `any` signal would keep it, and
+      // `el`, alive as long as `signal` is.
+      return signal === undefined ? own.signal : AbortSignal.any([own.signal, signal]);
     },
   };
 }
