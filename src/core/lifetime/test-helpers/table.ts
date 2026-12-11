@@ -11,9 +11,10 @@ export interface LifecycleRow<C> {
   /** The module's name, as its `TypeError`s begin. */
   readonly module: string;
   /** What a second call on the same element does: `replace` ends the
-   *  first, and `shared` holds one install, on the first call's options,
-   *  until every caller's signal aborts. */
-  readonly contract: "replace" | "shared";
+   *  first, `shared` holds one install, on the first call's options,
+   *  until every caller's signal aborts, and `refuse` leaves the first
+   *  running alone. */
+  readonly contract: "replace" | "shared" | "refuse";
   /** Puts the served markup in the page and returns what the other hooks
    *  need. */
   setup(): C;
@@ -117,7 +118,7 @@ export function lifecycle<C>(row: LifecycleRow<C>): void {
       }
       first.abort();
       await row.act(c);
-      expect(effects(c)).toBe(calls);
+      expect(effects(c)).toBe(row.contract === "refuse" ? 0 : calls);
       second.abort();
       await row.act(c);
       expect(effects(c)).toBe(0);

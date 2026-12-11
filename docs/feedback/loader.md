@@ -43,7 +43,7 @@ try {
 
 ## API
 
-- `enhanceLoader(loader, options?)` plays random moves on each shape of a `.cp-loader` or a `.cp-loader[data-variant="trio"]` and marks it `data-cp-random`. It returns nothing.
+- `enhanceLoader(loader, options?)` plays random moves on each shape of a `.cp-loader` or a `.cp-loader[data-variant="trio"]` and marks it `data-cp-random`. It returns nothing. A second call while that mark stands does nothing, and the first call's signal still ends the moves, so the motion keeps one 5-second clock.
 - `LoaderOptions` = `{ signal? }`. Aborting the signal stops the moves and gives the loader back to the stylesheet's turns at the same point, so it still rests within 5 seconds of starting. Once the moves have ended, the loader lets go of the signal.
 
 ## Notes
