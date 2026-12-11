@@ -1,0 +1,40 @@
+// The tests the weekly mutation run (Stryker, stryker.config.json) runs
+// against each mutant: every browser project, in Chromium alone, and the node
+// tests that import a ui module. Stryker's sandbox holds instrumented copies of
+// src/, so the node tests that read a file as text, bundle, pack or build the
+// gallery would measure the instrumented copy and fail before any mutant runs.
+import { globSync, readFileSync } from "node:fs";
+
+import { defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
+
+import base from "./vitest.config.js";
+
+/** A relative import outside test-helpers/: the module the test runs. */
+const IMPORTS_A_MODULE = /^(?:import|export)[^;]*?from "\.\.?\/(?![^"]*test-helpers\/)[^"]+";/m;
+
+const behaviour = globSync("src/**/*.node.test.ts").filter((file) =>
+  IMPORTS_A_MODULE.test(readFileSync(file, "utf8")),
+);
+
+const projects = (base.test?.projects ?? []) as TestProjectInlineConfiguration[];
+
+export default defineConfig({
+  ...base,
+  test: {
+    ...base.test,
+    projects: projects.map((project) => ({
+      ...project,
+      test: {
+        ...project.test,
+        ...(project.test?.name === "node" ? { include: behaviour } : {}),
+        // A performance test bounds the uninstrumented code's time.
+        exclude: [...(project.test?.exclude ?? []), "src/**/*.performance.test.ts"],
+        // Instrumented code runs several times slower than the shipped code.
+        testTimeout: 60_000,
+        hookTimeout: 120_000,
+        // So a flaky test seldom stops the dry run or kills a mutant.
+        retry: 2,
+      },
+    })),
+  },
+});
