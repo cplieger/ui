@@ -398,6 +398,50 @@ The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.29
 - **Check.** Under single sign-on only, open the sign-in page. "Recover with Authelia" shows under "Lost access?", and its press goes to the provider.
 - **Page templates.** None changed.
 
+## Every enhancement keeps one lifecycle contract
+
+[Principles](principles.md#nothing-runs-on-import) states the six rules each `enhance…`, `install…` and `mount…` keeps. These modules changed to keep them. `enhanceLoader` did not change: a second call while it moves already did nothing.
+
+### `enhanceSecret` and `enhanceDateRange` throw on markup they cannot use
+
+- **Before and now.** `enhanceSecret` returned a handle that did nothing when the secret had no `data-part="saved"`, Replace button, `data-part="keep"` or field in `data-part="edit"`. It now throws a `TypeError`, "secret: the secret has no …", naming each missing hook, before it writes anything. `enhanceDateRange` returned silently when the range held fewer than two `<input type="date">`. It now throws a `TypeError` that begins "date-range: ". Every `TypeError` `enhanceSecret` throws now begins "secret: ": a state other than `set`, `not_set` or `unreadable`, a save outcome other than `kept`, `replaced` or `cleared`, and a Clear button without its checkbox.
+- **Why.** A template that lost a hook drew a secret no one could replace, or a quick range that filled nothing, and nothing said so. A `TypeError` before the first write names the broken template and leaves the server's HTML as it came.
+- **Search for.** `cp-secret` in HTML, Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and TypeScript: each one holds a `data-part="saved"` with a Replace button, and a `data-part="edit"` with its field and a `data-part="keep"` button, as [secret](forms/secret.md) shows. Each fieldset passed to `enhanceDateRange` holds two `<input type="date">`. In tests, `toThrow` matchers on the old messages, such as "A secret's state is set, not_set or unreadable".
+- **Left alone.** A secret or a range with every hook works as before. One missing a hook throws, so the page's script stops at that call instead of going on past an inert field.
+- **Apps affected.** None known. A search of the default branches of grelot, subflux, marotte, seadex-scout, manade, forge-scout, knell and access found no app that imports `@cplieger/ui/secret` or `@cplieger/ui/date-range`.
+- **Check.** Open Settings and press Replace on an API key. The field opens, and Keep saved value closes it again.
+- **Page templates.** None changed. `templates/settings.html` already carries every hook.
+
+### A second `createTheme` ends the first
+
+- **Before and now.** Each `createTheme` call made a controller that followed the OS and other tabs until it was disposed, so two on one page both applied a change and both called `onChange`. A page now has one live controller: a second `createTheme` disposes the first. A controller made under an aborted `signal` applies nothing and follows nothing; its `get()` and `set()` only keep the choice in memory.
+- **Why.** One change in another tab ran `onChange` once for each controller, so a settings screen that made its own controller beside the page's ran its handler twice. A page that disposed a screen's controller before mounting the next relied on nothing more.
+- **Search for.** `createTheme(` in TypeScript and JavaScript. Make one per page, and hand that controller to the screens that show or change the theme rather than calling `createTheme` again.
+- **Left alone.** A page with one controller works as before. On a page with two, the first stops following the OS and other tabs, and its `onChange` no longer runs.
+- **Apps affected.** None known. No app's default branch imports `@cplieger/ui/theme`; marotte's `createTheme` is its own copy.
+- **Check.** Choose Dark in Settings in one tab. Another tab of the app turns dark once, and its settings screen reads Dark.
+- **Page templates.** None changed.
+
+### A second call on the same element replaces the first
+
+- **Before and now.** `enhanceToggle`, `enhanceReveal` and `enhanceConnectionTest` each added a second set of listeners on a second call on the same button, so one press ran `onChange` twice, flipped the field to text and back, or ran the check twice. `enhanceDateRange` added a second listener that unchecked the quick range the first had just filled. `enhancePill` refused a second call while the first held a served pill. Each of these, and `enhanceRovingFocus` and `enhanceSecret`, now ends the first call on that element and installs anew.
+- **Why.** A page that replaces a fragment on every live update enhances the same element again, and a press should act once.
+- **Search for.** `enhanceToggle`, `enhanceReveal`, `enhanceConnectionTest`, `enhanceDateRange`, `enhancePill`, `enhanceRovingFocus` and `enhanceSecret` in TypeScript, where a second call on one element relied on the first staying live. Once the second call runs, the first's listeners are gone and a connection test's `start()` from the first handle does nothing, so drive the element through the second call's handle.
+- **Left alone.** One call per element works as before. A second call's handle is the live one, and the first call's signal no longer ends it.
+- **Apps affected.** None known. No app's default branch imports any of these subpaths.
+- **Check.** Press a toggle switch once. It changes once, and the screen saves one change.
+- **Page templates.** None changed.
+
+### An aborted signal hands back the served markup and writes nothing
+
+- **Before and now.** Aborting `enhancePill`'s signal removed the `.cp-pill` the page was served with, and aborting `enhanceRovingFocus`'s removed every item's `tabindex`, the served ones included. Each now removes only what it wrote: a served pill gets back its `style`, `hidden` and still mark as it came, and each item gets back its served `tabindex`. `enhanceConnectionTest` and `enhanceSecret`, called under a signal that had already aborted, wrote the button's `type`, `role` and `data-cp-state`, or the secret's state, `disabled` field and `aria-pressed`. They now write nothing.
+- **Why.** A fragment the page replaces hands its markup back as the server wrote it, so an element the server drew keeps its pill and its tab order when the script lets go.
+- **Search for.** In app code and tests, a step after an abort that redraws a served `.cp-pill` or sets each item's `tabindex` again, which is no longer needed. Tests that expect a served pill gone after the abort, or an aborted connection test's button to carry `data-cp-state`.
+- **Left alone.** A pill or a tab order the script made goes on abort as before. A served pill stays where it is, and a served `tabindex` keeps its value.
+- **Apps affected.** None known. No app's default branch imports any of these subpaths.
+- **Check.** Load a page with server-drawn tabs, then leave it for another screen in the app and come back. The current tab keeps its pill, and Tab reaches it.
+- **Page templates.** None changed.
+
 ## The account screens on @cplieger/access 1.0.0-dev.24
 
 The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.24 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.24".
