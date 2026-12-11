@@ -153,6 +153,58 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-icon-size: 1rem;
 }
 
+/* Under a finger a title cell's first line that is a link or a button
+ * answers across the cell, cover included, down to its gap's middle, and
+ * over lines that hold no control across the whole cell and over their
+ * marks, so it meets 44px. The first line's box ends where the next
+ * line's text starts. The cell says which, as a list row does. */
+@container style(--cp-targets: coarse) {
+  .cp-table tbody :is(td, th):has(> .cp-title-cell) {
+    position: relative;
+  }
+
+  /* stylelint-disable selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- a title cell's first shown line that is a control, and a cell whose later lines hold one */
+  :where(.cp-title-cell) > .cp-cell-stack > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])),
+  :where(.cp-title-cell) > .cp-cell-stack > button:nth-child(1 of :not([hidden])) {
+    position: static;
+  }
+
+  :where(.cp-title-cell)
+    > .cp-cell-stack
+    > a:not([data-cp-stretch]):nth-child(1 of :not([hidden]))::after,
+  :where(.cp-title-cell) > .cp-cell-stack > button:nth-child(1 of :not([hidden]))::after {
+    content: "";
+    position: absolute;
+    position-anchor: auto;
+    inset: 0 0 calc(anchor(end) + var(--cp-space-1) / 2);
+  }
+
+  .cp-title-cell:where(
+    :has(
+      > .cp-cell-stack > a:not([hidden], :first-child),
+      > .cp-cell-stack > button:not([hidden], :first-child),
+      > .cp-cell-stack > :not([hidden], :first-child) a,
+      > .cp-cell-stack > :not([hidden], :first-child) button,
+      > .cp-cell-stack > :not([hidden], :first-child) [tabindex]
+    )
+  ) {
+    --cp-stack-controls: many;
+  }
+  /* stylelint-enable selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors */
+}
+
+@container style(--cp-targets: coarse) and (not style(--cp-stack-controls: many)) {
+  /* stylelint-disable selector-max-pseudo-class -- the same box over lines that hold no control */
+  :where(.cp-title-cell)
+    > .cp-cell-stack
+    > a:not([data-cp-stretch]):nth-child(1 of :not([hidden]))::after,
+  :where(.cp-title-cell) > .cp-cell-stack > button:nth-child(1 of :not([hidden]))::after {
+    inset-block-end: 0;
+    z-index: 1;
+  }
+  /* stylelint-enable selector-max-pseudo-class */
+}
+
 /* The row a keyboard is in takes the wash a pointer gives it, so a person
  * tabbing through a row's actions sees which row they act on. */
 .cp-table tbody tr:has(:focus-visible) > :is(td, th) {

@@ -5747,6 +5747,58 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-icon-size: 1rem;
 }
 
+/* Under a finger a title cell's first line that is a link or a button
+ * answers across the cell, cover included, down to its gap's middle, and
+ * over lines that hold no control across the whole cell and over their
+ * marks, so it meets 44px. The first line's box ends where the next
+ * line's text starts. The cell says which, as a list row does. */
+@container style(--cp-targets: coarse) {
+  .cp-table tbody :is(td, th):has(> .cp-title-cell) {
+    position: relative;
+  }
+
+  /* stylelint-disable selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- a title cell's first shown line that is a control, and a cell whose later lines hold one */
+  :where(.cp-title-cell) > .cp-cell-stack > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])),
+  :where(.cp-title-cell) > .cp-cell-stack > button:nth-child(1 of :not([hidden])) {
+    position: static;
+  }
+
+  :where(.cp-title-cell)
+    > .cp-cell-stack
+    > a:not([data-cp-stretch]):nth-child(1 of :not([hidden]))::after,
+  :where(.cp-title-cell) > .cp-cell-stack > button:nth-child(1 of :not([hidden]))::after {
+    content: "";
+    position: absolute;
+    position-anchor: auto;
+    inset: 0 0 calc(anchor(end) + var(--cp-space-1) / 2);
+  }
+
+  .cp-title-cell:where(
+    :has(
+      > .cp-cell-stack > a:not([hidden], :first-child),
+      > .cp-cell-stack > button:not([hidden], :first-child),
+      > .cp-cell-stack > :not([hidden], :first-child) a,
+      > .cp-cell-stack > :not([hidden], :first-child) button,
+      > .cp-cell-stack > :not([hidden], :first-child) [tabindex]
+    )
+  ) {
+    --cp-stack-controls: many;
+  }
+  /* stylelint-enable selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors */
+}
+
+@container style(--cp-targets: coarse) and (not style(--cp-stack-controls: many)) {
+  /* stylelint-disable selector-max-pseudo-class -- the same box over lines that hold no control */
+  :where(.cp-title-cell)
+    > .cp-cell-stack
+    > a:not([data-cp-stretch]):nth-child(1 of :not([hidden]))::after,
+  :where(.cp-title-cell) > .cp-cell-stack > button:nth-child(1 of :not([hidden]))::after {
+    inset-block-end: 0;
+    z-index: 1;
+  }
+  /* stylelint-enable selector-max-pseudo-class */
+}
+
 /* The row a keyboard is in takes the wash a pointer gives it, so a person
  * tabbing through a row's actions sees which row they act on. */
 .cp-table tbody tr:has(:focus-visible) > :is(td, th) {
@@ -8657,7 +8709,7 @@ th[aria-sort="descending"] > .cp-sort::after {
    * the second line takes the gap's half on its side and its text's first
    * pixel above the first line. A link inside it loses that pixel to it. */
   /* stylelint-disable-next-line selector-max-pseudo-class -- a second line that is not a muted line or a link, outside a whole-row action */
-  &:where(:nth-child(2 of :not([hidden]))):not(small, .cp-meta, a, [data-cp-row-action] *) {
+  &:where(:nth-child(2 of :not([hidden]))):not(small, .cp-meta, a, button, [data-cp-row-action] *) {
     position: relative;
 
     &::after {
@@ -8670,11 +8722,12 @@ th[aria-sort="descending"] > .cp-sort::after {
     }
   }
 
-  /* A link that is a line takes a press only through a box on its side of
-   * the gap's middle, over the other line: its words' own boxes, an ascent
-   * and a descent, reach across the gap into the other line. The stack's
-   * isolation keeps the box under anything outside the stack. */
-  &:where(a:not([data-cp-stretch])) {
+  /* A link or a button that is a line, such as a cut line's tip toggle,
+   * takes a press only through a box on its side of the gap's middle, over
+   * the other line: its words' own boxes, an ascent and a descent, reach
+   * across the gap into the other line. The stack's isolation keeps the
+   * box under anything outside the stack. */
+  &:where(a:not([data-cp-stretch]), button) {
     position: relative;
     z-index: 1;
     pointer-events: none;
@@ -8720,7 +8773,9 @@ th[aria-sort="descending"] > .cp-sort::after {
       > .cp-cell-stack
         > a:not([data-cp-stretch]):nth-child(2 of :not([hidden])):nth-last-child(
           1 of :not([hidden])
-        )
+        ),
+      > .cp-cell-stack > button:nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+      > .cp-cell-stack > button:nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
     )
   ) {
   --cp-press-edge: 0px;
@@ -8742,7 +8797,9 @@ th[aria-sort="descending"] > .cp-sort::after {
       > * .cp-info:not(.cp-truncate *),
       > small:not(.cp-truncate) > a:not([data-cp-stretch]),
       > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
-      > a:not([data-cp-stretch]):nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+      > a:not([data-cp-stretch]):nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden])),
+      > button:nth-child(1 of :not([hidden])):nth-last-child(2 of :not([hidden])),
+      > button:nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))
     )
   ) {
   z-index: -1;
@@ -8804,8 +8861,8 @@ th[aria-sort="descending"] > .cp-sort::after {
       );
   }
 
-  /* A link that is a line takes the row's width on its side. */
-  &:where(a:not([data-cp-stretch])) {
+  /* A link or a button that is a line takes the row's width on its side. */
+  &:where(a:not([data-cp-stretch]), button) {
     position: static;
 
     &::after {
@@ -8862,9 +8919,13 @@ th[aria-sort="descending"] > .cp-sort::after {
   /* A second line holding a glyph is unpositioned too, so its strip over
    * the first line is placed from the line itself. */
   /* stylelint-disable-next-line selector-max-pseudo-class, selector-max-universal -- a plain second line holding an info glyph, outside a whole-row action */
-  &:where(:nth-child(2 of :not([hidden]))):not(small, .cp-meta, a, [data-cp-row-action] *):where(
-      :has(.cp-info:not(.cp-truncate *))
-    ) {
+  &:where(:nth-child(2 of :not([hidden]))):not(
+      small,
+      .cp-meta,
+      a,
+      button,
+      [data-cp-row-action] *
+    ):where(:has(.cp-info:not(.cp-truncate *))) {
     position: static;
 
     &::after {
@@ -9081,6 +9142,84 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-line-self: --cp-line-3;
 }
 
+/* Under a finger a stack's first line that is a link or a button, over
+ * lines that hold no control, answers across the row's height, so it
+ * meets 44px; over a line that holds one each keeps its side of the gap.
+ * The row says which, as a sibling :has() on the line costs WebKit a
+ * re-test of every sibling of each element inserted in the page. Each
+ * rule leads with a tag, so WebKit tests it on that tag alone. */
+@container style(--cp-targets: coarse) {
+  /* stylelint-disable selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors -- a row whose later lines hold a control */
+  :where(.cp-list:not([data-layout="grid"]) > li)
+    > :where(.cp-list-row:not([data-skeleton])):where(
+      :has(
+        > .cp-cell-stack > a:not([hidden], :first-child),
+        > .cp-cell-stack > button:not([hidden], :first-child),
+        > .cp-cell-stack > :not([hidden], :first-child) a,
+        > .cp-cell-stack > :not([hidden], :first-child) button,
+        > .cp-cell-stack > :not([hidden], :first-child) [tabindex]
+      )
+    ) {
+    --cp-stack-controls: many;
+  }
+  /* stylelint-enable selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors */
+}
+
+@container style(--cp-targets: coarse) and (not style(--cp-stack-controls: many)) {
+  /* stylelint-disable selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-specificity -- the row of one control's line, its first line and that line's box */
+  :where(.cp-list:not([data-layout="grid"]) > li)
+    > :where(.cp-list-row:not([data-skeleton])):where(
+      :has(
+        > .cp-cell-stack
+          > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])):nth-last-child(
+            1 of :not([hidden])
+          ),
+        > .cp-cell-stack > button:nth-child(1 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+      )
+    ) {
+    position: relative;
+  }
+
+  :where(.cp-list:not([data-layout="grid"]) > li)
+    > :where(.cp-list-row:not([data-skeleton]))
+    > .cp-cell-stack
+    > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])),
+  :where(.cp-list:not([data-layout="grid"]) > li)
+    > :where(.cp-list-row:not([data-skeleton]))
+    > .cp-cell-stack
+    > button:nth-child(1 of :not([hidden])) {
+    --cp-line-side: 0px;
+  }
+
+  :where(.cp-list:not([data-layout="grid"]) > li)
+    > :where(.cp-list-row:not([data-skeleton]))
+    > .cp-cell-stack
+    > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])):nth-last-child(1 of :not([hidden])),
+  :where(.cp-list:not([data-layout="grid"]) > li)
+    > :where(.cp-list-row:not([data-skeleton]))
+    > .cp-cell-stack
+    > button:nth-child(1 of :not([hidden])):nth-last-child(1 of :not([hidden])) {
+    position: static;
+  }
+
+  :where(.cp-list:not([data-layout="grid"]) > li)
+    > :where(.cp-list-row:not([data-skeleton]))
+    > .cp-cell-stack
+    > a:not([data-cp-stretch]):nth-child(1 of :not([hidden])):nth-last-child(
+      1 of :not([hidden])
+    )::after,
+  :where(.cp-list:not([data-layout="grid"]) > li)
+    > :where(.cp-list-row:not([data-skeleton]))
+    > .cp-cell-stack
+    > button:nth-child(1 of :not([hidden])):nth-last-child(1 of :not([hidden]))::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline: anchor(start) anchor(end);
+  }
+  /* stylelint-enable selector-max-pseudo-class, selector-max-attribute, selector-max-combinators, selector-max-compound-selectors, selector-max-specificity */
+}
+
 /* A loading bar in the same stack stands for a trimmed line, so it is a
  * cap tall. */
 /* stylelint-disable-next-line selector-max-pseudo-class -- the bars of the two-line stack above */
@@ -9161,6 +9300,22 @@ th[aria-sort="descending"] > .cp-sort::after {
 .cp-list-row > .cp-cell-stack > a:focus-visible {
   color: var(--cp-accent-ink);
   text-decoration-color: currentcolor;
+}
+
+/* A stack's lines reach into each other by their trim, so a focused line's
+ * ring would cross the other line's words: the stack takes the ring. */
+/* stylelint-disable-next-line selector-max-pseudo-class -- a stack holding a focused line, which is not a whole-row action */
+:where(.cp-list-row, .cp-title-cell) > .cp-cell-stack:has(> :focus-visible:not([data-cp-stretch])) {
+  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
+  outline-offset: var(--cp-focus-offset);
+
+  @media (forced-colors: active) {
+    outline-color: Highlight;
+  }
+}
+
+:where(.cp-list-row, .cp-title-cell) > .cp-cell-stack > :focus-visible:not([data-cp-stretch]) {
+  outline: none;
 }
 
 .cp-list-row > .cp-icon[data-tone] {

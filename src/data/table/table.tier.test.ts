@@ -289,8 +289,12 @@ describe("skeletonRow", () => {
       const chip = t.querySelector(".cp-chip") as HTMLElement;
       const box = chip.getBoundingClientRect();
       const x = box.left + box.width / 2;
-      expect(document.elementFromPoint(x, box.top + 0.5)).toBe(chip);
-      expect(document.elementFromPoint(x, box.bottom - 0.5)).toBe(chip);
+      // Under a finger the title link's press covers the cell, chip included.
+      const top = TIER === "coarse" ? chip.closest("td")?.querySelector("a") : chip;
+      expect(document.elementsFromPoint(x, box.top + 0.5)).toContain(chip);
+      expect(document.elementsFromPoint(x, box.bottom - 0.5)).toContain(chip);
+      expect(document.elementFromPoint(x, box.top + 0.5)?.closest("a, .cp-chip")).toBe(top);
+      expect(document.elementFromPoint(x, box.bottom - 0.5)?.closest("a, .cp-chip")).toBe(top);
       t.closest(".cp-panel")?.remove();
     }
   });
