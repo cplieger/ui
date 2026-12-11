@@ -63,9 +63,7 @@
   list-style: none;
 }
 
-.cp-palette [data-part="empty"] {
-  margin: 0;
-  padding: var(--cp-space-6) var(--cp-space-4);
-  color: var(--cp-ink-muted);
-  text-align: center;
+/* The no-match line sits where the list's first option would. */
+.cp-palette > .cp-empty {
+  margin: var(--cp-space-1);
 }

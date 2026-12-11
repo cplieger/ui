@@ -2188,7 +2188,7 @@ describe("css/system.css", () => {
     const option = (title: string) =>
       `<li class="cp-list-row" role="option"><span class="cp-cover" data-harmony="2"><span class="cp-icon"></span></span><strong>${title}</strong><small>2023 · TV</small></li>`;
     const el = build(
-      `<div class="cp-popover cp-listbox" popover><ul role="listbox" aria-label="Entries">${option("Hidden")}${option("Frieren")}${option("Mushishi")}</ul><p class="cp-listbox-empty" hidden></p></div>`,
+      `<div class="cp-popover cp-listbox" popover><ul role="listbox" aria-label="Entries">${option("Hidden")}${option("Frieren")}${option("Mushishi")}</ul><p class="cp-empty" hidden></p></div>`,
     );
     const popup = el.querySelector(".cp-listbox") as HTMLElement;
     popup.style.transition = "none";
@@ -2210,6 +2210,46 @@ describe("css/system.css", () => {
     expect(facts.top).toBeGreaterThanOrEqual(title.bottom);
     expect(facts.left).toBe(title.left);
     popup.hidePopover();
+  });
+
+  it("says a popup's no match in one muted small line at an option's inset and height", () => {
+    theme("light");
+    const option = '<li class="cp-list-row" role="option"><span>Frieren</span></li>';
+    const el = build(
+      `<div class="cp-popover cp-listbox" popover="manual"><ul role="listbox" aria-label="Entries">${option}</ul><p class="cp-empty">No entry matches.</p></div>` +
+        `<div class="cp-popover cp-select-panel" popover="manual"><form><ul role="listbox" aria-label="Labels">${option}</ul><p class="cp-empty">No label matches.</p></form></div>` +
+        `<div class="cp-palette"><ul role="listbox" aria-label="Actions">${option}</ul><p class="cp-empty">No action matches.</p></div>`,
+    );
+    for (const [i, p] of el.querySelectorAll<HTMLElement>("[popover]").entries()) {
+      p.style.transition = "none";
+      p.style.insetBlockStart = "0";
+      p.style.insetInlineStart = `${String(i * 300)}px`;
+      p.showPopover();
+    }
+    const muted = host("");
+    muted.style.color = "var(--cp-ink-muted)";
+    muted.style.fontSize = "var(--cp-text-sm)";
+    for (const line of el.querySelectorAll<HTMLElement>(".cp-empty")) {
+      const row = (line.parentElement as Element).querySelector(".cp-list-row") as HTMLElement;
+      const words = (n: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return range.getBoundingClientRect();
+      };
+      const style = getComputedStyle(line);
+      expect(Math.round(words(line).left)).toBe(Math.round(words(row).left));
+      expect(line.getBoundingClientRect().height).toBe(row.getBoundingClientRect().height);
+      expect(Math.round(words(line).top + words(line).height / 2)).toBe(
+        Math.round(line.getBoundingClientRect().top + line.getBoundingClientRect().height / 2),
+      );
+      expect([style.color, style.fontSize]).toEqual([
+        getComputedStyle(muted).color,
+        getComputedStyle(muted).fontSize,
+      ]);
+    }
+    for (const p of el.querySelectorAll<HTMLElement>("[popover]")) {
+      p.hidePopover();
+    }
   });
 
   it("colours a cover by its harmony colour and fills it with its art", () => {

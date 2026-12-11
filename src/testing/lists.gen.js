@@ -77,7 +77,6 @@ export const SYSTEM_CLASSES = new Set([
   "cp-list-row",
   "cp-list-scroll",
   "cp-listbox",
-  "cp-listbox-empty",
   "cp-loader",
   "cp-main",
   "cp-mark",

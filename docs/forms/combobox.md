@@ -29,7 +29,7 @@ enhanceCombobox(input, list, {
 - `autoActivate` makes the first option active as typing changes the options, so Enter takes the best match. Given a function, it decides from the field's text, as [tokens](tokens.md) does so that only the part being typed is matched. `openOnFocus` shows the options as the field takes focus. Both are off by default.
 - The listbox becomes a manual popover placed under `anchor`, the field by default, and takes its look from `.cp-popover.cp-listbox`. Keep it beside the field, so it stays inside any dialog that holds the field. In a window too short for the whole list on either side of the field, such as a phone held sideways or a page zoomed to 400%, the list shrinks into the room under the field, or over it when less than 6rem is left under, and scrolls. It never leaves the window or covers the field.
 - `inline` keeps the listbox in place and shown, as in a [command palette](../overlays/palette.md): it is no popover, the field stays expanded, `autoActivate` makes the first option active even with no text, and Escape is left to what holds the field, such as its dialog.
-- `popup` and `empty` show a line in place of the options while the typed text matches none. `popup` is the `.cp-popover.cp-listbox` that becomes the popover in the listbox's place, holding the listbox and `empty`, a `<p class="cp-listbox-empty" hidden>` whose words you write in `onQuery`. Without `empty`, the popup closes when no option is left.
+- `popup` and `empty` show a line in place of the options while the typed text matches none. `popup` is the `.cp-popover.cp-listbox` that becomes the popover in the listbox's place, holding the listbox and `empty`, a `<p class="cp-empty" hidden>` whose words you write in `onQuery`, one muted line at an option's height and inset. Without `empty`, the popup closes when no option is left.
 - `signal` removes the listeners and the field's combobox attributes, and closes the popup.
 
 ## An option's end word
@@ -53,7 +53,7 @@ An option that starts with a [`.cp-cover`](../design-components.md) is drawn as 
   <ul id="jump-list" aria-label="Entries">
     <li class="cp-list-row" role="option"><span class="cp-cover"><img src="frieren.webp" alt=""></span><strong>Frieren</strong><small>2023 · TV</small></li>
   </ul>
-  <p class="cp-listbox-empty" hidden></p>
+  <p class="cp-empty" hidden></p>
 </div>
 ```
 

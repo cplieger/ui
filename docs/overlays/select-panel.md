@@ -13,7 +13,7 @@ A choice of several from a list too long to scan, such as the labels on an entry
       <li class="cp-list-row" role="option" aria-selected="false"><span class="cp-checkbox" aria-hidden="true"></span>Watch next</li>
       <li class="cp-list-row" role="option" aria-selected="true"><span class="cp-checkbox" aria-hidden="true"></span>Rewatch</li>
     </ul>
-    <p data-part="empty" hidden>No label matches.</p>
+    <p class="cp-empty" hidden>No label matches.</p>
     <div class="cp-cluster"><button class="cp-button" data-variant="primary" data-size="sm">Apply</button></div>
   </form>
 </div>
@@ -28,7 +28,7 @@ enhanceSelectPanel(panel, { onApply: (chosen) => saveLabels(chosen), signal: pag
 ```
 
 - As the panel opens, its field is cleared and takes focus, and the first option is active.
-- Typing shows only the options whose words hold the text. The element marked `data-part="empty"`, if there is one, shows while none does, and its words are said to a screen reader through [announce](../feedback/announce.md) on a page that called `installAnnouncer()`, since focus stays in the field.
+- Typing shows only the options whose words hold the text. A `p.cp-empty`, if there is one, shows while none does, one muted line at an option's height and inset, and its words are said to a screen reader through [announce](../feedback/announce.md) on a page that called `installAnnouncer()`, since focus stays in the field.
 - Up and Down move the active option, wrapping, while focus stays in the field. Enter checks or unchecks the active option, and a press checks or unchecks the one pressed. An option with `aria-disabled="true"` is skipped.
 - The form's one submit button applies the choice: `onApply` runs with the checked options in their order, once the panel has closed and focus is back on its button. Safari focuses no button on a click, so focus comes back there only on a page that called `installAnchors()`. Enter in the field never applies.
 - Closing it any other way, by Escape or a press outside, puts back the choice it opened with.

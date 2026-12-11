@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A popup's no-match line is `p.cp-empty`
+
+### `.cp-listbox-empty` and a palette's or select panel's `[data-part="empty"]` are `p.cp-empty`
+
+- **Before and now.** A combobox's popup said no match with `p.cp-listbox-empty`, and a palette and a select panel with their own `[data-part="empty"]`, three looks for one line (the palette's centred in a 24px block). Now each is `<p class="cp-empty" hidden>`: muted small words, an option tall, at an option's inset, where the first option would be. `enhancePalette` and `enhanceSelectPanel` find it by its class.
+- **Why.** One empty element for the library, and one look for the same line of words in every popup.
+- **Search for.** `cp-listbox-empty` and `data-part="empty"` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and the TypeScript or JavaScript that builds a combobox's popup, a palette or a select panel, and CSS or tests that find them.
+- **Write instead.** `<p class="cp-empty" hidden>No entry matches.</p>` beside the listbox, the same element passed as a combobox's `empty`.
+- **Left alone.** A `p.cp-listbox-empty` is an unstyled paragraph. A palette's or select panel's `[data-part="empty"]` is never shown or announced, since the script no longer finds it, so the list goes blank with nothing said.
+- **Apps affected.** grelot's recipient combobox (`messages/new-message.ts`), and any app with a combobox popup, a palette or a select panel.
+- **Check.** Type a word no option holds in a combobox, a palette and a select panel: one muted line shows at the first option's place, and a screen reader says it.
+- **Page templates.** None.
+
 ## A popup's options are list rows
 
 ### Popup options take `class="cp-list-row"`, a check option leads with `span.cp-checkbox`, and `.cp-menu-label` is removed

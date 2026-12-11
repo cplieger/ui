@@ -129,7 +129,7 @@ for (const row of document.querySelectorAll<HTMLElement>("[data-jump]")) {
     continue;
   }
   const listbox = popup.querySelector<HTMLElement>('[role="listbox"]');
-  const empty = popup.querySelector<HTMLElement>(".cp-listbox-empty");
+  const empty = popup.querySelector<HTMLElement>(".cp-empty");
   if (listbox === null || empty === null) {
     continue;
   }

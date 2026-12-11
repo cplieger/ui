@@ -38,8 +38,8 @@ function words(option: HTMLElement): string {
 
 /**
  * `dialog` holds a text `<input>`, a `role="listbox"` of `role="option"`
- * rows and, optionally, an element marked `data-part="empty"` that shows,
- * and is said to a screen reader, while no option matches. Throws a
+ * rows and, optionally, a `p.cp-empty` that shows, and is said to a screen
+ * reader, while no option matches. Throws a
  * `TypeError` when the field or the listbox is missing. Needs
  * `installDialogs()` for the exit in Firefox and Safari.
  */
@@ -59,7 +59,7 @@ export function enhancePalette(dialog: HTMLDialogElement, options: PaletteOption
     return { open };
   }
   const listen = until(signal);
-  const empty = dialog.querySelector<HTMLElement>('[data-part="empty"]');
+  const empty = dialog.querySelector<HTMLElement>(".cp-empty");
   const combo = enhanceCombobox(field, listbox, {
     inline: true,
     autoActivate: true,

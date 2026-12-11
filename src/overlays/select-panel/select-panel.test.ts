@@ -37,7 +37,7 @@ function page(listbox = true): {
           '<li class="cp-list-row" role="option" aria-selected="false" aria-disabled="true">Dub wanted</li>' +
           '<li class="cp-list-row" role="option" aria-selected="false">Archive</li></ul>'
         : "") +
-      '<p data-part="empty" hidden>No label matches.</p><button id="apply">Apply</button></form></div>',
+      '<p class="cp-empty" hidden>No label matches.</p><button id="apply">Apply</button></form></div>',
   );
   document.body.append(root);
   return {
@@ -45,7 +45,7 @@ function page(listbox = true): {
     panel: root.querySelector("#sp") as HTMLElement,
     field: root.querySelector("input") as HTMLInputElement,
     options: [...root.querySelectorAll<HTMLElement>('[role="option"]')],
-    empty: root.querySelector('[data-part="empty"]') as HTMLElement,
+    empty: root.querySelector(".cp-empty") as HTMLElement,
     apply: root.querySelector("#apply") as HTMLButtonElement,
   };
 }

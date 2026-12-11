@@ -29,11 +29,3 @@
   overflow: auto;
   list-style: none;
 }
-
-/* The words shown while no option matches the filter. */
-.cp-select-panel [data-part="empty"] {
-  margin: 0;
-  padding: var(--cp-space-1) var(--cp-space-2);
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-sm);
-}

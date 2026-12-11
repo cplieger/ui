@@ -26,7 +26,7 @@ export function popupLists(build: (markup: string) => HTMLElement) {
       '<hr><button class="cp-list-row" role="menuitem" type="button" data-tone="danger">Remove from the library…</button>' +
       '<div role="group" aria-label="Sort"><button class="cp-list-row" role="menuitemradio" type="button" aria-checked="true">Title</button><button class="cp-list-row" role="menuitemradio" type="button" aria-checked="false">Size</button></div></div>' +
       '<ul class="cp-popover cp-listbox" popover="manual" role="listbox" aria-label="Languages"><li class="cp-list-row" role="option" aria-selected="true">French<small>fr</small></li><li class="cp-list-row" role="option" hidden>German</li><li class="cp-list-row" role="option">Italian</li></ul>' +
-      '<div class="cp-popover cp-listbox" popover="manual"><ul role="listbox" aria-label="Entries"><li class="cp-list-row" role="option">Frieren</li><li class="cp-list-row" role="option">Mushishi</li></ul><p class="cp-listbox-empty" hidden></p></div>' +
+      '<div class="cp-popover cp-listbox" popover="manual"><ul role="listbox" aria-label="Entries"><li class="cp-list-row" role="option">Frieren</li><li class="cp-list-row" role="option">Mushishi</li></ul><p class="cp-empty" hidden></p></div>' +
       '<div class="cp-popover cp-select-panel" popover="manual"><form><ul role="listbox" aria-label="Lists"><li class="cp-list-row" role="option" aria-selected="true">Watch next</li><li class="cp-list-row" role="option" aria-selected="false">Rewatch</li></ul></form></div>' +
       '<div class="cp-palette"><ul role="listbox" aria-label="Actions"><li class="cp-list-row" role="option" aria-selected="true"><span>Go to the library</span></li><li class="cp-list-row" role="option"><span>Open settings</span></li></ul></div>',
   );

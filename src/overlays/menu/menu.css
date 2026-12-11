@@ -113,6 +113,17 @@
   padding: var(--cp-space-1) var(--cp-list-inset);
 }
 
+/* The line that says no option matches, the one empty element in any
+ * shell: an option tall, its words at an option's inset. */
+:where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) .cp-empty {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--cp-list-row-min);
+  margin: 0;
+  padding: 0 var(--cp-list-inset);
+  font-size: var(--cp-text-sm);
+}
+
 /* A radio item's tick, the check icon at an icon's size: a single choice
  * does not move. */
 .cp-menu [role="menuitemradio"]::after {
