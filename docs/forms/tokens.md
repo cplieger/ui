@@ -12,8 +12,8 @@ A field that holds chosen values as chips, such as search terms, languages or ta
     <input id="langs" placeholder="Add a language">
   </div>
   <ul class="cp-popover cp-listbox" id="langs-list" aria-label="Languages">
-    <li role="option">French<small>fr</small></li>
-    <li role="option">German<small>de</small></li>
+    <li class="cp-list-row" role="option">French<small>fr</small></li>
+    <li class="cp-list-row" role="option">German<small>de</small></li>
   </ul>
 </div>
 ```

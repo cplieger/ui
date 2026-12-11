@@ -236,7 +236,7 @@ describe.each([
     it(`gives a menu's options the ${sizes} tier's height`, () => {
       state();
       const el = build(
-        '<div class="cp-menu" role="menu" aria-label="Actions"><button role="menuitem" type="button">Edit</button></div>',
+        '<div class="cp-menu" role="menu" aria-label="Actions"><button class="cp-list-row" role="menuitem" type="button">Edit</button></div>',
       );
       expect(q(el, '[role="menuitem"]').getBoundingClientRect().height).toBe(
         sizes === "coarse" ? want.controlH : want.controlHSm,
@@ -246,7 +246,7 @@ describe.each([
     it(`gives a menu's options the ${sizes} tier's height under a local small-control token`, () => {
       state();
       const el = build(
-        '<div class="cp-menu" role="menu" aria-label="Actions" style="--cp-control-h-sm: 28px"><button role="menuitem" type="button">Edit</button></div>',
+        '<div class="cp-menu" role="menu" aria-label="Actions" style="--cp-control-h-sm: 28px"><button class="cp-list-row" role="menuitem" type="button">Edit</button></div>',
       );
       expect(q(el, '[role="menuitem"]').getBoundingClientRect().height).toBe(
         sizes === "coarse" ? want.controlH : 28,
@@ -272,7 +272,7 @@ describe.each([
       const el = build(
         '<button class="cp-button" type="button" popovertarget="tier-sp">Labels</button>' +
           '<div class="cp-popover cp-select-panel" id="tier-sp" popover role="dialog" aria-label="Labels"><form>' +
-          '<input class="cp-input" aria-label="Filter labels"><ul role="listbox" aria-label="Labels"><li role="option" aria-selected="false">bug</li></ul>' +
+          '<input class="cp-input" aria-label="Filter labels"><ul role="listbox" aria-label="Labels"><li class="cp-list-row" role="option" aria-selected="false">bug</li></ul>' +
           '<div class="cp-cluster"><button class="cp-button" data-size="sm">Apply</button></div></form></div>',
       );
       const panel = q(el, ".cp-popover");

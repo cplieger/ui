@@ -171,7 +171,7 @@ it(`makes a palette's field a target its whole row tall, 44px or more, under a $
   d.className = "cp-dialog cp-palette";
   d.style.transition = "none";
   d.innerHTML =
-    '<div class="cp-palette-field"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><input aria-label="Search"></div><ul role="listbox" aria-label="Actions"><li role="option"><span>Open settings</span></li></ul>';
+    '<div class="cp-palette-field"><span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span><input aria-label="Search"></div><ul role="listbox" aria-label="Actions"><li class="cp-list-row" role="option"><span>Open settings</span></li></ul>';
   build("").append(d);
   d.showModal();
   onTestFinished(() => {
@@ -234,7 +234,7 @@ it(`${coarse ? "fills no" : "fills an"} option under a ${TIER} pointer's hover`,
 
 it(`grows an option led by a cover past its ${TIER} row height, the cover its full height`, () => {
   const option = build(
-    '<ul class="cp-popover cp-listbox" role="listbox" aria-label="Entries"><li role="option"><span class="cp-cover"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Frieren</strong><small>2023 · TV · Sonarr</small></li></ul>',
+    '<ul class="cp-popover cp-listbox" role="listbox" aria-label="Entries"><li class="cp-list-row" role="option"><span class="cp-cover"><span class="cp-icon" data-cp-icon="tv" aria-hidden="true"></span></span><strong>Frieren</strong><small>2023 · TV · Sonarr</small></li></ul>',
   ).querySelector('[role="option"]') as HTMLElement;
   const height = option.getBoundingClientRect().height;
   expect(height).toBeGreaterThan(rowHeight());

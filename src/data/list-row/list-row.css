@@ -115,6 +115,15 @@
   --cp-list-row-min: var(--cp-control-h-sm);
 }
 
+/* Under a finger a control row is a control tall, whatever a page sets
+ * its small control to. */
+@container style(--cp-targets: coarse) {
+  .cp-list[data-density="control"],
+  :where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
+    --cp-list-row-min: var(--cp-control-h);
+  }
+}
+
 .cp-list[data-density="tall"] {
   --cp-list-row-min: 4.5rem;
   --cp-list-pad-block: var(--cp-space-3);
@@ -195,7 +204,8 @@
   container: var(--cp-list-container);
 }
 
-:is(a[href], button, label).cp-list-row {
+/* stylelint-disable-next-line selector-max-attribute -- each attribute names a control's role */
+:is(a[href], button, label, [role="option"], [role^="menuitem"]).cp-list-row {
   cursor: pointer;
 }
 
@@ -1209,14 +1219,13 @@
   outline-offset: -2px;
 }
 
-/* One look for the row that is open, checked or chosen: the selected wash
- * in the accent's darkest ink. Its muted lines keep their ink and weight,
+/* One look for the row that is open or checked: the selected wash in the
+ * accent's darkest ink. Its muted lines keep their ink and weight,
  * which still pass AA on the wash, and a quiet count turns solid in the
  * accent. */
 .cp-list-row[aria-current]:not([aria-current="false"]),
 /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state, :where keeps a list item's row at the press rule's specificity */
-:where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked),
-.cp-list-row[aria-selected="true"] {
+:where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked) {
   background: var(--cp-selected);
   color: var(--cp-accent-12);
   font-weight: var(--cp-weight-medium);
@@ -1224,19 +1233,16 @@
 
 .cp-list-row[aria-current]:not([aria-current="false"]) :is(small, .cp-meta, time),
 /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state, :where keeps a list item's row at the press rule's specificity */
-:where(li) > label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * :is(small, .cp-meta, time),
-.cp-list-row[aria-selected="true"] :is(small, .cp-meta, time) {
+:where(li) > label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * :is(small, .cp-meta, time) {
   font-weight: var(--cp-weight-body);
 }
 
-.cp-list-row:where([aria-current]:not([aria-current="false"])) > .cp-cell-stack > a,
-.cp-list-row:where([aria-selected="true"]) > .cp-cell-stack > a {
+.cp-list-row:where([aria-current]:not([aria-current="false"])) > .cp-cell-stack > a {
   color: inherit;
 }
 
 .cp-list-row[aria-current]:not([aria-current="false"]) .cp-badge,
-:where(li) > label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * .cp-badge,
-.cp-list-row[aria-selected="true"] .cp-badge {
+:where(li) > label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * .cp-badge {
   background: var(--cp-accent);
   color: var(--cp-on-accent);
 }
@@ -1359,8 +1365,7 @@
      * pressed fill still wins over both. */
     .cp-list-row:where([aria-current]):not([aria-current="false"]):hover,
     /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state */
-    :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked):hover,
-    .cp-list-row[aria-selected="true"]:hover {
+    :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked):hover {
       background: var(--cp-selected);
     }
 
@@ -1670,8 +1675,7 @@ div.cp-list-foot {
 
   .cp-list-row[aria-current]:not([aria-current="false"], :focus-visible),
   /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state, :where keeps a list item's row at the press rule's specificity */
-  :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked),
-  .cp-list-row[aria-selected="true"]:not(:focus-visible) {
+  :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked) {
     outline: var(--cp-line-w) solid CanvasText;
     outline-offset: calc(-1 * var(--cp-line-w));
   }

@@ -10,8 +10,8 @@ A choice of several from a list too long to scan, such as the labels on an entry
   <form>
     <input class="cp-input" aria-label="Filter labels" placeholder="Filter labels">
     <ul role="listbox" aria-label="Labels">
-      <li role="option" aria-selected="false">Watch next</li>
-      <li role="option" aria-selected="true">Rewatch</li>
+      <li class="cp-list-row" role="option" aria-selected="false"><span class="cp-checkbox" aria-hidden="true"></span>Watch next</li>
+      <li class="cp-list-row" role="option" aria-selected="true"><span class="cp-checkbox" aria-hidden="true"></span>Rewatch</li>
     </ul>
     <p data-part="empty" hidden>No label matches.</p>
     <div class="cp-cluster"><button class="cp-button" data-variant="primary" data-size="sm">Apply</button></div>
@@ -32,6 +32,6 @@ enhanceSelectPanel(panel, { onApply: (chosen) => saveLabels(chosen), signal: pag
 - Up and Down move the active option, wrapping, while focus stays in the field. Enter checks or unchecks the active option, and a press checks or unchecks the one pressed. An option with `aria-disabled="true"` is skipped.
 - The form's one submit button applies the choice: `onApply` runs with the checked options in their order, once the panel has closed and focus is back on its button. Safari focuses no button on a click, so focus comes back there only on a page that called `installAnchors()`. Enter in the field never applies.
 - Closing it any other way, by Escape or a press outside, puts back the choice it opened with.
-- The field becomes a `combobox` that controls the listbox, which becomes `aria-multiselectable`, and an option is checked by its `aria-selected`. The stylesheet draws its box as a menu's check item draws its own.
+- The field becomes a `combobox` that controls the listbox, which becomes `aria-multiselectable`, and an option is checked by its `aria-selected`. Each option is a `.cp-list-row` led by a `span.cp-checkbox` with `aria-hidden="true"`, which the stylesheet draws from the option's `aria-selected` as a form's checkbox, and a checked option takes no wash: only the active one does.
 - A panel with no `<form>`, no `<input>` or no `role="listbox"` throws a `TypeError`.
 - `signal` removes the listeners and the active option.

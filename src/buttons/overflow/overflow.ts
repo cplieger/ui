@@ -57,6 +57,7 @@ function wordsOf(button: HTMLButtonElement): string {
 function itemFor(button: HTMLButtonElement): HTMLButtonElement {
   const item = document.createElement("button");
   item.type = "button";
+  item.className = "cp-list-row";
   const pressed = button.getAttribute("aria-pressed");
   if (pressed === null) {
     item.setAttribute("role", "menuitem");
@@ -77,6 +78,10 @@ function itemFor(button: HTMLButtonElement): HTMLButtonElement {
   } else {
     item.setAttribute("role", "menuitemcheckbox");
     item.setAttribute("aria-checked", String(pressed === "true"));
+    const box = document.createElement("span");
+    box.className = "cp-checkbox";
+    box.setAttribute("aria-hidden", "true");
+    item.append(box);
   }
   if (button.disabled || button.getAttribute("aria-disabled") === "true") {
     item.setAttribute("aria-disabled", "true");

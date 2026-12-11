@@ -37,7 +37,7 @@ enhanceCombobox(input, list, {
 An option is the [popup option row](../overlays/menu.md#the-option-row). A muted word at its end, in a `<small>`, marks an option that can still be chosen, such as a recipient who is away. The word is part of the option's name, so a screen reader hears "@otto Dormant". An option that cannot be chosen takes `aria-disabled="true"` instead, and the keys pass it.
 
 ```html
-<li role="option">@otto<small>Dormant</small></li>
+<li class="cp-list-row" role="option">@otto<small>Dormant</small></li>
 ```
 
 ## Options with a cover
@@ -51,7 +51,7 @@ An option that starts with a [`.cp-cover`](../design-components.md) is drawn as 
 </div>
 <div class="cp-popover cp-listbox" id="jump-popup">
   <ul id="jump-list" aria-label="Entries">
-    <li role="option"><span class="cp-cover"><img src="frieren.webp" alt=""></span><strong>Frieren</strong><small>2023 · TV</small></li>
+    <li class="cp-list-row" role="option"><span class="cp-cover"><img src="frieren.webp" alt=""></span><strong>Frieren</strong><small>2023 · TV</small></li>
   </ul>
   <p class="cp-listbox-empty" hidden></p>
 </div>

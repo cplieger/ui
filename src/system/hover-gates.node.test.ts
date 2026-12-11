@@ -55,7 +55,6 @@ const FILLS = [
   ".cp-share-legend a.cp-chip:hover",
   ":is(button, a).cp-figure:hover",
   ".cp-steps > li > a:hover",
-  ':where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) :is([role^="menuitem"], [role="option"]):hover',
   '.cp-split > .cp-button:hover:not(:disabled, [aria-disabled="true"], [data-cp-state])',
   ":where(.cp-toggle):hover:enabled > .cp-icon",
   ":where(a).cp-filter-chip:hover",

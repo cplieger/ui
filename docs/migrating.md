@@ -4,6 +4,19 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A popup's options are list rows
+
+### Popup options take `class="cp-list-row"`, a check option leads with `span.cp-checkbox`, and `.cp-menu-label` is removed
+
+- **Before and now.** A menu's `[role^="menuitem"]` items and the `[role="option"]` options of a `.cp-listbox`, a `.cp-select-panel` and a `.cp-palette` were drawn by menu.css with no class, a check option's box drawn on its `::before`, and a group's heading was `div.cp-menu-label`. Now each option is a `.cp-list-row` with its role, a `menuitemcheckbox` and a select panel option lead with `<span class="cp-checkbox" aria-hidden="true"></span>`, which checkbox.css draws from the row's `aria-checked` or `aria-selected`, and a heading is `div.cp-list-heading` with `aria-hidden="true"`. A line that names no group, such as "Signed in as cplieger", is the same hidden heading, and its words join the menu's `aria-label` ("Account, signed in as cplieger"). `aria-selected="true"` draws the selected wash only on a popup's reached option: on a list row outside a popup write `aria-current` for an open row, or a checkbox lead for a picked one.
+- **Why.** One row for every list, the popups included (owner: "1 base list and then items they can add on top"), and one box drawing for forms, menus and the select panel.
+- **Search for.** `role="menuitem`, `role="option"`, `cp-menu-label` and `aria-selected` on a `.cp-list-row` in Go templates (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) and the TypeScript or JavaScript that builds menus or a combobox's options, and CSS or tests that find them.
+- **Write instead.** `<button class="cp-list-row" role="menuitemcheckbox" aria-checked="false" type="button"><span class="cp-checkbox" aria-hidden="true"></span>Show ended</button>`; `<li class="cp-list-row" role="option">French<small>fr</small></li>`; `<div class="cp-list-heading" aria-hidden="true">Sort by</div><div role="group" aria-label="Sort by">…</div>`. `enhanceOverflow`, the account screens' row menus and `enhanceTokens` write the class on the options they build.
+- **Left alone.** An option with no class is an unstyled button or item in the popup: no row height, padding, wash or ring. A check option with no `span.cp-checkbox` shows no box. A `.cp-menu-label` is plain text, and a list row's `aria-selected` takes no wash.
+- **Apps affected.** grelot's account menu (`shell.ts`) and its recipient combobox (`messages/new-message.ts`), and any app with a menu, a combobox, a select panel or a palette.
+- **Check.** Open a row's ⋯ menu and a combobox: each option is a small control tall with its icon, the reached one washed and ringed; a check item shows its box, checked without a wash.
+- **Page templates.** `templates/app.html`, `list-detail.html`, `settings.html` and `not-found.html`: the account menu.
+
 ## A form's choices are list rows
 
 ### `.cp-choice` and `.cp-choice-field` are removed: a choice is a `label.cp-list-row`, and a radio's own field a `span[data-part="field"]`

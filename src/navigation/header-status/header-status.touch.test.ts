@@ -119,7 +119,7 @@ describe("the panel's rows under a finger", () => {
     });
     const menu = document.createElement("div");
     menu.className = "cp-menu";
-    menu.innerHTML = '<button type="button" role="menuitem">Rename</button>';
+    menu.innerHTML = '<button class="cp-list-row" type="button" role="menuitem">Rename</button>';
     document.body.append(menu);
     const option = menu.firstElementChild as HTMLElement;
     // offsetHeight, since the panel's entry scales its box.

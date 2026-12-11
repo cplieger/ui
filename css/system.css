@@ -4263,7 +4263,9 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 
 /* A checkbox: the native input, a rounded square that twirls into an accent
  * circle as it checks while its mark draws in, and holds a dash for a group
- * that is partly on (:indeterminate). */
+ * that is partly on (:indeterminate). A span.cp-checkbox is the same box
+ * drawn for a popup's check option, from its row's aria-checked, or a
+ * select panel option's aria-selected. */
 .cp-checkbox {
   --cp-checkbox-size: 1.375rem;
   --cp-chart-surface: var(--cp-surface-raised);
@@ -4301,7 +4303,8 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
 }
 
 /* A press goes down fast and comes back on the spring. */
-[data-cp-pressed] > .cp-checkbox:enabled {
+[data-cp-pressed] > .cp-checkbox:enabled,
+:is([data-cp-pressed], [role="option"]:active) > span.cp-checkbox {
   --cp-checkbox-press-dur: var(--cp-dur-press);
   --cp-checkbox-press-ease: var(--cp-ease-out);
 
@@ -4328,18 +4331,27 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   inset: calc((var(--cp-checkbox-size) - var(--cp-hit-min)) / 2);
 }
 
-.cp-checkbox:is(:checked, :indeterminate) {
+/* A popup option's box is no target of its own: its row is, and a hit
+ * area past the box would reach into the next row. */
+span.cp-checkbox::after {
+  content: none;
+}
+
+.cp-checkbox:is(:checked, :indeterminate),
+:is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox {
   background: var(--cp-accent);
   box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent);
 }
 
-.cp-checkbox:checked {
+.cp-checkbox:checked,
+:is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox {
   border-radius: 50%;
   rotate: 90deg;
 }
 
 /* The box turns a quarter, so its mark turns back to stay upright. */
-.cp-checkbox:checked::before {
+.cp-checkbox:checked::before,
+:is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox::before {
   rotate: -90deg;
   clip-path: inset(0);
   transition: clip-path 200ms var(--cp-ease-out) 80ms;
@@ -4355,19 +4367,23 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
   outline-offset: var(--cp-focus-offset);
 }
 
-.cp-checkbox:disabled {
+.cp-checkbox:disabled,
+[aria-disabled="true"] > span.cp-checkbox {
   background: var(--cp-fill);
   box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-line);
   cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-cp-pressed] > .cp-checkbox:enabled {
+  [data-cp-pressed] > .cp-checkbox:enabled,
+  :is([data-cp-pressed], [role="option"]:active) > span.cp-checkbox {
     scale: none;
   }
 
   .cp-checkbox:checked,
-  .cp-checkbox:checked::before {
+  .cp-checkbox:checked::before,
+  :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox,
+  :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox::before {
     rotate: none;
   }
 }
@@ -4380,7 +4396,8 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
     box-shadow: none;
   }
 
-  .cp-checkbox:is(:checked, :indeterminate) {
+  .cp-checkbox:is(:checked, :indeterminate),
+  :is([aria-checked="true"], .cp-select-panel [aria-selected="true"]) > span.cp-checkbox {
     border-color: Highlight;
     background: Highlight;
     box-shadow: none;
@@ -4390,7 +4407,8 @@ input.cp-input:is([type^="date"], [type="time"]):focus-within {
     background: HighlightText;
   }
 
-  .cp-checkbox:disabled {
+  .cp-checkbox:disabled,
+  [aria-disabled="true"] > span.cp-checkbox {
     border-color: GrayText;
   }
 
@@ -8228,6 +8246,15 @@ th[aria-sort="descending"] > .cp-sort::after {
   --cp-list-row-min: var(--cp-control-h-sm);
 }
 
+/* Under a finger a control row is a control tall, whatever a page sets
+ * its small control to. */
+@container style(--cp-targets: coarse) {
+  .cp-list[data-density="control"],
+  :where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
+    --cp-list-row-min: var(--cp-control-h);
+  }
+}
+
 .cp-list[data-density="tall"] {
   --cp-list-row-min: 4.5rem;
   --cp-list-pad-block: var(--cp-space-3);
@@ -8308,7 +8335,8 @@ th[aria-sort="descending"] > .cp-sort::after {
   container: var(--cp-list-container);
 }
 
-:is(a[href], button, label).cp-list-row {
+/* stylelint-disable-next-line selector-max-attribute -- each attribute names a control's role */
+:is(a[href], button, label, [role="option"], [role^="menuitem"]).cp-list-row {
   cursor: pointer;
 }
 
@@ -9322,14 +9350,13 @@ th[aria-sort="descending"] > .cp-sort::after {
   outline-offset: -2px;
 }
 
-/* One look for the row that is open, checked or chosen: the selected wash
- * in the accent's darkest ink. Its muted lines keep their ink and weight,
+/* One look for the row that is open or checked: the selected wash in the
+ * accent's darkest ink. Its muted lines keep their ink and weight,
  * which still pass AA on the wash, and a quiet count turns solid in the
  * accent. */
 .cp-list-row[aria-current]:not([aria-current="false"]),
 /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state, :where keeps a list item's row at the press rule's specificity */
-:where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked),
-.cp-list-row[aria-selected="true"] {
+:where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked) {
   background: var(--cp-selected);
   color: var(--cp-accent-12);
   font-weight: var(--cp-weight-medium);
@@ -9337,19 +9364,16 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 .cp-list-row[aria-current]:not([aria-current="false"]) :is(small, .cp-meta, time),
 /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state, :where keeps a list item's row at the press rule's specificity */
-:where(li) > label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * :is(small, .cp-meta, time),
-.cp-list-row[aria-selected="true"] :is(small, .cp-meta, time) {
+:where(li) > label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * :is(small, .cp-meta, time) {
   font-weight: var(--cp-weight-body);
 }
 
-.cp-list-row:where([aria-current]:not([aria-current="false"])) > .cp-cell-stack > a,
-.cp-list-row:where([aria-selected="true"]) > .cp-cell-stack > a {
+.cp-list-row:where([aria-current]:not([aria-current="false"])) > .cp-cell-stack > a {
   color: inherit;
 }
 
 .cp-list-row[aria-current]:not([aria-current="false"]) .cp-badge,
-:where(li) > label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * .cp-badge,
-.cp-list-row[aria-selected="true"] .cp-badge {
+:where(li) > label.cp-list-row > :is(.cp-checkbox, .cp-radio):checked ~ * .cp-badge {
   background: var(--cp-accent);
   color: var(--cp-on-accent);
 }
@@ -9472,8 +9496,7 @@ th[aria-sort="descending"] > .cp-sort::after {
      * pressed fill still wins over both. */
     .cp-list-row:where([aria-current]):not([aria-current="false"]):hover,
     /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state */
-    :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked):hover,
-    .cp-list-row[aria-selected="true"]:hover {
+    :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked):hover {
       background: var(--cp-selected);
     }
 
@@ -9783,8 +9806,7 @@ div.cp-list-foot {
 
   .cp-list-row[aria-current]:not([aria-current="false"], :focus-visible),
   /* stylelint-disable-next-line selector-max-pseudo-class -- the checked input names the row's state, :where keeps a list item's row at the press rule's specificity */
-  :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked),
-  .cp-list-row[aria-selected="true"]:not(:focus-visible) {
+  :where(li) > label.cp-list-row:has(> :is(.cp-checkbox, .cp-radio):checked) {
     outline: var(--cp-line-w) solid CanvasText;
     outline-offset: calc(-1 * var(--cp-line-w));
   }
@@ -13684,8 +13706,8 @@ button.cp-figure[aria-expanded="true"]::after {
 
 /* A command palette (@cplieger/ui/palette): a .cp-dialog near the top of
  * the window, its search field above a list of actions, each with its icon
- * and, at its end, the keys that run it, drawn as the popup option row in
- * menu.css. On a phone it rises from the bottom edge as every dialog does. */
+ * and, at its end, the keys that run it, each a list row with its role, as
+ * menu.css sets it in a popup. On a phone it rises from the bottom edge as every dialog does. */
 @media (width >= 40rem) {
   .cp-palette {
     inline-size: min(36rem, calc(100vw - 2rem));
@@ -13878,8 +13900,8 @@ button.cp-figure[aria-expanded="true"]::after {
 
 /* A select panel (@cplieger/ui/select-panel): a .cp-popover holding a field
  * that filters a list of options to check, and the button that applies
- * them. Its options are the popup option row, their box the menu's check
- * items', in menu.css. */
+ * them. Its options are list rows with their role, as menu.css sets them in
+ * a popup, each led by a span.cp-checkbox. */
 .cp-popover.cp-select-panel {
   display: grid;
   gap: var(--cp-space-2);
@@ -14022,8 +14044,8 @@ button.cp-figure[aria-expanded="true"]::after {
 
 /* The options under a combobox (@cplieger/ui/combobox): a .cp-popover as
  * wide as its field. It is the listbox, or the popup that holds the listbox
- * beside its .cp-listbox-empty line. Its options are the popup option row,
- * in menu.css. */
+ * beside its .cp-listbox-empty line. Its options are list rows with their
+ * role, which menu.css sets in a popup. */
 .cp-listbox {
   inline-size: anchor-size(width);
   min-inline-size: 12rem;
@@ -14058,6 +14080,7 @@ button.cp-figure[aria-expanded="true"]::after {
   grid-template-columns: 2rem minmax(0, 1fr);
   gap: 0 var(--cp-space-3);
   min-block-size: 3rem;
+  padding-block: 0;
   padding-inline-start: 0;
   border-radius: 0;
 }
@@ -14078,24 +14101,14 @@ button.cp-figure[aria-expanded="true"]::after {
   margin-inline-start: 0;
 }
 
-/* One option row for every popup: a menu's items and the options of a
- * combobox (.cp-listbox), a select panel and a palette. A row is a lead
- * (.cp-icon, a check box, a .cp-cover), its words, and an end: keys in a
- * <kbd>, a muted <small> or a quiet .cp-badge. The option the keys reach,
- * where Enter goes, takes the selected wash and the focus ring inside it; a
- * pointer over a row takes the fill alone. A menu's keys move focus and the
- * others' aria-activedescendant, and
- * a select panel's aria-selected means checked, so each marks the reached
- * option its own way. */
+/* The popup shells: a menu, a combobox's .cp-listbox, a select panel and a
+ * palette. Their options are list rows with their role (list-row.css draws
+ * the row, its lead, its hover and press); a shell keeps which option the
+ * keys reach and how it is marked: a menu's keys move focus, the others'
+ * aria-activedescendant, and a select panel's aria-selected means checked,
+ * so each marks the reached option its own way. */
 :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
-  --cp-option-h: var(--cp-control-h-sm);
   --cp-option-gap: calc(var(--cp-space-1) / 2);
-}
-
-@container style(--cp-targets: coarse) {
-  :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
-    --cp-option-h: var(--cp-control-h);
-  }
 }
 
 /* What holds the rows lays them out with a gap, not margins, so two lit
@@ -14113,56 +14126,28 @@ button.cp-figure[aria-expanded="true"]::after {
   display: none;
 }
 
-:is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) :is([role^="menuitem"], [role="option"]) {
-  display: flex;
-  align-items: center;
-  gap: var(--cp-space-2);
-  inline-size: 100%;
-  min-block-size: var(--cp-option-h);
-  padding-inline: var(--cp-space-2) var(--cp-space-3);
-  border: 0;
+/* An option's words end 12px from the popup's edge, its keys, muted word
+ * or quiet badge at the end. The wash lands at once, so the reached option
+ * keeps up with a held arrow key. */
+:where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) .cp-list-row {
+  padding-inline-end: var(--cp-space-3);
   border-radius: var(--cp-radius-control);
-  background: transparent;
-  color: var(--cp-ink);
-  font: inherit;
-  text-align: start;
-  text-decoration: none;
-  cursor: pointer;
+  transition: none;
 }
 
-:is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
-  :is([role^="menuitem"], [role="option"])
-  > :is(kbd, small, .cp-badge) {
+:where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
+  .cp-list-row
+  > :is(kbd, small, .cp-badge, [data-part="end"]) {
   flex: none;
   margin-inline-start: auto;
 }
 
-:is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
-  :is([role^="menuitem"], [role="option"])
-  :is(kbd, small) {
+:where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) .cp-list-row :is(kbd, small) {
   padding: 0;
   border: 0;
   color: var(--cp-ink-muted);
   font: inherit;
   font-size: var(--cp-text-xs);
-}
-
-:is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
-  :is([role^="menuitem"], [role="option"])
-  > .cp-icon {
-  color: var(--cp-ink-muted);
-}
-
-/* The popups sit in :where() so the reached option's rule outranks the
- * hover: a scoped rule beats an unscoped one of equal specificity
- * (https://drafts.csswg.org/css-cascade-6/#cascade-proximity). */
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    :where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
-      :is([role^="menuitem"], [role="option"]):hover {
-      background: var(--cp-wash-hover);
-    }
-  }
 }
 
 .cp-menu [role^="menuitem"]:focus,
@@ -14224,12 +14209,11 @@ button.cp-figure[aria-expanded="true"]::after {
   border-block-start: var(--cp-line-w) solid var(--cp-line);
 }
 
-/* A group's heading: muted and small, so it never reads as an item. */
-.cp-menu-label {
-  padding: var(--cp-space-1) var(--cp-space-2);
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-xs);
-  font-weight: var(--cp-weight-heading);
+/* A group's heading, hidden from the menu's tree beside the group its own
+ * aria-label names: at an option's inset, the smallest space above. */
+:where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) .cp-list-heading {
+  margin: 0;
+  padding: var(--cp-space-1) var(--cp-list-inset);
 }
 
 /* A radio item's tick, the check icon at an icon's size: a single choice
@@ -14247,81 +14231,6 @@ button.cp-figure[aria-expanded="true"]::after {
 
 .cp-menu [role="menuitemradio"][aria-checked="true"]::after {
   visibility: visible;
-}
-
-/* A check item's box, and a select panel option's: the form checkbox's
- * twirl at the row's size, a rounded square with the field's edge that
- * turns a quarter into an accent circle. Its mark is the row's ::after, so
- * it never turns. */
-:is(.cp-menu [role="menuitemcheckbox"], .cp-select-panel [role="option"])::before {
-  --cp-mbox: 1.125rem;
-
-  content: "";
-  flex: none;
-  inline-size: var(--cp-mbox);
-  block-size: var(--cp-mbox);
-  border-radius: 30%;
-  background: var(--cp-surface-raised);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
-  transition:
-    border-radius var(--cp-dur-spring) var(--cp-ease-spring),
-    rotate var(--cp-dur-spring) var(--cp-ease-spring),
-    background-color 160ms var(--cp-ease-out),
-    box-shadow 160ms var(--cp-ease-out),
-    scale var(--cp-mbox-press-dur, var(--cp-dur-spring))
-      var(--cp-mbox-press-ease, var(--cp-ease-bounce));
-}
-
-/* A press goes down fast and comes back on the spring, as a checkbox's. */
-.cp-menu [role="menuitemcheckbox"][data-cp-pressed]::before,
-.cp-select-panel [role="option"]:is(:active, [data-cp-pressed])::before {
-  --cp-mbox-press-dur: var(--cp-dur-press);
-  --cp-mbox-press-ease: var(--cp-ease-out);
-
-  scale: 0.88;
-}
-
-.cp-menu [role="menuitemcheckbox"],
-.cp-select-panel [role="option"] {
-  position: relative;
-}
-
-:is(.cp-menu [role="menuitemcheckbox"], .cp-select-panel [role="option"])::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: calc(var(--cp-space-2) + 0.125rem);
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-  background: var(--cp-on-accent);
-  mask: url("../icons/marks/check.svg") center / contain no-repeat;
-  clip-path: inset(0 100% 0 0);
-  transition: clip-path 120ms var(--cp-ease-out);
-}
-
-.cp-menu [role="menuitemcheckbox"][aria-checked="true"]::before,
-.cp-select-panel [role="option"][aria-selected="true"]::before {
-  border-radius: 50%;
-  rotate: 90deg;
-  background-color: var(--cp-accent);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent);
-}
-
-.cp-menu [role="menuitemcheckbox"][aria-checked="true"]::after,
-.cp-select-panel [role="option"][aria-selected="true"]::after {
-  clip-path: inset(0 0 0 0);
-  transition: clip-path 200ms var(--cp-ease-out) 80ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-menu [role="menuitemcheckbox"][data-cp-pressed]::before,
-  .cp-select-panel [role="option"]:is(:active, [data-cp-pressed])::before {
-    scale: none;
-  }
-
-  .cp-menu [role="menuitemcheckbox"][aria-checked="true"]::before,
-  .cp-select-panel [role="option"][aria-selected="true"]::before {
-    rotate: none;
-  }
 }
 
 @media (forced-colors: active) {
@@ -14344,24 +14253,8 @@ button.cp-figure[aria-expanded="true"]::after {
     color: inherit;
   }
 
-  :is(.cp-menu [role="menuitemcheckbox"], .cp-select-panel [role="option"])::before {
-    forced-color-adjust: none;
-    border: var(--cp-line-w) solid CanvasText;
-    background: Canvas;
-  }
-
-  .cp-menu [role="menuitemcheckbox"][aria-checked="true"]::before,
-  .cp-select-panel [role="option"][aria-selected="true"]::before {
-    background: Highlight;
-  }
-
-  :is(.cp-menu [role="menuitemcheckbox"], .cp-select-panel [role="option"])::after,
   .cp-menu [role="menuitemradio"]::after {
     forced-color-adjust: none;
-    background: HighlightText;
-  }
-
-  .cp-menu [role="menuitemradio"]::after {
     background: CanvasText;
   }
 }

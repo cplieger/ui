@@ -431,7 +431,10 @@ function installProbe(): void {
   const ACTION =
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="treeitem"]';
   const CONTROL = `${ACTION}, [data-cp-row-action]`;
-  const ROWS = ".cp-list-row, .cp-table tbody tr, .cp-feed-entry";
+  // A popup's option is a list row whose popup marks the reached option
+  // and draws its hover; css/system.css's popup option tests hold those.
+  const ROWS =
+    '.cp-list-row:not([role="option"], [role^="menuitem"]), .cp-table tbody tr, .cp-feed-entry';
   const SELECTED =
     '[aria-current]:not([aria-current="false"]), label:has(> :is(.cp-checkbox, .cp-radio):checked), [aria-selected="true"]';
   const PAINT = [

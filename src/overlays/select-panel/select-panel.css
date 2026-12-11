@@ -1,7 +1,7 @@
 /* A select panel (@cplieger/ui/select-panel): a .cp-popover holding a field
  * that filters a list of options to check, and the button that applies
- * them. Its options are the popup option row, their box the menu's check
- * items', in menu.css. */
+ * them. Its options are list rows with their role, as menu.css sets them in
+ * a popup, each led by a span.cp-checkbox. */
 .cp-popover.cp-select-panel {
   display: grid;
   gap: var(--cp-space-2);

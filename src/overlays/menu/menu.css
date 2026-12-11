@@ -1,21 +1,11 @@
-/* One option row for every popup: a menu's items and the options of a
- * combobox (.cp-listbox), a select panel and a palette. A row is a lead
- * (.cp-icon, a check box, a .cp-cover), its words, and an end: keys in a
- * <kbd>, a muted <small> or a quiet .cp-badge. The option the keys reach,
- * where Enter goes, takes the selected wash and the focus ring inside it; a
- * pointer over a row takes the fill alone. A menu's keys move focus and the
- * others' aria-activedescendant, and
- * a select panel's aria-selected means checked, so each marks the reached
- * option its own way. */
+/* The popup shells: a menu, a combobox's .cp-listbox, a select panel and a
+ * palette. Their options are list rows with their role (list-row.css draws
+ * the row, its lead, its hover and press); a shell keeps which option the
+ * keys reach and how it is marked: a menu's keys move focus, the others'
+ * aria-activedescendant, and a select panel's aria-selected means checked,
+ * so each marks the reached option its own way. */
 :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
-  --cp-option-h: var(--cp-control-h-sm);
   --cp-option-gap: calc(var(--cp-space-1) / 2);
-}
-
-@container style(--cp-targets: coarse) {
-  :is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) {
-    --cp-option-h: var(--cp-control-h);
-  }
 }
 
 /* What holds the rows lays them out with a gap, not margins, so two lit
@@ -33,56 +23,28 @@
   display: none;
 }
 
-:is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) :is([role^="menuitem"], [role="option"]) {
-  display: flex;
-  align-items: center;
-  gap: var(--cp-space-2);
-  inline-size: 100%;
-  min-block-size: var(--cp-option-h);
-  padding-inline: var(--cp-space-2) var(--cp-space-3);
-  border: 0;
+/* An option's words end 12px from the popup's edge, its keys, muted word
+ * or quiet badge at the end. The wash lands at once, so the reached option
+ * keeps up with a held arrow key. */
+:where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) .cp-list-row {
+  padding-inline-end: var(--cp-space-3);
   border-radius: var(--cp-radius-control);
-  background: transparent;
-  color: var(--cp-ink);
-  font: inherit;
-  text-align: start;
-  text-decoration: none;
-  cursor: pointer;
+  transition: none;
 }
 
-:is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
-  :is([role^="menuitem"], [role="option"])
-  > :is(kbd, small, .cp-badge) {
+:where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
+  .cp-list-row
+  > :is(kbd, small, .cp-badge, [data-part="end"]) {
   flex: none;
   margin-inline-start: auto;
 }
 
-:is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
-  :is([role^="menuitem"], [role="option"])
-  :is(kbd, small) {
+:where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) .cp-list-row :is(kbd, small) {
   padding: 0;
   border: 0;
   color: var(--cp-ink-muted);
   font: inherit;
   font-size: var(--cp-text-xs);
-}
-
-:is(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
-  :is([role^="menuitem"], [role="option"])
-  > .cp-icon {
-  color: var(--cp-ink-muted);
-}
-
-/* The popups sit in :where() so the reached option's rule outranks the
- * hover: a scoped rule beats an unscoped one of equal specificity
- * (https://drafts.csswg.org/css-cascade-6/#cascade-proximity). */
-@media (any-hover: hover) {
-  @container style(--cp-pointer: fine) {
-    :where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette)
-      :is([role^="menuitem"], [role="option"]):hover {
-      background: var(--cp-wash-hover);
-    }
-  }
 }
 
 .cp-menu [role^="menuitem"]:focus,
@@ -144,12 +106,11 @@
   border-block-start: var(--cp-line-w) solid var(--cp-line);
 }
 
-/* A group's heading: muted and small, so it never reads as an item. */
-.cp-menu-label {
-  padding: var(--cp-space-1) var(--cp-space-2);
-  color: var(--cp-ink-muted);
-  font-size: var(--cp-text-xs);
-  font-weight: var(--cp-weight-heading);
+/* A group's heading, hidden from the menu's tree beside the group its own
+ * aria-label names: at an option's inset, the smallest space above. */
+:where(.cp-menu, .cp-listbox, .cp-select-panel, .cp-palette) .cp-list-heading {
+  margin: 0;
+  padding: var(--cp-space-1) var(--cp-list-inset);
 }
 
 /* A radio item's tick, the check icon at an icon's size: a single choice
@@ -167,81 +128,6 @@
 
 .cp-menu [role="menuitemradio"][aria-checked="true"]::after {
   visibility: visible;
-}
-
-/* A check item's box, and a select panel option's: the form checkbox's
- * twirl at the row's size, a rounded square with the field's edge that
- * turns a quarter into an accent circle. Its mark is the row's ::after, so
- * it never turns. */
-:is(.cp-menu [role="menuitemcheckbox"], .cp-select-panel [role="option"])::before {
-  --cp-mbox: 1.125rem;
-
-  content: "";
-  flex: none;
-  inline-size: var(--cp-mbox);
-  block-size: var(--cp-mbox);
-  border-radius: 30%;
-  background: var(--cp-surface-raised);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
-  transition:
-    border-radius var(--cp-dur-spring) var(--cp-ease-spring),
-    rotate var(--cp-dur-spring) var(--cp-ease-spring),
-    background-color 160ms var(--cp-ease-out),
-    box-shadow 160ms var(--cp-ease-out),
-    scale var(--cp-mbox-press-dur, var(--cp-dur-spring))
-      var(--cp-mbox-press-ease, var(--cp-ease-bounce));
-}
-
-/* A press goes down fast and comes back on the spring, as a checkbox's. */
-.cp-menu [role="menuitemcheckbox"][data-cp-pressed]::before,
-.cp-select-panel [role="option"]:is(:active, [data-cp-pressed])::before {
-  --cp-mbox-press-dur: var(--cp-dur-press);
-  --cp-mbox-press-ease: var(--cp-ease-out);
-
-  scale: 0.88;
-}
-
-.cp-menu [role="menuitemcheckbox"],
-.cp-select-panel [role="option"] {
-  position: relative;
-}
-
-:is(.cp-menu [role="menuitemcheckbox"], .cp-select-panel [role="option"])::after {
-  content: "";
-  position: absolute;
-  inset-inline-start: calc(var(--cp-space-2) + 0.125rem);
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-  background: var(--cp-on-accent);
-  mask: url("../icons/marks/check.svg") center / contain no-repeat;
-  clip-path: inset(0 100% 0 0);
-  transition: clip-path 120ms var(--cp-ease-out);
-}
-
-.cp-menu [role="menuitemcheckbox"][aria-checked="true"]::before,
-.cp-select-panel [role="option"][aria-selected="true"]::before {
-  border-radius: 50%;
-  rotate: 90deg;
-  background-color: var(--cp-accent);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-accent);
-}
-
-.cp-menu [role="menuitemcheckbox"][aria-checked="true"]::after,
-.cp-select-panel [role="option"][aria-selected="true"]::after {
-  clip-path: inset(0 0 0 0);
-  transition: clip-path 200ms var(--cp-ease-out) 80ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-menu [role="menuitemcheckbox"][data-cp-pressed]::before,
-  .cp-select-panel [role="option"]:is(:active, [data-cp-pressed])::before {
-    scale: none;
-  }
-
-  .cp-menu [role="menuitemcheckbox"][aria-checked="true"]::before,
-  .cp-select-panel [role="option"][aria-selected="true"]::before {
-    rotate: none;
-  }
 }
 
 @media (forced-colors: active) {
@@ -264,24 +150,8 @@
     color: inherit;
   }
 
-  :is(.cp-menu [role="menuitemcheckbox"], .cp-select-panel [role="option"])::before {
-    forced-color-adjust: none;
-    border: var(--cp-line-w) solid CanvasText;
-    background: Canvas;
-  }
-
-  .cp-menu [role="menuitemcheckbox"][aria-checked="true"]::before,
-  .cp-select-panel [role="option"][aria-selected="true"]::before {
-    background: Highlight;
-  }
-
-  :is(.cp-menu [role="menuitemcheckbox"], .cp-select-panel [role="option"])::after,
   .cp-menu [role="menuitemradio"]::after {
     forced-color-adjust: none;
-    background: HighlightText;
-  }
-
-  .cp-menu [role="menuitemradio"]::after {
     background: CanvasText;
   }
 }

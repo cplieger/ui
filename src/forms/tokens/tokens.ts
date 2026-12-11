@@ -538,6 +538,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   if (suggestions !== undefined) {
     const fresh = allowNew ? document.createElement("li") : null;
     if (fresh !== null) {
+      fresh.className = "cp-list-row";
       fresh.setAttribute("role", "option");
       fresh.setAttribute(NEW, "");
       fresh.hidden = true;

@@ -45,8 +45,8 @@ Build with its classes and the browser's elements, then add the scripts the page
 ```html
 <button class="cp-button" type="button" popovertarget="sort">Sort</button>
 <div class="cp-popover cp-menu" popover id="sort" role="menu">
-  <button role="menuitemradio" aria-checked="true" type="button">Name</button>
-  <button role="menuitemradio" aria-checked="false" type="button">Added</button>
+  <button class="cp-list-row" role="menuitemradio" aria-checked="true" type="button">Name</button>
+  <button class="cp-list-row" role="menuitemradio" aria-checked="false" type="button">Added</button>
 </div>
 ```
 

@@ -90,7 +90,7 @@ export function rowActions(
     more.setAttribute("popovertarget", menu.id);
     const chosen = new Map<HTMLElement, Action>();
     for (const a of actions) {
-      const item = el("button", undefined, a.text);
+      const item = el("button", "cp-list-row", a.text);
       item.type = "button";
       item.setAttribute("role", "menuitem");
       item.dataset["cpAction"] = a.key;

@@ -12,8 +12,8 @@ A command palette, for an app with many places and actions: a dialog near the to
     <input aria-label="Search actions and pages" placeholder="Search actions and pages">
   </div>
   <ul role="listbox" aria-label="Actions">
-    <li role="option" data-value="library"><span class="cp-icon" data-cp-icon="library" aria-hidden="true"></span><span>Go to the library</span><kbd>G L</kbd></li>
-    <li role="option" data-value="settings"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li>
+    <li class="cp-list-row" role="option" data-value="library"><span class="cp-icon" data-cp-icon="library" aria-hidden="true"></span><span>Go to the library</span><kbd>G L</kbd></li>
+    <li class="cp-list-row" role="option" data-value="settings"><span class="cp-icon" data-cp-icon="settings" aria-hidden="true"></span><span>Open settings</span><kbd>,</kbd></li>
   </ul>
   <p data-part="empty" hidden>No action matches.</p>
 </dialog>

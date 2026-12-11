@@ -253,6 +253,14 @@ describe("the page templates", () => {
     expect(button?.getAttribute("aria-haspopup")).toBe("menu");
     expect(menu?.matches('.cp-popover.cp-menu[popover][role="menu"]')).toBe(true);
     expect(menu?.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(0);
+    // Each item is a list row, and the line naming who is signed in is a
+    // hidden heading whose words the menu's name carries.
+    expect(menu?.querySelectorAll('[role="menuitem"]:not(.cp-list-row)').length).toBe(0);
+    const who = menu?.querySelector(":scope > .cp-list-heading");
+    expect(who?.getAttribute("aria-hidden")).toBe("true");
+    expect(menu?.getAttribute("aria-label")).toBe(
+      `Account, ${String(who?.textContent).toLowerCase()}`,
+    );
   });
 
   it("app.html's header status takes createHeaderStatus as its parts", async () => {

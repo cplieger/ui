@@ -204,13 +204,13 @@
           <label class="cp-label" for="f-langs">Subtitle languages, in order</label>
           <div class="cp-tokens" data-tokens="langs" data-suggest="f-langs-list" data-max="3" data-note="f-langs-note"><span class="cp-token" data-value="English"><span>English</span><button type="button" aria-label="Remove English" tabindex="-1"></button></span><input id="f-langs" placeholder="Add a language"></div>
           <ul class="cp-popover cp-listbox" id="f-langs-list" role="listbox" popover="manual" aria-label="Languages">
-            <li role="option" id="lang-fr">French<small>fr</small></li>
-            <li role="option" id="lang-de">German<small>de</small></li>
-            <li role="option" id="lang-ja">Japanese<small>ja</small></li>
-            <li role="option" id="lang-es">Spanish<small>es</small></li>
-            <li role="option" id="lang-pt">Portuguese (Brazil)<small>pt-BR</small></li>
-            <li role="option" id="lang-it">Italian<small>it</small></li>
-            <li role="option" id="lang-en">English<small>en</small></li>
+            <li class="cp-list-row" role="option" id="lang-fr">French<small>fr</small></li>
+            <li class="cp-list-row" role="option" id="lang-de">German<small>de</small></li>
+            <li class="cp-list-row" role="option" id="lang-ja">Japanese<small>ja</small></li>
+            <li class="cp-list-row" role="option" id="lang-es">Spanish<small>es</small></li>
+            <li class="cp-list-row" role="option" id="lang-pt">Portuguese (Brazil)<small>pt-BR</small></li>
+            <li class="cp-list-row" role="option" id="lang-it">Italian<small>it</small></li>
+            <li class="cp-list-row" role="option" id="lang-en">English<small>en</small></li>
           </ul>
           <span class="cp-help" id="f-langs-note" hidden></span>
         </div>
@@ -222,11 +222,11 @@
           <label class="cp-label" for="f-tags">Tags</label>
           <div class="cp-tokens" data-tokens="tags" data-suggest="f-tags-list" data-free data-max="5" data-note="f-tags-note"><span class="cp-token" data-value="seasonal"><span>seasonal</span><button type="button" aria-label="Remove seasonal" tabindex="-1"></button></span><input id="f-tags" placeholder="Add a tag"></div>
           <ul class="cp-popover cp-listbox" id="f-tags-list" role="listbox" popover="manual" aria-label="Tags in use, each with how many entries carry it">
-            <li role="option" id="tag-fav" data-value="favourite">favourite<small>12</small></li>
-            <li role="option" id="tag-rewatch" data-value="rewatch">rewatch<small>4</small></li>
-            <li role="option" id="tag-dub" data-value="dub only">dub only<small>7</small></li>
-            <li role="option" id="tag-seasonal" data-value="seasonal">seasonal<small>21</small></li>
-            <li role="option" id="tag-archived" data-value="archived">archived<small>3</small></li>
+            <li class="cp-list-row" role="option" id="tag-fav" data-value="favourite">favourite<small>12</small></li>
+            <li class="cp-list-row" role="option" id="tag-rewatch" data-value="rewatch">rewatch<small>4</small></li>
+            <li class="cp-list-row" role="option" id="tag-dub" data-value="dub only">dub only<small>7</small></li>
+            <li class="cp-list-row" role="option" id="tag-seasonal" data-value="seasonal">seasonal<small>21</small></li>
+            <li class="cp-list-row" role="option" id="tag-archived" data-value="archived">archived<small>3</small></li>
           </ul>
           <span class="cp-help" id="f-tags-note" hidden></span>
         </div>
@@ -238,11 +238,11 @@
           <label class="cp-label" for="f-recipients">To</label>
           <div class="cp-tokens" data-tokens="to" data-suggest="f-recipients-list"><span class="cp-token" data-value="@mira"><span>@mira</span><button type="button" aria-label="Remove @mira" tabindex="-1"></button></span><input id="f-recipients" placeholder="Add a recipient"></div>
           <ul class="cp-popover cp-listbox" id="f-recipients-list" role="listbox" popover="manual" aria-label="Recipients">
-            <li role="option" id="rcp-all">Announcements</li>
-            <li role="option" id="rcp-mira">@mira</li>
-            <li role="option" id="rcp-otto">@otto<small>Dormant</small></li>
-            <li role="option" id="rcp-sana">@sana</li>
-            <li role="option" id="rcp-jules">@jules<small>Dormant</small></li>
+            <li class="cp-list-row" role="option" id="rcp-all">Announcements</li>
+            <li class="cp-list-row" role="option" id="rcp-mira">@mira</li>
+            <li class="cp-list-row" role="option" id="rcp-otto">@otto<small>Dormant</small></li>
+            <li class="cp-list-row" role="option" id="rcp-sana">@sana</li>
+            <li class="cp-list-row" role="option" id="rcp-jules">@jules<small>Dormant</small></li>
           </ul>
         </div>
         <footer>The To field of a message. A dormant recipient can still be chosen: Dormant ends its row in muted words and is read with the name, and its chip holds the name alone.</footer>

@@ -82,7 +82,6 @@ export const SYSTEM_CLASSES = new Set([
   "cp-main",
   "cp-mark",
   "cp-menu",
-  "cp-menu-label",
   "cp-meta",
   "cp-meter",
   "cp-mono",
