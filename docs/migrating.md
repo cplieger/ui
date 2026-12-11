@@ -4,6 +4,28 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A table's sort button is named by its column, and its scroll panel is a region only while it overflows
+
+### `SortWords.sort` is gone: a `.cp-sort` keeps its column's words as its name
+
+- **Before and now.** `enhanceSort` wrote an `aria-label` on each `.cp-sort`, such as "Sort by Size, ascending", from `words.sort`, so the column header and every cell read with it took those words. Now the button keeps its column's words, such as "Size", and writes no `aria-label`. The column's order is still its `aria-sort`, and "Sorted by Size, ascending" is still said after a press.
+- **Why.** A screen reader reads a cell with its column header's name, so moving along a row read "Sort by Verdict, ascending, Not the best", and the order word contradicted the column's `aria-sort`. The APG sortable table names a header by its words alone.
+- **Search for.** `words: { sort:` or `sort:` beside `sorted:` in an `enhanceSort` call, and tests that read a `.cp-sort`'s `aria-label`, in TypeScript and JavaScript.
+- **Left alone.** A `sort` word in the options fails the type check, and a script that writes its own `aria-label` on the button brings the contradiction back. Delete both.
+- **Apps affected.** None known: no local clone outside ui passes `words.sort`.
+- **Check.** Inspect a sortable header in the browser's accessibility tree: the header and its button are named by the column's words, before and after a sort.
+- **Page templates.** None.
+
+### A wide table's panel takes `enhanceScrollRegion` in place of its static region attributes
+
+- **Before and now.** A page wrote `<div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="…">` round a table, so the panel was a Tab stop and a landmark even when its table fit. Now the page writes `<div class="cp-panel" data-flush>` and calls `enhanceScrollRegion(panel)` from `@cplieger/ui/table`, which gives the panel the three attributes, named by the table's `aria-labelledby`, only while the table overflows it.
+- **Why.** A stop that scrolls nothing costs a keyboard user a Tab press per table, and a screen reader's landmark list a region per table. Markdown's table regions and the account screens' tables already did this. The account screens' tables now share the helper with `enhanceCopy`'s text.
+- **Search for.** `data-flush role="region"` and `data-flush` with `tabindex="0"` in HTML and in scripts that build a panel.
+- **Left alone.** A static panel keeps its stop and its landmark at every width, as before.
+- **Apps affected.** None known: no local clone outside ui writes the static panel attributes.
+- **Check.** Tab through a page whose table fits its panel: focus goes from the last control before the table to its first control. Narrow the window until the table scrolls: the panel is a stop, and the arrow keys scroll it.
+- **Page templates.** None.
+
 ## A combobox's covers stack with no gap
 
 ### Options led by a `.cp-cover` touch, and their strip is `--cp-cover-row-w` wide

@@ -5881,6 +5881,12 @@ th[aria-sort="descending"] > .cp-sort::after {
   }
 }
 
+/* enhanceBatchBar writes --cp-batch-h on the bar's holder while it shows,
+ * so focus scrolls a control under it clear, past the root's scroll padding. */
+:is(.cp-table, .cp-list) :is(a[href], button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-block-start: var(--cp-batch-h, 0);
+}
+
 .cp-batch-count {
   margin-inline-end: auto;
   font-weight: var(--cp-weight-strong);

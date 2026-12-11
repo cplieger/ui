@@ -13,7 +13,7 @@
         <h2>Sort, select, act</h2>
         <h3 id="g-table-title" tabindex="-1">Library</h3>
         <section class="cp-batchbar" data-batch="rows" data-total="412" aria-label="Selected entries" hidden><span class="cp-batch-count">0 selected</span><button class="cp-button" data-variant="quiet" data-size="sm" type="button" data-batch-every hidden>Select all 412 entries</button><button class="cp-button" data-size="sm" type="button" data-batch-clear>Clear</button><button class="cp-button" data-variant="primary" data-size="sm" type="button" data-batch-action="Grab"><span class="cp-icon" data-cp-icon="download" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="spinner-arc" data-part="busy" aria-hidden="true"></span><span class="cp-icon" data-cp-icon="check" data-part="done" aria-hidden="true"></span><span class="cp-roll">Grab 0</span></button></section>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="g-table-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" id="g-table" aria-labelledby="g-table-title">
             <thead><tr>
               <th data-col="select"><label><input class="cp-checkbox" type="checkbox" data-select-all="rows" aria-label="Select all 4 entries on this page"></label></th>
@@ -38,7 +38,7 @@
           <button class="cp-list-row" role="menuitem" type="button" data-tone="danger" data-say="Removed"><span class="cp-icon" data-cp-icon="trash-2" aria-hidden="true"></span>Remove…</button>
         </div>
         <div class="g-row-inline g-gap-top"><button class="cp-button" data-size="sm" type="button" data-load="g-table"><span class="cp-icon" data-cp-icon="refresh-cw" aria-hidden="true"></span>Show loading</button></div>
-        <footer>The title is the row's link, with a thumbnail beside it. Each row has a Grab with its word and a ⋯ menu; their names add the title. Grab answers in place with Save's cycle: busy as Grabbing…, then green as the check draws and it reads Grabbed, then it fades back. A header sorts its column, names the order a press applies, and the rows glide to their places. The header box selects this page; once all of it is selected, the bar offers all 412. Bulk actions carry their count, and Escape clears the selection. Size, then Verdict, step aside as the table narrows.</footer>
+        <footer>The title is the row's link, with a thumbnail beside it. Each row has a Grab with its word and a ⋯ menu; their names add the title. Grab answers in place with Save's cycle: busy as Grabbing…, then green as the check draws and it reads Grabbed, then it fades back. A header sorts its column, named by its words alone, and the rows glide to their places. While the bar shows, Shift+Tab up through the rows scrolls each one clear of it. The header box selects this page; once all of it is selected, the bar offers all 412. Bulk actions carry their count, and Escape clears the selection. Size, then Verdict, step aside as the table narrows.</footer>
       </div>
       <div class="card" data-new>
         <h2>Active filters and the count</h2>
@@ -204,7 +204,7 @@
       <div class="card g-wide" data-new>
         <h2>A table that holds its place</h2>
         <h3 id="hold-library-title">Library, the worst verdict first</h3>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="hold-library-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" aria-labelledby="hold-library-title">
             <thead><tr><th>Copy</th><th>Verdict</th><th>Grab</th></tr></thead>
             <tbody id="hold-library">
@@ -288,7 +288,7 @@
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2 id="series-title">Series colours</h2>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="series-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" data-series-contrast aria-labelledby="series-title">
             <thead><tr><th data-col="num">Slot</th><th>On a chip, with its swatch</th><th data-col="num">On the page</th><th data-col="num">On a panel</th><th data-col="num">Sunken</th><th data-col="num">In a popover</th></tr></thead>
             <tbody>
@@ -335,7 +335,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2 id="spark-title">Sparkline</h2>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="spark-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" aria-labelledby="spark-title">
             <thead><tr><th scope="col">Measure</th><th scope="col">Last 6 hours</th></tr></thead>
             <tbody>
@@ -368,7 +368,7 @@
         </section>
         <section class="g-gap-top" id="failed-pushes" aria-labelledby="failed-h" hidden>
           <h3 id="failed-h">Failed pushes in the last 6 hours</h3>
-          <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="failed-h">
+          <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" aria-labelledby="failed-h">
             <thead><tr><th scope="col">Time</th><th scope="col">Member</th><th scope="col">Reason</th></tr></thead>
             <tbody>
@@ -394,7 +394,7 @@
       </div>
       <div class="card g-wide" data-new>
         <h2 id="ranked-title">Ranked table</h2>
-        <div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="ranked-title">
+        <div class="cp-panel" data-flush data-wire="scroll-region">
           <table class="cp-table" data-ranked aria-labelledby="ranked-title">
             <thead><tr><th scope="col">Member</th><th scope="col" data-bar="posts">Sent</th><th scope="col" data-bar="posts">Read</th><th scope="col" data-col="num">Longest wait</th><th scope="col" data-col="num">Turns held</th></tr></thead>
             <tbody>

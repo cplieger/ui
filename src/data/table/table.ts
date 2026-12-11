@@ -2,8 +2,9 @@
  * table.ts — the parts of a `.cp-table` that need a script. `enhanceSort()`
  * runs its sortable headers, `enhanceBatchBar()` the `.cp-batchbar` over its
  * selection, `enhanceRowDetail()` the detail row under a row that explains
- * itself, and `skeletonRow()` and `skeletonRows()` give the rows standing
- * for those that load.
+ * itself, `enhanceScrollRegion()` the panel that scrolls a wide table, and
+ * `skeletonRow()` and `skeletonRows()` give the rows standing for those
+ * that load.
  * @module
  */
 
@@ -12,15 +13,16 @@ import { reducedMotion, until } from "../../core/lifetime/lifetime.js";
 import { glideShow } from "../../navigation/disclosure/disclosure.js";
 
 export { skeletonRow, skeletonRows } from "./skeleton-row.js";
+export {
+  enhanceScrollRegion,
+  type ScrollRegionOptions,
+} from "../../core/scroll-region/scroll-region.js";
 
 /** A column's order, as `aria-sort` writes it. */
 export type SortOrder = "ascending" | "descending";
 
-/** The words the sort buttons carry and say, each given the column's name. */
+/** The words a sort says, given the column's name. */
 export interface SortWords {
-  /** A sort button's name, the order its press applies. Default "Sort by
-   *  {column}, {order}". */
-  readonly sort?: (column: string, order: SortOrder) => string;
   /** Said after a sort. Default "Sorted by {column}, {order}". */
   readonly sorted?: (column: string, order: SortOrder) => string;
 }
@@ -112,7 +114,8 @@ function glide(
 
 /**
  * `table`'s sortable headers are `<th>`s holding a `<button class="cp-sort">`
- * with the column's name, the sorted one marked by `aria-sort`. A press on an
+ * named by the column's words, which name the header too, so a cell is read
+ * with them alone; the sorted one is marked by `aria-sort`. A press on an
  * unsorted column sorts it ascending, and on the sorted one turns its order.
  * Rows sort by each cell's `data-sort`, or its text, numbers as numbers and
  * before words in the table's `lang`; a `data-part="detail"` row keeps its
@@ -123,20 +126,8 @@ export function enhanceSort(table: HTMLTableElement, options: SortOptions = {}):
   if (signal?.aborted === true) {
     return;
   }
-  const sortWords = options.words?.sort ?? ((c, o) => `Sort by ${c}, ${o}`);
   const sortedWords = options.words?.sorted ?? ((c, o) => `Sorted by ${c}, ${o}`);
   const own = (el: Element): boolean => el.closest("table") === table;
-  const buttons = (): HTMLButtonElement[] =>
-    [...table.querySelectorAll<HTMLButtonElement>("th > .cp-sort")].filter(own);
-  const name = (): void => {
-    for (const b of buttons()) {
-      const now = b.parentElement?.getAttribute("aria-sort");
-      b.setAttribute(
-        "aria-label",
-        sortWords(nameOf(b), now === "ascending" ? "descending" : "ascending"),
-      );
-    }
-  };
 
   const reorder = (column: number, order: SortOrder): void => {
     const sign = order === "ascending" ? 1 : -1;
@@ -172,12 +163,10 @@ export function enhanceSort(table: HTMLTableElement, options: SortOptions = {}):
       } else {
         onSort(header, order);
       }
-      name();
       announce(sortedWords(nameOf(button as HTMLElement), order), "polite", { from: table });
     },
     until(signal),
   );
-  name();
 }
 
 export interface RowDetailOptions {
@@ -357,7 +346,9 @@ function label(button: HTMLElement, text: string): void {
  * `data-batch-action` with their word, such as "Grab", then read "Grab 3".
  * An action whose `@cplieger/ui/confirm` cycle runs keeps its words until
  * `sync()`. Escape clears while focus is in the bar or the boxes' table or
- * list, unless an automatic popover is open or a handler prevented it.
+ * list, unless an automatic popover is open or a handler prevented it. While
+ * the bar shows, a control in a table or list beside it that focus reaches
+ * scrolls clear of it.
  */
 export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): BatchBar {
   const { boxes, all, onChange, signal } = options;
@@ -465,6 +456,31 @@ export function enhanceBatchBar(bar: HTMLElement, options: BatchBarOptions): Bat
   }
 
   const listen = until(signal);
+  // The controls under the bar scroll clear of it (table.css), by its height
+  // while it shows; it wraps on a narrow screen, so it is measured.
+  const holder = bar.parentElement;
+  const RO = (
+    bar.ownerDocument.defaultView as { readonly ResizeObserver?: typeof ResizeObserver } | null
+  )?.ResizeObserver;
+  if (holder !== null && RO !== undefined) {
+    const sized = new RO(() => {
+      const h = bar.hidden ? 0 : bar.getBoundingClientRect().height;
+      if (h > 0) {
+        holder.style.setProperty("--cp-batch-h", `calc(${String(h)}px + var(--cp-space-1))`);
+      } else {
+        holder.style.removeProperty("--cp-batch-h");
+      }
+    });
+    sized.observe(bar);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        sized.disconnect();
+        holder.style.removeProperty("--cp-batch-h");
+      },
+      { once: true },
+    );
+  }
   bar.ownerDocument.addEventListener(
     "change",
     (e) => {

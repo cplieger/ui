@@ -83,7 +83,7 @@ Rows are never interactive. A row's actions are buttons in its last cell, and a 
 
 **Row actions.** A row's action button has a visible word, such as "Grab", and an accessible name that starts with that word and adds the row, such as "Grab Delicious in Dungeon". A row with one action gives it the whole actions column, so a column of actions lines up. More actions go in one `.cp-menu` that every row's ⋯ button opens, and an action that runs confirms in its own cell, with no toast.
 
-**Sorting.** A sortable column's header is a `.cp-sort` button that names the order it will apply, such as "Sort by Size, ascending". The current sort is in the URL and in `aria-sort` on its `<th>`. [table](data/table.md)'s `enhanceSort` names the buttons, moves `aria-sort` and announces the new order.
+**Sorting.** A sortable column's header is a `.cp-sort` button named by the column's words, such as "Size". The current sort is in the URL and in `aria-sort` on its `<th>`. [table](data/table.md)'s `enhanceSort` moves `aria-sort` and announces the new order.
 
 **Selection.** A table whose rows take a bulk action has a first column, `data-col="select"`, of `.cp-checkbox` boxes:
 

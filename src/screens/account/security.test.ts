@@ -400,6 +400,14 @@ describe("mountSecurity: the profile", () => {
         disconnect = (): undefined => undefined;
       },
     );
+    // A row added is a size change too, read on the next frame.
+    vi.stubGlobal(
+      "MutationObserver",
+      class {
+        observe = (): undefined => undefined;
+        disconnect = (): undefined => undefined;
+      },
+    );
     const { region } = mount();
     await ready(region);
     const panels = [...region.querySelectorAll<HTMLElement>(".cp-panel[data-flush]")];

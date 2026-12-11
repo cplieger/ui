@@ -298,8 +298,8 @@ describe("mountSecurity: Create key", () => {
     await userEvent.click(button(d, "Create key"));
     const shown = await dialogOf("New key for ci");
     expect(shown.querySelector("code")?.textContent).toBe("rt_example_new_secret");
-    // A secret that fits its box is no stop (enhanceCopy).
-    expect(shown.querySelector("code")?.hasAttribute("tabindex")).toBe(false);
+    // A secret that fits its box is no stop, from the first layout (enhanceCopy).
+    await expect.poll(() => shown.querySelector("code")?.hasAttribute("tabindex")).toBe(false);
     expect(fake.named("createKey")[0]?.args).toEqual([
       { label: "  ci ", scopes: ["write", "users"], expires_in_days: 90 },
     ]);

@@ -17,7 +17,7 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
   </button>
 </section>
 <h2 id="library-h" tabindex="-1">Library</h2>
-<div class="cp-panel" data-flush role="region" tabindex="0" aria-labelledby="library-h">
+<div class="cp-panel" data-flush>
   <table class="cp-table" aria-labelledby="library-h">
     <thead>
       <tr>
@@ -49,8 +49,8 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
 </div>
 ```
 
-- A table holds no `<caption>`: a heading outside it names it, through `aria-labelledby` on the table, and its range, such as "1 to 25 of 412", is the [pager](../design-patterns.md)'s. The flush `.cp-panel` that scrolls a table wider than it is a region named by the same heading, with `role="region"`, `aria-labelledby` and `tabindex="0"`, so a keyboard reaches the columns past its edge in every browser.
-- A sortable header is a `<th>` holding a `<button class="cp-sort">` with the column's name. The stylesheet draws its arrow, shown on the column whose `<th>` carries `aria-sort`.
+- A table holds no `<caption>`: a heading outside it names it, through `aria-labelledby` on the table, and its range, such as "1 to 25 of 412", is the [pager](../design-patterns.md)'s. The flush `.cp-panel` scrolls a table wider than it. [`enhanceScrollRegion`](#scroll-panel) makes it a region named by the same heading, and a stop for the keyboard, only while the table overflows it.
+- A sortable header is a `<th>` holding a `<button class="cp-sort">` with the column's name. The stylesheet draws its arrow, shown on the column whose `<th>` carries `aria-sort`, and hidden from a screen reader, which reads the order from `aria-sort`.
 - Each cell sits in the middle of its row's height, so a one-line cell centres beside a title and its line. A number (`data-col="num"`), select, actions or expand column, and a [ranked-bars](ranked-bars.md) column, hugs its widest cell at any table width, and the text columns take the table's leftover width. A number column ends its values and header together and never breaks a value from its unit. A `<time>` in a cell stays on one line.
 - A line parts each row from the next, the head from the body, one body from the next and the last body from a `<tfoot>`, such as a chart's Total row. The last row shown has none, past a hidden detail row or an empty body, since the table's box draws that edge. A head row keeps its line under an empty corner cell too.
 - `.cp-title-cell` puts a `.cp-cover` beside an element title and its line, or an icon or an `.cp-avatar` at a list row's sizes. The two lines sit tight as a list row's do: each is trimmed to its text, they are `--cp-space-1` apart, and they are centred beside the cover, which sets the row's height. A title link's underline stays clear of the line below, as in a list row. The cover is 2rem wide (`--cp-cover-row-w`) and 6px (`--cp-cover-inset`) from the row's top and bottom edges, its glyph at 16px. The two lengths are the shared cover tokens a list row's cover reads too. The cover's harmony colour, glyph and `<img>` are the cover's own, as [Components](../design-components.md) describes.
@@ -90,10 +90,10 @@ enhanceSort(table, {
 });
 ```
 
-- Each `.cp-sort` button is named by the order its press applies, such as "Sort by Size, ascending". A press on an unsorted column sorts it ascending, and on the sorted one turns its order. `aria-sort` moves to the pressed header, and "Sorted by Size, ascending" is announced.
+- Each `.cp-sort` button keeps its column's words as its name, so the header, and every cell read with it, is named by the column alone. A press on an unsorted column sorts it ascending, and on the sorted one turns its order. `aria-sort` moves to the pressed header, and "Sorted by Size, ascending" is announced.
 - Without `onSort`, the rows are reordered in the page and glide to their new places. A row sorts by its cell's `data-sort`, or else its text. Two numbers compare as numbers, numbers come before words, and words compare in the table's language, the `lang` of its nearest element that has one, numbers within them by value. A `data-part="detail"` row stays after the row before it. A sortable table nested in a cell sorts only its own rows.
 - With `onSort`, the app orders the rows itself, such as by writing the sort into the URL and loading the page again.
-- `words.sort(column, order)` and `words.sorted(column, order)` give the button's name and the announcement in another language.
+- `words.sorted(column, order)` gives the announcement in another language.
 - `signal` removes the listeners.
 
 ## Batch bar
@@ -114,10 +114,24 @@ const grab = enhanceConfirm(grabButton, { busy: "Grabbing…", done: "Grabbed", 
 - Once the whole page is selected and `total()` is more than the page holds, the `data-batch-every` button offers "Select all 412 entries". Its press counts every matching row and moves focus to Clear. Changing a box ends it.
 - Clear, and Escape while focus is in the bar or the boxes' table or list, clear the selection and return focus to the header box, or the first row's box without one. Escape is left alone while an automatic popover is open, which takes it to close, and when a handler has already prevented it.
 - The header box is named "Select all 25 entries on this page".
+- While the bar shows, a control in the rows of a table or list in the bar's holder, its parent element, scrolls clear of the bar when focus reaches it: the bar writes its height, as it wraps too, in `--cp-batch-h` on its holder, which the controls take as their `scroll-margin-block-start` on top of the root's scroll padding.
 - Each change to the count is announced politely, once per press, and "Selection cleared" once none is left.
 - `onChange({ count, everything })` runs after each change, once for a press that changes many boxes, with the selection it ends on. The returned bar reads `count` and `everything`, `sync()` shows the boxes' state after code changes them, and `clear()` clears.
 - `words` gives `count`, `cleared`, `every`, `page` and `action` in another language.
 - `signal` removes the listeners.
+
+## Scroll panel
+
+```ts
+import { enhanceScrollRegion } from "@cplieger/ui/table";
+
+enhanceScrollRegion(panel, { signal: page.signal });
+```
+
+- While the table overflows its flush `.cp-panel`, in either axis, the panel carries `tabindex="0"`, `role="region"` and the table's `aria-labelledby` or `aria-label`, so the arrow keys scroll it in every browser: Safari makes no scroller a stop by itself. A table that fits adds no stop and no landmark, once focus is off the panel.
+- They start on, so a page can focus a panel it is still inserting. The watch follows the panel's size, the table's, rows added to it and a change to the table's name, and ends once the panel leaves the document.
+- `label` names the region when the table carries no name, and `namedBy` takes the name from another element than the panel's first child. A name the panel has of its own is kept.
+- A `tabindex`, `role` or name the page gave the panel comes back while the table fits and once `signal` aborts.
 
 ## Row detail
 
