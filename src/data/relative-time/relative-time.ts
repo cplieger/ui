@@ -8,6 +8,7 @@
 
 import type { RelativeStyle } from "../../core/format/format.js";
 import { dateWords, RELATIVE_UNITS, relativeWords } from "../../core/format/intl.js";
+import { instances } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 
 export interface RelativeTimeOptions {
@@ -57,7 +58,7 @@ interface Entry {
 
 // Every enhanced time shares one timer, set to the soonest change. An
 // entry holds its time only weakly, so a time the page drops is collected.
-let entries: WeakMap<HTMLTimeElement, Entry> | undefined;
+const record = instances();
 let live: Set<Entry> | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -127,13 +128,9 @@ export function enhanceRelativeTime(
   if (Number.isNaN(at)) {
     throw new TypeError(`relative-time: datetime "${time.dateTime}" does not parse`);
   }
-  if (signal?.aborted === true) {
+  const ends = record.replace(time, signal);
+  if (ends === null) {
     return;
-  }
-  entries ??= new WeakMap();
-  const prior = entries.get(time);
-  if (prior !== undefined) {
-    live?.delete(prior);
   }
   const exact = dateWords(at, "datetime", locale);
   const text = document.createTextNode("");
@@ -157,7 +154,6 @@ export function enhanceRelativeTime(
     text: new WeakRef(text),
     next: 0,
   };
-  entries.set(time, entry);
   write(entry, Date.now());
   if (live === undefined) {
     live = new Set();
@@ -165,7 +161,7 @@ export function enhanceRelativeTime(
   }
   live.add(entry);
   refresh(false);
-  signal?.addEventListener(
+  ends.addEventListener(
     "abort",
     () => {
       if (live?.delete(entry) === true) {

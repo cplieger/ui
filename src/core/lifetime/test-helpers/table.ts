@@ -1,0 +1,190 @@
+/**
+ * The lifecycle table: one row per lasting module, an enhance, install or
+ * mount, run through the six cases `docs/principles.md` "Nothing runs on
+ * import" sets. A module's row is its `<module>.lifecycle.test.ts`.
+ * @module
+ */
+
+import { afterEach, describe, expect, it } from "vitest";
+
+export interface LifecycleRow<C> {
+  /** The module's name, as its `TypeError`s begin. */
+  readonly module: string;
+  /** What a second call on the same element does: `replace` ends the
+   *  first, and `shared` holds one install, on the first call's options,
+   *  until every caller's signal aborts. */
+  readonly contract: "replace" | "shared";
+  /** Puts the served markup in the page and returns what the other hooks
+   *  need. */
+  setup(): C;
+  /** Calls the module under `signal`, with `hit` as the app callback one
+   *  action calls. */
+  enhance(c: C, signal: AbortSignal, hit: () => void): void;
+  /** One action by the person, or a moment passing, settled. */
+  act(c: C): Promise<void>;
+  /** How many times one action takes effect. Default 1. */
+  readonly calls?: number;
+  /** For a module with no callback, how many times the actions since the
+   *  last read took effect, as the page shows it. Default: the `hit`s. */
+  effects?(c: C): number;
+  /** The served markup without a hook the module needs, in the page. The
+   *  module throws a `TypeError` before its first write. Absent where the
+   *  markup has no hook to miss. */
+  broken?(): C;
+}
+
+interface Attribute {
+  readonly el: Element;
+  readonly name: string;
+  readonly value: string;
+}
+
+function served(): Attribute[] {
+  return [...document.body.querySelectorAll("*")].flatMap((el) =>
+    [...el.attributes].map(({ name, value }) => ({ el, name, value })),
+  );
+}
+
+/** Two frames and a task, for work an action started to finish. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 2; i += 1) {
+    await new Promise(requestAnimationFrame);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+/** Runs `row` through the six cases. */
+export function lifecycle<C>(row: LifecycleRow<C>): void {
+  const calls = row.calls ?? 1;
+  const lives: AbortController[] = [];
+  const life = (): AbortController => {
+    const l = new AbortController();
+    lives.push(l);
+    return l;
+  };
+  // The hits of each call, in call order.
+  let hits: number[] = [];
+  let read = 0;
+  const call = (c: C, signal: AbortSignal): number => {
+    const at = hits.push(0) - 1;
+    row.enhance(c, signal, () => {
+      hits[at] = (hits[at] ?? 0) + 1;
+    });
+    return at;
+  };
+  const effects = (c: C): number => {
+    if (row.effects !== undefined) {
+      return row.effects(c);
+    }
+    const total = hits.reduce((a, b) => a + b, 0);
+    const since = total - read;
+    read = total;
+    return since;
+  };
+  const own = row.effects === undefined;
+
+  afterEach(() => {
+    for (const l of lives.splice(0)) {
+      l.abort();
+    }
+    hits = [];
+    read = 0;
+    document.body.replaceChildren();
+  });
+
+  describe(`${row.module}: lifecycle`, () => {
+    it("installs nothing under a signal that has already aborted", async () => {
+      const c = row.setup();
+      const before = document.body.innerHTML;
+      call(c, AbortSignal.abort());
+      expect(document.body.innerHTML).toBe(before);
+      await row.act(c);
+      expect(effects(c)).toBe(0);
+    });
+
+    it(`follows its ${row.contract} contract on a second call`, async () => {
+      const c = row.setup();
+      const first = life();
+      const second = life();
+      const a = call(c, first.signal);
+      const b = call(c, second.signal);
+      await row.act(c);
+      expect(effects(c)).toBe(calls);
+      if (own) {
+        const [kept, ended] = row.contract === "replace" ? [b, a] : [a, b];
+        expect(hits[kept]).toBe(calls);
+        expect(hits[ended]).toBe(0);
+      }
+      first.abort();
+      await row.act(c);
+      expect(effects(c)).toBe(calls);
+      second.abort();
+      await row.act(c);
+      expect(effects(c)).toBe(0);
+    });
+
+    it("acts once when called again after its abort, and the old call never", async () => {
+      const c = row.setup();
+      const first = life();
+      const a = call(c, first.signal);
+      first.abort();
+      const b = call(c, life().signal);
+      await row.act(c);
+      expect(effects(c)).toBe(calls);
+      if (own) {
+        expect(hits[a]).toBe(0);
+        expect(hits[b]).toBe(calls);
+      }
+    });
+
+    it("keeps the served markup's attributes when it aborts", () => {
+      const c = row.setup();
+      const before = served();
+      const l = life();
+      call(c, l.signal);
+      l.abort();
+      for (const { el, name, value } of before) {
+        expect(el.isConnected, `${el.localName} is still in the page`).toBe(true);
+        expect(el.getAttribute(name), `${el.localName}[${name}]`).toBe(value);
+      }
+    });
+
+    it("writes nothing and calls back nothing for work that ends after its abort", async () => {
+      const c = row.setup();
+      const l = life();
+      call(c, l.signal);
+      await row.act(c);
+      effects(c);
+      l.abort();
+      const writes: MutationRecord[] = [];
+      const watch = new MutationObserver((records) => writes.push(...records));
+      watch.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+      await settle();
+      writes.push(...watch.takeRecords());
+      watch.disconnect();
+      expect(writes.map((w) => `${w.type} ${w.attributeName ?? ""}`)).toEqual([]);
+      expect(effects(c)).toBe(0);
+    });
+
+    const broken = row.broken;
+    it.skipIf(broken === undefined)(
+      "throws a TypeError naming itself before its first write on broken markup",
+      () => {
+        const c = (broken as () => C)();
+        const before = document.body.innerHTML;
+        expect(() => call(c, life().signal)).toThrow(
+          expect.objectContaining({
+            name: "TypeError",
+            message: expect.stringMatching(new RegExp(`^${row.module}: `)) as unknown,
+          }) as Error,
+        );
+        expect(document.body.innerHTML).toBe(before);
+      },
+    );
+  });
+}

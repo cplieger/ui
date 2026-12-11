@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "vitest/browser";
 
-import { afterFontLoads, shared, until, whenAborted } from "./lifetime.js";
+import { afterFontLoads, instances, shared, until, whenAborted } from "./lifetime.js";
 
 afterEach(() => {
   document.adoptedStyleSheets = [];
@@ -35,6 +35,46 @@ describe("shared", () => {
     page.install({ n: 2 });
     page.install({ n: 3 });
     expect(seen).toEqual([2]);
+  });
+});
+
+describe("instances", () => {
+  it("ends the live instance on an element when a second call replaces it", () => {
+    const record = instances();
+    const el = document.createElement("div");
+    const first = record.replace(el);
+    const second = record.replace(el);
+    expect(first?.aborted).toBe(true);
+    expect(second?.aborted).toBe(false);
+    expect(record.replace(document.createElement("div"))?.aborted).toBe(false);
+    expect(second?.aborted).toBe(false);
+  });
+
+  it("ends an instance with its caller's signal, and a later call starts afresh", () => {
+    const record = instances();
+    const el = document.createElement("div");
+    const life = new AbortController();
+    const first = record.replace(el, life.signal);
+    life.abort();
+    expect(first?.aborted).toBe(true);
+    const again = record.replace(el);
+    expect(again?.aborted).toBe(false);
+  });
+
+  it("installs nothing for a signal that has already aborted, and keeps the live instance", () => {
+    const record = instances();
+    const el = document.createElement("div");
+    const live = record.replace(el);
+    expect(record.replace(el, AbortSignal.abort())).toBeNull();
+    expect(live?.aborted).toBe(false);
+  });
+
+  it("keeps a record per module, so two modules on one element do not end each other", () => {
+    const el = document.createElement("div");
+    const a = instances().replace(el);
+    const b = instances().replace(el);
+    expect(a?.aborted).toBe(false);
+    expect(b?.aborted).toBe(false);
   });
 });
 

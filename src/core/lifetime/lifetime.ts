@@ -59,6 +59,43 @@ export function shared<O extends object = object>(
   };
 }
 
+interface Instances {
+  /** Ends the live instance on `el`, if any, and returns the signal the new
+   *  one runs under, which aborts with `signal` or with the next call's
+   *  replace. `null` when `signal` has already aborted: nothing installs,
+   *  and the live instance stays. */
+  replace(el: Element, signal?: AbortSignal): AbortSignal | null;
+}
+
+/**
+ * The record of a module whose second call on one element replaces the
+ * first, one per module.
+ */
+export function instances(): Instances {
+  const live = new WeakMap<Element, AbortController>();
+  return {
+    replace(el, signal) {
+      if (signal?.aborted === true) {
+        return null;
+      }
+      live.get(el)?.abort();
+      const own = new AbortController();
+      live.set(el, own);
+      const ends = signal === undefined ? own.signal : AbortSignal.any([own.signal, signal]);
+      ends.addEventListener(
+        "abort",
+        () => {
+          if (live.get(el) === own) {
+            live.delete(el);
+          }
+        },
+        { once: true },
+      );
+      return ends;
+    },
+  };
+}
+
 /** Listener options that end with `signal`, which may be absent. */
 export function until(signal: AbortSignal | undefined, capture = false): AddEventListenerOptions {
   return signal === undefined ? { capture } : { capture, signal };

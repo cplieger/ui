@@ -17,6 +17,17 @@ A script exists only for what the platform lacks, such as a menu's keys, a toast
 
 Importing a subpath adds no listener and changes no element. An app calls an `install…` function once for a behaviour the whole page shares, or an `enhance…` function for one element. Each takes an `AbortSignal` that ends it. A page-wide install keeps one set of listeners until every caller's signal has aborted, so one part of the page ending never removes another part's behaviour.
 
+A page that replaces a fragment on every live update aborts the old fragment's signal and enhances the new one. So every `enhance…`, `install…` and `mount…` keeps six rules:
+
+1. A signal that has already aborted installs nothing.
+2. A second call on the same element follows the module's stated contract. An enhancement on the same element replaces the first: the first ends, and the second installs anew. A page-wide install is shared, on its first call's options, until its last caller's signal aborts. A button and a context menu share one menu on purpose, and the enhancement that opened it owns the choice. A live chart takes new data through `update()` and refuses a second render.
+3. On abort a module takes back only what it wrote. An attribute the served markup already had stays.
+4. Work that finishes after the abort writes nothing: no state, no announcement, no app callback and no timer.
+5. Bad markup or input throws a `TypeError` that names the module and the missing hook before the first write, so the server's HTML stays usable. A loop over items the server wrote contains one bad item and goes on with the rest.
+6. An app callback run from shared or timed code goes through `safely`, so one throw cannot leave the module half written or stop a timer other elements share.
+
+Each lasting module's `<module>.lifecycle.test.ts` runs its row through these cases with `src/core/lifetime/test-helpers/table.ts`.
+
 ## Input never waits on a timer
 
 A busy page can delay a timer by seconds. A key, a press or a dismissal therefore takes effect in the task that delivers it, and whatever closes a menu or a dialog is ready the moment it opens. A timer measures only a deliberate length of time, such as a finger held still.
