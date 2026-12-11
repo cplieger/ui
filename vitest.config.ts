@@ -52,6 +52,14 @@ const tap: BrowserCommand<[at: { x: number; y: number }]> = async (ctx, at) => {
   await ctx.page.touchscreen.tap(p.x, p.y);
 };
 
+/** Gives the test page its browser window's focus, which Chromium 159 asks
+ *  of a full-screen request and headless Playwright 1.65 takes from it
+ *  while another window is open
+ *  (https://github.com/microsoft/playwright/issues/44288). */
+const front: BrowserCommand<[]> = async (ctx) => {
+  await ctx.page.bringToFront();
+};
+
 const CHROMIUM = {
   channel: "chromium",
   // Chromium caps animation frames at ~60Hz, about 16.7ms per awaited frame.
@@ -66,7 +74,7 @@ function chromium() {
     instances: [{ browser: "chromium" as const }],
     viewport: { width: 1280, height: 720 },
     screenshotFailures: false,
-    commands: { move, press },
+    commands: { move, press, front },
   };
 }
 
