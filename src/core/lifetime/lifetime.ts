@@ -1,9 +1,7 @@
 /**
- * lifetime.ts — the lifetime rules every component shares. A component a
- * page installs once, such as the press or the tooltips, is one set of
- * listeners however many parts of the page install it, kept until every
- * caller's signal has aborted. A component on one element ends with the
- * signal it is given.
+ * lifetime.ts — the lifetime rules every component shares: a page-wide
+ * install is one set of listeners until every caller's signal has aborted,
+ * and a component on one element ends with the signal it is given.
  * @module
  */
 
@@ -81,8 +79,7 @@ export function instances(): Instances {
       live.get(el)?.abort();
       const own = new AbortController();
       live.set(el, own);
-      // No abort listener here: one on the `any` signal would keep it, and
-      // `el`, alive as long as `signal` is.
+      // No abort listener: on the `any` signal it would keep `el` alive with `signal`.
       return signal === undefined ? own.signal : AbortSignal.any([own.signal, signal]);
     },
   };
@@ -102,9 +99,9 @@ export function whenAborted(signal: AbortSignal | undefined, fn: () => void): vo
   }
 }
 
-// WebKit 27.2 can collect the page's FontFaceSet wrapper once no script
-// holds it and make a new one, so the first caller pins it here. It goes once
-// lifetime.test.ts's collection case passes in WebKit, many runs, without it.
+// WebKit 27.2 can collect the page's FontFaceSet wrapper and make a new one:
+// its IDL keeps it reachable through no document (https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/css/FontFaceSet.idl#L33-L36).
+// Pinned until lifetime.test.ts's collection case passes there without it.
 let fontSet: FontFaceSet | undefined;
 
 /**
