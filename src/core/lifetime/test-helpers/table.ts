@@ -143,10 +143,10 @@ export function lifecycle<C>(row: LifecycleRow<C>): void {
       const l = life();
       call(c, l.signal);
       l.abort();
-      for (const { el, name, value } of before) {
-        expect(el.isConnected, `${el.localName} is still in the page`).toBe(true);
-        expect(el.getAttribute(name), `${el.localName}[${name}]`).toBe(value);
-      }
+      const lost = before.flatMap(({ el, name, value }) =>
+        el.isConnected && el.getAttribute(name) === value ? [] : [`${el.localName}[${name}]`],
+      );
+      expect(lost).toEqual([]);
     });
 
     it("writes nothing and calls back nothing for work that ends after its abort", async () => {
