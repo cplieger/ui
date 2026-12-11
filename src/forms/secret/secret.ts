@@ -96,13 +96,11 @@ const secrets = instances();
 
 /**
  * `secret` is a `.cp-secret` whose `data-cp-state` is `set`, `not_set` or
- * `unreadable`, else a `TypeError` that removes it. Its `data-part="saved"`
- * holds an icon, a `data-part="state"` text, Replace and, if it may be cleared,
- * a `data-part="clear"` button with a hidden `input[name=clear]` checkbox valued
- * the path, on only in `clear`. Its `data-part="edit"` holds the field, on only
- * in `edit`, and `data-part="keep"`, else a `TypeError` naming what is
- * missing. An open, empty field stops a submit. A second call on the same
- * secret replaces the first.
+ * `unreadable`, holding `data-part="saved"` (icon, `data-part="state"`, Replace,
+ * an optional `data-part="clear"` and its `input[name=clear]`, on only in `clear`)
+ * and `data-part="edit"` (the field, on only in `edit`, and `data-part="keep"`).
+ * An open, empty field stops a submit. Throws a `TypeError` naming a bad state,
+ * which it removes, or each missing part. A second call replaces the first.
  */
 export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}): Secret {
   const { words: w = {} } = options;
