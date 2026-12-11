@@ -49,4 +49,8 @@ Every element works with a finger, a mouse and a keyboard, and sizes itself for 
 
 ## Apps compose, the library supplies
 
-An app builds its screens, and the shapes of its own information, from these elements. When an element is missing or does not fit, it is added or extended here, and the app uses it. An app does not keep its own version beside the library's.
+Every UI element is built here, even when only one app uses it, so the next app finds it ready. An app keeps the code that is not UI: its data, routes, permissions, rules and screen order, and its words, which it passes to the elements as options. Its stylesheet holds only its colour seeds and its own tones and glyphs, and its markup adds its logo; [testing](testing/testing.md)'s checks fail anything more in its stylesheet or on its screens. When an element is missing or does not fit, it is added or extended here, and the app uses it. An app does not keep its own version of a piece the library has.
+
+A piece grows only as far as a named screen needs. A new subpath, option or variant names the app screen that asks for it, and an option exists only where an app has two real behaviours to choose between. When options start to exclude one another, the next need is written as markup with the library's classes, and the one-call function stays for the common case. [CONTRIBUTING.md](../CONTRIBUTING.md#rules) holds what a change must land with.
+
+Overlays coordinate through the browser's top layer and the DOM. There is no central overlay stack, focus manager, portal or positioning engine. Interaction code is shared between modules only once the same failure is reproduced in two real enhancers, and that composed case becomes its test.
