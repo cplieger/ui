@@ -2379,7 +2379,7 @@ describe("mountSignIn: single sign-on", () => {
       expect(navigated).toEqual(["https://id.example/authorize?state=signin"]);
     });
     release();
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await nextTask();
     expect(went).toEqual([]);
     expect(navigated).toHaveLength(1);
   });
@@ -2398,13 +2398,18 @@ describe("mountSignIn: single sign-on", () => {
       },
     });
     await drawn(panel);
-    await userEvent.click(button(panel, "Continue with Authelia"));
+    const press = button(panel, "Continue with Authelia");
+    await userEvent.click(press);
     await signIn(panel);
     await vi.waitFor(() => {
       expect(went).toEqual(["/"]);
     });
+    expect(press.hasAttribute("data-cp-state")).toBe(true);
     started.resolve(ok({ url: SIGN_IN_URL }));
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await vi.waitFor(() => {
+      expect(press.hasAttribute("data-cp-state")).toBe(false);
+    });
+    await nextTask();
     expect(navigated).toEqual([]);
     expect(noticeOf(panel)).toBeNull();
   });
