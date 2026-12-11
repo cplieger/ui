@@ -23,7 +23,7 @@ A page that replaces a fragment on every live update aborts the old fragment's s
 2. A second call on the same element follows the module's stated contract. An enhancement on the same element replaces the first: the first ends, and the second installs anew. A page-wide install is shared, on its first call's options, until its last caller's signal aborts. A button and a context menu share one menu on purpose, and the enhancement that opened it owns the choice. A live chart takes new data through `update()` and refuses a second render, and a moving loader refuses a second call, since its 5 seconds of motion run on one clock.
 3. On abort a module takes back only what it wrote. An attribute the served markup already had stays.
 4. Work that finishes after the abort writes nothing: no state, no announcement, no app callback and no timer.
-5. Bad markup or input throws a `TypeError` that names the module and the missing hook before the first write, so the server's HTML stays usable. A loop over items the server wrote contains one bad item and goes on with the rest.
+5. Bad markup or input throws a `TypeError` that names the module and the missing hook before the first write, so the server's HTML stays usable. A refused value that may hold a secret, such as a secret's state, is removed from the page as the throw comes, so neither the page nor the error keeps it. A loop over items the server wrote contains one bad item and goes on with the rest.
 6. An app callback run from shared or timed code goes through `safely`, so one throw cannot leave the module half written or stop a timer other elements share.
 
 Each lasting module's `<module>.lifecycle.test.ts` runs its row through these cases with `src/core/lifetime/test-helpers/table.ts`.

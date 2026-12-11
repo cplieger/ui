@@ -167,9 +167,12 @@ describe("enhanceSecret", () => {
     ]);
   });
 
-  it("refuses a state a read does not answer", () => {
+  it("refuses a state a read does not answer, and takes only that value off the page", () => {
     const { secret } = saved("saved");
+    const kept = secret.cloneNode(true) as HTMLElement;
+    kept.removeAttribute("data-cp-state");
     expect(() => enhanceSecret(secret, { signal: life.signal })).toThrow(TypeError);
+    expect(secret.outerHTML).toBe(kept.outerHTML);
     secret.dataset["cpState"] = "set";
     const field = enhanceSecret(secret, { signal: life.signal });
     expect(() => field.read("cleared" as "set")).toThrow(TypeError);
