@@ -523,6 +523,31 @@ describe("mountSignIn: a step's answer that lands after Start again", () => {
 });
 
 describe("mountSignIn: the recovery code", () => {
+  it("asks for the recovery code at once when it is the step's only method, then the enrolment it leads to", async () => {
+    const fake = new Fake().answer(
+      "loginRecoveryCode",
+      pending({ ticket: "t2", next: "enrol", methods: ["totp"], recovered: true }),
+    );
+    const { panel, ran } = await stepped(fake, pending({ methods: ["recovery_code"] }));
+    const code = input(panel, "recovery_code");
+    expect(code).not.toBeNull();
+    expect(document.activeElement).toBe(code);
+    expect(input(panel, "code")).toBeNull();
+    expect(button(panel, "Use your authenticator app")).toBeUndefined();
+    expect(button(panel, "Use a passkey")).toBeUndefined();
+    expect(button(panel, "Use your recovery code")).toBeUndefined();
+    await userEvent.fill(code, "ABCD-2345-EFGH-6789");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(panel.querySelector("h2")?.textContent).toBe(
+        "You used your recovery code. Set up a new authenticator",
+      );
+    });
+    expect(panel.textContent).toContain("Finishing this signs you out on every other device.");
+    expect(fake.named("loginRecoveryCode")[0]?.args).toEqual(["t1", "ABCD2345EFGH6789"]);
+    expect(ran).toContain("auth.sign_in_recovery_code");
+  });
+
   it("groups the code in fours as typed and sends it normalised", async () => {
     const fake = new Fake();
     const { panel, ran } = await stepped(fake);
