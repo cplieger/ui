@@ -7,16 +7,18 @@
  * @module
  */
 
-import { until } from "../lifetime/lifetime.js";
+import { instances, until } from "../lifetime/lifetime.js";
 
 export interface PillOptions {
-  /** Removes the pill and its listeners. */
+  /** Removes the pill it made, or puts a served one back as it came, and
+   *  its listeners. */
   readonly signal?: AbortSignal;
 }
 
 const STILL = "data-cp-still";
-// The pills enhancePill runs: a group served with a .cp-pill is not yet bound.
-const running = new WeakSet<Element>();
+// What a pill's placing writes on a served one, put back as it came.
+const WRITES = ["style", "hidden", STILL] as const;
+const record = instances();
 const TAB = ':scope > [role="tab"]';
 const LINK = ":scope > a";
 
@@ -44,17 +46,19 @@ function chosen(group: HTMLElement, kind: Kind): HTMLElement | null {
 
 /**
  * Adds the pill to `group`, a `.cp-segmented`, a `.cp-tabs` tablist or a
- * `nav.cp-tabs` of links, once, or takes over the `.cp-pill` the page was
- * served with. It follows a radio's `change`, a tab's `aria-selected` and a
- * link's `aria-current`, whatever script sets it.
+ * `nav.cp-tabs` of links, or takes over the `.cp-pill` the page was served
+ * with. It follows a radio's `change`, a tab's `aria-selected` and a link's
+ * `aria-current`, whatever script sets it. A second call on the same group
+ * replaces the first.
  */
 export function enhancePill(group: HTMLElement, options: PillOptions = {}): void {
-  const { signal } = options;
-  const listen = until(signal);
-  const served = group.querySelector<HTMLElement>(":scope > .cp-pill");
-  if (signal?.aborted === true || (served !== null && running.has(served))) {
+  const signal = record.replace(group, options.signal);
+  if (signal === null) {
     return;
   }
+  const listen = until(signal);
+  const served = group.querySelector<HTMLElement>(":scope > .cp-pill");
+  const kept = WRITES.map((name) => [name, served?.getAttribute(name) ?? null] as const);
   const pill = served ?? document.createElement("span");
   if (served === null) {
     pill.className = "cp-pill";
@@ -64,7 +68,6 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   if (group.firstElementChild !== pill) {
     group.prepend(pill);
   }
-  running.add(pill);
 
   const kind = kindOf(group);
   let frame = 0;
@@ -134,13 +137,23 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
   }
   place(true);
 
-  signal?.addEventListener(
+  signal.addEventListener(
     "abort",
     () => {
       resize.disconnect();
       selection.disconnect();
       cancelAnimationFrame(frame);
-      pill.remove();
+      if (served === null) {
+        pill.remove();
+        return;
+      }
+      for (const [name, value] of kept) {
+        if (value === null) {
+          pill.removeAttribute(name);
+        } else {
+          pill.setAttribute(name, value);
+        }
+      }
     },
     { once: true },
   );
