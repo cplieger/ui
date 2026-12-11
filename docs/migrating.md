@@ -18,6 +18,36 @@ The account screens follow `@cplieger/access` 1.0.0-dev.30 and later. Its own st
 - **Check.** On the sign-in page, press "Continue with Authelia". The browser's network panel shows one POST to `/api/auth/oidc/start/signin`, then the provider's page opens.
 - **Page templates.** None changed.
 
+### A password sign-in the second-factor rule overtook asks for a fresh one
+
+- **Before and now.** A password sign-in refused with `auth_second_factor_required` and no reason read "This account cannot finish signing in to this app. Ask an admin." in a danger notice. It now reads "This app now requires a second factor. Sign in again to use or set up one." in a warning notice, and the form keeps the username. `AccountWords` gains `signIn.secondFactorApplied`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.30 that refusal means the app turned the second-factor rule on while the sign-in ran, and the next sign-in asks for the second factor or its setup.
+- **Search for.** An app's own `AccountWords`, which needs the new key. In end-to-end tests, "This account cannot finish signing in" after a password sign-in refused this way. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A complete `AccountWords` without the key fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Start a password sign-in, turn on Require a second factor before the password is checked, then let it answer. The notice asks you to sign in again.
+- **Page templates.** None changed.
+
+### An owner's sign-in stays off when enabling it is refused
+
+- **Before and now.** On Users, turning on "Can sign in" for an owner who lacks a sign-in for while the proxy is down was refused, and the dialog closed with the refusal in the page notice. Now the dialog stays open, the box is unchecked, and the refusal is the box's own error: "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.", the words of the owner promotion's refusal.
+- **Why.** `@cplieger/access` 1.0.0-dev.30 refuses enabling such an owner with 403 `auth_forbidden` reason `owner_needs_break_glass`.
+- **Search for.** In end-to-end tests, the users page's notice after saving "Can sign in" on an owner. No TypeScript API, CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** Nothing to change; an override of `auth_forbidden.owner_needs_break_glass` words both places.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** As an owner, edit another owner who holds only a passkey and is turned off, check "Can sign in" and save. The dialog stays open with the box unchecked and its error under it.
+- **Page templates.** None changed.
+
+### The second-factor rule's help says its sign-outs are at once and stay
+
+- **Before and now.** `settings.requireSecondFactorEnds`, which an app shows under its own "Require a second factor" switch, read "Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.". It now reads "Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in.".
+- **Why.** `@cplieger/access` 1.0.0-dev.30 ends those sessions in the write that applies the rule, and turning it off restores none.
+- **Search for.** An app's settings page or template that copies the old sentence in place of reading `settings.requireSecondFactorEnds`, and end-to-end tests reading it. No CSS or `querySelector` string names it.
+- **Left alone.** An override keeps its own words; a copied sentence keeps the old one.
+- **Apps affected.** None known. No app shows the rule's help from these words yet.
+- **Check.** Open the app's settings page. The help under Require a second factor ends "Turning it off again signs none of them back in.".
+- **Page templates.** None changed.
+
 ## Relative times
 
 ### A relative time counts dates and always gives a number

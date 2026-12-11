@@ -1467,6 +1467,20 @@ describe("mountSignIn: answers at the first step", () => {
     expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
   });
 
+  it("asks for a fresh sign-in when the second-factor rule applied while the password was checked", async () => {
+    const fake = new Fake().answer("loginPassword", refuse(403, "auth_second_factor_required"));
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(
+        "This app now requires a second factor. Sign in again to use or set up one.",
+      );
+    });
+    expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
+    expect(input(panel, "username").value).toBe("mika");
+  });
+
   it("points a linked account to its organisation's sign-in", async () => {
     const fake = new Fake()
       .answer(
@@ -2341,6 +2355,33 @@ describe("mountSignIn: single sign-on", () => {
       expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
     });
     expect(panel.querySelector("form")).toBeNull();
+  });
+
+  it("hands on nothing more when the autofill's passkey signs in after the start went to the provider", async () => {
+    const fake = new Fake().answer("passkeySupport", { webauthn: true, conditional: true });
+    const release = fake.hold("signInWithPasskey");
+    const navigated: string[] = [];
+    const went: string[] = [];
+    const { panel } = mount(fake, {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+      onSignedIn: ({ next }) => {
+        went.push(next);
+      },
+    });
+    await drawn(panel);
+    await vi.waitFor(() => {
+      expect(fake.named("signInWithPasskey")).toHaveLength(1);
+    });
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(navigated).toEqual(["https://id.example/authorize?state=signin"]);
+    });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(went).toEqual([]);
+    expect(navigated).toHaveLength(1);
   });
 
   it("goes nowhere once another way signed the person in first", async () => {

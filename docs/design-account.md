@@ -28,7 +28,7 @@ In order, the panel holds:
 1. The `<h1>` "Sign in".
 2. The notice slot.
 3. When password sign-in is on, a form with Username, Password and the primary "Sign in". Username takes `autocomplete="username"`, `autocapitalize="none"`, `autocorrect="off"` and `spellcheck="false"`, and Password takes `autocomplete="current-password"`.
-4. An `<hr>`, then "Sign in with a passkey" with `key-round` when passkeys are on, and "Continue with" and the app's provider label when single sign-on is on.
+4. An `<hr>`, then "Sign in with a passkey" with `key-round` when passkeys are on, and "Continue with" and the app's provider label when single sign-on is on, a button that asks the server for the provider's address, reads "Opening…" while it waits, then goes there.
 5. The recovery hint.
 
 When `passkeySupport()` reports `conditional`, the username field's `autocomplete` is `"username webauthn"` and the page starts `signInWithPasskey` with `mediation: "conditional"` on load, so the browser's autofill offers the passkeys. Abort it before the passkey button's own request or a password submit.
@@ -43,6 +43,8 @@ After a password sign-in, call `storePasswordCredential` so the browser offers t
 | `auth_unavailable` | a danger notice | "Sign-in is unavailable right now. Try again in a few seconds." |
 | `auth_username_invalid` | a field error on Username | "Enter your username." for `empty`, "This username contains a character that cannot be used." for `disallowed_character` |
 | `auth_sso_only` | a danger notice, and focus on the provider's button | "Use your organisation's sign-in." |
+| `auth_second_factor_required` with no reason, when the app turned the second-factor rule on during the sign-in | a warning notice, the form kept | "This app now requires a second factor. Sign in again to use or set up one." |
+| `auth_bad_request` `redirect_too_long`, on the provider's button | a danger notice | "This page's address is too long for single sign-on to return to. Open the app's home page and sign in from there." |
 | passkey `cancelled` | nothing, since the person closed the prompt | |
 | passkey `timeout`, `ceremony-expired` | a warning notice | "The passkey request ran out of time. Try again." |
 | passkey `unknown-credential` | a warning notice | "That passkey is not registered here. Try another one, or sign in another way." |

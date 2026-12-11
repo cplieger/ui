@@ -287,6 +287,14 @@ export function mountSignIn<C extends SignInClient>(
     leave(result);
   };
 
+  /** Hands on to the provider: a sign-in answering after this, such as
+   *  the autofill's passkey, hands on nothing more. */
+  const toProvider = (url: string): void => {
+    take();
+    handed = true;
+    navigate(url);
+  };
+
   const leave = (result: SignedIn): void => {
     const event = { next, cloneWarning: result.clone_warning === true };
     if (options.onSignedIn === undefined) {
@@ -658,8 +666,7 @@ export function mountSignIn<C extends SignInClient>(
       (a) => a?.ok === true && !isTaken() && !signal.aborted,
       (a) => {
         if (a?.ok === true) {
-          take();
-          navigate(a.data.url);
+          toProvider(a.data.url);
         }
       },
     );
@@ -1060,12 +1067,12 @@ export function mountSignIn<C extends SignInClient>(
         void load({ tone: "neutral", text: w["signIn.passwordOff"] });
         return;
       case "auth_second_factor_required":
-        notices.show(
-          "danger",
-          reason === "enrol_needs_known_device"
-            ? w["auth_second_factor_required.enrol_needs_known_device"]
-            : w["signIn.noUsableMethod"],
-        );
+        if (reason === "enrol_needs_known_device") {
+          notices.show("danger", w["auth_second_factor_required.enrol_needs_known_device"]);
+        } else {
+          // access 1.0.0-dev.30 sends it reasonless only when the rule applied mid-sign-in.
+          notices.show("warning", w["signIn.secondFactorApplied"]);
+        }
         return;
       case "auth_https_required":
         https();
@@ -1245,8 +1252,7 @@ export function mountSignIn<C extends SignInClient>(
       (a) => a?.ok === true && !isTaken() && !signal.aborted,
       (a) => {
         if (a?.ok === true) {
-          take();
-          navigate(a.data.url);
+          toProvider(a.data.url);
         }
       },
     );

@@ -84,6 +84,9 @@ export interface AccountWords {
   /** `auth_forbidden` `no_usable_method` on the sign-in screen, or a step
    *  holding no method this page can run. */
   readonly "signIn.noUsableMethod": string;
+  /** A password sign-in refused because the second-factor rule was turned
+   *  on while it ran. */
+  readonly "signIn.secondFactorApplied": string;
   readonly auth_sso_only: string;
   /** Under `sso: "only"`, the one provider button. */
   readonly "sso.only": (provider: string) => string;
@@ -1068,6 +1071,8 @@ export const defaultAccountWords: AccountWords = {
   "auth_second_factor_required.enrol_needs_known_device":
     "Set up a second factor from a device you have signed in on before, or ask the app's owner for a temporary password.",
   "signIn.noUsableMethod": "This account cannot finish signing in to this app. Ask an admin.",
+  "signIn.secondFactorApplied":
+    "This app now requires a second factor. Sign in again to use or set up one.",
   auth_sso_only: "Use your organisation's sign-in.",
   "sso.only": (provider) => `Sign in with ${provider}`,
   "sso.forLinked": (provider) => `Accounts linked to ${provider} sign in with it.`,
