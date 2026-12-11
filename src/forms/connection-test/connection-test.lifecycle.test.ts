@@ -23,15 +23,23 @@ lifecycle<Form>({
   },
   enhance: ({ button, status }, signal, hit) => {
     enhanceConnectionTest(button, status, {
+      // The server answers a moment later, as a real check's does.
       run: () => {
         hit();
-        return Promise.resolve({ ok: true, message: "Connected." });
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            resolve({ ok: true, message: "Connected." });
+          }, 20);
+        });
       },
       signal,
     });
   },
   act: async ({ button }) => {
     button.click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  },
+  start: ({ button }) => {
+    button.click();
   },
 });

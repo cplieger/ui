@@ -1,7 +1,7 @@
 /**
  * The lifecycle table: one row per lasting module, an enhance, install or
- * mount, run through the six cases `docs/principles.md` "Nothing runs on
- * import" sets. A module's row is its `<module>.lifecycle.test.ts`.
+ * mount, run through the cases of the six rules `docs/principles.md`
+ * "Nothing runs on import" sets. A module's row is its `<module>.lifecycle.test.ts`.
  * @module
  */
 
@@ -23,6 +23,9 @@ export interface LifecycleRow<C> {
   enhance(c: C, signal: AbortSignal, hit: () => void): void;
   /** One action by the person, or a moment passing, settled. */
   act(c: C): Promise<void>;
+  /** The action without its settling, so its work is still pending. Absent
+   *  where an action leaves no work behind. */
+  start?(c: C): void;
   /** How many times one action takes effect. Default 1. */
   readonly calls?: number;
   /** For a module with no callback, how many times the actions since the
@@ -54,7 +57,7 @@ async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 50));
 }
 
-/** Runs `row` through the six cases. */
+/** Runs `row` through the cases. */
 export function lifecycle<C>(row: LifecycleRow<C>): void {
   const calls = row.calls ?? 1;
   const lives: AbortController[] = [];
@@ -178,6 +181,32 @@ export function lifecycle<C>(row: LifecycleRow<C>): void {
       expect(writes.map((w) => `${w.type} ${w.attributeName ?? ""}`)).toEqual([]);
       expect(effects(c)).toBe(0);
     });
+
+    const start = row.start;
+    it.skipIf(start === undefined)(
+      "writes nothing and calls back nothing when it aborts while work is pending",
+      async () => {
+        const c = row.setup();
+        const l = life();
+        call(c, l.signal);
+        (start as (c: C) => void)(c);
+        effects(c);
+        l.abort();
+        const writes: MutationRecord[] = [];
+        const watch = new MutationObserver((records) => writes.push(...records));
+        watch.observe(document.body, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+        await settle();
+        writes.push(...watch.takeRecords());
+        watch.disconnect();
+        expect(writes.map((w) => `${w.type} ${w.attributeName ?? ""}`)).toEqual([]);
+        expect(effects(c)).toBe(0);
+      },
+    );
 
     const broken = row.broken;
     it.skipIf(broken === undefined)(

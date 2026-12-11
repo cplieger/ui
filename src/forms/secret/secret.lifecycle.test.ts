@@ -44,6 +44,10 @@ lifecycle<Field>({
     wipe?.click();
     await Promise.resolve();
   },
+  // A reset, whose controls go back a task later.
+  start: ({ secret }) => {
+    secret.closest("form")?.reset();
+  },
   // A press on Clear that ticked or unticked the clear checkbox. A call or
   // an abort that shows the server's state again is no press.
   effects: (f) => {

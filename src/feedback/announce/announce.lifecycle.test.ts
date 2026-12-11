@@ -16,6 +16,10 @@ lifecycle<null>({
     announce("3 entries removed");
     await new Promise((resolve) => setTimeout(resolve, 150));
   },
+  // The message waits out its 100ms pause.
+  start: () => {
+    announce("3 entries removed");
+  },
   effects: () => {
     const region = polite();
     const said = region?.textContent === "" || region === null ? 0 : 1;
