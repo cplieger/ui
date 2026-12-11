@@ -155,7 +155,7 @@ Native structure first: headings, lists, `table` with `th`, `scope` and `caption
 - axe: `list`, `listitem`, `definition-list`, `dlitem`, `th-has-data-cells`, `td-headers-attr`, `table-fake-caption`, `td-has-header`, `scope-attr-valid`, `empty-table-header`, `table-duplicate-name`, `heading-order`, `empty-heading`, `p-as-heading`, `page-has-heading-one`, `aria-required-children`, `aria-required-parent`, `aria-hidden-body`, `region`, `landmark-*`.
 - Unit: the list role set by the reorder, feed, pairs, rules and keyed-list enhancers, markdown's task lists and the header status's lists, in their own tests.
 - Unit: a sortable header and its button named by the column's words, before and after a sort, src/data/table/table.test.ts.
-- The gallery test's check (`gallery/test-helpers/suite.ts`) that every list drawing no marker says `role="list"`, which WebKit needs to read it as a list.
+- The gallery test's check (`gallery/test-helpers/suite.ts`) that every list drawing no marker, on each gallery page, frame and template and each reference page in `docs/system/`, says `role="list"`, which WebKit needs to read it as a list.
 - Manual: the accessibility tree of each gallery card.
 
 ### 1.3.2 Meaningful sequence

@@ -1662,11 +1662,18 @@ export function galleryTests(name: string): void {
       60_000,
     );
 
-    it.each([...pageNames, ...frameNames, ...templateNames])(
+    it.each([
+      ...[...pageNames, ...frameNames, ...templateNames].map((page) => `${page}.html`),
+      ...SYSTEM_SCREENS.map((file) => `docs/system/${file}`),
+    ])(
       "keeps %s's markerless lists a list in Safari, and each avatar out of the name beside it or an image named alone",
       async (page) => {
         const tab = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-        await tab.goto(`${origin}/${page}.html`);
+        await tab.goto(
+          page.startsWith("docs/system/")
+            ? pathToFileURL(join(SYSTEM_DIR, page.slice("docs/system/".length))).href
+            : `${origin}/${page}`,
+        );
         const wrong = await tab.evaluate(() => {
           const found: string[] = [];
           const label = (el: Element): string =>
