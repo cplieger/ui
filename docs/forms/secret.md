@@ -62,7 +62,7 @@ guard.saved(answer.values);
 | `empty(keep)` | "Type the new value, or choose {keep}." |
 
 - The Clear button's words are the app's markup.
-- A secret with no `data-part="saved"`, Replace button, `data-part="keep"` or field throws a `TypeError` naming what is missing, before it writes anything. A second call on the same secret replaces the first.
+- A secret with no `data-part="saved"`, Replace button, `data-part="keep"` or field throws a `TypeError` naming what is missing, before it writes anything. A second call on the same secret replaces the first. `data-cp-state` shows `edit` while the field is open and `clear` while Clear is pressed; when the signal aborts, or a second call replaces the first, it goes back to the secret's last state from the server, as served or as the latest `read` or `saved` gave it, so the next call reads that state.
 - `signal` removes the listeners.
 
 ## Shown once

@@ -5,7 +5,7 @@ import { enhanceSecret } from "./secret.js";
 interface Field {
   readonly secret: HTMLElement;
   readonly wipe: HTMLButtonElement | null;
-  last: string;
+  ticks: number;
 }
 
 function served(keep: boolean): Field {
@@ -26,7 +26,11 @@ function served(keep: boolean): Field {
   );
   document.body.append(form);
   const secret = form.querySelector<HTMLElement>(".cp-secret") as HTMLElement;
-  return { secret, wipe: secret.querySelector("[data-part='clear']"), last: "set" };
+  const field: Field = { secret, wipe: secret.querySelector("[data-part='clear']"), ticks: 0 };
+  secret.querySelector("input[name='clear']")?.addEventListener("input", () => {
+    field.ticks += 1;
+  });
+  return field;
 }
 
 lifecycle<Field>({
@@ -40,12 +44,12 @@ lifecycle<Field>({
     wipe?.click();
     await Promise.resolve();
   },
-  // A press on Clear that turned the state over.
+  // A press on Clear that ticked or unticked the clear checkbox. A call or
+  // an abort that shows the server's state again is no press.
   effects: (f) => {
-    const now = f.secret.dataset["cpState"] ?? "";
-    const changed = now === f.last ? 0 : 1;
-    f.last = now;
-    return changed;
+    const ticks = f.ticks;
+    f.ticks = 0;
+    return ticks;
   },
   broken: () => served(false),
 });

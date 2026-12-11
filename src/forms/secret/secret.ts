@@ -112,13 +112,6 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     unreadable: w.unreadable ?? "Saved, but it cannot be read",
     clear: w.clears ?? "Clears when you save",
   };
-  let wire: SecretState;
-  try {
-    wire = stateOf(secret.dataset["cpState"]);
-  } catch (e) {
-    delete secret.dataset["cpState"];
-    throw e;
-  }
   const saved = secret.querySelector<HTMLElement>("[data-part='saved']");
   const replace = secret.querySelector<HTMLButtonElement>(
     "[data-part='saved'] button:not([data-part])",
@@ -142,6 +135,14 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
     throw new TypeError("secret: the Clear button and the clear checkbox go together");
   }
   const signal = secrets.replace(secret, options.signal);
+  // Read after the replace: the instance it ends has written its state back.
+  let wire: SecretState;
+  try {
+    wire = stateOf(secret.dataset["cpState"]);
+  } catch (e) {
+    delete secret.dataset["cpState"];
+    throw e;
+  }
   if (signal === null) {
     return { read: (state) => void stateOf(state), saved: (outcome) => void outcomeOf(outcome) };
   }
@@ -283,6 +284,15 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
       show(view);
     },
     listen,
+  );
+  // `show` wrote the view, `edit` or `clear` too, where the next call reads
+  // the server's state.
+  signal.addEventListener(
+    "abort",
+    () => {
+      secret.dataset["cpState"] = wire;
+    },
+    { once: true },
   );
   return result;
 }

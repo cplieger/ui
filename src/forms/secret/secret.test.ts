@@ -142,6 +142,31 @@ describe("enhanceSecret", () => {
     ]);
   });
 
+  it("hands the server's state to the next call once the person has changed the view", () => {
+    const { secret, replace, wipe } = saved();
+    enhanceSecret(secret, { signal: life.signal });
+    replace.click();
+    expect(secret.dataset["cpState"]).toBe("edit");
+    expect(() => enhanceSecret(secret, { signal: life.signal })).not.toThrow();
+    expect(secret.dataset["cpState"]).toBe("set");
+    const own = new AbortController();
+    const field = enhanceSecret(secret, { signal: own.signal });
+    wipe.click();
+    field.read("unreadable");
+    expect(secret.dataset["cpState"]).toBe("clear");
+    own.abort();
+    expect(secret.dataset["cpState"]).toBe("unreadable");
+    enhanceSecret(secret, { signal: life.signal });
+    expect([secret.dataset["cpState"], ...looks(secret)]).toEqual([
+      "unreadable",
+      "triangle-alert",
+      "Saved, but it cannot be read",
+      "Replace",
+      "Keep saved value",
+      false,
+    ]);
+  });
+
   it("refuses a state a read does not answer", () => {
     const { secret } = saved("saved");
     expect(() => enhanceSecret(secret, { signal: life.signal })).toThrow(TypeError);
