@@ -6,7 +6,7 @@
  * @module
  */
 
-import { until } from "../../core/lifetime/lifetime.js";
+import { instances, until } from "../../core/lifetime/lifetime.js";
 import { clearError, isControl, showError, writeError } from "../form/field-error.js";
 
 export type ConnectionTestState = "idle" | "busy" | "done" | "failed";
@@ -50,6 +50,8 @@ export interface ConnectionTestOptions {
   readonly signal?: AbortSignal;
 }
 
+const record = instances();
+
 export interface ConnectionTest {
   /** The state on show. */
   state(): ConnectionTestState;
@@ -64,19 +66,24 @@ export interface ConnectionTest {
  * becomes a polite live region unless it has a role, so the answer is said
  * as it appears; it never gets `aria-busy`, which would make a reader skip
  * "Testing…". The button is never `disabled` while busy, which would move
- * focus off it: it is `aria-disabled` and a press does nothing.
+ * focus off it: it is `aria-disabled` and a press does nothing. A second
+ * call on the same button replaces the first.
  */
 export function enhanceConnectionTest(
   button: HTMLButtonElement,
   status: HTMLElement,
   options: ConnectionTestOptions,
 ): ConnectionTest {
-  const { run, fields = {}, onChange, signal } = options;
+  const { run, fields = {}, onChange } = options;
+  const signal = record.replace(button, options.signal);
   const root = options.root ?? button.form ?? null;
   const busyMessage = options.busyMessage ?? "Testing…";
   const words = (err: unknown): string =>
     options.errorMessage?.(err) ??
     (err instanceof Error && err.message !== "" ? err.message : "The test could not run.");
+  if (signal === null) {
+    return { state: () => "idle", start: () => undefined, reset: () => undefined };
+  }
   if (!button.hasAttribute("type")) {
     // A button with no type submits its form.
     button.type = "button";
@@ -127,7 +134,7 @@ export function enhanceConnectionTest(
   const api: ConnectionTest = {
     state: () => state,
     start() {
-      if (state === "busy" || signal?.aborted === true) {
+      if (state === "busy" || signal.aborted) {
         return;
       }
       unmark();
@@ -198,7 +205,7 @@ export function enhanceConnectionTest(
       listen,
     );
   }
-  signal?.addEventListener(
+  signal.addEventListener(
     "abort",
     () => {
       running?.abort();

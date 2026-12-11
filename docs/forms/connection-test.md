@@ -36,4 +36,4 @@ enhanceConnectionTest(testButton, statusLine, {
 - While busy the button is `aria-disabled` and a press does nothing. It is never `disabled`, which would move focus off it. A button with no `type` gets `type="button"`, so it never submits the form.
 - `busyMessage` gives other words for "Testing…", and `onChange(state, result)` runs after each change of state.
 - The test never moves focus: the status says the answer where the person is.
-- It returns `{ state, start, reset }`.
+- It returns `{ state, start, reset }`. A second call on the same button replaces the first, and a call under an aborted `signal` writes nothing.
