@@ -108,13 +108,17 @@ export function lifecycle<C>(row: LifecycleRow<C>): void {
       const first = life();
       const second = life();
       const a = call(c, first.signal);
+      // The first call's action has changed what the second call reads.
+      await row.act(c);
+      effects(c);
       const b = call(c, second.signal);
+      const before = [...hits];
       await row.act(c);
       expect(effects(c)).toBe(calls);
       if (own) {
         const [kept, ended] = row.contract === "replace" ? [b, a] : [a, b];
-        expect(hits[kept]).toBe(calls);
-        expect(hits[ended]).toBe(0);
+        expect((hits[kept] ?? 0) - (before[kept] ?? 0)).toBe(calls);
+        expect((hits[ended] ?? 0) - (before[ended] ?? 0)).toBe(0);
       }
       first.abort();
       await row.act(c);
@@ -124,16 +128,19 @@ export function lifecycle<C>(row: LifecycleRow<C>): void {
       expect(effects(c)).toBe(0);
     });
 
-    it("acts once when called again after its abort, and the old call never", async () => {
+    it("acts once when called again after an action and its abort, and the old call never", async () => {
       const c = row.setup();
       const first = life();
       const a = call(c, first.signal);
+      await row.act(c);
+      effects(c);
       first.abort();
       const b = call(c, life().signal);
+      const before = hits[a];
       await row.act(c);
       expect(effects(c)).toBe(calls);
       if (own) {
-        expect(hits[a]).toBe(0);
+        expect(hits[a]).toBe(before);
         expect(hits[b]).toBe(calls);
       }
     });

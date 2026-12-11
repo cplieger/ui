@@ -48,12 +48,18 @@ lifecycle<Loader>({
   enhance: ({ el }, signal) => {
     enhanceLoader(el, { signal });
   },
-  // A moment passes, long enough for a due move to start.
-  act: async () => {
+  // A moment passes: a move playing ends, and the next one is due after
+  // the shortest rest, 70ms.
+  act: async ({ el }) => {
+    for (const a of el.getAnimations({ subtree: true })) {
+      if (!(a instanceof CSSAnimation)) {
+        a.finish();
+      }
+    }
     for (let i = 0; i < 2; i += 1) {
       await new Promise(requestAnimationFrame);
     }
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, 120));
   },
   // A move of the script's started since the last read.
   effects: ({ el, seen }) => {
