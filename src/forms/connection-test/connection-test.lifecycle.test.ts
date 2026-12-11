@@ -13,6 +13,8 @@ lifecycle<Form>({
   setup: () => {
     const form = document.createElement("form");
     const button = document.createElement("button");
+    // As served: under an aborted signal nothing sets it, and a press would submit.
+    button.type = "button";
     button.textContent = "Test connection";
     const status = document.createElement("p");
     form.append(button, status);
