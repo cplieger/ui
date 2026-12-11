@@ -1,3 +1,4 @@
+import * as access from "@cplieger/access";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
@@ -114,21 +115,10 @@ describe("mountSignIn: the panel", () => {
       expect.stringMatching(/^form/),
       "hr",
       "button:Sign in with a passkey",
-      "a:Continue with Authelia",
+      "button:Continue with Authelia",
       "p:Lost access? Ask the app's owner for a temporary password.",
     ]);
-    const link = button(panel, "Continue with") as HTMLAnchorElement;
-    expect(new URL(link.href).pathname).toBe("/api/auth/oidc/start/signin");
-    expect(new URL(link.href).searchParams.get("redirect")).toBe("/feed");
     expect(panel.querySelectorAll("[style]")).toHaveLength(0);
-  });
-
-  it("leaves the return page's fragment out of the single sign-on start", async () => {
-    const { panel } = mount(new Fake(), { search: "?next=/invite%3Fstep%3D2%23token%3Dinv-1" });
-    await drawn(panel);
-    const link = button(panel, "Continue with") as HTMLAnchorElement;
-    expect(link.href).not.toContain("inv-1");
-    expect(new URL(link.href).searchParams.get("redirect")).toBe("/invite?step=2");
   });
 
   it("offers no registration while the server reads registration off", async () => {
@@ -1599,7 +1589,7 @@ describe("mountSignIn: recovery by single sign-on", () => {
     });
     expect(fake.named("oidcStartRecover").map((c) => c.args)).toEqual([[]]);
     expect(defined).toEqual(["auth.oidc_recover"]);
-    expect(button(panel, "Sign in with Authelia").getAttribute("href")).not.toBe(RECOVER_URL);
+    expect(fake.named("oidcStartSignIn")).toEqual([]);
   });
 
   it.each([
@@ -2189,5 +2179,192 @@ describe("mountSignIn: a page that cannot run a passkey", () => {
     await drawn(panel);
     expect(noticeOf(panel)?.textContent).toBe("You signed out.");
     expect(panel.textContent).toContain(UNTRUSTED);
+  });
+});
+
+describe("mountSignIn: single sign-on", () => {
+  const SIGN_IN_URL = "https://id.example/authorize?state=post";
+
+  it("starts with a POST to the sign-in start and goes to the answered address", async () => {
+    const sent: { readonly method: string; readonly path: string; readonly body: unknown }[] = [];
+    const real = access.createAuthClient({
+      fetch: {
+        requestRaw: (method: string, path: string, o: { readonly body?: unknown }) => {
+          sent.push({ method, path, body: o.body });
+          return Promise.resolve({ ok: true, status: 200, data: { url: SIGN_IN_URL } });
+        },
+      } as unknown as Parameters<typeof access.createAuthClient>[0]["fetch"],
+      prefix: "/api/auth",
+      oidcPrefix: "/api/auth/oidc",
+    });
+    const fake = new Fake();
+    const navigated: string[] = [];
+    const { panel } = mount(
+      fake,
+      {
+        search: "?next=/feed",
+        navigate: (url) => {
+          navigated.push(url);
+        },
+      },
+      // The pinned startOIDC on a client whose transport records the request.
+      {
+        ...fake.access(),
+        startOIDC: (_c, intent, redirect) => access.startOIDC(real, intent, redirect),
+      },
+    );
+    await drawn(panel);
+    const press = button(panel, "Continue with Authelia");
+    expect(press.tagName).toBe("BUTTON");
+    expect(press.getAttribute("href")).toBeNull();
+    await userEvent.click(press);
+    await vi.waitFor(() => {
+      expect(navigated).toEqual([SIGN_IN_URL]);
+    });
+    expect(sent).toEqual([
+      { method: "POST", path: "/api/auth/oidc/start/signin", body: { redirect: "/feed" } },
+    ]);
+  });
+
+  it("runs the start as auth.sign_in_oidc", async () => {
+    const defined: string[] = [];
+    const define: DefineAction = (definition) => {
+      defined.push(definition.name);
+      return {
+        dispatch: (work) => ({
+          outcome: definition.run(work).then((value) => ({ status: "success" as const, value })),
+        }),
+      };
+    };
+    const { panel, fake } = mount(new Fake(), { run: accountRunner(define) });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(fake.named("oidcStartSignIn")).toHaveLength(1);
+    });
+    expect(defined).toEqual(["auth.sign_in_oidc"]);
+  });
+
+  it("leaves the return page's fragment out of the single sign-on start", async () => {
+    const { panel, fake } = mount(new Fake(), {
+      search: "?next=/invite%3Fstep%3D2%23token%3Dinv-1",
+    });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(fake.named("oidcStartSignIn").map((c) => c.args)).toEqual([
+        [{ redirect: "/invite?step=2" }],
+      ]);
+    });
+  });
+
+  it("starts one flow for a double click, holding the button while the start runs", async () => {
+    const fake = new Fake();
+    const release = fake.hold("oidcStartSignIn");
+    const navigated: string[] = [];
+    const { panel } = mount(fake, {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    const press = button(panel, "Continue with Authelia");
+    await userEvent.dblClick(press);
+    await userEvent.click(press);
+    expect(press.getAttribute("data-cp-state")).not.toBeNull();
+    expect(fake.named("oidcStartSignIn")).toHaveLength(1);
+    release();
+    await vi.waitFor(() => {
+      expect(navigated).toEqual(["https://id.example/authorize?state=signin"]);
+    });
+    expect(fake.named("oidcStartSignIn")).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
+      "danger",
+      "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
+    ],
+    [
+      refuse(503, "auth_oidc_unavailable"),
+      "danger",
+      "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+    ],
+    [refuse(429, "auth_rate_limited"), "warning", "Too many attempts. Try again in a moment."],
+    [
+      refuse(400, "auth_bad_request", "redirect_too_long"),
+      "danger",
+      "This page's address is too long for single sign-on to return to. Open the app's home page and sign in from there.",
+    ],
+  ] as const)("says why the start was refused: %o", async (refusal, tone, words) => {
+    const navigated: string[] = [];
+    const fake = new Fake().answer("oidcStartSignIn", refusal);
+    const { panel } = mount(fake, {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(words);
+    });
+    expect(noticeOf(panel)?.dataset["tone"]).toBe(tone);
+    expect(navigated).toEqual([]);
+  });
+
+  it("holds the start with the other buttons through a rate limit", async () => {
+    const fake = new Fake().answer(
+      "oidcStartSignIn",
+      refuse(429, "auth_rate_limited", undefined, { "Retry-After": "62" }),
+    );
+    const { panel } = mount(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe("Too many attempts. Try again in 1:02.");
+    });
+    const press = button(panel, "Continue with Authelia");
+    expect(press.getAttribute("aria-disabled")).toBe("true");
+    expect(submit(panel).getAttribute("aria-disabled")).toBe("true");
+    await userEvent.click(press, { force: true });
+    expect(fake.named("oidcStartSignIn")).toHaveLength(1);
+  });
+
+  it("draws only This app needs HTTPS when the start answers auth_https_required", async () => {
+    const fake = new Fake().answer("oidcStartSignIn", refuse(403, "auth_https_required"));
+    const { panel } = mount(fake, { app: "Release tracker" });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await vi.waitFor(() => {
+      expect(panel.querySelector(".cp-empty p")?.textContent).toBe("This app needs HTTPS.");
+    });
+    expect(panel.querySelector("form")).toBeNull();
+  });
+
+  it("goes nowhere once another way signed the person in first", async () => {
+    const started = Promise.withResolvers<ReturnType<typeof ok>>();
+    const navigated: string[] = [];
+    const went: string[] = [];
+    const fake = new Fake().answer("oidcStartSignIn", () => started.promise);
+    const { panel } = mount(fake, {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+      onSignedIn: ({ next }) => {
+        went.push(next);
+      },
+    });
+    await drawn(panel);
+    await userEvent.click(button(panel, "Continue with Authelia"));
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/"]);
+    });
+    started.resolve(ok({ url: SIGN_IN_URL }));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(navigated).toEqual([]);
+    expect(noticeOf(panel)).toBeNull();
   });
 });

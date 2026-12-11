@@ -38,7 +38,6 @@ import type {
   SignedIn,
   StateResponse,
 } from "./client.js";
-import { glyph } from "../../foundations/icons/glyph.js";
 import { headingOr } from "./focus.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { screenPart } from "./part.js";
@@ -258,7 +257,7 @@ export function mountSignIn<C extends SignInClient>(
   };
   let opened = false;
   let typed = options.username;
-  let ssoLinkNode: HTMLAnchorElement | undefined;
+  let ssoLinkNode: HTMLButtonElement | undefined;
   const linkMounted =
     has("pending-link") && client.oidcPending !== undefined && client.oidcStartLink !== undefined;
   /** The return left an identity to link, or came back from confirming
@@ -1214,17 +1213,56 @@ export function mountSignIn<C extends SignInClient>(
     }
   }, until);
 
-  const ssoLink = (primary: boolean, text: string): HTMLAnchorElement => {
-    const link = el("a", "cp-button");
-    // The start request's query reaches the server and its logs; a
-    // fragment, which can hold a link's token, stays in the browser.
-    link.href = access.oidcSignInURL(client, next.replace(/#.*/su, ""));
-    if (primary) {
-      link.dataset["variant"] = "primary";
+  /** "Continue with <provider>": the start answers the provider's
+   *  address, and the page goes there. */
+  const ssoLink = (primary: boolean, text: string): HTMLButtonElement => {
+    const go = actionButton(text, { icon: "log-in", primary });
+    holdable.push(go);
+    const confirm = enhanceConfirm(go, { busy: w["signIn.providerBusy"], done: false, ...life });
+    go.addEventListener(
+      "click",
+      () => {
+        if (!held()) {
+          notices.clear();
+          void startSSO(confirm);
+        }
+      },
+      life,
+    );
+    ssoLinkNode = go;
+    return go;
+  };
+
+  const startSSO = async (confirm: Confirm): Promise<void> => {
+    const got = await cycle(
+      confirm,
+      () =>
+        attempt("auth.sign_in_oidc", () =>
+          // The start's redirect reaches the server and its logs; a
+          // fragment, which can hold a link's token, stays in the browser.
+          access.startOIDC(client, "signin", next.replace(/#.*/su, "")),
+        ),
+      (a) => a?.ok === true && !isTaken() && !signal.aborted,
+      (a) => {
+        if (a?.ok === true) {
+          take();
+          navigate(a.data.url);
+        }
+      },
+    );
+    if (got === undefined || got.answer?.ok === true || isTaken() || signal.aborted) {
+      return;
     }
-    link.append(glyph("log-in"), text);
-    ssoLinkNode = link;
-    return link;
+    const a = got.answer;
+    if (a === null) {
+      notices.show("danger", w["generic.server"]);
+    } else if (codeOf(a) === "auth_oidc_unavailable") {
+      notices.show("danger", oidcOffWords(a, w));
+    } else if (codeOf(a) === "auth_bad_request" && reasonOf(a) === "redirect_too_long") {
+      notices.show("danger", w["auth_bad_request.redirect_too_long"]);
+    } else {
+      refused(a);
+    }
   };
 
   void load();

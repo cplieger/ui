@@ -357,7 +357,10 @@ function fake(script: Script): {
           return { kind: "none" };
       }
     },
-    oidcSignInURL: () => "#sign-in",
+    async startOIDC() {
+      await wait(400);
+      return { ok: true, data: { url: "#sign-in" } };
+    },
     loginSecondPasskey: ceremony,
     async loginSetPasskey() {
       await wait(900);

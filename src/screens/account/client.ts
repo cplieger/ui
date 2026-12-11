@@ -266,7 +266,7 @@ export interface SignInAccess<C> extends PendingAccess<C> {
   ): Promise<PasskeySignInOutcome>;
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
   readOIDCReturn(search: string): OIDCReturn;
-  oidcSignInURL(c: C, redirect?: string): string;
+  startOIDC(c: C, intent: "signin", redirect?: string): Promise<Result<{ readonly url: string }>>;
 }
 
 /** The client calls the setup screen makes. */

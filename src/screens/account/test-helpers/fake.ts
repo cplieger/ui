@@ -236,6 +236,11 @@ interface StepUpCalls {
   oidcStartStepUp(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
 }
 
+/** The start `startOIDC` makes on the client it is given for a sign-in. */
+interface SignInStartCalls {
+  oidcStartSignIn(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
+}
+
 export type FakeClient = SignInClient &
   SetupClient &
   InviteClient &
@@ -244,7 +249,8 @@ export type FakeClient = SignInClient &
   SecurityClient &
   UsersClient &
   AccessSettingsClient &
-  StepUpCalls & { readonly prefix: string; readonly oidcPrefix: string };
+  StepUpCalls &
+  SignInStartCalls & { readonly prefix: string; readonly oidcPrefix: string };
 
 export class Fake {
   readonly calls: Call[] = [];
@@ -271,6 +277,7 @@ export class Fake {
     ["passkeyAssertion", { kind: "credential" }],
     ["stepUpPasskeyFinish", ok(undefined)],
     ["oidcStartStepUp", ok({ url: "https://id.example/authorize?state=s1" })],
+    ["oidcStartSignIn", ok({ url: "https://id.example/authorize?state=signin" })],
     [
       "updateProfile",
       (r: { readonly display_name: string }) =>
@@ -566,6 +573,7 @@ export class Fake {
       stepUpPasskeyFinish: (ceremony, credential) =>
         call<Result<void>>("stepUpPasskeyFinish", [ceremony, credential]),
       oidcStartStepUp: (r) => call<Result<{ readonly url: string }>>("oidcStartStepUp", [r]),
+      oidcStartSignIn: (r) => call<Result<{ readonly url: string }>>("oidcStartSignIn", [r]),
       sessions: () => call<Result<readonly SessionView[]>>("sessions", []),
       renameSession: (id, r) => call<Result<void>>("renameSession", [id, r]),
       revokeSession: (id) => call<Result<void>>("revokeSession", [id]),
@@ -653,8 +661,8 @@ export class Fake {
         },
       },
       withStepUp: (c, action, o) => this.#withStepUp(c, action, o),
-      oidcSignInURL: (c, redirect) =>
-        `${c.oidcPrefix}/start/signin${redirect === undefined ? "" : `?${new URLSearchParams({ redirect }).toString()}`}`,
+      startOIDC: (c, _intent, redirect) =>
+        c.oidcStartSignIn(redirect === undefined ? {} : { redirect }),
     } satisfies SignInAccess<FakeClient> &
       InviteAccess<FakeClient> &
       RegisterAccess<FakeClient> &

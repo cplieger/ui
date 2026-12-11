@@ -4,6 +4,20 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens on @cplieger/access 1.0.0-dev.30
+
+The account screens follow `@cplieger/access` 1.0.0-dev.30 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.30". This section needs that pin, since access 1.0.0-dev.30 removes `oidcSignInURL`, and its earlier clients have no `oidcStartSignIn`.
+
+### Single sign-on sign-in starts with a POST
+
+- **Before and now.** "Continue with Authelia", and "Sign in with Authelia" under `sso: "only"`, were links to `access.oidcSignInURL(client, next)`, a GET of `{oidcPrefix}/start/signin?redirect=…`. Each is now a button that calls `access.startOIDC(client, "signin", next)`, a POST of `{"redirect": next}` to `{oidcPrefix}/start/signin`, and goes to the `url` it answers. It reads "Opening…" and takes no second press while the start runs. A refused start says why above the form: `auth_oidc_unavailable` as the other starts word it, `auth_rate_limited` as the countdown that holds every button, and `auth_bad_request` reason `redirect_too_long` as "This page's address is too long for single sign-on to return to. Open the app's home page and sign in from there.". `SignInAccess` loses `oidcSignInURL` and gains `startOIDC(c, "signin", redirect?)`, `accountActions` gains `auth.sign_in_oidc`, and `AccountWords` gains `signIn.providerBusy` and `auth_bad_request.redirect_too_long`.
+- **Why.** `@cplieger/access` 1.0.0-dev.30 answers a GET of the sign-in start with 405, and admits the POST only from the app's own origin, so a cross-site page can no longer begin a sign-in in the browser. It removes `oidcSignInURL`.
+- **Search for.** In TypeScript and JavaScript, `oidcSignInURL` in an `access` object or a test double passed to `mountSignIn`, which takes `startOIDC` in its place; `auth.sign_in_oidc` in a runner or an action log filter; an app's own `AccountWords`, which needs the two new keys. In end-to-end tests, the provider's `a[href*="/start/signin"]`, now a `button`. In CSS and `querySelector` strings, an `a.cp-button` rule or lookup meant for the provider's link. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it, since the script builds the button.
+- **Left alone.** An `access` object typed `SignInAccess` that carries `oidcSignInURL` and no `startOIDC` fails to compile, and so does a complete `AccountWords` without the two keys. One written in JavaScript draws the button, and pressing it says "The server could not do this. Try again in a moment.", since `startOIDC` is missing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On the sign-in page, press "Continue with Authelia". The browser's network panel shows one POST to `/api/auth/oidc/start/signin`, then the provider's page opens.
+- **Page templates.** None changed.
+
 ## Relative times
 
 ### A relative time counts dates and always gives a number

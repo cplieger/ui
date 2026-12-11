@@ -11,6 +11,7 @@ export const accountActions = [
   "auth.setup",
   "auth.sign_in",
   "auth.sign_in_passkey",
+  "auth.sign_in_oidc",
   "auth.sign_in_code",
   "auth.sign_in_recovery_code",
   "auth.sign_in_second_passkey",

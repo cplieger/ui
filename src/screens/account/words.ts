@@ -54,6 +54,7 @@ export interface AccountWords {
   readonly "signIn.passkey": string;
   readonly "signIn.passkeyBusy": string;
   readonly "signIn.provider": (provider: string) => string;
+  readonly "signIn.providerBusy": string;
   readonly "signIn.recoveryHint": string;
   /** Under `sso: "only"`, the start of a recovery by single sign-on: its
    *  return links the identity with the owner's temporary password. */
@@ -755,6 +756,8 @@ export interface AccountWords {
   /** Single sign-on is off while the app requires a second factor and
    *  names no multi-factor claim from the provider. */
   readonly "auth_oidc_unavailable.oidc_multi_factor_unset": string;
+  /** A single sign-on start whose return path is over access's 512 bytes. */
+  readonly "auth_bad_request.redirect_too_long": string;
   /** Any single sign-on return that failed: the callback's redirect
    *  carries the code alone, never its reason. */
   readonly auth_oidc_failed: string;
@@ -1043,6 +1046,7 @@ export const defaultAccountWords: AccountWords = {
   "signIn.passkey": "Sign in with a passkey",
   "signIn.passkeyBusy": "Waiting for your passkey…",
   "signIn.provider": (provider) => `Continue with ${provider}`,
+  "signIn.providerBusy": "Opening…",
   "signIn.recoveryHint": "Lost access? Ask the app's owner for a temporary password.",
   "signIn.recover": (provider) => `Recover with ${provider}`,
   "signIn.recoverBusy": "Opening…",
@@ -1760,6 +1764,8 @@ export const defaultAccountWords: AccountWords = {
     "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
   "auth_oidc_unavailable.oidc_multi_factor_unset":
     "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
+  "auth_bad_request.redirect_too_long":
+    "This page's address is too long for single sign-on to return to. Open the app's home page and sign in from there.",
   auth_oidc_failed: "Single sign-on did not finish. Try again, or sign in another way.",
   "oidc.not_linked": (provider, place) =>
     `This ${provider} identity is not linked to an account here. Sign in another way, then link it in ${place}.`,
