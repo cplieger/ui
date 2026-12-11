@@ -44,6 +44,10 @@ lifecycle<Group>({
     g.radios.find((r) => !r.checked)?.click();
     await Promise.resolve();
   },
+  // A form's reset, after which the pill moves a task later.
+  start: ({ group }) => {
+    group.dispatchEvent(new Event("reset", { bubbles: true }));
+  },
   // A move of the placed pill. Its abort hands a served pill back unplaced,
   // which is no move.
   effects: (g) => {

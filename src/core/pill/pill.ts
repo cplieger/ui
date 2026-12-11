@@ -129,7 +129,9 @@ export function enhancePill(group: HTMLElement, options: PillOptions = {}): void
       "reset",
       () => {
         setTimeout(() => {
-          place(false);
+          if (!signal.aborted) {
+            place(false);
+          }
         }, 0);
       },
       listen,
