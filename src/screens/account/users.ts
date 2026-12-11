@@ -27,13 +27,11 @@ import type {
   SSOMode,
   StateResponse,
   StepUpReturnAccess,
-  TemporaryPasswordOptions,
-  TemporaryPasswordResponse,
   TokenView,
   UserView,
   UsersClient,
 } from "./client.js";
-import { formDialog, type FormDialog } from "./dialogs.js";
+import { formDialog } from "./dialogs.js";
 import { redrawKeepingFocus } from "./focus.js";
 import {
   cell,
@@ -43,6 +41,7 @@ import {
   el,
   field,
   heading,
+  notice,
   plainButton,
   stateMark,
   table,
@@ -104,6 +103,9 @@ export interface UsersOptions<C extends UsersClient> extends ScreenOptions, Sign
    * parameter; the screen then follows `popstate` itself.
    */
   readonly onQuery?: (params: URLSearchParams, replace: boolean) => void;
+  /** The owners lacking the break-glass sign-in, as the app's
+   *  `Service.BreakGlass` answered. Absent or empty, nothing is said. */
+  readonly breakGlass?: readonly number[];
 }
 
 export interface UsersScreen {
@@ -126,8 +128,6 @@ interface People {
   /** The key filter the people were read for. */
   readonly key: number | undefined;
 }
-const LIFETIMES = [1, 24, 72, 168] as const;
-const LIFETIME = 24;
 const INVITE_LIFETIMES = [24, 72, 168, 336] as const;
 const INVITE_LIFETIME = 168;
 const ROLES = ["admin", "user"] as const;
@@ -138,10 +138,9 @@ const WHEN: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 };
 const OWN_REASONS = new Set([
-  "self_recovery",
   "owner_target",
   "owner_role",
-  "owner_needs_local_method",
+  "owner_needs_break_glass",
   "last_owner",
 ]);
 
@@ -214,6 +213,7 @@ export function mountUsers<C extends UsersClient>(
   const w = wordsOf(options.words);
   const run = options.run ?? runDirect;
   const has = partsOf(options.parts);
+  const breakGlass = new Set(options.breakGlass);
   let provider = w.provider;
   /** The last `state()` answer, which every password route reads as it
    *  sends. Nothing sends before the first read draws. */
@@ -349,11 +349,8 @@ export function mountUsers<C extends UsersClient>(
               ? w[`auth_forbidden.${reason}` as "auth_forbidden.owner_target"]
               : w.auth_forbidden,
         };
-      case "auth_sso_only":
-        return {
-          tone: "danger",
-          text: reason === "linked" ? w["auth_sso_only.linked"] : w.auth_sso_only,
-        };
+      case "auth_last_method":
+        return { tone: "danger", text: w["users.lastMethod"] };
       default:
         return genericSignedIn(r, w);
     }
@@ -562,6 +559,9 @@ export function mountUsers<C extends UsersClient>(
       shownKey === undefined ? w["users.title"] : w["users.reachedTitle"](keyLabel(shownKey));
     drawBar(me);
     const parts: Node[] = [];
+    if (me.owner === true && breakGlass.has(me.user.id)) {
+      parts.push(notice("warning", w["users.breakGlassYou"]));
+    }
     if (shownKey !== undefined) {
       const all = el("a", undefined, w["users.showAll"]);
       all.href = addressOf(undefined);
@@ -599,6 +599,9 @@ export function mountUsers<C extends UsersClient>(
         t.body.append(row(u, me, actionsOf(u, me), through));
       }
       parts.push(t.root);
+      if (me.single_user !== true) {
+        parts.push(el("p", "cp-help", w["users.onServer"](me.owner === true)));
+      }
     }
     content.replaceChildren(...parts);
     drawInvites(me);
@@ -646,6 +649,7 @@ export function mountUsers<C extends UsersClient>(
         invitesPart.heading,
         [
           { text: w["invites.kind"] },
+          { text: w["invites.account"] },
           { text: w["users.role"], priority: "mid" },
           { text: w["invites.made"], priority: "low" },
           { text: w["invites.until"] },
@@ -666,6 +670,7 @@ export function mountUsers<C extends UsersClient>(
         who.dataset["priority"] = "low";
         tr.append(
           rowHead(w["invites.purpose"](i.purpose)),
+          cell(i.username ?? ""),
           role,
           made,
           cell(time(i.expires_at, WHEN)),
@@ -765,6 +770,7 @@ export function mountUsers<C extends UsersClient>(
         ? []
         : [w["users.temporaryUntil"](clockAt(m.temporary_password.expires_at))]),
       ...(m?.local_methods_dormant === true ? [w["users.dormant"]] : []),
+      ...(u.owner === true && breakGlass.has(u.id) ? [w["users.noBreakGlass"]] : []),
     ];
     const signIn = cell(facts.length === 0 ? ways : cellStack(ways, ...facts));
     signIn.dataset["priority"] = "low";
@@ -848,43 +854,6 @@ export function mountUsers<C extends UsersClient>(
         });
       }
     }
-    const issue = client.adminTemporaryPassword?.bind(client);
-    if (
-      touch &&
-      has("temporary-password") &&
-      issue !== undefined &&
-      (!u.oidc_linked || owner || mode === "alongside")
-    ) {
-      actions.push({
-        text: w["users.temporary"],
-        key: `user-temporary-${id}`,
-        asks: true,
-        run: (opener) => {
-          temporary(u, opener, "auth.admin_temporary_password", (o) => issue(u.id, o));
-        },
-      });
-    }
-    const reset = client.adminResetSecondFactor?.bind(client);
-    if (touch && has("second-factor") && reset !== undefined && u.methods?.totp === true) {
-      actions.push({
-        text: w["users.reset"],
-        key: `user-reset-${id}`,
-        asks: true,
-        danger: true,
-        run: (opener) => {
-          void ask(opener, {
-            title: w["users.resetTitle"](name),
-            sentence: w["users.resetSentence"],
-            answer: w["users.resetAnswer"],
-            action: "auth.admin_reset_second_factor",
-            key: `user-reset-${id}`,
-            work: () => reset(u.id),
-            done: w["users.resetDone"](name),
-            focus: `user-reset-${id}`,
-          });
-        },
-      });
-    }
     if (touch && has("single-sign-on") && u.oidc_linked) {
       const unlink = client.adminUnlinkOIDC?.bind(client);
       if (unlink !== undefined) {
@@ -904,17 +873,6 @@ export function mountUsers<C extends UsersClient>(
               done: w["users.unlinked"](name, provider),
               focus: `user-edit-${id}`,
             });
-          },
-        });
-      }
-      const relink = client.adminRelinkOIDC?.bind(client);
-      if (relink !== undefined && has("temporary-password")) {
-        actions.push({
-          text: w["users.relink"],
-          key: `user-relink-${id}`,
-          asks: true,
-          run: (opener) => {
-            temporary(u, opener, "auth.admin_relink_oidc", (o) => relink(u.id, o));
           },
         });
       }
@@ -941,15 +899,20 @@ export function mountUsers<C extends UsersClient>(
     return actions;
   }
 
-  /** What an unlinked person can do next: an owner is exempt from the
-   *  single sign-on mode, so only a non-owner under "only" needs an
-   *  admin's link. */
-  function nextOf(u: UserView): "own" | "none" | "admin-link" {
-    if (mode === "only" && u.owner !== true) {
-      return "admin-link";
-    }
+  /** What an unlinked person can do next, as the server's last-method
+   *  guard counts it: an owner is exempt from the single sign-on mode, a
+   *  non-owner under "only" keeps only a live temporary password, used to
+   *  link single sign-on, and "none" is an unlink the server refuses. */
+  function nextOf(u: UserView): "own" | "temporary" | "admin-link" | "none" {
     const m = u.methods;
-    return m !== undefined && (m.password || m.passkey_count > 0) ? "own" : "none";
+    const temporary = m?.temporary_password !== undefined;
+    if (mode === "only" && u.owner !== true) {
+      return temporary ? "admin-link" : "none";
+    }
+    if (m !== undefined && (m.password || m.passkey_count > 0)) {
+      return "own";
+    }
+    return temporary ? "temporary" : "none";
   }
 
   async function approve(
@@ -1111,109 +1074,13 @@ export function mountUsers<C extends UsersClient>(
     });
   }
 
-  /** Issue a temporary password…, and Unlink and issue one: the options,
-   *  then the password shown once in the words its answer chooses. */
-  function temporary(
-    u: UserView,
-    opener: HTMLElement,
-    action: "auth.admin_temporary_password" | "auth.admin_relink_oidc",
-    call: (o: TemporaryPasswordOptions) => Promise<Result<TemporaryPasswordResponse>>,
-  ): void {
-    notices.clear();
-    const relink = action === "auth.admin_relink_oidc";
-    const keeps = !relink && mode === "only" && u.owner !== true && !u.oidc_linked;
-    const d = formDialog({
-      title: relink ? w["users.relinkTitle"](u.username) : w["users.temporaryTitle"](u.username),
-      sentence: relink
-        ? w["users.relinkDoes"](u.username, provider)
-        : w["users.temporaryDoes"](u.username, keeps),
-      submit: relink ? w["users.relinkSubmit"] : w["users.temporarySubmit"],
-      busy: w["users.temporaryBusy"],
-      done: false,
-      cancel: w["security.cancel"],
-      opener,
-      ...life,
-    });
-    const [lastsField, lasts] = hoursSelect("ttl_hours", LIFETIMES, LIFETIME);
-    const [passkeys, revoke] = choice(
-      w["users.revokePasskeys"],
-      false,
-      w["users.revokePasskeysHelp"],
-    );
-    const [keys, keep] = choice(w["users.keepKeys"], false, w["users.keepKeysHelp"]);
-    d.stack.append(lastsField, ...((u.methods?.passkey_count ?? 0) > 0 ? [passkeys] : []), keys);
-    lasts.focus();
-
-    d.form.addEventListener("submit", () => {
-      if (d.busy()) {
-        return;
-      }
-      const o: TemporaryPasswordOptions = {
-        ttl_hours: Number(lasts.value),
-        ...(revoke.checked && passkeys.isConnected ? { revoke_passkeys: true } : {}),
-        ...(keep.checked ? { keep_keys: true } : {}),
-      };
-      d.notices.clear();
-      void issued(d, u, () =>
-        write(action, () => call(o), `user-${relink ? "relink" : "temporary"}-${String(u.id)}`),
-      );
-    });
-  }
-
-  async function issued(
-    d: FormDialog,
-    u: UserView,
-    work: () => Promise<StepUpAnswer<TemporaryPasswordResponse>>,
-  ): Promise<void> {
-    const got = await d.run(work, (a) => a.kind === "done" && a.result.ok);
-    if (got === undefined || got.answer.kind === "cancelled") {
-      return;
-    }
-    await d.close();
-    const a = got.answer;
-    if (a.kind !== "done" || !a.result.ok) {
-      settle(a);
-      return;
-    }
-    await passOn(u, a.result.data);
-  }
-
-  /** Shows `t` once with the words its answer chooses, then reads the
-   *  list again. */
-  async function passOn(u: UserView, t: TemporaryPasswordResponse): Promise<void> {
-    const until = clockIf(t.expires_at);
-    const origin = httpsOriginOf(t.https_origin) ?? location.origin;
-    const line = t.dormant
-      ? until === undefined
-        ? w["users.temporaryDormantUntimed"](u.username, provider, origin)
-        : w["users.temporaryDormant"](u.username, provider, origin, until)
-      : until === undefined
-        ? w["users.temporaryGiveUntimed"](u.username)
-        : w["users.temporaryGive"](u.username, until);
-    const more = [...(t.dormant && t.password_kept ? [w["users.passwordKept"](u.username)] : [])];
-    await showSecret(
-      {
-        title: w["users.temporaryShown"](u.username),
-        line,
-        label: w["users.temporaryLabel"],
-        secret: t.password,
-        ...(more.length === 0 ? {} : { help: more.join(" ") }),
-      },
-      w,
-    );
-    await refresh(`user-edit-${String(u.id)}`);
-  }
-
-  /** Add user…: an account with no way in, then its temporary password,
-   *  since a person signs in only once given one. */
+  /** Add user…: an account with no way in until the owner issues it a
+   *  temporary password on the server. */
   function addUser(opener: HTMLElement): void {
     notices.clear();
-    const issue = has("temporary-password")
-      ? client.adminTemporaryPassword?.bind(client)
-      : undefined;
     const d = formDialog({
       title: w["users.addTitle"],
-      ...(issue === undefined ? {} : { sentence: w["users.addSentence"] }),
+      ...(has("temporary-password") ? { sentence: w["users.addSentence"](has("invites")) } : {}),
       submit: w["users.addSubmit"],
       busy: w["users.addBusy"],
       done: false,
@@ -1228,8 +1095,7 @@ export function mountUsers<C extends UsersClient>(
       required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
     });
     const [roleField, role] = roleSelect("user");
-    const [lastsField, lasts] = hoursSelect("ttl_hours", LIFETIMES, LIFETIME);
-    d.stack.append(name.root, roleField, ...(issue === undefined ? [] : [lastsField]));
+    d.stack.append(name.root, roleField);
     name.input.addEventListener("input", () => {
       clearError(name.input);
     });
@@ -1246,43 +1112,21 @@ export function mountUsers<C extends UsersClient>(
         return;
       }
       d.notices.clear();
-      const ttl = Number(lasts.value);
-      // A step-up dismissed while the create was in flight keeps the
-      // account it made but issues it no password.
-      const operation = new AbortController();
-      const work = async (): Promise<{
-        readonly made: StepUpAnswer<UserView>;
-        readonly issued?: StepUpAnswer<TemporaryPasswordResponse>;
-      }> => {
-        const made = await write(
-          "auth.admin_user_create",
-          () => client.adminCreateUser({ username, role: role.value }),
-          "user-add",
-          undefined,
-          operation,
-        );
-        if (issue === undefined || made.kind !== "done" || !made.result.ok) {
-          return { made };
-        }
-        const id = made.result.data.id;
-        return {
-          made,
-          issued: await write(
-            "auth.admin_temporary_password",
-            () => issue(id, { ttl_hours: ttl }),
-            "user-add",
-            undefined,
-            operation,
-          ),
-        };
-      };
       void d
-        .run(work, (a) => a.made.kind === "done" && a.made.result.ok)
+        .run(
+          () =>
+            write(
+              "auth.admin_user_create",
+              () => client.adminCreateUser({ username, role: role.value }),
+              "user-add",
+            ),
+          (a) => a.kind === "done" && a.result.ok,
+        )
         .then(async (got) => {
-          if (got === undefined || got.answer.made.kind === "cancelled") {
+          if (got === undefined || got.answer.kind === "cancelled") {
             return;
           }
-          const { made, issued: given } = got.answer;
+          const made = got.answer;
           if (made.kind === "done" && !made.result.ok) {
             const r = made.result;
             const code = codeOf(r);
@@ -1301,23 +1145,14 @@ export function mountUsers<C extends UsersClient>(
             return;
           }
           const u = made.result.data;
-          const key = `user-temporary-${String(u.id)}`;
-          if (given?.kind === "done" && given.result.ok) {
-            notices.show("success", w["users.added"](u.username));
-            await passOn(u, given.result.data);
-            return;
-          }
-          if (given !== undefined) {
-            notices.show("warning", w["users.addedNoPassword"](u.username));
-          } else {
-            notices.show("success", w["users.added"](u.username));
-          }
-          await refresh(key);
+          notices.show("success", w["users.added"](u.username));
+          await refresh(`user-edit-${String(u.id)}`);
         });
     });
   }
 
-  /** Invite…: a role and how long, then the link shown once. */
+  /** Invite…: the account's name, a role and how long, then the link
+   *  shown once. */
   function inviteSomeone(opener: HTMLElement): void {
     notices.clear();
     const d = formDialog({
@@ -1330,18 +1165,33 @@ export function mountUsers<C extends UsersClient>(
       opener,
       ...life,
     });
+    const name = field({
+      label: w["users.username"],
+      name: "username",
+      autocomplete: "off",
+      required: { label: w["form.requiredLabel"], help: w["form.requiredHelp"] },
+    });
     const [roleField, role] = roleSelect("user");
     const [lastsField, lasts] = hoursSelect("hours", INVITE_LIFETIMES, INVITE_LIFETIME);
-    d.stack.append(roleField, lastsField);
-    role.focus();
+    d.stack.append(name.root, roleField, lastsField);
+    name.input.addEventListener("input", () => {
+      clearError(name.input);
+    });
+    name.input.focus();
 
     d.form.addEventListener("submit", () => {
       if (d.busy()) {
         return;
       }
+      const username = name.input.value.trim();
+      if (username === "") {
+        showError(name.input, w["setup.usernameEmpty"]);
+        name.input.focus();
+        return;
+      }
       d.notices.clear();
       const link = inviteLink(invitePath);
-      const request = { role: role.value, hours: Number(lasts.value) };
+      const request = { username, role: role.value, hours: Number(lasts.value) };
       void d
         .run(
           () => write("auth.admin_invite", () => client.adminInvite(request), "user-invite"),
@@ -1351,8 +1201,19 @@ export function mountUsers<C extends UsersClient>(
           if (got === undefined || got.answer.kind === "cancelled") {
             return;
           }
-          await d.close();
           const a = got.answer;
+          if (a.kind === "done" && !a.result.ok) {
+            const code = codeOf(a.result);
+            if (code === "auth_username_taken" || code === "auth_username_invalid") {
+              showError(
+                name.input,
+                code === "auth_username_taken" ? w.auth_username_taken : usernameWords(a.result, w),
+              );
+              name.input.focus();
+              return;
+            }
+          }
+          await d.close();
           if (a.kind !== "done" || !a.result.ok) {
             settle(a);
             return;
@@ -1369,7 +1230,7 @@ export function mountUsers<C extends UsersClient>(
             },
             w,
           );
-          notices.show("success", w["users.invited"]);
+          notices.show("success", w["users.invited"](username));
           await refresh("user-invite");
         });
     });

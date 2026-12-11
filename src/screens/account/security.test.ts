@@ -41,6 +41,25 @@ describe("mountSecurity: the screen", () => {
     );
   });
 
+  it("says when the session last confirmed it is you, only when that is after the sign-in", async () => {
+    const later = { ...meWith().session, step_up_time: "2026-11-14T09:40:00Z" };
+    const { region } = mount(new Fake().answer("me", ok(meWith({}, { session: later }))));
+    await ready(region);
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(
+      `${SIGNED_IN} Last confirmed at ${clockAt("2026-11-14T09:40:00Z")}.`,
+    );
+  });
+
+  it.each([
+    ["at", "2026-11-14T09:00:00Z"],
+    ["before", "2026-11-14T08:00:00Z"],
+  ])("says nothing more when the last step-up is %s the sign-in", async (_, at) => {
+    const session = { ...meWith().session, step_up_time: at };
+    const { region } = mount(new Fake().answer("me", ok(meWith({}, { session }))));
+    await ready(region);
+    expect(region.querySelector("[data-part='session']")?.textContent).toBe(SIGNED_IN);
+  });
+
   it("says who is signed in and heads its sections at the level the host gives", async () => {
     const { region } = mount(new Fake(), { level: 3 });
     await ready(region);
@@ -613,6 +632,24 @@ describe("mountSecurity: the password", () => {
     expect(fake.named("removePassword")[0]?.args).toEqual([{ current_password: "old words here" }]);
   });
 
+  it("says an owner's password stays for the break-glass sign-in when its removal is refused", async () => {
+    const fake = new Fake().answer(
+      "removePassword",
+      refuse(409, "auth_last_method", "owner_needs_break_glass"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Remove password…");
+    const d = await dialogOf("Remove your password?");
+    await userEvent.fill(field(d, "current_password"), "old words here");
+    await userEvent.click(button(d, "Remove password"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "As an owner, you sign in with your password while the app's proxy is down, so it stays.",
+      );
+    });
+  });
+
   it("asks to confirm it is you when the server wants a recent sign-in, naming the action", async () => {
     const fake = new Fake().answer("removePassword", refuse(403, "auth_recent_auth_required"));
     const { region } = mount(fake);
@@ -1116,6 +1153,26 @@ describe("mountSecurity: the authenticator app", () => {
     ]);
   });
 
+  it("says in the dialog that a key went along with the cookie, marking no code", async () => {
+    const fake = offered({
+      totp: { enrolled: true, since: "2026-11-03T10:00:00Z", usable: true, removable: true },
+    }).answer("finishTOTP", refuse(400, "auth_bad_request", "mixed_credentials"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Replace authenticator app");
+    const d = await dialogOf("Replace authenticator app");
+    await userEvent.fill(field(d, "code"), "111111");
+    await userEvent.fill(field(d, "current_code"), "222222");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
+      );
+    });
+    expect(field(d, "code").hasAttribute("aria-invalid")).toBe(false);
+    expect(field(d, "current_code").hasAttribute("aria-invalid")).toBe(false);
+  });
+
   const unset = { totp: { enrolled: false, usable: false, removable: false } };
   const noPassword = meWith({ ...unset, password: false });
 
@@ -1225,6 +1282,52 @@ describe("mountSecurity: the authenticator app", () => {
     expect(fake.named("removeTOTP")[0]?.args).toEqual([{ code: "246810" }]);
   });
 
+  it.each([
+    [
+      "owner_needs_break_glass",
+      "As an owner, you sign in with your password and authenticator app while the app's proxy is down. Get a new recovery code before you remove it.",
+    ],
+    [
+      "last_second_factor",
+      "This app requires a second factor. Set up another one before you remove this.",
+    ],
+  ])("words the authenticator app's removal refused with %s", async (reason, said) => {
+    const fake = offered({ totp: { enrolled: true, usable: true, removable: true } }).answer(
+      "removeTOTP",
+      refuse(409, "auth_last_method", reason),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Remove authenticator app…");
+    await answerQuestion("Remove your authenticator app?", "Remove app");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.fill(field(d, "code"), "246810");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(said);
+    });
+  });
+
+  it("words a removal refused for a key sent with the cookie, not as the code's format", async () => {
+    const fake = offered({ totp: { enrolled: true, usable: true, removable: true } }).answer(
+      "removeTOTP",
+      refuse(400, "auth_bad_request", "mixed_credentials"),
+    );
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Remove authenticator app…");
+    await answerQuestion("Remove your authenticator app?", "Remove app");
+    const d = await dialogOf("Confirm with your second factor");
+    await userEvent.fill(field(d, "code"), "246810");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
+      );
+    });
+    expect(field(d, "code").hasAttribute("aria-invalid")).toBe(false);
+  });
+
   it("replaces the recovery code with a passkey as the proof, then shows the new one", async () => {
     const fake = offered({
       recovery_code: true,
@@ -1267,26 +1370,201 @@ describe("mountSecurity: the authenticator app", () => {
 });
 
 describe("mountSecurity: locks and single sign-on", () => {
-  it("turns a locked method back on, or says to sign in another way first", async () => {
-    const lock = [{ method: "password", untrusted: true, trusted: false }];
-    const fake = new Fake()
-      .answer("me", ok(meWith({ locks: lock })))
-      .answer(
-        "reenableMethod",
-        refuse(403, "auth_recent_auth_required", "reenable_needs_other_method"),
-      );
+  const TOTP_ON = ok({
+    setup_required: false,
+    password_login: true,
+    passkeys: true,
+    oidc_provider: "Authelia",
+    totp: true,
+    secure: true,
+  });
+  const lockedMe = (locks: AccountView["methods"]["locks"], more = {}, rest = {}): AccountView =>
+    meWith(
+      {
+        recovery_code: true,
+        second_factor_held: true,
+        totp: { enrolled: true, usable: true, removable: true },
+        locks,
+        ...more,
+      },
+      rest,
+    );
+  const stateOf = (region: HTMLElement, row: string): string | undefined =>
+    rowOf(region, row).cells[1]?.textContent;
+
+  it("offers a method locked in one trust context its own binding, said to work where it still does", async () => {
+    const fake = new Fake().answer("state", TOTP_ON).answer(
+      "me",
+      ok(
+        lockedMe([
+          { method: "password", untrusted: true, trusted: false },
+          { method: "totp", untrusted: false, trusted: true },
+          { method: "recovery_code", untrusted: true, trusted: false },
+          { method: "passkey", untrusted: true, trusted: true },
+          { method: "oidc", untrusted: true, trusted: true },
+        ]),
+      ),
+    );
     const { region } = mount(fake);
     await ready(region);
-    expect(rowOf(region, "Password").cells[1]?.textContent).toBe(
-      "Turned offPassword was turned off after many failed attempts.",
+    expect(stateOf(region, "Password")).toBe(
+      "Turned offPassword was turned off after many failed attempts. Change it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
     );
-    await press(rowOf(region, "Password"), "Turn it back on");
+    expect(actions(rowOf(region, "Password"))).toEqual(["Change password…", "Remove password…"]);
+    expect(stateOf(region, "Authenticator app")).toBe(
+      "Turned offAuthenticator app was turned off after many failed attempts. Replace it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
+    );
+    expect(actions(rowOf(region, "Authenticator app"))).toEqual([
+      "Replace authenticator app",
+      "Remove authenticator app…",
+    ]);
+    expect(stateOf(region, "Recovery code")).toBe(
+      "Turned offRecovery code was turned off after many failed attempts. Replace it to turn it back on.",
+    );
+    expect(actions(rowOf(region, "Recovery code"))).toEqual(["Replace recovery code…"]);
+    expect(stateOf(region, "Passkeys")).toBe("1 passkey");
+    expect(stateOf(region, "Single sign-on")).toBe("Linked to Authelia");
+    expect(words(region).filter((b) => /unlock|turn it back on/i.test(b))).toEqual([]);
+  });
+
+  it("ends a password's lock by changing it, and reads the account again", async () => {
+    const lock = [{ method: "password", untrusted: true, trusted: false }] as const;
+    const fake = new Fake().answer("me", ok(lockedMe(lock)), ok(lockedMe([])));
+    const { region, ran } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "right words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
     await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe(
-        "Sign in with another method first, then turn this one back on.",
+      expect(stateOf(region, "Password")).toBe("Set");
+    });
+    expect(ran).toContain("auth.password_set");
+  });
+
+  const LOCKED_HERE =
+    "The current password is wrong, or it was turned off in this browser after many failed attempts.";
+
+  it("words a refused current password as wrong or locked while the password is locked", async () => {
+    const lock = [{ method: "password", untrusted: false, trusted: true }] as const;
+    const fake = new Fake()
+      .answer("me", ok(lockedMe(lock)))
+      .answer("setPassword", refuse(401, "auth_invalid_credentials"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Change password…");
+    const d = await dialogOf("Change password");
+    await userEvent.fill(field(d, "current_password"), "right words here");
+    await userEvent.fill(field(d, "password"), "lantern harbour quietly");
+    await userEvent.click(button(d, "Save password"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "current_password"))).toBe(LOCKED_HERE);
+    });
+    expect(d.open).toBe(true);
+  });
+
+  it("words a refused password removal as wrong or locked while the password is locked", async () => {
+    const lock = [{ method: "password", untrusted: true, trusted: false }] as const;
+    const fake = new Fake()
+      .answer("me", ok(lockedMe(lock)))
+      .answer("removePassword", refuse(401, "auth_invalid_credentials"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Password"), "Remove password…");
+    const d = await dialogOf("Remove your password?");
+    await userEvent.fill(field(d, "current_password"), "right words here");
+    await userEvent.click(button(d, "Remove password"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "current_password"))).toBe(LOCKED_HERE);
+    });
+  });
+
+  it("says a replacement refused for the current app's lock works in another browser", async () => {
+    const lock = [{ method: "totp", untrusted: true, trusted: false }] as const;
+    const fake = new Fake()
+      .answer("state", TOTP_ON)
+      .answer("me", ok(lockedMe(lock)))
+      .answer("finishTOTP", refuse(401, "auth_code_invalid", "method_locked"));
+    const { region } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Authenticator app"), "Replace authenticator app");
+    const d = await dialogOf("Replace authenticator app");
+    await userEvent.fill(field(d, "code"), "111111");
+    await userEvent.fill(field(d, "current_code"), "222222");
+    await userEvent.click(button(d, "Turn on"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "Too many wrong codes in this browser. Replace your authenticator app in a browser where it still works, or ask the app's owner to reset it.",
       );
     });
-    expect(fake.named("reenableMethod")[0]?.args).toEqual(["password"]);
+    expect(field(d, "current_code").hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("offers nothing that asks for a proof locked in both contexts, and says the way back", async () => {
+    const everywhere = [
+      { method: "password", untrusted: true, trusted: true },
+      { method: "totp", untrusted: true, trusted: true },
+    ];
+    const { region } = mount(
+      new Fake().answer("state", TOTP_ON).answer("me", ok(lockedMe(everywhere))),
+    );
+    await ready(region);
+    expect(stateOf(region, "Password")).toBe(
+      "Turned offPassword was turned off after many failed attempts. Ask the owner to reset it on the server.",
+    );
+    expect(actions(rowOf(region, "Password"))).toEqual([]);
+    expect(stateOf(region, "Authenticator app")).toBe(
+      "Turned offAuthenticator app was turned off after many failed attempts. Next time you sign in, use your recovery code to set up a new one.",
+    );
+    expect(actions(rowOf(region, "Authenticator app"))).toEqual(["Remove authenticator app…"]);
+  });
+
+  it("sends an app locked in both contexts to the owner when the recovery code cannot sign in", async () => {
+    const totp = { method: "totp", untrusted: true, trusted: true };
+    const server =
+      "Turned offAuthenticator app was turned off after many failed attempts. Ask the owner to reset it on the server.";
+    const codeLocked = mount(
+      new Fake()
+        .answer("state", TOTP_ON)
+        .answer(
+          "me",
+          ok(lockedMe([totp, { method: "recovery_code", untrusted: false, trusted: true }])),
+        ),
+    );
+    await ready(codeLocked.region);
+    expect(stateOf(codeLocked.region, "Authenticator app")).toBe(server);
+    endScreen();
+    document.body.replaceChildren();
+    const noCode = mount(
+      new Fake()
+        .answer("state", TOTP_ON)
+        .answer("me", ok(lockedMe([totp], { recovery_code: false }))),
+    );
+    await ready(noCode.region);
+    expect(stateOf(noCode.region, "Authenticator app")).toBe(server);
+  });
+
+  it("offers a first password to an account whose password lock outlived it", async () => {
+    const lock = [{ method: "password", untrusted: true, trusted: true }];
+    const { region } = mount(new Fake().answer("me", ok(meWith({ password: false, locks: lock }))));
+    await ready(region);
+    expect(stateOf(region, "Password")).toBe(
+      "Turned offPassword was turned off after many failed attempts. Set a new password to turn it back on.",
+    );
+    expect(actions(rowOf(region, "Password"))).toEqual(["Set a password…"]);
+  });
+
+  it("names no way back to a person whose sign-in single sign-on manages", async () => {
+    const lock = [{ method: "password", untrusted: true, trusted: false }];
+    const { region } = mount(
+      new Fake().answer("me", ok(meWith({ locks: lock }, { sso_only: true }))),
+    );
+    await ready(region);
+    expect(stateOf(region, "Password")).toBe(
+      "Turned offPassword was turned off after many failed attempts.",
+    );
+    expect(actions(rowOf(region, "Password"))).toEqual([]);
   });
 
   it("names the provider from the state's oidc_provider", async () => {
@@ -1316,6 +1594,21 @@ describe("mountSecurity: locks and single sign-on", () => {
     const owner = mount(new Fake().answer("me", ok(meWith({}, { sso_only: true, owner: true }))));
     await ready(owner.region);
     expect(actions(rowOf(owner.region, "Password"))).toContain("Change password…");
+  });
+
+  it("says single sign-on is held off when the link's start answers oidc_multi_factor_unset", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith({ oidc_linked: false }, { can_link_oidc: true })))
+      .answer("oidcStartLink", refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"));
+    const { region, went } = mount(fake);
+    await ready(region);
+    await press(rowOf(region, "Single sign-on"), "Link Authelia");
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
+      );
+    });
+    expect(went).toEqual([]);
   });
 
   it("links the provider by opening its address, and says so on the way back", async () => {
@@ -1522,8 +1815,12 @@ describe("mountSecurity: locks and single sign-on", () => {
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
     ],
     [
-      "auth_session_required",
+      "person_required",
       "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
+    ],
+    [
+      "auth_second_factor_required",
+      "Authelia did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at Authelia.",
     ],
     [
       "auth_invalid_credentials",
@@ -1695,7 +1992,7 @@ describe("mountSecurity: a page that cannot run a passkey", () => {
     await vi.waitFor(() => {
       expect(d.isConnected).toBe(false);
     });
-    expect(document.body.textContent).not.toContain("Sign in with a passkey to unlock it");
+    expect(document.body.textContent).not.toContain("Sign in with a passkey");
   });
 
   it("offers no Remove password on an IP address when its only other way is a passkey", async () => {

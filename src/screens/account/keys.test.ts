@@ -740,7 +740,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
         "rotateKey",
         refuse(403, "auth_forbidden", "key_expired"),
         refuse(503, "auth_unavailable"),
-        refuse(403, "auth_session_required"),
+        refuse(403, "person_required"),
       );
     const { region } = mount(fake, { parts: [...KEY_PARTS] });
     const rotate = async (): Promise<void> => {
@@ -763,7 +763,7 @@ describe("mountSecurity: Rename, Rotate and Revoke", () => {
     await userEvent.click(button(keysSection(region), "Retry"));
     await vi.waitFor(() => {
       expect(noticeOf(keysSection(region))).toBe(
-        "Only a signed-in session can do this, not an API key.",
+        "Only a person's signed-in session can do this, not an API key.",
       );
     });
     expect(fake.named("rotateKey")).toHaveLength(3);

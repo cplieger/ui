@@ -78,8 +78,20 @@ export interface Pending {
   readonly recovered?: boolean;
 }
 
-/** A sign-in step's answer: signed in, or a further step. */
-export type SignInOutcome = { readonly signed_in: SignedIn } | { readonly pending: Pending };
+/** A temporary password's replacement, written with no session: the
+ *  person signs in with the new credential. */
+export interface CredentialSet {
+  /** Set once, when the enrolment that finished it bound a factor that
+   *  issued one. */
+  readonly recovery_code?: string;
+}
+
+/** A sign-in step's answer: signed in, a further step, or a temporary
+ *  password replaced. */
+export type SignInOutcome =
+  | { readonly signed_in: SignedIn }
+  | { readonly pending: Pending }
+  | { readonly credential_set: CredentialSet };
 
 /** A finish that created an account waiting for an administrator, with no
  *  session. */
@@ -88,10 +100,18 @@ export interface WaitingApproval {
   readonly recovery_code?: string;
 }
 
+/** A pending enrolment finish's answer. */
+export type EnrolmentOutcome =
+  { readonly signed_in: SignedIn } | { readonly credential_set: CredentialSet } | WaitingApproval;
+
+/** A password registration's answer: it replaces no temporary password. */
+export type RegistrationOutcome =
+  { readonly signed_in: SignedIn } | { readonly pending: Pending } | WaitingApproval;
+
 /** What a passkey step of a pending sign-in ends with: the server's
  *  answer, or why the browser gave none. */
 export type PendingPasskeyOutcome =
-  | { readonly kind: "answered"; readonly result: SignInOutcome | WaitingApproval }
+  | { readonly kind: "answered"; readonly result: SignInOutcome | EnrolmentOutcome }
   | PasskeyMiss
   | RegisterMiss;
 
@@ -135,10 +155,7 @@ export interface PendingClient {
   pendingTOTPBegin?(r: {
     readonly ticket: string;
   }): Promise<Result<{ readonly uri: string; readonly text: string }>>;
-  pendingTOTPFinish?(
-    ticket: string,
-    code: string,
-  ): Promise<Result<{ readonly signed_in: SignedIn } | WaitingApproval>>;
+  pendingTOTPFinish?(ticket: string, code: string): Promise<Result<EnrolmentOutcome>>;
 }
 
 /** The client calls the sign-in screen makes. */
@@ -153,19 +170,27 @@ export interface SignInClient extends PendingClient {
   oidcPending?(): Promise<Result<PendingLinkView>>;
   /** The provider's address to sign the pending identity in again, when
    *  its proof is no longer fresh. */
-  oidcStartConfirm?(): Promise<Result<{ readonly url: string }>>;
+  oidcStartConfirm?(r: { readonly attempt: string }): Promise<Result<{ readonly url: string }>>;
+  /** The provider's address to recover an account by single sign-on: its
+   *  return leaves the identity pending, fresh, for `oidcLinkByAdmin`, and
+   *  creates and signs in no account. */
+  oidcStartRecover?(): Promise<Result<{ readonly url: string }>>;
   /** The provider's address to link an identity to the signed-in account. */
   oidcStartLink?(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
   /** The account this browser is signed in to: with `oidcLinkPending`,
    *  the pending identity is offered to it. */
   me?(): Promise<Result<MeView>>;
   /** Links the pending identity to the signed-in account. */
-  oidcLinkPending?(): Promise<Result<MeView>>;
+  oidcLinkPending?(r: { readonly attempt: string }): Promise<Result<MeView>>;
   /** A new account for the pending identity. */
-  oidcCreatePending?(r: { readonly username: string }): Promise<Result<SignedIn>>;
+  oidcCreatePending?(r: {
+    readonly attempt: string;
+    readonly username: string;
+  }): Promise<Result<SignedIn>>;
   /** Under `sso: "only"`: links the pending identity to an account with
-   *  a temporary password from an admin. */
+   *  a temporary password the owner issued on the server. */
   oidcLinkByAdmin?(r: {
+    readonly attempt: string;
     readonly username: string;
     readonly temporary_password: string;
   }): Promise<Result<SignedIn>>;
@@ -173,6 +198,9 @@ export interface SignInClient extends PendingClient {
 
 /** `oidcPending()`'s answer: the identity, as the provider named it. */
 export interface PendingLinkView {
+  /** Names this identity: every write on it sends it back, and answers
+   *  `auth_not_found` once a newer provider sign-in replaced it. */
+  readonly attempt: string;
   readonly issuer: string;
   readonly username_hint?: string;
   readonly email?: string;
@@ -187,9 +215,10 @@ export interface PendingLinkView {
 /** The client calls the invite screen makes. */
 export interface InviteClient extends PendingClient {
   state(): Promise<Result<StateResponse>>;
+  /** Creates the account the invite names; its name comes back in the
+   *  answer. */
   inviteAcceptPassword(r: {
     readonly token: string;
-    readonly username: string;
     readonly password: string;
   }): Promise<Result<PasswordAnswer>>;
   /** The provider's address to accept by single sign-on. */
@@ -220,7 +249,7 @@ export interface RegisterClient extends PendingClient {
   registerPassword(r: {
     readonly username: string;
     readonly password: string;
-  }): Promise<Result<SignInOutcome | WaitingApproval>>;
+  }): Promise<Result<RegistrationOutcome>>;
 }
 
 /** The `@cplieger/access` functions the registration screen calls. */
@@ -289,8 +318,11 @@ export interface MeView {
 /** `MeResponse.session`: the session this page runs on. */
 export interface SessionNow {
   readonly method: string;
-  /** Absent when the identity provider stated no sign-in time. */
+  /** The last full sign-in; absent when the identity provider stated no
+   *  sign-in time. */
   readonly auth_time?: string;
+  /** The last step-up, an authenticator app's code included. */
+  readonly step_up_time?: string;
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
 }
@@ -340,9 +372,14 @@ export interface TotpBegin {
 export type StepUpChoice = "password" | "passkey" | "oidc" | "totp" | "cancel";
 
 /** What `withStepUp` takes, as `@cplieger/access` defines it. The prompt is
- *  a method, so a release whose union lacks `"totp"` still assigns. */
+ *  a method, so a release whose union lacks `"totp"` still assigns.
+ *  `offered` is what `withStepUp` accepts: it leaves the code out for a
+ *  refusal asking for a full sign-in. */
 export interface StepUpCallbacks {
-  prompt(methods: MethodsView): Promise<StepUpChoice>;
+  prompt(
+    methods: MethodsView,
+    offered: readonly Exclude<StepUpChoice, "cancel">[],
+  ): Promise<StepUpChoice>;
   readonly password: () => Promise<string | null>;
   /** A code from the authenticator app. */
   readonly code: () => Promise<string | null>;
@@ -397,10 +434,6 @@ export interface StepUpReturnAccess<C> extends StepUpAccess<C> {
 
 /** The `@cplieger/access` functions the setup screen calls. */
 export interface SetupAccess<C> extends PendingAccess<C> {
-  setupWithPasskey(
-    c: C,
-    r: { readonly token?: string; readonly username: string },
-  ): Promise<PasskeySignInOutcome>;
   registerPasskey(c: C): Promise<RegisterOutcome>;
   passkeySupport(): Promise<{ readonly webauthn: boolean; readonly conditional: boolean }>;
   takeFragmentToken(name: string): string | undefined;
@@ -423,7 +456,6 @@ export interface SecurityClient extends StepUpClient, SessionsClient, KeysClient
   passkeys(): Promise<Result<readonly PasskeyView[]>>;
   renamePasskey(id: number, r: { readonly name: string }): Promise<Result<void>>;
   removePasskey(id: number, proof?: SecondFactorProof): Promise<Result<void>>;
-  reenableMethod(method: string): Promise<Result<void>>;
   oidcStartLink(r: { readonly redirect?: string }): Promise<Result<{ readonly url: string }>>;
   oidcUnlink(): Promise<Result<void>>;
   beginTOTP?(): Promise<Result<TotpBegin>>;
@@ -447,8 +479,11 @@ export interface SessionView {
   readonly method: string;
   readonly created_at: string;
   readonly last_activity: string;
-  /** Absent when the identity provider stated no sign-in time. */
+  /** The last full sign-in; absent when the identity provider stated no
+   *  sign-in time. */
   readonly auth_time?: string;
+  /** The last step-up, an authenticator app's code included. */
+  readonly step_up_time?: string;
   readonly idle_deadline: string;
   readonly absolute_deadline: string;
   readonly current: boolean;
@@ -529,6 +564,9 @@ export interface LogEntryView {
   readonly session_ids?: readonly string[];
   readonly key_id?: number;
   readonly passkey_id?: number;
+  /** An sso_mode_changed entry's new and old mode. */
+  readonly sso_mode?: SSOMode;
+  readonly previous_sso_mode?: SSOMode;
   readonly method?: string;
   readonly role?: string;
   /** A lock's context: true for attempts from a device known to the
@@ -614,30 +652,13 @@ export interface TokenView {
   /** `"invite"` or `"setup"`, or an app's own. */
   readonly purpose: string;
   readonly role?: string;
+  /** An invite's: the account it creates. */
+  readonly username?: string;
   readonly created_at: string;
   readonly expires_at: string;
   readonly issued_by_key?: number;
   /** The issuing key's path, root first, that key last. */
   readonly issuer_lineage?: readonly number[];
-}
-
-/** What Issue a temporary password asks for. */
-export interface TemporaryPasswordOptions {
-  /** Default 24, at most 168. */
-  readonly ttl_hours?: number;
-  readonly revoke_passkeys?: boolean;
-  /** Default false: the person's API keys are revoked. */
-  readonly keep_keys?: boolean;
-}
-
-/** A temporary password, shown once. `dormant` and `password_kept`
- *  choose the words the admin passes on with it. */
-export interface TemporaryPasswordResponse {
-  readonly password: string;
-  readonly expires_at: string;
-  readonly https_origin?: string;
-  readonly dormant: boolean;
-  readonly password_kept: boolean;
 }
 
 /** The client calls the admin's users list makes. A row offers an
@@ -651,29 +672,24 @@ export interface UsersClient extends StepUpClient {
     r: { readonly role?: string; readonly enabled?: boolean },
   ): Promise<Result<UserView>>;
   adminDeleteUser(id: number): Promise<Result<void>>;
-  /** Makes an account with no way in; a temporary password gives it one. */
+  /** Makes an account with no way in; a temporary password the owner
+   *  issues on the server gives it one. */
   adminCreateUser(r: {
     readonly username: string;
     readonly role: string;
   }): Promise<Result<UserView>>;
+  /** Names the account the invite creates; a name an account holds is
+   *  `auth_username_taken`. */
   adminInvite(r: {
+    readonly username: string;
     readonly role: string;
     readonly hours?: number;
   }): Promise<Result<TokenResponse>>;
   adminTokens(): Promise<Result<readonly TokenView[]>>;
   adminKeys(): Promise<Result<readonly KeyView[]>>;
   adminRevokeKey(id: number): Promise<Result<void>>;
-  adminTemporaryPassword?(
-    id: number,
-    o: TemporaryPasswordOptions,
-  ): Promise<Result<TemporaryPasswordResponse>>;
-  adminResetSecondFactor?(id: number): Promise<Result<void>>;
   adminSetOwner?(id: number, r: { readonly owner: boolean }): Promise<Result<UserView>>;
   adminUnlinkOIDC?(id: number): Promise<Result<void>>;
-  adminRelinkOIDC?(
-    id: number,
-    o: TemporaryPasswordOptions,
-  ): Promise<Result<TemporaryPasswordResponse>>;
 }
 
 /** What a change of the SSO mode would do, or the refusal that stops it,

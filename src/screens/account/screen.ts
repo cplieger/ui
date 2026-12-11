@@ -24,7 +24,6 @@ export type AccountPart =
   | "passkeys"
   | "single-sign-on"
   | "pending-link"
-  | "setup-passkey"
   | "second-factor"
   | "temporary-password"
   | "profile"

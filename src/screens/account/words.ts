@@ -8,6 +8,17 @@
 
 import type { LogEntryView } from "./client.js";
 
+/** How a locked method comes back: a first password, its row's Replace,
+ *  a change or Replace from a browser where the method still works, a
+ *  recovery code at the next sign-in, or a reset on the server. */
+export type LockWay =
+  | "new-password"
+  | "replace"
+  | "change-elsewhere"
+  | "replace-elsewhere"
+  | "recovery-code"
+  | "server";
+
 export interface AccountWords {
   /** A request that got no answer. */
   readonly "generic.network": string;
@@ -18,6 +29,9 @@ export interface AccountWords {
   /** `auth_bad_request` with reason `malformed_json`: a body access could
    *  not read, such as one holding a lone surrogate. */
   readonly "generic.malformed": string;
+  /** `auth_bad_request` with reason `mixed_credentials`: a request carrying
+   *  an API key beside the session cookie. */
+  readonly "generic.mixedCredentials": string;
   readonly "generic.retry": string;
   /** `auth_unavailable` on a signed-in screen. */
   readonly "generic.unavailable": string;
@@ -41,6 +55,11 @@ export interface AccountWords {
   readonly "signIn.passkeyBusy": string;
   readonly "signIn.provider": (provider: string) => string;
   readonly "signIn.recoveryHint": string;
+  /** Under `sso: "only"`, the start of a recovery by single sign-on: its
+   *  return links the identity with the owner's temporary password. */
+  readonly "signIn.recover": (provider: string) => string;
+  readonly "signIn.recoverBusy": string;
+  readonly "signIn.recoverLine": (provider: string) => string;
   /** The link to the registration screen, while registration is on. */
   readonly "signIn.register": string;
   readonly "signIn.off": string;
@@ -93,14 +112,20 @@ export interface AccountWords {
   readonly "pending.registerPasskey": string;
   readonly "pending.enrol": string;
   readonly "pending.recovered": string;
+  /** Under `pending.recovered`: the enrolment's finish ends the account's
+   *  sessions on every other device. */
+  readonly "pending.recoveredLine": string;
   readonly "pending.enrolLine": string;
   readonly "pending.startAgain": string;
   readonly "pending.timedOut": string;
   readonly "pending.unavailable": string;
   readonly "pending.passwordOff": string;
   readonly "pending.waiting": string;
+  /** A temporary password replaced, back on the sign-in form; `method`
+   *  names the credential that replaced it. */
+  readonly "pending.credentialSet": (method: "password" | "passkey") => string;
   readonly "pending.newPasswordEmpty": string;
-  /** `passkey`: the person can sign in with a passkey to unlock it. */
+  /** `passkey`: the person can sign in with a passkey instead. */
   readonly "pending.recoveryLocked": (passkey: boolean) => string;
   readonly "auth_password_rejected.is_temporary_password": string;
 
@@ -150,11 +175,20 @@ export interface AccountWords {
   readonly "stepUp.codeFormat": string;
   /** A wrong password: the person is signed in, so it names the password. */
   readonly "stepUp.wrong": string;
+  /** A refused password while it is locked in a trust context: the answer
+   *  cannot say whether it was wrong or refused for the lock. */
+  readonly "stepUp.wrongOrLocked": string;
   /** Password step-up was turned off after the methods were read. */
   readonly "stepUp.passwordOff": string;
   /** `auth_second_factor_required` `second_factor_held`: a password
    *  step-up offered from a `me()` read before a second factor was held. */
   readonly "stepUp.secondFactorHeld": string;
+  /** `auth_recent_auth_required` `full_sign_in` while the account's code
+   *  could confirm otherwise: the dialog offers no code. */
+  readonly "stepUp.fullSignIn": string;
+  /** `stepUp.fullSignIn`'s case when nothing else on the account can
+   *  confirm it is you here. */
+  readonly "stepUp.fullSignInNone": string;
   /** The account holds no method this page can confirm with. */
   readonly "stepUp.none": string;
   readonly "stepUp.https": string;
@@ -167,7 +201,7 @@ export interface AccountWords {
 
   readonly "auth_code_invalid.code_invalid": string;
   readonly "auth_code_invalid.code_reused": string;
-  /** `passkey`: the person can sign in with a passkey to unlock it. */
+  /** `passkey`: the person can sign in with a passkey instead. */
   readonly "auth_code_invalid.method_locked": (passkey: boolean) => string;
   readonly auth_totp_disabled: string;
   readonly auth_second_factor_unavailable: string;
@@ -181,6 +215,9 @@ export interface AccountWords {
   /** `when` is the sign-in time, such as "18:40" or "14 Nov, 18:40";
    *  undefined when the identity provider stated none. */
   readonly "security.signedIn": (who: string, how: string, when: string | undefined) => string;
+  /** After "Signed in as…" when the session's last step-up is later than
+   *  its sign-in; `when` is worded as there. */
+  readonly "security.confirmed": (when: string) => string;
   /** How this session signed in, from `session.method`. */
   readonly "security.method": (method: string, provider: string) => string;
   readonly "security.cancel": string;
@@ -206,14 +243,9 @@ export interface AccountWords {
   readonly "methods.set": string;
   readonly "methods.notSet": string;
   readonly "methods.locked": string;
-  /** A lock's line; `method` is the method's row name. */
-  readonly "methods.lockedLine": (method: string) => string;
-  readonly "methods.reenable": string;
-  readonly "methods.unlock": string;
-  readonly "methods.reenableBusy": string;
-  /** The locked method can be turned back on only from a session signed in
-   *  another way. */
-  readonly "methods.reenableElsewhere": string;
+  /** A lock's line; `method` is the method's row name, and `way` how it
+   *  comes back, absent where the person cannot act on it. */
+  readonly "methods.lockedLine": (method: string, way?: LockWay) => string;
   /** The identity provider manages the person's sign-in. */
   readonly "methods.ssoOnly": (provider: string) => string;
 
@@ -234,6 +266,8 @@ export interface AccountWords {
   readonly "password.currentEmpty": string;
   readonly "password.newEmpty": string;
   readonly "password.wrong": string;
+  /** `password.wrong` while the password is locked in a trust context. */
+  readonly "password.wrongOrLocked": string;
   readonly "password.changed": string;
   readonly "password.removeQuestion": string;
   readonly "password.removeSentence": string;
@@ -243,6 +277,8 @@ export interface AccountWords {
   readonly "password.recentRemove": string;
   readonly auth_last_method: string;
   readonly "auth_last_method.last_second_factor": string;
+  /** An owner's removal of the method its break-glass sign-in needs. */
+  readonly "auth_last_method.owner_needs_break_glass": (method: "password" | "totp") => string;
 
   readonly "passkeys.title": string;
   readonly "passkeys.count": (n: number) => string;
@@ -302,6 +338,8 @@ export interface AccountWords {
   readonly "totp.loading": string;
   readonly "totp.added": string;
   readonly "totp.replaced": string;
+  /** A replacement refused because the current app is locked here. */
+  readonly "totp.replaceLocked": string;
   readonly "totp.removeQuestion": string;
   readonly "totp.removeSentence": string;
   readonly "totp.removeAnswer": string;
@@ -358,6 +396,12 @@ export interface AccountWords {
   readonly "oidc.sessionRequired": string;
   /** A step-up whose provider signed in an account other than the one linked here. */
   readonly "oidc.otherAccount": (provider: string) => string;
+  /** A single sign-on return, `auth_second_factor_required`: the app
+   *  requires a second factor and the provider reported none. */
+  readonly "oidc.noSecondFactor": (provider: string) => string;
+  /** A recovery's return, `auth_identity_taken`: the identity already
+   *  signs in to an account. */
+  readonly "oidc.identityTaken": (provider: string) => string;
   readonly auth_identity_taken: string;
   readonly auth_already_linked: string;
 
@@ -373,6 +417,9 @@ export interface AccountWords {
   /** Under "Signed in" for a session whose identity provider stated no
    *  sign-in time. */
   readonly "sessions.signedInUnknown": string;
+  /** Before the time of a session's last step-up, under its sign-in time
+   *  when later. */
+  readonly "sessions.confirmed": string;
   readonly "sessions.lastActive": string;
   readonly "sessions.address": string;
   readonly "sessions.this": string;
@@ -473,6 +520,8 @@ export interface AccountWords {
   readonly "keys.invitesOf": (label: string, count: number) => string;
   readonly "keys.inviteLine": (i: {
     readonly purpose: string;
+    /** An invite's account. */
+    readonly username: string | undefined;
     readonly role: string | undefined;
     readonly made: string;
     readonly until: string;
@@ -514,46 +563,8 @@ export interface AccountWords {
   readonly "users.canSignIn": string;
   readonly "users.roleSynced": string;
   readonly "users.saved": (name: string) => string;
-  readonly "users.temporary": string;
-  readonly "users.temporaryTitle": (name: string) => string;
-  /** `keeps`: the person's own methods stay, as single sign-on only keeps
-   *  an unlinked person's. */
-  readonly "users.temporaryDoes": (name: string, keeps: boolean) => string;
-  readonly "users.relink": string;
-  readonly "users.relinkTitle": (name: string) => string;
-  readonly "users.relinkDoes": (name: string, provider: string) => string;
   readonly "users.lasts": string;
   readonly "users.hours": (hours: number) => string;
-  readonly "users.revokePasskeys": string;
-  readonly "users.revokePasskeysHelp": string;
-  readonly "users.keepKeys": string;
-  readonly "users.keepKeysHelp": string;
-  readonly "users.temporarySubmit": string;
-  readonly "users.relinkSubmit": string;
-  readonly "users.temporaryBusy": string;
-  readonly "users.temporaryShown": (name: string) => string;
-  readonly "users.temporaryLabel": string;
-  readonly "users.temporaryGive": (name: string, until: string) => string;
-  /** `users.temporaryGive` when the answer's time does not read. */
-  readonly "users.temporaryGiveUntimed": (name: string) => string;
-  readonly "users.temporaryDormant": (
-    name: string,
-    provider: string,
-    origin: string,
-    until: string,
-  ) => string;
-  /** `users.temporaryDormant` when the answer's time does not read. */
-  readonly "users.temporaryDormantUntimed": (
-    name: string,
-    provider: string,
-    origin: string,
-  ) => string;
-  readonly "users.passwordKept": (name: string) => string;
-  readonly "users.reset": string;
-  readonly "users.resetTitle": (name: string) => string;
-  readonly "users.resetSentence": string;
-  readonly "users.resetAnswer": string;
-  readonly "users.resetDone": (name: string) => string;
   readonly "users.makeOwner": string;
   readonly "users.makeOwnerTitle": (name: string) => string;
   readonly "users.makeOwnerSentence": string;
@@ -564,9 +575,12 @@ export interface AccountWords {
   readonly "users.unlink": string;
   readonly "users.unlinkTitle": (name: string, provider: string) => string;
   /** What the person can do once unlinked: sign in with their own
-   *  password or passkey, nothing until an admin issues a temporary
-   *  password, or only through an admin's link. */
-  readonly "users.unlinkNext": (name: string, next: "own" | "none" | "admin-link") => string;
+   *  password or passkey, with their temporary password, only by linking
+   *  single sign-on with it, or nothing, which the server refuses. */
+  readonly "users.unlinkNext": (
+    name: string,
+    next: "own" | "temporary" | "admin-link" | "none",
+  ) => string;
   readonly "users.unlinkAnswer": string;
   readonly "users.unlinked": (name: string, provider: string) => string;
   readonly "users.delete": string;
@@ -576,12 +590,23 @@ export interface AccountWords {
   readonly "users.deleted": (name: string) => string;
   readonly "users.add": string;
   readonly "users.addTitle": string;
-  readonly "users.addSentence": string;
+  /** `invites`: the app takes invites, the way a person sets their own
+   *  password. */
+  readonly "users.addSentence": (invites: boolean) => string;
   readonly "users.username": string;
   readonly "users.addSubmit": string;
   readonly "users.addBusy": string;
   readonly "users.added": (name: string) => string;
-  readonly "users.addedNoPassword": (name: string) => string;
+  /** Under the users table: a temporary password, a second factor's reset
+   *  and a new single sign-on link are the owner's, on the server's admin
+   *  socket. `owner`: the viewer is an owner. */
+  readonly "users.onServer": (owner: boolean) => string;
+  /** `auth_last_method` on an unlink. */
+  readonly "users.lastMethod": string;
+  /** Above the users table, to a viewer the app's break-glass answer lists. */
+  readonly "users.breakGlassYou": string;
+  /** On the row of an owner the app's break-glass answer lists. */
+  readonly "users.noBreakGlass": string;
   readonly "users.invite": string;
   readonly "users.inviteTitle": string;
   readonly "users.inviteSentence": string;
@@ -592,7 +617,7 @@ export interface AccountWords {
   readonly "users.inviteLine": (until: string) => string;
   /** `users.inviteLine` when the answer's time does not read. */
   readonly "users.inviteLineUntimed": string;
-  readonly "users.invited": string;
+  readonly "users.invited": (username: string) => string;
   readonly "users.through": string;
   readonly "users.keyPath": (name: string) => string;
   readonly "users.keyName": (id: number) => string;
@@ -601,6 +626,8 @@ export interface AccountWords {
   readonly "users.reachedNone": string;
   readonly "invites.title": string;
   readonly "invites.kind": string;
+  /** The column naming the account an invite creates. */
+  readonly "invites.account": string;
   readonly "invites.made": string;
   readonly "invites.until": string;
   readonly "invites.by": string;
@@ -608,12 +635,10 @@ export interface AccountWords {
   readonly "invites.byKey": (label: string) => string;
   readonly "invites.bySession": string;
   readonly "invites.empty": string;
-  readonly "auth_forbidden.self_recovery": string;
   readonly "auth_forbidden.owner_target": string;
   readonly "auth_forbidden.owner_role": string;
-  readonly "auth_forbidden.owner_needs_local_method": string;
+  readonly "auth_forbidden.owner_needs_break_glass": string;
   readonly "auth_forbidden.last_owner": string;
-  readonly "auth_sso_only.linked": string;
 
   readonly "settings.title": string;
   readonly "settings.help": string;
@@ -635,9 +660,11 @@ export interface AccountWords {
   readonly "settings.applied": (label: string) => string;
   /** A refusal of the readiness read: single sign-on is not set up. */
   readonly "settings.needsOidc": string;
-  /** A refusal of the readiness read: the owner holds no password or
-   *  passkey of their own. */
-  readonly "settings.needsOwnMethod": string;
+  /** `auth_oidc_unavailable` `oidc_multi_factor_unset`, for an admin. */
+  readonly "settings.multiFactorUnset": string;
+  /** A refusal of the change, or of an owner's readiness read: this owner
+   *  lacks the break-glass sign-in. */
+  readonly "settings.needsBreakGlass": string;
   readonly "auth_forbidden.registration_enabled": string;
   readonly "auth_forbidden.not_owner": string;
   /** The words of the app's own second-factor settings, which its own
@@ -646,6 +673,12 @@ export interface AccountWords {
   readonly "settings.totpLine": string;
   readonly "settings.requireSecondFactor": string;
   readonly "settings.requireSecondFactorLine": string;
+  /** Beside the rule: turning it on ends the sessions that proved no
+   *  second factor. */
+  readonly "settings.requireSecondFactorEnds": string;
+  /** The app's field error for a `RulesError` on `OIDCMultiFactor`: the
+   *  save would leave single sign-on off. */
+  readonly "settings.multiFactorClaim": string;
   /** The app's field error when the rule would be on with no way to
    *  enrol. */
   readonly "settings.noWayToEnrol": string;
@@ -705,7 +738,7 @@ export interface AccountWords {
   readonly auth_unknown_scope: (scope: string | undefined) => string;
   readonly auth_body_too_large: string;
   readonly auth_forbidden: string;
-  readonly auth_session_required: string;
+  readonly person_required: string;
 
   readonly auth_invalid_credentials: string;
   /** `time` is the wait, such as "0:42". */
@@ -719,6 +752,9 @@ export interface AccountWords {
   readonly "auth_username_invalid.disallowed_character": string;
   readonly auth_origin_refused: string;
   readonly auth_oidc_unavailable: string;
+  /** Single sign-on is off while the app requires a second factor and
+   *  names no multi-factor claim from the provider. */
+  readonly "auth_oidc_unavailable.oidc_multi_factor_unset": string;
   /** Any single sign-on return that failed: the callback's redirect
    *  carries the code alone, never its reason. */
   readonly auth_oidc_failed: string;
@@ -762,6 +798,9 @@ export interface AccountWords {
   /** This single sign-on attempt ended (`auth_not_found`): its 10 minutes
    *  passed, or a sign-in or sign-out in this browser replaced it. */
   readonly "link.expired": (provider: string) => string;
+  /** A write named the identity a newer provider sign-in in this browser
+   *  replaced; the page now shows the newer one. */
+  readonly "link.replaced": string;
   /** Signed in, but the link flow's start was refused. */
   readonly "link.continue": string;
   /** The browser is signed in to `username`, which the identity can link to. */
@@ -773,13 +812,16 @@ export interface AccountWords {
   readonly "link.confirmLine": (provider: string) => string;
   readonly "link.confirm": (provider: string) => string;
   readonly "link.confirmBusy": string;
+  /** A pending submit refused with `oidc_assurance`, over Confirm. */
+  readonly "link.noSecondFactor": (provider: string) => string;
   /** Back from the provider with `?oidc=confirmed`: the typed values did
    *  not survive the navigation. */
   readonly "link.confirmedAgain": (provider: string) => string;
   /** Back from a confirm whose provider sign-in was another identity. */
   readonly "link.otherAccount": (provider: string) => string;
   readonly auth_username_taken: string;
-  /** A pending create through an invite used or revoked meanwhile. */
+  /** A single sign-on return refused the invite: used, revoked, or its
+   *  name taken meanwhile. */
   readonly "auth_token_invalid.invite": string;
   readonly "auth_forbidden.provisioning_disabled": string;
   /** The admission rule refuses the identity, linked to an account or not. */
@@ -822,8 +864,27 @@ export interface AccountWords {
 
 const outOfTime = "The passkey request ran out of time. Try again.";
 
+const LOCK_WAYS: Readonly<Record<LockWay, string>> = {
+  "new-password": "Set a new password to turn it back on.",
+  replace: "Replace it to turn it back on.",
+  "change-elsewhere":
+    "Change it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
+  "replace-elsewhere":
+    "Replace it in a browser where it still works to turn it back on, or ask the owner to reset it on the server.",
+  "recovery-code": "Next time you sign in, use your recovery code to set up a new one.",
+  server: "Ask the owner to reset it on the server.",
+};
 const ROLE: Readonly<Record<string, string>> = { admin: "an admin", user: "a user" };
 const roleOf = (role: string): string => (Object.hasOwn(ROLE, role) ? (ROLE[role] ?? role) : role);
+
+const modeOf = (mode: string): string =>
+  mode === "alongside"
+    ? "Alongside"
+    : mode === "for_linked"
+      ? "For linked accounts"
+      : mode === "only"
+        ? "Single sign-on only"
+        : mode;
 
 /** The method a lock or its re-enable names, as its own subject. */
 function lockOf(method: string): string {
@@ -879,16 +940,6 @@ function logKind(e: LogEntryView, how: (method: string) => string): string | und
       return `Unlinked from ${sso}`;
     case "setup_token_issued":
       return "Setup token issued";
-    case "recovery_issued":
-      return "Recovery link issued";
-    case "recovery_consumed":
-      return "Recovery link opened";
-    case "recovery_completed":
-      return e.method === "password"
-        ? "Recovered with a new password"
-        : e.method === "passkey"
-          ? "Recovered with a new passkey"
-          : "Account recovered";
     case "key_minted":
       return "API key created";
     case "key_rotated":
@@ -954,10 +1005,13 @@ function logKind(e: LogEntryView, how: (method: string) => string): string | und
       return `${sso} sign-in not admitted`;
     case "role_synced":
       return e.role === undefined ? `Role set by ${sso}` : `Role set by ${sso} to ${e.role}`;
-    case "role_sync_skipped":
-      return `Role from ${sso} not applied`;
     case "sso_mode_changed":
-      return "Single sign-on mode changed";
+      if (e.sso_mode === undefined) {
+        return "Single sign-on mode changed";
+      }
+      return e.previous_sso_mode === undefined
+        ? `Single sign-on mode changed to ${modeOf(e.sso_mode)}`
+        : `Single sign-on mode changed from ${modeOf(e.previous_sso_mode)} to ${modeOf(e.sso_mode)}`;
     default:
       return undefined;
   }
@@ -970,6 +1024,8 @@ export const defaultAccountWords: AccountWords = {
   "generic.server": "The server could not do this. Try again in a moment.",
   "generic.malformed":
     "The app could not read what was sent. Check for unusual characters, then try again.",
+  "generic.mixedCredentials":
+    "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
   "generic.retry": "Retry",
   "generic.unavailable": "The app cannot do this right now. Try again in a few seconds.",
   "form.summary": (count) => `${String(count)} fields need a fix`,
@@ -987,7 +1043,11 @@ export const defaultAccountWords: AccountWords = {
   "signIn.passkey": "Sign in with a passkey",
   "signIn.passkeyBusy": "Waiting for your passkey…",
   "signIn.provider": (provider) => `Continue with ${provider}`,
-  "signIn.recoveryHint": "Lost access? Ask an admin for a temporary password.",
+  "signIn.recoveryHint": "Lost access? Ask the app's owner for a temporary password.",
+  "signIn.recover": (provider) => `Recover with ${provider}`,
+  "signIn.recoverBusy": "Opening…",
+  "signIn.recoverLine": (provider) =>
+    `With a temporary password from the app's owner, link your ${provider} sign-in to your account.`,
   "signIn.register": "Create an account",
   "signIn.off": "Sign-in is turned off. Ask the app's admin.",
   "signIn.passwordOff": "Password sign-in is turned off. Sign in another way.",
@@ -998,11 +1058,11 @@ export const defaultAccountWords: AccountWords = {
   "signIn.temporary": "Use a temporary password",
   "signIn.ownPassword": "Use your own password",
   "signIn.temporaryLabel": "Temporary password",
-  "signIn.temporaryHelp": "An admin gave it to you. You choose your own password next.",
+  "signIn.temporaryHelp": "The app's owner gave it to you. You choose your own password next.",
   "signIn.temporaryHere":
     "A temporary password works only when the app is opened at its HTTPS hostname.",
   "auth_second_factor_required.enrol_needs_known_device":
-    "Set up a second factor from a device you have signed in on before, or ask an admin for a temporary password.",
+    "Set up a second factor from a device you have signed in on before, or ask the app's owner for a temporary password.",
   "signIn.noUsableMethod": "This account cannot finish signing in to this app. Ask an admin.",
   auth_sso_only: "Use your organisation's sign-in.",
   "sso.only": (provider) => `Sign in with ${provider}`,
@@ -1024,14 +1084,15 @@ export const defaultAccountWords: AccountWords = {
   "pending.recoveryHelp": "The 16 characters you saved. Dashes and spaces are optional.",
   "pending.recoveryFormat": "Enter the 16 characters of your recovery code.",
   "pending.choose": "Choose your password",
-  "pending.chooseLine": "Your temporary password worked. Choose your own to finish signing in.",
+  "pending.chooseLine": "Your temporary password worked. Choose your own, then sign in with it.",
   "pending.newPassword": "New password",
-  "pending.save": "Save and sign in",
+  "pending.save": "Save password",
   "pending.saveBusy": "Saving…",
   "pending.registerInstead": "Register a passkey instead",
   "pending.registerPasskey": "Register a passkey",
   "pending.enrol": "Set up a second factor",
   "pending.recovered": "You used your recovery code. Set up a new authenticator",
+  "pending.recoveredLine": "Finishing this signs you out on every other device.",
   "pending.enrolLine": "This app asks for a second factor after your password.",
   "pending.startAgain": "Start again",
   "pending.timedOut": "This sign-in timed out. Start again.",
@@ -1040,11 +1101,15 @@ export const defaultAccountWords: AccountWords = {
   "pending.passwordOff": "Password sign-in is off in this app. Register a passkey instead.",
   "pending.waiting":
     "Your account is waiting for an administrator's approval. You can sign in once it is approved.",
+  "pending.credentialSet": (method) =>
+    method === "passkey"
+      ? "Your passkey is registered. Sign in with it."
+      : "Your new password is set. Sign in with it.",
   "pending.newPasswordEmpty": "Enter a password.",
   "pending.recoveryLocked": (passkey) =>
     passkey
-      ? "Too many wrong recovery codes. Sign in with a passkey to unlock it, or ask an admin to reset your second factor."
-      : "Too many wrong recovery codes. Ask an admin to reset your second factor.",
+      ? "Too many wrong recovery codes. Sign in with a passkey, or ask the app's owner to reset your second factor."
+      : "Too many wrong recovery codes. Ask the app's owner to reset your second factor.",
   "auth_password_rejected.is_temporary_password":
     "This is the temporary password you were given. Choose your own.",
 
@@ -1092,8 +1157,14 @@ export const defaultAccountWords: AccountWords = {
   "stepUp.passwordEmpty": "Enter your password.",
   "stepUp.codeFormat": "Enter the 6 digits from your authenticator app.",
   "stepUp.wrong": "The password is wrong.",
+  "stepUp.wrongOrLocked":
+    "The password is wrong, or it was turned off in this browser after many failed attempts.",
   "stepUp.passwordOff": "Password sign-in is turned off. Confirm it is you another way.",
   "stepUp.secondFactorHeld": "Step up with your code or passkey.",
+  "stepUp.fullSignIn":
+    "A code from your authenticator app is not enough for this. Confirm it is you another way.",
+  "stepUp.fullSignInNone":
+    "A code from your authenticator app is not enough for this. Sign out, then sign in again to do it.",
   "stepUp.none":
     "Nothing on this account can confirm it is you here. Sign out, then sign in again.",
   "stepUp.https": "Confirming it is you needs HTTPS. Open the app over HTTPS to do this.",
@@ -1106,8 +1177,8 @@ export const defaultAccountWords: AccountWords = {
     "That code was already used. Wait for the next one. If you did not just sign in elsewhere, someone else may have, and you should change your password.",
   "auth_code_invalid.method_locked": (passkey) =>
     passkey
-      ? "Too many wrong codes. Sign in with a passkey to unlock it, or ask an admin to reset your authenticator app."
-      : "Too many wrong codes. Ask an admin to reset your authenticator app.",
+      ? "Too many wrong codes. Sign in with a passkey, or ask the app's owner to reset your authenticator app."
+      : "Too many wrong codes. Ask the app's owner to reset your authenticator app.",
   auth_totp_disabled: "Authenticator apps were just turned off in this app.",
   auth_second_factor_unavailable:
     "Codes from an authenticator app cannot be checked right now. Try again later, or confirm it is you another way.",
@@ -1122,6 +1193,7 @@ export const defaultAccountWords: AccountWords = {
     when === undefined
       ? `Signed in as ${who} with ${how}. Sign-in time unknown.`
       : `Signed in as ${who} with ${how} at ${when}.`,
+  "security.confirmed": (when) => `Last confirmed at ${when}.`,
   "security.method": (method, provider) => {
     switch (method) {
       case "password":
@@ -1156,11 +1228,8 @@ export const defaultAccountWords: AccountWords = {
   "methods.set": "Set",
   "methods.notSet": "Not set",
   "methods.locked": "Turned off",
-  "methods.lockedLine": (method) => `${method} was turned off after many failed attempts.`,
-  "methods.reenable": "Turn it back on",
-  "methods.unlock": "Unlock",
-  "methods.reenableBusy": "Turning on…",
-  "methods.reenableElsewhere": "Sign in with another method first, then turn this one back on.",
+  "methods.lockedLine": (method, way) =>
+    `${method} was turned off after many failed attempts.${way === undefined ? "" : ` ${LOCK_WAYS[way]}`}`,
   "methods.ssoOnly": (provider) => `${provider} manages how you sign in.`,
 
   "password.title": "Password",
@@ -1181,6 +1250,8 @@ export const defaultAccountWords: AccountWords = {
   "password.currentEmpty": "Enter your current password.",
   "password.newEmpty": "Enter a new password.",
   "password.wrong": "The current password is wrong.",
+  "password.wrongOrLocked":
+    "The current password is wrong, or it was turned off in this browser after many failed attempts.",
   "password.changed": "Password saved.",
   "password.removeQuestion": "Remove your password?",
   "password.removeSentence":
@@ -1192,6 +1263,10 @@ export const defaultAccountWords: AccountWords = {
   auth_last_method: "Add a passkey or link single sign-on before you remove this.",
   "auth_last_method.last_second_factor":
     "This app requires a second factor. Set up another one before you remove this.",
+  "auth_last_method.owner_needs_break_glass": (method) =>
+    method === "password"
+      ? "As an owner, you sign in with your password while the app's proxy is down, so it stays."
+      : "As an owner, you sign in with your password and authenticator app while the app's proxy is down. Get a new recovery code before you remove it.",
 
   "passkeys.title": "Passkeys",
   "passkeys.count": (n) => (n === 1 ? "1 passkey" : `${String(n)} passkeys`),
@@ -1249,6 +1324,8 @@ export const defaultAccountWords: AccountWords = {
   "totp.loading": "Making a key…",
   "totp.added": "Authenticator app set up. Sign-in now asks for its code.",
   "totp.replaced": "Authenticator app replaced. The old one no longer works.",
+  "totp.replaceLocked":
+    "Too many wrong codes in this browser. Replace your authenticator app in a browser where it still works, or ask the app's owner to reset it.",
   "totp.removeQuestion": "Remove your authenticator app?",
   "totp.removeSentence": "Signing in will no longer ask for its code.",
   "totp.removeAnswer": "Remove app",
@@ -1309,6 +1386,10 @@ export const defaultAccountWords: AccountWords = {
     "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
   "oidc.otherAccount": (provider) =>
     `${provider} signed in a different account from the one linked to yours. Sign out of ${provider}, then try again.`,
+  "oidc.noSecondFactor": (provider) =>
+    `${provider} did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at ${provider}.`,
+  "oidc.identityTaken": (provider) =>
+    `This ${provider} account already signs in to an account here. Sign in with ${provider} instead.`,
   auth_identity_taken: "That identity is linked to another account.",
   auth_already_linked: "Your account already has a single sign-on identity. Unlink it first.",
 
@@ -1322,6 +1403,7 @@ export const defaultAccountWords: AccountWords = {
   "sessions.method": "Signed in with",
   "sessions.signedIn": "Signed in",
   "sessions.signedInUnknown": "Unknown",
+  "sessions.confirmed": "Last confirmed",
   "sessions.lastActive": "Last active",
   "sessions.address": "Address",
   "sessions.this": "This device",
@@ -1416,8 +1498,10 @@ export const defaultAccountWords: AccountWords = {
   "keys.reachedBy": (label) => `Show the people ${label} reached`,
   "keys.invitesOf": (label, count) =>
     `${count === 1 ? "1 live invite" : `${String(count)} live invites`} from ${label} and the keys it minted`,
-  "keys.inviteLine": ({ purpose, role, made, until }) =>
+  "keys.inviteLine": ({ purpose, username, role, made, until }) =>
     `${purpose === "setup" ? "Setup link" : purpose === "invite" ? "Invite" : purpose}${
+      username === undefined ? "" : ` for ${username}`
+    }${
       role === undefined
         ? ""
         : ` as ${role === "admin" ? "Admin" : role === "user" ? "User" : role}`
@@ -1431,7 +1515,7 @@ export const defaultAccountWords: AccountWords = {
         : [
             `${many ? "Their" : "Its"} ${invites === 1 ? "unused invite stops" : `${String(invites)} unused invites stop`} working too.`,
           ]),
-      `People ${many ? "they" : "it"} added or changed stay, with any password a key set: disable them or issue a temporary password in the users list.`,
+      `People ${many ? "they" : "it"} added or changed stay, with any password a key set: disable them in the users list, or have the owner issue a temporary password on the server.`,
     ].join(" ");
   },
   "users.title": "Users",
@@ -1470,16 +1554,6 @@ export const defaultAccountWords: AccountWords = {
   "users.canSignIn": "Can sign in",
   "users.roleSynced": "The identity provider sets the role again at their next sign-in.",
   "users.saved": (name) => `${name} is saved.`,
-  "users.temporary": "Issue a temporary password…",
-  "users.temporaryTitle": (name) => `Issue a temporary password for ${name}`,
-  "users.temporaryDoes": (name, keeps) =>
-    keeps
-      ? `It lets ${name} link their single sign-on once. Their password, authenticator app and recovery code stay.`
-      : `It signs ${name} out everywhere and replaces their password, authenticator app and recovery code.`,
-  "users.relink": "Unlink and issue a temporary password…",
-  "users.relinkTitle": (name) => `Unlink ${name} and issue a temporary password`,
-  "users.relinkDoes": (name, provider) =>
-    `It unlinks ${name} from ${provider}, signs them out everywhere and replaces their password, authenticator app and recovery code.`,
   "users.lasts": "Works for",
   "users.hours": (hours) =>
     hours % 24 === 0 && hours > 24
@@ -1487,30 +1561,6 @@ export const defaultAccountWords: AccountWords = {
       : hours === 1
         ? "1 hour"
         : `${String(hours)} hours`,
-  "users.revokePasskeys": "Also revoke passkeys",
-  "users.revokePasskeysHelp": "For a lost device that held them.",
-  "users.keepKeys": "Keep API keys",
-  "users.keepKeysHelp": "Left off, their API keys are revoked.",
-  "users.temporarySubmit": "Issue",
-  "users.relinkSubmit": "Unlink and issue",
-  "users.temporaryBusy": "Issuing…",
-  "users.temporaryShown": (name) => `Temporary password for ${name}`,
-  "users.temporaryLabel": "Temporary password",
-  "users.temporaryGive": (name, until) =>
-    `Give ${name} this temporary password. It works once, until ${until}.`,
-  "users.temporaryGiveUntimed": (name) => `Give ${name} this temporary password. It works once.`,
-  "users.temporaryDormant": (name, provider, origin, until) =>
-    `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. It works once, until ${until}.`,
-  "users.temporaryDormantUntimed": (name, provider, origin) =>
-    `Ask ${name} to sign in with ${provider}, choose Link to an existing account, and enter this temporary password on ${origin}. It works once.`,
-  "users.passwordKept": (name) =>
-    `${name}'s current password stays and comes back if single sign-on is relaxed; set a new one if it may be known.`,
-  "users.reset": "Reset second factor…",
-  "users.resetTitle": (name) => `Reset ${name}'s second factor?`,
-  "users.resetSentence":
-    "Their authenticator app and recovery code are deleted and they are signed out everywhere. Their password and passkeys stay.",
-  "users.resetAnswer": "Reset second factor",
-  "users.resetDone": (name) => `${name}'s second factor is reset.`,
   "users.makeOwner": "Make owner",
   "users.makeOwnerTitle": (name) => `Make ${name} an owner?`,
   "users.makeOwnerSentence":
@@ -1525,9 +1575,11 @@ export const defaultAccountWords: AccountWords = {
   "users.unlinkNext": (name, next) =>
     next === "own"
       ? `It signs them out everywhere. ${name} then signs in with their own password or passkey.`
-      : next === "none"
-        ? `It signs them out everywhere. ${name} then cannot sign in until an admin issues a temporary password.`
-        : `It signs them out everywhere. ${name} then signs in only through an admin's link with a temporary password.`,
+      : next === "temporary"
+        ? `It signs them out everywhere. ${name} then signs in with their temporary password.`
+        : next === "admin-link"
+          ? `It signs them out everywhere. ${name} then signs in only by linking single sign-on with their temporary password.`
+          : `It works only while ${name} keeps another way to sign in. The owner replaces a link on the server.`,
   "users.unlinkAnswer": "Unlink",
   "users.unlinked": (name, provider) => `${name} is unlinked from ${provider}.`,
   "users.delete": "Delete…",
@@ -1537,18 +1589,26 @@ export const defaultAccountWords: AccountWords = {
   "users.deleted": (name) => `${name} is deleted.`,
   "users.add": "Add user…",
   "users.addTitle": "Add a user",
-  "users.addSentence":
-    "They get a temporary password to pass on, and with it choose their own password or passkey.",
+  "users.addSentence": (invites) =>
+    `The account has no way to sign in until the owner issues it a temporary password on the server.${invites ? " To let the person choose their own password, invite them instead." : ""}`,
   "users.username": "Username",
   "users.addSubmit": "Add user",
   "users.addBusy": "Adding…",
   "users.added": (name) => `${name} is added.`,
-  "users.addedNoPassword": (name) =>
-    `${name} is added, but no temporary password was issued. Use Issue a temporary password… on their row.`,
+  "users.onServer": (owner) =>
+    owner
+      ? "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server."
+      : "To issue a temporary password, reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
+  "users.lastMethod":
+    "This account would have no way to sign in. The owner replaces its link on the server.",
+  "users.breakGlassYou":
+    "Add a password and, where the app requires a second factor, an authenticator app, so you can sign in while the proxy is down. Until then, a temporary password issued on the server's admin socket gets you in.",
+  "users.noBreakGlass":
+    "No sign-in while the proxy is down: needs a temporary password from the server",
   "users.invite": "Invite…",
   "users.inviteTitle": "Invite someone",
   "users.inviteSentence":
-    "The link lets one person make their own account with this role. Send it only to them.",
+    "The link lets one person make the account with this name and role. Send it only to them.",
   "users.inviteSubmit": "Make the link",
   "users.inviteBusy": "Making…",
   "users.inviteShown": "Invite link",
@@ -1556,7 +1616,7 @@ export const defaultAccountWords: AccountWords = {
   "users.inviteLine": (until) =>
     `Send this link to the person you invite. It works once, until ${until}.`,
   "users.inviteLineUntimed": "Send this link to the person you invite. It works once.",
-  "users.invited": "The invite link is made.",
+  "users.invited": (username) => `The invite link for ${username} is made.`,
   "users.through": "Through key",
   "users.keyPath": (name) => `Keys that last acted on ${name}`,
   "users.keyName": (id) => `key ${String(id)}`,
@@ -1565,6 +1625,7 @@ export const defaultAccountWords: AccountWords = {
   "users.reachedNone": "No one was reached through this key.",
   "invites.title": "Waiting invites",
   "invites.kind": "Kind",
+  "invites.account": "Account",
   "invites.made": "Made",
   "invites.until": "Works until",
   "invites.by": "Made by",
@@ -1573,31 +1634,22 @@ export const defaultAccountWords: AccountWords = {
   "invites.byKey": (label) => `Key ${label}`,
   "invites.bySession": "A signed-in admin",
   "invites.empty": "No invite is waiting.",
-  "auth_forbidden.self_recovery": "Use Account and security for your own account.",
   "auth_forbidden.owner_target": "Only an owner can change an owner.",
   "auth_forbidden.owner_role": "An owner is always an admin. Remove them as an owner first.",
-  "auth_forbidden.owner_needs_local_method": "An owner needs a password or a passkey.",
+  "auth_forbidden.owner_needs_break_glass":
+    "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.",
   "auth_forbidden.last_owner": "This is the last owner. Make someone else an owner first.",
-  "auth_sso_only.linked":
-    "This person signs in with single sign-on. Use Unlink and issue a temporary password instead.",
   "settings.title": "Single sign-on",
   "settings.help": "Owners keep their own password and passkeys under every choice.",
   "settings.mode": (provider) => `How people sign in with ${provider}`,
-  "settings.modeOf": (mode) =>
-    mode === "alongside"
-      ? "Alongside"
-      : mode === "for_linked"
-        ? "For linked accounts"
-        : mode === "only"
-          ? "Single sign-on only"
-          : mode,
+  "settings.modeOf": modeOf,
   "settings.modeLine": (mode, provider) =>
     mode === "alongside"
       ? `A person linked to ${provider} signs in with it, or with their own password or passkey.`
       : mode === "for_linked"
         ? `A person linked to ${provider} signs in only with it. Their own password and passkeys rest, and come back under Alongside.`
         : mode === "only"
-          ? `Everyone signs in with ${provider}. A person not linked yet links once, with a temporary password from an admin.`
+          ? `Everyone signs in with ${provider}. A person not linked yet links once, with a temporary password from the owner.`
           : "",
   "settings.recent": "Changing how people sign in needs a recent sign-in.",
   "settings.checking": "Checking who this changes…",
@@ -1624,7 +1676,10 @@ export const defaultAccountWords: AccountWords = {
   "settings.applyDone": "Applied",
   "settings.applied": (label) => `${label} is on.`,
   "settings.needsOidc": "Set up single sign-on first.",
-  "settings.needsOwnMethod": "Add a password or a passkey to your own account first.",
+  "settings.multiFactorUnset":
+    "Single sign-on is off: the app requires a second factor, and its settings name no multi-factor claim from the identity provider. Set that claim, or turn off Require a second factor.",
+  "settings.needsBreakGlass":
+    "Add a password to your own account first, with an authenticator app or a recovery code when the app requires a second factor.",
   "auth_forbidden.registration_enabled":
     "Turn off sign-ups first. Under single sign-on only, people join through the identity provider.",
   "auth_forbidden.not_owner": "Only an owner can change this.",
@@ -1634,6 +1689,10 @@ export const defaultAccountWords: AccountWords = {
   "settings.requireSecondFactor": "Require a second factor",
   "settings.requireSecondFactorLine":
     "Everyone who signs in with a password also needs an authenticator app or a passkey.",
+  "settings.requireSecondFactorEnds":
+    "Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.",
+  "settings.multiFactorClaim":
+    "With a second factor required, single sign-on needs the identity provider's multi-factor claim. Set that claim first.",
   "settings.noWayToEnrol":
     "Turn on authenticator apps or passkeys first, or turn off Require a second factor.",
   "auth_second_factor_required.enable_without_second_factor":
@@ -1684,7 +1743,7 @@ export const defaultAccountWords: AccountWords = {
     scope === undefined ? "This app has no such scope." : `This app has no scope named ${scope}.`,
   auth_body_too_large: "That was too long to send. Shorten it and try again.",
   auth_forbidden: "This is not allowed.",
-  auth_session_required: "Only a signed-in session can do this, not an API key.",
+  person_required: "Only a person's signed-in session can do this, not an API key.",
 
   auth_invalid_credentials: "The username or password is wrong.",
   auth_rate_limited: (time) => `Too many attempts. Try again in ${time}.`,
@@ -1699,6 +1758,8 @@ export const defaultAccountWords: AccountWords = {
     "Passkeys do not work at this address. Open the app at its usual address, or ask its admin to check its public URL.",
   auth_oidc_unavailable:
     "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
+  "auth_oidc_unavailable.oidc_multi_factor_unset":
+    "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
   auth_oidc_failed: "Single sign-on did not finish. Try again, or sign in another way.",
   "oidc.not_linked": (provider, place) =>
     `This ${provider} identity is not linked to an account here. Sign in another way, then link it in ${place}.`,
@@ -1730,7 +1791,8 @@ export const defaultAccountWords: AccountWords = {
   "link.existing": "Link to an existing account",
   "link.existingLine": (provider) =>
     `Sign in to that account here, then sign in with ${provider} once more to link it.`,
-  "link.adminLine": "Enter the account's username and the temporary password an admin gave you.",
+  "link.adminLine":
+    "Enter the account's username and the temporary password the app's owner gave you.",
   "link.username": "Username",
   "link.temporary": "Temporary password",
   "link.submit": "Link account",
@@ -1745,6 +1807,7 @@ export const defaultAccountWords: AccountWords = {
   "link.createLine": (provider) => `A new account here, signing in with ${provider}.`,
   "link.expired": (provider) =>
     `Your sign-in with ${provider} ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.`,
+  "link.replaced": "This sign-in was replaced by a newer one.",
   "link.continue": "Continue",
   "link.signedIn": (username) => `You are signed in here as ${username}.`,
   "link.direct": (username) => `Link to ${username}`,
@@ -1754,6 +1817,8 @@ export const defaultAccountWords: AccountWords = {
     `Linking needs a new sign-in with ${provider} first, to confirm this identity is yours.`,
   "link.confirm": (provider) => `Confirm with ${provider}`,
   "link.confirmBusy": "Confirming…",
+  "link.noSecondFactor": (provider) =>
+    `${provider} did not report a second factor for this sign-in, and this app requires one. Confirm with ${provider}, and use your second factor there.`,
   "link.confirmedAgain": (provider) =>
     `${provider} confirmed this identity. Fill in the form again and send it.`,
   "link.otherAccount": (provider) =>

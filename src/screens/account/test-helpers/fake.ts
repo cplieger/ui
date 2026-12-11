@@ -4,6 +4,7 @@
  * next of the answers queued for it, else its default.
  */
 
+import { readOIDCReturn } from "@cplieger/access";
 import { beforeEach, vi } from "vitest";
 
 import { codeOf, reasonOf } from "../answer.js";
@@ -11,12 +12,12 @@ import { _resetForTest } from "../passkey-page.js";
 import type {
   AccessSettingsClient,
   AccountView,
+  EnrolmentOutcome,
   InviteAccess,
   InviteClient,
   KeyCreated,
   KeyView,
   MethodsView,
-  OIDCReturn,
   PasskeyMiss,
   PasskeyView,
   PasswordAnswer,
@@ -28,6 +29,7 @@ import type {
   RegisterAccess,
   RegisterClient,
   RegisterOutcome,
+  RegistrationOutcome,
   Result,
   SecondFactorProof,
   SecurityAccess,
@@ -47,13 +49,11 @@ import type {
   StepUpChoice,
   StepUpClient,
   StepUpResult,
-  TemporaryPasswordResponse,
   TokenResponse,
   TokenView,
   TotpBegin,
   UserView,
   UsersClient,
-  WaitingApproval,
 } from "../client.js";
 
 // The account tests run on an HTTP page; the screens see an HTTPS one.
@@ -181,14 +181,6 @@ export const ALICE_USER: UserView = {
   },
 };
 
-/** A temporary password issued over HTTPS, valid for 24 hours. */
-export const TEMPORARY: TemporaryPasswordResponse = {
-  password: "K7QM-2XRA-PL9D-4HVT", // gitleaks:allow
-  expires_at: "2099-01-01T18:00:00Z",
-  dormant: false,
-  password_kept: false,
-};
-
 export const PHONE: PasskeyView = {
   id: 7,
   name: "Phone",
@@ -269,7 +261,6 @@ export class Fake {
     ["state", ok(everyMethod)],
     ["loginPassword", ok(signedIn)],
     ["setupPassword", ok(signedIn)],
-    ["setupWithPasskey", { kind: "signed-in", result: signedIn }],
     ["registerPasskey", { kind: "registered" }],
     ["signInWithPasskey", { kind: "signed-in", result: signedIn }],
     ["passkeySupport", { webauthn: true, conditional: false }],
@@ -295,7 +286,6 @@ export class Fake {
     ["passkeys", ok([PHONE])],
     ["renamePasskey", ok(undefined)],
     ["removePasskey", ok(undefined)],
-    ["reenableMethod", ok(undefined)],
     ["oidcStartLink", ok({ url: "https://id.example/authorize?state=link" })],
     ["oidcUnlink", ok(undefined)],
     [
@@ -337,7 +327,7 @@ export class Fake {
     ["adminSecurityLog", ok({ entries: [], classes: [] })],
     ["loginCode", ok({ signed_in: signedIn })],
     ["loginRecoveryCode", ok({ signed_in: signedIn })],
-    ["loginSetPassword", ok({ signed_in: signedIn })],
+    ["loginSetPassword", ok({ credential_set: {} })],
     [
       "pendingTOTPBegin",
       ok({
@@ -347,16 +337,13 @@ export class Fake {
     ],
     ["pendingTOTPFinish", ok({ signed_in: signedIn })],
     ["loginSecondPasskey", { kind: "answered", result: { signed_in: signedIn } }],
-    ["loginSetPasskey", { kind: "answered", result: { signed_in: signedIn } }],
+    ["loginSetPasskey", { kind: "answered", result: { credential_set: {} } }],
     ["pendingPasskey", { kind: "answered", result: { signed_in: signedIn } }],
     ["adminUsers", ok([])],
     ["adminUpdateUser", (id: number) => ok({ ...ALICE_USER, id })],
     ["adminDeleteUser", ok(undefined)],
-    ["adminTemporaryPassword", ok(TEMPORARY)],
-    ["adminResetSecondFactor", ok(undefined)],
     ["adminSetOwner", (id: number) => ok({ ...ALICE_USER, id })],
     ["adminUnlinkOIDC", ok(undefined)],
-    ["adminRelinkOIDC", ok(TEMPORARY)],
     [
       "adminCreateUser",
       (r: { readonly username: string; readonly role: string }) =>
@@ -379,6 +366,7 @@ export class Fake {
     [
       "oidcPending",
       ok<PendingLinkView>({
+        attempt: "attempt-1",
         issuer: "https://id.example",
         username_hint: "mika@example.com",
         can_create: false,
@@ -386,6 +374,7 @@ export class Fake {
       }),
     ],
     ["oidcStartConfirm", ok({ url: "https://id.example/authorize?state=confirm" })],
+    ["oidcStartRecover", ok({ url: "https://id.example/authorize?state=recover" })],
     ["oidcCreatePending", ok(signedIn)],
     ["oidcLinkByAdmin", ok(signedIn)],
     ["oidcLinkPending", ok(meWith())],
@@ -468,7 +457,8 @@ export class Fake {
       return { kind: "done", result: first };
     }
     const retry = async (): Promise<StepUpResult<T>> => ({ kind: "done", result: await action() });
-    if (reasonOf(first) !== undefined) {
+    const reason = reasonOf(first);
+    if (reason !== undefined && reason !== "full_sign_in") {
       return { kind: "done", result: first };
     }
     const me = await c.me();
@@ -476,14 +466,14 @@ export class Fake {
       return { kind: "step-up-failed", error: me };
     }
     const { methods } = me.data;
-    const offered: StepUpChoice[] = ["passkey", "oidc"];
+    const offered: Exclude<StepUpChoice, "cancel">[] = ["passkey", "oidc"];
     if (methods.password_step_up !== false) {
       offered.unshift("password");
     }
-    if (methods.totp?.usable === true) {
+    if (methods.totp?.usable === true && reason === undefined) {
       offered.push("totp");
     }
-    const choice = await o.prompt(methods);
+    const choice = await o.prompt(methods, offered);
     if (choice !== "cancel" && !offered.includes(choice)) {
       return { kind: "cancelled" };
     }
@@ -552,7 +542,7 @@ export class Fake {
       pendingTOTPBegin: (r) =>
         call<Result<{ readonly uri: string; readonly text: string }>>("pendingTOTPBegin", [r]),
       pendingTOTPFinish: (ticket, code) =>
-        call<Result<{ readonly signed_in: SignedIn }>>("pendingTOTPFinish", [ticket, code]),
+        call<Result<EnrolmentOutcome>>("pendingTOTPFinish", [ticket, code]),
       setupPassword: (r) => call<Result<PasswordAnswer>>("setupPassword", [r]),
       me: () => call<Result<AccountView>>("me", []),
       updateProfile: (r) => call<Result<AccountView>>("updateProfile", [r]),
@@ -562,7 +552,6 @@ export class Fake {
       renamePasskey: (id, r) => call<Result<void>>("renamePasskey", [id, r]),
       removePasskey: (id, proof?: SecondFactorProof) =>
         call<Result<void>>("removePasskey", proof === undefined ? [id] : [id, proof]),
-      reenableMethod: (method) => call<Result<void>>("reenableMethod", [method]),
       oidcStartLink: (r) => call<Result<{ readonly url: string }>>("oidcStartLink", [r]),
       oidcUnlink: () => call<Result<void>>("oidcUnlink", []),
       beginTOTP: () => call<Result<TotpBegin>>("beginTOTP", []),
@@ -591,13 +580,8 @@ export class Fake {
         call<Result<readonly UserView[]>>("adminUsers", o === undefined ? [] : [o]),
       adminUpdateUser: (id, r) => call<Result<UserView>>("adminUpdateUser", [id, r]),
       adminDeleteUser: (id) => call<Result<void>>("adminDeleteUser", [id]),
-      adminTemporaryPassword: (id, o) =>
-        call<Result<TemporaryPasswordResponse>>("adminTemporaryPassword", [id, o]),
-      adminResetSecondFactor: (id) => call<Result<void>>("adminResetSecondFactor", [id]),
       adminSetOwner: (id, r) => call<Result<UserView>>("adminSetOwner", [id, r]),
       adminUnlinkOIDC: (id) => call<Result<void>>("adminUnlinkOIDC", [id]),
-      adminRelinkOIDC: (id, o) =>
-        call<Result<TemporaryPasswordResponse>>("adminRelinkOIDC", [id, o]),
       adminCreateUser: (r) => call<Result<UserView>>("adminCreateUser", [r]),
       adminInvite: (r) => call<Result<TokenResponse>>("adminInvite", [r]),
       adminTokens: () => call<Result<readonly TokenView[]>>("adminTokens", []),
@@ -606,14 +590,14 @@ export class Fake {
       adminSSOReadiness: (mode: SSOMode) => call<Result<Readiness>>("adminSSOReadiness", [mode]),
       adminApplySSO: (mode: SSOMode) => call<Result<void>>("adminApplySSO", [mode]),
       oidcPending: () => call<Result<PendingLinkView>>("oidcPending", []),
-      oidcStartConfirm: () => call<Result<{ readonly url: string }>>("oidcStartConfirm", []),
+      oidcStartConfirm: (r) => call<Result<{ readonly url: string }>>("oidcStartConfirm", [r]),
+      oidcStartRecover: () => call<Result<{ readonly url: string }>>("oidcStartRecover", []),
       oidcCreatePending: (r) => call<Result<SignedIn>>("oidcCreatePending", [r]),
       oidcLinkByAdmin: (r) => call<Result<SignedIn>>("oidcLinkByAdmin", [r]),
-      oidcLinkPending: () => call<Result<AccountView>>("oidcLinkPending", []),
+      oidcLinkPending: (r) => call<Result<AccountView>>("oidcLinkPending", [r]),
       inviteAcceptPassword: (r) => call<Result<PasswordAnswer>>("inviteAcceptPassword", [r]),
       inviteAcceptOIDC: (r) => call<Result<{ readonly url: string }>>("inviteAcceptOIDC", [r]),
-      registerPassword: (r) =>
-        call<Result<SignInOutcome | WaitingApproval>>("registerPassword", [r]),
+      registerPassword: (r) => call<Result<RegistrationOutcome>>("registerPassword", [r]),
     };
     for (const n of this.#without) {
       Reflect.deleteProperty(client, n);
@@ -637,7 +621,6 @@ export class Fake {
       storePasswordCredential: async (username, password) => {
         await call("storePasswordCredential", [username, password]);
       },
-      setupWithPasskey: (c, r) => call<PasskeySignInOutcome>("setupWithPasskey", [c, r]),
       registerPasskey: (c, proof?: SecondFactorProof) =>
         call<RegisterOutcome>("registerPasskey", proof === undefined ? [c] : [c, proof]),
       sendSignals: async (c) => {
@@ -653,7 +636,7 @@ export class Fake {
         this.calls.push({ name: "takeFragmentToken", args: [name] });
         return this.fragment;
       },
-      readOIDCReturn: readReturn,
+      readOIDCReturn,
       continuation: {
         put: (value, maxAgeMs) => {
           this.calls.push({ name: "continuation.put", args: [value, maxAgeMs] });
@@ -682,27 +665,5 @@ export class Fake {
       Reflect.deleteProperty(module, n);
     }
     return module;
-  }
-}
-
-/** `@cplieger/access`'s `readOIDCReturn`, as it reads the address. */
-function readReturn(search: string): OIDCReturn {
-  const q = new URLSearchParams(search);
-  const errors = q.getAll("auth_error");
-  if (errors.length > 0) {
-    return { kind: "error", code: errors.length === 1 ? errors[0] : undefined };
-  }
-  const marker = q.getAll("oidc");
-  switch (marker.length === 1 ? marker[0] : undefined) {
-    case "not_linked":
-      return { kind: "not_linked" };
-    case "linked":
-      return { kind: "linked" };
-    case "stepped_up":
-      return { kind: "stepped_up" };
-    case "confirmed":
-      return { kind: "confirmed" };
-    default:
-      return { kind: "none" };
   }
 }

@@ -1,18 +1,18 @@
 /**
  * link.ts — the forms of "Link this identity", the sign-in screen's view
  * after a single sign-on return that no account uses (the pending link):
- * the account this browser is signed in to, an admin's temporary password
+ * the account this browser is signed in to, the owner's temporary password
  * under `sso: "only"`, and "Create a new account" when the answer offers it.
  * @module
  */
 
 import { enhanceConfirm, type Confirm } from "../../buttons/confirm/confirm.js";
 import { clearError, reportErrors, type FieldError } from "../../forms/form/form.js";
-import { codeOf, generic, reasonOf, usernameWords, type Said } from "./answer.js";
+import { codeOf, generic, oidcOffWords, reasonOf, usernameWords, type Said } from "./answer.js";
 import type { MeView, PendingLinkView, Refusal, Result, SignInClient, SignedIn } from "./client.js";
 import { accountForm, actionButton, el, field, heading, line, notice } from "./dom.js";
 import type { AccountAction } from "./run.js";
-import { cycle, readState, type Slot } from "./screen.js";
+import { cycle, read, readState, type Slot } from "./screen.js";
 import { send as dispatch, sendable, watched } from "./send.js";
 import type { AccountWords } from "./words.js";
 
@@ -20,6 +20,9 @@ export interface LinkContext {
   readonly client: SignInClient;
   readonly words: AccountWords;
   readonly provider: string;
+  /** `PendingLinkView.attempt` of the identity the page shows: every write
+   *  on it sends it. */
+  readonly shown: string;
   readonly notices: Slot;
   /** Runs one write, answering null when the write itself failed. */
   readonly attempt: <T>(name: AccountAction, work: () => Promise<T>) => Promise<T | null>;
@@ -59,10 +62,28 @@ export function lapsed(r: Refusal, w: AccountWords, provider: string): Said {
     case "auth_not_found":
       return { tone: "warning", text: w["link.expired"](provider) };
     case "auth_oidc_unavailable":
-      return { tone: "danger", text: w.auth_oidc_unavailable };
+      return { tone: "danger", text: oidcOffWords(r, w) };
     default:
       return generic(r, w);
   }
+}
+
+/** A write answered `auth_not_found`: the identity it named ended, or a
+ *  newer provider sign-in in this browser replaced it, which a fresh
+ *  pending read tells apart. */
+async function notFound(x: LinkContext, r: Refusal): Promise<void> {
+  const now = await read(
+    (): Promise<Result<PendingLinkView>> =>
+      x.client.oidcPending?.() ?? Promise.reject(new Error("no call")),
+  );
+  if (ended(x)) {
+    return;
+  }
+  if (now.ok && now.data.attempt !== x.shown) {
+    x.redraw({ tone: "warning", text: x.words["link.replaced"] });
+    return;
+  }
+  x.reload(lapsed(r, x.words, x.provider));
 }
 
 /** A refusal that says this browser has no session. */
@@ -87,6 +108,10 @@ const denied = (w: AccountWords): Said => ({
 /** Shows a refusal of a pending submit or the confirm's start, wording
  *  the identity's conflicts and a provider that is down. */
 function refusedLink(x: LinkContext, r: Refusal): void {
+  if (codeOf(r) === "auth_second_factor_required" && reasonOf(r) === "oidc_assurance") {
+    noSecondFactor(x);
+    return;
+  }
   switch (codeOf(r)) {
     case "auth_identity_taken":
       x.notices.show("danger", x.words.auth_identity_taken);
@@ -95,11 +120,36 @@ function refusedLink(x: LinkContext, r: Refusal): void {
       x.notices.show("danger", x.words.auth_already_linked);
       return;
     case "auth_oidc_unavailable":
-      x.notices.show("danger", x.words.auth_oidc_unavailable);
+      x.notices.show("danger", oidcOffWords(r, x.words));
       return;
     default:
       x.refused(r);
   }
+}
+
+/** A submit refused because the provider reported no second factor for
+ *  the identity: access keeps it pending, so a confirm whose provider
+ *  sign-in reports one lets the next submit through. */
+function noSecondFactor(x: LinkContext): void {
+  const { words: w, signal } = x;
+  if (x.client.oidcStartConfirm === undefined) {
+    x.reload({ tone: "warning", text: w["oidc.noSecondFactor"](x.provider) });
+    return;
+  }
+  const life = signal === undefined ? {} : { signal };
+  const go = actionButton(w["link.confirm"](x.provider));
+  x.holdable.push(go);
+  const confirm = enhanceConfirm(go, { busy: w["link.confirmBusy"], done: false, ...life });
+  go.addEventListener(
+    "click",
+    () => {
+      if (!x.held()) {
+        void confirmPending(x, confirm);
+      }
+    },
+    life,
+  );
+  x.notices.show("warning", w["link.noSecondFactor"](x.provider), go);
 }
 
 /** Sends the person to the provider to sign the pending identity in
@@ -109,7 +159,7 @@ async function confirmPending(x: LinkContext, confirm?: Confirm): Promise<void> 
     x.attempt(
       "auth.pending_confirm",
       (): Promise<Result<{ readonly url: string }>> =>
-        x.client.oidcStartConfirm?.() ?? Promise.reject(new Error("no call")),
+        x.client.oidcStartConfirm?.({ attempt: x.shown }) ?? Promise.reject(new Error("no call")),
     );
   const answer =
     confirm === undefined
@@ -123,7 +173,7 @@ async function confirmPending(x: LinkContext, confirm?: Confirm): Promise<void> 
   } else if (answer === null) {
     x.notices.show("danger", x.words["generic.server"]);
   } else if (codeOf(answer) === "auth_not_found") {
-    x.reload(lapsed(answer, x.words, x.provider));
+    await notFound(x, answer);
   } else {
     refusedLink(x, answer);
   }
@@ -167,7 +217,8 @@ export function directLink(x: LinkContext, username: string): HTMLElement {
         x.attempt(
           "auth.pending_link",
           (): Promise<Result<MeView>> =>
-            x.client.oidcLinkPending?.() ?? Promise.reject(new Error("no call")),
+            x.client.oidcLinkPending?.({ attempt: x.shown }) ??
+            Promise.reject(new Error("no call")),
         ),
       (answer) => answer?.ok === true,
       x.take,
@@ -183,7 +234,7 @@ export function directLink(x: LinkContext, username: string): HTMLElement {
     } else if (answer === null) {
       x.notices.show("danger", w["generic.server"]);
     } else if (codeOf(answer) === "auth_not_found") {
-      x.reload(lapsed(answer, w, x.provider));
+      await notFound(x, answer);
     } else if (codeOf(answer) === "auth_recent_auth_required") {
       // A step-up would rotate the session, which ends the pending identity.
       x.signedOut({ tone: "warning", text: w["link.notRecent"](username) });
@@ -240,7 +291,7 @@ function form(): Form {
 }
 
 /** Under `sso: "only"`: the account's username and a temporary password
- *  from an admin, which link the identity and sign in. */
+ *  the owner issued on the server, which link the identity and sign in. */
 export function adminLinkForm(x: LinkContext): HTMLFormElement {
   const { client, words: w, signal } = x;
   const life = signal === undefined ? {} : { signal };
@@ -277,7 +328,11 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
     const gate = watched({
       signal: x.signal === undefined ? x.taken : AbortSignal.any([x.signal, x.taken]),
     });
-    const request = { username: username.input.value, temporary_password: secret.input.value };
+    const request = {
+      attempt: x.shown,
+      username: username.input.value,
+      temporary_password: secret.input.value,
+    };
     const got = await cycle(
       confirm,
       () => x.attempt("auth.pending_link_admin", dispatch(gate, "admin-link", client, request)),
@@ -310,7 +365,7 @@ export function adminLinkForm(x: LinkContext): HTMLFormElement {
       secret.input.focus();
       secret.input.select();
     } else if (codeOf(answer) === "auth_not_found") {
-      x.reload(lapsed(answer, w, x.provider));
+      await notFound(x, answer);
     } else if (confirmRequired(answer)) {
       // The form comes back empty from the provider, and the page left may
       // stay in the back/forward cache.
@@ -366,7 +421,7 @@ export function createSection(x: LinkContext, pending: PendingLinkView): HTMLEle
     }
     reportErrors(f, [], { summary, heading: w["form.summary"] });
     x.notices.clear();
-    const request = { username: username.input.value.trim() };
+    const request = { attempt: x.shown, username: username.input.value.trim() };
     const got = await cycle(
       confirm,
       () =>
@@ -405,10 +460,7 @@ export function createSection(x: LinkContext, pending: PendingLinkView): HTMLEle
         onField(usernameWords(answer, w));
         return;
       case "auth_not_found":
-        x.reload(lapsed(answer, w, x.provider));
-        return;
-      case "auth_token_invalid":
-        x.notices.show("danger", w["auth_token_invalid.invite"]);
+        await notFound(x, answer);
         return;
       case "auth_forbidden":
         if (reasonOf(answer) === "provisioning_disabled") {

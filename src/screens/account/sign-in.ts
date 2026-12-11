@@ -17,6 +17,7 @@ import {
   codeOf,
   generic,
   genericAfter,
+  oidcOffWords,
   passkeyMiss,
   passwordLengthOf,
   reasonOf,
@@ -107,8 +108,8 @@ export interface SignInOptions<C extends SignInClient> extends ScreenOptions {
   /** The app's name, for "Open Release tracker over HTTPS". */
   readonly app?: string;
   /** The line in the panel's foot that says how to get back in. False
-   *  leaves it out. Default "Lost access? Ask an admin for a temporary
-   *  password." */
+   *  leaves it out. Default "Lost access? Ask the app's owner for a
+   *  temporary password." */
   readonly recoveryHint?: string | Node | false;
   /** Where the person links a single sign-on identity, named in the words
    *  for one that no account uses. Default "Security". */
@@ -258,15 +259,19 @@ export function mountSignIn<C extends SignInClient>(
   let opened = false;
   let typed = options.username;
   let ssoLinkNode: HTMLAnchorElement | undefined;
+  const linkMounted =
+    has("pending-link") && client.oidcPending !== undefined && client.oidcStartLink !== undefined;
   /** The return left an identity to link, or came back from confirming
    *  one, and the host mounts the link; the pending read decides. */
   let linking =
     (back.kind === "not_linked" ||
       back.kind === "confirmed" ||
       (back.kind === "error" && back.code === "auth_invalid_credentials")) &&
-    has("pending-link") &&
-    client.oidcPending !== undefined &&
-    client.oidcStartLink !== undefined;
+    linkMounted;
+  /** A recovery's return draws the link, and under `sso: "only"` the
+   *  owner's temporary password is its one form. */
+  const recoverable =
+    linkMounted && client.oidcStartRecover !== undefined && sendable(client, "admin-link");
   /** The link reads the browser's session and offers its account. */
   let direct = client.me !== undefined && client.oidcLinkPending !== undefined;
 
@@ -521,6 +526,9 @@ export function mountSignIn<C extends SignInClient>(
       foot.dataset["part"] = "hint";
       nodes.push(foot);
     }
+    if (ssoOnly && recoverable) {
+      nodes.push(recoverPart());
+    }
     into.replaceChildren(...nodes);
     conditionalOn = form !== undefined && methods.passkey && methods.conditional;
     if (conditionalOn && form !== undefined) {
@@ -568,10 +576,16 @@ export function mountSignIn<C extends SignInClient>(
             return { tone: "danger", text: w.auth_unavailable };
           case "auth_oidc_unavailable":
             return { tone: "danger", text: w.auth_oidc_unavailable };
+          case "auth_second_factor_required":
+            return { tone: "warning", text: w["oidc.noSecondFactor"](provider) };
           case "auth_not_found":
             return { tone: "warning", text: w["link.expired"](provider) };
           case "auth_forbidden":
             return { tone: "danger", text: w["auth_forbidden.not_admitted"] };
+          case "auth_token_invalid":
+            return { tone: "danger", text: w["auth_token_invalid.invite"] };
+          case "auth_identity_taken":
+            return { tone: "warning", text: w["oidc.identityTaken"](provider) };
           case "auth_invalid_credentials":
             return linking
               ? { tone: "danger", text: w["link.otherAccount"](provider) }
@@ -603,6 +617,63 @@ export function mountSignIn<C extends SignInClient>(
     } else {
       const said = generic(r, w);
       notices.show(said.tone, said.text);
+    }
+  };
+
+  /** "Recover with <provider>": the provider signs the person in again,
+   *  and its return waits on the pending link for the owner's temporary
+   *  password. */
+  const recoverPart = (): HTMLElement => {
+    const root = el("div", "cp-stack");
+    root.dataset["part"] = "recover";
+    const go = actionButton(w["signIn.recover"](provider), { icon: "log-in" });
+    holdable.push(go);
+    const confirm = enhanceConfirm(go, { busy: w["signIn.recoverBusy"], done: false, ...life });
+    go.addEventListener(
+      "click",
+      () => {
+        if (!held()) {
+          notices.clear();
+          void recover(confirm);
+        }
+      },
+      life,
+    );
+    root.append(line("cp-help", w["signIn.recoverLine"](provider)), go);
+    return root;
+  };
+
+  const recover = async (confirm: Confirm): Promise<void> => {
+    const got = await cycle(
+      confirm,
+      () =>
+        attempt(
+          "auth.oidc_recover",
+          async () =>
+            (await client.oidcStartRecover?.()) ?? {
+              ok: false as const,
+              status: 0,
+              error: "no call",
+            },
+        ),
+      (a) => a?.ok === true && !isTaken() && !signal.aborted,
+      (a) => {
+        if (a?.ok === true) {
+          take();
+          navigate(a.data.url);
+        }
+      },
+    );
+    if (got === undefined || got.answer?.ok === true || isTaken() || signal.aborted) {
+      return;
+    }
+    const a = got.answer;
+    if (a === null) {
+      notices.show("danger", w["generic.server"]);
+    } else if (codeOf(a) === "auth_oidc_unavailable") {
+      notices.show("danger", oidcOffWords(a, w));
+    } else {
+      refused(a);
     }
   };
 
@@ -640,7 +711,9 @@ export function mountSignIn<C extends SignInClient>(
       local = true;
       help = w["link.signedIn"](account.user.username);
       methods.append(
-        fresh ? directLink(linkContext(), account.user.username) : confirmFirst(linkContext()),
+        fresh
+          ? directLink(linkContext(pending.attempt), account.user.username)
+          : confirmFirst(linkContext(pending.attempt)),
       );
     } else if (mode === "only") {
       holdable = [];
@@ -648,7 +721,11 @@ export function mountSignIn<C extends SignInClient>(
       ssoLinkNode = undefined;
       local = sendable(client, "admin-link");
       if (local) {
-        methods.append(fresh ? adminLinkForm(linkContext()) : confirmFirst(linkContext()));
+        methods.append(
+          fresh
+            ? adminLinkForm(linkContext(pending.attempt))
+            : confirmFirst(linkContext(pending.attempt)),
+        );
       }
     } else if (linkReturn === undefined) {
       // A sign-in here links through the link flow, which needs the page
@@ -679,7 +756,7 @@ export function mountSignIn<C extends SignInClient>(
       nodes.push(existing);
     }
     if (pending.can_create && client.oidcCreatePending !== undefined) {
-      nodes.push(createSection(linkContext(), pending));
+      nodes.push(createSection(linkContext(pending.attempt), pending));
     }
     if (nodes.length === 1) {
       nodes.push(line("", w[hidden ? "passkey.untrusted" : "signIn.off"]));
@@ -687,10 +764,11 @@ export function mountSignIn<C extends SignInClient>(
     body.replaceChildren(...nodes);
   };
 
-  const linkContext = (): LinkContext => ({
+  const linkContext = (shown: string): LinkContext => ({
     client,
     words: w,
     provider,
+    shown,
     notices,
     attempt,
     holdable,
@@ -908,7 +986,7 @@ export function mountSignIn<C extends SignInClient>(
             answer = await login();
           }
         }
-        if (answer?.ok === true && !("pending" in answer.data)) {
+        if (answer?.ok === true && "signed_in" in stepOf(answer.data)) {
           taken.abort();
           if (!temporary) {
             await access.storePasswordCredential(credentials.username, credentials.password);
@@ -916,13 +994,13 @@ export function mountSignIn<C extends SignInClient>(
         }
         return answer;
       },
-      (answer) => answer?.ok === true && !("pending" in answer.data),
+      (answer) => answer?.ok === true && "signed_in" in stepOf(answer.data),
     );
     if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
-    const signedInNow = answer?.ok === true && !("pending" in answer.data);
+    const signedInNow = answer?.ok === true && "signed_in" in stepOf(answer.data);
     // Once another way signed in, a pending answer made only a ticket.
     if (!signedInNow && taken.signal.aborted) {
       return;

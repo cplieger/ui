@@ -72,21 +72,26 @@ const MODES: readonly SSOMode[] = ["alongside", "for_linked", "only"];
 const NOT_RUN: Refusal = { ok: false, status: 0, error: "not run" };
 
 /** The words of a state the owner fixes elsewhere, which both the
- *  readiness read and the change answer; undefined for any other. */
+ *  readiness read and the change answer; undefined for any other. `owner`:
+ *  the viewer is an owner, whose own break-glass sign-in the server
+ *  checks; for another admin, it checks whether any owner holds one. */
 function blocker(
   code: string | undefined,
   reason: string | undefined,
   w: AccountWords,
+  owner: boolean,
 ): string | undefined {
   if (code === "auth_oidc_unavailable") {
-    return w["settings.needsOidc"];
+    return reason === "oidc_multi_factor_unset"
+      ? w["settings.multiFactorUnset"]
+      : w["settings.needsOidc"];
   }
   if (code !== "auth_forbidden") {
     return undefined;
   }
   switch (reason) {
-    case "owner_needs_local_method":
-      return w["settings.needsOwnMethod"];
+    case "owner_needs_break_glass":
+      return owner ? w["settings.needsBreakGlass"] : w["auth_forbidden.owner_needs_break_glass"];
     case "registration_enabled":
       return w["auth_forbidden.registration_enabled"];
     case "not_owner":
@@ -166,6 +171,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
   };
 
   let current: SSOMode = "alongside";
+  let owner = false;
 
   const guarded = <T>(
     work: () => Promise<Result<T>>,
@@ -196,7 +202,7 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     if (r === NOT_RUN) {
       return { tone: "danger", text: w["generic.server"] };
     }
-    const said = blocker(codeOf(r), reasonOf(r), w);
+    const said = blocker(codeOf(r), reasonOf(r), w, owner);
     return said === undefined ? genericSignedIn(r, w) : { tone: "danger", text: said };
   };
 
@@ -251,7 +257,8 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
         region.replaceChildren(root);
       }
       current = state.sso ?? "alongside";
-      draw(me);
+      owner = me.owner === true;
+      draw(me, state.oidc_provider === undefined);
       if (unsaid && back.kind === "error") {
         unsaid = false;
         const said = failedReturn(back.code, w, provider);
@@ -260,7 +267,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     },
   });
 
-  function draw(me: AccountView): void {
+  /** `off`: the state names no provider, which it does while single
+   *  sign-on is off for a reason every mode's readiness then answers. */
+  function draw(me: AccountView, off: boolean): void {
     // One form's readiness reads: a newer choice drops an older one's answer.
     const checks = latest(signal);
     const form = accountForm("cp-form");
@@ -299,6 +308,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
     content.replaceChildren(form);
 
     let chosen = current;
+    /** Why single sign-on is off, shown under the current mode until the
+     *  owner fixes it. */
+    let standing: string | undefined;
     const label = (mode: SSOMode): string => w["settings.modeOf"](mode);
 
     const retry = (mode: SSOMode): HTMLButtonElement =>
@@ -324,8 +336,6 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
       list.setAttribute("role", "list");
       list.dataset["gap"] = "tight";
-      // A list that draws no marker is a list to WebKit only by its role.
-      list.setAttribute("role", "list");
       for (const l of lines) {
         list.append(el("li", undefined, l));
       }
@@ -339,6 +349,9 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       chosen = mode;
       const fresh = checks.start();
       if (mode === current) {
+        if (standing !== undefined) {
+          readiness.show("danger", standing);
+        }
         return;
       }
       const ask = client.adminSSOReadiness?.bind(client);
@@ -361,12 +374,41 @@ export function mountAccessSettings<C extends AccessSettingsClient>(
       }
       const refusal = r.data.refusal;
       if (refusal !== undefined) {
-        readiness.show("danger", blocker(refusal.code, refusal.reason, w) ?? w["generic.server"]);
+        readiness.show(
+          "danger",
+          blocker(refusal.code, refusal.reason, w, owner) ?? w["generic.server"],
+        );
         return;
       }
       const said = outcome(mode, r.data);
       readiness.show(said.tone, said.node);
       apply.hidden = !owns;
+    }
+
+    async function standOff(): Promise<void> {
+      const ask = client.adminSSOReadiness?.bind(client);
+      if (ask === undefined) {
+        return;
+      }
+      // A choice made meanwhile keeps its own read: this one only fills
+      // `standing`, shown while the current mode stays chosen.
+      const r = await read(() => ask(current));
+      if (signal.aborted || !form.isConnected) {
+        return;
+      }
+      if (!r.ok && (plain(r) || endsSession(r, leave))) {
+        return;
+      }
+      const refusal = r.ok ? r.data.refusal : { code: codeOf(r) ?? "", reason: reasonOf(r) };
+      if (refusal?.code === "auth_oidc_unavailable") {
+        standing = blocker(refusal.code, refusal.reason, w, owner);
+        if (chosen === current && standing !== undefined) {
+          readiness.show("danger", standing);
+        }
+      }
+    }
+    if (off) {
+      void standOff();
     }
 
     set.addEventListener("change", (e) => {

@@ -62,7 +62,7 @@ import {
 } from "./screen.js";
 import { PLAIN, secureTransport } from "./send.js";
 import { holding, reopen, resumed, returnPath } from "./resume.js";
-import { drawSessions, type SessionsSection } from "./sessions.js";
+import { confirmedAfter, drawSessions, type SessionsSection } from "./sessions.js";
 import { stepUpOn, type StepUpAnswer } from "./step-up.js";
 import { wordsOf, type AccountWords } from "./words.js";
 
@@ -354,7 +354,6 @@ export function mountSecurity<C extends SecurityClient>(
               : w.auth_last_method,
         };
       case "auth_not_found":
-      case "auth_method_not_locked":
         void refresh();
         return undefined;
       case "auth_rate_limited": {
@@ -369,14 +368,18 @@ export function mountSecurity<C extends SecurityClient>(
   };
 
   const drawSession = (m: AccountView): void => {
+    const signedIn = w["security.signedIn"](
+      m.user.username,
+      w["security.method"](m.session.method, provider),
+      m.session.auth_time === undefined ? undefined : clockAt(m.session.auth_time),
+    );
+    const confirmed = confirmedAfter(m.session);
     const p = el(
       "p",
       "cp-meta",
-      w["security.signedIn"](
-        m.user.username,
-        w["security.method"](m.session.method, provider),
-        m.session.auth_time === undefined ? undefined : clockAt(m.session.auth_time),
-      ),
+      confirmed === undefined
+        ? signedIn
+        : `${signedIn} ${w["security.confirmed"](clockAt(confirmed))}`,
     );
     session.replaceChildren(p);
   };

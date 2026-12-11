@@ -1,8 +1,7 @@
 /**
  * setup.ts — the first-run screen: the setup token, the first account by
- * password or passkey, and the passkey offer after a password setup, with
- * each answer's words as docs/design-account.md "First run and invites"
- * lists them.
+ * password, and the passkey offer after it, with each answer's words as
+ * docs/design-account.md "First run and invites" lists them.
  * @module
  */
 
@@ -32,7 +31,6 @@ import type {
   Result,
   SetupAccess,
   SetupClient,
-  PasskeySignInOutcome,
   StateResponse,
 } from "./client.js";
 import {
@@ -48,8 +46,8 @@ import {
 import { showRecoveryCode } from "./factor.js";
 import { headingOr } from "./focus.js";
 import { screenPart } from "./part.js";
-import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
-import { continueSignIn } from "./pending.js";
+import { noteRefusal, passkeysWork } from "./passkey-page.js";
+import { continueSignIn, stepOf } from "./pending.js";
 import { runDirect, type AccountAction } from "./run.js";
 import {
   cycle,
@@ -100,9 +98,8 @@ interface SetupForm {
   readonly summary: HTMLElement;
   readonly token: HTMLInputElement | undefined;
   readonly username: HTMLInputElement;
-  /** Absent when the host mounts no `password` part. */
-  readonly password: HTMLInputElement | undefined;
-  readonly confirm: Confirm | undefined;
+  readonly password: HTMLInputElement;
+  readonly confirm: Confirm;
 }
 
 /** Fills `region`, the gate page's panel or a host's step, with the setup
@@ -259,18 +256,12 @@ export function mountSetup<C extends SetupClient>(
       }
       passwordLength = passwordLengthOf(s);
       webauthn = can;
-      const passkey = has("setup-passkey") && s.passkeys && can && passkeysWork("create");
-      if (!has("password") && !passkey) {
+      if (!has("password")) {
         body.replaceChildren();
-        if (has("setup-passkey") && s.passkeys && can) {
-          const shown = words ?? { tone: "danger", text: w["passkey.untrusted"] };
-          notices.show(shown.tone, shown.text);
-        } else {
-          notices.show("neutral", w["setup.noWay"]);
-        }
+        notices.show("neutral", w["setup.noWay"]);
         return;
       }
-      draw(passkey);
+      draw();
       if (words !== undefined) {
         notices.show(words.tone, words.text);
       }
@@ -286,19 +277,14 @@ export function mountSetup<C extends SetupClient>(
   let shown: SetupForm | undefined;
   /** The token the last setup sent, for the form a further step draws. */
   let sent: string | undefined;
-  const draw = (passkey: boolean): void => {
+  const draw = (): void => {
     holdable = [];
     const f = setupForm();
     shown = f;
-    const nodes: Node[] = [f.form];
-    if (passkey) {
-      nodes.push(el("hr"), passkeyButton(f));
-    }
-    body.replaceChildren(...nodes);
+    body.replaceChildren(f.form);
   };
 
   const setupForm = (): SetupForm => {
-    const withPassword = has("password");
     const form = accountForm("cp-stack");
     const summary = notice("danger", "");
     summary.hidden = true;
@@ -332,33 +318,27 @@ export function mountSetup<C extends SetupClient>(
       help: w["setup.usernameHelp"],
     });
     form.append(username.root);
-    let password: HTMLInputElement | undefined;
-    let confirm: Confirm | undefined;
-    if (withPassword) {
-      const f = passwordField(
-        {
-          label: w["setup.password"],
-          name: "password",
-          autocomplete: "new-password",
-          help: w["setup.passwordHelp"](passwordLength.min, passwordLength.max),
-        },
-        w["password.show"],
-      );
-      enhanceReveal(f.reveal, f.input, life);
-      checkLength(f.input, passwordLength, w, life);
-      const submit = actionButton(w["setup.submit"], { primary: true, type: "submit" });
-      form.append(f.root, submit);
-      holdable.push(submit);
-      password = f.input;
-      confirm = enhanceConfirm(submit, { busy: w["setup.busy"], done: w["setup.done"], ...life });
-    }
+    const password = passwordField(
+      {
+        label: w["setup.password"],
+        name: "password",
+        autocomplete: "new-password",
+        help: w["setup.passwordHelp"](passwordLength.min, passwordLength.max),
+      },
+      w["password.show"],
+    );
+    enhanceReveal(password.reveal, password.input, life);
+    checkLength(password.input, passwordLength, w, life);
+    const submit = actionButton(w["setup.submit"], { primary: true, type: "submit" });
+    form.append(password.root, submit);
+    holdable.push(submit);
     const parts: SetupForm = {
       form,
       summary,
       token,
       username: username.input,
-      password,
-      confirm,
+      password: password.input,
+      confirm: enhanceConfirm(submit, { busy: w["setup.busy"], done: w["setup.done"], ...life }),
     };
     for (const input of [token, parts.username, parts.password]) {
       input?.addEventListener(
@@ -383,9 +363,9 @@ export function mountSetup<C extends SetupClient>(
     return parts;
   };
 
-  /** Reports the empty fields, and the password only when `password`;
-   *  true when every field is ready to send. */
-  const filled = (f: SetupForm, password: boolean): boolean => {
+  /** Reports the empty fields and a misfit password; true when every
+   *  field is ready to send. */
+  const filled = (f: SetupForm): boolean => {
     const empty: FieldError[] = [];
     if (f.token?.value.trim() === "") {
       empty.push({ field: f.token, message: w["setup.tokenEmpty"] });
@@ -394,12 +374,10 @@ export function mountSetup<C extends SetupClient>(
       empty.push({ field: f.username, message: w["setup.usernameEmpty"] });
     }
     const misfit =
-      password && f.password !== undefined
-        ? f.password.value === ""
-          ? w["setup.passwordEmpty"]
-          : passwordMisfit(f.password.value, passwordLength, w)
-        : undefined;
-    if (misfit !== undefined && f.password !== undefined) {
+      f.password.value === ""
+        ? w["setup.passwordEmpty"]
+        : passwordMisfit(f.password.value, passwordLength, w);
+    if (misfit !== undefined) {
       empty.push({ field: f.password, message: misfit });
     }
     report(f, empty);
@@ -419,9 +397,7 @@ export function mountSetup<C extends SetupClient>(
   };
 
   const setUp = async (f: SetupForm): Promise<void> => {
-    // Without the password part the form sends nothing itself: Enter in
-    // its one field is no setup.
-    if (f.password === undefined || f.confirm === undefined || !filled(f, true)) {
+    if (!filled(f)) {
       return;
     }
     notices.clear();
@@ -436,19 +412,19 @@ export function mountSetup<C extends SetupClient>(
           "auth.setup",
           send(gate, "setup", client, request),
         );
-        if (answer?.ok === true && !("pending" in answer.data)) {
+        if (answer?.ok === true && "signed_in" in stepOf(answer.data)) {
           taken.abort();
           await kept().catch(() => undefined);
         }
         return answer;
       },
-      (answer) => answer?.ok === true && !("pending" in answer.data),
+      (answer) => answer?.ok === true && "signed_in" in stepOf(answer.data),
     );
     if (got === undefined || signal.aborted) {
       return;
     }
     const answer = got.answer;
-    if (answer?.ok === true && !("pending" in answer.data)) {
+    if (answer?.ok === true && "signed_in" in stepOf(answer.data)) {
       // No offer once another way handed on while the password was kept.
       // A host gate that throws is no offer: the account exists either way.
       const offer =
@@ -478,7 +454,7 @@ export function mountSetup<C extends SetupClient>(
       notices.show("danger", w["generic.server"], resubmit(f));
     } else if (!answer.ok) {
       setupRefused(answer, f);
-    } else if ("pending" in answer.data) {
+    } else {
       // Under a second-factor rule the account exists only once the
       // enrolment finishes, so the password is kept with the browser then.
       continueSignIn(
@@ -519,7 +495,7 @@ export function mountSetup<C extends SetupClient>(
           handed: taken.signal,
           ...life,
         },
-        answer.data,
+        stepOf(answer.data),
       );
     }
   };
@@ -529,7 +505,7 @@ export function mountSetup<C extends SetupClient>(
       f.form.requestSubmit();
     });
 
-  /** Shows a refusal of either setup; every typed value stays. */
+  /** Shows a setup's refusal; every typed value stays. */
   const setupRefused = (r: Refusal, f: SetupForm): void => {
     const code = codeOf(r);
     switch (code) {
@@ -548,11 +524,8 @@ export function mountSetup<C extends SetupClient>(
         report(f, [{ field: f.username, message: usernameWords(r, w) }]);
         return;
       case "auth_password_rejected":
-        if (f.password !== undefined) {
-          report(f, [{ field: f.password, message: passwordWords(r, w, passwordLength) }]);
-          return;
-        }
-        break;
+        report(f, [{ field: f.password, message: passwordWords(r, w, passwordLength) }]);
+        return;
       case "auth_breach_check_unavailable":
         notices.show("warning", w.auth_breach_check_unavailable);
         return;
@@ -568,9 +541,6 @@ export function mountSetup<C extends SetupClient>(
           return;
         }
         break;
-      case "auth_origin_refused":
-        notices.show("danger", w.auth_origin_refused);
-        return;
       case "auth_rate_limited": {
         const seconds = retryAfter(r);
         if (seconds !== undefined && seconds > 0) {
@@ -590,70 +560,6 @@ export function mountSetup<C extends SetupClient>(
     }
     const said = generic(r, w);
     notices.show(said.tone, said.text, resubmit(f));
-  };
-
-  const passkeyButton = (f: SetupForm): HTMLButtonElement => {
-    const button = actionButton(w["setup.passkey"], { icon: "key-round" });
-    holdable.push(button);
-    whenRefused(() => {
-      const focused = document.activeElement === button;
-      if (f.password === undefined) {
-        body.replaceChildren();
-        return;
-      }
-      button.previousElementSibling?.remove();
-      button.remove();
-      if (focused) {
-        f.username.focus();
-      }
-    }, part.life());
-    const confirm = enhanceConfirm(button, {
-      busy: w["setup.passkeyBusy"],
-      done: w["setup.done"],
-      ...life,
-    });
-    button.addEventListener(
-      "click",
-      () => {
-        if (held() || !filled(f, false)) {
-          return;
-        }
-        notices.clear();
-        const request = { ...tokenOf(f), username: f.username.value };
-        void cycle(
-          confirm,
-          () =>
-            attempt("auth.setup_passkey", () =>
-              access.setupWithPasskey(client, request).then(noteRefusal),
-            ),
-          (outcome) => outcome?.kind === "signed-in",
-          () => {
-            taken.abort();
-          },
-        ).then((got) => {
-          if (got === undefined || signal.aborted) {
-            return;
-          }
-          const outcome: PasskeySignInOutcome | null = got.answer;
-          if (outcome?.kind === "signed-in") {
-            done();
-          } else if (taken.signal.aborted) {
-            return;
-          } else if (outcome === null) {
-            notices.show("danger", w["generic.server"]);
-          } else {
-            const said = passkeyMiss(outcome, w);
-            if (said !== undefined && "ok" in said) {
-              setupRefused(said, f);
-            } else if (said !== undefined) {
-              notices.show(said.tone, said.text);
-            }
-          }
-        });
-      },
-      life,
-    );
-    return button;
   };
 
   /** The step after a password setup: Add a passkey, or Skip. */

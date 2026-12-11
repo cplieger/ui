@@ -175,7 +175,7 @@ describe("mountSignIn: the second factor", () => {
     });
     expect(noticeOf(panel)?.dataset["tone"]).toBe("danger");
     expect(noticeOf(panel)?.textContent).toBe(
-      "Too many wrong codes. Sign in with a passkey to unlock it, or ask an admin to reset your authenticator app.",
+      "Too many wrong codes. Sign in with a passkey, or ask the app's owner to reset your authenticator app.",
     );
     expect(document.activeElement).toBe(button(panel, "Use a passkey"));
     expect(button(panel, "Use a passkey").dataset["variant"]).toBe("primary");
@@ -190,7 +190,7 @@ describe("mountSignIn: the second factor", () => {
       expect(input(panel, "username").value).toBe("mika");
     });
     expect(noticeOf(panel)?.textContent).toBe(
-      "Too many wrong codes. Ask an admin to reset your authenticator app.",
+      "Too many wrong codes. Ask the app's owner to reset your authenticator app.",
     );
   });
 
@@ -590,6 +590,10 @@ describe("mountSignIn: the recovery code", () => {
           "You used your recovery code. Set up a new authenticator",
         );
       });
+      expect([...panel.querySelectorAll("h2 ~ p")].map((p) => p.textContent)).toEqual([
+        "This app asks for a second factor after your password.",
+        "Finishing this signs you out on every other device.",
+      ]);
       await vi.waitFor(() => {
         expect(panel.querySelector("svg.cp-qr")).not.toBeNull();
       });
@@ -624,19 +628,43 @@ describe("mountSignIn: the recovery code", () => {
       expect(input(panel, "recovery_code")).toBeNull();
     });
     expect(noticeOf(panel)?.textContent).toBe(
-      "Too many wrong recovery codes. Ask an admin to reset your second factor.",
+      "Too many wrong recovery codes. Ask the app's owner to reset your second factor.",
     );
     expect(input(panel, "code")).not.toBeNull();
+  });
+
+  it("names the passkey as the way in beside a locked recovery code", async () => {
+    const fake = new Fake().answer(
+      "loginRecoveryCode",
+      refuse(401, "auth_code_invalid", "method_locked"),
+    );
+    const { panel } = await stepped(
+      fake,
+      pending({ methods: ["totp", "recovery_code", "passkey"] }),
+    );
+    await userEvent.click(button(panel, "Use your recovery code"));
+    await userEvent.fill(input(panel, "recovery_code"), "ABCD-2345-EFGH-6789");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(input(panel, "recovery_code")).toBeNull();
+    });
+    expect(noticeOf(panel)?.textContent).toBe(
+      "Too many wrong recovery codes. Sign in with a passkey, or ask the app's owner to reset your second factor.",
+    );
   });
 });
 
 describe("mountSignIn: choosing a credential after a temporary password", () => {
   const choose = pending({ next: "set_credential", methods: ["password", "passkey"] });
 
-  it("asks for a new password, keeps it with the browser and signs in", async () => {
+  it("asks for a new password, keeps it with the browser, and sends the person to sign in with it", async () => {
     const fake = new Fake();
     const { panel, ran, went } = await stepped(fake, choose);
     expect(panel.querySelector("h2")?.textContent).toBe("Choose your password");
+    expect(panel.textContent).toContain(
+      "Your temporary password worked. Choose your own, then sign in with it.",
+    );
+    expect(submit(panel).textContent).toContain("Save password");
     const field = input(panel, "new_password");
     expect(field.type).toBe("password");
     expect(field.getAttribute("autocomplete")).toBe("new-password");
@@ -647,14 +675,86 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
     await userEvent.fill(field, "copper lantern harbour");
     await userEvent.click(submit(panel));
     await vi.waitFor(() => {
-      expect(went).toEqual(["/feed"]);
+      expect(input(panel, "username").value).toBe("mika");
     });
+    expect(noticeOf(panel)?.textContent).toBe("Your new password is set. Sign in with it.");
+    expect(input(panel, "password").value).toBe("");
+    expect(went).toEqual([]);
     expect(fake.named("loginSetPassword")[0]?.args).toEqual(["t1", "copper lantern harbour"]);
     expect(fake.named("storePasswordCredential")[0]?.args).toEqual([
       "mika",
       "copper lantern harbour",
     ]);
     expect(ran).toEqual(["auth.sign_in", "auth.sign_in_set_password"]);
+  });
+
+  it("signs in with the new password from the form it comes back to", async () => {
+    const fake = new Fake();
+    const { panel, went } = await stepped(fake, choose);
+    await userEvent.fill(input(panel, "new_password"), "copper lantern harbour");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(input(panel, "username").value).toBe("mika");
+    });
+    fake.answer("loginPassword", ok({ signed_in: signedIn }));
+    await userEvent.fill(input(panel, "password"), "copper lantern harbour");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(went).toEqual(["/feed"]);
+    });
+    expect(fake.named("loginPassword")[1]?.args).toEqual([
+      { username: "mika", password: "copper lantern harbour" },
+    ]);
+  });
+
+  it("offers no passkey on a step whose ticket lists only the password", async () => {
+    const fake = new Fake();
+    const { panel } = await stepped(
+      fake,
+      pending({ next: "set_credential", methods: ["password"] }),
+    );
+    expect(input(panel, "new_password")).not.toBeNull();
+    expect(
+      [...panel.querySelectorAll("button")].filter((b) => b.textContent.includes("passkey")),
+    ).toEqual([]);
+    expect(panel.querySelector("hr")).toBeNull();
+  });
+
+  it("sends the person to sign in with the passkey that replaced the temporary password", async () => {
+    const fake = new Fake();
+    const { panel, ran, went } = await stepped(fake, choose);
+    await userEvent.click(button(panel, "Register a passkey instead"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe("Your passkey is registered. Sign in with it.");
+    });
+    expect(input(panel, "username").value).toBe("mika");
+    expect(went).toEqual([]);
+    expect(fake.named("storePasswordCredential")).toHaveLength(0);
+    expect(ran).toEqual(["auth.sign_in", "auth.sign_in_set_passkey"]);
+  });
+
+  it("shows the recovery code of the enrolment that finished the replacement, then the form", async () => {
+    const fake = new Fake()
+      .answer("loginSetPassword", pending({ ticket: "t2", next: "enrol", methods: ["totp"] }))
+      .answer("pendingTOTPFinish", ok({ credential_set: { recovery_code: "WXYZ2345EFGH6789" } }));
+    const { panel, went } = await stepped(fake, choose);
+    await userEvent.fill(input(panel, "new_password"), "copper lantern harbour");
+    await userEvent.click(submit(panel));
+    await vi.waitFor(() => {
+      expect(input(panel, "code")).not.toBeNull();
+    });
+    await userEvent.fill(input(panel, "code"), "123456");
+    await userEvent.click(submit(panel));
+    const shown = await dialogOf("Your recovery code");
+    expect(shown.querySelector(".cp-code code")?.textContent).toBe("WXYZ-2345-EFGH-6789");
+    expect(input(panel, "username")).toBeNull();
+    await keepCode(shown);
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe("Your new password is set. Sign in with it.");
+    });
+    expect(input(panel, "username").value).toBe("mika");
+    expect(fake.named("pendingTOTPFinish")[0]?.args).toEqual(["t2", "123456"]);
+    expect(went).toEqual([]);
   });
 
   it("words the new password's bounds from the app's state, and refuses one outside them unsent", async () => {
@@ -734,30 +834,36 @@ describe("mountSignIn: choosing a credential after a temporary password", () => 
     expect(register.dataset["variant"]).toBe("primary");
     await userEvent.click(register);
     await vi.waitFor(() => {
-      expect(went).toEqual(["/feed"]);
+      expect(noticeOf(panel)?.textContent).toBe("Your passkey is registered. Sign in with it.");
     });
+    expect(went).toEqual([]);
     expect(fake.named("loginSetPasskey")[0]?.args[1]).toBe("t1");
   });
 
-  it("goes on to set up a second factor when the app requires one", async () => {
-    const fake = new Fake().answer(
-      "loginSetPassword",
-      pending({ ticket: "t2", next: "enrol", methods: ["passkey"] }),
-    );
+  it("goes on to set up a second factor when the app requires one, then back to the form", async () => {
+    const fake = new Fake()
+      .answer("loginSetPassword", pending({ ticket: "t2", next: "enrol", methods: ["passkey"] }))
+      .answer("pendingPasskey", { kind: "answered", result: { credential_set: {} } });
     const { panel, went } = await stepped(fake, choose);
     await userEvent.fill(input(panel, "new_password"), "copper lantern harbour");
     await userEvent.click(submit(panel));
     await vi.waitFor(() => {
       expect(panel.querySelector("h2")?.textContent).toBe("Set up a second factor");
     });
+    expect([...panel.querySelectorAll("h2 ~ p")].map((p) => p.textContent)).toEqual([
+      "This app asks for a second factor after your password.",
+    ]);
     expect(panel.querySelector("svg.cp-qr")).toBeNull();
     expect(fake.named("storePasswordCredential")).toHaveLength(0);
     const register = button(panel, "Register a passkey");
     expect(document.activeElement).toBe(register);
     await userEvent.click(register);
     await vi.waitFor(() => {
-      expect(went).toEqual(["/feed"]);
+      expect(noticeOf(panel)?.textContent).toBe("Your new password is set. Sign in with it.");
     });
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(input(panel, "username").value).toBe("mika");
+    expect(went).toEqual([]);
     expect(fake.named("pendingPasskey")[0]?.args[1]).toBe("t2");
   });
 
@@ -983,7 +1089,7 @@ describe("continueSignIn: once the step signed in", () => {
     expect(fake.named("loginSecondPasskey")).toHaveLength(0);
   });
 
-  it("sends no sign-in from the form Start again drew while the new password is kept", async () => {
+  it("says the new password is set when its answer comes after Start again drew the form", async () => {
     const fake = new Fake();
     const { panel, went } = await stepped(
       fake,
@@ -1000,22 +1106,44 @@ describe("continueSignIn: once the step signed in", () => {
       expect(input(panel, "username")).not.toBeNull();
     });
     await drawn(panel);
-    const releaseStore = fake.hold("storePasswordCredential");
+    expect(noticeOf(panel)).toBeNull();
     releaseSet();
     await vi.waitFor(() => {
-      expect(fake.named("storePasswordCredential")).toHaveLength(1);
+      expect(noticeOf(panel)?.textContent).toBe("Your new password is set. Sign in with it.");
     });
-    input(panel, "username").value = "mika";
-    input(panel, "password").value = "lantern harbour";
-    input(panel, "password").form?.requestSubmit();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(fake.named("loginPassword")).toHaveLength(1);
+    expect(input(panel, "username").value).toBe("mika");
+    expect(input(panel, "new_password")).toBeNull();
+    expect(fake.named("storePasswordCredential")[0]?.args).toEqual([
+      "mika",
+      "copper lantern harbour",
+    ]);
     expect(went).toEqual([]);
-    releaseStore();
+  });
+
+  it("draws no form for a replaced password once another way signed in", async () => {
+    const late = Promise.withResolvers<unknown>();
+    const fake = new Fake()
+      .answer("passkeySupport", { webauthn: true, conditional: true })
+      .always("signInWithPasskey", () => late.promise);
+    const { panel, went } = await stepped(
+      fake,
+      pending({ next: "set_credential", methods: ["password"] }),
+    );
+    const releaseSet = fake.hold("loginSetPassword");
+    await userEvent.fill(input(panel, "new_password"), "copper lantern harbour");
+    input(panel, "new_password").form?.requestSubmit();
+    await vi.waitFor(() => {
+      expect(fake.named("loginSetPassword")).toHaveLength(1);
+    });
+    late.resolve({ kind: "signed-in", result: signedIn });
     await vi.waitFor(() => {
       expect(went).toEqual(["/feed"]);
     });
-    expect(fake.named("loginPassword")).toHaveLength(1);
+    const reads = fake.named("state").length;
+    releaseSet();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.named("state")).toHaveLength(reads);
+    expect(noticeOf(panel)?.textContent).not.toBe("Your new password is set. Sign in with it.");
   });
 
   it("sends no sign-in from the form Start again drew while the recovery code is shown", async () => {
@@ -1247,5 +1375,54 @@ describe("continueSignIn: a page that cannot run a passkey", () => {
       );
     });
     expect(input(panel, "username")).not.toBeNull();
+  });
+});
+
+describe("continueSignIn: a screen that does not know the name", () => {
+  it("sets the new password and keeps nothing with the browser", async () => {
+    const fake = new Fake();
+    const body = document.createElement("div");
+    const box = document.createElement("div");
+    document.body.append(body, box);
+    const finished: string[] = [];
+    const restarted: (string | undefined)[] = [];
+    continueSignIn(
+      {
+        client: fake.client,
+        access: fake.access(),
+        words: wordsOf(),
+        run: (_name, work) => work(),
+        body,
+        notices: slot(box),
+        webauthn: true,
+        passwordLength: { min: 8, max: 64 },
+        https: () => undefined,
+        has: () => true,
+        finish: (s) => {
+          finished.push(s.user.username);
+        },
+        take: () => undefined,
+        restart: (said) => {
+          restarted.push(said?.text);
+        },
+        handed: new AbortController().signal,
+      },
+      { pending: { ticket: "t1", next: "set_credential", methods: ["password"] } },
+    );
+    const fresh = await vi.waitFor(() => {
+      const i = body.querySelector<HTMLInputElement>("input[name='new_password']");
+      expect(i).not.toBeNull();
+      return i as HTMLInputElement;
+    });
+    await userEvent.fill(fresh, "lantern harbour quietly");
+    fresh.form?.requestSubmit();
+    await vi.waitFor(() => {
+      expect(restarted).toEqual(["Your new password is set. Sign in with it."]);
+    });
+    expect(finished).toEqual([]);
+    expect(fake.named("loginSetPassword")[0]?.args).toEqual(["t1", "lantern harbour quietly"]);
+    expect(fake.named("storePasswordCredential")).toHaveLength(0);
+    body.remove();
+    box.remove();
   });
 });

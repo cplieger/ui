@@ -34,15 +34,27 @@ const ONLY: StateResponse = {
 const EXPIRED =
   "Your sign-in with Authelia ended: it timed out, or a newer sign-in in this browser replaced it. Sign in again.";
 const NOT_ADMITTED = "This app does not admit this account. Ask an administrator.";
+const REPLACED = "This sign-in was replaced by a newer one.";
+/** A pending read once the identity ended. */
+const GONE = refuse(404, "auth_not_found");
 /** Every single sign-on call but the pending read: none may follow an
  *  ended attempt. */
 const sent = (fake: Fake): string[] =>
   fake.calls.map((c) => c.name).filter((n) => n.startsWith("oidc") && n !== "oidcPending");
 const CAN_CREATE = ok<PendingLinkView>({
+  attempt: "attempt-1",
   issuer: "https://id.example",
   username_hint: "mika@example.com",
   can_create: true,
   suggested_username: "mika",
+  fresh: true,
+});
+/** The fake's own pending identity. */
+const PENDING = ok<PendingLinkView>({
+  attempt: "attempt-1",
+  issuer: "https://id.example",
+  username_hint: "mika@example.com",
+  can_create: false,
   fresh: true,
 });
 
@@ -122,7 +134,12 @@ describe("mountSignIn: link this identity", () => {
   it("names the identity without a name when the provider sent none", async () => {
     const fake = new Fake().answer(
       "oidcPending",
-      ok<PendingLinkView>({ issuer: "https://id.example", can_create: false, fresh: true }),
+      ok<PendingLinkView>({
+        attempt: "attempt-1",
+        issuer: "https://id.example",
+        can_create: false,
+        fresh: true,
+      }),
     );
     const { panel } = linkScreen(fake);
     await drawn(panel);
@@ -132,7 +149,12 @@ describe("mountSignIn: link this identity", () => {
   it("offers no new account while the app provisions none for this identity", async () => {
     const fake = new Fake().answer(
       "oidcPending",
-      ok<PendingLinkView>({ issuer: "https://id.example", can_create: false, fresh: true }),
+      ok<PendingLinkView>({
+        attempt: "attempt-1",
+        issuer: "https://id.example",
+        can_create: false,
+        fresh: true,
+      }),
     );
     const { panel } = linkScreen(fake);
     await drawn(panel);
@@ -262,7 +284,9 @@ describe("mountSignIn: create a new account for the identity", () => {
     await vi.waitFor(() => {
       expect(went).toEqual(["/"]);
     });
-    expect(fake.named("oidcCreatePending")[0]?.args).toEqual([{ username: "mika-k" }]);
+    expect(fake.named("oidcCreatePending")[0]?.args).toEqual([
+      { attempt: "attempt-1", username: "mika-k" },
+    ]);
     expect(fake.named("oidcStartLink")).toHaveLength(0);
   });
 
@@ -297,7 +321,7 @@ describe("mountSignIn: create a new account for the identity", () => {
 
   it("ends the attempt on the submit's auth_not_found, sending nothing more", async () => {
     const fake = new Fake()
-      .answer("oidcPending", CAN_CREATE)
+      .answer("oidcPending", CAN_CREATE, GONE)
       .answer("oidcCreatePending", refuse(404, "auth_not_found"));
     const { panel } = linkScreen(fake);
     await drawn(panel);
@@ -308,7 +332,7 @@ describe("mountSignIn: create a new account for the identity", () => {
     await drawn(panel);
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(button(panel, "Continue with Authelia")).toBeDefined();
-    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(fake.named("oidcPending")).toHaveLength(2);
     expect(sent(fake)).toEqual(["oidcCreatePending"]);
   });
 
@@ -345,20 +369,6 @@ describe("mountSignIn: create a new account for the identity", () => {
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(fake.named("oidcPending")).toHaveLength(1);
     expect(sent(fake)).toEqual(["oidcCreatePending"]);
-  });
-
-  it("says an invite used meanwhile no longer works", async () => {
-    const fake = new Fake()
-      .answer("oidcPending", CAN_CREATE)
-      .answer("oidcCreatePending", refuse(401, "auth_token_invalid"));
-    const { panel } = linkScreen(fake);
-    await drawn(panel);
-    await userEvent.click(button(panel, "Create account"));
-    await vi.waitFor(() => {
-      expect(noticeOf(panel)?.textContent).toBe(
-        "This invite no longer works. Ask whoever sent it for a new one.",
-      );
-    });
   });
 
   it("says single sign-on is unavailable when Create answers so", async () => {
@@ -454,14 +464,14 @@ describe("mountSignIn: create a new account for the identity", () => {
   });
 });
 
-describe("mountSignIn: link with an admin's temporary password", () => {
+describe("mountSignIn: link with the owner's temporary password", () => {
   const onlyFake = (): Fake => new Fake().always("state", ok(ONLY));
 
   it("asks for the account's username and temporary password under single sign-on only", async () => {
     const { panel, fake, went } = linkScreen(onlyFake());
     await drawn(panel);
     expect(panel.textContent).toContain(
-      "Enter the account's username and the temporary password an admin gave you.",
+      "Enter the account's username and the temporary password the app's owner gave you.",
     );
     expect(input(panel, "password")).toBeNull();
     const secret = input(panel, "temporary_password");
@@ -474,7 +484,7 @@ describe("mountSignIn: link with an admin's temporary password", () => {
       expect(went).toEqual(["/"]);
     });
     expect(fake.named("oidcLinkByAdmin")[0]?.args).toEqual([
-      { username: "mika", temporary_password: "ABCD-2345-EFGH-6789" }, // gitleaks:allow
+      { attempt: "attempt-1", username: "mika", temporary_password: "ABCD-2345-EFGH-6789" }, // gitleaks:allow
     ]);
     expect(fake.named("oidcStartLink")).toHaveLength(0);
   });
@@ -547,7 +557,9 @@ describe("mountSignIn: link with an admin's temporary password", () => {
   });
 
   it("ends the attempt on the submit's auth_not_found, sending nothing more", async () => {
-    const fake = onlyFake().answer("oidcLinkByAdmin", refuse(404, "auth_not_found"));
+    const fake = onlyFake()
+      .answer("oidcPending", PENDING, GONE)
+      .answer("oidcLinkByAdmin", refuse(404, "auth_not_found"));
     const { panel } = linkScreen(fake);
     await drawn(panel);
     await send(panel);
@@ -557,7 +569,7 @@ describe("mountSignIn: link with an admin's temporary password", () => {
     await drawn(panel);
     expect(headings(panel)).toEqual(["Sign in"]);
     expect(button(panel, "Sign in with Authelia")).toBeDefined();
-    expect(fake.named("oidcPending")).toHaveLength(1);
+    expect(fake.named("oidcPending")).toHaveLength(2);
     expect(sent(fake)).toEqual(["oidcLinkByAdmin"]);
   });
 
@@ -645,6 +657,7 @@ describe("mountSignIn: link with an admin's temporary password", () => {
 
 describe("mountSignIn: confirm the identity before linking it", () => {
   const STALE = ok<PendingLinkView>({
+    attempt: "attempt-1",
     issuer: "https://id.example",
     username_hint: "mika@example.com",
     can_create: true,
@@ -681,7 +694,7 @@ describe("mountSignIn: confirm the identity before linking it", () => {
     await vi.waitFor(() => {
       expect(navigated).toEqual([CONFIRM_URL]);
     });
-    expect(fake.named("oidcStartConfirm").map((c) => c.args)).toEqual([[]]);
+    expect(fake.named("oidcStartConfirm").map((c) => c.args)).toEqual([[{ attempt: "attempt-1" }]]);
     expect(fake.named("oidcLinkByAdmin")).toHaveLength(0);
   });
 
@@ -748,7 +761,7 @@ describe("mountSignIn: confirm the identity before linking it", () => {
   it("ends the attempt when the confirm's start answers auth_not_found", async () => {
     const fake = new Fake()
       .always("state", ok(ONLY))
-      .answer("oidcPending", STALE)
+      .answer("oidcPending", STALE, GONE)
       .answer("oidcStartConfirm", refuse(404, "auth_not_found"));
     const { panel, navigated } = screen(fake);
     await drawn(panel);
@@ -818,6 +831,7 @@ describe("mountSignIn: confirm the identity before linking it", () => {
 describe("mountSignIn: link to the account this browser is signed in to", () => {
   const ALICE = ok(meWith({}, { user: { id: 2, username: "alice", role: "user" } }));
   const STALE = ok<PendingLinkView>({
+    attempt: "attempt-1",
     issuer: "https://id.example",
     username_hint: "mika@example.com",
     can_create: false,
@@ -979,5 +993,261 @@ describe("mountSignIn: link to the account this browser is signed in to", () => 
     expect(input(panel, "password")).not.toBeNull();
     expect(button(panel, "Link to alice")).toBeUndefined();
     expect(fake.named("me")).toHaveLength(0);
+  });
+});
+
+describe("mountSignIn: an identity whose provider reported no second factor", () => {
+  const CONFIRM_URL = "https://id.example/authorize?state=confirm";
+  const NO_SECOND_FACTOR =
+    "Authelia did not report a second factor for this sign-in, and this app requires one. Confirm with Authelia, and use your second factor there.";
+  const MULTI_FACTOR_UNSET =
+    "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.";
+  const assurance = refuse(403, "auth_second_factor_required", "oidc_assurance");
+  const bodyOf = (panel: HTMLElement): string =>
+    noticeOf(panel)?.querySelector("[data-part='body']")?.textContent ?? "";
+  const cases: readonly (readonly [
+    string,
+    string,
+    () => Fake,
+    (panel: HTMLElement) => Promise<void>,
+  ])[] = [
+    [
+      "Create",
+      "oidcCreatePending",
+      () => new Fake().answer("oidcPending", CAN_CREATE),
+      async (panel) => {
+        await userEvent.click(button(panel, "Create account"));
+      },
+    ],
+    [
+      "the admin link",
+      "oidcLinkByAdmin",
+      () => new Fake().always("state", ok(ONLY)),
+      async (panel) => {
+        await userEvent.fill(input(panel, "username"), "mika");
+        await userEvent.fill(input(panel, "temporary_password"), "ABCD-2345-EFGH-6789");
+        await userEvent.click(button(panel, "Link account"));
+      },
+    ],
+    [
+      "the signed-in link",
+      "oidcLinkPending",
+      () =>
+        new Fake().always(
+          "me",
+          ok(meWith({}, { user: { id: 2, username: "alice", role: "user" } })),
+        ),
+      async (panel) => {
+        await userEvent.click(button(panel, "Link to alice"));
+      },
+    ],
+  ];
+
+  it.each(cases)(
+    "keeps the identity when %s answers oidc_assurance, and confirms with the provider",
+    async (_, call, base, submitOn) => {
+      const navigated: string[] = [];
+      const fake = base()
+        .answer(call, assurance)
+        .answer("oidcStartConfirm", ok({ url: CONFIRM_URL }));
+      const { panel, went } = linkScreen(fake, {
+        navigate: (url) => {
+          navigated.push(url);
+        },
+      });
+      await drawn(panel);
+      const before = headings(panel);
+      await submitOn(panel);
+      await vi.waitFor(() => {
+        expect(bodyOf(panel)).toBe(NO_SECOND_FACTOR);
+      });
+      expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
+      expect(headings(panel)).toEqual(before);
+      expect(sent(fake)).toEqual([call]);
+      const confirm = noticeOf(panel)?.querySelector("button");
+      expect(confirm?.textContent).toBe("Confirm with Authelia");
+      await userEvent.click(confirm!);
+      await vi.waitFor(() => {
+        expect(navigated).toEqual([CONFIRM_URL]);
+      });
+      expect(sent(fake)).toEqual([call, "oidcStartConfirm"]);
+      expect(went).toEqual([]);
+    },
+  );
+
+  it("goes back to the sign-in screen with the words on a host without the confirm", async () => {
+    const fake = new Fake()
+      .without("oidcStartConfirm")
+      .answer("oidcPending", CAN_CREATE)
+      .answer("oidcCreatePending", assurance);
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Create account"));
+    await vi.waitFor(() => {
+      expect(bodyOf(panel)).toBe(
+        "Authelia did not report a second factor for this sign-in, and this app requires one. Try again, and use your second factor at Authelia.",
+      );
+    });
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+  });
+
+  it("says single sign-on is held off when the pending read answers oidc_multi_factor_unset", async () => {
+    const fake = new Fake().answer(
+      "oidcPending",
+      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
+    );
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+    expect(bodyOf(panel)).toBe(MULTI_FACTOR_UNSET);
+  });
+
+  it("says single sign-on is held off when Create answers oidc_multi_factor_unset", async () => {
+    const fake = new Fake()
+      .answer("oidcPending", CAN_CREATE)
+      .answer("oidcCreatePending", refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"));
+    const { panel } = linkScreen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Create account"));
+    await vi.waitFor(() => {
+      expect(bodyOf(panel)).toBe(MULTI_FACTOR_UNSET);
+    });
+  });
+
+  it("signs in but says single sign-on is held off when the link flow's start answers so", async () => {
+    const fake = new Fake().answer(
+      "oidcStartLink",
+      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
+    );
+    const { panel, went } = linkScreen(fake);
+    await drawn(panel);
+    await signIn(panel);
+    await vi.waitFor(() => {
+      expect(bodyOf(panel)).toBe(MULTI_FACTOR_UNSET);
+    });
+    expect(button(panel, "Continue")).toBeDefined();
+    expect(went).toEqual([]);
+  });
+});
+
+describe("mountSignIn: the attempt each write names", () => {
+  const SHOWN = "attempt-7";
+  const NEWER = "attempt-8";
+  const pendingAs = (attempt: string, fresh = true): ReturnType<typeof ok<PendingLinkView>> =>
+    ok<PendingLinkView>({
+      attempt,
+      issuer: "https://id.example",
+      username_hint: "mika@example.com",
+      can_create: true,
+      suggested_username: "mika",
+      fresh,
+    });
+  const ME = ok(meWith({}, { user: { id: 2, username: "alice", role: "user" } }));
+  /** Each write on the identity: how the page is set up, how the person
+   *  sends it, and what it sends besides the attempt. */
+  const WRITES = [
+    {
+      write: "oidcCreatePending",
+      fake: (): Fake => new Fake(),
+      fresh: true,
+      act: (panel: HTMLElement) => userEvent.click(button(panel, "Create account")),
+      body: { username: "mika" },
+    },
+    {
+      write: "oidcLinkByAdmin",
+      fake: (): Fake => new Fake().always("state", ok(ONLY)),
+      fresh: true,
+      act: async (panel: HTMLElement) => {
+        await userEvent.fill(input(panel, "username"), "mika");
+        await userEvent.fill(input(panel, "temporary_password"), "ABCD-2345-EFGH-6789"); // gitleaks:allow
+        await userEvent.click(button(panel, "Link account"));
+      },
+      body: { username: "mika", temporary_password: "ABCD-2345-EFGH-6789" }, // gitleaks:allow
+    },
+    {
+      write: "oidcLinkPending",
+      fake: (): Fake => new Fake().always("me", ME),
+      fresh: true,
+      act: (panel: HTMLElement) => userEvent.click(button(panel, "Link to alice")),
+      body: {},
+    },
+    {
+      write: "oidcStartConfirm",
+      fake: (): Fake => new Fake().always("state", ok(ONLY)),
+      fresh: false,
+      act: (panel: HTMLElement) => userEvent.click(button(panel, "Confirm with Authelia")),
+      body: {},
+    },
+  ] as const;
+  const screen = (fake: Fake): { panel: HTMLElement; navigated: string[]; went: string[] } => {
+    const navigated: string[] = [];
+    const { panel, went } = linkScreen(fake, {
+      navigate: (url) => {
+        navigated.push(url);
+      },
+    });
+    return { panel, navigated, went };
+  };
+
+  it.each(WRITES)("$write sends the attempt of the identity it shows", async (c) => {
+    const fake = c.fake().answer("oidcPending", pendingAs(SHOWN, c.fresh));
+    const { panel } = screen(fake);
+    await drawn(panel);
+    await c.act(panel);
+    await vi.waitFor(() => {
+      expect(fake.named(c.write)).toHaveLength(1);
+    });
+    expect(fake.named(c.write)[0]?.args).toEqual([{ attempt: SHOWN, ...c.body }]);
+  });
+
+  it.each(WRITES)(
+    "$write's auth_not_found shows the newer sign-in that replaced it, and the next write names it",
+    async (c) => {
+      const fake = c
+        .fake()
+        .answer("oidcPending", pendingAs(SHOWN, c.fresh), pendingAs(NEWER, c.fresh))
+        .always("oidcPending", pendingAs(NEWER, c.fresh))
+        .answer(c.write, refuse(404, "auth_not_found"));
+      const { panel } = screen(fake);
+      await drawn(panel);
+      await c.act(panel);
+      await vi.waitFor(() => {
+        expect(noticeOf(panel)?.textContent).toBe(REPLACED);
+      });
+      expect(noticeOf(panel)?.dataset["tone"]).toBe("warning");
+      await drawn(panel);
+      expect(headings(panel)[0]).toBe("Link this identity");
+      expect(noticeOf(panel)?.textContent).toBe(REPLACED);
+      await c.act(panel);
+      await vi.waitFor(() => {
+        expect(fake.named(c.write)).toHaveLength(2);
+      });
+      expect(fake.named(c.write).map((call) => call.args)).toEqual([
+        [{ attempt: SHOWN, ...c.body }],
+        [{ attempt: NEWER, ...c.body }],
+      ]);
+    },
+  );
+
+  it.each([
+    ["the identity ended", GONE],
+    ["the same identity still waits", pendingAs(SHOWN)],
+    ["the read fails", refuse(503, "auth_unavailable")],
+  ])("ends the attempt on a write's auth_not_found when %s", async (_, reread) => {
+    const fake = new Fake()
+      .answer("oidcPending", pendingAs(SHOWN), reread)
+      .answer("oidcCreatePending", refuse(404, "auth_not_found"));
+    const { panel, went } = screen(fake);
+    await drawn(panel);
+    await userEvent.click(button(panel, "Create account"));
+    await vi.waitFor(() => {
+      expect(noticeOf(panel)?.textContent).toBe(EXPIRED);
+    });
+    await drawn(panel);
+    expect(headings(panel)).toEqual(["Sign in"]);
+    expect(fake.named("oidcPending")).toHaveLength(2);
+    expect(sent(fake)).toEqual(["oidcCreatePending"]);
+    expect(went).toEqual([]);
   });
 });

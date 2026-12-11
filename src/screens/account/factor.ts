@@ -10,7 +10,7 @@ import { enhanceCopy } from "../../forms/copy/copy.js";
 import { clearError, showError } from "../../forms/form/form.js";
 import { qrCode } from "../../media/qr/qr.js";
 import { glyph } from "../../foundations/icons/glyph.js";
-import { codeOf, genericSignedIn, reasonOf, retryAfter } from "./answer.js";
+import { aboutRequest, codeOf, genericSignedIn, reasonOf, retryAfter } from "./answer.js";
 import type { Refusal, TotpBegin } from "./client.js";
 import { codeField, inFours, sixDigits } from "./code.js";
 import { formDialog } from "./dialogs.js";
@@ -107,12 +107,19 @@ export async function setUpFactor(spec: FactorSpec): Promise<FactorEnd> {
           case "code_reused":
             return mark(target, w["auth_code_invalid.code_reused"]);
           case "method_locked":
-            d.notices.show("danger", w["auth_code_invalid.method_locked"](false));
+            d.notices.show(
+              "danger",
+              spec.replace ? w["totp.replaceLocked"] : w["auth_code_invalid.method_locked"](false),
+            );
             return true;
           default:
             return mark(fresh.input, w["auth_code_invalid.code_invalid"]);
         }
       case "auth_bad_request":
+        if (aboutRequest(r)) {
+          d.notices.show("danger", genericSignedIn(r, w).text);
+          return true;
+        }
         return mark(
           reason === "second_factor_proof_required" && old !== undefined ? old.input : fresh.input,
           w["stepUp.codeFormat"],

@@ -146,7 +146,7 @@ describe("stepUp: no step-up needed", () => {
   });
 
   it("passes a refusal that carries a reason through, since a step-up cannot cure it", async () => {
-    const other = refuse(403, "auth_recent_auth_required", "reenable_needs_other_method");
+    const other = refuse(403, "auth_recent_auth_required", "another_reason");
     const { answer } = start(new Fake(), [other]);
     expect(await answer).toEqual({ kind: "done", result: other });
     expect(document.querySelector("dialog")).toBeNull();
@@ -257,6 +257,23 @@ describe("stepUp: the password", () => {
     expect(sent()).toBe(2);
   });
 
+  it("words a refused password as wrong or locked while the password is locked", async () => {
+    const lock = [{ method: "password", untrusted: true, trusted: false }] as const;
+    const fake = new Fake()
+      .answer("me", ok(meWith({ locks: lock })))
+      .answer("stepUpPassword", refuse(401, "auth_invalid_credentials"));
+    start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(errorOf(field(d, "password"))).toBe(
+        "The password is wrong, or it was turned off in this browser after many failed attempts.",
+      );
+    });
+    expect(d.open).toBe(true);
+  });
+
   it("words a body access could not read in a notice, sent as the field held it", async () => {
     const fake = new Fake().answer(
       "stepUpPassword",
@@ -275,6 +292,25 @@ describe("stepUp: the password", () => {
     expect(JSON.stringify(fake.named("stepUpPassword")[0]?.args[0])).toBe(
       String.raw`{"password":"lantern harbour\ud800"}`,
     );
+    expect(sent()).toBe(1);
+  });
+
+  it("says in a notice that a key went along with the cookie, marking no field", async () => {
+    const fake = new Fake().answer(
+      "stepUpPassword",
+      refuse(400, "auth_bad_request", "mixed_credentials"),
+    );
+    const { sent } = start(fake);
+    const d = await dialogOf();
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
+      );
+    });
+    expect(field(d, "code").hasAttribute("aria-invalid")).toBe(false);
+    expect(field(d, "password").hasAttribute("aria-invalid")).toBe(false);
     expect(sent()).toBe(1);
   });
 
@@ -436,7 +472,7 @@ describe("stepUp: a code from an authenticator app", () => {
     await userEvent.click(button(d, "Confirm"));
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe(
-        "Too many wrong codes. Sign in with a passkey to unlock it, or ask an admin to reset your authenticator app.",
+        "Too many wrong codes. Sign in with a passkey, or ask the app's owner to reset your authenticator app.",
       );
     });
     expect(shown(field(d, "code"))).toBe(false);
@@ -464,6 +500,109 @@ describe("stepUp: a code from an authenticator app", () => {
     start(fake, [recent], { parts: ["password", "passkeys", "single-sign-on"] });
     const d = await dialogOf();
     expect(buttons(d)).not.toContain("Use your authenticator app");
+  });
+});
+
+describe("stepUp: a write that needs a full sign-in", () => {
+  const full = refuse(403, "auth_recent_auth_required", "full_sign_in");
+  const withApp = meWith({
+    password_step_up: false,
+    second_factor_held: true,
+    totp: { enrolled: true, usable: true, removable: true },
+  });
+  const LINE =
+    "A code from your authenticator app is not enough for this. Confirm it is you another way.";
+  const lineOf = (d: HTMLElement): HTMLElement | undefined =>
+    [...d.querySelectorAll<HTMLElement>("p")].find((p) => p.textContent === LINE);
+  const described = (d: HTMLElement): string[] =>
+    (d.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "");
+
+  it("offers no code, says why, and confirms another way before running the action once more", async () => {
+    const fake = new Fake().always("me", ok(withApp));
+    const { sent, answer } = start(fake, [full]);
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel"]);
+    expect(shown(field(d, "code"))).toBe(false);
+    expect(lineOf(d)?.hidden).toBe(false);
+    expect(described(d)).toEqual([REASON, LINE]);
+    await userEvent.click(button(d, "Use a passkey"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(fake.named("stepUpCode")).toHaveLength(0);
+    expect(sent()).toBe(2);
+  });
+
+  it("keeps the code out after a way fails and the dialog asks again", async () => {
+    const fake = new Fake()
+      .always("me", ok(withApp))
+      .answer("passkeyAssertion", { kind: "timeout" });
+    const { sent, answer } = start(fake, [full]);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use a passkey"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).not.toBe("");
+    });
+    expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel"]);
+    expect(lineOf(d)?.hidden).toBe(false);
+    await userEvent.click(button(d, "Use a passkey"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(sent()).toBe(2);
+  });
+
+  it("keeps the code out when fresh methods hold one after a second factor held", async () => {
+    const fake = new Fake()
+      .answer("me", ok(meWith()))
+      .always("me", ok(withApp))
+      .answer("stepUpPassword", refuse(403, "auth_second_factor_required", "second_factor_held"));
+    start(fake, [full]);
+    const d = await dialogOf();
+    expect(lineOf(d)?.hidden).toBe(true);
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    await vi.waitFor(() => {
+      expect(fake.named("me")).toHaveLength(2);
+      expect(buttons(d)).toEqual(["Use a passkey", "Cancel"]);
+    });
+    expect(shown(field(d, "code"))).toBe(false);
+    expect(lineOf(d)?.hidden).toBe(false);
+  });
+
+  it("offers the password beside the passkey for an account without a code, with no line", async () => {
+    const { sent, answer } = start(new Fake(), [full]);
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel", "Confirm"]);
+    expect(lineOf(d)?.hidden).toBe(true);
+    expect(described(d)).toEqual([REASON]);
+    await userEvent.fill(field(d, "password"), "lantern harbour");
+    await userEvent.click(button(d, "Confirm"));
+    expect(await answer).toEqual({ kind: "done", result: ok("revoked") });
+    expect(sent()).toBe(2);
+  });
+
+  it("draws no line while the code is offered for a plain refusal", async () => {
+    start(new Fake().always("me", ok(withApp)));
+    const d = await dialogOf();
+    expect(buttons(d)).toEqual(["Use a passkey", "Use Authelia", "Cancel", "Confirm"]);
+    expect(shown(field(d, "code"))).toBe(true);
+    expect(lineOf(d)?.hidden).toBe(true);
+  });
+
+  it("answers failed, opening nothing, when the code is the account's only way here", async () => {
+    const fake = new Fake().always(
+      "me",
+      ok({
+        ...withApp,
+        methods: { ...withApp.methods, passkey_count: 0, oidc_linked: false },
+      }),
+    );
+    const { answer } = start(fake, [full]);
+    expect(await answer).toEqual({
+      kind: "failed",
+      words:
+        "A code from your authenticator app is not enough for this. Sign out, then sign in again to do it.",
+    });
+    expect(document.querySelector("dialog")).toBeNull();
   });
 });
 
@@ -671,6 +810,21 @@ describe("stepUp: a passkey and single sign-on", () => {
     await userEvent.click(button(d, "Use Authelia"));
     await vi.waitFor(() => {
       expect(noticeOf(d)).toBe(defaultAccountWords.auth_oidc_unavailable);
+    });
+  });
+
+  it("says single sign-on is held off when the start answers oidc_multi_factor_unset", async () => {
+    const fake = new Fake().answer(
+      "oidcStartStepUp",
+      refuse(400, "auth_oidc_unavailable", "oidc_multi_factor_unset"),
+    );
+    start(fake);
+    const d = await dialogOf();
+    await userEvent.click(button(d, "Use Authelia"));
+    await vi.waitFor(() => {
+      expect(noticeOf(d)).toBe(
+        "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
+      );
     });
   });
 

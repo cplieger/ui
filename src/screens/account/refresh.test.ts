@@ -85,12 +85,19 @@ const shape = (region: HTMLElement): string =>
 
 /** Sends the form, filled in on its first send: each send the screen
  *  refuses reads the state again. The later sends go at once, before the
- *  sketch of the read the first one started can take the form's place. */
-function sender(region: HTMLElement, username: string, password: string): () => Promise<void> {
+ *  sketch of the read the first one started can take the form's place.
+ *  `username` undefined: the form has no name field, an invite's. */
+function sender(
+  region: HTMLElement,
+  username: string | undefined,
+  password: string,
+): () => Promise<void> {
   // Set, not typed: typing both fields can outlast a waitFor on a loaded
   // host, and the form reads only the values.
   return () => {
-    region.querySelector<HTMLInputElement>("input[name='username']")!.value = username;
+    if (username !== undefined) {
+      region.querySelector<HTMLInputElement>("input[name='username']")!.value = username;
+    }
     region.querySelector<HTMLInputElement>("input[name='password']")!.value = password;
     region.querySelector("form")!.requestSubmit();
     return Promise.resolve();
@@ -309,7 +316,7 @@ const reversed: readonly Reversed[] = [
         navigate: () => undefined,
         ...signal(),
       });
-      return { region, again: sender(region, "noor", "lantern harbour quietly") };
+      return { region, again: sender(region, undefined, "lantern harbour quietly") };
     },
     shows: shape,
   },

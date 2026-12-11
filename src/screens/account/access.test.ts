@@ -20,7 +20,7 @@ import type {
   StepUpClient,
   UsersClient,
 } from "./client.js";
-import { STEP_UP_CEREMONY } from "./test-helpers/fake.js";
+import { Fake, STEP_UP_CEREMONY } from "./test-helpers/fake.js";
 
 // typecheck:tests compiles these against the pinned @cplieger/access, so a
 // structural type that drifts from the release fails there.
@@ -60,7 +60,6 @@ it("finds every function the screens call in the access module", () => {
     "oidcSignInURL",
     "registerPasskey",
     "sendSignals",
-    "setupWithPasskey",
     "signInWithPasskey",
     "signUpWithPasskey",
     "storePasswordCredential",
@@ -72,6 +71,12 @@ it("finds every function the screens call in the access module", () => {
   }
   expect(typeof access.continuation.put).toBe("function");
   expect(typeof access.continuation.take).toBe("function");
+});
+
+it("reads a single sign-on return in the fake as the pinned access does", () => {
+  const search = "?auth_error=auth_session_required";
+  expect(new Fake().access().readOIDCReturn(search)).toEqual(access.readOIDCReturn(search));
+  expect(access.readOIDCReturn(search)).toEqual({ kind: "error", code: undefined });
 });
 
 // passkeysWork runs only once passkeySupport answers webauthn; a page that is

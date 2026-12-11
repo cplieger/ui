@@ -247,8 +247,8 @@ export function drawKeys(
           reasonOf(r) === "key_expired" ? w["keys.expiredRefused"] : w.auth_forbidden,
         );
         return null;
-      case "auth_session_required":
-        notices.show("danger", w.auth_session_required);
+      case "person_required":
+        notices.show("danger", w.person_required);
         return null;
       default:
         return unavailable(r, again);
@@ -516,8 +516,6 @@ export function drawKeys(
     // says list: https://scottohara.me/blog/2019/01/12/lists-and-safari.html
     ul.setAttribute("role", "list");
     ul.dataset["gap"] = "tight";
-    // A list that draws no marker is a list to WebKit only by its role.
-    ul.setAttribute("role", "list");
     for (const i of invites) {
       ul.append(
         el(
@@ -525,6 +523,7 @@ export function drawKeys(
           undefined,
           w["keys.inviteLine"]({
             purpose: i.purpose,
+            username: i.username,
             role: i.role,
             made: clockAt(i.created_at),
             until: clockAt(i.expires_at),

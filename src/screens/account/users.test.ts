@@ -10,7 +10,6 @@ import {
   ok,
   plainLocalhost,
   refuse,
-  TEMPORARY,
 } from "./test-helpers/fake.js";
 import {
   actions,
@@ -73,15 +72,6 @@ const STATE: StateResponse = {
   oidc_provider: "Authelia",
   secure: true,
 };
-
-/** Checks the `.cp-choice` box worded `text` in `root`. */
-async function check(root: ParentNode, text: string): Promise<void> {
-  const box = [...root.querySelectorAll<HTMLLabelElement>("label.cp-choice")].find((l) =>
-    l.textContent.startsWith(text),
-  );
-  expect(box, text).toBeDefined();
-  await userEvent.click(box!.querySelector("input")!);
-}
 
 /** An owner viewer, over HTTPS, in a multi-user app. */
 const owner = meWith({}, { owner: true, single_user: false });
@@ -226,12 +216,96 @@ describe("mountUsers", () => {
   it("offers an owner every action, and nothing on their own row but Remove owner", async () => {
     const { region } = mount(people(ME, ALICE_USER));
     expect(actions(await rowOf(region, "mika"))).toEqual(["Remove owner"]);
-    expect(actions(await rowOf(region, "alice"))).toEqual([
-      "Edit…",
-      "Issue a temporary password…",
-      "Reset second factor…",
-      "Delete…",
-    ]);
+    expect(actions(await rowOf(region, "alice"))).toEqual(["Edit…", "Delete…"]);
+  });
+
+  it.each([
+    [
+      true,
+      "To issue a temporary password, reset a second factor or replace a single sign-on link, use the app's admin socket on the server.",
+    ],
+    [
+      false,
+      "To issue a temporary password, reset a second factor or replace a single sign-on link, ask the owner to reset the account on the server.",
+    ],
+  ])(
+    "says once under the table, to an owner %s, where the server's own resets are made",
+    async (isOwner, said) => {
+      const fake = people(ME, ALICE_USER, SAM).always(
+        "me",
+        ok(meWith({}, { owner: isOwner, single_user: false })),
+      );
+      const { region } = mount(fake);
+      for (const name of ["alice", "sam"]) {
+        const row = await rowOf(region, name);
+        expect(actions(row)).not.toContain("Issue a temporary password…");
+        expect(actions(row)).not.toContain("Reset second factor…");
+        expect(actions(row)).not.toContain("Unlink and issue a temporary password…");
+        expect(row.textContent).not.toContain(said);
+      }
+      const lines = [...region.querySelectorAll("p.cp-help")].filter((p) => p.textContent === said);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]?.previousElementSibling?.querySelector("table")).not.toBeNull();
+    },
+  );
+
+  const YOU_BREAK_GLASS =
+    "Add a password and, where the app requires a second factor, an authenticator app, so you can sign in while the proxy is down. Until then, a temporary password issued on the server's admin socket gets you in.";
+  const NO_BREAK_GLASS =
+    "No sign-in while the proxy is down: needs a temporary password from the server";
+  const OTHER_OWNER: UserView = {
+    ...ALICE_USER,
+    id: 5,
+    username: "kai",
+    role: "admin",
+    owner: true,
+  };
+
+  it("tells a listed owner viewing the list how to get the break-glass sign-in, and marks each listed owner's row", async () => {
+    const fake = people(ME, OTHER_OWNER, ALICE_USER);
+    const { region } = mount(fake, { breakGlass: [1, 5] });
+    const mika = await rowOf(region, "mika");
+    const said = region.querySelector<HTMLElement>(".cp-notice");
+    expect(said?.textContent).toBe(YOU_BREAK_GLASS);
+    expect(said?.dataset["tone"]).toBe("warning");
+    expect(said?.compareDocumentPosition(region.querySelector("table")!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(mika.cells[2]?.textContent).toContain(NO_BREAK_GLASS);
+    expect((await rowOf(region, "kai")).cells[2]?.textContent).toContain(NO_BREAK_GLASS);
+    expect((await rowOf(region, "alice")).cells[2]?.textContent).not.toContain(NO_BREAK_GLASS);
+  });
+
+  it("marks only the listed owner's row for a viewer the break-glass answer leaves out", async () => {
+    const fake = people(ME, OTHER_OWNER);
+    const { region } = mount(fake, { breakGlass: [5] });
+    expect((await rowOf(region, "mika")).cells[2]?.textContent).not.toContain(NO_BREAK_GLASS);
+    expect((await rowOf(region, "kai")).cells[2]?.textContent).toContain(NO_BREAK_GLASS);
+    expect(region.textContent).not.toContain(YOU_BREAK_GLASS);
+  });
+
+  it("marks no row that is not an owner's, though the answer lists it", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake, { breakGlass: [2] });
+    expect((await rowOf(region, "alice")).cells[2]?.textContent).not.toContain(NO_BREAK_GLASS);
+  });
+
+  it.each([
+    ["without the option", {}],
+    ["with an empty answer", { breakGlass: [] }],
+  ])("says nothing of the break-glass sign-in %s", async (_, options) => {
+    const fake = people(ME, OTHER_OWNER);
+    const { region } = mount(fake, options);
+    await rowOf(region, "kai");
+    expect(region.textContent).not.toContain("proxy is down");
+    expect(region.querySelector(".cp-notice")).toBeNull();
+  });
+
+  it("says nothing of the server's resets in an app with one account", async () => {
+    const fake = people(ME).always("me", ok(meWith({}, { owner: true, single_user: true })));
+    const { region } = mount(fake);
+    await rowOf(region, "mika");
+    expect(region.textContent).not.toContain("admin socket");
   });
 
   it("lets an owner make an enabled admin an owner, after asking", async () => {
@@ -264,7 +338,10 @@ describe("mountUsers", () => {
   });
 
   it.each([
-    ["owner_needs_local_method", "An owner needs a password or a passkey."],
+    [
+      "owner_needs_break_glass",
+      "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.",
+    ],
     ["last_owner", "This is the last owner. Make someone else an owner first."],
   ])("words the owner refusal %s", async (reason, said) => {
     const fake = people(ME).answer("adminSetOwner", refuse(403, "auth_forbidden", reason));
@@ -276,268 +353,32 @@ describe("mountUsers", () => {
     });
   });
 
-  it("resets a second factor after a danger question naming the person", async () => {
-    const fake = people(ME, ALICE_USER);
-    const { region, ran } = mount(fake);
-    await press(await rowOf(region, "alice"), "Reset second factor…");
-    const d = await dialogOf("Reset alice's second factor?");
-    expect(d.textContent).toContain("Their password and passkeys stay.");
-    expect(document.activeElement?.textContent).toBe("Cancel");
-    await userEvent.click(button(d, "Reset second factor"));
-    await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("alice's second factor is reset.");
-    });
-    expect(fake.named("adminResetSecondFactor")[0]?.args).toEqual([2]);
-    expect(ran).toEqual(["auth.admin_reset_second_factor"]);
-  });
-
-  it("offers no reset to a person with no authenticator app", async () => {
-    const { region } = mount(
-      people(ME, { ...ALICE_USER, methods: { password: true, passkey_count: 0 } }),
-    );
-    expect(actions(await rowOf(region, "alice"))).not.toContain("Reset second factor…");
-  });
-
-  it("issues a temporary password and shows it once with the words to pass on", async () => {
-    const fake = people(ME, { ...ALICE_USER, methods: { password: true, passkey_count: 1 } });
-    const { region, ran } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    const d = await dialogOf("Issue a temporary password for alice");
-    expect(d.textContent).toContain("signs alice out everywhere");
-    await check(d, "Also revoke passkeys");
-    await userEvent.click(button(d, "Issue"));
-    const shown = await dialogOf("Temporary password for alice");
-    expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
-    expect(shown.textContent).toContain("Give alice this temporary password. It works once, until");
-    expect(fake.named("adminTemporaryPassword")[0]?.args).toEqual([
-      2,
-      { ttl_hours: 24, revoke_passkeys: true },
-    ]);
-    expect(ran).toEqual(["auth.admin_temporary_password"]);
-    await userEvent.click(button(shown, "Done"));
-  });
-
-  it("issues one temporary password when the form is sent again as its dialog closes", async () => {
-    const fake = people(ME, ALICE_USER);
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    const d = await dialogOf("Issue a temporary password for alice");
-    const form = d.querySelector("form")!;
-    // The first change to the dialog after the write is its close.
-    const again = new MutationObserver(() => {
-      again.disconnect();
-      form.requestSubmit();
-    });
-    await userEvent.click(button(d, "Issue"));
-    await vi.waitFor(() => {
-      expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
-    });
-    again.observe(d, { attributes: true, attributeFilter: ["open"] });
-    const shown = await dialogOf("Temporary password for alice");
-    await new Promise((r) => setTimeout(r, 300));
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
-    expect(
-      [...document.querySelectorAll("dialog.cp-dialog h2")].filter(
-        (h) => h.textContent === "Temporary password for alice",
-      ),
-    ).toHaveLength(1);
-    await userEvent.click(button(shown, "Done"));
-  });
-
-  it("issues nothing when the form is sent as Cancel closes its dialog", async () => {
-    const fake = people(ME, ALICE_USER);
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    const d = await dialogOf("Issue a temporary password for alice");
-    const form = d.querySelector("form")!;
-    const cancel = button(d, "Cancel");
-    // Runs after the dialog's own Cancel listener, as its exit starts.
-    cancel.addEventListener("click", () => {
-      form.requestSubmit();
-    });
-    const shut = new Promise((r) => {
-      d.addEventListener("close", r, { once: true });
-    });
-    await userEvent.click(cancel);
-    await shut;
-    await new Promise((r) => setTimeout(r, 300));
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(0);
-  });
-
-  it("shows a temporary password once when the step-up dialog is closed while issuing it is in flight", async () => {
-    const fake = people(ME, ALICE_USER).answer(
-      "adminTemporaryPassword",
-      refuse(401, "auth_recent_auth_required"),
-      ok(TEMPORARY),
-    );
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const up = await dialogOf("Confirm it is you");
-    const release = fake.hold("adminTemporaryPassword");
-    await userEvent.fill(
-      up.querySelector<HTMLInputElement>("input[name='password']")!,
-      "old words",
-    );
-    await userEvent.click(button(up, "Confirm"));
-    await vi.waitFor(() => {
-      expect(fake.named("adminTemporaryPassword")).toHaveLength(2);
-    });
-    up.close();
-    release();
-    const shown = await dialogOf("Temporary password for alice");
-    expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(2);
-    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
-    await userEvent.click(button(shown, "Done"));
-  });
-
-  it("shows a temporary password once when its expires_at is no instant", async () => {
-    const fake = people(ME, ALICE_USER).answer(
-      "adminTemporaryPassword",
-      ok({ ...TEMPORARY, expires_at: "2099-01-01T18:00:00" }),
-    );
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const shown = await dialogOf("Temporary password for alice");
-    expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
-    expect(shown.textContent).toContain("Give alice this temporary password. It works once.");
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
-    await userEvent.click(button(shown, "Done"));
-  });
-
-  it("shows a temporary password once when its answer has no expires_at", async () => {
-    const { expires_at: _, ...untimed } = TEMPORARY;
-    const fake = people(ME, ALICE_USER).answer("adminTemporaryPassword", ok(untimed));
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const shown = await dialogOf("Temporary password for alice");
-    expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
-    expect(shown.textContent).toContain("Give alice this temporary password. It works once.");
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
-    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
-    await userEvent.click(button(shown, "Done"));
-  });
-
-  it("words a dormant password with no time when its expires_at is no instant", async () => {
-    const fake = people(ME, ALICE_USER).answer(
-      "adminTemporaryPassword",
-      ok({
-        ...TEMPORARY,
-        expires_at: "2099-01-01T18:00:00",
-        dormant: true,
-        https_origin: "https://tracker.example",
-      }),
-    );
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const shown = await dialogOf("Temporary password for alice");
-    expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
-    expect(shown.textContent).toContain("on https://tracker.example. It works once.");
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
-  });
-
-  it("keeps a dated override's string and words a secret with no time by default", async () => {
-    const legacy = {
-      "users.temporaryGive": (name: string, until: string) =>
-        `${name}: once, until ${until.replace(" ", "\u00a0")}.`,
-      "users.temporaryDormant": (name: string, provider: string, origin: string, until: string) =>
-        `${name}, ${provider}, ${origin}: once, until ${until.replace(" ", "\u00a0")}.`,
-    };
-    for (const dormant of [false, true]) {
-      const fake = people(ME, ALICE_USER).answer(
-        "adminTemporaryPassword",
-        ok({
-          ...TEMPORARY,
-          expires_at: "2099-01-01T18:00:00",
-          dormant,
-          https_origin: "https://tracker.example",
-        }),
-      );
-      const { region } = mount(fake, { words: legacy });
-      await press(await rowOf(region, "alice"), "Issue a temporary password…");
-      await userEvent.click(
-        button(await dialogOf("Issue a temporary password for alice"), "Issue"),
-      );
-      const shown = await dialogOf("Temporary password for alice");
-      expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
-      expect(shown.textContent).toContain(
-        dormant
-          ? "on https://tracker.example. It works once."
-          : "Give alice this temporary password. It works once.",
-      );
-      expect(fake.named("adminTemporaryPassword")).toHaveLength(1);
-      expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
-      await userEvent.click(button(shown, "Done"));
-      region.remove();
-    }
-  });
-
-  it("names this page's address when the answer's HTTPS address is not an HTTPS origin", async () => {
-    const fake = people(ME, ALICE_USER).answer(
-      "adminTemporaryPassword",
-      ok({ ...TEMPORARY, dormant: true, https_origin: "javascript:alert(1)" }),
-    );
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const shown = await dialogOf("Temporary password for alice");
-    expect(shown.textContent).toContain(`enter this temporary password on ${location.origin}.`);
-    expect(shown.textContent).not.toContain("javascript:");
-  });
-
-  it("words a dormant password by the answer, never by the mode the page read", async () => {
-    const fake = people(ME, ALICE_USER).answer(
-      "adminTemporaryPassword",
-      ok({
-        ...TEMPORARY,
-        dormant: true,
-        password_kept: true,
-        https_origin: "https://tracker.example",
-      }),
-    );
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    const shown = await dialogOf("Temporary password for alice");
-    expect(shown.textContent).toContain(
-      "Ask alice to sign in with Authelia, choose Link to an existing account, and enter this temporary password on https://tracker.example.",
-    );
-    expect(shown.textContent).toContain("alice's current password stays");
-  });
-
-  it("refuses a temporary password for the admin's own account in words", async () => {
-    const fake = people(ME, ALICE_USER).answer(
-      "adminTemporaryPassword",
-      refuse(403, "auth_forbidden", "self_recovery"),
-    );
-    const { region } = mount(fake);
-    await press(await rowOf(region, "alice"), "Issue a temporary password…");
-    await userEvent.click(button(await dialogOf("Issue a temporary password for alice"), "Issue"));
-    await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("Use Account and security for your own account.");
-    });
-  });
-
-  it("offers a linked person only Unlink and issue under a single sign-on mode", async () => {
+  it("offers a linked person Unlink single sign-on under a single sign-on mode", async () => {
     const fake = people(ME, SAM).always("state", ok({ ...STATE, sso: "for_linked" as const }));
     const { region } = mount(fake);
     expect(actions(await rowOf(region, "sam"))).toEqual([
       "Edit…",
       "Unlink single sign-on…",
-      "Unlink and issue a temporary password…",
       "Delete…",
     ]);
   });
 
   const OWN_WAY: UserView = { ...SAM, methods: { password: true, passkey_count: 0 } };
+  const NO_WAY: UserView = { ...SAM, methods: { password: false, passkey_count: 0 } };
   it.each([
-    ["alongside", SAM, "cannot sign in until an admin issues a temporary password"],
+    ["alongside", SAM, "then signs in with their temporary password."],
     ["alongside", OWN_WAY, "own password or passkey"],
-    ["only", OWN_WAY, "only through an admin's link"],
+    ["only", SAM, "only by linking single sign-on with their temporary password"],
+    [
+      "alongside",
+      NO_WAY,
+      "It works only while sam keeps another way to sign in. The owner replaces a link on the server.",
+    ],
+    [
+      "only",
+      OWN_WAY,
+      "It works only while sam keeps another way to sign in. The owner replaces a link on the server.",
+    ],
   ] as const)("says under %s what an unlinked person can do next", async (mode, user, next) => {
     const fake = people(ME, user).always("state", ok({ ...STATE, sso: mode }));
     const { region, ran } = mount(fake);
@@ -551,16 +392,16 @@ describe("mountUsers", () => {
     expect(ran).toEqual(["auth.admin_unlink_oidc"]);
   });
 
-  it("unlinks and issues a temporary password in one step", async () => {
-    const fake = people(ME, SAM);
-    const { region, ran } = mount(fake);
-    await press(await rowOf(region, "sam"), "Unlink and issue a temporary password…");
-    const d = await dialogOf("Unlink sam and issue a temporary password");
-    await check(d, "Keep API keys");
-    await userEvent.click(button(d, "Unlink and issue"));
-    await dialogOf("Temporary password for sam");
-    expect(fake.named("adminRelinkOIDC")[0]?.args).toEqual([3, { ttl_hours: 24, keep_keys: true }]);
-    expect(ran).toEqual(["auth.admin_relink_oidc"]);
+  it("words an unlink the server refuses as the account's last way in", async () => {
+    const fake = people(ME, NO_WAY).answer("adminUnlinkOIDC", refuse(409, "auth_last_method"));
+    const { region } = mount(fake);
+    await press(await rowOf(region, "sam"), "Unlink single sign-on…");
+    await userEvent.click(button(await dialogOf("Unlink sam from Authelia?"), "Unlink"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe(
+        "This account would have no way to sign in. The owner replaces its link on the server.",
+      );
+    });
   });
 
   it("approves a waiting registration by enabling it", async () => {
@@ -616,7 +457,7 @@ describe("mountUsers", () => {
       "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
     ],
     [
-      "auth_session_required",
+      "person_required",
       "Someone signed in on this browser before single sign-on finished, so nothing changed. Try again.",
     ],
     [
@@ -768,24 +609,37 @@ describe("mountUsers", () => {
     await rowOf(region, "mika");
   });
 
-  it("adds a user with no way in, then shows the temporary password once", async () => {
-    const fake = people(ME);
-    const { region, ran } = mount(fake);
-    await userEvent.click(await vi.waitFor(() => button(region, "Add user…")));
-    const d = await dialogOf("Add a user");
-    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "  noor ");
-    await userEvent.selectOptions(d.querySelector("select[name='role']")!, "admin");
-    await userEvent.selectOptions(d.querySelector("select[name='ttl_hours']")!, "72");
-    await userEvent.click(button(d, "Add user"));
-    const shown = await dialogOf("Temporary password for noor");
-    expect(shown.querySelector("code")?.textContent).toBe(TEMPORARY.password);
-    expect(fake.named("adminCreateUser")[0]?.args).toEqual([{ username: "noor", role: "admin" }]);
-    expect(fake.named("adminTemporaryPassword")[0]?.args).toEqual([9, { ttl_hours: 72 }]);
-    expect(ran).toEqual(["auth.admin_user_create", "auth.admin_temporary_password"]);
-    expect(noticeOf(region)).toBe("noor is added.");
-  });
+  it.each([
+    [
+      ["password", "temporary-password", "invites"],
+      "The account has no way to sign in until the owner issues it a temporary password on the server. To let the person choose their own password, invite them instead.",
+    ],
+    [
+      ["password", "temporary-password"],
+      "The account has no way to sign in until the owner issues it a temporary password on the server.",
+    ],
+  ] as const)(
+    "adds a user by name and role alone, and issues nothing (parts %j)",
+    async (parts, sentence) => {
+      const fake = people(ME);
+      const { region, ran } = mount(fake, { parts: [...parts] });
+      await userEvent.click(await vi.waitFor(() => button(region, "Add user…")));
+      const d = await dialogOf("Add a user");
+      expect(d.textContent).toContain(sentence);
+      expect(d.querySelector("select[name='ttl_hours']")).toBeNull();
+      await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "  noor ");
+      await userEvent.selectOptions(d.querySelector("select[name='role']")!, "admin");
+      await userEvent.click(button(d, "Add user"));
+      await vi.waitFor(() => {
+        expect(noticeOf(region)).toBe("noor is added.");
+      });
+      expect(fake.named("adminCreateUser")[0]?.args).toEqual([{ username: "noor", role: "admin" }]);
+      expect(ran).toEqual(["auth.admin_user_create"]);
+      expect(document.querySelector("dialog[open] code")).toBeNull();
+    },
+  );
 
-  it("keeps the added user and issues no temporary password once the step-up dialog is closed while the create is in flight", async () => {
+  it("keeps the added user once the step-up dialog is closed while the create is in flight", async () => {
     const fake = people(ME).answer(
       "adminCreateUser",
       refuse(401, "auth_recent_auth_required"),
@@ -812,12 +666,8 @@ describe("mountUsers", () => {
     });
     release();
     await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe(
-        "noor is added, but no temporary password was issued. Use Issue a temporary password… on their row.",
-      );
+      expect(noticeOf(region)).toBe("noor is added.");
     });
-    await new Promise((r) => setTimeout(r, 50));
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(0);
     expect(document.querySelector("dialog[open] code")).toBeNull();
   });
 
@@ -839,7 +689,6 @@ describe("mountUsers", () => {
       expect(errorOf(name)).toBe(said);
     }
     expect(d.open).toBe(true);
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(0);
   });
 
   it("refuses an empty username before sending", async () => {
@@ -868,40 +717,18 @@ describe("mountUsers", () => {
     expect(errorOf(name)).toBe("Enter a username.");
   });
 
-  it("says a new user has no temporary password when issuing it failed", async () => {
-    const fake = people(ME).answer("adminTemporaryPassword", refuse(503, "auth_unavailable"));
-    const { region } = mount(fake);
-    await userEvent.click(await vi.waitFor(() => button(region, "Add user…")));
-    const d = await dialogOf("Add a user");
-    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
-    await userEvent.click(button(d, "Add user"));
-    await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe(
-        "noor is added, but no temporary password was issued. Use Issue a temporary password… on their row.",
-      );
-    });
-  });
-
-  it("adds a user with no lifetime and no temporary password without the temporary-password part", async () => {
-    const fake = people(ME);
-    const { region, ran } = mount(fake, { parts: ["password", "invites", "admin-keys"] });
-    await userEvent.click(await vi.waitFor(() => button(region, "Add user…")));
-    const d = await dialogOf("Add a user");
-    expect(d.querySelector("select[name='ttl_hours']")).toBeNull();
-    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
-    await userEvent.click(button(d, "Add user"));
-    await vi.waitFor(() => {
-      expect(noticeOf(region)).toBe("noor is added.");
-    });
-    expect(fake.named("adminTemporaryPassword")).toHaveLength(0);
-    expect(ran).toEqual(["auth.admin_user_create"]);
-  });
-
-  it("makes an invite link and shows it once, its token in the fragment", async () => {
+  it("makes an invite link for a named account and shows it once, its token in the fragment", async () => {
     const fake = people(ME);
     const { region, ran } = mount(fake, { invitePath: "/join" });
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
     const d = await dialogOf("Invite someone");
+    expect(d.textContent).toContain(
+      "The link lets one person make the account with this name and role. Send it only to them.",
+    );
+    const name = d.querySelector<HTMLInputElement>("input[name='username']")!;
+    expect(document.activeElement).toBe(name);
+    expect(name.getAttribute("aria-required")).toBe("true");
+    await userEvent.fill(name, "  noor ");
     expect(d.querySelector<HTMLSelectElement>("select[name='hours']")?.value).toBe("168");
     await userEvent.selectOptions(d.querySelector("select[name='hours']")!, "24");
     await userEvent.click(button(d, "Make the link"));
@@ -909,49 +736,80 @@ describe("mountUsers", () => {
     expect(shown.querySelector("code")?.textContent).toBe(
       `${location.origin}/join#token=inv-test-token`,
     );
-    expect(fake.named("adminInvite")[0]?.args).toEqual([{ role: "user", hours: 24 }]);
+    expect(fake.named("adminInvite")[0]?.args).toEqual([
+      { username: "noor", role: "user", hours: 24 },
+    ]);
     expect(ran).toEqual(["auth.admin_invite"]);
     expect(fake.named("adminTokens").length).toBeGreaterThan(0);
+    await userEvent.click(button(shown, "Done"));
+    await vi.waitFor(() => {
+      expect(noticeOf(region)).toBe("The invite link for noor is made.");
+    });
+  });
+
+  it("refuses an empty account name on the invite before sending", async () => {
+    const fake = people(ME);
+    const { region } = mount(fake);
+    await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
+    const d = await dialogOf("Invite someone");
+    await userEvent.click(button(d, "Make the link"));
+    expect(errorOf(d.querySelector<HTMLInputElement>("input[name='username']")!)).toBe(
+      "Enter a username.",
+    );
+    expect(fake.named("adminInvite")).toHaveLength(0);
+    expect(d.open).toBe(true);
   });
 
   it.each([
+    ["auth_username_taken", undefined, "That username is taken. Choose another."],
     [
-      "a temporary password",
-      "adminTemporaryPassword",
-      "Temporary password for alice",
-      TEMPORARY.password,
+      "auth_username_invalid",
+      "disallowed_character",
+      "This username contains a character that cannot be used.",
     ],
-    [
-      "an invite link",
-      "adminInvite",
-      "Invite link",
-      `${location.origin}/join#token=inv-test-token`,
-    ],
-  ])(
-    "shows %s once when the screen ends while issuing it is in flight",
-    async (_, name, title, secret) => {
-      const fake = people(ME, ALICE_USER);
-      const { region } = mount(fake, { invitePath: "/join" });
-      if (name === "adminInvite") {
-        await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-      } else {
-        await press(await rowOf(region, "alice"), "Issue a temporary password…");
-      }
-      const d = await dialogOf(
-        name === "adminInvite" ? "Invite someone" : "Issue a temporary password for alice",
-      );
-      const release = fake.hold(name);
-      await userEvent.click(button(d, name === "adminInvite" ? "Make the link" : "Issue"));
+  ] as const)(
+    "keeps %s on the invite's name field, with no link made",
+    async (code, reason, said) => {
+      const fake = people(ME).answer("adminInvite", refuse(400, code, reason));
+      const { region } = mount(fake);
+      await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
+      const d = await dialogOf("Invite someone");
+      const name = d.querySelector<HTMLInputElement>("input[name='username']")!;
+      await userEvent.fill(name, "sam");
+      await userEvent.click(button(d, "Make the link"));
       await vi.waitFor(() => {
-        expect(fake.named(name)).toHaveLength(1);
+        expect(errorOf(name)).toBe(said);
       });
-      life.abort();
-      release();
-      const shown = await dialogOf(title);
-      expect(shown.querySelector("code")?.textContent).toBe(secret);
-      await userEvent.click(button(shown, "Done"));
+      expect(document.activeElement).toBe(name);
+      expect(d.open).toBe(true);
+      expect(document.querySelector("dialog[open] code")).toBeNull();
+      await userEvent.fill(name, "noor");
+      expect(name.hasAttribute("aria-invalid")).toBe(false);
+      await userEvent.click(button(d, "Make the link"));
+      await dialogOf("Invite link");
+      expect(fake.named("adminInvite")[1]?.args[0]).toMatchObject({ username: "noor" });
     },
   );
+
+  it("shows an invite link once when the screen ends while issuing it is in flight", async () => {
+    const fake = people(ME, ALICE_USER);
+    const { region } = mount(fake, { invitePath: "/join" });
+    await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
+    const d = await dialogOf("Invite someone");
+    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
+    const release = fake.hold("adminInvite");
+    await userEvent.click(button(d, "Make the link"));
+    await vi.waitFor(() => {
+      expect(fake.named("adminInvite")).toHaveLength(1);
+    });
+    life.abort();
+    release();
+    const shown = await dialogOf("Invite link");
+    expect(shown.querySelector("code")?.textContent).toBe(
+      `${location.origin}/join#token=inv-test-token`,
+    );
+    await userEvent.click(button(shown, "Done"));
+  });
 
   it("refuses an invite path that reads as no URL before it reads or issues anything", () => {
     const fake = people(ME);
@@ -973,6 +831,13 @@ describe("mountUsers", () => {
     expect(fake.named("adminInvite")).toHaveLength(0);
   });
 
+  /** Names the invite's account in the open dialog and makes its link. */
+  const makeLink = async (): Promise<void> => {
+    const d = await dialogOf("Invite someone");
+    await userEvent.fill(d.querySelector<HTMLInputElement>("input[name='username']")!, "noor");
+    await userEvent.click(button(d, "Make the link"));
+  };
+
   it("shows an invite link once when its expires_at is no instant", async () => {
     const fake = people(ME).answer(
       "adminInvite",
@@ -980,7 +845,7 @@ describe("mountUsers", () => {
     );
     const { region } = mount(fake);
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-    await userEvent.click(button(await dialogOf("Invite someone"), "Make the link"));
+    await makeLink();
     const shown = await dialogOf("Invite link");
     expect(shown.querySelector("code")?.textContent).toBe(
       `${location.origin}/invite#token=inv-test-token`,
@@ -993,7 +858,7 @@ describe("mountUsers", () => {
     const fake = people(ME).answer("adminInvite", ok({ token: "inv-test-token" }));
     const { region } = mount(fake);
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-    await userEvent.click(button(await dialogOf("Invite someone"), "Make the link"));
+    await makeLink();
     const shown = await dialogOf("Invite link");
     expect(shown.querySelector("code")?.textContent).toBe(
       `${location.origin}/invite#token=inv-test-token`,
@@ -1012,7 +877,7 @@ describe("mountUsers", () => {
       words: { "users.inviteLine": (until: string) => `Until ${until.replace(" ", "\u00a0")}.` },
     });
     await userEvent.click(await vi.waitFor(() => button(region, "Invite…")));
-    await userEvent.click(button(await dialogOf("Invite someone"), "Make the link"));
+    await makeLink();
     const shown = await dialogOf("Invite link");
     expect(shown.querySelector("code")?.textContent).toBe(
       `${location.origin}/invite#token=inv-test-token`,
@@ -1043,12 +908,14 @@ const BOT: UserView = { ...ALICE_USER, id: 5, username: "bot", key_lineage: [12,
 const KAI: UserView = { ...ALICE_USER, id: 6, username: "kai", key_lineage: [9] };
 const FROM_ADMIN: TokenView = {
   purpose: "invite",
+  username: "noor",
   role: "user",
   created_at: "2026-11-14T09:00:00Z",
   expires_at: "2099-01-01T09:00:00Z",
 };
 const FROM_NIGHTLY: TokenView = {
   ...FROM_ADMIN,
+  username: "build-bot",
   role: "admin",
   issued_by_key: 14,
   issuer_lineage: [12, 14],
@@ -1273,7 +1140,7 @@ describe("mountUsers, who a key reached", () => {
     },
   );
 
-  it("lists the waiting invites with who made each, never a secret", async () => {
+  it("lists the waiting invites with the account each makes and who made it, never a secret", async () => {
     const { region } = mount(reached());
     const invites = await section(region, "invites");
     const rows = await vi.waitFor(() => {
@@ -1281,11 +1148,21 @@ describe("mountUsers, who a key reached", () => {
       expect(r).toHaveLength(2);
       return r;
     });
+    expect([...invites.querySelectorAll("thead th")].map((h) => h.textContent)).toEqual([
+      "Kind",
+      "Account",
+      "Role",
+      "Made",
+      "Works until",
+      "Made by",
+    ]);
     expect(rows[0]?.cells[0]?.textContent).toBe("Invite");
-    expect(rows[0]?.cells[1]?.textContent).toBe("User");
-    expect(rows[0]?.cells[4]?.textContent).toBe("A signed-in admin");
-    expect(rows[1]?.cells[1]?.textContent).toBe("Admin");
-    expect(rows[1]?.cells[4]?.textContent).toBe("Key nightly");
+    expect(rows[0]?.cells[1]?.textContent).toBe("noor");
+    expect(rows[0]?.cells[2]?.textContent).toBe("User");
+    expect(rows[0]?.cells[5]?.textContent).toBe("A signed-in admin");
+    expect(rows[1]?.cells[1]?.textContent).toBe("build-bot");
+    expect(rows[1]?.cells[2]?.textContent).toBe("Admin");
+    expect(rows[1]?.cells[5]?.textContent).toBe("Key nightly");
   });
 
   it("lists every account's keys with their owner, origin and the people they reached", async () => {
@@ -1331,7 +1208,7 @@ describe("mountUsers, who a key reached", () => {
       expect(d?.hidden).toBe(false);
       return d!;
     });
-    expect(detail.textContent).toMatch(/^Invite as Admin, made .+, works until .+$/);
+    expect(detail.textContent).toMatch(/^Invite for build-bot as Admin, made .+, works until .+$/);
     // The invites draw no marker, so WebKit reads them as a list only by role.
     expect(detail.querySelector("ul")?.getAttribute("role")).toBe("list");
     expect(keys.querySelectorAll("[data-col='expand'] button")).toHaveLength(2);
@@ -1349,7 +1226,9 @@ describe("mountUsers, who a key reached", () => {
     await press(ci, "Revoke ci…");
     const d = await dialogOf("Revoke ci and the key it minted?");
     expect(d.textContent).toContain("Their unused invite stops working too.");
-    expect(d.textContent).toContain("People they added or changed stay");
+    expect(d.textContent).toContain(
+      "People they added or changed stay, with any password a key set: disable them in the users list, or have the owner issue a temporary password on the server.",
+    );
     const link = [...d.querySelectorAll("a")].find(
       (a) => a.textContent === "Show the people ci reached",
     );
@@ -1390,8 +1269,8 @@ describe("mountUsers: times that are no instant", () => {
         expect(r).not.toBeNull();
         return r!;
       });
-      expect(tr.cells[2]?.textContent).toBe("yesterday");
-      expect(tr.cells[3]?.textContent).toBe("2099-01-01T09:00:00");
+      expect(tr.cells[3]?.textContent).toBe("yesterday");
+      expect(tr.cells[4]?.textContent).toBe("2099-01-01T09:00:00");
     }
   });
 });

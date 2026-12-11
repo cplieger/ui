@@ -87,7 +87,7 @@
       <div class="card" data-new>
         <h2>Single sign-on only</h2>
         <section class="cp-panel" data-account-demo="sso-only"></section>
-        <footer>The provider leads, and Owner sign-in opens the password and passkey form in place, for the app's owners.</footer>
+        <footer>The provider leads, and Owner sign-in opens the password and passkey form in place, for the app's owners. Under the recovery hint, Recover with Authelia starts a recovery, whose return the Link section shows.</footer>
       </div>
     </div>
   </section>
@@ -113,7 +113,7 @@
       <div class="card" data-new>
         <h2>Too many wrong codes</h2>
         <section class="cp-panel" data-account-demo="locked"></section>
-        <footer>The authenticator app is locked, so its field goes and the passkey leads, with the way to unlock it.</footer>
+        <footer>The authenticator app is locked, so its field goes and the passkey leads, with the way to sign in instead.</footer>
       </div>
       <div class="card" data-new>
         <h2>This sign-in timed out</h2>
@@ -123,7 +123,7 @@
       <div class="card" data-new>
         <h2>Choose your password</h2>
         <section class="cp-panel" data-account-demo="choose"></section>
-        <footer>After a temporary password: the person's own password, or a passkey instead.</footer>
+        <footer>After a temporary password: the person's own password, or a passkey instead. Saving signs nobody in: the form comes back with the username kept and says to sign in with the new one.</footer>
       </div>
       <div class="card" data-new>
         <h2>Set up a second factor</h2>
@@ -139,7 +139,7 @@
   </section>
   <section class="g-section" id="link">
     <h2>Link this identity</h2>
-    <p>After single sign-on with an identity no account uses, <code>mountSignIn</code> with the <code>pending-link</code> part turns into "Link this identity": sign in to an existing account, then the provider signs the person in once more and links the identity, or, under single sign-on only, link with a temporary password from an admin. "Create a new account" shows when the server offers it, with the provider's username filled in.</p>
+    <p>After single sign-on with an identity no account uses, <code>mountSignIn</code> with the <code>pending-link</code> part turns into "Link this identity": sign in to an existing account, then the provider signs the person in once more and links the identity, or, under single sign-on only, link with a temporary password from the app's owner. "Create a new account" shows when the server offers it, with the provider's username filled in.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>Link to an existing account</h2>
@@ -152,12 +152,17 @@
       <div class="card" data-new>
         <h2>Or create a new account</h2>
         <section class="cp-panel" data-account-demo="link-create"></section>
-        <footer>The username "taken" is refused on its field, "late" shows a pending sign-in that ended.</footer>
+        <footer>The username "taken" is refused on its field, "late" shows a pending sign-in that ended, and "newer" one a newer sign-in replaced.</footer>
       </div>
       <div class="card" data-new>
         <h2>Single sign-on only</h2>
         <section class="cp-panel" data-account-demo="link-admin"></section>
-        <footer>The account's username and an admin's temporary password. The temporary password "wrong" is refused, and "confirm" asks Authelia to confirm the identity first.</footer>
+        <footer>The account's username and the temporary password the app's owner issued. The temporary password "wrong" is refused, and "confirm" asks Authelia to confirm the identity first.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Back from a recovery</h2>
+        <section class="cp-panel" data-account-demo="link-recovered"></section>
+        <footer>Recover with Authelia on the sign-in page came back here. Authelia signed the person in again, so the temporary password form comes straight away, and no new account is offered.</footer>
       </div>
       <div class="card" data-new>
         <h2>Confirm the identity first</h2>
@@ -183,7 +188,7 @@
   </section>
   <section class="g-section" id="setup">
     <h2>Setup</h2>
-    <p><code>mountSetup(region, options)</code> creates the first account: the setup token when the app asks for one, a username and a password, or a passkey under a rule. It fills the gate page's panel, or a step of the app's own setup with no heading of its own. After a password setup the app may offer a passkey.</p>
+    <p><code>mountSetup(region, options)</code> creates the first account: the setup token when the app asks for one, a username and a password. It fills the gate page's panel, or a step of the app's own setup with no heading of its own. After a password setup the app may offer a passkey.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>The setup page</h2>
@@ -191,7 +196,7 @@
           <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
           <section class="cp-panel" data-setup-demo="page"></section>
         </div>
-        <footer>The token field, its help showing the whole command the app passes, then the passkey under a rule. Type the token "wrong" for a token that does not work, the password "common", "breached" or "short" for each refused password, "limit" for a rate limit, or a username with a space. A password setup that works offers a passkey next.</footer>
+        <footer>The token field, its help showing the whole command the app passes. Type the token "wrong" for a token that does not work, the password "common", "breached" or "short" for each refused password, "limit" for a rate limit, or a username with a space. A password setup that works offers a passkey next.</footer>
       </div>
       <div class="card" data-new>
         <h2>Inside the app's own step</h2>
@@ -225,7 +230,7 @@
   </section>
   <section class="g-section" id="invite">
     <h2>Invite</h2>
-    <p><code>mountInvite(panel, options)</code> opens an invite link: a username and a password, or the provider under a rule. The token comes from the link's <code>#token=</code> and leaves the address bar at once.</p>
+    <p><code>mountInvite(panel, options)</code> opens an invite link: a password for the account the invite names, or the provider under a rule. The token comes from the link's <code>#token=</code> and leaves the address bar at once.</p>
     <div class="g-grid">
       <div class="card g-wide" data-new>
         <h2>The invite page</h2>
@@ -233,7 +238,7 @@
           <div class="cp-wordmark"><span class="cp-mark" aria-hidden="true">R</span>Release tracker</div>
           <section class="cp-panel" data-invite-demo="page"></section>
         </div>
-        <footer>Type the username "taken" for a name in use, the password "common" for a refused password, or "used" for an invite already used.</footer>
+        <footer>The account takes the name the invite was made for. Type the password "common" for a refused password, or "used" for an invite already used or whose name an account took since.</footer>
       </div>
       <div class="card" data-new>
         <h2>The role from the provider</h2>
@@ -320,6 +325,11 @@
         <div class="cp-cluster"><button class="cp-button" type="button" data-step-up-demo="passkey">Remove password…</button></div>
         <footer>No password and no single sign-on: the passkey is the one method and the primary, with focus on it.</footer>
       </div>
+      <div class="card" data-new>
+        <h2>A full sign-in</h2>
+        <div class="cp-cluster"><button class="cp-button" type="button" data-step-up-demo="full">Create key…</button></div>
+        <footer>The server asks for more than a code from the authenticator app: the dialog says so and offers the password, a passkey and single sign-on, with no code.</footer>
+      </div>
     </div>
   </section>
   <section class="g-section" id="account-security">
@@ -350,7 +360,12 @@
       <div class="card" data-new>
         <h2>A locked password</h2>
         <div data-security-demo="locked"></div>
-        <footer>Password sign-in turned off after many failed attempts, with Turn it back on.</footer>
+        <footer>Password sign-in turned off after many failed attempts from unknown browsers. A new password turns it back on, so the row keeps Change password.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>A password locked everywhere</h2>
+        <div data-security-demo="locked-everywhere"></div>
+        <footer>Locked in every browser, the current password is refused wherever it is typed, so the row offers no change or removal and says to ask the owner to reset it on the server.</footer>
       </div>
       <div class="card" data-new>
         <h2>Back from a single sign-on step-up</h2>
@@ -439,7 +454,7 @@
       <div class="card g-wide" data-new>
         <h2>An owner's view</h2>
         <div data-users-demo="owner"></div>
-        <footer>Signed in as mika, an owner. Add user makes an account with no way in and shows its temporary password once; Invite shows the link once. Issue a temporary password shows it once, with the words to pass on and Copy. Reset second factor asks first, naming the person and what stays. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Through key shows the path of keys that last acted on a person, root first; each key opens the people it reached. Under it, the waiting invites, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it reached, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it reached.</footer>
+        <footer>Signed in as mika, an owner. Add user makes an account with no way in and says the owner issues its temporary password on the server; Invite asks for the account's name, refuses one an account holds ("sam") or cannot store ("invalid") on its field, and shows the link once. Under the table, one line says that a temporary password, a second factor's reset and a new single sign-on link are made on the app's admin socket. Make owner needs an enabled admin; removing the last owner is refused in words. Unlink single sign-on says what the person can do next. Approve enables robin's waiting registration. Through key shows the path of keys that last acted on a person, root first; each key opens the people it reached. Under it, the waiting invites with the account each one makes, then every account's API keys: who each belongs to, which key minted it or that a signed-in session made it, a link to the people it reached, and the live invites its keys issued behind the chevron. Revoke counts what goes with the key and links to the people it reached.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Users reached through a key</h2>
@@ -452,9 +467,14 @@
         <footer>Owners show their badge, but only an owner can change them, so mika's row has no actions here and no row offers Make owner.</footer>
       </div>
       <div class="card g-wide" data-new>
+        <h2>An owner without the break-glass sign-in</h2>
+        <div data-users-demo="break-glass"></div>
+        <footer>mika signs in with passkeys alone, and the app passes its break-glass answer, which lists mika. Above the table, mika reads how to get a sign-in that works while the proxy is down, and that a temporary password from the server's admin socket gets them in until then; mika's row says the same in short.</footer>
+      </div>
+      <div class="card g-wide" data-new>
         <h2>Single sign-on only</h2>
         <div data-users-demo="sso-only"></div>
-        <footer>Under single sign-on only, a temporary password for alice keeps her methods and lets her link once: the shown-once words say to sign in with Authelia and choose Link to an existing account, on the HTTPS address. sam, linked, gets Unlink and issue a temporary password instead.</footer>
+        <footer>Under single sign-on only, sam's own sign-in is dormant and he holds no temporary password, so Unlink single sign-on says it works only while he keeps another way in, and the server refuses it: the account would have no way to sign in.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Over plain HTTP</h2>
@@ -475,7 +495,12 @@
       <div class="card" data-new>
         <h2>Something to fix first</h2>
         <div data-access-settings-demo="blocked"></div>
-        <footer>Here single sign-on is not set up, so any stricter mode says "Set up single sign-on first." in place of its changes. The server answers the same way for an owner with no password or passkey of their own, and while sign-ups are on.</footer>
+        <footer>Here single sign-on is not set up, so the section says "Set up single sign-on first." from the start, and every mode says it in place of its changes. A mode the server refuses for an owner without the break-glass sign-in, or while sign-ups are on, says why in the same place.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Single sign-on held off by the second-factor rule</h2>
+        <div data-access-settings-demo="multi-factor"></div>
+        <footer>The app requires a second factor and its settings name no multi-factor claim from the identity provider, so access holds single sign-on off. The section says so from the start, naming the setting, and every mode says it in place of its changes.</footer>
       </div>
       <div class="card" data-new>
         <h2>Over plain HTTP</h2>
@@ -492,7 +517,7 @@
         <form class="cp-form" method="dialog" data-second-factor-demo novalidate>
           <div class="cp-panel">
             <div class="cp-setting"><div><label class="cp-label" for="acc-totp" data-account-word="settings.totp"></label><span class="cp-help" data-account-word="settings.totpLine"></span></div><input class="cp-switch" id="acc-totp" name="totp" type="checkbox" role="switch"></div>
-            <div class="cp-setting"><div><label class="cp-label" for="acc-rsf" data-account-word="settings.requireSecondFactor"></label><span class="cp-help" data-account-word="settings.requireSecondFactorLine"></span><span class="cp-field-error" id="acc-rsf-error" hidden></span></div><input class="cp-switch" id="acc-rsf" name="require_second_factor" type="checkbox" role="switch"></div>
+            <div class="cp-setting"><div><label class="cp-label" for="acc-rsf" data-account-word="settings.requireSecondFactor"></label><span class="cp-help" data-account-word="settings.requireSecondFactorLine"></span><span class="cp-help" data-account-word="settings.requireSecondFactorEnds"></span><span class="cp-field-error" id="acc-rsf-error" hidden></span></div><input class="cp-switch" id="acc-rsf" name="require_second_factor" type="checkbox" role="switch"></div>
           </div>
           <button class="cp-button" type="submit">Save</button>
         </form>

@@ -11,7 +11,7 @@ import { enhancePill } from "../../core/pill/pill.js";
 import { announce, installAnnouncer } from "../../feedback/announce/announce.js";
 import { glyph } from "../../foundations/icons/glyph.js";
 import { rowHead } from "./actions.js";
-import { codeOf, genericSignedIn, reasonOf } from "./answer.js";
+import { aboutRequest, codeOf, genericSignedIn, reasonOf } from "./answer.js";
 import type {
   LogClient,
   LogEntryView,
@@ -148,9 +148,6 @@ const CHANGE_KINDS = [
   "oidc_linked",
   "oidc_unlinked",
   "setup_token_issued",
-  "recovery_issued",
-  "recovery_consumed",
-  "recovery_completed",
   "key_minted",
   "key_rotated",
   "key_revoked",
@@ -175,7 +172,6 @@ const CHANGE_KINDS = [
   "owner_set",
   "owner_removed",
   "role_synced",
-  "role_sync_skipped",
   "sso_mode_changed",
 ] as const;
 
@@ -608,6 +604,10 @@ export function drawLog(
       case "auth_bad_request":
         if (reasonOf(r) === "log_kind") {
           notices.show("warning", w["log.unknownKind"], button(w["log.clear"], cleared));
+          return;
+        }
+        if (aboutRequest(r)) {
+          notices.show("danger", genericSignedIn(r, w).text);
           return;
         }
         notices.show(

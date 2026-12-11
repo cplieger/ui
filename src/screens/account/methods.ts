@@ -12,6 +12,7 @@ import { enhanceReveal } from "../../forms/secret/secret.js";
 import {
   checkLength,
   codeOf,
+  oidcOffWords,
   passwordMisfit,
   passkeyMiss,
   passwordWords,
@@ -52,6 +53,7 @@ import { cycle, holdFor, isHeld, question, retryButton, slot } from "./screen.js
 import type { Ctx } from "./security.js";
 import { send, type Gate } from "./send.js";
 import type { StepUpAnswer } from "./step-up.js";
+import type { LockWay } from "./words.js";
 
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
 
@@ -97,18 +99,20 @@ export function drawMethods<C extends SecurityClient>(
   const needsProof = m.second_factor_held === true;
   const lockOf = (method: string): boolean =>
     m.locks.some((l) => l.method === method && (l.untrusted || l.trusted));
-  const locked = (name: string): Node =>
-    cellStack(stateMark("warning", "lock", w["methods.locked"]), w["methods.lockedLine"](name));
+  // Locked in both trust contexts, the method's own proof is refused in
+  // every browser, so nothing that asks for it can run.
+  const everywhere = (method: string): boolean =>
+    m.locks.some((l) => l.method === method && l.untrusted && l.trusted);
+  // access answers a locked password, right or not, as plain auth_invalid_credentials.
+  const wrongPassword = (): string =>
+    w[lockOf("password") ? "password.wrongOrLocked" : "password.wrong"];
+  const locked = (name: string, way: LockWay | undefined): Node =>
+    cellStack(
+      stateMark("warning", "lock", w["methods.locked"]),
+      w["methods.lockedLine"](name, dormant ? undefined : way),
+    );
   const set = (text = w["methods.set"]): Node => stateMark("success", "circle-check", text);
   const notSet = (text = w["methods.notSet"]): Node => stateMark("neutral", "circle-dashed", text);
-  const unlock = (method: string, text: string): Action => ({
-    text,
-    key: `unlock-${method}`,
-    busy: w["methods.reenableBusy"],
-    run: (_opener, confirm) => {
-      reenable(method, confirm);
-    },
-  });
 
   const rows: Row[] = [];
 
@@ -116,10 +120,7 @@ export function drawMethods<C extends SecurityClient>(
   if (has("password") && (m.password || m.password_login)) {
     const name = w["password.title"];
     const actions: Action[] = [];
-    if (lockOf("password")) {
-      actions.push(unlock("password", w["methods.reenable"]));
-    }
-    if (!dormant && m.password) {
+    if (!dormant && m.password && !everywhere("password")) {
       actions.push({
         text: w["password.change"],
         short: w["password.changeShort"],
@@ -146,7 +147,7 @@ export function drawMethods<C extends SecurityClient>(
           },
         });
       }
-    } else if (!dormant) {
+    } else if (!dormant && !m.password) {
       actions.push({
         text: w["password.set"],
         short: w["password.setShort"],
@@ -159,7 +160,14 @@ export function drawMethods<C extends SecurityClient>(
     }
     rows.push({
       name,
-      state: lockOf("password") ? locked(name) : m.password ? set() : notSet(),
+      state: lockOf("password")
+        ? locked(
+            name,
+            actions.length === 0 ? "server" : m.password ? "change-elsewhere" : "new-password",
+          )
+        : m.password
+          ? set()
+          : notSet(),
       actions,
     });
   }
@@ -168,9 +176,6 @@ export function drawMethods<C extends SecurityClient>(
   if (has("passkeys") && (m.passkeys_available || m.passkey_count > 0)) {
     const name = w["passkeys.title"];
     const actions: Action[] = [];
-    if (lockOf("passkey")) {
-      actions.push(unlock("passkey", w["methods.reenable"]));
-    }
     const addable =
       !dormant &&
       m.passkeys_available &&
@@ -192,11 +197,7 @@ export function drawMethods<C extends SecurityClient>(
       });
     }
     const count = m.passkey_count;
-    const state = lockOf("passkey")
-      ? locked(name)
-      : count > 0
-        ? set(w["passkeys.count"](count))
-        : notSet();
+    const state = count > 0 ? set(w["passkeys.count"](count)) : notSet();
     rows.push({
       name,
       state:
@@ -212,9 +213,6 @@ export function drawMethods<C extends SecurityClient>(
   if (has("second-factor") && (totp?.enrolled === true || (ctx.appTotp && m.password))) {
     const name = w["totp.title"];
     const actions: Action[] = [];
-    if (lockOf("totp")) {
-      actions.push(unlock("totp", w["methods.unlock"]));
-    }
     const settable = client.beginTOTP !== undefined && client.finishTOTP !== undefined;
     if (!dormant && settable && ctx.appTotp && m.password && totp?.enrolled !== true) {
       actions.push({
@@ -227,7 +225,9 @@ export function drawMethods<C extends SecurityClient>(
         },
       });
     }
-    if (!dormant && settable && totp?.usable === true) {
+    // A replacement is proved by a code from the old app.
+    const replaceable = !dormant && settable && totp?.usable === true && !everywhere("totp");
+    if (replaceable) {
       actions.push({
         text: w["totp.replace"],
         key: "totp-replace",
@@ -251,7 +251,14 @@ export function drawMethods<C extends SecurityClient>(
     }
     let state: Node;
     if (lockOf("totp")) {
-      state = locked(name);
+      state = locked(
+        name,
+        replaceable
+          ? "replace-elsewhere"
+          : everywhere("totp") && m.recovery_code === true && !lockOf("recovery_code")
+            ? "recovery-code"
+            : "server",
+      );
     } else if (totp?.enrolled === true && !totp.usable) {
       state = cellStack(
         stateMark("warning", "circle-dashed", w["totp.paused"]),
@@ -283,9 +290,6 @@ export function drawMethods<C extends SecurityClient>(
   ) {
     const name = w["recoveryCode.title"];
     const actions: Action[] = [];
-    if (lockOf("recovery_code")) {
-      actions.push(unlock("recovery_code", w["methods.unlock"]));
-    }
     if (
       !dormant &&
       m.recovery_code &&
@@ -304,7 +308,11 @@ export function drawMethods<C extends SecurityClient>(
     }
     rows.push({
       name,
-      state: lockOf("recovery_code") ? locked(name) : m.recovery_code ? set() : notSet(),
+      state: lockOf("recovery_code")
+        ? locked(name, actions.length > 0 ? "replace" : "server")
+        : m.recovery_code
+          ? set()
+          : notSet(),
       actions,
     });
   }
@@ -313,9 +321,6 @@ export function drawMethods<C extends SecurityClient>(
   if (has("single-sign-on") && (m.oidc_available || m.oidc_linked)) {
     const name = w["oidc.title"];
     const actions: Action[] = [];
-    if (lockOf("oidc")) {
-      actions.push(unlock("oidc", w["methods.reenable"]));
-    }
     if (m.oidc_linked) {
       actions.push({
         text: w["oidc.unlinkLabel"](provider),
@@ -339,11 +344,7 @@ export function drawMethods<C extends SecurityClient>(
     }
     rows.push({
       name,
-      state: lockOf("oidc")
-        ? locked(name)
-        : m.oidc_linked
-          ? set(w["oidc.linkedTo"](provider))
-          : notSet(w["oidc.notLinked"]),
+      state: m.oidc_linked ? set(w["oidc.linkedTo"](provider)) : notSet(w["oidc.notLinked"]),
       actions,
     });
   }
@@ -606,7 +607,7 @@ export function drawMethods<C extends SecurityClient>(
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
                 if (current !== undefined) {
-                  showError(current.input, w["password.wrong"]);
+                  showError(current.input, wrongPassword());
                   current.input.focus();
                   current.input.select();
                   return true;
@@ -699,15 +700,15 @@ export function drawMethods<C extends SecurityClient>(
             }
             switch (codeOf(r)) {
               case "auth_invalid_credentials":
-                showError(current.input, w["password.wrong"]);
+                showError(current.input, wrongPassword());
                 current.input.focus();
                 current.input.select();
                 return true;
               case "auth_last_method":
                 d.notices.show(
                   "danger",
-                  reasonOf(r) === "last_second_factor"
-                    ? w["auth_last_method.last_second_factor"]
+                  reasonOf(r) === "owner_needs_break_glass"
+                    ? w["auth_last_method.owner_needs_break_glass"]("password")
                     : w.auth_last_method,
                 );
                 return true;
@@ -834,7 +835,7 @@ export function drawMethods<C extends SecurityClient>(
           return said;
         }
         const code = codeOf(a.result);
-        if (code === "auth_not_found" || code === "auth_method_not_locked") {
+        if (code === "auth_not_found") {
           edit.close();
         }
         ctx.settle(a, notices, (r) => {
@@ -969,7 +970,11 @@ export function drawMethods<C extends SecurityClient>(
           "totp-remove",
         ),
       );
-      if (ctx.settle(a, notices, factorWords)) {
+      const own = (r: Refusal): Said | undefined =>
+        codeOf(r) === "auth_last_method" && reasonOf(r) === "owner_needs_break_glass"
+          ? { tone: "danger", text: w["auth_last_method.owner_needs_break_glass"]("totp") }
+          : factorWords(r);
+      if (ctx.settle(a, notices, own)) {
         done(w["totp.removed"]);
       } else {
         opener.focus();
@@ -1011,33 +1016,6 @@ export function drawMethods<C extends SecurityClient>(
     });
   }
 
-  function reenable(method: string, confirm: Confirm | undefined): void {
-    notices.clear();
-    void busyRun(
-      confirm,
-      () =>
-        ctx.write(
-          "auth.method_reenable",
-          w["security.recent"],
-          () => client.reenableMethod(method),
-          `unlock-${method}`,
-        ),
-      (a) => a.kind === "done" && a.result.ok,
-    ).then((got) => {
-      if (got === undefined) {
-        return;
-      }
-      const ok = ctx.settle(got.answer, notices, (r) =>
-        codeOf(r) === "auth_recent_auth_required" && reasonOf(r) === "reenable_needs_other_method"
-          ? { tone: "warning", text: w["methods.reenableElsewhere"] }
-          : undefined,
-      );
-      if (ok) {
-        void ctx.refresh();
-      }
-    });
-  }
-
   function linkProvider(confirm: Confirm | undefined): void {
     notices.clear();
     void busyRun(
@@ -1061,7 +1039,7 @@ export function drawMethods<C extends SecurityClient>(
       }
       ctx.settle(a, notices, (r) =>
         codeOf(r) === "auth_oidc_unavailable"
-          ? { tone: "danger", text: w.auth_oidc_unavailable }
+          ? { tone: "danger", text: oidcOffWords(r, w) }
           : undefined,
       );
     });

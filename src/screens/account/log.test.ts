@@ -202,6 +202,67 @@ describe("mountSecurityLog: the table", () => {
     expect(asked(fake)[0]).toEqual({ limit: 51 });
   });
 
+  // access's account.eventKinds at v1.0.0-dev.29, each by its class;
+  // sessions_expired is the kind the log never holds.
+  const CHANGES = [
+    "user_sessions_revoked",
+    "password_set",
+    "password_changed",
+    "password_removed",
+    "passkey_added",
+    "passkey_removed",
+    "oidc_linked",
+    "oidc_unlinked",
+    "setup_token_issued",
+    "key_minted",
+    "key_revoked",
+    "key_rotated",
+    "user_disabled",
+    "user_enabled",
+    "user_deleted",
+    "role_changed",
+    "user_created",
+    "invite_issued",
+    "method_locked",
+    "method_reenabled",
+    "owner_set",
+    "owner_removed",
+    "sso_mode_changed",
+    "temporary_password_withdrawn",
+    "temporary_password_set",
+    "role_synced",
+    "totp_added",
+    "totp_replaced",
+    "totp_removed",
+    "recovery_code_issued",
+    "recovery_code_used",
+    "recovery_code_replaced",
+    "second_factor_reset",
+    "user_approved",
+    "registration_expired",
+  ];
+  const SESSIONS = [
+    "signed_in",
+    "session_revoked",
+    "stepped_up",
+    "temporary_password_used",
+    "oidc_not_admitted",
+    "second_factor_failed",
+  ];
+
+  it("filters by each kind access logs, in its class, and by no other", async () => {
+    const { region } = mount(new Fake().always("adminSecurityLog", server([entry(1)])));
+    await rows(region);
+    const groups = [...region.querySelectorAll("select optgroup")].map((g) => [
+      (g as HTMLOptGroupElement).label,
+      [...g.querySelectorAll("option")].map((o) => o.value).toSorted(),
+    ]);
+    expect(groups).toEqual([
+      ["Changes", CHANGES.toSorted()],
+      ["Sessions", SESSIONS.toSorted()],
+    ]);
+  });
+
   it("words the app's kinds, and shows an unknown kind as sent with its detail", async () => {
     const log = [
       entry(1, { kind: "tracker.url_changed", detail: "https://t.example" }),
@@ -222,6 +283,23 @@ describe("mountSecurityLog: the table", () => {
       "Address changed to https://t.example",
     ]);
     expect(r[0]?.cells[1]?.querySelector(".cp-mono")?.textContent).toBe("tracker.other");
+  });
+
+  it("names a single sign-on mode change's new and old mode when it carries them", async () => {
+    const changed = { kind: "sso_mode_changed" } as const;
+    const log = [
+      entry(1, { ...changed, sso_mode: "for_linked", previous_sso_mode: "alongside" }),
+      entry(2, { ...changed, sso_mode: "only" }),
+      entry(3, changed),
+    ];
+    const fake = new Fake().always("adminSecurityLog", server(log));
+    const { region } = mount(fake);
+    const r = await rows(region);
+    expect(r.map((x) => x.cells[1]?.textContent)).toEqual([
+      "Single sign-on mode changed",
+      "Single sign-on mode changed to Single sign-on only",
+      "Single sign-on mode changed from Alongside to For linked accounts",
+    ]);
   });
 
   it("words a session_revoked by its detail: a fresh sign-in, else a plain sign-out", async () => {
@@ -584,6 +662,19 @@ describe("mountSecurityLog: its states", () => {
     const second = mount(fake);
     await vi.waitFor(() => {
       expect(noticeText(second.region)).toBe("Only an administrator can read the security log.");
+    });
+  });
+
+  it("words a read refused for a key sent with the cookie, not as a bad page", async () => {
+    const fake = new Fake().answer(
+      "adminSecurityLog",
+      refuse(400, "auth_bad_request", "mixed_credentials"),
+    );
+    const { region } = mount(fake);
+    await vi.waitFor(() => {
+      expect(noticeText(region)).toBe(
+        "A script on this page sent an API key along with your sign-in, so the app refused it. Ask the app's admin.",
+      );
     });
   });
 
