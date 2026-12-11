@@ -433,6 +433,35 @@ describe("mountUsers", () => {
     expect(fake.named("adminUpdateUser")[0]?.args).toEqual([2, { role: "admin" }]);
   });
 
+  it("keeps an owner's sign-in off when enabling it is refused for the owner's missing path", async () => {
+    const otto: UserView = {
+      ...ALICE_USER,
+      id: 7,
+      username: "otto",
+      role: "admin",
+      owner: true,
+      enabled: false,
+    };
+    const fake = people(ME, otto).answer(
+      "adminUpdateUser",
+      refuse(403, "auth_forbidden", "owner_needs_break_glass"),
+    );
+    const { region } = mount(fake);
+    await press(await rowOf(region, "otto"), "Edit…");
+    const d = await dialogOf("Edit otto");
+    const box = d.querySelector<HTMLInputElement>("input[type='checkbox']")!;
+    await userEvent.click(box);
+    await userEvent.click(button(d, "Save"));
+    await vi.waitFor(() => {
+      expect(errorOf(box)).toBe(
+        "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.",
+      );
+    });
+    expect(box.checked).toBe(false);
+    expect(d.open).toBe(true);
+    expect(fake.named("adminUpdateUser")[0]?.args).toEqual([7, { enabled: true }]);
+  });
+
   it("reopens a held delete's question on Continue after a step-up's return, and deletes nothing by itself", async () => {
     const fake = people(ME, ALICE_USER);
     fake.continued = { screen: "users", action: `user-delete-${String(ALICE_USER.id)}`, user: 1 };
