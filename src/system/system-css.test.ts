@@ -1088,15 +1088,24 @@ describe("css/system.css list as a grid of tiles", () => {
     expect(getComputedStyle(pic).objectFit).toBe("cover");
   });
 
-  it("rings a tile's cover on focus, not the tile", () => {
+  it("rings the whole tile on focus, its title and facts inside the ring", () => {
     const a = grid(card()).querySelector(".cp-list-row") as HTMLElement;
     const cover = a.querySelector(".cp-cover") as HTMLElement;
     cover.style.transition = "none";
     a.focus({ focusVisible: true });
-    expect(getComputedStyle(a).outlineStyle).toBe("none");
-    const ring = getComputedStyle(cover);
-    expect([ring.outlineStyle, ring.outlineOffset]).toEqual(["solid", "2px"]);
+    expect(getComputedStyle(cover).outlineStyle).toBe("none");
+    const ring = getComputedStyle(a);
+    expect([ring.outlineStyle, ring.outlineWidth, ring.outlineOffset]).toEqual([
+      "solid",
+      "2px",
+      "2px",
+    ]);
     expect(ring.outlineColor).toBe(paint("--cp-focus-ring"));
+    expect(ring.borderTopLeftRadius).toBe(getComputedStyle(cover).borderTopLeftRadius);
+    const [tile, words] = [box(a), box(a.querySelector(".cp-cell-stack") as Element)];
+    expect(words.top).toBeGreaterThanOrEqual(box(cover).bottom);
+    expect(words.bottom).toBeLessThanOrEqual(tile.bottom);
+    expect(words.left).toBeGreaterThanOrEqual(tile.left);
   });
 
   it.skipIf(!emulates)(
@@ -6421,6 +6430,27 @@ describe("css/system.css lists, feeds and counts", () => {
     expect(
       leads(el).map(({ name, lead }) => [name, getComputedStyle(lead).backgroundColor]),
     ).toEqual(["cp-avatar", "cp-cover", "cp-icon", "cp-swatch"].map((name) => [name, gray]));
+  });
+
+  it("draws a swatch in CanvasText in forced colours, a colour choice's keeping its hue", async () => {
+    await forceColours();
+    theme("light");
+    const el = build(
+      '<ul class="cp-list"><li><div class="cp-list-row"><span class="cp-swatch"></span><span class="cp-cell-stack"><span>Sonarr</span></span></div></li></ul>' +
+        '<span class="cp-chip" data-series="1"><span class="cp-swatch"></span>On the best</span>' +
+        '<ul class="cp-share-legend" role="list"><li><span class="cp-swatch"></span>Movies</li></ul>' +
+        '<div class="cp-chart"><div data-part="legend"><span class="cp-swatch"></span>Plays</div></div>' +
+        '<div class="cp-segmented" data-variant="icons" role="radiogroup" aria-label="Accent colour">' +
+        '<label><input type="radio" name="fc" checked><span class="cp-swatch" data-tone="accent"></span></label>' +
+        '<label><input type="radio" name="fc"><span class="cp-swatch" data-tone="accent" style="--cp-tone-h: 300"></span></label></div>',
+    );
+    const [row, chip, share, legend, own, other] = [
+      ...el.querySelectorAll<HTMLElement>(".cp-swatch"),
+    ].map((swatch) => getComputedStyle(swatch).backgroundColor);
+    expect([row, chip, share, legend]).toEqual(
+      Array(4).fill(resolved("CanvasText", "backgroundColor")),
+    );
+    expect(own).not.toBe(other);
   });
 
   it("offers held-back rows on the selected fill in readable ink, in both themes", () => {

@@ -44,6 +44,7 @@
   inline-size: var(--cp-icon-ui);
   block-size: var(--cp-icon-ui);
   forced-color-adjust: none;
+  background: var(--cp-tone-9);
 }
 
 /* [data-cp-focus-ring] is @cplieger/ui/radio-focus's mark for a radio the

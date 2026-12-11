@@ -7359,11 +7359,6 @@ th[aria-sort="descending"] > .cp-sort::after {
     forced-color-adjust: none;
     background: var(--cp-chart-surface);
   }
-
-  .cp-chart > [data-part="legend"] .cp-swatch {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
 }
 
 /* Pagination under a table: where the person is, and the way to the pages
@@ -9523,8 +9518,9 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* Tiles: each row a cover over its title and facts, in grid.css's columns
- * of --cp-grid-min, and its end under them. The cover takes the
- * focus ring and grows a little under a mouse, so a tile has no fill. The
+ * of --cp-grid-min, and its end under them. The focus ring goes round the
+ * whole tile at the cover's radius, and the cover grows a little under a
+ * mouse, so a tile has no fill. The
  * row rule ties the press fill above on specificity and comes after it,
  * and the parts' rules tie the row's and the density's and come after. */
 .cp-list[data-layout="grid"] {
@@ -9545,11 +9541,12 @@ th[aria-sort="descending"] > .cp-sort::after {
   gap: var(--cp-space-2);
   min-block-size: 0;
   padding: 0;
+  border-radius: var(--cp-radius-control);
   background: none;
 }
 
 .cp-list[data-layout="grid"] > li > .cp-list-row:focus-visible {
-  outline: none;
+  outline-offset: var(--cp-focus-offset);
 }
 
 :where(.cp-list[data-layout="grid"] > li) > .cp-list-row > .cp-cover {
@@ -9561,11 +9558,6 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 :where(.cp-list[data-layout="grid"] > li) > .cp-list-row > .cp-cover > .cp-icon {
   --cp-icon-size: 2rem;
-}
-
-:where(.cp-list[data-layout="grid"] > li) > .cp-list-row:focus-visible > .cp-cover {
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
 }
 
 :where(.cp-list[data-layout="grid"] > li) > .cp-list-row > .cp-cell-stack {
@@ -9802,6 +9794,11 @@ div.cp-list-foot {
 @media (forced-colors: active) {
   .cp-list-row > [data-part="mark"] {
     border: var(--cp-line-w) solid CanvasText;
+  }
+
+  .cp-swatch {
+    forced-color-adjust: none;
+    background: CanvasText;
   }
 
   .cp-list-row[aria-current]:not([aria-current="false"], :focus-visible),
@@ -11450,6 +11447,7 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
   inline-size: var(--cp-icon-ui);
   block-size: var(--cp-icon-ui);
   forced-color-adjust: none;
+  background: var(--cp-tone-9);
 }
 
 /* [data-cp-focus-ring] is @cplieger/ui/radio-focus's mark for a radio the
@@ -12077,11 +12075,6 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
 
 @media (forced-colors: active) {
   .cp-share-bar > span {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
-
-  .cp-share-legend .cp-swatch {
     forced-color-adjust: none;
     background: CanvasText;
   }

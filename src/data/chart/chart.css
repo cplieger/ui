@@ -678,9 +678,4 @@
     forced-color-adjust: none;
     background: var(--cp-chart-surface);
   }
-
-  .cp-chart > [data-part="legend"] .cp-swatch {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
 }

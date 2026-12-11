@@ -918,11 +918,7 @@ function installProbe(): void {
           ? getComputedStyle(input)
           : r.kind === "one"
             ? getComputedStyle(r.action, "::after")
-            : getComputedStyle(
-                (r.row.closest('[data-layout="grid"]') === null
-                  ? null
-                  : r.row.querySelector(":scope > .cp-cover")) ?? r.row,
-              );
+            : getComputedStyle(r.row);
       const drawn =
         ring.outlineStyle === "solid" &&
         (r.kind === "self" ||
