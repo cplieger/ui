@@ -10,7 +10,7 @@ A small confirmation next to its button, for a short removal that does not need 
   <form>
     <p>Remove this label from 3 entries?</p>
     <div class="cp-cluster">
-      <button class="cp-button" data-variant="primary" data-tone="danger" data-size="sm">Remove</button>
+      <button class="cp-button" data-variant="primary" data-tone="danger" data-size="sm" type="submit">Remove</button>
       <button class="cp-button" data-size="sm" type="button" commandfor="remove-label" command="hide-popover">Keep it</button>
     </div>
   </form>

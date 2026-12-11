@@ -37,7 +37,7 @@ Settled, the cell reads as below. The controls that are not on show stay in plac
 ```html
 <td data-col="actions">
   <span class="cp-outcome">
-    <button class="cp-button" … inert>…<span class="cp-roll">Download</span></button>
+    <button class="cp-button" type="button" … inert>…<span class="cp-roll">Download</span></button>
     <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Retry</span></button>
     <a href="/releases/arid-04"><span class="cp-icon" data-cp-icon="circle-check" aria-hidden="true"></span>Downloaded · Pinned</a>
   </span>
@@ -46,7 +46,7 @@ Settled, the cell reads as below. The controls that are not on show stay in plac
 <td data-col="actions">
   <span class="cp-outcome">
     <span class="cp-state" data-cp-state="failed" id="cp-outcome-state-1">The provider timed out.</span>
-    <button class="cp-button" … inert>…<span class="cp-roll">Download</span></button>
+    <button class="cp-button" type="button" … inert>…<span class="cp-roll">Download</span></button>
     <button class="cp-button" data-size="sm" type="button" aria-describedby="cp-outcome-state-1">…<span class="cp-roll">Retry</span></button>
   </span>
 </td>
@@ -97,7 +97,7 @@ feed.addEventListener("reconnect", () => {
 <td data-col="actions">
   <span class="cp-outcome">
     <span class="cp-state" data-cp-state="busy" id="cp-outcome-state-1" tabindex="-1">Re-run sent at 2:02 PM by you. Waiting for GitHub to show it · next check 2:04 PM</span>
-    <button class="cp-button" … inert>…<span class="cp-roll">Re-run</span></button>
+    <button class="cp-button" type="button" … inert>…<span class="cp-roll">Re-run</span></button>
     <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Re-run again</span></button>
     <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Retry</span></button>
   </span>
@@ -112,7 +112,7 @@ feed.addEventListener("reconnect", () => {
 <td data-col="actions">
   <span class="cp-outcome">
     <span class="cp-state" data-cp-state="idle" id="cp-outcome-state-1">Re-run sent at 2:02 PM by you. Not shown yet, and it may still take effect.</span>
-    <button class="cp-button" … inert>…<span class="cp-roll">Re-run</span></button>
+    <button class="cp-button" type="button" … inert>…<span class="cp-roll">Re-run</span></button>
     <button class="cp-button" data-size="sm" type="button" aria-describedby="cp-outcome-state-1">…<span class="cp-roll">Re-run again</span></button>
     <button class="cp-button" data-size="sm" type="button" inert>…<span class="cp-roll">Retry</span></button>
   </span>
@@ -130,7 +130,7 @@ The same `.cp-outcome` works wherever the act sits. In a detail panel, it sits w
   <div class="cp-toolbar">
     <span class="cp-outcome">
       <span class="cp-state" data-cp-state="busy" id="cp-outcome-state-2" tabindex="-1">Re-run sent at 2:02 PM by Ana. Waiting for GitHub to show it · next check 2:04 PM</span>
-      <button class="cp-button" … inert>…<span class="cp-roll">Re-run</span></button>
+      <button class="cp-button" type="button" … inert>…<span class="cp-roll">Re-run</span></button>
       …
     </span>
     <a class="cp-button" data-variant="quiet" href="https://github.com/owner/repo/actions/runs/412">Open on GitHub</a>

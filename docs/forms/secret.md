@@ -11,7 +11,7 @@ A stored secret, whose value never comes back to the browser, the Show button of
     <span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span data-part="state">Saved</span>
     <button class="cp-button" data-size="sm" type="button" aria-describedby="key-l">Replace</button>
     <button class="cp-button" data-size="sm" type="button" data-part="clear" aria-describedby="key-l">Clear</button>
-    <input type="checkbox" name="clear" value="opensubtitles.key" autocomplete="off" hidden disabled>
+    <input type="checkbox" name="clear" value="opensubtitles.key" hidden disabled>
   </div>
   <div data-part="edit">
     <div class="cp-input-wrap">

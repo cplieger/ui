@@ -21,10 +21,10 @@ The parts of a `.cp-table` that need a script. `enhanceSort` runs sortable heade
   <table class="cp-table" aria-labelledby="library-h">
     <thead>
       <tr>
-        <th data-col="select"><label><input class="cp-checkbox" type="checkbox"></label></th>
-        <th aria-sort="ascending"><button class="cp-sort" type="button">Title</button></th>
-        <th data-col="num"><button class="cp-sort" type="button">Size</button></th>
-        <th data-col="actions"><span class="cp-visually-hidden">Actions</span></th>
+        <th scope="col" data-col="select"><label><input class="cp-checkbox" type="checkbox" aria-label="Select all entries on this page"></label></th>
+        <th scope="col" aria-sort="ascending"><button class="cp-sort" type="button">Title</button></th>
+        <th scope="col" data-col="num"><button class="cp-sort" type="button">Size</button></th>
+        <th scope="col" data-col="actions"><span class="cp-visually-hidden">Actions</span></th>
       </tr>
     </thead>
     <tbody>
@@ -139,10 +139,10 @@ enhanceScrollRegion(panel, { signal: page.signal });
 <table class="cp-table">
   <thead>
     <tr>
-      <th data-col="expand"><span class="cp-visually-hidden">Why this rank</span></th>
-      <th>Release</th>
-      <th data-col="num">Rank</th>
-      <th data-col="actions"><span class="cp-visually-hidden">Actions</span></th>
+      <th scope="col" data-col="expand"><span class="cp-visually-hidden">Why this rank</span></th>
+      <th scope="col">Release</th>
+      <th scope="col" data-col="num">Rank</th>
+      <th scope="col" data-col="actions"><span class="cp-visually-hidden">Actions</span></th>
     </tr>
   </thead>
   <tbody>

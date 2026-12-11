@@ -8,13 +8,13 @@ A choice of several from a list too long to scan, such as the labels on an entry
 <button class="cp-button" type="button" popovertarget="labels">Labels</button>
 <div class="cp-popover cp-select-panel" popover id="labels" role="dialog" aria-label="Labels">
   <form>
-    <input class="cp-input" aria-label="Filter labels" placeholder="Filter labels">
+    <input class="cp-input" type="text" aria-label="Filter labels" placeholder="Filter labels">
     <ul role="listbox" aria-label="Labels">
       <li class="cp-list-row" role="option" aria-selected="false"><span class="cp-checkbox" aria-hidden="true"></span>Watch next</li>
       <li class="cp-list-row" role="option" aria-selected="true"><span class="cp-checkbox" aria-hidden="true"></span>Rewatch</li>
     </ul>
     <p class="cp-empty" hidden>No label matches.</p>
-    <div class="cp-cluster"><button class="cp-button" data-variant="primary" data-size="sm">Apply</button></div>
+    <div class="cp-cluster"><button class="cp-button" data-variant="primary" data-size="sm" type="submit">Apply</button></div>
   </form>
 </div>
 ```

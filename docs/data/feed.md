@@ -26,7 +26,7 @@ An open conversation: its entries in time order, oldest at the top, with the com
   </ol>
   <div class="cp-feed-foot">
     <button class="cp-button cp-feed-jump" data-size="sm" type="button" hidden></button>
-    <form class="cp-form">…</form>
+    <form class="cp-form" id="compose" novalidate>…<button class="cp-button" data-variant="primary" type="submit" id="send">…</button></form>
   </div>
 </div>
 ```
@@ -111,7 +111,7 @@ The composer is a form like any other:
   <div class="cp-notice" data-tone="danger" id="summary" hidden><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span><div data-part="body"></div></div>
   <div class="cp-field">
     <label class="cp-label" for="subject">Subject</label>
-    <input class="cp-input" id="subject" name="subject" aria-required="true">
+    <input class="cp-input" id="subject" name="subject" type="text" aria-required="true">
     <span class="cp-help">Required.</span>
   </div>
   <div class="cp-field">

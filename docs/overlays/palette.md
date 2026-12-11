@@ -9,7 +9,7 @@ A command palette, for an app with many places and actions: a dialog near the to
 <dialog class="cp-dialog cp-palette" id="palette" aria-label="Command palette" closedby="any">
   <div class="cp-palette-field">
     <span class="cp-icon" data-cp-icon="search" aria-hidden="true"></span>
-    <input aria-label="Search actions and pages" placeholder="Search actions and pages">
+    <input type="text" aria-label="Search actions and pages" placeholder="Search actions and pages">
   </div>
   <ul role="listbox" aria-label="Actions">
     <li class="cp-list-row" role="option" data-value="library"><span class="cp-icon" data-cp-icon="library" aria-hidden="true"></span><span>Go to the library</span><kbd>G L</kbd></li>

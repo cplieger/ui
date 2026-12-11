@@ -269,7 +269,9 @@ A frame's `unit` names the base unit its values are in: `"seconds"`, `"bytes"`, 
 `facets` draws one panel per series or per category, in a grid that follows the figure's width, every panel on the chart's scales. Panels untangle lines that overlap into a tangle and show each one's shape, at the cost of comparing two of them at one moment, so show few: six fit a phone in two columns, and twelve already scroll two screens.
 
 ```ts
-{
+import type { ChartSpec } from "@cplieger/ui/chart";
+
+const regions: ChartSpec = {
   // Each a series frame in "ratio" of one series, keyed "north" or "south",
   // whose refs hold { key: "target", value: 0.05 }.
   facets: {
@@ -289,7 +291,7 @@ A frame's `unit` names the base unit its values are in: `"seconds"`, `"bytes"`, 
   x: { type: "time", domain: [start, end] },
   y: { label: "Unemployment" },
   refs: [{ key: "target", label: "Target" }],
-}
+};
 ```
 
 - **Two forms.** Per series, every panel's frame holds one series, and the panel takes its name, its `mark.keys` name or its key. Per category, every panel's frame holds the same series, the same keys in the same order, such as a stacked column per region, and each panel needs its own `name`. One `mark.keys` list gives each key one name and one slot in every panel, so its colour and its legend swatch mean one series across the grid, while a per-series panel's key may take its own `slot` to stand out. Each panel has a `key`, a non-empty string no other panel has, which names the panel to the server's events. A `facets` without a non-empty `panels` array, a panel without a string `key`, panels in neither form and a panel of two or more series without a `name` are a `TypeError`, and an empty or repeated key or name a `RangeError`.
