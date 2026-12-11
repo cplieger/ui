@@ -316,11 +316,11 @@ type Kind =
 
 // Each mark's frame types and its own fields: what spec.ts documents.
 const MARKS: Readonly<Record<Kind, readonly [readonly FrameType[], readonly string[]]>> = {
-  rect: [["bins"], ["arrange", "shape", "keys"]],
+  rect: [["bins"], ["arrange", "select", "keys"]],
   line: [["series"], ["curve", "keys"]],
   area: [["series"], ["curve", "arrange", "keys"]],
   dot: [["events"], ["slot", "unit", "keys"]],
-  bar: [["categories"], ["arrange", "left", "centre", "labels", "keys"]],
+  bar: [["categories"], ["arrange", "left", "centre", "labels", "select", "keys"]],
   point: [["categories"], ["link", "keys"]],
   slope: [["categories"], ["keys"]],
   scatter: [["points"], ["unit", "keys"]],
@@ -671,6 +671,15 @@ function marksOf(
   return { marks, unplaced: { rules, notes: texts } };
 }
 
+function checkSelect(m: Rec, apart: boolean): void {
+  oneOf(m["select"], ["whole", "segment"], "mark.select");
+  if (m["select"] === "segment" && apart) {
+    fail(
+      `mark.select "segment" takes no arrange "${String(m["arrange"])}", whose bars stand apart rather than stacked`,
+    );
+  }
+}
+
 function checkDiverge(m: Rec, count: number): void {
   const { left, centre } = m;
   optional(centre, "boolean", "mark.centre");
@@ -741,10 +750,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room): Rec {
     case "rect": {
       const b = frame as BinsFrame;
       oneOf(m["arrange"], ["stack", "group", "share"], "mark.arrange");
-      oneOf(m["shape"], ["bars", "area"], "mark.shape");
-      if (m["shape"] === "area" && m["arrange"] === "group") {
-        fail('mark.shape "area" takes no arrange "group", since areas cannot stand side by side');
-      }
+      checkSelect(m, m["arrange"] === "group");
       shareOfTwo(m, b.series.length);
       const words = seriesOf(b.series, `${f}.series`);
       return {
@@ -753,10 +759,9 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room): Rec {
         x2: b.x2,
         ...opt("open", b.open),
         ...opt("arrange", m["arrange"]),
-        ...opt("shape", m["shape"]),
+        ...opt("select", m["select"]),
         ...(b.axis === "time" ? shareFormat(m, b.unit) : {}),
         series: b.series.map((s, i) => ({ ...words[i], y: s.values })),
-        ...opt("breaks", b.resets),
       };
     }
     case "line":
@@ -810,6 +815,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room): Rec {
         fail('mark.arrange "mirror" needs exactly two series, one each side of its spine');
       }
       checkDiverge(m, count);
+      checkSelect(m, arrange === "group" || arrange === "split" || arrange === "mirror");
       checkRows(g.names, f, most);
       checkSubRows(g.names.length, arrange === "group" || arrange === "split" ? count : 1, f, most);
       const words = seriesOf(g.series, `${f}.series`);
@@ -820,6 +826,7 @@ function dataInput(frame: Frame, f: string, c: MarkCopy, most: Room): Rec {
         ...opt("left", m["left"]),
         ...opt("centre", m["centre"]),
         ...opt("labels", m["labels"]),
+        ...opt("select", m["select"]),
         ...shareFormat(m, g.unit),
         series: g.series.map((s, i) => {
           const below = c.keys.get(s.key)?.["below"];

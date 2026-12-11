@@ -143,8 +143,15 @@ for (const host of all<HTMLElement>("[data-state-history]")) {
   const points = [...(host.dataset["stateHistory"] ?? "")]
     .filter(isCheck)
     .map((state) => ({ state }));
+  const toggle = document.querySelector(
+    `[data-state-toggle="${CSS.escape(host.dataset["toggle"] ?? "")}"]`,
+  );
   host.replaceWith(
-    createStateHistory(points, { name: host.dataset["name"] ?? "", states: CHECKS }),
+    createStateHistory(points, {
+      name: host.dataset["name"] ?? "",
+      states: CHECKS,
+      ...(toggle instanceof HTMLButtonElement ? { toggle } : {}),
+    }),
   );
 }
 

@@ -77,8 +77,8 @@ const GAP = 1;
 const GAP_MIN = 3;
 
 /** Bucket `i`'s left and right px: cut at the plot's ends, snapped to
- *  device px, and as bars inset half the gap a side unless that leaves
- *  under 1 px of bar. */
+ *  device px, and inset half the gap a side unless that leaves under 1 px
+ *  of bar. */
 export function bucketEdges(
   m: RectModel,
   i: number,
@@ -86,7 +86,7 @@ export function bucketEdges(
 ): { readonly left: number; readonly right: number } {
   const s = bucketSpan(m, i, f);
   let { left, right } = s;
-  if (m.shape === "bars" && right - left - GAP >= 1) {
+  if (right - left - GAP >= 1) {
     left += s.cutLeft ? 0 : GAP / 2;
     right -= s.cutRight ? 0 : GAP / 2;
   }
@@ -154,18 +154,20 @@ export function groupEdges(
  * of the bucket), or under "group" each its sub-column from the baseline.
  * A `null` counts as 0 and draws nothing. Each segment over another gives
  * up its bottom px as the gap, unless it is under 3 px tall, so a stack's
- * top stays at its total. Under shape "area" each run of touching buckets
- * is one shape instead (`stepAreaPaths`).
+ * top stays at its total.
  */
 export function rectPaths(m: RectModel, f: Projection): string[] {
-  if (m.shape === "area") {
-    return stepAreaPaths(m, f);
-  }
   const paths = m.series.map(() => "");
-  const box = (k: number, left: number, right: number, top: number, bottom: number) => {
+  for (const { series: k, box: b } of rectBoxes(m, f)) {
     paths[k] =
-      `${paths[k] ?? ""}M${num(left)} ${num(top)}H${num(right)}V${num(bottom)}H${num(left)}Z`;
-  };
+      `${paths[k] ?? ""}M${num(b.left)} ${num(b.top)}H${num(b.right)}V${num(b.bottom)}H${num(b.left)}Z`;
+  }
+  return paths;
+}
+
+/** Every rectangle `rectPaths` fills, with its series' index in `m`. */
+export function rectBoxes(m: RectModel, f: Projection): { series: number; box: Segment }[] {
+  const out: { series: number; box: Segment }[] = [];
   for (const i of m.shown) {
     if (m.arrange === "group") {
       const subs = groupEdges(m, i, f);
@@ -175,105 +177,38 @@ export function rectPaths(m: RectModel, f: Projection): string[] {
         const sub = subs[k];
         const top = clamp(f.yAt(v), 0, f.height);
         if (v > 0 && sub !== undefined && sub.right > sub.left && bottom > top) {
-          box(k, sub.left, sub.right, top, bottom);
+          out.push({ series: k, box: { left: sub.left, right: sub.right, top, bottom } });
         }
       });
       continue;
     }
-    const { left, right } = bucketEdges(m, i, f);
-    if (right <= left) {
-      continue;
+    stackSegments(m, i, f).forEach((g, k) => {
+      if (g !== undefined) {
+        out.push({ series: k, box: g });
+      }
+    });
+  }
+  return out;
+}
+
+/** Bucket `i`'s segments of a stacked or shared `m`, one per series in
+ *  series order from the baseline, absent where it draws nothing. */
+export function stackSegments(m: RectModel, i: number, f: Projection): (Segment | undefined)[] {
+  const { left, right } = bucketEdges(m, i, f);
+  let base = 0;
+  let below = false;
+  return m.series.map((s) => {
+    const v = drawnValue(m, s, i);
+    if (v <= 0 || right <= left) {
+      return undefined;
     }
-    let base = 0;
-    let below = false;
-    m.series.forEach((s, k) => {
-      const v = drawnValue(m, s, i);
-      if (v <= 0) {
-        return;
-      }
-      const bottom = clamp(f.yAt(base), 0, f.height);
-      base += v;
-      const top = clamp(f.yAt(base), 0, f.height);
-      const tall = bottom - top;
-      const end = below && tall >= GAP_MIN ? bottom - GAP : bottom;
-      below = true;
-      if (end > top) {
-        box(k, left, right, top, end);
-      }
-    });
-  }
-  return paths;
-}
-
-/** One bucket of a run: the px of its x1 and x2 sides and its segment's top and bottom. */
-interface Step {
-  readonly from: number;
-  readonly to: number;
-  readonly top: number;
-  readonly bottom: number;
-}
-
-// A run as one closed outline: up its first side, along each bucket's top
-// with a vertical step at each shared edge, down its last side and back
-// along the bottoms, so touching buckets meet inside one path with no seam.
-function outline(run: readonly Step[]): string {
-  const first = run[0];
-  if (first === undefined) {
-    return "";
-  }
-  let d = `M${num(first.from)} ${num(first.bottom)}`;
-  for (const s of run) {
-    d += `V${num(s.top)}H${num(s.to)}`;
-  }
-  for (let j = run.length - 1; j >= 0; j--) {
-    const s = run[j];
-    d += s === undefined ? "" : `V${num(s.bottom)}H${num(s.from)}`;
-  }
-  return `${d}Z`;
-}
-
-/**
- * The step area: one path per series of `m`, each run of shown buckets that
- * touch (one's x2 is the next one's x1) and where the series draws above 0
- * one closed shape, stacked as `rectPaths` stacks bars and flush at each
- * shared edge. A 0, a `null`, a gap in x or a break ends the run.
- */
-function stepAreaPaths(m: RectModel, f: Projection): string[] {
-  const paths = m.series.map(() => "");
-  const runs: Step[][] = m.series.map(() => []);
-  const end = (k: number) => {
-    paths[k] = `${paths[k] ?? ""}${outline(runs[k] ?? [])}`;
-    runs[k] = [];
-  };
-  const broken = new Set(m.breaks);
-  let prev: number | undefined;
-  for (const i of m.shown) {
-    const touching = prev !== undefined && m.x2[prev] === m.x1[i] && !broken.has(i);
-    prev = i;
-    const { left, right } = bucketEdges(m, i, f);
-    const [from, to] = f.x.reverse ? [right, left] : [left, right];
-    let base = 0;
-    let below = false;
-    m.series.forEach((s, k) => {
-      const v = drawnValue(m, s, i);
-      if (!touching || v <= 0) {
-        end(k);
-      }
-      if (v <= 0) {
-        return;
-      }
-      const bottom = clamp(f.yAt(base), 0, f.height);
-      base += v;
-      const top = clamp(f.yAt(base), 0, f.height);
-      const gap = below && bottom - top >= GAP_MIN ? GAP : 0;
-      below = true;
-      runs[k]?.push({ from, to, top, bottom: bottom - gap });
-    });
-  }
-  m.series.forEach((_, k) => {
-    end(k);
+    const bottom = clamp(f.yAt(base), 0, f.height);
+    base += v;
+    const top = clamp(f.yAt(base), 0, f.height);
+    const end = below && bottom - top >= GAP_MIN ? bottom - GAP : bottom;
+    below = true;
+    return end > top ? { left, right, top, bottom: end } : undefined;
   });
-  return paths;
 }
 
 // Keeps the part of a run's polyline between 0 and `width` along u, which
@@ -343,23 +278,31 @@ function piece(run: readonly Point[], step: boolean, width: number): Point[] {
  * a dot.
  */
 export function linePath(m: LineModel, s: number, f: Projection): string {
+  let d = "";
+  for (const drawn of lineRuns(m, s, f)) {
+    const at = drawn.map((p) => `${num(p.x)} ${num(p.y)}`);
+    d += `M${at.join("L")}${at.length === 1 ? `L${at[0] ?? ""}` : ""}`;
+  }
+  return d;
+}
+
+/** The pieces of series `s` that `linePath` draws, each its points in plot px. */
+export function lineRuns(m: LineModel, s: number, f: Projection): Point[][] {
   const ys = m.series[s]?.y ?? [];
   const { from, to, us, flip, broken } = placed(m, f);
   const runs = reduce(us, ys, from, to, 1 / f.dpr, f.width, broken);
-  let d = "";
+  const out: Point[][] = [];
   for (const run of runs) {
     const drawn = piece(
       run.map((p) => ({ x: p.x, y: f.yAt(p.y) })),
       m.step,
       f.width,
     );
-    if (drawn.length === 0) {
-      continue;
+    if (drawn.length > 0) {
+      out.push(drawn.map((p) => ({ x: flip ? f.width - p.x : p.x, y: p.y })));
     }
-    const at = drawn.map((p) => `${num(flip ? f.width - p.x : p.x)} ${num(p.y)}`);
-    d += `M${at.join("L")}${at.length === 1 ? `L${at[0] ?? ""}` : ""}`;
   }
-  return d;
+  return out;
 }
 
 // The device pixel column `reduce` gives each sample of `[from, to)`, by its
@@ -401,6 +344,14 @@ function columnsOf(
  * least 3 px tall at every sample and stands on a stack above 0.
  */
 export function areaPaths(m: AreaModel, f: Projection): string[] {
+  const at = (p: Point) => `${num(p.x)} ${num(p.y)}`;
+  return areaShapes(m, f).map((shapes) =>
+    shapes.map((points) => `M${points.map(at).join("L")}Z`).join(""),
+  );
+}
+
+/** Each series' closed shapes that `areaPaths` fills, their points in plot px. */
+export function areaShapes(m: AreaModel, f: Projection): Point[][][] {
   const { from, to, us, flip, broken } = placed(m, f);
   const w = 1 / f.dpr;
   const tops: (number | null)[][] = m.series.map(() => []);
@@ -417,7 +368,7 @@ export function areaPaths(m: AreaModel, f: Projection): string[] {
   }
   const gap = (i: number) => drawnTotal(m, i) === null;
   const cols = columnsOf(us, gap, broken, from, to, w);
-  const at = (p: Point) => `${num(flip ? f.width - p.x : p.x)} ${num(p.y)}`;
+  const at = (p: Point): Point => ({ x: flip ? f.width - p.x : p.x, y: p.y });
   return m.series.map((_, k) => {
     const top = tops[k] ?? [];
     const below = tops[k - 1];
@@ -447,16 +398,16 @@ export function areaPaths(m: AreaModel, f: Projection): string[] {
     }
     const upper = reduce(us, topPx, from, to, w, f.width, broken);
     const lower = reduce(us, bottomPx, from, to, w, f.width, broken);
-    let d = "";
+    const shapes: Point[][] = [];
     upper.forEach((run, r) => {
       const a = piece(run, m.step, f.width);
       const b = piece(lower[r] ?? [], m.step, f.width);
       // A lone sample has no width to fill.
       if (a.length > 1 && b.length > 1) {
-        d += `M${[...a, ...b.reverse()].map(at).join("L")}Z`;
+        shapes.push([...a, ...b.reverse()].map(at));
       }
     });
-    return d;
+    return shapes;
   });
 }
 
@@ -1199,11 +1150,10 @@ export function boxPaths(
 export const upright = (x: number, height: number, dpr: number): string =>
   `M${num(snap(x, dpr) + 0.5)} 0V${num(height)}`;
 
-/** A 2 px rule across the plot at x `at`, or along it at y `at`. */
+/** A 1 px rule across the plot at x `at`, or along it at y `at`, on a
+ *  device pixel as a gridline is. */
 export const rulePath = (axis: "x" | "y", at: number, f: Projection): string =>
-  axis === "x"
-    ? `M${num(snap(at, f.dpr))} 0V${num(f.height)}`
-    : `M0 ${num(snap(at, f.dpr))}H${num(f.width)}`;
+  axis === "x" ? upright(at, f.height, f.dpr) : hairline(at, f.width, f.dpr);
 
 /** The px an x rule at `value` draws at: in every panel, in series order;
  *  at its distance either side of a diverging axis's 0, each inside the
@@ -1255,24 +1205,6 @@ const sliceGap = (p: Disc, span: number): number =>
  */
 export function slicePath(p: Disc, from: number, to: number): string {
   return to - from >= TURN ? wholePie(p) : sliceOutline(p, from, to, sliceGap(p, to - from));
-}
-
-/** The ring's path round the slice `slicePath` draws, 1 px inside its edges,
- *  so its 2 px stroke stays on the slice; a slice too thin to hold it
- *  takes it on its own edges. */
-export function sliceRing(p: Disc, from: number, to: number): string {
-  const r = p.r - 1;
-  const inner = p.inner > 0 ? p.inner + 1 : 0;
-  const shrunk = { ...p, r, inner };
-  if (to - from >= TURN) {
-    return wholePie(shrunk);
-  }
-  const g = sliceGap(p, to - from) + 1;
-  const span = to - from;
-  // The moved edges must still leave the rim an arc between them.
-  return r > Math.max(inner, g) && (span > Math.PI || r * Math.sin(span / 2) > g)
-    ? sliceOutline(shrunk, from, to, g)
-    : slicePath(p, from, to);
 }
 
 // The slice from `from` to `to` on `p`, its straight edges each moved `g` into it.

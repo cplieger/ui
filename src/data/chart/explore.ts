@@ -1,11 +1,12 @@
 /**
  * explore.ts — a chart's selection on the page: the keys, focus, the
- * pointer and touch, the crosshair and ring, the legend row's reading of
+ * pointer and touch, the selection's drawing, the legend row's reading of
  * it, and what each key says through announce.
  * @module
  */
 
 import { announce } from "../../feedback/announce/announce.js";
+import { anchorTip, installTooltips } from "../../overlays/tooltip/tooltip.js";
 
 import { drawSelection, writeLegend } from "./draw.js";
 import type { Layout } from "./layout.js";
@@ -18,6 +19,7 @@ import {
   rekey,
   selectionReading,
   spoken,
+  tipWords,
   xOf,
   type Navigator,
   type Selection,
@@ -97,10 +99,54 @@ export function explore(
     return true;
   };
 
+  // Over the chosen segment, where the tip reading it is placed.
+  let anchor: HTMLElement | undefined;
+  let tipped = "";
+  // The words and box last tipped: a move within the same segment asks for
+  // nothing, so a tip Escape hid stays hidden there.
+  let asked = "";
+  const tipOn = (): void => {
+    const box = sel === undefined ? undefined : nav?.segment(sel);
+    tipped =
+      sel === undefined || box === undefined || model === undefined
+        ? ""
+        : tipWords(model, sel, words, panel?.name());
+    if (tipped === "" || box === undefined || lay === undefined) {
+      if (anchor !== undefined) {
+        anchorTip(anchor, "");
+      }
+      asked = "";
+      return;
+    }
+    if (anchor === undefined) {
+      installTooltips({ signal });
+      anchor = document.createElement("span");
+      anchor.dataset["part"] = "anchor";
+      anchor.setAttribute("aria-hidden", "true");
+    }
+    const at = svg.getBoundingClientRect();
+    const host = plot.getBoundingClientRect();
+    const left = at.left - host.left - plot.clientLeft + (lay.clip === true ? 0 : lay.left);
+    const top = at.top - host.top - plot.clientTop + lay.top;
+    anchor.style.left = `${String(left + box.left)}px`;
+    anchor.style.top = `${String(top + box.top)}px`;
+    anchor.style.inlineSize = `${String(box.right - box.left)}px`;
+    anchor.style.blockSize = `${String(box.bottom - box.top)}px`;
+    if (anchor.parentElement !== plot) {
+      plot.append(anchor);
+    }
+    const ask = `${anchor.style.cssText}\n${tipped}`;
+    if (ask !== asked) {
+      asked = ask;
+      anchorTip(anchor, tipped);
+    }
+  };
+
   const show = (): void => {
     if (!paint() || model === undefined) {
       return;
     }
+    tipOn();
     if (panel !== undefined) {
       panel.follow(sel);
       return;
@@ -133,8 +179,9 @@ export function explore(
     }
   };
 
-  // `y` holds a drag on a cell chart to the row it began on.
-  const pointAt = (e: PointerEvent, y = e.clientY): void => {
+  // `y` holds a drag on a cell chart to the row it began on; `tap` clears a
+  // segment's tip when it lands on that segment again.
+  const pointAt = (e: PointerEvent, y = e.clientY, tap = false): void => {
     if (lay === undefined || nav === undefined) {
       return;
     }
@@ -142,7 +189,13 @@ export function explore(
     // A clipped panel's SVG starts at its plot's edge.
     const left = lay.clip === true ? 0 : lay.left;
     const next = nav.pick(e.clientX - box.left - left, y - box.top - lay.top);
-    if (next === undefined) {
+    const again =
+      tap &&
+      model !== undefined &&
+      next !== undefined &&
+      tipped !== "" &&
+      tipWords(model, next, words, panel?.name()) === tipped;
+    if (next === undefined || again) {
       clear();
     } else {
       select(next);
@@ -241,7 +294,7 @@ export function explore(
     }
     if (e.pointerType === "touch" && touch?.id === e.pointerId) {
       if (!touch.dragging && !touch.moved) {
-        pointAt(e);
+        pointAt(e, e.clientY, true);
       }
       touch = undefined;
     }
@@ -294,6 +347,7 @@ export function explore(
     data: adopt,
     clear,
     reset() {
+      anchor?.remove();
       sel = undefined;
       memory = undefined;
       lastX = undefined;

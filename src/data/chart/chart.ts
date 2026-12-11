@@ -11,6 +11,7 @@ import { announce } from "../../feedback/announce/announce.js";
 import { skeletonTiming, type SkeletonTimingController } from "../../feedback/skeleton/skeleton.js";
 import { asOfWords } from "../frame/describe.js";
 import { afterFontsSettle } from "../scale/measure.js";
+import { syncTable, tableView } from "../table/view.js";
 
 import { colourKey, drawPlot, frameLegend, readMetrics, sizeKey } from "./draw.js";
 import { explore } from "./explore.js";
@@ -20,7 +21,7 @@ import { chartModel, type Model } from "./model.js";
 import { chipChosen, overall, readoutWidths, totalWord, type Widths } from "./readout.js";
 import type { ChartSpec } from "./spec.js";
 import { shortDescription, summaryOf } from "./summary.js";
-import { namedRows, syncTable, tableModel } from "./table.js";
+import { namedRows, tableModel } from "./table.js";
 import { chartWords, type ChartWords, type Words } from "./words.js";
 
 export type { ChartFrame, ChartSpec, Mark } from "./spec.js";
@@ -204,7 +205,15 @@ export function renderChart(
   let drawn: Model | undefined;
   let notice: HTMLElement | undefined;
   let summary = "";
-  let tableOn = toggle?.getAttribute("aria-pressed") === "true";
+  const view = tableView(
+    toggle,
+    () => {
+      if (hasDrawing()) {
+        guard(showView);
+      }
+    },
+    life.signal,
+  );
   let tableStale = true;
   let plotStale = true;
   let floors: Floors = { axis: 0, label: 0 };
@@ -430,28 +439,25 @@ export function renderChart(
     if (drawn === undefined) {
       return;
     }
-    if (tableOn) {
+    if (view.on) {
       explorer.clear();
       grid.clear();
     }
-    if (tableOn && tableStale) {
-      syncTable(panel, tableModel(drawn, words), title.id, namedRows(drawn));
+    if (view.on && tableStale) {
+      syncTable(panel, tableModel(drawn, words), { by: title.id }, namedRows(drawn));
       tableStale = false;
     }
-    panel.hidden = !tableOn;
-    legend.hidden = tableOn;
-    list.hidden = tableOn;
-    plot.hidden = tableOn;
-    toggle?.setAttribute("aria-pressed", String(tableOn));
-    if (!tableOn && plotStale) {
+    panel.hidden = !view.on;
+    legend.hidden = view.on;
+    list.hidden = view.on;
+    plot.hidden = view.on;
+    if (!view.on && plotStale) {
       drawGeometry();
     }
   };
 
   const setToggle = (): void => {
-    if (toggle !== undefined) {
-      toggle.hidden = !hasDrawing();
-    }
+    view.offer(hasDrawing());
   };
 
   // Enters empty or ready with `model`, in the same task.
@@ -499,8 +505,8 @@ export function renderChart(
       listed = false;
       arrange([legend, plot, panel]);
       plotStale = true;
-      if (tableOn && !panel.hidden) {
-        syncTable(panel, tableModel(model, words), title.id, namedRows(model));
+      if (view.on && !panel.hidden) {
+        syncTable(panel, tableModel(model, words), { by: title.id }, namedRows(model));
         tableStale = false;
       } else {
         tableStale = true;
@@ -626,18 +632,6 @@ export function renderChart(
   });
   resize.observe(figure);
 
-  if (toggle !== undefined) {
-    toggle.addEventListener(
-      "click",
-      () => {
-        if (hasDrawing()) {
-          handle.showTable(toggle.getAttribute("aria-pressed") !== "true");
-        }
-      },
-      { signal: life.signal },
-    );
-  }
-
   // A face may start loading only once a draw lays out its text, so every
   // load the page starts while the chart lives measures it again once the
   // set settles. WebKit fires no loadingdone for such a load, only loading;
@@ -711,10 +705,7 @@ export function renderChart(
       if (state === "tornDown") {
         return;
       }
-      tableOn = on;
-      if (hasDrawing()) {
-        guard(showView);
-      }
+      view.set(on);
     },
   };
 
@@ -748,9 +739,7 @@ export function renderChart(
         }
         howTo.remove();
       }
-      if (toggle !== undefined) {
-        toggle.hidden = true;
-      }
+      view.offer(false);
       state = "tornDown";
     });
     leftovers.set(

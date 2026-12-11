@@ -97,11 +97,10 @@ export interface RectModel {
    *  series grouped is a plain column, so it reads "stack". "share" draws
    *  each series' share of its bucket's total; `series` keeps the values. */
   readonly arrange: "stack" | "group" | "share";
-  readonly shape: "bars" | "area";
+  /** A pointer selects the segment under it, and a chosen segment's
+   *  reading shows in a tip. */
+  readonly segments: boolean;
   readonly series: readonly SeriesModel[];
-  /** The buckets a reset broke the data before, ascending: an area's run
-   *  ends at each. */
-  readonly breaks: readonly number[];
   /** Each bucket's sum, found once so a reading per series costs no pass
    *  over the others; read through `bucketTotal`. */
   readonly totals: readonly number[];
@@ -245,6 +244,8 @@ export interface BarModel {
   /** Each row's value written at its bar's end, in place of an x axis;
    *  never under "share" or "diverge". */
   readonly labels: boolean;
+  /** As a rect's `segments`. */
+  readonly segments: boolean;
   readonly series: readonly BarSeriesModel[];
 }
 
@@ -622,7 +623,7 @@ function series(list: RectInput["series"], log = false): SeriesModel[] {
 }
 
 // The index of the first of `xs` at or after each reset instant, past the
-// first index, as `Samples.breaks` and `RectModel.breaks` hold them.
+// first index, as `Samples.breaks` holds them.
 function breaksOf(xs: readonly number[], resets: readonly number[] | undefined): number[] {
   const out = new Set<number>();
   for (const t of resets ?? []) {
@@ -807,13 +808,6 @@ function kindOf(first: DataModel | undefined, x: Continuous): Kind | undefined {
     case "rect":
       if (x.type === "log") {
         return "histogram";
-      }
-      if (first.shape === "area") {
-        return first.series.length < 2
-          ? "area"
-          : first.arrange === "share"
-            ? "shareArea"
-            : "stackedArea";
       }
       if (first.series.length < 2) {
         return "column";
@@ -1032,9 +1026,8 @@ function build(
             m.arrange === "share" || (m.arrange === "group" && m.series.length > 1)
               ? m.arrange
               : "stack",
-          shape: m.shape ?? "bars",
+          segments: m.select === "segment",
           ...rectSeries(m.series, m.x1.length),
-          breaks: breaksOf(m.x1, m.breaks),
           shown: shownBuckets(m, index, x),
         };
       case "line":
@@ -1085,6 +1078,7 @@ function build(
           left: m.arrange === "diverge" ? (m.left ?? 0) : 0,
           centre: m.arrange === "diverge" && m.centre === true,
           labels: m.arrange !== "share" && m.arrange !== "diverge" && m.labels !== false,
+          segments: m.select === "segment",
           series: barSeries(m.series),
         };
       case "point":

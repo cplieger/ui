@@ -130,11 +130,11 @@ describe("a calendar heatmap drawn", () => {
     await spoken(`${us.format(8.64e15)}: 2\u00A0posts.`);
   });
 
-  it("selects the newest day on focus, rings it and turns its weekday name ink", async () => {
+  it("selects the newest day on focus, keeps it and turns its weekday name ink", async () => {
     const { plot, svg } = build(year(), 900);
     plot.focus();
     await spoken(`${full.format(Date.UTC(2026, 11, 31))}: 18\u00A0posts.`);
-    expect(svg.querySelector('[data-part="ring"]')).not.toBeNull();
+    expect(svg.querySelector('[data-part="rest"] > [data-part="kept"]')).not.toBeNull();
     const selected = [...svg.querySelectorAll("text[data-selected]")].map((t) => t.textContent);
     expect(selected).toEqual(["Thu"]);
   });

@@ -36,6 +36,7 @@ const metrics = (more: Partial<Metrics> = {}): Metrics => ({
   labelGroup: 0,
   height: 240,
   dpr: 1,
+  hit: 24,
   ...more,
 });
 const words = chartWords();
@@ -336,6 +337,112 @@ describe("a note", () => {
       expect(note?.box.right).toBeCloseTo((note?.box.left ?? 0) + 200);
     },
   );
+});
+
+describe("the label placer", () => {
+  // `spec` with one frame note at `at`, its text `text`.
+  const noted = (spec: ChartSpec, at: number, text: string, side?: "left" | "right" | "below") =>
+    ({
+      ...spec,
+      data: { ...(spec.data as NonNullable<ChartSpec["data"]>), notes: [{ key: "n", at }] },
+      notes: [{ key: "n", text, ...(side === undefined ? {} : { side }) }],
+    }) as ChartSpec;
+  const ages = rows(
+    ["Japan", "Italy"],
+    [
+      ["Women", [51.4, 49.5]],
+      ["Men", [48.2, 46.9]],
+    ],
+    { mark: "point" },
+  );
+
+  it("moves a note past its own point's dot, clear of the row's dots, still on the plot", () => {
+    const l = lay(noted(ages, 48.2, "Japan's men", "left"), 600);
+    const [note] = l.notes;
+    expect(l.numbered).toBe(false);
+    expect([note?.side, note?.fits]).toEqual(["left", true]);
+    const y = l.rows[0]?.y ?? 0;
+    for (const v of [51.4, 48.2]) {
+      const x = l.projection.xAt(v);
+      const dot = { left: x - 5, right: x + 5, top: y - 5, bottom: y + 5 };
+      const b = note?.box;
+      const meets =
+        b !== undefined &&
+        b.left < dot.right &&
+        dot.left < b.right &&
+        b.top < dot.bottom &&
+        dot.top < b.bottom;
+      expect(meets, String(v)).toBe(false);
+    }
+    // Past the dot by the note's offset, its lines moved with its box.
+    expect(note?.box.right).toBeCloseTo(l.projection.xAt(48.2) - 5 - 4, 6);
+    expect(note?.lines[0]?.x).toBe(note?.box.right);
+  });
+
+  // Whether a dot of `l`'s rows that its note's point does not hold lies
+  // between that point and the note's box, where the note reads as its label.
+  const pastOther = (l: ReturnType<typeof lay>, values: readonly (readonly number[])[]) => {
+    const [note] = l.notes;
+    if (note === undefined) {
+      return false;
+    }
+    const px = note.point.x;
+    return values.some((row, r) =>
+      row.some((v) => {
+        const x = l.projection.xAt(v);
+        const y = l.rows[r]?.y ?? 0;
+        const near = note.box.top < y + 5 && y - 5 < note.box.bottom;
+        const between = (x < px && note.box.right <= x - 5) || (x > px && note.box.left >= x + 5);
+        return near && between && Math.abs(x - px) > 5;
+      }),
+    );
+  };
+  const japan = [[51.4, 48.2]];
+
+  it("flips a note to its point's other side rather than move it past another series' dot", () => {
+    const spec = {
+      ...noted(ages, 51.4, "Japan's women", "left"),
+      x: { domain: [40, 60] as const },
+    };
+    const l = lay(spec as ChartSpec, 600);
+    const [note] = l.notes;
+    expect(l.numbered).toBe(false);
+    expect(note?.side).toBe("right");
+    expect(note?.lines[0]?.anchor).toBe("start");
+    expect(pastOther(l, japan)).toBe(false);
+  });
+
+  it("numbers the notes when no side of a note's point is clear of another series' dot", () => {
+    const spec = {
+      ...noted(ages, 51.4, "Japan's women, the oldest", "right"),
+      x: { domain: [40, 52] as const },
+    };
+    const l = lay(spec as ChartSpec, 600);
+    expect(l.numbered).toBe(true);
+  });
+
+  it("writes a label inside one fill on that fill, and one crossing two fills or the grid on a plate", () => {
+    const wide = {
+      data: unitBins([[9, 9]]),
+      mark: { mark: "rect" },
+      y: { domain: [0, 9] },
+    } as ChartSpec;
+    const inside = lay(noted(wide, 0.5, "One"), 600).notes[0];
+    expect(inside?.lines[0]?.ground).toEqual({ series: 1 });
+    const across = lay(noted(wide, 1, "Across the two columns"), 600).notes[0];
+    expect(across?.lines[0]?.ground).toBe("halo");
+    const lined = lay(noted(line([[1, 10, 2]]), 1, "Peak"), 600).notes[0];
+    expect(lined?.lines[0]?.ground).toBe("halo");
+  });
+
+  it("drops a rule label that would cover a note, the note placed first", () => {
+    const spec = withRefs(noted(line([[1, 2, 3]]), 2, "A note at the right end", "below"), [
+      ["Target", 3],
+    ]);
+    const l = lay({ ...spec, refs: [{ key: "Target", label: "Target" }] } as ChartSpec, 300);
+    expect(l.notes).toHaveLength(1);
+    expect(l.plotLabels).toEqual([]);
+  });
 });
 
 describe("a bar chart", () => {
@@ -1056,9 +1163,9 @@ describe("a scatter's layout", () => {
     y: { label: "Life expectancy", domain: [50, 90] },
   };
 
-  it("runs both axes 6 px inside the plot, so a dot and its ring at a domain's end draw whole", () => {
+  it("runs both axes 6 px inside the plot, so a dot at a domain's end draws whole", () => {
     const l = lay(countries, 600);
-    // The ring reaches 2 px past a 4 px dot.
+    // A 4 px dot and a 2 px gap.
     expect(l.projection.xAt(0)).toBeCloseTo(6, 6);
     expect(l.projection.xAt(100)).toBeCloseTo(l.projection.width - 6, 6);
     expect(l.projection.yAt(90)).toBeCloseTo(6, 6);
@@ -1079,7 +1186,7 @@ describe("a scatter's layout", () => {
     });
     const wide = lay(sized([100, 25]), 600);
     expect(wide.projection.bubble).toBe(24);
-    // The largest bubble, at the domain's high end, and its ring's 2 px.
+    // The largest bubble, at the domain's high end, and a 2 px gap.
     expect(wide.projection.xAt(0)).toBeCloseTo(26, 6);
     expect(wide.projection.yAt(50)).toBeCloseTo(wide.projection.height - 26, 6);
     const narrow = lay(sized([100, 25]), 300);
@@ -1502,12 +1609,12 @@ describe("a treemap", () => {
   it("labels a tile 4 px in from its corner, its name over its value in the mark's unit", () => {
     const l = lay(regions(), 600);
     expect(l.tree?.labels).toEqual([
-      { text: "China", x: 4, y: 30.5, anchor: "start", series: 0 },
-      { text: "3\u00A0USD", x: 4, y: 47.5, anchor: "start", series: 0 },
-      { text: "Japan", x: 228, y: 30.5, anchor: "start", series: 1 },
-      { text: "1\u00A0USD", x: 228, y: 47.5, anchor: "start", series: 1 },
-      { text: "Germany", x: 306, y: 30.5, anchor: "start", series: 2 },
-      { text: "4\u00A0USD", x: 306, y: 47.5, anchor: "start", series: 2 },
+      { text: "China", x: 4, y: 30.5, anchor: "start", series: 0, ground: { series: 1 } },
+      { text: "3\u00A0USD", x: 4, y: 47.5, anchor: "start", series: 0, ground: { series: 1 } },
+      { text: "Japan", x: 228, y: 30.5, anchor: "start", series: 1, ground: { series: 1 } },
+      { text: "1\u00A0USD", x: 228, y: 47.5, anchor: "start", series: 1, ground: { series: 1 } },
+      { text: "Germany", x: 306, y: 30.5, anchor: "start", series: 2, ground: { series: 2 } },
+      { text: "4\u00A0USD", x: 306, y: 47.5, anchor: "start", series: 2, ground: { series: 2 } },
     ]);
   });
 
@@ -1587,7 +1694,15 @@ describe("numberedNotes", () => {
           return Reflect.get(target, key, receiver) as unknown;
         },
       });
-      return { mark: 0, point: { x: left, y: top }, box, lines: [], fits: true, number: 1 };
+      return {
+        mark: 0,
+        point: { x: left, y: top },
+        box,
+        side: "above",
+        lines: [],
+        fits: true,
+        number: 1,
+      };
     };
 
   it("sweeps notes apart on a 40,000px plot and a pile past them in n log n reads", () => {

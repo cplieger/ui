@@ -6,6 +6,11 @@
   gap: var(--cp-space-3);
 }
 
+/* The bar's and the legend's flex would beat [hidden]. */
+.cp-share > [hidden] {
+  display: none;
+}
+
 .cp-share-bar {
   display: flex;
   gap: 2px;
@@ -23,6 +28,12 @@
   flex: 0 1 0;
   min-inline-size: var(--cp-space-1);
   background: var(--cp-tone-9);
+}
+
+/* While a part is pointed at or focused, the other segments lighten as a
+ * chart's do. */
+.cp-share-bar[data-dim] > span:not([data-selected]) {
+  opacity: var(--cp-chart-rest);
 }
 
 .cp-share-legend {

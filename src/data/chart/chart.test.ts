@@ -1370,9 +1370,9 @@ describe("small multiples' panels", () => {
   });
 
   // Coal and gas per country, in 15-minute buckets: a per-category form.
-  const countries = (shape: "bars" | "area"): ChartSpec => ({
+  const countries: ChartSpec = {
     ...hour,
-    mark: { mark: "rect", shape },
+    mark: { mark: "rect" },
     facets: {
       panels: (
         [
@@ -1387,32 +1387,29 @@ describe("small multiples' panels", () => {
         }),
       })),
     },
-  });
+  };
   const box = (svg: SVGSVGElement, part: string) =>
     (svg.querySelector(`[data-part="${part}"]`) as SVGGraphicsElement).getBBox();
 
-  it.each(["bars", "area"] as const)(
-    "draws column panels as %s on one y scale, each stack from the same baseline",
-    (shape) => {
-      const b = build({ width: 600 });
-      start(countries(shape), b);
-      const [germany, france] = panelsOf(b).map((p) => box(plotOf(p), "rect"));
-      expect(
-        panelsOf(b).map((p) => plotOf(p).querySelectorAll('[data-part="rect"] > path').length),
-      ).toEqual([2, 2]);
-      // Totals of 6 and 3 on one scale from 0: one stack twice the other's
-      // height, less the 1 px gap between layers.
-      expect(Math.abs((germany?.height ?? 0) - 2 * (france?.height ?? 0))).toBeLessThanOrEqual(2);
-      expect(germany?.y).toBeLessThan(france?.y ?? 0);
-      expect((germany?.y ?? 0) + (germany?.height ?? 0)).toBeCloseTo(
-        (france?.y ?? 0) + (france?.height ?? 0),
-        0,
-      );
-      // The shared x puts every bucket at the same place in each panel.
-      expect(germany?.x).toBeCloseTo(france?.x ?? -1, 1);
-      expect(germany?.width).toBeCloseTo(france?.width ?? -1, 1);
-    },
-  );
+  it("draws column panels on one y scale, each stack from the same baseline", () => {
+    const b = build({ width: 600 });
+    start(countries, b);
+    const [germany, france] = panelsOf(b).map((p) => box(plotOf(p), "rect"));
+    expect(
+      panelsOf(b).map((p) => plotOf(p).querySelectorAll('[data-part="rect"] > path').length),
+    ).toEqual([2, 2]);
+    // Totals of 6 and 3 on one scale from 0: one stack twice the other's
+    // height, less the 1 px gap between layers.
+    expect(Math.abs((germany?.height ?? 0) - 2 * (france?.height ?? 0))).toBeLessThanOrEqual(2);
+    expect(germany?.y).toBeLessThan(france?.y ?? 0);
+    expect((germany?.y ?? 0) + (germany?.height ?? 0)).toBeCloseTo(
+      (france?.y ?? 0) + (france?.height ?? 0),
+      0,
+    );
+    // The shared x puts every bucket at the same place in each panel.
+    expect(germany?.x).toBeCloseTo(france?.x ?? -1, 1);
+    expect(germany?.width).toBeCloseTo(france?.width ?? -1, 1);
+  });
 
   it.each([
     ["line", "line"],

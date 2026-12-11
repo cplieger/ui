@@ -97,12 +97,19 @@ export function pointGrid(dots: Dots, reach: number): Grid {
   };
 }
 
-/**
- * Buckets `boxes` into BOX_CELL px cells, each box into every cell its
- * edges grown by `reach` overlap, so the one cell under a point holds every
- * box within `reach` of it. An undefined box is never reached.
- */
-export function boxGrid(boxes: readonly (Box | undefined)[], reach: number): Grid {
+interface Buckets {
+  readonly left: number;
+  readonly top: number;
+  readonly cols: number;
+  readonly rows: number;
+  /** Cell c's boxes are order[start[c]] to order[start[c + 1] - 1], ascending. */
+  readonly start: Int32Array;
+  readonly order: Int32Array;
+}
+
+// Each box into every BOX_CELL px cell its edges grown by `reach` overlap;
+// undefined with no box.
+function buckets(boxes: readonly (Box | undefined)[], reach: number): Buckets | undefined {
   let left = Number.POSITIVE_INFINITY;
   let top = Number.POSITIVE_INFINITY;
   let right = Number.NEGATIVE_INFINITY;
@@ -116,7 +123,7 @@ export function boxGrid(boxes: readonly (Box | undefined)[], reach: number): Gri
     }
   }
   if (left > right) {
-    return { nearest: () => undefined };
+    return undefined;
   }
   const cols = Math.floor((right - left) / BOX_CELL) + 1;
   const rows = Math.floor((bottom - top) / BOX_CELL) + 1;
@@ -134,7 +141,6 @@ export function boxGrid(boxes: readonly (Box | undefined)[], reach: number): Gri
       }
     });
   };
-  // Each cell's boxes as a run of `order`, ascending, so a scan meets them in order.
   const start = new Int32Array(cols * rows + 1);
   each((cell) => {
     start[cell + 1] = (start[cell + 1] ?? 0) + 1;
@@ -148,6 +154,20 @@ export function boxGrid(boxes: readonly (Box | undefined)[], reach: number): Gri
     order[fill[cell] ?? 0] = k;
     fill[cell] = (fill[cell] ?? 0) + 1;
   });
+  return { left, top, cols, rows, start, order };
+}
+
+/**
+ * Buckets `boxes` into BOX_CELL px cells, each box into every cell its
+ * edges grown by `reach` overlap, so the one cell under a point holds every
+ * box within `reach` of it. An undefined box is never reached.
+ */
+export function boxGrid(boxes: readonly (Box | undefined)[], reach: number): Grid {
+  const g = buckets(boxes, reach);
+  if (g === undefined) {
+    return { nearest: () => undefined };
+  }
+  const { left, top, cols, rows, start, order } = g;
   return {
     nearest(px, py) {
       const col = Math.floor((px - left) / BOX_CELL);
@@ -173,6 +193,45 @@ export function boxGrid(boxes: readonly (Box | undefined)[], reach: number): Gri
         }
       }
       return best;
+    },
+  };
+}
+
+/** Each of `boxes` that `meeting(box, visit)` may find overlapping `box`,
+ *  visited once each, among them every one that does. */
+export interface BoxIndex {
+  meeting(box: Box, visit: (k: number) => void): void;
+}
+
+/** `boxes` bucketed once into BOX_CELL px cells, so a query reads only the
+ *  cells its box covers. */
+export function boxIndex(boxes: readonly (Box | undefined)[]): BoxIndex {
+  const g = buckets(boxes, 0);
+  if (g === undefined) {
+    return { meeting: () => undefined };
+  }
+  const { left, top, cols, rows, start, order } = g;
+  const seen = new Int32Array(boxes.length);
+  let stamp = 0;
+  return {
+    meeting(box, visit) {
+      stamp++;
+      const c0 = Math.max(Math.floor((box.left - left) / BOX_CELL), 0);
+      const c1 = Math.min(Math.floor((box.right - left) / BOX_CELL), cols - 1);
+      const r0 = Math.max(Math.floor((box.top - top) / BOX_CELL), 0);
+      const r1 = Math.min(Math.floor((box.bottom - top) / BOX_CELL), rows - 1);
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const cell = r * cols + c;
+          for (let i = start[cell] ?? 0; i < (start[cell + 1] ?? 0); i++) {
+            const k = order[i] ?? 0;
+            if (seen[k] !== stamp) {
+              seen[k] = stamp;
+              visit(k);
+            }
+          }
+        }
+      }
     },
   };
 }

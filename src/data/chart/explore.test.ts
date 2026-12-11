@@ -139,8 +139,10 @@ const legendText = (b: Built) =>
     .map((el) => el.textContent)
     .filter((t) => t !== "")
     .join(" · ");
-const ring = (b: Built) => b.plot.querySelector('[data-part="ring"]');
-const crosshair = (b: Built) => b.plot.querySelector('[data-part="crosshair"]');
+// What a selection draws: the rest's lightening mask, or a line's spots.
+const selection = (b: Built) => b.plot.querySelector('[data-part="rest"], [data-part="spot"]');
+const spot = (b: Built) => b.plot.querySelector('[data-part="spot"] > path');
+const kept = (b: Built) => b.plot.querySelector('[data-part="rest"] > [data-part="kept"]');
 
 function key(el: HTMLElement, name: string): KeyboardEvent {
   const e = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
@@ -183,8 +185,8 @@ describe("keys on a stacked column chart", () => {
     b.plot.focus();
     await spoken(`${span(45, 60)}: Announce 2, Path 1. Total 3.`);
     expect(legendText(b)).toBe(`${span(45, 60)} · Announce · 2 · Path · 1 · 3`);
-    expect(ring(b)).not.toBe(null);
-    expect(crosshair(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("says each key's move, one segment for Up and Down", async () => {
@@ -213,10 +215,9 @@ describe("keys on a stacked column chart", () => {
   it("Escape with a selection clears it and is cancelled; with none it passes and focus stays", () => {
     const b = build(bars);
     b.plot.focus();
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     expect(key(b.plot, "Escape").defaultPrevented).toBe(true);
-    expect(ring(b)).toBe(null);
-    expect(crosshair(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`${span(0, 60)} · Announce · 22 · Path · 15 · 37`);
     expect(key(b.plot, "Escape").defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(b.plot);
@@ -229,7 +230,7 @@ describe("keys on a stacked column chart", () => {
     key(b.plot, "Escape");
     key(b.plot, "ArrowRight");
     await spoken(`${span(0, 15)}: Announce 12, Path 9. Total 21.`);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("Tab lands on the plot, named by its short description and described by its how-to", async () => {
@@ -254,7 +255,7 @@ describe("keys on a stacked column chart", () => {
     }
     await userEvent.keyboard("{Tab}");
     expect(document.activeElement).not.toBe(b.plot);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 
   it("keeps the selected bucket across an update while its x is in the data", () => {
@@ -268,7 +269,7 @@ describe("keys on a stacked column chart", () => {
       }),
     });
     expect(legendText(b)).toBe(`${span(0, 15)} · Announce · 13 · Path · 9 · 22`);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("drops the selection on loading(), and the next focus starts afresh", () => {
@@ -277,7 +278,7 @@ describe("keys on a stacked column chart", () => {
     key(b.plot, "Home");
     b.chart.loading();
     b.chart.update(bars);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     b.plot.focus();
     expect(legendText(b)).toBe(`${span(45, 60)} · Announce · 2 · Path · 1 · 3`);
   });
@@ -289,11 +290,11 @@ describe("keys on a stacked column chart", () => {
     b.life.abort();
     const none = `${span(0, 60)} · Announce · 22 · Path · 15 · 37`;
     expect(legendText(b)).toBe(none);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(key(b.plot, "ArrowLeft").defaultPrevented).toBe(false);
     point(b, "pointermove", 10, 10);
     expect(legendText(b)).toBe(none);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 });
 
@@ -346,8 +347,7 @@ describe("keys on a timeline", () => {
     const b = build(strip({ "docs-bot": [], a: [START] }));
     b.plot.focus();
     await spoken("docs-bot: no posts");
-    expect(crosshair(b)).toBe(null);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("Up and Down land on a silent row, which Left, Right, Home and End leave, then reach the nearest post", async () => {
@@ -355,7 +355,6 @@ describe("keys on a timeline", () => {
     b.plot.focus();
     key(b.plot, "ArrowDown");
     await spoken("docs-bot: no posts");
-    expect(crosshair(b)).toBe(null);
     const before = legendText(b);
     for (const name of ["ArrowLeft", "ArrowRight", "Home", "End"]) {
       expect(key(b.plot, name).defaultPrevented).toBe(true);
@@ -409,25 +408,177 @@ describe("the pointer", () => {
     const w = plotWidth(b);
     point(b, "pointermove", w * 0.3, 5);
     expect(legendText(b)).toBe(`${span(15, 30)} · Announce · 3 · Path · 1 · 4`);
-    expect(crosshair(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     await new Promise((r) => setTimeout(r, 150));
     expect(polite()).toBe("");
     point(b, "pointerleave", w * 0.3, 5);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`${span(0, 60)} · Announce · 22 · Path · 15 · 37`);
   });
 
-  it("on a silent row, or 40 px from any dot, selects the row with no crosshair", () => {
+  it("on a silent row, or past every dot's hit square, selects the row", () => {
     const b = build(agents);
     const w = plotWidth(b);
     point(b, "pointermove", w * 0.5, 24 * 1.5);
     expect(legendText(b)).toBe("docs-bot: no posts");
-    expect(crosshair(b)).toBe(null);
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     // lead-ui's dots sit at 10, 20 and 40 minutes; 55 minutes is far from them.
     point(b, "pointermove", w * (55 / 60), 12);
     expect(legendText(b)).toBe(`lead-ui · 3${nb}posts, ${span(10, 40)}`);
-    expect(crosshair(b)).toBe(null);
+  });
+});
+
+describe("a timeline dot's hit size", () => {
+  afterEach(() => {
+    delete root.dataset["pointer"];
+  });
+
+  // lead-ui's first dot at 10 minutes, on its row's middle line.
+  const near = (pointer: string, off: number): string => {
+    root.dataset["pointer"] = pointer;
+    const b = build(agents);
+    point(b, "pointermove", plotWidth(b) * (10 / 60) + off, 12);
+    return legendText(b);
+  };
+
+  it("is --cp-hit-min, read at draw: 24 px under a mouse, past which the row's line is reached", () => {
+    expect(near("fine", 11)).toBe(`lead-ui · ${time(10)}`);
+    expect(near("fine", -11)).toBe(`lead-ui · ${time(10)}`);
+    expect(near("fine", 13)).toBe(`lead-ui · 3${nb}posts, ${span(10, 40)}`);
+  });
+
+  it("is 44 px under a finger", () => {
+    expect(near("coarse", 21)).toBe(`lead-ui · ${time(10)}`);
+    expect(near("coarse", 23)).toBe(`lead-ui · 3${nb}posts, ${span(10, 40)}`);
+  });
+});
+
+describe("a segment's tip", () => {
+  const segmented: ChartSpec = { ...bars, mark: { mark: "rect", select: "segment" } };
+  const tip = () => document.querySelector<HTMLElement>("#cp-tooltip");
+  const tipText = () =>
+    tip()?.matches(":popover-open") === true ? (tip()?.textContent ?? "") : "";
+  // Series `slot`'s path box in plot px, every bucket's segment of it.
+  const pathBox = (b: Built, slot: number, part = "rect") => {
+    const svg = b.plot.querySelector("svg") as SVGSVGElement;
+    const area = svg.querySelector('[data-part="area"]') as SVGSVGElement;
+    const at = svg.getBoundingClientRect();
+    const path = area.querySelector(`[data-part="${part}"] > [data-series="${String(slot)}"]`);
+    const r = (path as SVGPathElement).getBoundingClientRect();
+    const o = {
+      x: at.left + Number(area.getAttribute("x")) + AREA_ROOM,
+      y: at.top + Number(area.getAttribute("y")) + AREA_ROOM,
+    };
+    return { left: r.left - o.x, right: r.right - o.x, top: r.top - o.y, bottom: r.bottom - o.y };
+  };
+  // The first bucket's Announce segment is its bottom, Path's its top,
+  // and Path's top is the tallest of its path.
+  const bottom = (b: Built) => ({ x: pathBox(b, 1).left + 4, y: pathBox(b, 1).bottom - 2 });
+  const top = (b: Built) => ({ x: pathBox(b, 2).left + 4, y: pathBox(b, 2).top + 2 });
+
+  it("a mouse on a segment selects it alone, its reading in a tip over it, silently", async () => {
+    const b = build(segmented);
+    point(b, "pointermove", bottom(b).x, bottom(b).y);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Announce 12.`);
+    expect(legendText(b)).toBe(`${span(0, 15)} · Announce · 12 · Path · 9 · 21`);
+    const anchor = b.plot.querySelector('[data-part="anchor"]') as HTMLElement;
+    const area = b.plot.querySelector('[data-part="area"]') as SVGSVGElement;
+    // Announce's first segment is the tallest of its path.
+    const seg = (
+      b.plot.querySelector('[data-part="rect"] > [data-series="1"]') as SVGPathElement
+    ).getBoundingClientRect();
+    const a = anchor.getBoundingClientRect();
+    expect(Math.abs(a.left - seg.left)).toBeLessThan(1);
+    expect(Math.abs(a.bottom - seg.bottom)).toBeLessThan(1);
+    expect(Math.abs(a.top - seg.top)).toBeLessThan(1);
+    expect(kept(b)).not.toBe(null);
+    expect(area.contains(anchor)).toBe(false);
+    expect(getComputedStyle(tip() as HTMLElement).pointerEvents).toBe("none");
+    point(b, "pointermove", top(b).x, top(b).y);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Path 9.`);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(polite()).toBe("");
+    point(b, "pointerleave", top(b).x, top(b).y);
+    await expect.poll(tipText).toBe("");
+    expect(selection(b)).toBe(null);
+  });
+
+  it("above a column's segments selects the whole bucket, with no tip", async () => {
+    const b = build(segmented);
+    point(b, "pointermove", bottom(b).x, 1);
+    expect(legendText(b)).toBe(`${span(0, 15)} · Announce · 12 · Path · 9 · 21`);
+    expect(selection(b)).not.toBe(null);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(tipText()).toBe("");
+  });
+
+  it("Up and Down show the segment they choose in the tip as they say it", async () => {
+    const b = build(segmented);
+    b.plot.focus();
+    key(b.plot, "Home");
+    expect(tipText()).toBe("");
+    key(b.plot, "ArrowUp");
+    await spoken(`${span(0, 15)}: Announce 12.`);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Announce 12.`);
+    key(b.plot, "ArrowUp");
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Path 9.`);
+    key(b.plot, "Escape");
+    await expect.poll(tipText).toBe("");
+  });
+
+  it("a tip Escape hid stays hidden while the mouse stays on its segment", async () => {
+    const b = build(segmented);
+    const { x, y } = bottom(b);
+    point(b, "pointermove", x, y);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Announce 12.`);
+    key(document.body, "Escape");
+    await expect.poll(tipText).toBe("");
+    point(b, "pointermove", x + 1, y);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(tipText()).toBe("");
+    point(b, "pointermove", top(b).x, top(b).y);
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Path 9.`);
+  });
+
+  it("a tap on a segment shows its tip, and a second tap on it hides both", async () => {
+    const b = build(segmented);
+    const { x, y } = bottom(b);
+    point(b, "pointerdown", x, y, "touch");
+    point(b, "pointerup", x, y, "touch");
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Announce 12.`);
+    point(b, "pointerdown", top(b).x, top(b).y, "touch");
+    point(b, "pointerup", top(b).x, top(b).y, "touch");
+    await expect.poll(tipText).toBe(`${span(0, 15)}: Path 9.`);
+    point(b, "pointerdown", top(b).x, top(b).y, "touch");
+    point(b, "pointerup", top(b).x, top(b).y, "touch");
+    await expect.poll(tipText).toBe("");
+    expect(selection(b)).toBe(null);
+  });
+
+  it("a stacked bar's segment under a mouse shows its own tip", async () => {
+    const firms: ChartSpec = {
+      x: {},
+      y: { unit: { one: "company", other: "companies" } },
+      data: categories(["Acme", "Brill"], [], {
+        series: named(["Domestic", [40, 3]], ["International", [2, 22]]),
+      }),
+      mark: { mark: "bar", select: "segment" },
+    };
+    const b = build(firms);
+    const intl = pathBox(b, 2, "bar");
+    point(b, "pointermove", intl.left + 4, intl.bottom - 2);
+    await expect.poll(tipText).toBe("Brill: International 22.");
+    point(b, "pointermove", 2, intl.bottom - 2);
+    await expect.poll(tipText).toBe("Brill: Domestic 3.");
+  });
+
+  it("is never shown on a chart that selects whole buckets", async () => {
+    const b = build(bars);
+    point(b, "pointermove", bottom(b).x, bottom(b).y);
+    expect(legendText(b)).toBe(`${span(0, 15)} · Announce · 12 · Path · 9 · 21`);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(tipText()).toBe("");
+    expect(b.plot.querySelector('[data-part="anchor"]')).toBe(null);
   });
 });
 
@@ -436,7 +587,7 @@ describe("touch", () => {
     const b = build(bars);
     const w = plotWidth(b);
     point(b, "pointerdown", w * 0.1, 5, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerup", w * 0.1, 5, "touch");
     point(b, "pointerout", w * 0.1, 5, "touch");
     point(b, "pointerleave", w * 0.1, 5, "touch");
@@ -444,7 +595,7 @@ describe("touch", () => {
     document.body.dispatchEvent(
       new PointerEvent("pointerup", { pointerType: "touch", pointerId: 8, bubbles: true }),
     );
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 
   it("a touch the browser cancels for a scroll leaves no selection", () => {
@@ -452,7 +603,7 @@ describe("touch", () => {
     point(b, "pointerdown", 20, 5, "touch");
     point(b, "pointermove", 22, 40, "touch");
     point(b, "pointercancel", 22, 40, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 
   it("a horizontal drag selects only past 8 px, then follows the finger", () => {
@@ -460,9 +611,9 @@ describe("touch", () => {
     const w = plotWidth(b);
     point(b, "pointerdown", w * 0.1, 5, "touch");
     point(b, "pointermove", w * 0.1 + 6, 5, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointermove", w * 0.1 + 12, 5, "touch");
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     point(b, "pointermove", w * 0.9, 5, "touch");
     expect(legendText(b)).toBe(`${span(45, 60)} · Announce · 2 · Path · 1 · 3`);
     point(b, "pointerup", w * 0.9, 5, "touch");
@@ -480,7 +631,6 @@ describe("touch", () => {
 
 describe("a selection at the plot's ends", () => {
   const ends: [string, ChartSpec][] = [
-    ["a stacked bar", { ...bars, x: { type: "time" } }],
     [
       "a line",
       {
@@ -497,28 +647,20 @@ describe("a selection at the plot's ends", () => {
         mark: { mark: "line" },
       },
     ],
-    [
-      "a dot row",
-      {
-        y: { type: "band" },
-        data: events({ "lead-ui": mins(0, 10, 20) }),
-        mark: { mark: "dot" },
-      },
-    ],
   ];
 
-  it.each(ends)("draws %s's ring whole at both ends, inside the area's clip", (_, spec) => {
+  it.each(ends)("draws %s's spot whole at both ends, inside the area's clip", (_, spec) => {
     const b = build(spec);
     b.plot.focus();
-    // The clip is the area's viewBox, in the ring's own user space; a
+    // The clip is the area's viewBox, in the spot's own user space; a
     // client box would not do, since Firefox's counts the stroke, by a
-    // conservative estimate (16 px for this 10 px ring).
+    // conservative estimate.
     const area = b.plot.querySelector('[data-part="area"]') as SVGSVGElement;
     const clip = area.viewBox.baseVal;
     const stroke = 1;
     for (const name of ["Home", "End"]) {
       key(b.plot, name);
-      const box = (ring(b) as SVGGraphicsElement).getBBox();
+      const box = (spot(b) as SVGGraphicsElement).getBBox();
       expect(box.width).toBeGreaterThan(0);
       expect(box.x - stroke).toBeGreaterThanOrEqual(clip.x - 1e-3);
       expect(box.x + box.width + stroke).toBeLessThanOrEqual(clip.x + clip.width + 1e-3);
@@ -529,23 +671,15 @@ describe("a selection at the plot's ends", () => {
 });
 
 describe("forced colours", () => {
-  it.skipIf(!emulates)("keeps the crosshair in muted ink and the ring in ink", async () => {
+  it.skipIf(!emulates)("still lightens the rest under forced colours", async () => {
     await cdp().send("Emulation.setEmulatedMedia", {
       features: [{ name: "forced-colors", value: "active" }],
     });
     const b = build(bars);
     b.plot.focus();
-    // A path beside the ring, stroked with the token itself.
-    const probe = (value: string) => {
-      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      p.style.stroke = value;
-      (ring(b)?.parentElement as Element).append(p);
-      const out = getComputedStyle(p).stroke;
-      p.remove();
-      return out;
-    };
-    expect(getComputedStyle(crosshair(b) as Element).stroke).toBe(probe("var(--cp-ink-muted)"));
-    expect(getComputedStyle(ring(b) as Element).stroke).toBe(probe("var(--cp-ink)"));
+    const rest = b.plot.querySelector('[data-part="rest"] > rect') as Element;
+    expect(Number(getComputedStyle(rest).fillOpacity)).toBe(0.35);
+    expect(b.plot.querySelector('[data-part="rect"]')?.getAttribute("mask")).toMatch(/^url\(#/u);
   });
 });
 
@@ -561,14 +695,13 @@ describe("keys and touch on a bar chart", () => {
   const plotHeight = (b: Built) =>
     Number(b.plot.querySelector('[data-part="area"]')?.getAttribute("height")) - 2 * AREA_ROOM;
 
-  it("focus selects the first row whole, with no crosshair, and the legend row counts the rows", async () => {
+  it("focus selects the first row whole, and the legend row counts the rows", async () => {
     const b = build(firms);
     expect(legendText(b)).toBe(`3${nb}companies · Domestic · International`);
     b.plot.focus();
     await spoken("Acme: Domestic 40, International 2. Total 42.");
     expect(legendText(b)).toBe("Acme · Domestic · 40 · International · 2 · 42");
-    expect(ring(b)).not.toBe(null);
-    expect(crosshair(b)).toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("says a part for Left and Right, and the whole row for Up and Down", async () => {
@@ -594,13 +727,12 @@ describe("keys and touch on a bar chart", () => {
     const h = plotHeight(b);
     point(b, "pointerdown", w * 0.1, h * 0.5, "touch");
     point(b, "pointermove", w * 0.9, h * 0.5, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerup", w * 0.9, h * 0.5, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerdown", w * 0.9, h * 0.9, "touch");
     point(b, "pointerup", w * 0.9, h * 0.9, "touch");
     expect(legendText(b)).toBe("Corda · Domestic · 7 · International · 2 · 9");
-    expect(crosshair(b)).toBe(null);
   });
 
   it("a vertical slide the browser does not scroll selects nothing on lift", () => {
@@ -611,7 +743,7 @@ describe("keys and touch on a bar chart", () => {
     point(b, "pointerdown", w * 0.5, h * 0.1, "touch");
     point(b, "pointermove", w * 0.5, h * 0.9, "touch");
     point(b, "pointerup", w * 0.5, h * 0.9, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(before);
   });
 
@@ -624,12 +756,12 @@ describe("keys and touch on a bar chart", () => {
     point(b, "pointerdown", w * 0.5, h * 0.5, "touch");
     point(b, "pointermove", w * 0.5 + 7, h * 0.5 + 7, "touch");
     point(b, "pointerup", w * 0.5 + 7, h * 0.5 + 7, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(before);
     point(b, "pointerdown", w * 0.5, h * 0.5, "touch");
     point(b, "pointermove", w * 0.5 + 3, h * 0.5 + 6, "touch");
     point(b, "pointerup", w * 0.5 + 3, h * 0.5 + 6, "touch");
-    expect(ring(b)).not.toBe(null);
+    expect(selection(b)).not.toBe(null);
     expect(legendText(b)).toBe("Brill · Domestic · 3 · International · 22 · 25");
   });
 
@@ -663,7 +795,6 @@ describe("keys and touch on a box plot", () => {
       "search: Before median 3, middle half 2 to 4, whiskers 1 to 5; After median 2, middle half 2 to 3, whiskers 1 to 4.",
     );
     expect(legendText(b)).toBe("search · Before · 3 · After · 2");
-    expect(crosshair(b)).toBe(null);
     const cases: [string, string][] = [
       ["ArrowRight", "search: Before median 3, middle half 2 to 4, whiskers 1 to 5."],
       [
@@ -684,7 +815,7 @@ describe("keys and touch on a box plot", () => {
     point(b, "pointerdown", w * 0.1, h * 0.75, "touch");
     point(b, "pointermove", w * 0.9, h * 0.75, "touch");
     point(b, "pointerup", w * 0.9, h * 0.75, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerdown", w * 0.9, h * 0.75, "touch");
     point(b, "pointerup", w * 0.9, h * 0.75, "touch");
     expect(legendText(b)).toBe("export · Before · 5 · After · 4");
@@ -698,7 +829,7 @@ describe("keys and the pointer on a slope chart", () => {
     }),
     mark: { mark: "slope" },
   };
-  const rings = (b: Built) => (ring(b)?.getAttribute("d") ?? "").split("M").length - 1;
+  const keptCircles = (b: Built) => (kept(b)?.getAttribute("d") ?? "").split("M").length - 1;
   const chips = (b: Built) =>
     [...b.legend.querySelectorAll(".cp-chip")].map((c) => c.hasAttribute("data-selected"));
   const strong = (b: Built) =>
@@ -706,13 +837,13 @@ describe("keys and the pointer on a slope chart", () => {
       (t) => t.textContent,
     );
 
-  it("focus selects the right column and rings each end there", async () => {
+  it("focus selects the right column and keeps each end there", async () => {
     const b = build(pets);
     expect(legendText(b)).toBe("2015 · Cats · 34 · Dogs · 31 · Horses · No data");
     b.plot.focus();
     await spoken("2015: Cats 34, Dogs 31, Horses No data.");
-    expect(rings(b)).toBe(2);
-    expect(crosshair(b)).not.toBe(null);
+    expect(keptCircles(b)).toBe(2);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("chooses a series with Up and Down, says its change, and marks it by weight", async () => {
@@ -729,10 +860,11 @@ describe("keys and the pointer on a slope chart", () => {
     expect(
       getComputedStyle(b.legend.querySelectorAll(".cp-chip > bdi")[1] as Element).fontWeight,
     ).toBe("600");
-    expect(rings(b)).toBe(2);
+    // The chosen line and its ends, drawn again over the others, which lighten whole.
+    expect(keptCircles(b)).toBe(0);
+    expect(selection(b)).not.toBe(null);
     expect(chips(b)).toEqual([false, true, false]);
     expect(strong(b)).toEqual(["Dogs 40", "Dogs 31"]);
-    // The chosen line and its ends, drawn again over the others.
     expect(b.plot.querySelectorAll('[data-part="selection"] [data-series="2"]')).toHaveLength(2);
     key(b.plot, "ArrowLeft");
     await spoken("2005: Cats 50, Dogs 40, Horses 30.");
@@ -755,7 +887,7 @@ describe("keys and the pointer on a slope chart", () => {
     const b = build(pets);
     point(b, "pointermove", plotWidth(b) * 0.4, 0);
     expect(legendText(b)).toBe("2005 · Cats · 50 · Dogs · 40 · Horses · 30");
-    expect(rings(b)).toBe(3);
+    expect(keptCircles(b)).toBe(3);
     point(b, "pointermove", plotWidth(b) * 0.6, 200);
     expect(legendText(b)).toBe("2015 · Cats · 34 · Dogs · 31 · Horses · No data");
   });
@@ -783,7 +915,7 @@ describe("keys and the pointer on a scatter plot", () => {
     return { x: 6 + (x / 150) * w, y: 6 + ((90 - y) / 40) * h };
   };
 
-  it("focus selects the first dot in x order, rings it and draws the crosshair to its edge", async () => {
+  it("focus selects the first dot in x order and keeps it while the rest lighten", async () => {
     const b = build(world);
     expect(legendText(b)).toBe(`4${nb}countries · Europe · 2 · Africa · 2`);
     b.plot.focus();
@@ -792,9 +924,7 @@ describe("keys and the pointer on a scatter plot", () => {
       "Chad · GDP per capita 1.6 · Life expectancy 53 · Europe · 2 · Africa · 2",
     );
     expect(chips(b)).toEqual([false, true]);
-    expect(ring(b)).not.toBe(null);
-    // Two rules, each a move and a line.
-    expect(crosshair(b)?.getAttribute("d")?.match(/M/gu)).toHaveLength(2);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("walks x order with Left and Right and y order with Up and Down, saying each dot", async () => {
@@ -823,7 +953,7 @@ describe("keys and the pointer on a scatter plot", () => {
     );
     expect(chips(b)).toEqual([true, false]);
     point(b, "pointermove", monaco.x - 60, monaco.y + 60);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`4${nb}countries · Europe · 2 · Africa · 2`);
   });
 
@@ -837,11 +967,11 @@ describe("keys and the pointer on a scatter plot", () => {
     );
     point(b, "pointerdown", plotWidth(b) / 2, 10, "touch");
     point(b, "pointerup", plotWidth(b) / 2, 10, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     point(b, "pointerdown", ghana.x - 40, ghana.y, "touch");
     point(b, "pointermove", ghana.x, ghana.y, "touch");
     point(b, "pointerup", ghana.x, ghana.y, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 });
 
@@ -867,8 +997,7 @@ describe("keys, the pointer and touch on a heatmap", () => {
     b.plot.focus();
     await spoken(`Mon, 2 PM: 3${nb}posts.`);
     expect(legendText(b)).toBe(`Mon, 2 PM · 3${nb}posts`);
-    expect(ring(b)).not.toBe(null);
-    expect(crosshair(b)).toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("walks the grid by cell, saying each place and value, a missing cell No data", async () => {
@@ -893,7 +1022,7 @@ describe("keys, the pointer and touch on a heatmap", () => {
     point(b, "pointermove", at.x, at.y);
     expect(legendText(b)).toBe(`Wed, 3 PM · 9${nb}posts`);
     point(b, "pointermove", at.x, 3 * 24 + 4);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe("12 cells");
   });
 
@@ -937,7 +1066,7 @@ describe("keys, the pointer and touch on a pie", () => {
       (el) => el.textContent,
     );
 
-  it("reads the total with no selection and focus selects the first slice, ringed, with no crosshair", async () => {
+  it("reads the total with no selection and focus selects the first slice, the rest lightened", async () => {
     const b = build(land());
     expect(legendText(b)).toBe(`Total 357,580${nb}km² · ${chips}`);
     b.plot.focus();
@@ -945,8 +1074,7 @@ describe("keys, the pointer and touch on a pie", () => {
     expect(legendText(b)).toBe(`Agriculture 182,637${nb}km² · ${chips}`);
     expect(chosen(b)).toEqual(["Agriculture"]);
     expect(labelled(b)).toEqual(["Agriculture", "51%"]);
-    expect(ring(b)).not.toBe(null);
-    expect(crosshair(b)).toBe(null);
+    expect(selection(b)).not.toBe(null);
   });
 
   it("walks the slices with all four arrows and Home and End, leaving the Page keys to the page", async () => {
@@ -974,7 +1102,7 @@ describe("keys, the pointer and touch on a pie", () => {
     expect(legendText(b)).toBe(`Forest 106,645${nb}km² · ${chips}`);
     expect(chosen(b)).toEqual(["Forest"]);
     point(b, "pointermove", ...at(b, 0.66 * 2 * Math.PI, 129));
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`Total 357,580${nb}km² · ${chips}`);
     expect(chosen(b)).toEqual([]);
   });
@@ -993,7 +1121,7 @@ describe("keys, the pointer and touch on a pie", () => {
     const [hx, hy] = at(b, 1, 30);
     point(b, "pointerdown", hx, hy, "touch");
     point(b, "pointerup", hx, hy, "touch");
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
   });
 });
 
@@ -1045,11 +1173,11 @@ describe("keys, the pointer and touch on a treemap", () => {
     );
     return [Number(el?.getAttribute("x")) + 2, Number(el?.getAttribute("y"))];
   };
-  // The ring's outline as its first corner and its far corner, in plot px.
+  // The kept region's first corner and its far corner, in plot px.
   const corners = (b: Built) =>
-    (ring(b)?.getAttribute("d") ?? "").match(/-?[\d.]+/gu)?.map(Number) ?? [];
+    (kept(b)?.getAttribute("d") ?? "").match(/-?[\d.]+/gu)?.map(Number) ?? [];
 
-  it("reads the total with no selection and focus selects the first group, ringed, its head marked", async () => {
+  it("reads the total with no selection and focus selects the first group, the rest lightened, its head marked", async () => {
     const b = build(gdp);
     expect(legendText(b)).toBe(`Total 62,580${nb}bn USD · ${chips}`);
     b.plot.focus();
@@ -1058,10 +1186,9 @@ describe("keys, the pointer and touch on a treemap", () => {
     expect(chosen(b)).toEqual(["Asia"]);
     expect(marked(b, "head")).toEqual(["Asia"]);
     expect(marked(b, "tile")).toEqual([]);
-    expect(ring(b)).not.toBe(null);
-    expect(crosshair(b)).toBe(null);
-    // A group's ring stands 1 px outside its rectangle, which starts at the plot's corner.
-    expect(corners(b).slice(0, 2)).toEqual([-1, -1]);
+    expect(selection(b)).not.toBe(null);
+    // A group keeps its rectangle, which starts at the plot's corner.
+    expect(corners(b).slice(0, 2)).toEqual([0, 0]);
   });
 
   it("walks the groups with Up and Down and the parts with Left and Right, leaving the Page keys", async () => {
@@ -1085,8 +1212,8 @@ describe("keys, the pointer and touch on a treemap", () => {
     expect(marked(b, "tile")).toEqual(["China", `17,795${nb}bn USD`]);
     expect(marked(b, "head")).toEqual([]);
     expect(chosen(b)).toEqual(["Asia"]);
-    // A part's ring stands 1 px inside its tile, at the plot's left edge under Asia's 18 px head.
-    expect(corners(b).slice(0, 2)).toEqual([1, 19]);
+    // A part keeps its tile, at the plot's left edge under Asia's 18 px head.
+    expect(corners(b).slice(0, 2)).toEqual([0, 18]);
   });
 
   it("a mouse selects the tile or the head band under it, and clears beyond every tile's reach", () => {
@@ -1097,7 +1224,7 @@ describe("keys, the pointer and touch on a treemap", () => {
     point(b, "pointermove", ...textAt(b, "head", "Americas"));
     expect(legendText(b)).toBe(`Americas 29,535${nb}bn USD, 47% · ${chips}`);
     point(b, "pointermove", -4.5, 100);
-    expect(ring(b)).toBe(null);
+    expect(selection(b)).toBe(null);
     expect(legendText(b)).toBe(`Total 62,580${nb}bn USD · ${chips}`);
   });
 
@@ -1150,7 +1277,7 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
   const frames = (b: Built) => [...b.plot.querySelectorAll<HTMLElement>('[data-part="frame"]')];
   const frame = (b: Built, k: number) => frames(b)[k] as HTMLElement;
   const svgOf = (b: Built, k: number) => frame(b, k).querySelector("svg") as SVGSVGElement;
-  const ringIn = (b: Built, k: number) => svgOf(b, k).querySelector('[data-part="ring"]');
+  const spotIn = (b: Built, k: number) => svgOf(b, k).querySelector('[data-part="spot"]');
   const heads = (b: Built) =>
     [...b.plot.querySelectorAll('[data-part="head"] > [data-part="figure"]')].map(
       (f) => f.textContent,
@@ -1216,22 +1343,21 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
     await spoken(`South, ${jun}: 5%.`);
     await userEvent.keyboard("{Tab}{Tab}");
     expect(document.activeElement).toBe(b.figure.nextElementSibling);
-    expect(frames(b).map((f) => f.querySelector('[data-part="ring"]'))).toEqual([null, null, null]);
+    expect(frames(b).map((f) => f.querySelector('[data-part="spot"]'))).toEqual([null, null, null]);
     expect(legendText(b)).toBe(`3${nb}regions · ${jun}`);
   });
 
-  it("syncs the selection into every panel holding its month, with a fainter ring, and the heads follow", () => {
+  it("syncs the selection into every panel holding its month, with fainter spots, and the heads follow", () => {
     const b = build(regions);
     expect(heads(b)).toEqual(["10%", "5%", "2%"]);
     frame(b, 0).focus();
     key(frame(b, 0), "Home");
     expect(svgOf(b, 0).hasAttribute("data-synced")).toBe(false);
-    expect(ringIn(b, 0)).not.toBeNull();
+    expect(spotIn(b, 0)).not.toBeNull();
     expect(svgOf(b, 1).hasAttribute("data-synced")).toBe(true);
-    expect(ringIn(b, 1)).not.toBeNull();
-    expect(svgOf(b, 1).querySelector('[data-part="crosshair"]')).not.toBeNull();
+    expect(spotIn(b, 1)).not.toBeNull();
     expect(svgOf(b, 2).hasAttribute("data-synced")).toBe(false);
-    expect(ringIn(b, 2)).toBeNull();
+    expect(spotIn(b, 2)).toBeNull();
     expect(heads(b)).toEqual(["5%", "3%", "2%"]);
     const selected = [...b.plot.querySelectorAll('[data-part="panel"]')].map((p) =>
       p.hasAttribute("data-selected"),
@@ -1241,13 +1367,12 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
       (n) => getComputedStyle(n).fontWeight,
     );
     expect(weights).toEqual(["500", "400", "400"]);
-    const synced = getComputedStyle(ringIn(b, 1) as Element);
-    const own = getComputedStyle(ringIn(b, 0) as Element);
-    expect(synced.strokeWidth).toBe("1px");
-    expect(own.strokeWidth).toBe("2px");
-    expect(synced.stroke).not.toBe(own.stroke);
+    const synced = getComputedStyle(spotIn(b, 1) as Element);
+    const own = getComputedStyle(spotIn(b, 0) as Element);
+    expect(Number(own.opacity)).toBe(1);
+    expect(Number(synced.opacity)).toBeLessThan(1);
     key(frame(b, 0), "Escape");
-    expect(frames(b).map((f) => f.querySelector('[data-part="ring"]'))).toEqual([null, null, null]);
+    expect(frames(b).map((f) => f.querySelector('[data-part="spot"]'))).toEqual([null, null, null]);
     expect(heads(b)).toEqual(["10%", "5%", "2%"]);
     expect(legendText(b)).toBe(`3${nb}regions · ${jun}`);
   });
@@ -1291,7 +1416,7 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
     expect(legendText(b)).toBe(`South · ${jun} · 5%`);
     pointIn(b, 1, "pointerleave", width + 40);
     expect(legendText(b)).toBe(`3${nb}regions · ${jun}`);
-    expect(frames(b).map((f) => f.querySelector('[data-part="ring"]'))).toEqual([null, null, null]);
+    expect(frames(b).map((f) => f.querySelector('[data-part="spot"]'))).toEqual([null, null, null]);
   });
 
   it("keeps the legend row's slots as the selection moves between panels", () => {
@@ -1324,6 +1449,6 @@ describe("keys, the pointer and the synced selection in small multiples", () => 
       expect(f.hasAttribute("tabindex")).toBe(false);
       expect(f.hasAttribute("aria-roledescription")).toBe(false);
     }
-    expect(frames(b).map((f) => f.querySelector('[data-part="ring"]'))).toEqual([null, null, null]);
+    expect(frames(b).map((f) => f.querySelector('[data-part="spot"]'))).toEqual([null, null, null]);
   });
 });

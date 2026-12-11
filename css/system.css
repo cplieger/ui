@@ -6702,8 +6702,8 @@ th[aria-sort="descending"] > .cp-sort::after {
 /* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
  * the legend (data-part="legend") of each state's word after its swatch,
- * then a <details> in the inline disclosure look holding the same
- * observations as a table. */
+ * and the same observations as a table in a flush .cp-panel
+ * (data-part="table"), which the Table view toggle shows in their place. */
 .cp-state-history {
   display: grid;
   gap: var(--cp-space-2);
@@ -6745,8 +6745,10 @@ th[aria-sort="descending"] > .cp-sort::after {
   background: var(--cp-tone-9);
 }
 
-.cp-state-history > details > .cp-panel {
-  margin-block-start: var(--cp-space-3);
+/* The UA's [hidden] rule misses an <svg>, and the legend's flex outranks it;
+ * this rule matches the legend's specificity, so it stays after it. */
+.cp-state-history > [hidden] {
+  display: none;
 }
 
 @media (forced-colors: active) {
@@ -6805,6 +6807,7 @@ th[aria-sort="descending"] > .cp-sort::after {
  * page for a chart outside every .cp subtree. */
 :root {
   --cp-chart-surface: var(--cp-surface-page);
+  --cp-chart-rest: 0.35;
 }
 
 .cp-chart {
@@ -6916,7 +6919,7 @@ th[aria-sort="descending"] > .cp-sort::after {
   font-weight: var(--cp-weight-body);
 }
 
-/* A chosen series' chip name shows it by weight as well as by its ring,
+/* A chosen series' chip name shows it by weight as well as on the plot,
  * one step past the chip's own medium. A hidden copy at that weight holds
  * the name's width, so choosing a series never wraps the row. */
 .cp-chart > [data-part="legend"] .cp-chip > bdi[data-name] {
@@ -6951,8 +6954,7 @@ th[aria-sort="descending"] > .cp-sort::after {
 }
 
 /* A cell chart's colour key: its label, the swatches with each boundary's
- * value centred under it, and a No data swatch. A swatch's ring shows only
- * while its class is selected. */
+ * value centred under it, and a No data swatch. */
 .cp-chart > [data-part="legend"] > [data-part="key"] {
   display: inline-flex;
   align-items: start;
@@ -6975,14 +6977,6 @@ th[aria-sort="descending"] > .cp-sort::after {
   inset-block-start: 0;
   translate: -50% 0;
   white-space: nowrap;
-}
-
-.cp-chart [data-part="key"] [data-part="ring"] {
-  visibility: hidden;
-}
-
-.cp-chart [data-part="key"] [data-selected] {
-  visibility: visible;
 }
 
 .cp-chart > :is([data-part="plot"], [data-part="loading"]) {
@@ -7024,6 +7018,17 @@ th[aria-sort="descending"] > .cp-sort::after {
 .cp-chart [data-part="plot"] [data-mono] {
   font-family: var(--cp-font-mono);
   font-size: 0.92em;
+}
+
+/* The box a segment's tip is placed on, over the segment chosen. */
+.cp-chart > [data-part="plot"],
+.cp-chart [data-part="frame"] {
+  position: relative;
+}
+
+.cp-chart [data-part="anchor"] {
+  position: absolute;
+  pointer-events: none;
 }
 
 /* A donut's total in its hole; the script measures it by this face. */
@@ -7165,76 +7170,80 @@ th[aria-sort="descending"] > .cp-sort::after {
 
 /* A cell takes its class's step of its scale; markup carries no style, so
  * each step is a rule. */
+.cp-chart svg [data-step] {
+  fill: var(--cp-chart-step);
+}
+
 .cp-chart svg [data-scale="sequential"] [data-step="1"] {
-  fill: var(--cp-sequential-1);
+  --cp-chart-step: var(--cp-sequential-1);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="2"] {
-  fill: var(--cp-sequential-2);
+  --cp-chart-step: var(--cp-sequential-2);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="3"] {
-  fill: var(--cp-sequential-3);
+  --cp-chart-step: var(--cp-sequential-3);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="4"] {
-  fill: var(--cp-sequential-4);
+  --cp-chart-step: var(--cp-sequential-4);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="5"] {
-  fill: var(--cp-sequential-5);
+  --cp-chart-step: var(--cp-sequential-5);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="6"] {
-  fill: var(--cp-sequential-6);
+  --cp-chart-step: var(--cp-sequential-6);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="7"] {
-  fill: var(--cp-sequential-7);
+  --cp-chart-step: var(--cp-sequential-7);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="8"] {
-  fill: var(--cp-sequential-8);
+  --cp-chart-step: var(--cp-sequential-8);
 }
 
 .cp-chart svg [data-scale="sequential"] [data-step="9"] {
-  fill: var(--cp-sequential-9);
+  --cp-chart-step: var(--cp-sequential-9);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="1"] {
-  fill: var(--cp-diverging-1);
+  --cp-chart-step: var(--cp-diverging-1);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="2"] {
-  fill: var(--cp-diverging-2);
+  --cp-chart-step: var(--cp-diverging-2);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="3"] {
-  fill: var(--cp-diverging-3);
+  --cp-chart-step: var(--cp-diverging-3);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="4"] {
-  fill: var(--cp-diverging-4);
+  --cp-chart-step: var(--cp-diverging-4);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="5"] {
-  fill: var(--cp-diverging-5);
+  --cp-chart-step: var(--cp-diverging-5);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="6"] {
-  fill: var(--cp-diverging-6);
+  --cp-chart-step: var(--cp-diverging-6);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="7"] {
-  fill: var(--cp-diverging-7);
+  --cp-chart-step: var(--cp-diverging-7);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="8"] {
-  fill: var(--cp-diverging-8);
+  --cp-chart-step: var(--cp-diverging-8);
 }
 
 .cp-chart svg [data-scale="diverging"] [data-step="9"] {
-  fill: var(--cp-diverging-9);
+  --cp-chart-step: var(--cp-diverging-9);
 }
 
 /* A missing cell's outline sets it apart from the lowest class, which is
@@ -7303,31 +7312,52 @@ th[aria-sort="descending"] > .cp-sort::after {
   stroke-width: 1px;
 }
 
+/* A ref's rule: dashed, so it reads apart from the solid gridlines and the
+ * zero line. Ink, not the muted ink: in dark the muted ink is as light as a
+ * series fill, about 1:1, so the rule would vanish across a bar. */
 .cp-chart svg [data-part="rule"] {
   fill: none;
   stroke: var(--cp-ink);
-  stroke-width: 2px;
-}
-
-/* The selection a pointer, a key or focus makes: a crosshair at its x and a
- * ring round its bar, point, dot or row, drawn by script. */
-.cp-chart svg [data-part="crosshair"] {
-  fill: none;
-  stroke: var(--cp-ink-muted);
   stroke-width: 1px;
+  stroke-dasharray: 4px 3px;
 }
 
-.cp-chart svg [data-part="ring"] {
-  fill: none;
-  stroke: var(--cp-ink);
+/* The selection a pointer, a key or focus makes, drawn by script: every
+ * other mark, colour-key swatch and share-bar segment lightens toward the
+ * surface by --cp-chart-rest, and the chosen one keeps its fill. A line's or
+ * an area's points at the chosen x take a dot in their series' fill.
+ * Another panel's echo of the selection lightens less, so the real one
+ * stands out. */
+.cp-chart svg [data-part="rest"] {
+  mask-type: alpha;
+}
+
+.cp-chart svg [data-part="rest"] > rect {
+  fill: #fff;
+  fill-opacity: var(--cp-chart-rest);
+}
+
+.cp-chart svg[data-synced] [data-part="rest"] > rect {
+  fill-opacity: calc((1 + var(--cp-chart-rest)) / 2);
+}
+
+.cp-chart svg[data-synced] [data-part="spot"] {
+  opacity: calc((1 + var(--cp-chart-rest)) / 2);
+}
+
+.cp-chart svg [data-part="rest"] > [data-part="kept"] {
+  fill: #fff;
+}
+
+.cp-chart [data-part="key"] [data-dim] {
+  opacity: var(--cp-chart-rest);
+}
+
+.cp-chart svg [data-part="spot"] > path {
+  fill: var(--cp-tone-9);
+  stroke: var(--cp-chart-surface);
   stroke-width: 2px;
-}
-
-/* Another panel's selection at this panel's same position: a fainter ring,
- * and its row's name in ink alone, so the one real selection stands out. */
-.cp-chart svg[data-synced] [data-part="ring"] {
-  stroke: var(--cp-ink-muted);
-  stroke-width: 1px;
+  paint-order: stroke;
 }
 
 .cp-chart svg[data-synced] text[data-selected] {
@@ -7348,18 +7378,46 @@ th[aria-sort="descending"] > .cp-sort::after {
   fill: var(--cp-ink);
 }
 
-/* A note's, a bar value's, a tile label's or an in-plot rule label's 3 px
- * halo of the plot's surface keeps it legible over bars, tiles, lines,
- * gridlines and rules, on the surface its ink was tested on; the stroke
- * paints first, so it widens the glyphs by half. */
+/* A note, a bar value, a tile label or an in-plot rule label, in ink. Where
+ * layout.ts's placer writes data-halo, a 3 px halo of the plot's surface
+ * keeps it legible; the stroke paints first, so it widens the glyphs by half. */
 .cp-chart svg :is([data-part="note"], [data-part="value"]) text,
 .cp-chart svg [data-part="area"] [data-part="rule-label"] text,
 .cp-chart svg [data-part="tile"] text {
   fill: var(--cp-ink);
+}
+
+.cp-chart svg [data-part="area"] text[data-halo] {
   stroke: var(--cp-chart-surface);
   stroke-width: 6px;
   stroke-linejoin: round;
   paint-order: stroke;
+}
+
+/* Inside one fill, a label takes the contrast colour of what lies under
+ * it: the fill, or the fill a selection lightens toward the surface, as
+ * the selection's mask composites it. */
+.cp-chart svg text[data-on] {
+  --cp-chart-under: var(--cp-tone-9);
+  --cp-chart-kept: 100%;
+}
+
+.cp-chart svg text[data-on][data-step] {
+  --cp-chart-under: var(--cp-chart-step);
+}
+
+.cp-chart svg text[data-on][data-rest] {
+  --cp-chart-kept: calc(var(--cp-chart-rest) * 100%);
+}
+
+.cp-chart svg[data-synced] text[data-rest] {
+  --cp-chart-kept: calc((1 + var(--cp-chart-rest)) * 50%);
+}
+
+.cp-chart svg [data-part="area"] text[data-on] {
+  fill: contrast-color(
+    color-mix(in srgb, var(--cp-chart-under) var(--cp-chart-kept), var(--cp-chart-surface))
+  );
 }
 
 .cp-chart svg [data-part="marker"] > path {
@@ -11753,6 +11811,11 @@ div.cp-list-foot {
   gap: var(--cp-space-3);
 }
 
+/* The bar's and the legend's flex would beat [hidden]. */
+.cp-share > [hidden] {
+  display: none;
+}
+
 .cp-share-bar {
   display: flex;
   gap: 2px;
@@ -11770,6 +11833,12 @@ div.cp-list-foot {
   flex: 0 1 0;
   min-inline-size: var(--cp-space-1);
   background: var(--cp-tone-9);
+}
+
+/* While a part is pointed at or focused, the other segments lighten as a
+ * chart's do. */
+.cp-share-bar[data-dim] > span:not([data-selected]) {
+  opacity: var(--cp-chart-rest);
 }
 
 .cp-share-legend {
@@ -14157,8 +14226,10 @@ button.cp-figure[aria-expanded="true"]::after {
   translate: 0 0;
 }
 
-/* A closing tip fades out over a press meant for what lies under it. */
-.cp-tooltip:not(:popover-open) {
+/* A closing tip fades out over a press meant for what lies under it, and a
+ * chart's segment tip over the segments above the one it reads. */
+.cp-tooltip:not(:popover-open),
+.cp-tooltip[data-passive] {
   pointer-events: none;
 }
 

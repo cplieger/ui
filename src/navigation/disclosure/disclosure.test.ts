@@ -277,10 +277,6 @@ describe("with the stylesheet", () => {
       `<ol class="cp-list" data-variant="timeline"><li><div class="cp-list-row" data-lines="wrap"><span data-part="mark"></span><div><p>Grabbed</p><details><summary>Phases</summary>${words}</details></div></div></li></ol>`,
     ],
     [
-      "a state history's table",
-      `<div class="cp-state-history"><details><summary>Show as a table</summary>${words}</details></div>`,
-    ],
-    [
       "an accordion's later section",
       `<div class="cp-accordion"><details><summary>Season 1</summary>${words}</details><details><summary>Season 2</summary>${words}</details></div>`,
     ],

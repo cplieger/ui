@@ -149,8 +149,11 @@ function trees(el: HTMLElement): Set<Node> {
 
 /** How a tip opened, which decides what closes it besides Escape: the
  *  mouse leaving the control and the tip, the focus leaving the control,
- *  or a second press on the control or a press elsewhere. */
-type Opened = "mouse" | "keys" | "press";
+ *  a second press on the control or a press elsewhere, or its caller
+ *  (anchorTip). */
+type Opened = "mouse" | "keys" | "press" | "caller";
+
+let anchored: ((anchor: HTMLElement, words: string) => void) | undefined;
 
 function listen(signal: AbortSignal, delay: number): void {
   const tip = document.createElement("div");
@@ -275,6 +278,7 @@ function listen(signal: AbortSignal, delay: number): void {
     addAnchorName(el, NAME);
     shownFor = el;
     opened = how;
+    tip.toggleAttribute("data-passive", how === "caller");
     seen.observe(el);
     // A MutationObserver does not enter a shadow tree, an end event does
     // not leave one, and a shadow root's own observer misses its host's
@@ -368,6 +372,19 @@ function listen(signal: AbortSignal, delay: number): void {
   const gone = (): void => {
     if (shownFor !== null && !present(shownFor)) {
       hide();
+    }
+  };
+  anchored = (anchor, words) => {
+    if (words === "") {
+      if (shownFor === anchor) {
+        hide();
+      }
+      return;
+    }
+    // While it shows, the watch rewrites its words with no fade.
+    anchor.dataset["cpTip"] = words;
+    if (shownFor !== anchor || !tip.matches(":popover-open")) {
+      show(anchor, "caller");
     }
   };
 
@@ -541,7 +558,8 @@ function listen(signal: AbortSignal, delay: number): void {
       if (e.pointerType === "mouse") {
         press = { id: e.pointerId, type: "mouse", from: onTip ? "tip" : el, ok: e.button === 0 };
         contacts.clear();
-        if (!onTip && el?.matches(TOGGLE) !== true && (opened !== "keys" || shownFor === null)) {
+        const kept = shownFor !== null && (opened === "keys" || opened === "caller");
+        if (!onTip && el?.matches(TOGGLE) !== true && !kept) {
           hide();
         }
         return;
@@ -654,9 +672,21 @@ function listen(signal: AbortSignal, delay: number): void {
       hide();
       tip.remove();
       grace.remove();
+      anchored = undefined;
     },
     { once: true },
   );
+}
+
+/**
+ * @internal Shows `words` at once in the page's tip, placed on `anchor`, for
+ * a caller that draws its own pointing, as a chart's selection does. The
+ * pointer passes through the tip. The caller says the words itself, so its
+ * anchor is `aria-hidden`. The tip stays until this is called with empty
+ * words, another tip shows, Escape, or a tap. Needs installTooltips().
+ */
+export function anchorTip(anchor: HTMLElement, words: string): void {
+  anchored?.(anchor, words);
 }
 
 const page = shared<{ readonly delay?: number }>((signal, o) => {

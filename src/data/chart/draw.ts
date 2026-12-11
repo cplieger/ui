@@ -31,7 +31,8 @@ import {
   POINT_RADIUS,
   pointAt,
   piePaths,
-  sliceRing,
+  slicePath,
+  stackSegments,
   pointPaths,
   rangePath,
   rectPaths,
@@ -59,6 +60,7 @@ import {
   type ScatterModel,
 } from "./model.js";
 import { MARKER_RADIUS } from "./notes.js";
+import { guides } from "./scene.js";
 import { sliceAngles } from "./pie.js";
 import type { Reading, Widths } from "./readout.js";
 import type { Words } from "./words.js";
@@ -82,8 +84,9 @@ const px = (style: CSSStyleDeclaration, name: string, fallback: number): number 
 /**
  * What a layout reads from the page for `plot` (the chart's
  * `[data-part="plot"]`), in `locale`: its fonts, its line, row and plot
- * heights, the group gutters, the root's rem and the device pixel ratio. A
- * layout read, so it runs on a render or a resize, never inside a draw.
+ * heights, the group gutters, the pointer's hit size, the root's rem and
+ * the device pixel ratio. A layout read, so it runs on a render or a
+ * resize, never inside a draw.
  */
 export function readMetrics(plot: HTMLElement, locale: string | undefined): Metrics {
   // The face probes stay in the plot, out of its layout, so a repeat read
@@ -108,6 +111,7 @@ export function readMetrics(plot: HTMLElement, locale: string | undefined): Metr
     axisGroup: px(style, "--cp-chart-axis-gutter", 0),
     labelGroup: px(style, "--cp-chart-label-gutter", 0),
     height: px(style, "--cp-chart-height", 240),
+    hit: px(style, "--cp-hit-min", 24),
     rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
   };
   const measure = fontMeasure(plot, locale);
@@ -125,12 +129,25 @@ export function readMetrics(plot: HTMLElement, locale: string | undefined): Metr
   };
 }
 
-function texts(part: string, list: readonly Text[], mono = false): SVGElement {
+// A label on a scale step names the scale on its group, as a cell's does.
+function texts(part: string, list: readonly Text[], mono = false, scale?: string): SVGElement {
   const g = svgEl("g", { "data-part": part });
   for (const t of list) {
     const text = svgEl("text", { x: num(t.x), y: num(t.y), "text-anchor": t.anchor });
     if (mono) {
       text.setAttribute("data-mono", "");
+    }
+    const ground = t.ground;
+    if (ground === "halo") {
+      text.setAttribute("data-halo", "");
+    } else if (ground !== undefined) {
+      text.setAttribute("data-on", "");
+      if ("step" in ground) {
+        text.setAttribute("data-step", String(ground.step));
+        g.setAttribute("data-scale", scale ?? "sequential");
+      } else {
+        text.setAttribute("data-series", String(ground.series));
+      }
     }
     text.textContent = t.text;
     g.append(text);
@@ -153,9 +170,9 @@ function marker(note: Note, f: Layout["projection"]): SVGElement {
   return g;
 }
 
-/** The px the area's clip leaves past each side of the plot: the selection
- *  ring's radius 4 and half its 2 px stroke, which also hold a dot's 3 px
- *  radius and a line's cap, so a mark at the plot's edge draws whole. */
+/** The px the area's clip leaves past each side of the plot: a line's or an
+ *  area's selection spot, radius 4 and half its 2 px stroke, which also hold
+ *  a dot's 3 px radius and a line's cap, so a mark at the plot's edge draws whole. */
 export const AREA_ROOM = 5;
 
 // The plot's marks inside a nested SVG that clips them to the plot outset
@@ -176,52 +193,17 @@ function plotArea(
     height: h,
     viewBox: `${String(-AREA_ROOM)} ${String(-AREA_ROOM)} ${w} ${h}`,
   });
-  const grid: string[] = [];
-  let zero = "";
-  // A bar's, a point's and a box's value axis is x, so their gridlines and
-  // zero line stand upright, and a scatter's stand both ways; a point
-  // chart's, a box plot's and a scatter's zero is only a linear x's.
+  const guide = guides(model, lay);
+  const grid = [
+    ...guide.grid.x.map((x) => upright(x, f.height, f.dpr)),
+    ...guide.grid.y.map((y) => hairline(y, f.width, f.dpr)),
+  ];
+  const zero = [
+    ...guide.zero.x.map((x) => upright(x, f.height, f.dpr)),
+    ...guide.zero.y.map((y) => hairline(y, f.width, f.dpr)),
+  ].join("");
+  const rows = guide.rows.map((y) => hairline(y, f.width, f.dpr));
   const primary = model.primary;
-  const bars = primary?.kind === "bar";
-  const placed = primary?.kind === "point" || primary?.kind === "box";
-  if (bars || placed || primary?.kind === "scatter") {
-    for (const t of lay.xAxis.ticks) {
-      if (t.value !== 0 || model.x.type !== "linear") {
-        grid.push(upright(t.at, f.height, f.dpr));
-      }
-    }
-    if (primary.kind !== "bar") {
-      if (model.x.type === "linear" && lay.xAxis.lo <= 0 && lay.xAxis.hi >= 0) {
-        zero = upright(f.xAt(0), f.height, f.dpr);
-      }
-    } else if (lay.xAxis.lo <= 0 && lay.xAxis.hi >= 0) {
-      // A mirror's baselines stand in its spine, each just outside its side's bars.
-      const spine = primary.arrange === "mirror";
-      const ats = f.panels?.map((p) => p.at(0) - (spine && !p.leftward ? 1 : 0)) ?? [f.xAt(0)];
-      zero = ats.map((at) => upright(at, f.height, f.dpr)).join("");
-    }
-  }
-  let yZero = "";
-  // A cell chart's gaps are its grid, and a binned y's 0 is a bin edge.
-  const yTicks = primary?.kind === "cell" ? [] : (lay.yAxis?.ticks ?? []);
-  for (const t of yTicks) {
-    if (t.value === 0) {
-      yZero = hairline(t.at, f.width, f.dpr);
-    } else {
-      grid.push(hairline(t.at, f.width, f.dpr));
-    }
-  }
-  const y = primary?.kind === "cell" ? undefined : lay.yAxis;
-  if (y !== undefined && yZero === "" && y.lo <= 0 && y.hi >= 0) {
-    yZero = hairline(f.yAt(0), f.width, f.dpr);
-  }
-  zero += yZero;
-  // Bars and cells fill their rows, and a box's whiskers lie on its row's
-  // line, so none draws a row's hairline.
-  const rows =
-    bars || primary?.kind === "cell" || primary?.kind === "box"
-      ? []
-      : lay.rows.map((r) => hairline(r.y, f.width, f.dpr));
   if (grid.length > 0) {
     area.append(svgEl("path", { "data-part": "grid", d: grid.join("") }));
   }
@@ -239,6 +221,8 @@ function plotArea(
     area.append(context);
   }
   const notes = new Map(lay.notes.map((n) => [n.mark, n]));
+  const scale =
+    primary?.kind === "cell" || primary?.kind === "calendar" ? primary.classes.type : undefined;
   model.marks.forEach((m, index) => {
     switch (m.kind) {
       case "rect": {
@@ -427,7 +411,7 @@ function plotArea(
       case "text": {
         const note = notes.get(index);
         if (note !== undefined) {
-          area.append(lay.numbered ? marker(note, f) : texts("note", note.lines));
+          area.append(lay.numbered ? marker(note, f) : texts("note", note.lines, false, scale));
         }
         break;
       }
@@ -437,7 +421,7 @@ function plotArea(
     area.append(texts("value", lay.valueLabels));
   }
   if (lay.plotLabels.length > 0) {
-    area.append(texts("rule-label", lay.plotLabels));
+    area.append(texts("rule-label", lay.plotLabels, false, scale));
   }
   return area;
 }
@@ -494,182 +478,200 @@ const ring = (cx: number, cy: number, radius: number): string => {
   return `M${num(cx - r)} ${num(cy)}a${String(r)} ${String(r)} 0 1 0 ${String(2 * r)} 0a${String(r)} ${String(r)} 0 1 0 ${String(-2 * r)} 0`;
 };
 
-// A rectangle's outline drawn 1 px inside its edges, so its 2 px stroke
-// stays on the bar and covers no neighbour.
-function inset(left: number, right: number, top: number, bottom: number): string {
-  const dx = Math.min(1, (right - left) / 2);
-  const dy = Math.min(1, (bottom - top) / 2);
-  return `M${num(left + dx)} ${num(top + dy)}H${num(right - dx)}V${num(bottom - dy)}H${num(left + dx)}Z`;
-}
+const box = (g: Segment): string =>
+  `M${num(g.left)} ${num(g.top)}H${num(g.right)}V${num(g.bottom)}H${num(g.left)}Z`;
 
-// A bar's outline 1 px outside its edges, so its 2 px stroke frames the bar
-// and covers none of it.
-const outset = (g: Segment): string =>
-  `M${num(g.left - 1)} ${num(g.top - 1)}H${num(g.right + 1)}V${num(g.bottom + 1)}H${num(g.left - 1)}Z`;
+// The plot's mark groups, which a selection lightens outside its region;
+// gridlines, rules, notes and labels stay as they are.
+const MARKS = new Set([
+  "rect",
+  "line",
+  "layers",
+  "dot",
+  "bar",
+  "link",
+  "arrow",
+  "arrowhead",
+  "point",
+  "whisker",
+  "box",
+  "outlier",
+  "median",
+  "slope",
+  "ends",
+  "scatter",
+  "cell",
+  "pie",
+  "tree",
+]);
 
-/** The ring's path for `sel`: the bar or its segment, a group's sub-columns
- *  or the chosen one, each line's point or each layer's top or the chosen
- *  one, the drawn dot, a row's hairline, a bar row's bar, its bars in each
- *  panel, or the chosen part, a point row's dots or the chosen one, a box
- *  row's boxes or the chosen one, a scatter's dot, a drawn slice, a tree's
- *  drawn tile, or a group's rectangle. */
-function ringPath(model: Model, lay: Layout, sel: Selection, nav: Navigator): string {
+/** The region of the plot `sel` keeps at full colour: the bucket or its segment, a group's sub-columns or the
+ *  chosen one, a bar row's bars or the chosen one, a point or box row's
+ *  series or the chosen one, a scatter's dot, a cell, a day, a slice, a
+ *  tile or a group, a slope column's ends, a timeline dot, or a row's band.
+ *  Empty for a line's or an area's x, which `spots` marks instead. */
+function selectionRegion(model: Model, lay: Layout, sel: Selection, nav: Navigator): Kept[] {
   const f = lay.projection;
   const m = model.primary;
   if (sel.kind === "rect" && m?.kind === "rect") {
     if (m.arrange === "group") {
       const subs = groupEdges(m, sel.i, f);
-      return m.series
-        .map((s, k) => {
-          const v = s.y[sel.i] ?? 0;
-          const sub = subs[k];
-          const chosen = sel.part === undefined || sel.part === k;
-          return chosen && v > 0 && sub !== undefined
-            ? inset(sub.left, sub.right, f.yAt(v), f.yAt(0))
-            : "";
-        })
-        .join("");
+      return m.series.flatMap((s, k) => {
+        const v = s.y[sel.i] ?? 0;
+        const sub = subs[k];
+        const chosen = sel.part === undefined || sel.part === k;
+        return chosen && v > 0 && sub !== undefined
+          ? [{ ...sub, top: f.yAt(v), bottom: f.yAt(0) }]
+          : [];
+      });
+    }
+    if (sel.part !== undefined) {
+      const g = stackSegments(m, sel.i, f)[sel.part];
+      return g === undefined ? [] : [g];
     }
     const { left, right } = bucketEdges(m, sel.i, f);
-    let base = 0;
-    let out = "";
-    m.series.forEach((s, k) => {
-      const v = drawnValue(m, s, sel.i);
-      const lo = base;
-      base += Math.max(v, 0);
-      if (sel.part === k && v > 0) {
-        out = inset(left, right, f.yAt(base), f.yAt(lo));
-      }
-    });
-    if (sel.part === undefined && base > 0) {
-      out = inset(left, right, f.yAt(base), f.yAt(0));
-    }
-    return out;
-  }
-  if (sel.kind === "area" && m?.kind === "area") {
-    if (drawnTotal(m, sel.i) === null) {
-      return "";
-    }
-    const cx = f.xAt(m.x[sel.i] ?? 0);
-    let top = 0;
-    return m.series
-      .map((s, k) => {
-        top += sampleValue(m, s, sel.i) ?? 0;
-        return sel.part === undefined || sel.part === k ? ring(cx, f.yAt(top), 4) : "";
-      })
-      .join("");
-  }
-  if (sel.kind === "line" && m?.kind === "line") {
-    const cx = f.xAt(m.x[sel.i] ?? 0);
-    return m.series
-      .filter((_, k) => sel.part === undefined || sel.part === k)
-      .map((s) => s.y[sel.i])
-      .filter((v): v is number => v !== null && v !== undefined)
-      .map((v) => ring(cx, f.yAt(v), 4))
-      .join("");
+    const total = m.series.reduce((sum, s) => sum + Math.max(drawnValue(m, s, sel.i), 0), 0);
+    return total > 0 ? [{ left, right, top: f.yAt(total), bottom: f.yAt(0) }] : [];
   }
   if (sel.kind === "bar" && m?.kind === "bar") {
     const cy = lay.rows[sel.row]?.y ?? 0;
-    const segs = barSegments(m, sel.row, f, cy, lay.bar).filter(
+    return barSegments(m, sel.row, f, cy, lay.bar).filter(
       (g, k): g is Segment => g !== undefined && (sel.part === undefined || sel.part === k),
     );
-    if (segs.length === 0) {
-      return "";
-    }
-    // Panels stand apart, so each bar takes its own ring.
-    if (f.panels !== undefined) {
-      return segs.map(outset).join("");
-    }
-    // The whole row rings the box around its bars; a chosen part, that bar.
-    const g = segs.reduce((a, b) => ({
-      left: Math.min(a.left, b.left),
-      right: Math.max(a.right, b.right),
-      top: Math.min(a.top, b.top),
-      bottom: Math.max(a.bottom, b.bottom),
-    }));
-    return outset(g);
   }
   if (sel.kind === "point" && m?.kind === "point") {
     const cy = snap(lay.rows[sel.row]?.y ?? 0, f.dpr) + 0.5;
-    return m.series
-      .map((_, k) =>
-        sel.part === undefined || sel.part === k ? pointAt(m, k, sel.row, f) : undefined,
-      )
-      .map((at) => (at === undefined ? "" : ring(at, cy, POINT_RADIUS + 1)))
-      .join("");
+    return m.series.flatMap((_, k) => {
+      const at = sel.part === undefined || sel.part === k ? pointAt(m, k, sel.row, f) : undefined;
+      return at === undefined ? [] : [{ cx: at, cy, r: POINT_RADIUS + 1 }];
+    });
   }
   if (sel.kind === "box" && m?.kind === "box") {
+    // A series' band across the plot, so its whiskers and outliers keep
+    // their colour with its box.
     const cy = lay.rows[sel.row]?.y ?? 0;
-    return m.series
-      .map((_, k) =>
-        sel.part === undefined || sel.part === k ? boxSegment(m, k, sel.row, f, cy) : undefined,
-      )
-      .map((g) => (g === undefined ? "" : outset(g)))
-      .join("");
+    return m.series.flatMap((_, k) => {
+      const g =
+        sel.part === undefined || sel.part === k ? boxSegment(m, k, sel.row, f, cy) : undefined;
+      return g === undefined ? [] : [{ ...g, left: 0, right: f.width }];
+    });
   }
   if (sel.kind === "scatter" && m?.kind === "scatter") {
     const c = scatterAt(m, sel.series, sel.i, f);
-    return c === undefined ? "" : ring(c.x, c.y, dotRadius(m, sel.series, sel.i, f) + 1);
+    return c === undefined ? [] : [{ cx: c.x, cy: c.y, r: dotRadius(m, sel.series, sel.i, f) + 1 }];
   }
   if (sel.kind === "cell" && m?.kind === "cell") {
-    return lay.cells === undefined ? "" : outset(cellBox(lay.cells, sel.row, sel.column, f.dpr));
+    return lay.cells === undefined ? [] : [cellBox(lay.cells, sel.row, sel.column, f.dpr)];
   }
   if (sel.kind === "day" && m?.kind === "calendar") {
-    return lay.days === undefined ? "" : outset(dayBox(lay.days, sel.i, f.dpr));
+    return lay.days === undefined ? [] : [dayBox(lay.days, sel.i, f.dpr)];
   }
   if (sel.kind === "slice" && m?.kind === "pie") {
     const s = sliceAngles(m).find((a) => a.index === sel.i);
-    return s === undefined || lay.pie === undefined ? "" : sliceRing(lay.pie, s.from, s.to);
+    return s === undefined || lay.pie === undefined
+      ? []
+      : [{ d: slicePath(lay.pie, s.from, s.to) }];
   }
   if ((sel.kind === "part" || sel.kind === "group") && m?.kind === "tree") {
-    // Tiles stand 1 px apart, so a part rings inside its tile; groups stand
-    // 4 px apart, so a group rings around its rectangle, head band included.
     const b = sel.kind === "part" ? lay.tree?.tiles[sel.i] : lay.tree?.groups[sel.i];
-    if (b === undefined || (sel.kind === "group" && (m.groups[sel.i]?.value ?? 0) <= 0)) {
-      return "";
-    }
-    return sel.kind === "part" ? inset(b.left, b.right, b.top, b.bottom) : outset(b);
+    return b === undefined || (sel.kind === "group" && (m.groups[sel.i]?.value ?? 0) <= 0)
+      ? []
+      : [b];
   }
   if (sel.kind === "slope" && m?.kind === "slope") {
-    // A chosen series rings both its ends, the whole column each end in it.
-    return m.series
-      .flatMap((_, k) => {
-        const ends = slopeEnds(m, k, f);
-        return sel.part === undefined ? [ends[sel.i]] : sel.part === k ? ends : [];
-      })
-      .map((p) => (p === undefined ? "" : ring(p.x, p.y, SLOPE_RADIUS + 1)))
-      .join("");
+    // A chosen series is drawn again over the rest by `drawSelection`.
+    return sel.part !== undefined
+      ? []
+      : m.series.flatMap((_, k) => {
+          const p = slopeEnds(m, k, f)[sel.i];
+          return p === undefined ? [] : [{ cx: p.x, cy: p.y, r: SLOPE_RADIUS + 1 }];
+        });
   }
-  const cy = snap(lay.rows[sel.kind === "dot" || sel.kind === "row" ? sel.row : 0]?.y ?? 0, f.dpr);
-  if (sel.kind === "row") {
-    return `M0 ${num(cy + 0.5)}H${num(f.width)}`;
+  if (sel.kind === "row" || sel.kind === "dot") {
+    const ys = lay.rows.map((r) => r.y);
+    const cy = ys[sel.row] ?? 0;
+    if (sel.kind === "dot") {
+      const at = nav.at(sel);
+      return at === undefined ? [] : [{ cx: at, cy: snap(cy, f.dpr) + 0.5, r: DOT_REACH }];
+    }
+    // Half way to each neighbour row, or the plot's edge.
+    const top = sel.row > 0 ? (cy + (ys[sel.row - 1] ?? 0)) / 2 : 0;
+    const bottom = sel.row < ys.length - 1 ? (cy + (ys[sel.row + 1] ?? 0)) / 2 : f.height;
+    return [{ left: 0, right: f.width, top, bottom }];
   }
-  const at = nav.crosshair(sel);
-  return at === undefined ? "" : ring(at, cy + 0.5, 4);
+  return [];
 }
 
-// A scatter dot's crosshair: a rule up from the x axis and one across from
-// the y axis, each ending at the dot's edge so neither crosses it.
-function scatterHair(model: Model, lay: Layout, sel: Selection): string {
-  const m = model.primary;
+/** A part of a selection's kept region: a box, a circle or a slice's path. */
+type Kept =
+  | Segment
+  | { readonly cx: number; readonly cy: number; readonly r: number }
+  | { readonly d: string };
+
+const keptPath = (list: readonly Kept[]): string =>
+  list.map((k) => ("d" in k ? k.d : "cx" in k ? ring(k.cx, k.cy, k.r) : box(k))).join("");
+
+// Whether (x, y) lies in the kept region; a label lies inside a fill, and
+// no slice holds one.
+const inKept = (list: readonly Kept[], x: number, y: number): boolean =>
+  list.some((k) =>
+    "d" in k
+      ? false
+      : "cx" in k
+        ? Math.hypot(x - k.cx, y - k.cy) <= k.r
+        : x >= k.left && x <= k.right && y >= k.top && y <= k.bottom,
+  );
+
+// A dot's 3 px radius and the 1 px its round cap antialiases past it.
+const DOT_REACH = 4;
+const SPOT_RADIUS = 4;
+
+/** A line's points or an area's layer tops at `sel`'s x, the chosen one's
+ *  alone when a series is chosen, each a dot in its series' fill. */
+function spots(model: Model, lay: Layout, sel: Selection): SVGElement[] {
   const f = lay.projection;
-  if (sel.kind !== "scatter" || m?.kind !== "scatter") {
-    return "";
+  const m = model.primary;
+  const at: { slot: number; y: number }[] = [];
+  if (sel.kind === "area" && m?.kind === "area" && drawnTotal(m, sel.i) !== null) {
+    let top = 0;
+    m.series.forEach((s, k) => {
+      top += sampleValue(m, s, sel.i) ?? 0;
+      if (sel.part === undefined || sel.part === k) {
+        at.push({ slot: s.slot, y: f.yAt(top) });
+      }
+    });
   }
-  const c = scatterAt(m, sel.series, sel.i, f);
-  if (c === undefined) {
-    return "";
+  if (sel.kind === "line" && m?.kind === "line") {
+    m.series.forEach((s, k) => {
+      const v = s.y[sel.i];
+      if ((sel.part === undefined || sel.part === k) && v !== null && v !== undefined) {
+        at.push({ slot: s.slot, y: f.yAt(v) });
+      }
+    });
   }
-  const r = dotRadius(m, sel.series, sel.i, f);
-  const x = snap(c.x, f.dpr) + 0.5;
-  const y = snap(c.y, f.dpr) + 0.5;
-  return `M${num(x)} ${num(f.height)}V${num(c.y + r)}M0 ${num(y)}H${num(c.x - r)}`;
+  if (
+    at.length === 0 ||
+    (m?.kind !== "line" && m?.kind !== "area") ||
+    (sel.kind !== "line" && sel.kind !== "area")
+  ) {
+    return [];
+  }
+  const cx = f.xAt(m.x[sel.i] ?? 0);
+  return at.map((p) =>
+    svgEl("path", { "data-series": String(p.slot), d: ring(cx, p.y, SPOT_RADIUS) }),
+  );
 }
+
+// A mask's id is the document's, so each plot keeps its own.
+const maskIds = new WeakMap<SVGSVGElement, string>();
+let maskSeq = 0;
 
 /**
- * Draws `sel`'s crosshair and ring over the plot `drawPlot` drew in `svg`,
- * replacing the last; none with no selection. A `synced` selection is
- * another panel's, which the stylesheet draws fainter.
+ * Draws `sel` over the plot `drawPlot` drew in `svg`, replacing the last:
+ * the marks outside its region lighten under one alpha mask, a chosen slope
+ * series is drawn again over the rest, and a line's or area's points at its
+ * x take a dot each; none with no selection. A `synced` selection is
+ * another panel's, which the stylesheet lightens less.
  */
 export function drawSelection(
   svg: SVGSVGElement,
@@ -681,7 +683,8 @@ export function drawSelection(
 ): void {
   svg.toggleAttribute("data-synced", synced && sel !== undefined);
   const area = svg.querySelector('[data-part="area"]');
-  area?.querySelector('[data-part="selection"]')?.remove();
+  area?.querySelector(':scope > [data-part="selection"]')?.remove();
+  area?.querySelector(':scope > [data-part="rest"]')?.remove();
   // A bar, point or box row's selection, and a cell's row and column, show
   // by their names' weight too, not by colour alone.
   const bandY = model.y.type === "band";
@@ -719,12 +722,53 @@ export function drawSelection(
       head.toggleAttribute("data-selected", sel?.kind === "group" && g === sel.i);
     });
   }
+  const marks = [...(area?.children ?? [])].filter((el) =>
+    MARKS.has(el.getAttribute("data-part") ?? ""),
+  );
+  const m = model.primary;
+  const s = m?.kind === "slope" && chosen !== undefined ? m.series[chosen] : undefined;
+  const kept = sel === undefined ? [] : selectionRegion(model, lay, sel, nav);
+  const region = keptPath(kept);
+  const id = maskIds.get(svg) ?? `cp-chart-rest-${String(++maskSeq)}`;
+  maskIds.set(svg, id);
+  const lighten = area !== null && (region !== "" || s !== undefined);
+  for (const el of marks) {
+    if (lighten) {
+      el.setAttribute("mask", `url(#${id})`);
+    } else {
+      el.removeAttribute("mask");
+    }
+  }
+  // A label on a fill the selection lightens takes the lightened fill's contrast colour.
+  area?.querySelectorAll("text[data-on]").forEach((t) => {
+    const x = Number(t.getAttribute("x"));
+    const y = Number(t.getAttribute("y"));
+    t.toggleAttribute("data-rest", lighten && !inKept(kept, x, y));
+  });
   if (area === null || sel === undefined) {
     return;
   }
+  if (lighten) {
+    const f = lay.projection;
+    const room = {
+      x: String(-AREA_ROOM),
+      y: String(-AREA_ROOM),
+      width: num(f.width + 2 * AREA_ROOM),
+      height: num(f.height + 2 * AREA_ROOM),
+    };
+    const mask = svgEl("mask", {
+      "data-part": "rest",
+      id,
+      maskUnits: "userSpaceOnUse",
+      ...room,
+    });
+    mask.append(svgEl("rect", room));
+    if (region !== "") {
+      mask.append(svgEl("path", { "data-part": "kept", d: region }));
+    }
+    area.prepend(mask);
+  }
   const g = svgEl("g", { "data-part": "selection" });
-  const m = model.primary;
-  const s = m?.kind === "slope" && chosen !== undefined ? m.series[chosen] : undefined;
   if (m?.kind === "slope" && s !== undefined) {
     // The chosen series lies over the others where lines cross.
     const { lines, ends } = slopePaths({ ...m, series: [s] }, lay.projection);
@@ -735,21 +779,24 @@ export function drawSelection(
     dots.append(svgEl("path", { "data-series": slot, d: ends[0] ?? "" }));
     g.append(line, dots);
   }
-  const at = nav.crosshair(sel);
-  const hair = at === undefined ? scatterHair(model, lay, sel) : "";
-  if (at !== undefined) {
-    const x = num(snap(at, lay.projection.dpr) + 0.5);
-    g.append(
-      svgEl("path", { "data-part": "crosshair", d: `M${x} 0V${num(lay.projection.height)}` }),
-    );
-  } else if (hair !== "") {
-    g.append(svgEl("path", { "data-part": "crosshair", d: hair }));
+  const dots = spots(model, lay, sel);
+  if (dots.length > 0) {
+    const spot = svgEl("g", { "data-part": "spot" });
+    for (const dot of dots) {
+      spot.append(dot);
+    }
+    g.append(spot);
   }
-  const d = ringPath(model, lay, sel, nav);
-  if (d !== "") {
-    g.append(svgEl("path", { "data-part": "ring", d }));
+  if (g.childElementCount === 0) {
+    return;
   }
-  area.append(g);
+  // After the last mark, so rules, notes and labels stay over it.
+  const last = marks.at(-1);
+  if (last === undefined) {
+    area.append(g);
+  } else {
+    last.after(g);
+  }
 }
 
 function span(part: string): HTMLSpanElement {
@@ -862,7 +909,7 @@ export function sizeKey(model: Model, lay: Layout): HTMLElement | undefined {
   return key;
 }
 
-/** A colour key swatch's size and the room its ring takes past it, in px. */
+/** A colour key swatch's size and the margin its svg keeps round it, in px. */
 const SWATCH_W = 24;
 const SWATCH_H = 12;
 const SWATCH_PAD = 2;
@@ -898,17 +945,6 @@ function swatchSvg(width: number): SVGElement {
   const w = num(width);
   return svgEl("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
 }
-
-// A swatch's ring, 1 px outside its edges as the plot's ring is, shown
-// only while its class is selected.
-const swatchRing = (x: number): SVGElement =>
-  svgEl("rect", {
-    "data-part": "ring",
-    x: num(x - 1),
-    y: num(SWATCH_PAD - 1),
-    width: num(SWATCH_W + 2),
-    height: num(SWATCH_H + 2),
-  });
 
 /**
  * A cell chart's colour key, for the legend row's end: the colour scale's
@@ -950,9 +986,6 @@ export function colourKey(model: Model, words: Words, measure: Measure): HTMLEle
     );
   });
   svg.append(g);
-  classes.steps.forEach((_, k) => {
-    svg.append(swatchRing(x(k)));
-  });
   const write =
     classes.digits === undefined
       ? model.colourText
@@ -1000,7 +1033,6 @@ export function colourKey(model: Model, words: Words, measure: Measure): HTMLEle
         "data-part": "missing",
         d: `M${num(SWATCH_PAD + 0.5)} ${num(SWATCH_PAD + 0.5)}h${num(SWATCH_W - 1)}v${num(SWATCH_H - 1)}h${num(1 - SWATCH_W)}Z`,
       }),
-      swatchRing(SWATCH_PAD),
     );
     const text = document.createElement("span");
     text.textContent = words.noData;
@@ -1031,10 +1063,12 @@ export function writeLegend(legend: HTMLElement, reading: Reading): void {
   if (total !== undefined) {
     total.textContent = reading.total ?? "";
   }
-  const rings = legend.querySelectorAll('[data-part="key"] [data-part="ring"]');
-  const missing = legend.querySelector('[data-part="none"] [data-part="ring"]');
-  rings.forEach((ring, k) => {
-    const chosen = ring === missing ? reading.swatch === -1 : reading.swatch === k;
-    ring.toggleAttribute("data-selected", chosen);
+  // The other swatches lighten while a class is selected, as the plot's marks do.
+  const swatches = legend.querySelectorAll(
+    '[data-part="key"] :is([data-step], [data-part="missing"])',
+  );
+  swatches.forEach((swatch, k) => {
+    const chosen = swatch.matches('[data-part="missing"]') ? -1 : k;
+    swatch.toggleAttribute("data-dim", reading.swatch !== undefined && reading.swatch !== chosen);
   });
 }

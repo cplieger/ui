@@ -4,6 +4,66 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A state history's table opens from a Table view chip
+
+### `createStateHistory` takes `toggle`, and `words.show` is gone
+
+- **Before and now.** A state history built a "Show as a table" `<details>` under its strip, its summary's words in `words.show`, which glided open as a disclosure does. It now takes `toggle`, the page's Table view button, which shows the table in the strip's and the legend's place and back, as a share bar's does. `StateHistoryWords` loses `show`. The table's row heads are `<th scope="row">`, written as a chart's table view is.
+- **Why.** A chart, a share bar and a state history switch to their table one way, with one chip.
+- **Search for.** `createStateHistory` in TypeScript and JavaScript: pass `toggle`, a `.cp-filter-chip` button written `hidden` with `aria-pressed="false"` beside the strip's heading, and drop `words.show`. In CSS and `querySelector` strings, `.cp-state-history` with `details` or `summary`. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them, since the script builds the strip.
+- **Left alone.** A call with no `toggle` builds a strip whose table stays hidden: the strip's name and the legend still say the states, and nothing opens the table. A typed `words.show` fails to compile.
+- **Apps affected.** None known. No app builds a state history.
+- **Check.** The Table view chip beside the strip shows the table, the newest check first, and pressed again shows the strip.
+- **Page templates.** None changed.
+
+## A chart label takes a halo only where it crosses something
+
+### A chart's halo is on `text[data-halo]`, and a label in one fill takes its contrast colour
+
+- **Before and now.** Every note, bar value, in-plot rule label and tile label drew on a 3px halo of the chart's surface, set by a list of parts in chart.css. The chart now places those labels itself and writes the halo as `data-halo`, only on a label that crosses a mark, a line, a fill's edge, two fills or a gridline outside every fill. A label inside one fill, such as a treemap tile's name, takes `data-on` and draws in that fill's contrast colour, black or white, with no halo. A label on the bare surface is plain ink. A note beside a row's dots moves along its side past its own point's dot, and takes another side, or the numbered markers, rather than move past another dot.
+- **Why.** A label on one solid fill read as text on a plate, and the halo only helps where something crosses the text.
+- **Search for.** In CSS, a rule on `.cp-chart` `text` under `[data-part="note"]`, `[data-part="value"]`, `[data-part="rule-label"]` or `[data-part="tile"]` that sets `stroke` or `paint-order`: key it on `text[data-halo]`. No TypeScript, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A page rule that set the halo by part still draws it on every such label, and a label in one fill keeps its contrast colour under it.
+- **Apps affected.** None known. No app draws a chart.
+- **Check.** A treemap's tile names are plain black or white text on their tiles, and a line chart's note over its line keeps its halo.
+- **Page templates.** None changed.
+
+## A chart's `rect` mark draws columns only
+
+### A `rect` mark takes no `shape`
+
+- **Before and now.** A `rect` mark took `shape: "bars"` or `"area"`, and `"area"` drew each series' run of touching buckets as one flat-topped step area. `RectMark` loses `shape`, and bins always draw as columns.
+- **Why.** The step area read the same buckets as the columns, less clearly. Counts per bucket are columns, and a sampled amount is an `area` mark.
+- **Search for.** `shape` in a chart spec whose mark is `rect`, in TypeScript, JavaScript and spec JSON a page sends to `renderChart` or `update`. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A spec typed `ChartSpec` that sets `shape` fails to compile. In JavaScript the chart reads only the fields a mark takes, so it draws columns, and its short description starts "Stacked column chart" where it read "Stacked area chart".
+- **Apps affected.** None known. No app sets `shape` on a `rect` mark.
+- **Check.** A chart that set `shape: "area"` draws a column per bucket, 1px apart.
+- **Page templates.** None changed.
+
+## A chart's reference rule is a 1px dashed line
+
+### `[data-part="rule"]` draws 1px dashed
+
+- **Before and now.** A frame ref's rule, such as a histogram's median, a line's target or a bar chart's x rule, drew 2px solid in `--cp-ink`. It now draws 1px in `--cp-ink`, dashed 4px on and 3px off, on one device pixel as a gridline is. Its label keeps its ink. The box plot's median tick is not a rule and draws as before.
+- **Why.** The 2px solid line read as heavy over the marks it crosses; the dash keeps it apart from the solid gridlines and the zero line.
+- **Search for.** In CSS, a rule on `.cp-chart` `[data-part="rule"]` that sets `stroke-width` or `stroke-dasharray`. No TypeScript, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A page with no such rule draws the dashed rule. One that sets `stroke-width: 2px` draws a 2px dashed rule.
+- **Apps affected.** None known. No app draws a chart.
+- **Check.** A histogram's median rule is a thin dashed line across the bars.
+- **Page templates.** None changed.
+
+## A chart's selection is drawn by colour
+
+### The `ring` and `crosshair` parts are gone, and `--cp-chart-rest` sets the lightening
+
+- **Before and now.** A selection drew a 2px ink ring round the chosen bar, point, dot or row (`[data-part="ring"]`), a 1px line across the plot at the chosen x (`[data-part="crosshair"]`), and a ring on the cell key's chosen swatch. Now the chosen marks keep their fill and every other mark lightens toward the chart's surface, through an alpha mask (`[data-part="rest"]`) at `--cp-chart-rest`, 0.35 on `:root`. A line's or an area's points at the chosen x take a dot in their series' fill (`[data-part="spot"]`). The cell key's other swatches take `data-dim`. Another panel's echo of the selection lightens half as much. A share bar lightens its other segments while a segment or its chip is pointed at or focused.
+- **Why.** The ring and the line across the plot read as a heavy outline and a stray line; colour alone picks out the chosen marks.
+- **Search for.** In CSS and `querySelector` strings, `[data-part="ring"]` and `[data-part="crosshair"]` under `.cp-chart`: delete those rules, and set `--cp-chart-rest` to change how far the rest lighten. No TypeScript API or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names them.
+- **Left alone.** A rule on either part matches nothing and draws nothing.
+- **Apps affected.** None known. No app draws a chart or a share bar.
+- **Check.** Pointing at a stacked column keeps its segments' colours and lightens every other column, with no outline and no line across the plot.
+- **Page templates.** None changed.
+
 ## The account screens on @cplieger/access 1.0.0-dev.29
 
 The account screens and their shape types follow `@cplieger/access` 1.0.0-dev.29 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.29". Every section here needs that pin, since access 1.0.0-dev.29's client does not fit the earlier shapes, nor its earlier clients the new ones.

@@ -8,6 +8,7 @@
 import { until, whenAborted } from "../../core/lifetime/lifetime.js";
 import { localeOf } from "../../core/locale/locale.js";
 import { installTooltips } from "../../overlays/tooltip/tooltip.js";
+import { tableView } from "../table/view.js";
 
 export interface ShareBarOptions {
   /** A button in the page, written `hidden`, that switches to the table and
@@ -173,6 +174,68 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
   // the tip writes the chip's style (its anchor) and aria-describedby.
   const written = new WeakMap<Element, readonly string[]>();
   let drawn: readonly Share[] = [];
+  let segments: readonly Share[] = [];
+
+  // The part a pointer is over, else the one focus is in, keeps its colour
+  // while the bar's other segments lighten, as a chart's selection does.
+  let pointed: HTMLTableRowElement | undefined;
+  let focused: HTMLTableRowElement | undefined;
+  const rowAt = (target: EventTarget | null): HTMLTableRowElement | undefined => {
+    if (!(target instanceof Element)) {
+      return undefined;
+    }
+    const seg = target.closest(".cp-share-bar > span");
+    if (seg?.parentElement === bar) {
+      return segments[[...bar.children].indexOf(seg)]?.row;
+    }
+    const item = target.closest(".cp-share-legend > li");
+    return item?.parentElement === legend
+      ? drawn[[...legend.children].indexOf(item)]?.row
+      : undefined;
+  };
+  const mark = (): void => {
+    const row = pointed ?? focused;
+    const k = segments.findIndex((s) => s.row === row);
+    bar.toggleAttribute("data-dim", k !== -1);
+    [...bar.children].forEach((seg, i) => {
+      seg.toggleAttribute("data-selected", i === k);
+    });
+  };
+  const on = until(signal);
+  share.addEventListener(
+    "pointerover",
+    (e) => {
+      pointed = rowAt(e.target);
+      mark();
+    },
+    on,
+  );
+  share.addEventListener(
+    "pointerleave",
+    () => {
+      pointed = undefined;
+      mark();
+    },
+    on,
+  );
+  share.addEventListener(
+    "focusin",
+    (e) => {
+      focused = rowAt(e.target);
+      mark();
+    },
+    on,
+  );
+  share.addEventListener(
+    "focusout",
+    (e) => {
+      if (!(e.relatedTarget instanceof Node && share.contains(e.relatedTarget))) {
+        focused = undefined;
+        mark();
+      }
+    },
+    on,
+  );
 
   // Chips are reused by place and one that changes kind is a new element,
   // so focus follows its row: to the row's chip, else the nearest chip that
@@ -280,21 +343,24 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
     const visible = had?.matches(":focus-visible") === true;
     const row = drawn[at]?.row;
     drawn = shares(table);
+    segments = drawn.filter((s) => s.value > 0);
     paint(drawn);
+    mark();
     if (row !== undefined) {
       refocus(row, at, visible);
     }
   };
 
-  const show = (tableView: boolean): void => {
-    view.hidden = !tableView;
-    bar.hidden = tableView;
-    legend.hidden = tableView;
-    toggle?.setAttribute("aria-pressed", String(tableView));
+  const show = (on: boolean): void => {
+    view.hidden = !on;
+    bar.hidden = on;
+    legend.hidden = on;
   };
+  const switcher = tableView(toggle, show, signal);
 
   draw();
-  show(toggle?.getAttribute("aria-pressed") === "true");
+  show(switcher.on);
+  switcher.offer(true);
   // Unfiltered, since a chip copies every attribute of its row's link; draw
   // writes only outside the table, so it never wakes itself.
   const watch = new MutationObserver(draw);
@@ -304,23 +370,11 @@ export function enhanceShareBar(share: HTMLElement, options: ShareBarOptions = {
     characterData: true,
     attributes: true,
   });
-  if (toggle !== undefined) {
-    toggle.hidden = false;
-    toggle.addEventListener(
-      "click",
-      () => {
-        show(toggle.getAttribute("aria-pressed") !== "true");
-      },
-      until(signal),
-    );
-  }
   whenAborted(signal, () => {
     watch.disconnect();
     bar.remove();
     legend.remove();
     view.hidden = false;
-    if (toggle !== undefined) {
-      toggle.hidden = true;
-    }
+    switcher.offer(false);
   });
 }

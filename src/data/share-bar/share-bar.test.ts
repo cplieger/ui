@@ -75,6 +75,28 @@ describe("enhanceShareBar", () => {
     expect(segments(box).every((s) => s.hasAttribute("data-cp-tip-toggle"))).toBe(true);
   });
 
+  it("lightens the other segments while a segment or its chip is pointed at or focused", () => {
+    const { box } = share();
+    enhanceShareBar(box, { signal: life.signal });
+    const bar = box.querySelector(".cp-share-bar") as HTMLElement;
+    const kept = () => segments(box).map((s) => s.hasAttribute("data-selected"));
+    expect(bar.hasAttribute("data-dim")).toBe(false);
+    segments(box)[1]?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(bar.hasAttribute("data-dim")).toBe(true);
+    expect(kept()).toEqual([false, true, false]);
+    chips(box)[2]?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(kept()).toEqual([false, false, true]);
+    box.dispatchEvent(new PointerEvent("pointerleave"));
+    expect(bar.hasAttribute("data-dim")).toBe(false);
+    chips(box)[0]?.focus();
+    expect(kept()).toEqual([true, false, false]);
+    // A part of 0 has no segment, so focus on its chip lightens nothing.
+    chips(box)[3]?.focus();
+    expect(bar.hasAttribute("data-dim")).toBe(false);
+    chips(box)[3]?.blur();
+    expect(kept()).toEqual([false, false, false]);
+  });
+
   it("writes the share in the language of the page around it", () => {
     const { box } = share(ROWS, "fr");
     enhanceShareBar(box, { signal: life.signal });

@@ -38,6 +38,7 @@ const metrics: Metrics = {
   labelGroup: 0,
   height: 200,
   dpr: 1,
+  hit: 24,
 };
 const lay = (spec: ChartSpec, w = 600) =>
   layout(chartModel(spec, "en", "UTC"), words, metrics, w, { axis: 0, label: 0 });

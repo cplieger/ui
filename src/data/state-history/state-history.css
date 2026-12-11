@@ -1,8 +1,8 @@
 /* A state history, which @cplieger/ui/state-history builds: the strip of
  * observations as an <svg> of one <rect> per observation in its data-tone,
  * the legend (data-part="legend") of each state's word after its swatch,
- * then a <details> in the inline disclosure look holding the same
- * observations as a table. */
+ * and the same observations as a table in a flush .cp-panel
+ * (data-part="table"), which the Table view toggle shows in their place. */
 .cp-state-history {
   display: grid;
   gap: var(--cp-space-2);
@@ -44,8 +44,10 @@
   background: var(--cp-tone-9);
 }
 
-.cp-state-history > details > .cp-panel {
-  margin-block-start: var(--cp-space-3);
+/* The UA's [hidden] rule misses an <svg>, and the legend's flex outranks it;
+ * this rule matches the legend's specificity, so it stays after it. */
+.cp-state-history > [hidden] {
+  display: none;
 }
 
 @media (forced-colors: active) {

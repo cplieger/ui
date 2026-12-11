@@ -44,6 +44,7 @@ import {
   barsApart,
   dayOf,
   sampleValue,
+  type Side,
   type BarModel,
   type BoxModel,
   type CalendarModel,
@@ -56,7 +57,19 @@ import {
 } from "./model.js";
 import { thinnestBin } from "./check.js";
 import { dayFormat, dayPlace, foldSize, monthFirst, weekCount, weekRow } from "./calendar.js";
-import { NOTE_REM, notePoint, placeNote, wrapNote, type Box } from "./notes.js";
+import {
+  MARKER_RADIUS,
+  NOTE_OFFSET,
+  NOTE_REM,
+  noteOn,
+  notePoint,
+  noteSides,
+  placeNote,
+  wrapNote,
+  type Box,
+} from "./notes.js";
+import { boxIndex } from "./grid.js";
+import { crosses, edges, overlaps, sceneOf, within, type Fill, type Line } from "./scene.js";
 import { rimPoint, sliceAngles, type Disc } from "./pie.js";
 import { lastSample, lastStack, partAmount, samplePart } from "./readout.js";
 import type { Continuous } from "./scales.js";
@@ -84,6 +97,8 @@ export interface Metrics {
   readonly hole: Measure;
   readonly holeLine: number;
   readonly dpr: number;
+  /** The pointer tier's hit size, from `--cp-hit-min`, in px. */
+  readonly hit: number;
 }
 
 /** The gutters a handle has drawn with since its last measure; they only grow. */
@@ -103,7 +118,12 @@ export interface Text {
   readonly series?: number;
   /** A cell chart's column a band x label names. */
   readonly column?: number;
+  /** What a label inside the plot lies on (`placeLabels`): a plate of the
+   *  surface, the one fill it lies inside, or the bare surface when absent. */
+  readonly ground?: Ground;
 }
+
+type Ground = "halo" | { readonly series: number } | { readonly step: number };
 
 /** What a tree's next layout keeps while its names, their order at every
  *  level and the plot's size stay the same: each level's rows. */
@@ -187,6 +207,9 @@ export interface Layout {
   /** Every note is drawn as its numbered marker, its words listed below
    *  the plot: under 30rem, or when two notes overlap or one cannot fit. */
   readonly numbered: boolean;
+  /** The side of the square around a timeline dot that reaches it, the
+   *  metrics' `hit`. */
+  readonly hit: number;
   /** A panel beside the grid's y gutter: the SVG starts at the plot's
    *  edge, and holds no y labels. */
   readonly clip?: boolean;
@@ -200,6 +223,8 @@ export interface Note {
   readonly mark: number;
   readonly point: { readonly x: number; readonly y: number };
   readonly box: Box;
+  /** The side of its point it took. */
+  readonly side: Side;
   readonly lines: readonly Text[];
   /** Its box lies inside the plot. */
   readonly fits: boolean;
@@ -228,9 +253,9 @@ const VALUE_GAP = 4;
 export const PANEL_GAP = 16;
 /** The spine between a mirrored bar chart's two sides. */
 const SPINE = 8;
-/** A point chart's x runs this far inside each end of the plot: the
- *  selection ring's reach, 1 px off a dot with its 2 px stroke, so a dot at
- *  the domain's end draws whole, ring and all, inside the plot's clip. */
+/** A point chart's x runs this far inside each end of the plot: a dot's
+ *  radius and a 2 px gap, so a dot at the domain's end stands whole and
+ *  clear of the plot's edge. */
 const POINT_INSET = POINT_RADIUS + 2;
 /** A box plot's x runs this far inside each end of the plot, so an outlier
  *  at the domain's end draws whole, stroke and all, inside the plot's clip. */
@@ -290,6 +315,17 @@ function endTexts(
   return out;
 }
 
+// A note's `texts` set in `box` on `side` of its point, a line apart.
+function noteLines(texts: readonly string[], box: Box, side: Side, line: number): Text[] {
+  const [x, anchor] =
+    side === "left"
+      ? [box.right, "end" as const]
+      : side === "right"
+        ? [box.left, "start" as const]
+        : [(box.left + box.right) / 2, "middle" as const];
+  return texts.map((text, k) => ({ text, x, y: box.top + (k + 0.5) * line, anchor }));
+}
+
 // Each text mark `notePoint` places, wrapped and placed beside its point on
 // the plot's top edge, or `dayPoint`'s on a calendar.
 function notesOf(
@@ -316,31 +352,18 @@ function notesOf(
     const h = texts.length * metrics.lineHeight;
     const placed = placeNote(x, y, m.side, w, h, projection.width, projection.height);
     const { box, side } = placed;
-    const [tx, anchor] =
-      side === "left"
-        ? [box.right, "end" as const]
-        : side === "right"
-          ? [box.left, "start" as const]
-          : [(box.left + box.right) / 2, "middle" as const];
     out.push({
       mark,
       point: { x, y },
       box,
-      lines: texts.map((text, k) => ({
-        text,
-        x: tx,
-        y: box.top + (k + 0.5) * metrics.lineHeight,
-        anchor,
-      })),
+      side,
+      lines: noteLines(texts, box, side, metrics.lineHeight),
       fits: placed.fits,
       number: out.length + 1,
     });
   });
   return out;
 }
-
-const overlap = (a: Box, b: Box): boolean =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 // All notes switch together, so a reader never matches some on the plot and
 // some in the list below it. The sweep by left, then right, edge keeps the boxes
@@ -362,7 +385,7 @@ export function numberedNotes(notes: readonly Note[], narrow: boolean): boolean 
     const { top, bottom } = box;
     const from = firstPast(kept, (k) => k.bottom > top);
     const to = firstPast(kept, (k) => k.top >= bottom);
-    if (kept.slice(from, to).some((k) => overlap(k, box))) {
+    if (kept.slice(from, to).some((k) => overlaps(k, box))) {
       return true;
     }
     kept.splice(from, to - from, box);
@@ -653,6 +676,7 @@ function slopeLayout(
     leaders,
     notes,
     numbered: numberedNotes(notes, narrow),
+    hit: metrics.hit,
   };
 }
 
@@ -768,6 +792,7 @@ function calendarLayout(
     leaders: [],
     notes,
     numbered: numberedNotes(notes, chart < NARROW_REM * metrics.rem),
+    hit: metrics.hit,
   };
 }
 
@@ -893,6 +918,7 @@ function pieLayout(
     leaders,
     notes: [],
     numbered: false,
+    hit: metrics.hit,
   };
 }
 
@@ -1063,6 +1089,7 @@ function treeLayout(
     leaders: [],
     notes: [],
     numbered: false,
+    hit: metrics.hit,
   };
 }
 
@@ -1070,6 +1097,251 @@ function treeLayout(
 function ruleText(model: Model, words: Words, label: string, value: number, off: boolean): string {
   const written = model.xText(value);
   return off ? words.offAxis(label, written) : `${label} ${written}`;
+}
+
+type Shape =
+  | { readonly kind: "fill"; readonly fill: Fill }
+  | { readonly kind: "mark"; readonly box: Box }
+  | { readonly kind: "line"; readonly line: Line }
+  | { readonly kind: "guide"; readonly line: Line };
+
+const lineBox = (l: Line): Box => ({
+  left: Math.min(l.a.x, l.b.x),
+  top: Math.min(l.a.y, l.b.y),
+  right: Math.max(l.a.x, l.b.x),
+  bottom: Math.max(l.a.y, l.b.y),
+});
+
+const textBox = (t: Text, w: number, line: number): Box => {
+  const left = t.anchor === "start" ? t.x : t.anchor === "middle" ? t.x - w / 2 : t.x - w;
+  return { left, right: left + w, top: t.y - line / 2, bottom: t.y + line / 2 };
+};
+
+const union = (a: Box, b: Box): Box => ({
+  left: Math.min(a.left, b.left),
+  top: Math.min(a.top, b.top),
+  right: Math.max(a.right, b.right),
+  bottom: Math.max(a.bottom, b.bottom),
+});
+
+// `n` on the first of `noteSides` where its box, moved away from its point
+// past the marks at its point's x, covers no other mark and lies inside the
+// plot: a note moved past another mark would read as that mark's label.
+// With no such side, `n` unmoved and not fitting, so the notes take markers.
+function clearOf(n: Note, near: (b: Box, visit: (mark: Box) => void) => void, f: Projection): Note {
+  const { x, y } = n.point;
+  const w = n.box.right - n.box.left;
+  const h = n.box.bottom - n.box.top;
+  const plot = { left: 0, top: 0, right: f.width, bottom: f.height };
+  for (const side of noteSides(n.side)) {
+    let { box, fits } = noteOn(x, y, side, w, h, f.width, f.height);
+    for (;;) {
+      let to: number | undefined;
+      const met = { other: false };
+      near(box, (m) => {
+        if (!overlaps(m, box)) {
+          return;
+        }
+        if (m.left > x || m.right < x) {
+          met.other = true;
+          return;
+        }
+        const past =
+          side === "right"
+            ? m.right + NOTE_OFFSET - box.left
+            : side === "left"
+              ? m.left - NOTE_OFFSET - box.right
+              : side === "below"
+                ? m.bottom + NOTE_OFFSET - box.top
+                : m.top - NOTE_OFFSET - box.bottom;
+        to = to === undefined || Math.abs(past) > Math.abs(to) ? past : to;
+      });
+      if (met.other || !overlaps(box, plot)) {
+        fits = false;
+        break;
+      }
+      if (to === undefined) {
+        break;
+      }
+      const d = to;
+      box =
+        side === "left" || side === "right"
+          ? { ...box, left: box.left + d, right: box.right + d }
+          : { ...box, top: box.top + d, bottom: box.bottom + d };
+      fits = box.left >= 0 && box.right <= f.width && box.top >= 0 && box.bottom <= f.height;
+    }
+    if (fits) {
+      if (side === n.side && box.left === n.box.left && box.top === n.box.top) {
+        return n;
+      }
+      const line = n.lines.length === 0 ? 0 : h / n.lines.length;
+      const texts = n.lines.map((t) => t.text);
+      return { ...n, box, side, lines: noteLines(texts, box, side, line), fits };
+    }
+  }
+  return { ...n, fits: false };
+}
+
+/**
+ * The one placer of the labels inside `lay`'s plot: each note on the first
+ * side of its point it reads clear on (`clearOf`), then notes, rule labels, bar values
+ * and tile labels in that order, each kept only clear of the labels kept
+ * before it. A kept label crossing a mark, a line, a fill's edge, two fills
+ * or a gridline outside every fill takes a plate; one in a single fill
+ * takes that fill as its ground.
+ */
+function placeLabels(model: Model, lay: Layout, metrics: Metrics, narrow: boolean): Layout {
+  const tiles = lay.tree?.labels ?? [];
+  if (lay.notes.length + lay.plotLabels.length + lay.valueLabels.length + tiles.length === 0) {
+    return lay;
+  }
+  const f = lay.projection;
+  const scene = sceneOf(model, lay);
+  const shapes: Shape[] = [
+    ...scene.fills.map((fill) => ({ kind: "fill" as const, fill })),
+    ...scene.marks.map((box) => ({ kind: "mark" as const, box })),
+    ...scene.lines.map((line) => ({ kind: "line" as const, line })),
+    ...scene.guides.map((line) => ({ kind: "guide" as const, line })),
+  ];
+  // Held to the plot, which every label lies in, so a line running far
+  // past it buckets into the plot's cells alone.
+  const index = boxIndex(
+    shapes.map((s) => {
+      const b = s.kind === "fill" ? s.fill.box : s.kind === "mark" ? s.box : lineBox(s.line);
+      const held = {
+        left: Math.max(b.left, -1),
+        top: Math.max(b.top, -1),
+        right: Math.min(b.right, f.width + 1),
+        bottom: Math.min(b.bottom, f.height + 1),
+      };
+      return held.left <= held.right && held.top <= held.bottom ? held : undefined;
+    }),
+  );
+  const marksNear = (b: Box, visit: (mark: Box) => void) => {
+    index.meeting(b, (k) => {
+      const s = shapes[k];
+      if (s?.kind === "mark") {
+        visit(s.box);
+      }
+    });
+  };
+  const ground = (b: Box): Ground | undefined => {
+    const met = { plate: false, guide: false };
+    const inside: Fill[] = [];
+    const cx = (b.left + b.right) / 2;
+    const cy = (b.top + b.bottom) / 2;
+    index.meeting(b, (k) => {
+      const s = shapes[k];
+      if (met.plate || s === undefined) {
+        return;
+      }
+      if (s.kind === "mark") {
+        met.plate = overlaps(s.box, b);
+      } else if (s.kind === "line") {
+        met.plate = crosses(s.line, b);
+      } else if (s.kind === "guide") {
+        met.guide ||= crosses(s.line, b);
+      } else if (overlaps(s.fill.box, b)) {
+        if (edges(s.fill).some((e) => crosses(e, b))) {
+          met.plate = true;
+        } else if (s.fill.outline === undefined || within(s.fill.outline, cx, cy)) {
+          inside.push(s.fill);
+        }
+      }
+    });
+    const [one] = inside;
+    if (met.plate || inside.length > 1 || (one === undefined && met.guide)) {
+      return "halo";
+    }
+    return one?.step !== undefined
+      ? { step: one.step }
+      : one?.series !== undefined
+        ? { series: one.series }
+        : undefined;
+  };
+  const on = (t: Text, g: Ground | undefined): Text => (g === undefined ? t : { ...t, ground: g });
+
+  const notes = narrow ? lay.notes : lay.notes.map((n) => clearOf(n, marksNear, f));
+  const numbered = numberedNotes(notes, narrow);
+  const kept: Box[] = notes.map((n) =>
+    numbered
+      ? {
+          left: n.point.x - MARKER_RADIUS,
+          top: n.point.y - MARKER_RADIUS,
+          right: n.point.x + MARKER_RADIUS,
+          bottom: n.point.y + MARKER_RADIUS,
+        }
+      : n.box,
+  );
+  // Each kind's own labels stand apart by their own layout, so a label is
+  // tested only against the kinds placed before it.
+  let keptIndex = boxIndex(kept);
+  const clear = (b: Box): boolean => {
+    let free = true;
+    keptIndex.meeting(b, (k) => {
+      const box = kept[k];
+      free &&= box === undefined || !overlaps(box, b);
+    });
+    return free;
+  };
+  const line = metrics.lineHeight;
+  // `list` in groups `group` cuts it into, each group one label on one ground.
+  const placed = (
+    list: readonly Text[],
+    group: (t: Text, k: number) => boolean,
+    width: (t: Text, k: number) => number,
+  ): Text[] => {
+    const out: Text[] = [];
+    const boxes: Box[] = [];
+    let run: Text[] = [];
+    let b: Box | undefined;
+    const close = () => {
+      if (b !== undefined && clear(b)) {
+        const g = ground(b);
+        for (const t of run) {
+          out.push(on(t, g));
+        }
+        boxes.push(b);
+      }
+      run = [];
+      b = undefined;
+    };
+    list.forEach((t, k) => {
+      if (!group(t, k)) {
+        close();
+      }
+      const box = textBox(t, width(t, k), line);
+      b = b === undefined ? box : union(b, box);
+      run.push(t);
+    });
+    close();
+    for (const box of boxes) {
+      kept.push(box);
+    }
+    keptIndex = boxIndex(kept);
+    return out;
+  };
+  const alone = () => false;
+  const plotLabels = placed(lay.plotLabels, alone, (t) => metrics.measure.text(t.text));
+  const valueLabels = placed(lay.valueLabels, alone, (t) => metrics.measure.number(t.text));
+  // A tile's name, then its value when it has one.
+  const valueLine = (t: Text, k: number) => k > 0 && tiles[k - 1]?.series === t.series;
+  const tileLabels = placed(tiles, valueLine, (t, k) =>
+    valueLine(t, k) ? metrics.measure.number(t.text) : metrics.measure.text(t.text),
+  );
+  return {
+    ...lay,
+    notes: numbered
+      ? notes
+      : notes.map((n) => {
+          const g = ground(n.box);
+          return { ...n, lines: n.lines.map((t) => on(t, g)) };
+        }),
+    numbered,
+    plotLabels,
+    valueLabels,
+    ...(lay.tree === undefined ? {} : { tree: { ...lay.tree, labels: tileLabels } }),
+  };
 }
 
 /**
@@ -1090,6 +1362,20 @@ export function layout(
   chart = width,
   kept?: TreeKept,
   panel = false,
+): Layout {
+  const lay = laidOut(model, words, metrics, width, floors, chart, kept, panel);
+  return placeLabels(model, lay, metrics, chart < NARROW_REM * metrics.rem);
+}
+
+function laidOut(
+  model: Model,
+  words: Words,
+  metrics: Metrics,
+  width: number,
+  floors: Floors,
+  chart: number,
+  kept: TreeKept | undefined,
+  panel: boolean,
 ): Layout {
   const slope = model.marks.find((m) => m.kind === "slope");
   if (slope !== undefined) {
@@ -1520,5 +1806,6 @@ export function layout(
     leaders: [],
     notes,
     numbered: numberedNotes(notes, narrow),
+    hit: metrics.hit,
   };
 }

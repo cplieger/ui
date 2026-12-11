@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { FrameNote, FrameRef, FrameTreePart } from "../frame/frame.js";
 import { writer } from "../scale/format.js";
+import type { TableModel } from "../table/view.js";
 
 import { chartModel, stepStops, type LineModel, type Model } from "./model.js";
 import type { ChartFrame, ChartSpec } from "./spec.js";
-import { namedRows, tableModel, type TableModel } from "./table.js";
+import { namedRows, tableModel } from "./table.js";
 import {
   binsFrame,
   boxes,

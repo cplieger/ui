@@ -67,8 +67,8 @@ function postCounts(hours: number, size = hours <= 6 ? 15 * MIN : HR, quiet = fa
 }
 
 interface Drawn {
-  readonly shape?: "bars" | "area";
   readonly arrange?: "stack" | "group" | "share";
+  readonly select?: "segment";
   readonly kinds?: number;
 }
 
@@ -496,7 +496,9 @@ function agesBySex(): ChartSpec {
         ["women", BY_SEX.map(([, women]) => women)],
         ["men", BY_SEX.map(([, , men]) => men)],
       ],
+      { notes: [{ key: "oldest", at: 48.2 }] },
     ),
+    notes: [{ key: "oldest", text: "Japan's men, the oldest", side: "right" }],
     mark: {
       mark: "point",
       keys: [
@@ -521,7 +523,7 @@ const AGENT_POSTS = [
   ["release-notes", [15, 11, 7, 3]],
 ] as const;
 
-function agentKinds(arrange?: "share"): ChartSpec {
+function agentKinds(arrange?: "share", select?: "segment"): ChartSpec {
   return {
     data: byName(
       "posts",
@@ -532,6 +534,7 @@ function agentKinds(arrange?: "share"): ChartSpec {
     mark: {
       mark: "bar",
       ...(arrange === undefined ? {} : { arrange }),
+      ...(select === undefined ? {} : { select }),
       keys: kindKeys(KINDS.length),
     },
     x: {
@@ -1464,7 +1467,7 @@ const make = (name: string, spec: ChartSpec | null): Chart | undefined => {
 const sixHours = postCounts(6);
 make("posts-6", posts(sixHours));
 make("posts-72", posts(postCounts(72)));
-make("posts-area", posts(sixHours, { shape: "area" }));
+make("posts-segments", posts(sixHours, { select: "segment" }));
 make("memory", memory());
 make("energy", energy());
 make("grouped", posts(postCounts(6, HR), { arrange: "group", kinds: 3 }));
@@ -1476,6 +1479,7 @@ make("phone-grouped", posts(postCounts(6), { arrange: "group", kinds: 3 }));
 make("reads", reads(1_204, 6));
 make("ages", ages());
 make("agent-kinds", agentKinds());
+make("agent-segments", agentKinds(undefined, "segment"));
 make("agent-weeks", agentWeeks());
 make("agent-shares", agentKinds("share"));
 make("population-change", populationChange());

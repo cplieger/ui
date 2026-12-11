@@ -645,6 +645,18 @@ describe("css/system.css share bar", () => {
     expect(getComputedStyle(th as Element).backgroundColor).toBe(getComputedStyle(fill).color);
   });
 
+  it("hides the bar and the legend in Table view outside a .cp root", () => {
+    const el = build(
+      '<div class="cp-share"><div hidden><table class="cp-table"><tbody></tbody></table></div>' +
+        '<div class="cp-share-bar"></div><ul class="cp-share-legend"><li>best</li></ul></div>',
+    );
+    const share = el.querySelector(".cp-share") as Element;
+    for (const c of share.children) {
+      c.toggleAttribute("hidden");
+    }
+    expect([...share.children].map((c) => c.checkVisibility())).toEqual([true, false, false]);
+  });
+
   it("shows a segment's tip under a mouse", async () => {
     const el = shareBar(row("1", "best", 3) + row("2", "alt", 1));
     await userEvent.hover(el.querySelector(".cp-share-bar > span") as HTMLElement);
@@ -2672,24 +2684,17 @@ describe("css/system.css", () => {
     expect([chevronOf(inner).rotate, chevronOf(inner).width]).toEqual(["-90deg", "14px"]);
   });
 
-  it("draws a timeline event's and a state history's summaries inline, a context panel's chevron at its end", () => {
+  it("draws a timeline event's summary inline, a context panel's chevron at its end", () => {
     theme("light");
     const el = build(
       '<details class="cp-context-panel" open><summary>Reservations</summary><section></section></details>' +
-        '<ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row" data-lines="wrap"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>' +
-        '<div class="cp-state-history"><details><summary>Show as a table</summary><div class="cp-panel"></div></details></div>',
+        '<ol class="cp-list" data-variant="timeline" data-surface="plain"><li><div class="cp-list-row" data-lines="wrap"><div><p>Grabbed</p><details><summary>What changed</summary><p>Replaced</p></details></div></div></li></ol>',
     );
-    const [panel, history, states] = [...el.querySelectorAll("summary")] as [
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-    ];
-    for (const inline of [history, states]) {
-      expect([getComputedStyle(inline).color, chevronOf(inline).rotate]).toEqual([
-        colourOf("var(--cp-accent-11)"),
-        "-90deg",
-      ]);
-    }
+    const [panel, history] = [...el.querySelectorAll("summary")] as [HTMLElement, HTMLElement];
+    expect([getComputedStyle(history).color, chevronOf(history).rotate]).toEqual([
+      colourOf("var(--cp-accent-11)"),
+      "-90deg",
+    ]);
     expect(getComputedStyle(panel).color).toBe(colourOf("var(--cp-ink)"));
     const chevron = chevronOf(panel);
     expect([chevron.rotate, chevron.order, chevron.color, chevron.maskImage]).toEqual([
@@ -7378,12 +7383,12 @@ describe("css/system.css data tables", () => {
     expect(summary.getBoundingClientRect().height).toBeCloseTo(24, 0);
   });
 
-  const stateHistory = (open = "", dir = "ltr") =>
-    `<div class="cp-state-history" dir="${dir}"><svg viewBox="0 0 100 10" preserveAspectRatio="none">` +
+  const stateHistory = (table = false) =>
+    `<div class="cp-state-history"><svg viewBox="0 0 100 10" preserveAspectRatio="none"${table ? " hidden" : ""}>` +
     '<rect x="0" width="50" height="10" data-tone="success"></rect>' +
     '<rect x="50" width="50" height="10" data-tone="neutral"></rect></svg>' +
-    '<div data-part="legend"><span data-tone="success">Answered</span><span data-tone="neutral">Not checked</span></div>' +
-    `<details ${open}><summary>Show as a table</summary><div class="cp-panel" data-flush><p>Table</p></div></details></div>`;
+    `<div data-part="legend"${table ? " hidden" : ""}><span data-tone="success">Answered</span><span data-tone="neutral">Not checked</span></div>` +
+    `<div class="cp-panel" data-flush data-part="table"${table ? "" : " hidden"}><p>Table</p></div></div>`;
 
   it("draws a state history's cells in their tones, a not-checked one in the neutral line", () => {
     theme("light");
@@ -7424,24 +7429,24 @@ describe("css/system.css data tables", () => {
     expect(rgb(skipped?.backgroundColor as string)).toEqual(rgb(resolve("var(--cp-neutral-6)")));
   });
 
-  it("turns a state history's table chevron down in either direction, its summary reaching the minimum", () => {
+  it("shows a state history's table in the strip's and the legend's place", () => {
     theme("light");
-    const el = build(
-      stateHistory() +
-        stateHistory("open") +
-        stateHistory("open data-cp-closing") +
-        stateHistory("open", "rtl"),
-    );
-    const turns = [...el.querySelectorAll("summary")].map(
-      (s) => getComputedStyle(s, "::before").rotate,
-    );
-    expect(turns).toEqual(["-90deg", "none", "-90deg", "none"]);
-    const summary = el.querySelector("summary") as Element;
-    const style = getComputedStyle(summary);
-    expect([style.color, style.fontSize]).toEqual([resolve("var(--cp-accent-11)"), "14px"]);
-    expect(summary.getBoundingClientRect().height).toBeCloseTo(24, 0);
-    const panel = el.querySelectorAll(".cp-panel")[1] as Element;
-    expect(getComputedStyle(panel).marginTop).toBe("12px");
+    const el = build(stateHistory(true));
+    const history = el.querySelector(".cp-state-history") as Element;
+    const panel = history.querySelector('[data-part="table"]') as Element;
+    expect([...history.children].map((c) => getComputedStyle(c).display === "none")).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(panel.getBoundingClientRect().top).toBe(history.getBoundingClientRect().top);
+    expect(panel.getBoundingClientRect().height).toBe(history.getBoundingClientRect().height);
+  });
+
+  it("hides a state history's strip and legend in Table view outside a .cp root", () => {
+    const el = build(stateHistory(true));
+    const history = el.querySelector(".cp-state-history") as Element;
+    expect([...history.children].map((c) => c.checkVisibility())).toEqual([false, false, true]);
   });
 
   const track = (attrs = "") =>

@@ -19,6 +19,14 @@
         <footer>Four thread kinds stacked in 15-minute buckets, the last one still filling: its readings say “so far”, and the summary's busiest bucket leaves it out. Point at a column, tap it, or Tab to the plot and use the arrows; the legend row above carries the values and never changes size, and Up and Down read one kind. A minute passes adds posts to the newest bucket, keeping the selection and an open table in place.</footer>
       </div>
       <div class="card g-wide" data-new>
+        <h2>Stacked columns, a tip per segment</h2>
+        <figure class="cp-chart" data-chart="posts-segments">
+          <figcaption>Posts by thread kind</figcaption>
+          <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
+        </figure>
+        <footer>The same posts with <code>select: "segment"</code>: pointing at one kind's segment selects it alone and shows its reading in a tip over it, while the legend row keeps the whole bucket. Above a column the pointer selects the bucket, with no tip. Up and Down show each kind's tip as they choose it, and a second tap on a segment hides it.</footer>
+      </div>
+      <div class="card g-wide" data-new>
         <h2>Stacked columns over 72 hours</h2>
         <figure class="cp-chart" data-chart="posts-72">
           <figcaption>Posts by thread kind</figcaption>
@@ -40,7 +48,7 @@
           <figcaption>Agent activity</figcaption>
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
-        <footer>29 agents, most active first, a row each and a dot per post. The silent ones keep their rows, since who is silent is half the question. Dots that crowd into a run read as continuous activity. A pointer picks the row, then the nearest dot within 40 px, or the row itself; Up and Down stop on every row, silent ones included. A long name is cut, and the legend row and the table hold it whole.</footer>
+        <footer>29 agents, most active first, a row each and a dot per post. The silent ones keep their rows, since who is silent is half the question. Dots that crowd into a run read as continuous activity. A pointer picks the row, and a dot only inside a 24 px square round it, 44 px under a finger, so the row's line between dots stays easy to pick; Up and Down stop on every row, silent ones included. A long name is cut, and the legend row and the table hold it whole.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Step line</h2>
@@ -77,14 +85,6 @@
   <section class="g-section" id="time-series">
     <h2>Time series</h2>
     <div class="g-grid">
-      <div class="card g-wide" data-new>
-        <h2>Step area over 6 hours</h2>
-        <figure class="cp-chart" data-chart="posts-area">
-          <figcaption>Posts by thread kind</figcaption>
-          <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
-        </figure>
-        <footer>The 6-hour posts above drawn with <code>shape: "area"</code>: each kind's run of touching buckets is one shape, flat across each bucket, so neighbouring buckets meet with no gap or seam. An empty bucket ends the run rather than being bridged. The keys, readings, summary and table are the columns' own, “so far” included. Columns suit few, often empty buckets of small counts; the area suits many buckets that are rarely empty.</footer>
-      </div>
       <div class="card g-wide" data-new>
         <h2>Stacked area over samples</h2>
         <figure class="cp-chart" data-chart="memory">
@@ -123,7 +123,7 @@
           <figcaption>Response time</figcaption>
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
-        <footer>The 95th percentile of response time each minute, with a target rule and two notes the app sent: the chart places each at its minute on the plot's top edge, flips it off an end and wraps it at 12rem on a halo of the chart's surface. A reading of the minute a note names adds the note. Narrower than 30rem, or when two notes would overlap, every note becomes a numbered marker listed under the plot.</footer>
+        <footer>The 95th percentile of response time each minute, with a target rule and two notes the app sent: the chart places each at its minute on the plot's top edge, flips it off an end and wraps it at 12rem, on a halo of the chart's surface where it crosses a line. A reading of the minute a note names adds the note. Narrower than 30rem, or when two notes would overlap, every note becomes a numbered marker listed under the plot.</footer>
       </div>
     </div>
   </section>
@@ -146,6 +146,14 @@
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
         <footer>Eight agents' posts over 24 hours, each split into the four thread kinds, the first on the baseline. Each bar carries its total; a row's reading names each kind and the total, and Left and Right step through the kinds.</footer>
+      </div>
+      <div class="card" data-new>
+        <h2>Stacked bars, a tip per segment</h2>
+        <figure class="cp-chart" data-chart="agent-segments">
+          <figcaption>Posts by agent and thread kind</figcaption>
+          <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
+        </figure>
+        <footer>The same bars with <code>select: "segment"</code>: the kind under the pointer is selected alone, its reading in a tip over it. Left and Right show each kind's tip as they choose it.</footer>
       </div>
       <div class="card" data-new>
         <h2>Grouped bars</h2>
@@ -201,7 +209,7 @@
           <figcaption>Median age by country, women and men</figcaption>
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
-        <footer>Two dots on each country's row. No length encodes a value, so x runs over the data alone, without 0, and close values stay apart. Left and Right move between a row's dots.</footer>
+        <footer>Two dots on each country's row. No length encodes a value, so x runs over the data alone, without 0, and close values stay apart. Left and Right move between a row's dots. The note on Japan's men, wanted right of its point, where the row's other dot stands, flips to its left, so it never reads as the other dot's label.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Range plot</h2>
@@ -331,7 +339,7 @@
           <figcaption>Storage by folder</figcaption>
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
-        <footer>Each tile's area is its folder's share of the whole, laid out in the order sent, largest first. Every tile takes the mark's slot but Downloads, which names its own to stand out as the folder to clear. A tile at least 40 px tall and wide enough for four letters carries its name and size on a halo; the summary names the five largest and counts the rest.</footer>
+        <footer>Each tile's area is its folder's share of the whole, laid out in the order sent, largest first. Every tile takes the mark's slot but Downloads, which names its own to stand out as the folder to clear. A tile at least 40 px tall and wide enough for four letters carries its name and size in its fill's contrast colour, with no halo; the summary names the five largest and counts the rest.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Treemap of groups</h2>
@@ -353,7 +361,7 @@
           <figcaption>Unemployment by region, 2020 to 2024</figcaption>
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
-        <footer>Six regions, one line each, sent with the highest last rate first, in as many columns as fit a 112 px plot. Every panel shares the one y scale, so a level reads the same in each, and with <code>context: true</code> every other region's line runs faintly behind its own. The 2019 average is a rule drawn in every panel and read once. Point at a panel, or Tab to it and use the arrows: the other panels ring the same month, and Tab carries it to the next panel. The note on North numbers on across the grid when it cannot fit its panel, with its list under the grid.</footer>
+        <footer>Six regions, one line each, sent with the highest last rate first, in as many columns as fit a 112 px plot. Every panel shares the one y scale, so a level reads the same in each, and with <code>context: true</code> every other region's line runs faintly behind its own. The 2019 average is a rule drawn in every panel and read once. Point at a panel, or Tab to it and use the arrows: the other panels pick out the same month, fainter, and Tab carries it to the next panel. The note on North numbers on across the grid when it cannot fit its panel, with its list under the grid.</footer>
       </div>
       <div class="card g-wide" data-new>
         <h2>Column panels</h2>
@@ -377,7 +385,7 @@
           <figcaption>Visits by device, per site, last 30 days</figcaption>
           <div class="cp-toolbar"><button class="cp-filter-chip" type="button" aria-pressed="false" hidden><span class="cp-icon" data-cp-icon="check" aria-hidden="true"></span>Table view</button></div>
         </figure>
-        <footer>A pie per site, as many to a row as fit a 120 px plot, each as wide as its panel up to 240 px, with the same slices in the same order in every pie. Panels drop the labels beside the slices, so the legend row names them. Point at a slice and every other pie rings the same device; the head gives the selected slice's share, or the site's total visits with none.</footer>
+        <footer>A pie per site, as many to a row as fit a 120 px plot, each as wide as its panel up to 240 px, with the same slices in the same order in every pie. Panels drop the labels beside the slices, so the legend row names them. Point at a slice and every other pie picks out the same device, fainter; the head gives the selected slice's share, or the site's total visits with none.</footer>
       </div>
     </div>
   </section>
