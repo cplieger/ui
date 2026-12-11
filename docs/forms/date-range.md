@@ -29,4 +29,5 @@ enhanceDateRange(fieldset, { earliest: firstActivity, signal: page.signal });
 - A checked quick range fills the dates as the range starts. A change of either date unchecks every quick range.
 - An end before the start marks the end field as [form](form.md)'s `reportErrors` does, with `order` as its words, by default "The end comes before the start." A hidden `.cp-field-error` in the markup, its `id` the end field's followed by `-error`, keeps its icon. The range clears only its own error, and `reportErrors` leaves it.
 - Every change reaches your code as the fields' and the radios' own `change` events. A quick range the person picks fires `input` and `change` on both dates too. The fill as the range starts fires none.
+- A range with fewer than two date fields throws a `TypeError` before it writes anything. A second call on the same range replaces the first.
 - `today()` gives the day the quick ranges end on, by default the clock's. `signal` removes the listener.
