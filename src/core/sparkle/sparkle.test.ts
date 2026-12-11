@@ -96,7 +96,11 @@ describe("sparkle", () => {
     await Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished));
     const b = d.querySelector("button") as HTMLButtonElement;
     const r = b.getBoundingClientRect();
+    // A star's size is random, and a small one can leave the pixel read at
+    // its centre an anti-aliased edge: these stars take one large size.
+    vi.spyOn(Math, "random").mockReturnValue(0.9);
     sparkle(b, { count: 3 });
+    vi.restoreAllMocks();
     const holder = document.querySelector<HTMLElement>(".cp-sparkles");
     expect(holder?.matches(":popover-open")).toBe(true);
     expect(holder?.getAttribute("aria-hidden")).toBe("true");
