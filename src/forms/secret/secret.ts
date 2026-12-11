@@ -6,7 +6,7 @@
  * @module
  */
 
-import { until } from "../../core/lifetime/lifetime.js";
+import { instances, until } from "../../core/lifetime/lifetime.js";
 import { clearError, showError } from "../form/field-error.js";
 import { holdDialog } from "../../overlays/dialog/dialog.js";
 
@@ -276,19 +276,22 @@ export function enhanceSecret(secret: HTMLElement, options: SecretOptions = {}):
   return result;
 }
 
+const reveals = instances();
+
 /**
  * `button`, a `.cp-button` inside the field's `.cp-input-wrap`, keeps its own
  * name, such as "Show password", and `aria-pressed` says whether the text
  * shows. It holds the drawing at rest followed by the one marked
- * `data-part="on"`, shown while pressed.
+ * `data-part="on"`, shown while pressed. A second call on the same button
+ * replaces the first.
  */
 export function enhanceReveal(
   button: HTMLButtonElement,
   input: HTMLInputElement,
   options: SecretOptions = {},
 ): void {
-  const { signal } = options;
-  if (signal?.aborted === true) {
+  const signal = reveals.replace(button, options.signal);
+  if (signal === null) {
     return;
   }
   button.setAttribute("aria-pressed", String(input.type !== "password"));
