@@ -73,15 +73,14 @@ export function whenAborted(signal: AbortSignal | undefined, fn: () => void): vo
   }
 }
 
-// WebKit collects the page's FontFaceSet wrapper, and every listener on it,
-// once nothing in script references it, so the first caller pins it here.
+// WebKit 27.2 can collect the page's FontFaceSet wrapper once no script
+// holds it and make a new one, so the first caller pins it here. It goes once
+// lifetime.test.ts's collection case passes in WebKit, many runs, without it.
 let fontSet: FontFaceSet | undefined;
 
 /**
  * Runs `run` once the page's fonts settle, after a load already running
- * and after each load that starts until `signal` aborts. A load is seen by
- * its `loading` event, because WebKit fires no `loadingdone` for a face a
- * stylesheet starts.
+ * and after each load that starts until `signal` aborts.
  */
 export function afterFontLoads(run: () => void, signal?: AbortSignal): void {
   const fonts = (fontSet ??= document.fonts);
@@ -98,6 +97,9 @@ export function afterFontLoads(run: () => void, signal?: AbortSignal): void {
       }
     });
   };
+  // `loading` and `ready`, not `loadingdone`: WebKit 27.2 never fires it
+  // (https://github.com/WebKit/WebKit/blob/a415d9ca9d2394db7ee277be71f8b29b02252f8f/Source/WebCore/css/FontFaceSet.cpp#L262-L282).
+  // Once lifetime.test.ts's loadingdone case passes there, listen for that.
   fonts.addEventListener("loading", settle, until(signal));
   if (fonts.status === "loading") {
     settle();

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { server } from "vitest/browser";
 
 import { afterFontLoads, shared, until, whenAborted } from "./lifetime.js";
 
@@ -100,4 +101,50 @@ describe("afterFontLoads", () => {
     await document.fonts.ready;
     expect(runs).toEqual(["loaded"]);
   });
+
+  it("runs for a load after a collection, though no caller kept document.fonts", async () => {
+    await document.fonts.ready;
+    const runs: string[] = [];
+    const life = new AbortController();
+    (() => {
+      afterFontLoads(() => runs.push(document.fonts.status), life.signal);
+    })();
+    const gone = new WeakRef({ big: new Array(1000).fill(0) });
+    for (let round = 0; round < 60 && gone.deref() !== undefined; round++) {
+      Array.from({ length: 100_000 }, (_, i) => ({ i }));
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    lateFace("cp-lifetime-collected");
+    try {
+      await vi.waitFor(() => {
+        expect(runs).toEqual(["loaded"]);
+      });
+    } finally {
+      life.abort();
+    }
+  }, 60_000);
+
+  // Expected to fail in WebKit, which fires no `loadingdone`: once it
+  // passes there, afterFontLoads can listen for that instead.
+  (server.browser === "webkit" ? it.fails : it)(
+    "sees loadingdone for a face a stylesheet starts",
+    async () => {
+      await document.fonts.ready;
+      const seen: string[] = [];
+      const life = new AbortController();
+      document.fonts.addEventListener("loadingdone", () => seen.push("done"), life);
+      lateFace("cp-lifetime-done");
+      await document.fonts.ready;
+      try {
+        await vi.waitFor(
+          () => {
+            expect(seen).toEqual(["done"]);
+          },
+          { timeout: 2000 },
+        );
+      } finally {
+        life.abort();
+      }
+    },
+  );
 });
