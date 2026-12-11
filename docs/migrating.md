@@ -30,7 +30,7 @@ The account screens follow `@cplieger/access` 1.0.0-dev.30 and later. Its own st
 
 ### An owner's sign-in stays off when enabling it is refused
 
-- **Before and now.** On Users, turning on "Can sign in" for an owner who lacks a sign-in for while the proxy is down was refused, and the dialog closed with the refusal in the page notice. Now the dialog stays open, the box is unchecked, and the refusal is the box's own error: "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.", the words of the owner promotion's refusal.
+- **Before and now.** On Users, turning on "Can sign in" for an owner without a break-glass sign-in (a password, with an authenticator app or a recovery code when the app requires a second factor) was saved under `@cplieger/access` 1.0.0-dev.29. Access 1.0.0-dev.30 refuses it, which the screen showed by closing the dialog with the refusal in the page notice. Now the dialog stays open, the box is unchecked, and the refusal is the box's own error: "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.", the words of the owner promotion's refusal.
 - **Why.** `@cplieger/access` 1.0.0-dev.30 refuses enabling such an owner with 403 `auth_forbidden` reason `owner_needs_break_glass`.
 - **Search for.** In end-to-end tests, the users page's notice after saving "Can sign in" on an owner. No TypeScript API, CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
 - **Left alone.** Nothing to change; an override of `auth_forbidden.owner_needs_break_glass` words both places.
