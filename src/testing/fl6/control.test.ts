@@ -116,6 +116,17 @@ afterEach(() => {
 });
 
 describe("the fixture's stream", () => {
+  test("serves each feed worker's import of the package", async () => {
+    for (const worker of ["worker.js", "stale-worker.js", "restart-worker.js"]) {
+      const script = await (await fetch(`/fl6/${worker}`)).text();
+      const imports = [...script.matchAll(/^import "([^"]+)";$/gm)].map((m) => m[1] ?? "");
+      expect(imports.some((path) => path.endsWith("/feed/worker.ts"))).toBe(true);
+      for (const path of imports) {
+        expect((await fetch(path)).status, path).toBe(200);
+      }
+    }
+  });
+
   test("opens with the sse hello, then the feed's listening frame", async () => {
     const stream = await open();
     const [hello, listening] = [await stream.next(), await stream.next()];

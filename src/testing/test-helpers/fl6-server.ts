@@ -103,6 +103,9 @@ const event = (name: string, data: string, id?: string): string =>
 const cookie = (req: IncomingMessage, name: string): string | undefined =>
   new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(req.headers.cookie ?? "")?.[1];
 
+// A call, since the browser tests import this file for its constants.
+const sseSource = (): URL => new URL("..", import.meta.resolve("@cplieger/sse/feed"));
+
 /** The /fl6/ app; POST /fl6/control/reset puts the store back to its two seed items. */
 export function fl6Server(): Plugin {
   const stores = new Map<string, Store>();
@@ -320,14 +323,23 @@ export function fl6Server(): Plugin {
     name: "fl6-server",
     // The page imports @cplieger/sse/feed from the package's source, as its
     // worker does: a dependency found once a tab is open would reload it.
-    config: () => ({ optimizeDeps: { exclude: ["@cplieger/sse"] } }),
+    // Vite refuses a file outside its root it has not imported yet, such as
+    // the worker's import of the package from a mutation run's sandbox.
+    config: (config) => ({
+      optimizeDeps: { exclude: ["@cplieger/sse"] },
+      server: {
+        fs: { allow: [config.root ?? process.cwd(), decodeURIComponent(sseSource().pathname)] },
+      },
+    }),
     configureServer(server) {
-      const served = (url: URL): string => url.pathname.slice(server.config.root.length);
+      // Vite serves a file outside its root under /@fs/.
+      const served = (url: URL): string =>
+        url.pathname.startsWith(`${server.config.root}/`)
+          ? url.pathname.slice(server.config.root.length)
+          : `/@fs${url.pathname}`;
       page = served(new URL("./fl6-page.ts", import.meta.url));
       stale = served(new URL("./fl6-stale.ts", import.meta.url));
-      sse = new URL(".", import.meta.resolve("@cplieger/sse/feed")).pathname
-        .slice(server.config.root.length)
-        .replace(/\/feed\/$/, "");
+      sse = served(sseSource()).replace(/\/$/, "");
       server.middlewares.use("/fl6", (req, res, next) => {
         const url = new URL(req.url ?? "/", "http://x");
         const route = routes.get(`${req.method ?? "GET"} ${url.pathname}`);
