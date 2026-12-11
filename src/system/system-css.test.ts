@@ -2183,7 +2183,7 @@ describe("css/system.css", () => {
     panel.hidePopover();
   });
 
-  it("runs a listbox's covered options edge to edge, a title over its facts, the covers 2px apart", () => {
+  it("runs a listbox's covered options edge to edge, a title over its facts, the covers touching", () => {
     theme("light");
     const option = (title: string) =>
       `<li class="cp-list-row" role="option"><span class="cp-cover" data-harmony="2"><span class="cp-icon"></span></span><strong>${title}</strong><small>2023 · TV</small></li>`;
@@ -2204,7 +2204,7 @@ describe("css/system.css", () => {
     expect(Math.round(cover.left - box.left)).toBe(1);
     expect([cover.width, cover.height]).toEqual([32, 48]);
     expect(first.getBoundingClientRect().top - box.top).toBe(1);
-    expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(2);
+    expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBe(0);
     const title = (first.querySelector("strong") as Element).getBoundingClientRect();
     const facts = (first.querySelector("small") as Element).getBoundingClientRect();
     expect(facts.top).toBeGreaterThanOrEqual(title.bottom);

@@ -4,6 +4,18 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## A combobox's covers stack with no gap
+
+### Options led by a `.cp-cover` touch, and their strip is `--cp-cover-row-w` wide
+
+- **Before and now.** A combobox's options led by a cover stood `--cp-option-gap`, 2px, apart, so a thin line of the popup showed between two covers, and the strip was 2rem wide by its own rule. Now the covers stack as one strip with no gap, and the strip reads `--cp-cover-row-w`, the cover width a list row and a table's title cell use, each cover at its 2:3 shape. Every other option list keeps its 2px gap.
+- **Why.** The owner asked for no gap between the posters of a dropdown like Jump to an entry, and one token now sizes every cover a row holds.
+- **Search for.** Tests or scripts that place a combobox's cover option by counting row heights plus 2px, in TypeScript and JavaScript, and CSS that sets the strip's width or the options' gap in a cover combobox.
+- **Left alone.** Such an offset runs 2px long per row above it. A page that sets `--cp-cover-row-w` now also sizes its combobox's covers.
+- **Apps affected.** None known: no local clone outside ui writes a `.cp-listbox` today. seadex-scout's planned Jump to an entry is the first.
+- **Check.** Open a combobox whose options lead with a cover: the covers form one unbroken strip, square-cornered, with the popup's two corners rounding its ends.
+- **Page templates.** None.
+
 ## A popup's no-match line is `p.cp-empty`
 
 ### `.cp-listbox-empty` and a palette's or select panel's `[data-part="empty"]` are `p.cp-empty`
