@@ -129,7 +129,7 @@ enhanceScrollRegion(panel, { signal: page.signal });
 ```
 
 - While the table overflows its flush `.cp-panel`, in either axis, the panel carries `tabindex="0"`, `role="region"` and the table's `aria-labelledby` or `aria-label`, so the arrow keys scroll it in every browser: Safari makes no scroller a stop by itself. A table that fits adds no stop and no landmark, once focus is off the panel.
-- They start on, so a page can focus a panel it is still inserting. The watch follows the panel's size, the table's, rows added to it and a change to the table's name, and ends once the panel leaves the document.
+- They start on, so a page can focus a panel it is still inserting. The watch follows the panel's size, the table's, rows added to it and a change to the table's name, until `signal` aborts, including while the panel is out of the document and after it is put back.
 - `label` names the region when the table carries no name, and `namedBy` takes the name from another element than the panel's first child. A name the panel has of its own is kept.
 - A `tabindex`, `role` or name the page gave the panel comes back while the table fits and once `signal` aborts.
 

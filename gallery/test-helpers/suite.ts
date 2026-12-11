@@ -346,7 +346,8 @@ async function outline(tab: Page): Promise<Outline[]> {
 /** Resolves once the page's loading regions have drawn: the count of
  *  `aria-busy` regions has held still for 1.5 s, or at once when none is
  *  busy. A demo that never answers stays busy, so the count, not zero, is
- *  the signal. */
+ *  the signal. It ticks on `setTimeout`, which a sweep that stops the
+ *  page's `setInterval` leaves running. */
 async function drawn(tab: Page): Promise<void> {
   await tab.evaluate(
     () =>
@@ -358,15 +359,17 @@ async function drawn(tab: Page): Promise<void> {
           return;
         }
         let still = 0;
-        const tick = setInterval(() => {
+        const tick = (): void => {
           const now = busy();
           still = now === last ? still + 100 : 0;
           last = now;
           if (still >= 1500) {
-            clearInterval(tick);
             resolve();
+          } else {
+            setTimeout(tick, 100);
           }
-        }, 100);
+        };
+        setTimeout(tick, 100);
       }),
   );
 }
@@ -1890,6 +1893,9 @@ export function galleryTests(name: string): void {
         });
         await tab.goto(`${origin}/${page}.html`);
         await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+        // Regions a fake server fills grow the page as they answer, and with
+        // no scroll anchor in WebKit a row below them moves under the mouse.
+        await drawn(tab);
         await tab.evaluate(installProbe);
         const park = await tab.evaluate(() => cpProbe().park);
         const wrong: string[] = [];
@@ -1901,33 +1907,18 @@ export function galleryTests(name: string): void {
           const kinds = await tab.evaluate((l) => cpProbe().rows(l), layer);
           /** What row `i` did wrong, through each step. */
           const sweep = async (i: number): Promise<string[]> => {
-            const out: string[] = [];
-            // A row that moved between its aim and its press is aimed again
-            // once the page's fake servers, which answer within 900ms, have
-            // drawn; the probe catches the stray click, so the retry is clean.
-            for (let n = 0; ; n++) {
-              if (n > 0) {
-                await tab.waitForTimeout(1000);
-              }
-              await tab.mouse.move(park.x, park.y);
-              const at = await tab.evaluate((k) => cpProbe().aimRow(k), i);
-              if (typeof at === "string") {
-                return [at];
-              }
-              await tab.mouse.move(at.x, at.y);
-              const hover = await tab.evaluate((k) => cpProbe().checkRow(k, "hover"), i);
-              await tab.mouse.down();
-              await tab.mouse.up();
-              const press = await tab.evaluate((k) => cpProbe().checkRow(k, "press"), i);
-              const wrong = [...hover, ...press];
-              if (
-                wrong.length === 0 ||
-                n === 2 ||
-                !(await tab.evaluate((k) => cpProbe().rowMoved(k), i))
-              ) {
-                out.push(...wrong);
-                break;
-              }
+            await tab.mouse.move(park.x, park.y);
+            const at = await tab.evaluate((k) => cpProbe().aimRow(k), i);
+            if (typeof at === "string") {
+              return [at];
+            }
+            await tab.mouse.move(at.x, at.y);
+            const out = await tab.evaluate((k) => cpProbe().checkRow(k, "hover"), i);
+            await tab.mouse.down();
+            await tab.mouse.up();
+            out.push(...(await tab.evaluate((k) => cpProbe().checkRow(k, "press"), i)));
+            if (out.length > 0 && (await tab.evaluate((k) => cpProbe().rowMoved(k), i))) {
+              out.push(`row ${String(i)} moved between its aim and its press`);
             }
             await tab.mouse.move(park.x, park.y);
             // A key press puts the page in keyboard modality, so the ring

@@ -78,6 +78,17 @@ describe("enhanceScrollRegion", () => {
     await expect.poll(() => stop(list)).toEqual(["0", "region", null, "Entries"]);
   });
 
+  it("keeps following a box that is removed and put back", async () => {
+    const p = panel("60rem");
+    enhanceScrollRegion(p.panel, { signal: life.signal });
+    await expect.poll(() => stop(p.panel)).toEqual([null, null, null, null]);
+    p.panel.remove();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    p.box.append(p.panel);
+    p.box.style.inlineSize = "16rem";
+    await expect.poll(() => stop(p.panel)).toEqual(["0", "region", "lib-h", null]);
+  });
+
   it("holds the stop while focused once the content fits, until focus leaves", async () => {
     const p = panel("16rem");
     const after = document.createElement("button");

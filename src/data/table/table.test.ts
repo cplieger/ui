@@ -883,14 +883,17 @@ describe("a table's lines and columns", () => {
     const el = build(
       '<table class="cp-table"><tbody><tr><td>Frieren</td></tr><tr><td>Mushishi</td></tr></tbody>' +
         "<tbody><tr><td>Bocchi</td></tr></tbody><tfoot><tr><td>Total</td></tr></tfoot></table>" +
-        '<table class="cp-table"><tbody><tr><td>Frieren</td></tr><tr data-part="detail" hidden><td>Why</td></tr></tbody><tbody></tbody></table>',
+        '<table class="cp-table"><tbody><tr><td>Frieren</td></tr><tr data-part="detail" hidden><td>Why</td></tr></tbody><tbody></tbody></table>' +
+        '<table class="cp-table"><tbody><tr><td>Frieren</td></tr></tbody><tbody>\n</tbody></table>' +
+        '<table class="cp-table"><tbody><tr><td>Frieren</td></tr></tbody><tbody><tr hidden><td>Gone</td></tr></tbody></table>',
     );
-    const [first, second] = [...el.querySelectorAll("table")] as [
-      HTMLTableElement,
-      HTMLTableElement,
-    ];
-    expect(lines(first.querySelectorAll("td"))).toEqual(["1px", "1px", "1px", "0px"]);
-    expect(lines(second.querySelectorAll("td"))[0]).toBe("0px");
+    const [first, ...rest] = [...el.querySelectorAll("table")];
+    expect(lines(first?.querySelectorAll("td") ?? [])).toEqual(["1px", "1px", "1px", "0px"]);
+    expect(rest.map((table) => lines(table.querySelectorAll("td"))[0])).toEqual([
+      "0px",
+      "0px",
+      "0px",
+    ]);
   });
 
   it("hugs a number, select, actions, expand and bar column to its widest cell at any table width", () => {

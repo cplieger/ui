@@ -33,7 +33,7 @@ interface Observers {
  * scroller a stop by itself). They start on; once the content fits and focus
  * has left, the page's own attributes come back, and a value the page writes
  * later is never rewound. With no `ResizeObserver` the call does nothing;
- * the watch ends once the box leaves the document.
+ * the watch lasts until `signal` aborts, across the box's removal and return.
  */
 export function enhanceScrollRegion(
   scroller: HTMLElement,
@@ -93,17 +93,10 @@ export function enhanceScrollRegion(
     }
   };
   let held = false;
-  let placed = false;
-  let stopWatching = (): void => undefined;
   const sync = (): void => {
     if (!scroller.isConnected) {
-      // A removed box ends the watch; one not yet inserted waits for it.
-      if (placed) {
-        stopWatching();
-      }
       return;
     }
-    placed = true;
     const over =
       scroller.scrollWidth > scroller.clientWidth || scroller.scrollHeight > scroller.clientHeight;
     if (over) {
@@ -152,15 +145,12 @@ export function enhanceScrollRegion(
   if (namedBy !== null) {
     changed.observe(namedBy, { attributeFilter: [...NAMES] });
   }
-  stopWatching = (): void => {
-    resized.disconnect();
-    changed.disconnect();
-    cancelAnimationFrame(frame);
-  };
   signal?.addEventListener(
     "abort",
     () => {
-      stopWatching();
+      resized.disconnect();
+      changed.disconnect();
+      cancelAnimationFrame(frame);
       restore();
     },
     { once: true },
