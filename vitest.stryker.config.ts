@@ -32,8 +32,6 @@ export default defineConfig({
         // Instrumented code runs several times slower than the shipped code.
         testTimeout: 60_000,
         hookTimeout: 120_000,
-        // So a flaky test seldom stops the dry run or kills a mutant.
-        retry: 2,
       },
     })),
   },
