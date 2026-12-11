@@ -310,6 +310,10 @@ export default defineConfig({
           name: "node",
           environment: "node",
           isolate: true,
+          // A test built at the size its bound is about runs past node's 5 s
+          // default on a loaded host. One limit here, never a test's own, so
+          // the Stryker config's longer limit reaches every test.
+          testTimeout: 30_000,
           exclude: [
             ...EXCLUDE,
             ...(["chromium", "firefox", "webkit"] as const)

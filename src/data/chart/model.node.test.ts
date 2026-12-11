@@ -45,9 +45,6 @@ import {
 
 const build = (spec: unknown) => chartModel(spec as ChartSpec, "en", "UTC");
 
-// A million-value spec runs past node's 5 s default on a loaded host.
-const MILLION = { timeout: 30_000 };
-
 type Values = readonly (number | null)[];
 
 const index = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
@@ -412,7 +409,7 @@ describe("spec errors", () => {
       `renderChart: ${field} must not take the data past 1000000 values, its samples, bins, bars, dots, cells, parts, links, refs and notes together`,
     );
 
-  it("names the field that takes a spec past a million values", MILLION, () => {
+  it("names the field that takes a spec past a million values", () => {
     const zeros = (n: number) => new Array<number>(n).fill(0);
     const lines = (n: number, k: number, more: Partial<SeriesFrame> = {}) => ({
       data: seriesFrame(
@@ -429,7 +426,7 @@ describe("spec errors", () => {
     );
   });
 
-  it("names the row that takes a timeline past a million values", MILLION, () => {
+  it("names the row that takes a timeline past a million values", () => {
     const zeros = (n: number) => new Array<number>(n).fill(0);
     const timeline = (last: number) => ({
       data: events({ a: zeros(600_000), b: zeros(last) }),
@@ -439,7 +436,7 @@ describe("spec errors", () => {
     expect(() => build(timeline(400_001))).toThrow(past("data.rows[1].at"));
   });
 
-  it("charges no values for the page's words for the frame's keys, refs and notes", MILLION, () => {
+  it("charges no values for the page's words for the frame's keys, refs and notes", () => {
     const lines = (n: number, k: number) =>
       seriesFrame(
         index(n),
@@ -458,7 +455,7 @@ describe("spec errors", () => {
     ).not.toThrow();
   });
 
-  it("counts a series with no samples as one value", MILLION, () => {
+  it("counts a series with no samples as one value", () => {
     const refs = (n: number) => index(n).map((i) => ({ key: `r${String(i)}`, value: 0 }));
     const empty = (n: number) => ({
       data: seriesFrame(
@@ -568,7 +565,7 @@ describe("spec errors", () => {
     return { list, read };
   };
 
-  it("reads a list the panels' frames share only up to the ceiling", MILLION, () => {
+  it("reads a list the panels' frames share only up to the ceiling", () => {
     for (const mark of ["line", "area"]) {
       const shared = counted(index(181_819));
       const panels = index(11).map((k) => ({
@@ -582,7 +579,7 @@ describe("spec errors", () => {
     }
   });
 
-  it("charges each series' samples before it copies them", MILLION, () => {
+  it("charges each series' samples before it copies them", () => {
     const shared = counted(new Array<number>(500_000).fill(1));
     const data = {
       ...seriesFrame(index(500_000), []),
@@ -602,7 +599,7 @@ describe("spec errors", () => {
     expect(second.read.n).toBe(0);
   });
 
-  it("counts each tree part as one value", MILLION, () => {
+  it("counts each tree part as one value", () => {
     const parts = index(MAX_VALUES).map((i) => ({ key: `p${String(i)}`, value: 1 }));
     const data = tree({ parts }, { refs: [{ key: "r", value: 1 }] });
     expect(() => check({ data, mark: { mark: "tree" } })).toThrow(past("data.refs"));
