@@ -252,8 +252,8 @@ describe("the published package", () => {
   it(
     "bundles a live menu that reaches neither chart nor account, within its budget",
     async () => {
-      const out = await bundle("live-menu.js", LIVE_MENU, true);
-      const entry = Object.keys(out.metafile.inputs).find((p) => p.endsWith("live-menu.js")) ?? "";
+      const out = await bundle("live-menu.ts", LIVE_MENU, true);
+      const entry = Object.keys(out.metafile.inputs).find((p) => p.endsWith("live-menu.ts")) ?? "";
       expect(chainTo(out.metafile, entry, HEAVY)?.join(" -> ") ?? null).toBeNull();
       const code = out.outputFiles.map((f) => f.text).join("");
       expect(gzipSync(code).length).toBeLessThanOrEqual(MENU_BUDGET);
@@ -264,7 +264,7 @@ describe("the published package", () => {
   it(
     "bundles a live toast",
     async () => {
-      const out = await bundle("live-toast.js", LIVE_TOAST);
+      const out = await bundle("live-toast.ts", LIVE_TOAST);
       expect(out.errors).toEqual([]);
     },
     CHECK_MS,
