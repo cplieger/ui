@@ -34,12 +34,8 @@ export interface ShellColours {
 /** A seeds file the static hex cannot follow; `message` starts with `file:line: `. */
 export class SeedError extends Error {
   override readonly name = "SeedError";
-  readonly file: string;
-  readonly line: number;
   constructor(file: string, line: number, why: string) {
     super(`${file}:${String(line)}: ${why}`);
-    this.file = file;
-    this.line = line;
   }
 }
 
@@ -217,7 +213,8 @@ export function envelopeFailures(seeds: Seeds): string[] {
   ];
 }
 
-/** Each theme's `--cp-shell-bg` and `--cp-surface-page`, as lower-case `#rrggbb`. */
+/** Each theme's `--cp-shell-bg` and `--cp-surface-page`, as lower-case `#rrggbb`.
+ *  Exact only for seeds `envelopeFailures` passes, which the caller checks first. */
 export function shellColours(seeds: Seeds): ShellColours {
   const { brandH, brandC, neutralH, neutralC } = seeds;
   const page = (theme: "light" | "dark", step: number): string =>
@@ -231,8 +228,8 @@ export function shellColours(seeds: Seeds): ShellColours {
   };
 }
 
-// The sRGB transfer function, then 8 bits a channel. The clamp is exact
-// enough because the envelope holds every colour inside sRGB to 2%.
+// The sRGB transfer function, then 8 bits a channel; shellColours owns why
+// the clamp is exact.
 function hex([l, c, h]: Colour): string {
   const channels = linearSrgb(l, c, h).map((v) => {
     const encoded = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;

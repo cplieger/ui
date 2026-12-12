@@ -163,15 +163,14 @@ describe("parseSeeds", () => {
     ["a stray }", ":root { }\n}\n", 2, "}"],
   ])("refuses %s", (_, css, line, words) => {
     const e = refusal(css);
-    expect(e.file).toBe("web/src/seeds.css");
-    expect(e.line).toBe(line);
-    expect(e.message).toContain(`web/src/seeds.css:${String(line)}: `);
+    const at = `web/src/seeds.css:${String(line)}: `;
+    expect(e.message.slice(0, at.length)).toBe(at);
     expect(e.message).toContain(words);
   });
 
   it("counts lines through comments and strings that span them", () => {
     const e = refusal('/* one\n two */\n.a { content: "x\\\ny" }\n.cp {\n  --cp-brand-h: 29;\n}');
-    expect(e.line).toBe(6);
+    expect(e.message).toMatch(/^web\/src\/seeds\.css:6: /);
   });
 });
 

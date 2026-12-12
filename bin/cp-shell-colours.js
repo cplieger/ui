@@ -156,12 +156,8 @@ function ladderFailures(shape, hue, chroma, lad = LADDER) {
 // src/foundations/colour/shell-colours.ts
 var SeedError = class extends Error {
   name = "SeedError";
-  file;
-  line;
   constructor(file, line, why) {
     super(`${file}:${String(line)}: ${why}`);
-    this.file = file;
-    this.line = line;
   }
 };
 var ACCENT_H = 255;
