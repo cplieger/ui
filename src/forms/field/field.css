@@ -27,7 +27,7 @@
 
   min-block-size: var(--cp-control-h);
   padding-inline: var(--cp-space-3);
-  border: var(--cp-line-w) solid var(--cp-border-strong);
+  border: var(--cp-line-w) solid var(--cp-field-edge);
   border-radius: var(--cp-radius-control);
   background: var(--cp-surface-raised);
   color: var(--cp-ink);
@@ -49,43 +49,74 @@ input.cp-input:is([type^="date"], [type="time"]) {
   padding-block: 0;
 }
 
-.cp-input:user-invalid,
-.cp-input[aria-invalid="true"] {
+/* A box that holds a field among its parts: a fixed part, chips, or a
+ * stepper's buttons. Its edge is drawn over the parts, not as its border: a
+ * border would take the parts below the control height, short of a
+ * finger's target, and a part's fill would cover an inset shadow. */
+:is(.cp-affix, .cp-tokens, .cp-stepper) {
+  --cp-chart-surface: var(--cp-surface-raised);
+
+  position: relative;
+  border-radius: var(--cp-radius-control);
+  background: var(--cp-surface-raised);
+  color: var(--cp-ink);
+}
+
+:is(.cp-affix, .cp-tokens, .cp-stepper)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--cp-line-w) solid var(--cp-field-edge);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* The field's states, the same for a field and for a box by its field. */
+.cp-input,
+:is(.cp-affix, .cp-tokens, .cp-stepper) {
+  --cp-field-edge: var(--cp-border-strong);
+}
+
+.cp-input:is(:user-invalid, [aria-invalid="true"]),
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:user-invalid),
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input[aria-invalid="true"]) {
+  --cp-field-edge: var(--cp-danger-8);
   --cp-field-ring: var(--cp-danger-9);
-
-  border-color: var(--cp-danger-8);
 }
 
-.cp-input[data-tone="warning"] {
+.cp-input[data-tone="warning"],
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input[data-tone="warning"]) {
+  --cp-field-edge: var(--cp-warning-8);
   --cp-field-ring: var(--cp-warning-9);
-
-  border-color: var(--cp-warning-8);
 }
 
-/* A focused field reads like a focused button: a ring sitting outside the
- * field with a gap, in the accent (or the state's colour for an error or a
- * warning). The field keeps its own border, so the ring is a halo, not a
- * doubled line at the edge. WebKit focuses a date or time field's part,
- * and the field then never matches :focus-visible, so those ring while
- * focus is within. */
+/* A focused field reads like a focused button: a ring outside its edge
+ * with a gap, in the accent or its state's colour, and the edge in the
+ * ring's colour. WebKit focuses a date or time field's part, and the field
+ * then never matches :focus-visible, so those ring while focus is within. */
 .cp-input:focus-visible,
-input.cp-input:is([type^="date"], [type="time"]):focus-within {
-  outline: var(--cp-focus-w) solid var(--cp-field-ring, var(--cp-focus-ring));
+input.cp-input:is([type^="date"], [type="time"]):focus-within,
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:focus-visible) {
+  --cp-field-edge: var(--cp-field-ring, var(--cp-focus-ring));
+
+  outline: var(--cp-focus-w) solid var(--cp-field-edge);
   outline-offset: var(--cp-focus-offset);
-  border-color: var(--cp-field-ring, var(--cp-focus-ring));
 }
 
 @media (forced-colors: active) {
   .cp-input:focus-visible,
-  input.cp-input:is([type^="date"], [type="time"]):focus-within {
+  input.cp-input:is([type^="date"], [type="time"]):focus-within,
+  :is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:focus-visible) {
     outline-color: Highlight;
   }
 }
 
 /* A field that takes no input reads as such: a sunken fill, a quiet edge
  * and disabled ink, the same as a disabled segment. */
-.cp-input:disabled {
-  border-color: var(--cp-line);
+.cp-input:disabled,
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:disabled) {
+  --cp-field-edge: var(--cp-line);
+
   background: var(--cp-fill);
   color: var(--cp-ink-disabled);
   cursor: not-allowed;

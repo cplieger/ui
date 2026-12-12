@@ -43,6 +43,15 @@
         <footer>A fixed part of the value sits beside the field, outside what you type.</footer>
       </div>
       <div class="card" data-new>
+        <h2>A field's states in one box</h2>
+        <div class="cp-form">
+          <div class="cp-field"><label class="cp-label" for="f-cap-bad">Size limit</label><div class="cp-affix"><input class="cp-input" id="f-cap-bad" type="number" value="0" aria-invalid="true" aria-describedby="f-cap-bad-unit f-cap-bad-error"><span id="f-cap-bad-unit">GB</span></div><span class="cp-field-error" id="f-cap-bad-error"><span class="cp-icon" data-cp-icon="circle-x" aria-hidden="true"></span>Enter at least 1 GB.</span></div>
+          <div class="cp-field"><label class="cp-label" for="f-tags-off">Tags, set by the server</label><div class="cp-tokens" data-tokens="tags-off"><span class="cp-token" data-value="anime"><span>anime</span><button type="button" aria-label="Remove anime" tabindex="-1"></button></span><input id="f-tags-off" disabled></div></div>
+          <div class="cp-field"><span class="cp-label" id="f-step-off-label">Parallel checks, set by the server</span><div class="cp-stepper" data-wire="stepper" role="group" aria-labelledby="f-step-off-label"><button class="cp-button" data-variant="quiet" type="button" data-step="-1" aria-label="Fewer"><span class="cp-icon" data-cp-icon="minus" aria-hidden="true"></span></button><input type="number" min="1" max="8" value="3" disabled aria-labelledby="f-step-off-label"><button class="cp-button" data-variant="quiet" type="button" data-step="1" aria-label="More"><span class="cp-icon" data-cp-icon="plus" aria-hidden="true"></span></button></div></div>
+        </div>
+        <footer>A unit, chips or a stepper's buttons sit in one field box, which takes the field's error, warning, focus and disabled looks as a plain field does.</footer>
+      </div>
+      <div class="card" data-new>
         <h2>Saved secret</h2>
         <div class="cp-field cp-secret" data-wire="secret" data-cp-state="set"><span class="cp-label" id="sec-label">OpenSubtitles API key</span>
           <div data-part="saved"><span class="cp-icon" data-cp-icon="lock" aria-hidden="true"></span><span data-part="state">Saved</span><button class="cp-button" data-size="sm" type="button" aria-describedby="sec-label">Replace</button><button class="cp-button" data-size="sm" type="button" data-part="clear" aria-describedby="sec-label">Clear</button><input type="checkbox" name="clear" value="opensubtitles.key" autocomplete="off" hidden disabled></div>

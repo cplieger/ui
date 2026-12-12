@@ -1,25 +1,21 @@
 /* A field of chosen values (@cplieger/ui/tokens): chips before the text
- * input, wrapping as they grow. Its edge is inset, so a single line is one
- * control tall beside other fields. */
+ * input in one field box (field.css), wrapping as they grow, a single line
+ * one control tall beside other fields. */
 .cp-tokens {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cp-space-1);
   min-block-size: var(--cp-control-h);
   padding: 0.25rem var(--cp-space-2);
-  border-radius: var(--cp-radius-control);
-  background: var(--cp-surface-raised);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
   cursor: text;
 }
 
-.cp-tokens:has(> input:focus-visible) {
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-focus-ring);
+/* A disabled field's chips stay, in its disabled ink; @cplieger/ui/tokens
+ * ignores their Remove. On the box, as an anchor :has() restyles a shared
+ * set in Blink (has.node.test.ts). */
+.cp-tokens:has(> input:disabled) {
+  --cp-token-ink: var(--cp-ink-disabled);
 }
 
 .cp-tokens > .cp-icon {
@@ -47,7 +43,7 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--cp-ink);
+  color: inherit;
   font: inherit;
   font-size: max(16px, var(--cp-text-ui));
 }
@@ -84,7 +80,7 @@
   padding-inline: var(--cp-space-2) 2px;
   border-radius: var(--cp-radius-round);
   background: var(--cp-selected);
-  color: var(--cp-accent-12);
+  color: var(--cp-token-ink, var(--cp-accent-12));
   font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-medium);
   animation: cp-token-in 420ms var(--cp-ease-bounce);
@@ -106,15 +102,6 @@
 
 .cp-token > button > .cp-icon {
   --cp-icon-size: 0.75rem;
-}
-
-/* At the coarse sizes, the remove button's target reaches the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-token > button::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
 }
 
 @media (any-hover: hover) {

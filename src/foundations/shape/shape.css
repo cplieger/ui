@@ -66,3 +66,20 @@
 :where(html.cp[data-pointer="fine"]) {
   overscroll-behavior: none;
 }
+
+/* At the coarse sizes, a control drawn smaller than a finger's target, a
+ * field's end button, Copy, a chip's Remove or a toast's Dismiss, takes a
+ * target of the tier's minimum centred on it. Each is its box's containing
+ * block (positioned). */
+@container style(--cp-targets: coarse) {
+  :is(
+    :is(.cp-input-wrap, .cp-search) > .cp-button,
+    .cp-code > .cp-copy,
+    .cp-token > button,
+    .cp-toast-close
+  )::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
+}

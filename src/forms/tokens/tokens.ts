@@ -405,6 +405,9 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
   box.addEventListener(
     "click",
     (e) => {
+      if (input.disabled) {
+        return;
+      }
       const t = e.target instanceof Element ? e.target : null;
       const x = t?.closest(".cp-token > button");
       const chip = x?.parentElement;
@@ -421,7 +424,7 @@ export function enhanceTokens(box: HTMLElement, options: TokensOptions = {}): To
     (e) => {
       const t = e.target instanceof Element ? e.target : null;
       const chip = t?.closest<HTMLElement>(".cp-token");
-      if (chip === null || chip === undefined) {
+      if (chip === null || chip === undefined || input.disabled) {
         return;
       }
       const all = chips();

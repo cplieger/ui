@@ -116,16 +116,6 @@
   padding: 0;
 }
 
-/* At the coarse sizes, Dismiss's target reaches the tier's minimum; the action
- * buttons reach it by the tier's small control height. */
-@container style(--cp-targets: coarse) {
-  .cp-toast-close::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
-}
-
 /* The draining line: a scale, so it runs on the compositor. */
 .cp-toast-time {
   position: absolute;

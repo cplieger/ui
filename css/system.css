@@ -2507,6 +2507,23 @@
   overscroll-behavior: none;
 }
 
+/* At the coarse sizes, a control drawn smaller than a finger's target, a
+ * field's end button, Copy, a chip's Remove or a toast's Dismiss, takes a
+ * target of the tier's minimum centred on it. Each is its box's containing
+ * block (positioned). */
+@container style(--cp-targets: coarse) {
+  :is(
+    :is(.cp-input-wrap, .cp-search) > .cp-button,
+    .cp-code > .cp-copy,
+    .cp-token > button,
+    .cp-toast-close
+  )::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--cp-hit-min)) / 2);
+  }
+}
+
 /* Motion: enter eases out; exit is shorter and eases in; colour changes are
  * micro. Reduced motion keeps fades and removes movement. */
 :root {
@@ -3522,7 +3539,8 @@ form:has(.cp-savebar:not([hidden])) {
   padding-inline-end: var(--cp-control-h);
 }
 
-.cp-input-wrap > .cp-button {
+/* A search's clear is the same button (search.css). */
+:is(.cp-input-wrap, .cp-search) > .cp-button {
   position: absolute;
   inset-block: 0.1875rem;
   inset-inline-end: 0.1875rem;
@@ -3534,17 +3552,9 @@ form:has(.cp-savebar:not([hidden])) {
 
 /* The ring stays in the room inside the field's border: where it crossed
  * the border, those pixels would change to the ring under 3:1. */
-.cp-input-wrap > .cp-button:focus-visible {
+.cp-input-wrap > .cp-button:focus-visible,
+.cp-search > .cp-button:focus-visible {
   outline-offset: 0;
-}
-
-/* At the coarse sizes, the control's target reaches the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-input-wrap > .cp-button::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
 }
 
 /* The app's name and its mark, in the header and on a gate page. */
@@ -4220,7 +4230,7 @@ a.cp-wordmark {
 
   min-block-size: var(--cp-control-h);
   padding-inline: var(--cp-space-3);
-  border: var(--cp-line-w) solid var(--cp-border-strong);
+  border: var(--cp-line-w) solid var(--cp-field-edge);
   border-radius: var(--cp-radius-control);
   background: var(--cp-surface-raised);
   color: var(--cp-ink);
@@ -4242,43 +4252,74 @@ input.cp-input:is([type^="date"], [type="time"]) {
   padding-block: 0;
 }
 
-.cp-input:user-invalid,
-.cp-input[aria-invalid="true"] {
+/* A box that holds a field among its parts: a fixed part, chips, or a
+ * stepper's buttons. Its edge is drawn over the parts, not as its border: a
+ * border would take the parts below the control height, short of a
+ * finger's target, and a part's fill would cover an inset shadow. */
+:is(.cp-affix, .cp-tokens, .cp-stepper) {
+  --cp-chart-surface: var(--cp-surface-raised);
+
+  position: relative;
+  border-radius: var(--cp-radius-control);
+  background: var(--cp-surface-raised);
+  color: var(--cp-ink);
+}
+
+:is(.cp-affix, .cp-tokens, .cp-stepper)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--cp-line-w) solid var(--cp-field-edge);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* The field's states, the same for a field and for a box by its field. */
+.cp-input,
+:is(.cp-affix, .cp-tokens, .cp-stepper) {
+  --cp-field-edge: var(--cp-border-strong);
+}
+
+.cp-input:is(:user-invalid, [aria-invalid="true"]),
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:user-invalid),
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input[aria-invalid="true"]) {
+  --cp-field-edge: var(--cp-danger-8);
   --cp-field-ring: var(--cp-danger-9);
-
-  border-color: var(--cp-danger-8);
 }
 
-.cp-input[data-tone="warning"] {
+.cp-input[data-tone="warning"],
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input[data-tone="warning"]) {
+  --cp-field-edge: var(--cp-warning-8);
   --cp-field-ring: var(--cp-warning-9);
-
-  border-color: var(--cp-warning-8);
 }
 
-/* A focused field reads like a focused button: a ring sitting outside the
- * field with a gap, in the accent (or the state's colour for an error or a
- * warning). The field keeps its own border, so the ring is a halo, not a
- * doubled line at the edge. WebKit focuses a date or time field's part,
- * and the field then never matches :focus-visible, so those ring while
- * focus is within. */
+/* A focused field reads like a focused button: a ring outside its edge
+ * with a gap, in the accent or its state's colour, and the edge in the
+ * ring's colour. WebKit focuses a date or time field's part, and the field
+ * then never matches :focus-visible, so those ring while focus is within. */
 .cp-input:focus-visible,
-input.cp-input:is([type^="date"], [type="time"]):focus-within {
-  outline: var(--cp-focus-w) solid var(--cp-field-ring, var(--cp-focus-ring));
+input.cp-input:is([type^="date"], [type="time"]):focus-within,
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:focus-visible) {
+  --cp-field-edge: var(--cp-field-ring, var(--cp-focus-ring));
+
+  outline: var(--cp-focus-w) solid var(--cp-field-edge);
   outline-offset: var(--cp-focus-offset);
-  border-color: var(--cp-field-ring, var(--cp-focus-ring));
 }
 
 @media (forced-colors: active) {
   .cp-input:focus-visible,
-  input.cp-input:is([type^="date"], [type="time"]):focus-within {
+  input.cp-input:is([type^="date"], [type="time"]):focus-within,
+  :is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:focus-visible) {
     outline-color: Highlight;
   }
 }
 
 /* A field that takes no input reads as such: a sunken fill, a quiet edge
  * and disabled ink, the same as a disabled segment. */
-.cp-input:disabled {
-  border-color: var(--cp-line);
+.cp-input:disabled,
+:is(.cp-affix, .cp-tokens, .cp-stepper):has(> input:disabled) {
+  --cp-field-edge: var(--cp-line);
+
   background: var(--cp-fill);
   color: var(--cp-ink-disabled);
   cursor: not-allowed;
@@ -4624,29 +4665,11 @@ span.cp-checkbox::after {
  * The value is a field, or for a value the buttons alone set, such as a zoom,
  * a button that resets it. */
 .cp-stepper {
-  --cp-chart-surface: var(--cp-surface-raised);
-  --cp-stepper-edge: var(--cp-border-strong);
-
-  position: relative;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: stretch;
   inline-size: fit-content;
   max-inline-size: 100%;
-  border-radius: var(--cp-radius-control);
-  background: var(--cp-surface-raised);
-}
-
-/* The edge is drawn over the parts, not as the stepper's border: a border
- * would take the number below the control height, short of a finger's
- * target, and a button's hover fill would cover an inset shadow. */
-.cp-stepper::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: var(--cp-line-w) solid var(--cp-stepper-edge);
-  border-radius: inherit;
-  pointer-events: none;
 }
 
 .cp-field > .cp-stepper {
@@ -4668,7 +4691,7 @@ span.cp-checkbox::after {
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--cp-ink);
+  color: inherit;
   font: inherit;
   font-weight: var(--cp-weight-medium);
   /* 16px on touch, so iOS does not zoom, as a field does. */
@@ -4706,12 +4729,11 @@ span.cp-checkbox::after {
   }
 }
 
-/* Focus on its number rings the whole stepper, as a focused field is. */
-.cp-stepper:has(> input:focus-visible) {
-  --cp-stepper-edge: var(--cp-focus-ring);
-
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
+/* A disabled number's buttons read as unavailable, in the ink they
+ * inherit; @cplieger/ui/stepper ignores their press. On the box, as an
+ * anchor :has() restyles a shared set in Blink (has.node.test.ts). */
+.cp-stepper:has(> input:disabled) {
+  --cp-ink-muted: var(--cp-ink-disabled);
 }
 
 /* While a press rolls the number, the field's own text hides behind the
@@ -4730,12 +4752,6 @@ span.cp-checkbox::after {
 
 .cp-stepper[data-cp-rolling] > input {
   color: transparent;
-}
-
-@media (forced-colors: active) {
-  .cp-stepper:has(> input:focus-visible) {
-    outline-color: Highlight;
-  }
 }
 
 /* A stored secret, whose value never comes back to the browser: its state
@@ -4848,16 +4864,6 @@ span.cp-checkbox::after {
   border-end-end-radius: calc(var(--cp-radius-control) - var(--cp-line-w));
 }
 
-/* The box's border sits inside its one control height, so at the coarse
- * sizes Copy's target reaches past it to the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-code > .cp-copy::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
-}
-
 /* Copy keeps its word: a written copy turns it green with a check, then it
  * fades back (@cplieger/ui/copy). */
 .cp-copy {
@@ -4880,30 +4886,13 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
 }
 
 /* A field with a fixed part of its value beside it, such as https:// or a
- * unit: one box, one control tall, the fixed part outside what is typed. */
+ * unit: one box (field.css), one control tall, the fixed part outside what
+ * is typed. */
 .cp-affix {
-  --cp-chart-surface: var(--cp-surface-raised);
-  --cp-affix-edge: var(--cp-border-strong);
-
-  position: relative;
   display: flex;
   align-items: stretch;
   block-size: var(--cp-control-h);
-  border-radius: var(--cp-radius-control);
-  background: var(--cp-surface-raised);
   overflow: hidden;
-}
-
-/* The edge is drawn over the parts, not as the box's border: a border would
- * take the field below the control height, short of a finger's target, and
- * the fixed part's fill would cover an inset shadow. */
-.cp-affix::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: var(--cp-line-w) solid var(--cp-affix-edge);
-  border-radius: inherit;
-  pointer-events: none;
 }
 
 .cp-affix > .cp-input {
@@ -4924,24 +4913,6 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
   white-space: nowrap;
 }
 
-/* Focus on its field rings the whole box, as a focused field is ringed. */
-.cp-affix:has(> .cp-input:focus-visible) {
-  --cp-affix-edge: var(--cp-focus-ring);
-
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
-}
-
-.cp-affix:has(> .cp-input:is(:user-invalid, [aria-invalid="true"])) {
-  --cp-affix-edge: var(--cp-danger-8);
-}
-
-@media (forced-colors: active) {
-  .cp-affix:has(> .cp-input:focus-visible) {
-    outline-color: Highlight;
-  }
-}
-
 /* A search field: the glass at its start, and a clear button at its end
  * that shows only while there is text (@cplieger/ui/search). The field needs
  * a placeholder, which is how the stylesheet knows it is empty. */
@@ -4950,7 +4921,7 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
  * (WCAG 1.4.10). */
 .cp-search {
   --cp-search-start: calc(var(--cp-space-3) * 2 + var(--cp-icon-ui));
-  --cp-search-end: calc(var(--cp-control-h) - 0.25rem);
+  --cp-search-end: var(--cp-control-h);
 
   position: relative;
   display: flex;
@@ -4975,26 +4946,17 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
   padding-inline: var(--cp-search-start) var(--cp-search-end);
 }
 
+/* WebKit still draws its own clear under appearance: none, a second one
+ * beside the field's. */
 .cp-search > .cp-input::-webkit-search-cancel-button {
-  appearance: none;
+  display: none;
 }
 
 .cp-search > .cp-button {
-  position: absolute;
-  inset-inline-end: 0.25rem;
-  min-block-size: calc(var(--cp-control-h) - 0.5rem);
-  min-inline-size: calc(var(--cp-control-h) - 0.5rem);
-  padding: 0;
   transition:
     opacity var(--cp-dur-micro) var(--cp-ease-out),
     scale var(--cp-dur-micro) var(--cp-ease-out),
     visibility var(--cp-dur-micro) allow-discrete;
-}
-
-/* The ring stays in the room inside the field's border: where it crossed
- * the border, those pixels would change to the ring under 3:1. */
-.cp-search > .cp-button:focus-visible {
-  outline-offset: 0;
 }
 
 /* Hidden, not only clear, so an empty field has no clear button to tab to
@@ -5022,15 +4984,6 @@ button.cp-button.cp-copy[data-cp-state="done"]:not(:disabled) {
   position: absolute;
   inset-inline-start: var(--cp-space-3);
   pointer-events: none;
-}
-
-/* At the coarse sizes, the clear button's target reaches the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-search > .cp-button::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
 }
 
 /* A text area, 2.2 controls tall when empty, grows with its text up to ten
@@ -5232,27 +5185,23 @@ textarea.cp-input {
 }
 
 /* A field of chosen values (@cplieger/ui/tokens): chips before the text
- * input, wrapping as they grow. Its edge is inset, so a single line is one
- * control tall beside other fields. */
+ * input in one field box (field.css), wrapping as they grow, a single line
+ * one control tall beside other fields. */
 .cp-tokens {
-  --cp-chart-surface: var(--cp-surface-raised);
-
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cp-space-1);
   min-block-size: var(--cp-control-h);
   padding: 0.25rem var(--cp-space-2);
-  border-radius: var(--cp-radius-control);
-  background: var(--cp-surface-raised);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-border-strong);
   cursor: text;
 }
 
-.cp-tokens:has(> input:focus-visible) {
-  outline: var(--cp-focus-w) solid var(--cp-focus-ring);
-  outline-offset: var(--cp-focus-offset);
-  box-shadow: inset 0 0 0 var(--cp-line-w) var(--cp-focus-ring);
+/* A disabled field's chips stay, in its disabled ink; @cplieger/ui/tokens
+ * ignores their Remove. On the box, as an anchor :has() restyles a shared
+ * set in Blink (has.node.test.ts). */
+.cp-tokens:has(> input:disabled) {
+  --cp-token-ink: var(--cp-ink-disabled);
 }
 
 .cp-tokens > .cp-icon {
@@ -5280,7 +5229,7 @@ textarea.cp-input {
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--cp-ink);
+  color: inherit;
   font: inherit;
   font-size: max(16px, var(--cp-text-ui));
 }
@@ -5317,7 +5266,7 @@ textarea.cp-input {
   padding-inline: var(--cp-space-2) 2px;
   border-radius: var(--cp-radius-round);
   background: var(--cp-selected);
-  color: var(--cp-accent-12);
+  color: var(--cp-token-ink, var(--cp-accent-12));
   font-size: var(--cp-text-sm);
   font-weight: var(--cp-weight-medium);
   animation: cp-token-in 420ms var(--cp-ease-bounce);
@@ -5339,15 +5288,6 @@ textarea.cp-input {
 
 .cp-token > button > .cp-icon {
   --cp-icon-size: 0.75rem;
-}
-
-/* At the coarse sizes, the remove button's target reaches the tier's minimum. */
-@container style(--cp-targets: coarse) {
-  .cp-token > button::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
 }
 
 @media (any-hover: hover) {
@@ -11429,19 +11369,16 @@ label.cp-list-row:not(li > label, .cp-choices > label) {
  * section with its own menu is a .cp-accordion-section holding the details
  * and the menu's button, which sits beside the summary and not in it, so
  * pressing it never opens or shuts the section. */
+/* One column no section can widen: WebKit sizes a <details> grid item to
+ * its summary's min-content, past a 320px column. */
 .cp-accordion {
   --cp-chart-surface: var(--cp-surface-raised);
 
   display: grid;
-
-  /* Held to its column: anywhere lets a summary's flex item shrink below
-   * its longest word, which break-word does not, and the zero track keeps
-   * a body with a fixed min-content (a code block) from widening the box. */
   grid-template-columns: minmax(0, 1fr);
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
   background: var(--cp-surface-raised);
-  overflow-wrap: anywhere;
 }
 
 .cp-accordion > :not(:first-child) {
@@ -13026,16 +12963,6 @@ button.cp-figure[aria-expanded="true"]::after {
   padding: 0;
 }
 
-/* At the coarse sizes, Dismiss's target reaches the tier's minimum; the action
- * buttons reach it by the tier's small control height. */
-@container style(--cp-targets: coarse) {
-  .cp-toast-close::after {
-    content: "";
-    position: absolute;
-    inset: calc((100% - var(--cp-hit-min)) / 2);
-  }
-}
-
 /* The draining line: a scale, so it runs on the compositor. */
 .cp-toast-time {
   position: absolute;
@@ -13754,8 +13681,8 @@ button.cp-figure[aria-expanded="true"]::after {
   margin-block: 0 var(--cp-space-1);
 }
 
-/* Opened at a point (showPopoverAt), the script places it by the point,
- * inside the part of the window in view. */
+/* Opened at a point (showPopoverAt), its corner sits where the press was
+ * and the script keeps it in the window. */
 .cp-popover[data-cp-at] {
   position-area: none;
   position-try-fallbacks: none;

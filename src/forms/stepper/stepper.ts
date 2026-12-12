@@ -128,6 +128,9 @@ export function enhanceStepper(stepper: HTMLElement, options: StepperOptions = {
   /** Moves the value by `k` steps, or to a Reset's `to`, as a press does:
    *  tells the form, rolls the text and says it. */
   const move = (k: number | { readonly to: string }): void => {
+    if (input.disabled) {
+      return;
+    }
     const before = input.value;
     const from = read();
     if (numeric) {

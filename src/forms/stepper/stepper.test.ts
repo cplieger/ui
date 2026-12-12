@@ -47,6 +47,14 @@ describe("enhanceStepper", () => {
     expect(seen).toEqual(["5", "7", "5"]);
   });
 
+  it("does nothing on a press while its field is disabled", async () => {
+    const { s, input, plus } = stepper("3");
+    enhanceStepper(s, { signal: life.signal });
+    input.disabled = true;
+    await userEvent.click(plus);
+    expect(input.value).toBe("3");
+  });
+
   it("marks the button at the end it cannot pass, and a press of it does nothing", async () => {
     const { s, input, minus, plus } = stepper("7");
     let changes = 0;

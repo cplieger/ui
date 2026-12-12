@@ -1945,26 +1945,55 @@ describe("css/system.css", () => {
     );
   });
 
-  it("edges a fixed part's box in the field's state: at rest, in error and focused", () => {
+  it("draws one field box for a fixed part, chips and a stepper, in every state of its field", () => {
     theme("light");
     const el = build(
-      '<div class="cp-affix"><span>https://</span><input class="cp-input" id="host"></div>',
+      '<div class="cp-affix"><span>https://</span><input class="cp-input" aria-label="Host"></div>' +
+        '<div class="cp-tokens"><input aria-label="Tags"></div>' +
+        '<div class="cp-stepper"><button class="cp-button" type="button">-</button><input type="number" value="3" aria-label="Checks"><button class="cp-button" type="button">+</button></div>',
     );
-    const affix = el.querySelector(".cp-affix") as HTMLElement;
-    const field = el.querySelector("#host") as HTMLInputElement;
     const ink = host("");
-    const edge = (token: string) => {
-      ink.style.color = `var(${token})`;
-      expect(getComputedStyle(affix, "::after").borderTopColor, token).toBe(
-        getComputedStyle(ink).color,
-      );
+    const token = (name: string) => {
+      ink.style.color = `var(${name})`;
+      return getComputedStyle(ink).color;
     };
-    edge("--cp-border-strong");
-    field.setAttribute("aria-invalid", "true");
-    edge("--cp-danger-8");
-    field.removeAttribute("aria-invalid");
-    field.focus({ focusVisible: true });
-    edge("--cp-focus-ring");
+    for (const box of el.querySelectorAll<HTMLElement>(".cp-affix, .cp-tokens, .cp-stepper")) {
+      const field = box.querySelector("input") as HTMLInputElement;
+      const edge = (name: string) => {
+        expect(getComputedStyle(box, "::after").borderTopColor, `${box.className} ${name}`).toBe(
+          token(name),
+        );
+      };
+      edge("--cp-border-strong");
+      field.setAttribute("aria-invalid", "true");
+      edge("--cp-danger-8");
+      field.focus({ focusVisible: true });
+      expect(getComputedStyle(box).outlineColor, box.className).toBe(token("--cp-danger-9"));
+      field.removeAttribute("aria-invalid");
+      edge("--cp-focus-ring");
+      field.blur();
+      field.dataset["tone"] = "warning";
+      edge("--cp-warning-8");
+      delete field.dataset["tone"];
+      field.disabled = true;
+      edge("--cp-line");
+      expect(getComputedStyle(box).backgroundColor, box.className).toBe(token("--cp-fill"));
+      expect(getComputedStyle(field).color, box.className).toBe(token("--cp-ink-disabled"));
+    }
+  });
+
+  it("sizes a search's clear as a field's end button, Show on a password", () => {
+    theme("light");
+    const el = build(
+      '<div class="cp-search"><input class="cp-input" type="search" placeholder="Search" value="x" aria-label="Search"><button class="cp-button" aria-label="Clear"></button></div>' +
+        '<div class="cp-input-wrap"><input class="cp-input" type="password" aria-label="Key"><button class="cp-button" aria-label="Show"></button></div>',
+    );
+    const [clear, show] = [...el.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+    expect(clear?.width).toBe(show?.width);
+    expect(clear?.height).toBe(show?.height);
+    expect(clear?.right).toBe(
+      (el.querySelector(".cp-search") as Element).getBoundingClientRect().right - 3,
+    );
   });
 
   it("shows a search field's clear button only while it holds text, and draws its glass", () => {

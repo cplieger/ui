@@ -214,6 +214,15 @@ describe("enhanceTokens", () => {
     expect(document.activeElement).toBe(f.input);
   });
 
+  it("keeps its chips while its field is disabled, a press of a Remove doing nothing", async () => {
+    const f = field(["a", "b"]);
+    const { t, seen } = make(f);
+    f.input.disabled = true;
+    await userEvent.click(chipButtons(f.box)[0] as HTMLButtonElement);
+    expect(t.values).toEqual(["a", "b"]);
+    expect(seen).toEqual([]);
+  });
+
   it("says each add and removal through the announcer", async () => {
     installAnnouncer({ signal: life.signal });
     const f = field(["seasonal"]);
