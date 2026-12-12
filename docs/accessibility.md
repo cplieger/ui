@@ -1992,7 +1992,25 @@ axe cannot judge everything, so each element is also checked by hand against thi
 
 ### Screen reader checks
 
-No screen reader runs in CI. The flows that most need one are live announcements, route changes, dialogs and sheets, the combobox and the palette, charts' text alternatives and table view, the drag alternative, error summaries and sign-in. They are checked with NVDA and Firefox or Chrome on Windows, VoiceOver and Safari on macOS and iOS, and TalkBack and Chrome on Android.
+No screen reader runs in CI or on the machine that builds ui, so no test hears what a reader says. What runs on every pull request is what a reader reads. The browser tests in `src/` assert each element's role, name, description and states, such as `aria-expanded`, `aria-pressed`, `aria-invalid` and a live region's words, in Chromium, Firefox and WebKit. `src/system/system-css.test.ts` also reads Chromium's own accessibility tree for a figure link and button. The [checks by hand](#checks-by-hand) read each engine's platform tree and its events through AT-SPI on Linux. Both show that a reader gets the right tree and events, never what it speaks.
+
+The flows below depend on what is spoken, so only the owner can check them, by ear, with the reader and browser each row names. A flow passes when the reader says what its row expects, once. A flow that fails becomes an item of [Where ui falls short](#where-ui-falls-short).
+
+| Flow | Reader and browser | Where | Expected speech |
+| --- | --- | --- | --- |
+| A polite message: a toast, Copy's "Copied", a staged filter's result count | NVDA with Firefox; VoiceOver with Safari on macOS, since WebKit on Linux sends no live-region event | `gallery/pages/feedback.html`, `forms.html`, `overlays.html` | The words once, after what the person is hearing, with focus where it was. |
+| A relative time inside a live banner | VoiceOver with Safari on macOS | `gallery/pages/feedback.html` | The banner once, never again at the time's minute rewrite. It is still said each minute today, as [4.1.3](#413-status-messages) records. |
+| A route change | NVDA with Chrome; VoiceOver with Safari on macOS | an app screen whose router moves focus to the new view's `h1` | The new view's heading, once. |
+| A question and a bottom sheet | NVDA with Firefox; VoiceOver with Safari on iOS, where a dialog is a sheet at 390px; TalkBack with Chrome | `gallery/pages/overlays.html` | The question as the dialog's name, then the safe choice that holds focus. After Escape, the button that opened it. |
+| The combobox | NVDA with Firefox; VoiceOver with Safari on macOS | `gallery/pages/forms.html` | Each option and its position as Down and Up move, focus staying in the field, then the count the app announces. |
+| The palette | NVDA with Chrome; VoiceOver with Safari on macOS | `gallery/pages/overlays.html` | The field and the first action once Ctrl+K or Command+K opens it, and the empty line's words while no action matches. |
+| Tokens | NVDA with Firefox; VoiceOver with Safari on macOS | `gallery/pages/forms.html` | Each change once, such as "dub added; seasonal is already chosen", and "French removed" after Backspace, then the neighbour's name. |
+| A text area past its limit | NVDA with Firefox; VoiceOver with Safari on macOS | `gallery/pages/forms.html` | The field as invalid, with its count as its description, once the limit is crossed. |
+| A chart's text alternative and table view | NVDA with Firefox; VoiceOver with Safari on macOS; TalkBack with Chrome | `gallery/pages/charts.html` | The chart's name and summary. Table view as a toggle with its pressed state, then the table by its heading. A key move inside a panel as the panel's name first, such as "North, Mar 2023: 6.1%." |
+| The drag alternative | VoiceOver with Safari on macOS; NVDA with Firefox | `gallery/pages/data.html` | The list as a list of 3. After Move down, "Japanese, position 2 of 3" once, focus staying on the button. The first item's Move up as dimmed or unavailable. |
+| A disclosure | VoiceOver with Safari on macOS, since WebKit on Linux gives a `summary` the role unknown | `gallery/pages/data.html` | The summary's words with collapsed or expanded, and the change when pressed. |
+| An error summary | NVDA with Firefox; VoiceOver with Safari on macOS; TalkBack with Chrome | `gallery/pages/settings.html` | On a refused save, the summary's heading with its count, then its list of fields. After a link, the field with its error as its description. |
+| Sign-in | NVDA with Firefox; VoiceOver with Safari on macOS and iOS | `gallery/pages/sign-in.html` | After a wrong password, "The username or password is wrong." once, then the password field holding focus. The countdown said at its start and its end only. |
 
 ### axe rules
 
