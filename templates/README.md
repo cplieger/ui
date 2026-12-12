@@ -2,6 +2,8 @@
 
 Each file here is a whole screen in plain HTML on `css/system.css`: the frame, its regions and the slots inside them, filled with a sample release tracker's words. Copy the one your screen is, keep its regions and their order, and replace the words and the sample rows with your own. Each opens from the installed package as it is (`node_modules/@cplieger/ui/templates/`), since it links the stylesheet as `../css/system.css`; in your app, link the stylesheet your bundler gives you.
 
+A shell copied from a template keeps its `<meta charset>` and drops its `<meta name="viewport">`: webbundle writes the head block, viewport meta included, right after `<meta charset>`, and refuses a shell that carries one. The templates keep their own viewport meta for their standalone view from the installed package.
+
 A template holds no `<script>`, no `<style>` and no `style` attribute, so a strict content policy accepts it. The scripts a region needs are yours to add, from the subpaths each table names. Every `.cp-icon[data-cp-icon]` glyph paints with no script.
 
 A **region** is an element of the frame, a grid area of `.cp-app` or `.cp-gate`. A **slot** is a named place inside a region. Each is marked in the file by one comment, `<!-- region: main -->` or `<!-- slot: notices: … -->`, which says what goes there.

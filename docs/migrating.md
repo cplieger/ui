@@ -4,6 +4,50 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The theme repaints the browser's bar, and the frame clears a notch
+
+webbundle's next dev tag, the brand block's, writes the head block into every shell: two `theme-color` metas, one per colour scheme, and a viewport meta with `viewport-fit=cover`. These steps fit an app to that head block. A page without webbundle's two metas, such as a page built another way, needs only the safe-area step.
+
+### `applyTheme` writes the `theme-color` metas
+
+- **Before and now.** Nothing in ui wrote a `theme-color` meta. Now `applyTheme`, `themeInitSnippet`'s script and every apply of a `createTheme` controller repaint webbundle's two metas, the one with `media="(prefers-color-scheme: light)"` and the one with `media="(prefers-color-scheme: dark)"`: a pinned theme writes its colour into both, and `system` gives each meta its own. The build's colours are kept in each meta's `data-cp-colour`. A page with any other set of `theme-color` metas is left alone. [Theme](core/theme.md#the-theme-color-metas) gives the rules.
+- **Why.** The browser paints its bar from the meta whose media matches the OS, so a page pinned to Dark on a light OS showed a light bar over a dark header.
+- **Search for.** In TypeScript and JavaScript, an app script that writes `meta[name="theme-color"]`, such as marotte's `static-src/theme-color.ts` and its calls from the prepaint steps and the theme toggle; delete it. A prepaint `<script>` placed before `<meta charset>` in a shell (`*.html`, `*.gohtml`, `*.tmpl`), which webbundle's metas follow; move it after. No CSS or `querySelector` string outside such a script names the metas.
+- **Left alone.** The app's script and ui both write the metas, and the last one to run wins, so the bar can show the other theme after a toggle or an OS change. A prepaint script before the metas repaints nothing until the controller first applies, so the first paint shows the OS's bar.
+- **Apps affected.** marotte.
+- **Check.** On a light OS, pick Dark: the browser's title bar or a phone's status bar turns dark at once, and turns light again with Light.
+- **Page templates.** None changed.
+
+### The app computes its shell colours with `cp-shell-colours`
+
+- **Before and now.** An app on webbundle had no way to get its header and page colours as hex from ui, so it wrote them by hand or read ui's CSS with its own code. ui now ships the `cp-shell-colours` command, which computes them from the app's seeds file with the same maths that draws the CSS. Add `cp-shell-colours <seeds.css> <theme-color.gen.json>` to the app's `system:sync` script, commit the file it writes, run `cp-shell-colours --check <seeds.css> <theme-color.gen.json>` in CI, and decode the file into `webbundle.Config.ThemeColor` in the bundle program. [The shell colours outside CSS](design-colour.md#the-shell-colours-outside-css) gives the seeds rules and the exit codes, and [App conventions](app-conventions.md#shell-colours) the lines.
+- **Why.** The colours depend on the app's own brand and neutral seeds, which ui's own build never sees, and a second copy of the colour maths drifts from ui's CSS on every ladder change.
+- **Search for.** In Go, a bundle program that computes or hard-codes the theme colours, such as marotte's `cmd/bundle/themecolor.go`, and its tests; delete them. In TypeScript and JavaScript, a build define that carries a theme colour, such as marotte's `__THEME_COLOR_DARK__` and `__THEME_COLOR_LIGHT__`. The app's seeds: every `--cp-brand-*`, `--cp-accent-*` and `--cp-neutral-*` declaration goes in the one seeds file, directly under `:root`, which the command refuses otherwise with the file and line.
+- **Left alone.** From webbundle's next dev tag, the brand block's, a build whose `Config.ThemeColor` holds a value that is not `#rrggbb` fails, naming the field. Without `--check` in CI, a seed changed without a sync leaves the bar a colour off the header.
+- **Apps affected.** Every app on webbundle. None builds with webbundle yet; marotte deletes `cmd/bundle/themecolor.go` when it moves.
+- **Check.** `cp-shell-colours --check` exits 0 in CI, and the browser's bar under Light and Dark matches the header beside it.
+- **Page templates.** None changed.
+
+### The frame spends the side safe areas
+
+- **Before and now.** Only the bottom bar read the platform's inset, with `env(safe-area-inset-bottom)`. Now `--cp-safe-left`, `--cp-safe-right` and `--cp-safe-bottom` on `:root` carry the insets, and the header, main, the status line, the rail, the bottom bar, the gate page, the skip link, the toast stack, a modal sheet and, under 40rem, every modal dialog spend them. A gutter takes the larger of itself and the inset; a fixed offset adds the inset. Each token is `0px` where the browser has no inset, so a desktop page draws as before. [App frame](layout/app-frame.md#the-safe-areas) gives the rules.
+- **Why.** webbundle's viewport meta carries `viewport-fit=cover`, so a page draws under a phone's notch and home indicator, and without the tokens a notched phone in landscape would cover the header's first control and the toasts' edge.
+- **Search for.** In CSS, `env(safe-area-inset-` in the app's own rules, and read the token instead; marotte's `static-src/css/` holds such rules. An app's own element fixed to a side of the window adds the token to its offset, as in `right: calc(var(--cp-space-4) + var(--cp-safe-right))`. No TypeScript API, `querySelector` string or Go template names the tokens.
+- **Left alone.** An app rule that reads `env()` keeps working, and one that clears no inset leaves a notched phone in landscape covering that element's edge. An app rule that adds `env()` to the padding of a region ui now pads clears the inset twice.
+- **Apps affected.** marotte.
+- **Check.** On an iPhone in landscape, the header's first control and the toasts clear the notch, and the bottom bar's items clear the home indicator.
+- **Page templates.** None changed.
+
+### A shell copied from a page template drops its viewport meta
+
+- **Before and now.** A shell copied from `templates/*.html` kept the template's `<meta name="viewport">`. It now keeps its `<meta charset>` and drops the viewport meta, because webbundle writes the head block, with `viewport-fit=cover`, right after `<meta charset>` and refuses a shell that carries one.
+- **Why.** One viewport meta, webbundle's, gives every page the same `viewport-fit=cover` the safe-area tokens rely on.
+- **Search for.** `<meta name="viewport"` in the app's shells (`*.html`, `*.gohtml`, `*.tmpl`), and delete it.
+- **Left alone.** webbundle's build fails, naming the meta.
+- **Apps affected.** Every app on webbundle. None builds with webbundle yet.
+- **Check.** The app builds, and its page's source has one viewport meta, webbundle's.
+- **Page templates.** None changed: every template keeps its viewport meta for its standalone view from the installed package, and [Page templates](../templates/README.md) says to drop it when copying one.
+
 ## The account screens on @cplieger/access 1.0.0-dev.30
 
 The account screens follow `@cplieger/access` 1.0.0-dev.30 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.30". This section needs that pin, since access 1.0.0-dev.30 removes `oidcSignInURL`, and its earlier clients have no `oidcStartSignIn`.
