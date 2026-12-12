@@ -1,0 +1,295 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { rollText } from "../../core/roll/roll.js";
+import { installAnnouncer } from "../../feedback/announce/announce.js";
+import { useSystemSheet } from "../../system/test-helpers/css.js";
+import { loadPolls } from "./test-helpers/polls.js";
+import { enhancePollCast, type Ballot, type ThreadPoll } from "./thread.js";
+
+let life = new AbortController();
+let open: ThreadPoll;
+let body = "";
+let won: ThreadPoll;
+// The open poll before the reader cast a ballot.
+let fresh: ThreadPoll;
+
+beforeAll(async () => {
+  ({ open, body, won } = await loadPolls());
+  const { mine: _, ...rest } = open;
+  fresh = rest;
+});
+
+useSystemSheet({ still: true });
+
+beforeEach(() => {
+  installAnnouncer({ signal: life.signal });
+});
+
+afterEach(() => {
+  life.abort();
+  life = new AbortController();
+  document.body.replaceChildren();
+});
+
+function form(): HTMLFormElement {
+  const el = document.createElement("form");
+  el.className = "cp-form";
+  document.body.append(el);
+  return el;
+}
+
+const radios = (f: Element) => [...f.querySelectorAll<HTMLInputElement>("fieldset input")];
+const area = (f: Element) => f.querySelector("textarea") as HTMLTextAreaElement;
+const button = (f: Element) => f.querySelector('button[type="submit"]') as HTMLButtonElement;
+const words = (f: Element) => rollText(button(f).querySelector(".cp-roll") as HTMLElement);
+const notice = (f: Element) => f.querySelector(":scope > .cp-notice") as HTMLElement;
+const polite = () => document.querySelector('[aria-live="polite"]')?.textContent;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A cast whose re-read the test gives. */
+function pending() {
+  let answer: (poll: ThreadPoll) => void = () => undefined;
+  let fail: (reason: unknown) => void = () => undefined;
+  const ballots: Ballot[] = [];
+  return {
+    run: (ballot: Ballot) => {
+      ballots.push(ballot);
+      return new Promise<ThreadPoll>((resolve, reject) => {
+        answer = resolve;
+        fail = reject;
+      });
+    },
+    answer: (poll: ThreadPoll) => {
+      answer(poll);
+    },
+    fail: (reason: unknown) => {
+      fail(reason);
+    },
+    ballots,
+  };
+}
+
+const committed = (choice: string, replaceBy?: number): ThreadPoll => ({
+  ...fresh,
+  mine: { choice, ...(replaceBy === undefined ? {} : { replaceBy }) },
+});
+
+describe("enhancePollCast", () => {
+  it("writes a choice row per option, the reason and one primary Cast", () => {
+    const f = form();
+    enhancePollCast(f, fresh, { cast: pending().run, signal: life.signal });
+    expect(f.hidden).toBe(false);
+    expect(f.noValidate).toBe(true);
+    expect(notice(f).matches('.cp-notice[data-tone="danger"]')).toBe(true);
+    expect(notice(f).hidden).toBe(true);
+    const set = f.querySelector("fieldset.cp-choices") as HTMLFieldSetElement;
+    expect(set.querySelector(":scope > legend.cp-label")?.textContent).toBe("Your choice");
+    const rows = [...set.querySelectorAll(":scope > label.cp-list-row")];
+    expect(rows.map((r) => r.textContent)).toEqual(["newest", "oldest", "either"]);
+    expect(radios(f).map((r) => [r.type, r.value, r.checked])).toEqual([
+      ["radio", "newest", false],
+      ["radio", "oldest", false],
+      ["radio", "either", false],
+    ]);
+    expect(new Set(radios(f).map((r) => r.name)).size).toBe(1);
+    expect(radios(f).every((r) => r.matches(".cp-radio"))).toBe(true);
+    expect(area(f).matches("textarea.cp-input")).toBe(true);
+    expect(area(f).labels[0]?.textContent).toBe("Your reason");
+    expect(f.querySelector(".cp-textarea-count")).toBeNull();
+    expect(button(f).dataset["variant"]).toBe("primary");
+    expect(f.querySelectorAll("button")).toHaveLength(1);
+    expect(words(f)).toBe("Cast your ballot");
+  });
+
+  it("opens holding the reader's ballot, to replace while the server allows it", () => {
+    const f = form();
+    const poll = { ...open, mine: { ...open.mine, choice: "oldest", body } } as ThreadPoll;
+    enhancePollCast(f, poll, { cast: pending().run, signal: life.signal });
+    expect(radios(f).map((r) => r.checked)).toEqual([false, true, false]);
+    expect(area(f).value).toBe(body);
+    expect(words(f)).toBe("Replace your ballot");
+  });
+
+  it("holds only the words Your ballot is in once the ballot can no longer be replaced", () => {
+    const f = form();
+    enhancePollCast(f, fresh, { cast: pending().run, signal: life.signal });
+    enhancePollCast(f, committed("newest"), { cast: pending().run, signal: life.signal });
+    expect(f.hidden).toBe(false);
+    expect(f.querySelector("fieldset, textarea, button")).toBeNull();
+    expect(f.querySelector(':scope > p[data-part="cast"]')?.textContent).toBe("Your ballot is in");
+  });
+
+  it("offers nothing, hidden, for a closed poll", () => {
+    const f = form();
+    enhancePollCast(f, won, { cast: pending().run, signal: life.signal });
+    expect(f.hidden).toBe(true);
+    expect(f.childElementCount).toBe(0);
+  });
+
+  it("counts the reason against the app's limit", () => {
+    const f = form();
+    enhancePollCast(f, fresh, { cast: pending().run, reason: { max: 10 }, signal: life.signal });
+    const count = f.querySelector(".cp-textarea-count") as HTMLElement;
+    expect(count.textContent).toBe("0 / 10");
+    expect(area(f).getAttribute("aria-describedby")).toContain(count.id);
+  });
+
+  it("asks for a choice, and casts nothing, when none is chosen", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, fresh, { cast: c.run, signal: life.signal });
+    button(f).click();
+    await wait(50);
+    expect(c.ballots).toEqual([]);
+    const [first] = radios(f);
+    expect(first?.getAttribute("aria-invalid")).toBe("true");
+    const error = document.getElementById(first?.getAttribute("aria-describedby") ?? "");
+    expect(error?.textContent).toBe("Choose one to cast your ballot.");
+    expect(error?.hidden).toBe(false);
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("asks for a shorter reason, and casts nothing, past the limit", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, fresh, { cast: c.run, reason: { max: 10 }, signal: life.signal });
+    radios(f)[0]?.click();
+    area(f).value = "Newest first, always.";
+    button(f).click();
+    await wait(50);
+    expect(c.ballots).toEqual([]);
+    expect(area(f).getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(area(f));
+    expect(f.querySelector(".cp-field-error:not([hidden])")?.textContent).toBe(
+      "Shorten your reason to send it.",
+    );
+  });
+
+  it("stays pending until the re-read holds the ballot, then offers to replace it", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, fresh, { cast: c.run, signal: life.signal });
+    radios(f)[1]?.click();
+    area(f).value = "Top to bottom.";
+    button(f).click();
+    await wait(200);
+    expect(c.ballots).toEqual([{ choice: "oldest", body: "Top to bottom.", replace: false }]);
+    expect(button(f).getAttribute("aria-busy")).toBe("true");
+    button(f).click();
+    await wait(50);
+    expect(c.ballots).toHaveLength(1);
+    c.answer(committed("oldest", Date.parse("2026-12-12T17:00:00Z")));
+    await wait(450);
+    expect(button(f).hasAttribute("aria-busy")).toBe(false);
+    expect(words(f)).toBe("Replace your ballot");
+    expect(radios(f).map((r) => r.checked)).toEqual([false, true, false]);
+    await expect.poll(polite).toBe("Your ballot is in");
+  });
+
+  it("sends a replace while it offers one", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, open, { cast: c.run, signal: life.signal });
+    radios(f)[2]?.click();
+    button(f).click();
+    await wait(50);
+    expect(c.ballots).toEqual([{ choice: "either", body: "", replace: true }]);
+  });
+
+  it("puts Your ballot is in, focused, in the form's place once the re-read leaves no replace window", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, open, { cast: c.run, signal: life.signal });
+    radios(f)[2]?.click();
+    button(f).focus();
+    button(f).click();
+    await wait(50);
+    c.answer(committed("either"));
+    await wait(100);
+    const line = f.querySelector(':scope > p[data-part="cast"]');
+    expect(line?.textContent).toBe("Your ballot is in");
+    expect(f.querySelector("fieldset")).toBeNull();
+    expect(document.activeElement).toBe(line);
+  });
+
+  it("says the cast failed when the re-read lacks the ballot", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, fresh, { cast: c.run, signal: life.signal });
+    radios(f)[0]?.click();
+    button(f).click();
+    await wait(50);
+    c.answer(fresh);
+    await wait(100);
+    expect(notice(f).hidden).toBe(false);
+    expect(notice(f).textContent).toBe("Could not cast your ballot. Try again.");
+    expect(document.activeElement).toBe(notice(f));
+    expect(words(f)).toBe("Cast your ballot");
+  });
+
+  it("shows the app's words for what the cast rejected with, and clears them on the next try", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, fresh, {
+      cast: c.run,
+      words: { castFailed: (reason) => `Refused: ${String(reason)}` },
+      signal: life.signal,
+    });
+    radios(f)[0]?.click();
+    button(f).click();
+    await wait(50);
+    c.fail("poll_closed");
+    await wait(100);
+    expect(notice(f).textContent).toBe("Refused: poll_closed");
+    button(f).click();
+    await wait(50);
+    expect(notice(f).hidden).toBe(true);
+    expect(c.ballots).toHaveLength(2);
+  });
+
+  it("says the default when the app's failure words throw", async () => {
+    const f = form();
+    const c = pending();
+    enhancePollCast(f, fresh, {
+      cast: c.run,
+      words: {
+        castFailed: () => {
+          throw new Error("no words");
+        },
+      },
+      signal: life.signal,
+    });
+    radios(f)[0]?.click();
+    button(f).click();
+    await wait(50);
+    c.fail(new Error("offline"));
+    await wait(100);
+    expect(notice(f).textContent).toBe("Could not cast your ballot. Try again.");
+  });
+
+  it("writes the app's words and option words", () => {
+    const f = form();
+    enhancePollCast(f, open, {
+      cast: pending().run,
+      option: (key) => key.toUpperCase(),
+      words: { choose: "Votre choix", reason: "Pourquoi", replace: "Remplacer votre bulletin" },
+      signal: life.signal,
+    });
+    expect(f.querySelector("legend")?.textContent).toBe("Votre choix");
+    expect(area(f).labels[0]?.textContent).toBe("Pourquoi");
+    expect([...f.querySelectorAll("label.cp-list-row")].map((r) => r.textContent)).toEqual([
+      "NEWEST",
+      "OLDEST",
+      "EITHER",
+    ]);
+    expect(words(f)).toBe("Remplacer votre bulletin");
+  });
+
+  it("throws before writing for a poll the server could not have sent", () => {
+    const f = form();
+    expect(() => {
+      enhancePollCast(f, { ...fresh, mine: { choice: "sideways" } }, { cast: pending().run });
+    }).toThrow(TypeError);
+    expect(f.childElementCount).toBe(0);
+  });
+});

@@ -29,6 +29,10 @@ export function isControl(el: Element): el is Control {
   );
 }
 
+/** A radio, whose set is its `fieldset`. */
+export const isRadio = (field: Control): boolean =>
+  field instanceof HTMLInputElement && field.type === "radio";
+
 export function idOf(field: Control): string {
   if (field.id === "") {
     field.id = `cp-field-${String(++seq)}`;
@@ -106,7 +110,9 @@ export function showError(
     el = document.createElement("span");
     el.className = "cp-field-error";
     el.id = `${idOf(field)}-error`;
-    const host = field.closest(".cp-field");
+    // A radio's error is its set's, so it goes after the set's rows, never
+    // inside one row's label, where it would join that radio's name.
+    const host = isRadio(field) ? field.closest("fieldset") : field.closest(".cp-field");
     if (host === null) {
       field.after(el);
     } else {

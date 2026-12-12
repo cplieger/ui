@@ -5,7 +5,14 @@
  * @module
  */
 
-import { type Control, MARK, clearError as clear, idOf, showError as show } from "./field-error.js";
+import {
+  type Control,
+  MARK,
+  clearError as clear,
+  idOf,
+  isRadio,
+  showError as show,
+} from "./field-error.js";
 
 export type { Control } from "./field-error.js";
 export { guardChanges, leavePage } from "./unsaved.js";
@@ -69,7 +76,15 @@ function textOf(el: Element | null | undefined): string {
 }
 
 function nameOf(field: Control): string {
-  return (field.labels?.[0]?.textContent ?? field.getAttribute("aria-label") ?? field.name).trim();
+  const legend = isRadio(field)
+    ? field.closest("fieldset")?.querySelector(":scope > legend")
+    : null;
+  return (
+    legend?.textContent ??
+    field.labels?.[0]?.textContent ??
+    field.getAttribute("aria-label") ??
+    field.name
+  ).trim();
 }
 
 function sectionName(section: HTMLElement): string {
