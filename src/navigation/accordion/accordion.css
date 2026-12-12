@@ -7,6 +7,10 @@
   --cp-chart-surface: var(--cp-surface-raised);
 
   display: grid;
+
+  /* The track starts at zero, not at a summary's longest unbroken word,
+   * so a long title wraps inside a narrow column instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
   border: var(--cp-line-w) solid var(--cp-line);
   border-radius: var(--cp-radius-surface);
   background: var(--cp-surface-raised);
