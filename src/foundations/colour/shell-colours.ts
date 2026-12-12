@@ -26,7 +26,7 @@ export interface Seeds {
 }
 
 /** Each theme's `--cp-shell-bg` and `--cp-surface-page`, as lower-case `#rrggbb`. */
-export interface ShellColours {
+interface ShellColours {
   light: { shell: string; page: string };
   dark: { shell: string; page: string };
 }

@@ -11,7 +11,7 @@ import { open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { envelopeFailures, parseSeeds, SeedError, shellColours } from "./shell-colours.js";
 
 /** Where the command reports; `process` is one. */
-export interface Io {
+interface Io {
   stderr: { write(text: string): unknown };
 }
 
