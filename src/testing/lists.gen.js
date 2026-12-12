@@ -319,6 +319,7 @@ export const ICONS = new Set([
   "git-branch",
   "git-commit-horizontal",
   "git-merge",
+  "git-pull-request",
   "globe",
   "grip-vertical",
   "hard-drive",
