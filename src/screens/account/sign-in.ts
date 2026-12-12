@@ -38,7 +38,6 @@ import type {
   SignedIn,
   StateResponse,
 } from "./client.js";
-import { glyph } from "../../foundations/icons/glyph.js";
 import { headingOr } from "./focus.js";
 import { noteRefusal, passkeysWork, whenRefused } from "./passkey-page.js";
 import { screenPart } from "./part.js";
@@ -237,6 +236,21 @@ export function mountSignIn<C extends SignInClient>(
   };
   const held = (): boolean => taken.signal.aborted || hold?.active() === true;
   const until = AbortSignal.any([signal, taken.signal]);
+  // A page the back/forward cache restores keeps `taken` aborted, so a
+  // screen that handed on loads afresh, as the page would uncached.
+  addEventListener(
+    "pageshow",
+    (e) => {
+      if (e.persisted && isTaken()) {
+        if (options.navigate === undefined) {
+          location.reload();
+        } else {
+          options.navigate(location.href);
+        }
+      }
+    },
+    life,
+  );
   let holdable: HTMLElement[] = [];
   let conditionalOn = false;
   let waiting: AbortController | undefined;
@@ -258,7 +272,7 @@ export function mountSignIn<C extends SignInClient>(
   };
   let opened = false;
   let typed = options.username;
-  let ssoLinkNode: HTMLAnchorElement | undefined;
+  let ssoLinkNode: HTMLButtonElement | undefined;
   const linkMounted =
     has("pending-link") && client.oidcPending !== undefined && client.oidcStartLink !== undefined;
   /** The return left an identity to link, or came back from confirming
@@ -286,6 +300,14 @@ export function mountSignIn<C extends SignInClient>(
       return;
     }
     leave(result);
+  };
+
+  /** Hands on to the provider: a sign-in answering after this, such as
+   *  the autofill's passkey, hands on nothing more. */
+  const toProvider = (url: string): void => {
+    take();
+    handed = true;
+    navigate(url);
   };
 
   const leave = (result: SignedIn): void => {
@@ -659,8 +681,7 @@ export function mountSignIn<C extends SignInClient>(
       (a) => a?.ok === true && !isTaken() && !signal.aborted,
       (a) => {
         if (a?.ok === true) {
-          take();
-          navigate(a.data.url);
+          toProvider(a.data.url);
         }
       },
     );
@@ -1061,12 +1082,12 @@ export function mountSignIn<C extends SignInClient>(
         void load({ tone: "neutral", text: w["signIn.passwordOff"] });
         return;
       case "auth_second_factor_required":
-        notices.show(
-          "danger",
-          reason === "enrol_needs_known_device"
-            ? w["auth_second_factor_required.enrol_needs_known_device"]
-            : w["signIn.noUsableMethod"],
-        );
+        if (reason === "enrol_needs_known_device") {
+          notices.show("danger", w["auth_second_factor_required.enrol_needs_known_device"]);
+        } else {
+          // access 1.0.0-dev.30 sends it reasonless only when the rule applied mid-sign-in.
+          notices.show("warning", w["signIn.secondFactorApplied"]);
+        }
         return;
       case "auth_https_required":
         https();
@@ -1214,17 +1235,55 @@ export function mountSignIn<C extends SignInClient>(
     }
   }, until);
 
-  const ssoLink = (primary: boolean, text: string): HTMLAnchorElement => {
-    const link = el("a", "cp-button");
-    // The start request's query reaches the server and its logs; a
-    // fragment, which can hold a link's token, stays in the browser.
-    link.href = access.oidcSignInURL(client, next.replace(/#.*/su, ""));
-    if (primary) {
-      link.dataset["variant"] = "primary";
+  /** "Continue with <provider>": the start answers the provider's
+   *  address, and the page goes there. */
+  const ssoLink = (primary: boolean, text: string): HTMLButtonElement => {
+    const go = actionButton(text, { icon: "log-in", primary });
+    holdable.push(go);
+    const confirm = enhanceConfirm(go, { busy: w["signIn.providerBusy"], done: false, ...life });
+    go.addEventListener(
+      "click",
+      () => {
+        if (!held()) {
+          notices.clear();
+          void startSSO(confirm);
+        }
+      },
+      life,
+    );
+    ssoLinkNode = go;
+    return go;
+  };
+
+  const startSSO = async (confirm: Confirm): Promise<void> => {
+    const got = await cycle(
+      confirm,
+      () =>
+        attempt("auth.sign_in_oidc", () =>
+          // The start's redirect reaches the server and its logs; a
+          // fragment, which can hold a link's token, stays in the browser.
+          access.startOIDC(client, "signin", next.replace(/#.*/su, "")),
+        ),
+      (a) => a?.ok === true && !isTaken() && !signal.aborted,
+      (a) => {
+        if (a?.ok === true) {
+          toProvider(a.data.url);
+        }
+      },
+    );
+    if (got === undefined || got.answer?.ok === true || isTaken() || signal.aborted) {
+      return;
     }
-    link.append(glyph("log-in"), text);
-    ssoLinkNode = link;
-    return link;
+    const a = got.answer;
+    if (a === null) {
+      notices.show("danger", w["generic.server"]);
+    } else if (codeOf(a) === "auth_oidc_unavailable") {
+      notices.show("danger", oidcOffWords(a, w));
+    } else if (codeOf(a) === "auth_bad_request" && reasonOf(a) === "redirect_too_long") {
+      notices.show("danger", w["auth_bad_request.redirect_too_long"]);
+    } else {
+      refused(a);
+    }
   };
 
   void load();

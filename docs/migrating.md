@@ -4,6 +4,60 @@ The first part lists the changes an app makes when it moves to a newer dev tag, 
 
 Each change gives its old and new spelling, why it changed, and what to search for and where. It then says what code left alone does, the apps it affects, one check to see on screen and the page templates it changed. The last part, Moving from the earlier subpaths, maps each subpath earlier releases carried to its replacement.
 
+## The account screens on @cplieger/access 1.0.0-dev.30
+
+The account screens follow `@cplieger/access` 1.0.0-dev.30 and later. Its own steps are in access's `docs/migrating.md`, "Upgrading to v1.0.0-dev.30". This section needs that pin, since access 1.0.0-dev.30 removes `oidcSignInURL`, and its earlier clients have no `oidcStartSignIn`.
+
+### Single sign-on sign-in starts with a POST
+
+- **Before and now.** "Continue with Authelia", and "Sign in with Authelia" under `sso: "only"`, were links to `access.oidcSignInURL(client, next)`, a GET of `{oidcPrefix}/start/signin?redirect=…`. Each is now a button that calls `access.startOIDC(client, "signin", next)`, a POST of `{"redirect": next}` to `{oidcPrefix}/start/signin`, and goes to the `url` it answers. It reads "Opening…" and takes no second press while the start runs. A refused start says why above the form: `auth_oidc_unavailable` as the other starts word it, `auth_rate_limited` as the countdown that holds every button, and `auth_bad_request` reason `redirect_too_long` as "This page's address is too long for single sign-on to return to. Open the app's home page and sign in from there.". `SignInAccess` loses `oidcSignInURL` and gains `startOIDC(c, "signin", redirect?)`, `accountActions` gains `auth.sign_in_oidc`, and `AccountWords` gains `signIn.providerBusy` and `auth_bad_request.redirect_too_long`.
+- **Why.** `@cplieger/access` 1.0.0-dev.30 answers a GET of the sign-in start with 405, and admits the POST only from the app's own origin, so a cross-site page can no longer begin a sign-in in the browser. It removes `oidcSignInURL`.
+- **Search for.** In TypeScript and JavaScript, `oidcSignInURL` in an `access` object or a test double passed to `mountSignIn`, which takes `startOIDC` in its place; `auth.sign_in_oidc` in a runner or an action log filter; an app's own `AccountWords`, which needs the two new keys. In end-to-end tests, the provider's `a[href*="/start/signin"]`, now a `button`. In CSS and `querySelector` strings, an `a.cp-button` rule or lookup meant for the provider's link. No Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it, since the script builds the button.
+- **Left alone.** An `access` object typed `SignInAccess` that carries `oidcSignInURL` and no `startOIDC` fails to compile, and so does a complete `AccountWords` without the two keys. One written in JavaScript draws the button, and pressing it says "The server could not do this. Try again in a moment.", since `startOIDC` is missing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** On the sign-in page, press "Continue with Authelia". The browser's network panel shows one POST to `/api/auth/oidc/start/signin`, then the provider's page opens.
+- **Page templates.** None changed.
+
+### A sign-in page the back/forward cache brings back opens afresh
+
+- **Before and now.** Once the sign-in screen had handed on, to the app after a sign-in or to the provider by "Recover with Authelia" or a sign-in that links an identity, a page the browser's Back button brought back from the back/forward cache showed the screen as it was left, and none of its buttons did anything until a reload. The screen now opens its address afresh on such a `pageshow`: it calls the host's `navigate` with `location.href`, or `location.reload()` when the host gave none. "Continue with Authelia" hands on the same way now that it is a button.
+- **Why.** A screen that handed on refuses every later press and read, so a second sign-in cannot make its own session, and the back/forward cache keeps it that way. A fresh load is what the page does when the browser does not cache it.
+- **Search for.** A `navigate` passed to `mountSignIn`, which now also receives the sign-in page's own address and must load it. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A `navigate` that ignores an address it is already on leaves the restored screen as it was left.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Press "Continue with Authelia", then the browser's Back button on the provider's page. The sign-in page loads again and its buttons work.
+- **Page templates.** None changed.
+
+### A password sign-in the second-factor rule overtook asks for a fresh one
+
+- **Before and now.** A password sign-in refused with `auth_second_factor_required` and no reason read "This account cannot finish signing in to this app. Ask an admin." in a danger notice. It now reads "This app now requires a second factor. Sign in again to use or set up one." in a warning notice, and the form keeps the username. `AccountWords` gains `signIn.secondFactorApplied`.
+- **Why.** In `@cplieger/access` 1.0.0-dev.30 that refusal means the app turned the second-factor rule on while the sign-in ran, and the next sign-in asks for the second factor or its setup.
+- **Search for.** An app's own `AccountWords`, which needs the new key. In end-to-end tests, "This account cannot finish signing in" after a password sign-in refused this way. No CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** A complete `AccountWords` without the key fails to compile; overrides through `wordsOf` need nothing.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** Start a password sign-in, turn on Require a second factor before the password is checked, then let it answer. The notice asks you to sign in again.
+- **Page templates.** None changed.
+
+### An owner's sign-in stays off when enabling it is refused
+
+- **Before and now.** On Users, turning on "Can sign in" for an owner without a break-glass sign-in (a password, with an authenticator app or a recovery code when the app requires a second factor) was saved under `@cplieger/access` 1.0.0-dev.29. Access 1.0.0-dev.30 refuses it, which the screen showed by closing the dialog with the refusal in the page notice. Now the dialog stays open, the box is unchecked, and the refusal is the box's own error: "An owner needs a password, with an authenticator app or a recovery code when the app requires a second factor.", the words of the owner promotion's refusal.
+- **Why.** `@cplieger/access` 1.0.0-dev.30 refuses enabling such an owner with 403 `auth_forbidden` reason `owner_needs_break_glass`.
+- **Search for.** In end-to-end tests, the users page's notice after saving "Can sign in" on an owner. No TypeScript API, CSS, `querySelector` string or Go template (`*.go`, `*.gohtml`, `*.tmpl`, `*.html`) names it.
+- **Left alone.** Nothing to change; an override of `auth_forbidden.owner_needs_break_glass` words both places.
+- **Apps affected.** None known. No app mounts the account screens yet.
+- **Check.** As an owner, edit another owner who holds only a passkey and is turned off, check "Can sign in" and save. The dialog stays open with the box unchecked and its error under it.
+- **Page templates.** None changed.
+
+### The second-factor rule's help says its sign-outs are at once and stay
+
+- **Before and now.** `settings.requireSecondFactorEnds`, which an app shows under its own "Require a second factor" switch, read "Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.". It now reads "Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in.".
+- **Why.** `@cplieger/access` 1.0.0-dev.30 ends those sessions in the write that applies the rule, and turning it off restores none.
+- **Search for.** An app's settings page or template that copies the old sentence in place of reading `settings.requireSecondFactorEnds`, and end-to-end tests reading it. No CSS or `querySelector` string names it.
+- **Left alone.** An override keeps its own words; a copied sentence keeps the old one.
+- **Apps affected.** None known. No app shows the rule's help from these words yet.
+- **Check.** Open the app's settings page. The help under Require a second factor ends "Turning it off again signs none of them back in.".
+- **Page templates.** None changed.
+
 ## Relative times
 
 ### A relative time counts dates and always gives a number

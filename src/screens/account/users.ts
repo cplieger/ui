@@ -1023,10 +1023,18 @@ export function mountUsers<C extends UsersClient>(
       roleField.append(help);
     }
     const [enabled, box] = choice(w["users.canSignIn"], u.enabled);
-    d.stack.append(roleField, enabled);
+    box.id = uid("user-enabled");
+    // Outside the label, whose flex row holds only the box and its words.
+    const boxError = el("span", "cp-field-error");
+    boxError.id = `${box.id}-error`;
+    boxError.hidden = true;
+    d.stack.append(roleField, enabled, boxError);
     select.focus();
     select.addEventListener("change", () => {
       clearError(select);
+    });
+    box.addEventListener("change", () => {
+      clearError(box);
     });
 
     d.form.addEventListener("submit", () => {
@@ -1060,6 +1068,16 @@ export function mountUsers<C extends UsersClient>(
           if (a.kind === "done" && !a.result.ok && reasonOf(a.result) === "owner_role") {
             showError(select, w["auth_forbidden.owner_role"]);
             select.focus();
+            return;
+          }
+          if (
+            a.kind === "done" &&
+            !a.result.ok &&
+            reasonOf(a.result) === "owner_needs_break_glass"
+          ) {
+            box.checked = false;
+            showError(box, w["auth_forbidden.owner_needs_break_glass"]);
+            box.focus();
             return;
           }
           if (a.kind === "cancelled") {

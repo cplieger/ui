@@ -54,6 +54,7 @@ export interface AccountWords {
   readonly "signIn.passkey": string;
   readonly "signIn.passkeyBusy": string;
   readonly "signIn.provider": (provider: string) => string;
+  readonly "signIn.providerBusy": string;
   readonly "signIn.recoveryHint": string;
   /** Under `sso: "only"`, the start of a recovery by single sign-on: its
    *  return links the identity with the owner's temporary password. */
@@ -83,6 +84,9 @@ export interface AccountWords {
   /** `auth_forbidden` `no_usable_method` on the sign-in screen, or a step
    *  holding no method this page can run. */
   readonly "signIn.noUsableMethod": string;
+  /** A password sign-in refused because the second-factor rule was turned
+   *  on while it ran. */
+  readonly "signIn.secondFactorApplied": string;
   readonly auth_sso_only: string;
   /** Under `sso: "only"`, the one provider button. */
   readonly "sso.only": (provider: string) => string;
@@ -674,7 +678,7 @@ export interface AccountWords {
   readonly "settings.requireSecondFactor": string;
   readonly "settings.requireSecondFactorLine": string;
   /** Beside the rule: turning it on ends the sessions that proved no
-   *  second factor. */
+   *  second factor at once, and turning it off restores none. */
   readonly "settings.requireSecondFactorEnds": string;
   /** The app's field error for a `RulesError` on `OIDCMultiFactor`: the
    *  save would leave single sign-on off. */
@@ -755,6 +759,8 @@ export interface AccountWords {
   /** Single sign-on is off while the app requires a second factor and
    *  names no multi-factor claim from the provider. */
   readonly "auth_oidc_unavailable.oidc_multi_factor_unset": string;
+  /** A single sign-on start whose return path is over access's 512 bytes. */
+  readonly "auth_bad_request.redirect_too_long": string;
   /** Any single sign-on return that failed: the callback's redirect
    *  carries the code alone, never its reason. */
   readonly auth_oidc_failed: string;
@@ -1043,6 +1049,7 @@ export const defaultAccountWords: AccountWords = {
   "signIn.passkey": "Sign in with a passkey",
   "signIn.passkeyBusy": "Waiting for your passkey…",
   "signIn.provider": (provider) => `Continue with ${provider}`,
+  "signIn.providerBusy": "Opening…",
   "signIn.recoveryHint": "Lost access? Ask the app's owner for a temporary password.",
   "signIn.recover": (provider) => `Recover with ${provider}`,
   "signIn.recoverBusy": "Opening…",
@@ -1064,6 +1071,8 @@ export const defaultAccountWords: AccountWords = {
   "auth_second_factor_required.enrol_needs_known_device":
     "Set up a second factor from a device you have signed in on before, or ask the app's owner for a temporary password.",
   "signIn.noUsableMethod": "This account cannot finish signing in to this app. Ask an admin.",
+  "signIn.secondFactorApplied":
+    "This app now requires a second factor. Sign in again to use or set up one.",
   auth_sso_only: "Use your organisation's sign-in.",
   "sso.only": (provider) => `Sign in with ${provider}`,
   "sso.forLinked": (provider) => `Accounts linked to ${provider} sign in with it.`,
@@ -1690,7 +1699,7 @@ export const defaultAccountWords: AccountWords = {
   "settings.requireSecondFactorLine":
     "Everyone who signs in with a password also needs an authenticator app or a passkey.",
   "settings.requireSecondFactorEnds":
-    "Turning it on signs out everyone who signed in with a password alone, or by single sign-on without a second factor.",
+    "Turning it on signs out at once everyone who signed in with a password alone, or by single sign-on without a second factor. Turning it off again signs none of them back in.",
   "settings.multiFactorClaim":
     "With a second factor required, single sign-on needs the identity provider's multi-factor claim. Set that claim first.",
   "settings.noWayToEnrol":
@@ -1760,6 +1769,8 @@ export const defaultAccountWords: AccountWords = {
     "Single sign-on is unavailable right now. Try again in a moment, or sign in another way.",
   "auth_oidc_unavailable.oidc_multi_factor_unset":
     "Single sign-on is off: this app requires a second factor, and its admin has not set how the identity provider reports one. Sign in another way.",
+  "auth_bad_request.redirect_too_long":
+    "This page's address is too long for single sign-on to return to. Open the app's home page and sign in from there.",
   auth_oidc_failed: "Single sign-on did not finish. Try again, or sign in another way.",
   "oidc.not_linked": (provider, place) =>
     `This ${provider} identity is not linked to an account here. Sign in another way, then link it in ${place}.`,
