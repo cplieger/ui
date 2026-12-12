@@ -63,6 +63,7 @@ export type LucideIconName =
   | "git-branch"
   | "git-commit-horizontal"
   | "git-merge"
+  | "git-pull-request"
   | "globe"
   | "grip-vertical"
   | "hard-drive"
@@ -223,6 +224,7 @@ export const iconNames: readonly LucideIconName[] = [
   "git-branch",
   "git-commit-horizontal",
   "git-merge",
+  "git-pull-request",
   "globe",
   "grip-vertical",
   "hard-drive",
